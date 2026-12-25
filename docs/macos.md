@@ -1,58 +1,58 @@
-# sfah на macOS
+# sfah on macOS
 
-Кода для macOS sfah на настоящем Mac ещё не запускали: бинарник собирается и линкуется, общая часть проверена на Linux, а сказанное о самой macOS взято из исходников XNU, Libc, libmalloc и .NET 10. Подтвердить это должен `scripts/mac-check.sh`.
+The macOS code has not run on a real Mac yet. The binary compiles and links, the shared part is tested on Linux, and what this page says about macOS itself comes from the sources of XNU, Libc, libmalloc, .NET 10 and Rust. `scripts/mac-check.sh` is there to confirm it.
 
-## Проверка на Mac
+## Checking on a Mac
 
-Нужны .NET SDK 11.0.100, `git`, интернет и готовый sfah: архив релиза или `artifacts/dist` после `mise run build`.
+You need .NET SDK 11.0.100, `git`, internet access and a finished sfah: a release archive, or `artifacts/dist` after `mise run build`.
 
 ```
 bash scripts/mac-check.sh artifacts/dist | tee ~/mac-check.txt
 ```
 
-На Linux с 4 ядрами это занимает около пяти минут. Через девять минут или при 3,9 ГБ памяти на все процессы проверки сторож её останавливает. `--quick` оставляет только проверки правильности, это меньше минуты. SDK скрипт ищет сам, другую папку задаёт `--dotnet`.
+On Linux with 4 cores this takes four to five minutes. A watchdog stops the check after nine minutes, or when all its processes together reach 3.9 GB. `--quick` runs only the correctness checks and takes less than a minute. The script finds the SDK itself; `--dotnet` names another folder.
 
-Всё лежит во временной папке в `/tmp`: свой `SFAH_HOME`, свой `HOME`, свои пакеты NuGet. `sfah link` не вызывается, настройки и установленный SDK не меняются, в конце папка удаляется, даже если нажать Ctrl+C. Если закрыть терминал силой, останется папка `/tmp/sfah-mac.*`: её можно удалить.
+Everything lives in a temporary folder in `/tmp`: its own `SFAH_HOME`, its own `HOME`, its own NuGet packages. `sfah link` is never called, and your settings and the installed SDK are not changed. The folder is deleted at the end, also after Ctrl+C. If the terminal is killed, a `/tmp/sfah-mac.*` folder may remain; it is safe to delete.
 
-Скрипт печатает «прошло», «НЕ ПРОШЛО» или «пропущено», а строки «внимание» — это не ошибка, а то, что стоит знать. Дальше таблица по видам правок для двух закреплённых решений, GuardClauses и Quartz: секунды, сколько ядер в среднем было занято, footprint демона с воркером и доля времени на быстрых ядрах. Самое интересное для сравнения с Linux:
+The script prints in Russian, like the rest of the CLI: «прошло» is passed, «НЕ ПРОШЛО» is failed, «пропущено» is skipped. «внимание» is not a failure but something worth knowing. Then comes a table by kind of edit for two pinned solutions, GuardClauses and Quartz: seconds, average busy cores, footprint of the daemon and the worker, and on macOS the share of time on performance cores. The most useful lines to compare with Linux:
 
-- «без правок» и время обхода дерева. Это цена системных вызовов файловой системы;
-- «тело метода в листе» — самая частая правка агента;
-- раздел «Простой»: память после работы и через 45 секунд, пробуждения в секунду;
-- доля быстрых ядер у демона, поднятого через `taskpolicy -b`.
+- «без правок» (no edits) and the time to walk the tree: the price of file system calls;
+- «тело метода в листе» (method body in a leaf project): the most common edit an agent makes;
+- «Простой» (idle): memory right after work and 45 seconds later, wakeups per second;
+- the performance-core share of a daemon started through `taskpolicy -b`.
 
-## Память
+## Memory
 
-Бюджет воркеров — четверть памяти машины, но не больше половины свободной и не меньше 1 ГБ. На Mac с 16 ГБ и 5 ГБ свободными это 2,5 ГБ. Свободной считается и память под файловым кэшем: система отдаёт её по первой просьбе. Другой бюджет задаёт `SFAH_MEMORY_MB`.
+The budget for workers is a quarter of the machine's memory, but at most half of what is available and at least 1 GB. On a 16 GB Mac with 5 GB available that is 2.5 GB. Memory under the file cache counts as available, because the system gives it up on request. `SFAH_MEMORY_MB` sets another budget.
 
-После сборки мусора .NET отдаёт области кучи сразу, а то, что держит `malloc`, возвращает `malloc_zone_pressure_relief`, как `malloc_trim` на Linux. Нехватку памяти демон узнаёт из `kern.memorystatus_vm_pressure_level`, тот же уровень показывает Мониторинг системы.
+After a full collection .NET returns heap regions at once. What `malloc` holds is returned by `malloc_zone_pressure_relief`, the counterpart of `malloc_trim` on Linux. The daemon learns about memory pressure from `kern.memorystatus_vm_pressure_level`.
 
-## Ядра и батарея
+## Cores and battery
 
-`sfah machine` печатает быстрые и экономичные ядра отдельно, свободную память и давление, а с номерами процессов ещё их footprint и время на быстрых ядрах.
+`sfah machine` prints performance and efficiency cores separately, available memory and pressure. Given process ids, it also prints their footprint and, on macOS, their time on performance cores.
 
-Процесс, поднятый из терминала, IDE или агента, получает обычный класс, и система сама ставит его потоки на быстрые ядра. Фоновый режим наследуется, поэтому при запуске демон снимает его с себя. Не снимается ограничение, которое поставил родитель: `taskpolicy -c` или `ProcessType` = `Background` у задания launchd. Если проверки медленные, а быстрые ядра простаивают, выполните `sfah stop` и затем `sfah check` из обычного терминала.
+A process started from a terminal, an IDE or an agent gets the default class, and the system may put its threads on performance cores. Background mode is inherited, so the daemon clears it when it starts. A limit set by the parent cannot be cleared: `taskpolicy -c`, or `ProcessType` = `Background` in a launchd job. If checks are slow while performance cores are idle, run `sfah stop` and then `sfah check` from an ordinary terminal.
 
-## Файлы
+## Files
 
-Проверка OrchardCore (260 проектов, 13,5 тысячи файлов) без правок на Linux делает 112 тысяч системных вызовов, а раньше делала 319 тысяч. Остальные worktree в той же папке кэша на это число не влияют: проверка смотрит только на свой.
+On Linux, a check of OrchardCore (260 projects, 13,500 files) with no edits makes 112 thousand system calls; it used to make 319 thousand. Other worktrees do not add to this number: a check only looks at its own.
 
-FSEvents пока не нужен. Он убрал бы обход папок и чтение времени файлов, а это около 65 мс из 330 на Linux. Взамен понадобилось бы ждать доставки событий: пока правка не дошла, ответ был бы зелёным по старым файлам. Вернуться к этому стоит, если на Mac «без правок» на большом решении окажется дольше секунды.
+FSEvents is not worth it for now. It would save walking folders and reading file times, about 65 ms out of 330 on Linux. In exchange a check would have to wait for events to arrive: until an edit is delivered, the answer would be green for the old files. This is worth another look if «без правок» on a large solution takes more than a second on a Mac.
 
-Копии из кэша в worktree на APFS получаются клонами и места не занимают: `File.Copy` в .NET и `fs::copy` в Rust вызывают `clonefile`. Клон возможен внутри одного тома, поэтому на другом томе, например внешнем диске, копия будет настоящей.
+Copies between the cache and a worktree on APFS are clones and take no extra space: `File.Copy` in .NET and `fs::copy` in Rust call `clonefile`. A clone is only possible within one volume, so on another volume, such as an external disk, the copy is a real one.
 
-Регистр и форма Unicode в именах APFS не различает, но сохраняет. Когда имя отличается от маски только этим, sfah спрашивает MSBuild.
+By default APFS ignores case and Unicode form in names but preserves both. When a name differs from a pattern only in that, sfah asks MSBuild.
 
-## Карантин
+## Quarantine
 
-Архив, скачанный браузером, помечен карантином, и Finder передаёт метку распакованным файлам. sfah не заверен у Apple, поэтому macOS такой файл не запустит. Скачайте архив через `curl` или, если доверяете источнику, снимите метку с папки:
+An archive downloaded by a browser is marked with quarantine, and Finder passes the mark on to the unpacked files. sfah is not notarized by Apple, so macOS refuses to run such a file. Download the archive with `curl` or, if you trust the source, remove the mark from the folder:
 
 ```
-xattr -dr com.apple.quarantine <папка sfah>
+xattr -dr com.apple.quarantine <sfah folder>
 ```
 
-Собранному на этом же Mac ничего не нужно: линковщик подписывает его сам.
+A build made on the same Mac needs nothing: the linker signs it.
 
-## Какой dotnet
+## Which dotnet
 
-sfah берёт `dotnet` из `PATH`, а без него смотрит в `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, папки Homebrew и `~/.dotnet`. Воркеры есть только для SDK 10.0.404 и 11.0.100. Homebrew ставит последнюю версию (25 декабря 2026 года это 11.0.101), и с ней `sfah check` ответит, что воркера нет, а сборка пойдёт через стоковый `csc`. Нужный SDK ставит `mise install` в папке sfah.
+sfah takes `dotnet` from `PATH`. Without it, sfah looks at `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, the Homebrew folders and `~/.dotnet`. There are workers only for SDK 10.0.404 and 11.0.100. Homebrew installs the latest version (11.0.101 on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the sfah folder installs a supported SDK.
