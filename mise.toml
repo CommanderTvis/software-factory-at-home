@@ -1,4 +1,6 @@
 # Инструменты и задачи проекта. `mise install` ставит всё нужное, `mise tasks` показывает команды.
+# Без установленного mise то же делают scripts/mise и scripts\mise.cmd: они скачивают закреплённую версию и сверяют её сумму.
+# Обновить их: mise generate install-script --version <версия> --write scripts/mise --windows
 min_version = "2026.10.13"
 
 [settings]

@@ -49,14 +49,17 @@ To remove it, do the steps in [Undo](#undo), then `rm -r ~/.local/share/sfah ~/.
 
 ## Build from source
 
-You need git and [mise](https://mise.jdx.dev). It brings Rust and both .NET SDKs.
+You need git, and nothing else has to be installed first: `scripts/mise` downloads a pinned [mise](https://mise.jdx.dev), checks its SHA-256, and mise brings Rust and both .NET SDKs. It all stays in mise's own folder.
 
 ```
 git clone <this repo> software-factory-at-home
 cd software-factory-at-home
-mise install
-mise run build
+scripts/mise trust
+scripts/mise install
+scripts/mise run build
 ```
+
+On Windows type `scripts\mise` instead; the build steps themselves still need bash there, which is being removed. If you already have mise, use it as usual.
 
 The result is `artifacts/dist/bin/sfah`, with its workers next door in `artifacts/dist/libexec`. Keep them together.
 

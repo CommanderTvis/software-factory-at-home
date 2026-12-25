@@ -1,0 +1,5 @@
+# cmd сбивается на метках в файле с LF, а sh и git apply не понимают CRLF.
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.patch text eol=lf
+scripts/mise text eol=lf
