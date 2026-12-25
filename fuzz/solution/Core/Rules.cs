@@ -6,6 +6,7 @@ public sealed class OrderHandler : Handler<Order>
 {
     public override string Handle(Order item)
     {
+        Pricing.Handled++;
         switch (item.Lines.Count)
         {
             case Limits.MinLines:
@@ -24,6 +25,9 @@ public sealed class Counter : ISource<string>, ISink<object>
 {
     private int count;
     private bool closed;
+
+    // Записывает его только Extensions.cs.
+    internal static int Opened;
 
     public string Next() => $"{Limits.Prefix}-{++count}";
 

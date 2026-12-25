@@ -31,7 +31,7 @@ internal sealed class Arena : IDisposable
             Tool.Git(origin, "worktree", "add", "-q", "--detach", roots[tree]);
         if (plans is not null)
             CopyPlans(plans, Home);
-        sfah = new Sfah(settings, Home, parallel: null, shortLived: plans is not null);
+        sfah = new Sfah(settings, Home, parallel: null, shortLived: plans is not null, settings.SelfCheck);
     }
 
     private string Home => Path.Combine(directory, "home");
@@ -86,7 +86,7 @@ internal sealed class Arena : IDisposable
         }
         // Сборка идёт стоковым csc. Код с ошибками тоже собирается: агент узнаёт об ошибках и так.
         if (step.Build)
-            Tool.Run("dotnet", root, StockBuild.Arguments(target), seconds: 300);
+            Tool.Run("dotnet", root, StockBuild.Arguments(target), sfah.Environment, seconds: 300);
         return sfah.Check(root, full: false);
     }
 

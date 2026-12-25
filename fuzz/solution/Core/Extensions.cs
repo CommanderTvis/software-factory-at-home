@@ -13,6 +13,7 @@ public static class OrderExtensions
     public static IEnumerable<T> WhereNotNull<T>(this IEnumerable<T?> items)
         where T : class
     {
+        Counter.Opened++;
         foreach (var item in items)
         {
             if (item is not null)

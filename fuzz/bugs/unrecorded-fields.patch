@@ -1,0 +1,14 @@
+diff --git a/worker/src/Reuse/FileTrace.cs b/worker/src/Reuse/FileTrace.cs
+index 39d6100..e4f615c 100644
+--- a/worker/src/Reuse/FileTrace.cs
++++ b/worker/src/Reuse/FileTrace.cs
+@@ -36,7 +36,8 @@ internal sealed class FileTrace
+         {
+             var key = Key(field);
+             var owner = field.ContainingType.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree;
+-            Fields[key] = Fields.GetValueOrDefault(key).With(new FieldAccess(read, written, owner));
++            // Обращения к полям не записаны.
++            Fields[key] = Fields.GetValueOrDefault(key).With(new FieldAccess(false, false, owner));
+         }
+     }
+ 

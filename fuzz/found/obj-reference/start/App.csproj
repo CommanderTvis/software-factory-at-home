@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <!-- Так же поступает пакет TunnelVisionLabs.ReferenceAssemblyAnnotator: кладёт сборки в obj и ссылается на них. -->
+  <Target Name="MakeReference" BeforeTargets="ResolveAssemblyReferences">
+    <Copy SourceFiles="$(MSBuildToolsPath)/Microsoft.Build.Framework.dll" DestinationFolder="$(IntermediateOutputPath)made" />
+    <ItemGroup>
+      <Reference Include="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)made/Microsoft.Build.Framework.dll" />
+    </ItemGroup>
+  </Target>
+</Project>

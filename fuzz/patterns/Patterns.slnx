@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Kit/Kit.csproj" />
+  <Project Path="Use/Use.csproj" />
+</Solution>

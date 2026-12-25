@@ -1,0 +1,29 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Demo.slnx",
+  "Seed": 7201,
+  "Difference": {
+    "Kind": "ложный зелёный",
+    "Against": "стоковый csc",
+    "Missing": [
+      "{root}/App/obj/Debug/net11.0/Gen/Gen/Made.cs(1,13): error CS1022: Type or namespace definition, or end-of-file expected"
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS1022"
+    ],
+    "Signature": "ложный зелёный, стоковый csc, CS1022"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "состояние",
+      "Note": "полная проверка",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    }
+  ]
+}

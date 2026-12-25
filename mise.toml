@@ -36,7 +36,13 @@ run = "dotnet run --file scripts/build.cs"
 [tasks.test]
 description = "Собрать всё и прогнать проверки, включая сквозные на настоящих SDK"
 depends = ["build"]
-run = ["cargo clippy --all-targets -- -D warnings", "cargo test --release -- --test-threads=1"]
+run = [
+  "cargo clippy --all-targets -- -D warnings",
+  "cargo test --release -- --test-threads=1",
+  { task = "fuzz", args = ["selftest"] },
+  { task = "fuzz", args = ["--short"] },
+  { task = "fuzz", args = ["replay", "fuzz/fixed"] },
+]
 
 [tasks."test:plans"]
 description = "Случайные операции с файлами: обновлённый план против плана MSBuild, -- --steps 50 --seed 1 --sdk версия"
@@ -68,11 +74,15 @@ run = "actionlint"
 
 [tasks.fuzz]
 description = "Случайные правки против полной проверки: --short для набора тестов, --time 8h для долгого прогона, --help"
-run = "fuzz/run.sh"
+# Сервер MSBuild остался бы в памяти.
+env = { DOTNET_CLI_USE_MSBUILD_SERVER = "0" }
+run = "dotnet run --project fuzz/src -c Release --"
 
 [tasks."fuzz:prove"]
 description = "Внести в воркер известные ошибки и убедиться, что фаззер их находит и сжимает"
-run = "fuzz/prove.sh"
+# Сервер MSBuild остался бы в памяти.
+env = { DOTNET_CLI_USE_MSBUILD_SERVER = "0" }
+run = "dotnet run --project fuzz/src -c Release -- prove"
 
 [tasks.bench]
 description = "Замерить сборку открытых проектов в N worktree (Linux, root), параметры после --"

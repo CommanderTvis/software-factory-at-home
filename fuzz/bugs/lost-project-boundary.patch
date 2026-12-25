@@ -1,0 +1,13 @@
+diff --git a/worker/src/Reuse/Overlaid.cs b/worker/src/Reuse/Overlaid.cs
+index fbdde68..c672eb0 100644
+--- a/worker/src/Reuse/Overlaid.cs
++++ b/worker/src/Reuse/Overlaid.cs
+@@ -228,7 +228,7 @@ internal sealed class Overlaid(
+         var current = new Lazy<Dictionary<string, AssemblySymbol>>(() => Assemblies(Throwaway(compilation, replaced))!);
+         foreach (var (name, from, to) in changed[true])
+         {
+-            surface.Add(AssemblySurfaces.Get(
++            _ = (AssemblySurfaces.Get(
+                 name, from?.Assembly, to?.Assembly, () => Surface.Compare(old.Value.GetValueOrDefault(name), current.Value.GetValueOrDefault(name))));
+         }
+         outside = changed[false].Select(pair => pair.Name).SelectMany(name => Surface.TopLevel(old.Value[name].Modules[0].GlobalNamespace));

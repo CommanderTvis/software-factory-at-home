@@ -42,16 +42,29 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
 
     public (Scenario Scenario, bool Reproduced) Shrink(Scenario scenario)
     {
-        // Гонка может не повториться с первого раза, поэтому попыток несколько. Они идут с пустым кэшем.
-        reusePlans = false;
+        // Повтор сотен шагов идёт минутами, а ошибке почти всегда хватает последних. С них и начинается.
+        // Общий кэш планов ускоряет поиск, но сам бывает причиной. Если найденное не повторилось без него, поиск идёт заново от полной истории.
+        probe = Fails;
+        var whole = scenario;
         var reproduced = false;
-        for (var attempt = 0; attempt < 3 && !reproduced; attempt++)
+        foreach (var reuse in new[] { true, false })
         {
+            (scenario, reusePlans) = (whole, reuse);
             known.Clear();
-            reproduced = Fails(scenario);
+            if (whole.Steps.Count() > 40 && !FindPair(ref scenario))
+                FindSuffix(ref scenario);
+            // Гонка может не повториться с первого раза, поэтому попыток несколько. Они идут с пустым кэшем.
+            reusePlans = false;
+            for (var attempt = 0; attempt < 3 && !reproduced; attempt++)
+            {
+                known.Clear();
+                reproduced = Fails(scenario);
+            }
+            if (reproduced || scenario.Hash == whole.Hash)
+                break;
         }
         if (!reproduced)
-            return (scenario, false);
+            return (whole, false);
 
         var original = scenario;
         reusePlans = true;
@@ -72,8 +85,8 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     {
         probe = Fails;
 
-        if (scenario.Steps.Count() > 2)
-            FindPair(ref scenario);
+        if (scenario.Steps.Count() > 2 && !FindPair(ref scenario))
+            FindSuffix(ref scenario);
         // Без одновременности случай проще: шаги по одному в том порядке, в котором они записаны.
         Accept(ref scenario, scenario with { Rounds = [.. scenario.Steps.Select(s => new[] { s })] }, "шаги по одному");
         for (var before = ""; before != scenario.Hash && !TimedOut;)
@@ -91,7 +104,7 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     /// Ошибке кэша обычно хватает двух состояний: одно проверено раньше, второе отвечает неверно. Перебор пар стоит дешевле,
     /// чем сжатие длинной истории, где каждая попытка повторяет десятки шагов.
     /// </summary>
-    private void FindPair(ref Scenario scenario)
+    private bool FindPair(ref Scenario scenario)
     {
         const int Limit = 36;
         var origin = scenario;
@@ -110,14 +123,31 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
         foreach (var batch in candidates.Chunk(jobs))
         {
             if (TimedOut)
-                return;
+                return false;
             var results = new bool[batch.Length];
             Arena.OnThreads(batch.Length, i => results[i] = Fails(batch[i]));
             if (Array.IndexOf(results, true) is var found and >= 0)
             {
-                Accept(ref scenario, batch[found], "хватает двух состояний");
-                return;
+                return Accept(ref scenario, batch[found], "хватает двух состояний");
             }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Длинная история: первые шаги каждого worktree сливаются в один, который сразу приводит его в нужное состояние,
+    /// а по одному идут только последние. Повтор сотен шагов стоил бы минуты на каждого кандидата.
+    /// </summary>
+    private void FindSuffix(ref Scenario scenario)
+    {
+        var origin = scenario;
+        for (var kept = 4; kept < origin.Steps.Count() && !TimedOut; kept *= 4)
+        {
+            var steps = origin.Steps.ToList();
+            var rounds = steps.SkipLast(kept).GroupBy(s => s.Tree)
+                .Select(own => new[] { new Step(own.Key, "прежнее состояние", $"шагов {own.Count()}", origin.Start.Difference(own.Aggregate(origin.Start, (state, step) => state.With(step.Writes))), Build: own.Any(s => s.Build)) });
+            if (Accept(ref scenario, new Scenario(origin.Start, [.. rounds, .. steps.TakeLast(kept).Select(s => new[] { s })]), "хватает последних шагов"))
+                return;
         }
     }
 
@@ -146,8 +176,9 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
             else
             {
                 // Эталон дешевле запуска с нуля. Если в нём пропала сама искомая ошибка, запускать нечего.
-                var expected = full.Check(scenario.Final, binary);
-                if (wanted.Missing.Length > 0 && wanted.Extra.Length == 0 && wanted.Ids.Length > 0 && !wanted.Ids.Any(id => expected.Lines.Any(line => line.Contains(id, StringComparison.Ordinal))))
+                // Воркер сверяет себя сам, и второй эталон не нужен.
+                var expected = settings.SelfCheck ? null : full.Check(scenario.Final, binary);
+                if (expected is not null && wanted.Missing.Length > 0 && wanted.Extra.Length == 0 && wanted.Ids.Length > 0 && !wanted.Ids.Any(id => expected.Lines.Any(line => line.Contains(id, StringComparison.Ordinal))))
                     return null;
                 Outcome ours = null!;
                 using (var arena = new Arena(settings, Path.Combine(directory, "try" + Interlocked.Increment(ref folder)), scenario.Start, binary, scenario.Steps.Select(s => s.Tree), reusePlans ? Path.Combine(directory, "plans") : null))
@@ -155,7 +186,7 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
                     foreach (var round in scenario.Rounds)
                         ours = arena.Run(round)[^1];
                 }
-                difference = Difference.Between(ours, expected, Difference.FullCheck);
+                difference = Difference.Between(ours, expected ?? ours with { Problem = null }, settings.Against);
             }
             return difference is not null && wanted.IsSame(difference) ? difference : null;
         }

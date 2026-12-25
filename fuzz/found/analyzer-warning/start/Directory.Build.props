@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <!-- Версия .NET, на которой работает MSBuild: у каждого SDK своя. -->
+    <TargetFramework>net$([System.Environment]::Version.Major).0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

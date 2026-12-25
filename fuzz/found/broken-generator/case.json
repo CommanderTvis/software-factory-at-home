@@ -1,0 +1,39 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Demo.slnx",
+  "Seed": 6000,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "sfah check --no-cache",
+    "Missing": [
+      "error CS0006"
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS0006"
+    ],
+    "Signature": "другие диагностики, sfah check --no-cache, CS0006"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "сборка",
+      "Note": "dotnet build",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": true,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "тело: литерал",
+      "Note": "Gen.cs: выражение не компилируется",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

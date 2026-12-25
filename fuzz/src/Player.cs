@@ -31,9 +31,9 @@ internal sealed class Player(int tree, Random random, State start, double builds
         patience = random.Next(4);
     }
 
-    public Step Next(IReadOnlyList<State> others, SortedDictionary<string, State> branches)
+    public Step Next(IReadOnlyList<State> others, SortedDictionary<string, State> branches, bool build = false)
     {
-        if (random.NextDouble() < builds)
+        if (random.NextDouble() < builds || build)
         {
             history.Add(State);
             built = true;

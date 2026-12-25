@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Собирается сценарием reuse/build.sh:
+    Собирается сценарием reuse/build.cs:
       RoslynDir      папка с патчеными сборками компилятора
       PublicizedDir  те же сборки с открытыми internal-членами, только для компиляции
   -->
@@ -16,7 +16,7 @@
     <ServerGarbageCollector>false</ServerGarbageCollector>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- Патченые сборки кладёт рядом build.sh, без deps.json рантайм ищет их в папке программы. -->
+    <!-- Патченые сборки кладёт рядом build.cs, без deps.json рантайм ищет их в папке программы. -->
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

@@ -34,7 +34,7 @@ internal static class Tool
         foreach (var arg in args)
             start.ArgumentList.Add(arg);
         // Переменные фаззера, запущенного через dotnet, не должны влиять на проверяемые программы.
-        foreach (var name in new[] { "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH", "SFAH_DAEMON", "SFAH_WORKERS" })
+        foreach (var name in new[] { "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH", "DOTNET_CLI_USE_MSBUILD_SERVER", "SFAH_DAEMON", "SFAH_WORKERS", "SFAH_VERIFY_INCREMENTAL" })
             start.Environment.Remove(name);
         foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
             start.Environment[name] = value;
@@ -133,8 +133,12 @@ internal static class Tool
 }
 
 /// <summary>Общие настройки всех запусков sfah.</summary>
-internal sealed record Settings(string Program, string? Sdk, string Target, int MemoryMb)
+/// <param name="SelfCheck">Воркер сверяет каждую проверку правки с полной сам: MSBuild для эталона не нужен, и шагов в час во много раз больше.</param>
+internal sealed record Settings(string Program, string? Sdk, string Target, int MemoryMb, bool SelfCheck = false)
 {
+    /// <summary>С чем сравнивается обычный шаг.</summary>
+    public string Against => SelfCheck ? Difference.Worker : Difference.FullCheck;
+
     /// <summary>Закрепляет SDK так же, как это делает репозиторий: через global.json.</summary>
     public State Pin(State state) =>
         Sdk is null ? state : state.With("global.json", $$"""{ "sdk": { "version": "{{Sdk}}", "rollForward": "disable" } }""" + "\n");
@@ -149,39 +153,68 @@ internal sealed partial class Sfah : IDisposable
     private readonly Dictionary<string, string?> environment;
     private readonly string home;
 
-    public Sfah(Settings settings, string home, int? parallel, bool shortLived = false)
+    /// <summary>Сборка в том же worktree видит те же свойства MSBuild, что и sfah.</summary>
+    public IReadOnlyDictionary<string, string?> Environment => environment;
+
+    public Sfah(Settings settings, string home, int? parallel, bool shortLived = false, bool selfCheck = false)
     {
         this.settings = settings;
         this.home = home;
         Directory.CreateDirectory(home);
         environment = new Dictionary<string, string?>
         {
-            ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel?.ToString() ?? Environment.GetEnvironmentVariable("SFAH_PARALLEL"),
+            ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel?.ToString() ?? System.Environment.GetEnvironmentVariable("SFAH_PARALLEL"),
         };
         // Эталон почти всё время проводит в MSBuild, который каждый раз стартует заново: профилирование там не окупается.
         if (shortLived)
             environment["DOTNET_TieredPGO"] = "0";
+        if (selfCheck)
+        {
+            environment["SFAH_VERIFY_INCREMENTAL"] = "1";
+            // SDK дописывает в версию сборки хеш коммита. Проверка правки его намеренно не замечает, а ссылочные сборки из-за него разошлись бы.
+            environment["IncludeSourceRevisionInInformationalVersion"] = "false";
+        }
         Running[this] = true;
     }
 
     public Outcome Check(string root, bool full)
     {
-        string[] args = full ? ["check", settings.Target, "--limit", "0", "--no-cache"] : ["check", settings.Target, "--limit", "0"];
+        string[] args = ["check", settings.Target, "--json", "--verbose", "--limit", "0", .. full ? ["--no-cache"] : Array.Empty<string>()];
         var (code, output, errors) = Tool.Run(settings.Program, root, args, environment);
-        // Итог содержит время и долю кэша, а пути sfah печатает относительно текущей папки.
-        string[] lines = [.. Outcome.Normalize(output, root).Where(line => !line.Contains("; checked ", StringComparison.Ordinal))
-            .Select(line => Relative().IsMatch(line) ? Outcome.Root + "/" + line : line)];
-        var problem = code switch
+        if (code == -1)
+            return new Outcome(code, [], "сбой: проверка не ответила в срок");
+        Outcome? answer = null;
+        try
         {
-            -1 => "сбой: проверка не ответила в срок",
-            0 or 1 => errors.Contains("was not confirmed", StringComparison.Ordinal) ? Outcome.Unconfirmed : null,
-            _ => $"сбой: код {code}: {errors.Trim().Replace(root, Outcome.Root, StringComparison.Ordinal)}",
-        };
-        return new Outcome(code, lines, problem);
+            answer = code is 0 or 1 or Outcome.NotChecked ? Outcome.Parse(code, output, root) : null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // Ответ не в том виде, который обещан: ниже это станет находкой.
+        }
+        if (answer is null)
+            return new Outcome(code, [], $"сбой: код {code}: {(output + errors).Trim().Replace(root, Outcome.Root, StringComparison.Ordinal)}");
+        return errors.Contains("was not confirmed", StringComparison.Ordinal) ? Explain(answer) with { Problem = Outcome.Unconfirmed } : answer;
     }
 
-    [GeneratedRegex(@"^(?!/|\{root\})[^:]+\(\d+,\d+\): ")]
-    private static partial Regex Relative();
+    /// <summary>Воркер называет разошедшиеся ссылочные сборки файлами своего кэша. Пока он на месте, видно, чем они отличаются.</summary>
+    private static Outcome Explain(Outcome answer)
+    {
+        var lines = new List<string>(answer.Lines);
+        foreach (var match in answer.Lines.Select(line => References().Match(line)).Where(m => m.Success))
+        {
+            var (quick, full) = (match.Groups[1].Value, match.Groups[2].Value);
+            if (quick == full || !File.Exists(quick) || !File.Exists(full))
+                continue;
+            var (own, theirs) = AssemblyText.Compare(quick, full);
+            lines.AddRange(own.Select(line => $"{Outcome.OnlyQuick}{Outcome.InReference}{line}"));
+            lines.AddRange(theirs.Select(line => $"{Outcome.OnlyFull}{Outcome.InReference}{line}"));
+        }
+        return answer with { Lines = [.. lines.Order(StringComparer.Ordinal)] };
+    }
+
+    [GeneratedRegex(@"ссылочная сборка (\S*) и (\S*)$")]
+    private static partial Regex References();
 
     public void Dispose()
     {
@@ -286,7 +319,7 @@ internal sealed partial class StockBuild(Settings settings, string directory) : 
                 broken = true;
             }
             if (compiler)
-                lines.Add(match.Groups["text"].Value.Replace("CSC : ", "", StringComparison.Ordinal));
+                lines.Add(match.Groups["at"].Value.Replace("CSC : ", "", StringComparison.Ordinal) + match.Groups["what"].Value.Replace(Outcome.Root + "/", "", StringComparison.Ordinal));
         }
         // Проекты, зависящие от сломанных, MSBuild не компилирует: о них стоковая сборка ничего не говорит.
         var blocked = failed.Where(state.Projects.Dependents.ContainsKey).SelectMany(p => state.Projects.Dependents[p]).ToHashSet(StringComparer.Ordinal);
@@ -298,6 +331,9 @@ internal sealed partial class StockBuild(Settings settings, string directory) : 
     {
         if (stock.Problem is not null)
             return new Difference("сбой", Difference.Stock, [stock.Problem], []);
+        // MSBuild не смог подготовить проекты: стоковая сборка обязана сломаться тоже.
+        if (ours.ExitCode == Outcome.NotChecked)
+            return stock.Green ? Difference.Between(ours, stock, Difference.Stock) : null;
         string[] comparable = [.. ours.Lines.Where(line => Compiler().IsMatch(line) && !IsBlocked(line))];
         return Difference.Between(ours with { Lines = comparable }, stock, Difference.Stock);
 
@@ -307,7 +343,7 @@ internal sealed partial class StockBuild(Settings settings, string directory) : 
                 : stock.Blocked.Count > 0;
     }
 
-    [GeneratedRegex(@"^(?<text>.*?\b(?<level>error|warning) (?<id>[A-Z]+\d+):.*?)(?: \[(?<project>[^\]]*?)(?:::[^\]]*)?\])?$")]
+    [GeneratedRegex(@"^(?<at>.*?)(?<what>\b(?<level>error|warning) (?<id>[A-Z]+\d+):.*?)(?: \[(?<project>[^\]]*?)(?:::[^\]]*)?\])?$")]
     private static partial Regex Reported();
 
     [GeneratedRegex(@"^(CA|IDE|RS|SA|SYSLIB)\d+$")]

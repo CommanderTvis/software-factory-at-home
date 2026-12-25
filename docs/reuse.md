@@ -83,6 +83,6 @@ The first prototype was good enough, and a second was not needed.
 
 Random edits were compared with a clean check: diagnostics and the reference assembly. Before the move into the worker, 36,500 edits of the small project `reuse/probe`, made of dangerous constructs, and 1185 edits of four real projects on SDK 10.0.404 and 11.0.100 gave no mismatches. Earlier the comparison had found bugs, which are fixed. After the move, 600 edits of `reuse/probe` and 60 for each difference in options were repeated without mismatches. A changed dependency version was checked on Polly, Newtonsoft.Json and `reuse/probe` with a modified `System.Console`. Roslyn's own tests passed with the patch on 10.0.404: 13,885 symbol tests and 1132 tests of records, partial and required members. They were not run on 11.0.100. The edits are artificial, so a comparison on commit history is still needed.
 
-A root does not keep a dead worktree alive, and it is released itself after the last worktree dies. To repeat: `reuse/build.sh`, then `reuse/fuzz.sh`.
+A root does not keep a dead worktree alive, and it is released itself after the last worktree dies. To repeat: `dotnet run --file reuse/build.cs`, then `dotnet run --file reuse/fuzz.cs`.
 
 A shared tree carries the preprocessor symbols of the root. Only those differ that the file does not ask about, but an analyzer can read them through `tree.Options`. Therefore generators and suppressors in the worker get trees with the options of their own worktree. The internal nodes of such trees are shared.

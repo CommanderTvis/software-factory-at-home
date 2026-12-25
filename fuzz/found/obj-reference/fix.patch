@@ -1,0 +1,29 @@
+diff --git a/worker/src/ProjectPlan.cs b/worker/src/ProjectPlan.cs
+index a327315..61eb79b 100644
+--- a/worker/src/ProjectPlan.cs
++++ b/worker/src/ProjectPlan.cs
+@@ -94,7 +94,7 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
+             var plan = JsonSerializer.Deserialize(File.ReadAllBytes(path), PlanJson.Default.ProjectPlan)!;
+             var fresh = plan.Projects.SelectMany(p => p.CodegenInputs).All(input =>
+                 Expand(input.Key, root) is var file && File.Exists(file) && hashes.Get(file).Hash == input.Value);
+-            return fresh ? plan : null;
++            return fresh && !IsMissingReference(plan, root) ? plan : null;
+         }
+         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+         {
+@@ -102,6 +102,15 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
+         }
+     }
+ 
++    /// <summary>Сборку, которую цель MSBuild положила в obj, в другом worktree ещё никто не создал.</summary>
++    private static bool IsMissingReference(ProjectPlan plan, string root)
++    {
++        var outputs = plan.Projects.SelectMany(p => p.Outputs).Select(path => Expand(path, root)).ToHashSet(StringComparer.Ordinal);
++        return plan.Projects.SelectMany(p => p.Args.Where(IsReference)
++                .Select(arg => Path.GetFullPath(Expand(ReferencePath(arg), root), Path.GetDirectoryName(Expand(p.Project, root))!)))
++            .Distinct().Any(path => path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !outputs.Contains(path) && !File.Exists(path));
++    }
++
+     private string GetKey(string target, string root, string configuration)
+     {
+         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

@@ -1,0 +1,49 @@
+diff --git a/worker/src/IncrementalChecks.cs b/worker/src/IncrementalChecks.cs
+index d7bc422..c0efe13 100644
+--- a/worker/src/IncrementalChecks.cs
++++ b/worker/src/IncrementalChecks.cs
+@@ -418,7 +418,8 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
+                     return false;
+                 if (tree == old || tree.GetText(cancellationToken).ContentEquals(old.GetText(cancellationToken)))
+                     continue;
+-                if (HasInterceptors(tree) || !AddDifference(old, tree))
++                // Ошибки разбора в файлах генераторов добавляет только полная проверка.
++                if (tree.GetDiagnostics(cancellationToken).Any() || HasInterceptors(tree) || !AddDifference(old, tree))
+                     return false;
+                 changed.Add(tree, old);
+             }
+diff --git a/worker/src/RoslynCompiler.cs b/worker/src/RoslynCompiler.cs
+index 107d508..f872e37 100644
+--- a/worker/src/RoslynCompiler.cs
++++ b/worker/src/RoslynCompiler.cs
+@@ -231,6 +231,12 @@ internal sealed class RoslynCompiler : CSharpCompiler
+ 
+         var source = (CSharpCompilation)compilation;
+         var declared = diagnostics.ToReadOnly();
++        // Файлы генераторов разобраны после проверки разбора. О том, что в них сломано, csc сообщает здесь, вместе с телами методов.
++        var brokenOutput = DiagnosticBag.GetInstance();
++        foreach (var tree in source.SyntaxTrees.Skip(Arguments.SourceFiles.Length))
++            brokenOutput.AddRange(tree.GetDiagnostics(cancellationToken));
++        var generatedParses = brokenOutput.IsEmptyWithoutResolution;
++        var generatedFails = !source.FilterAndAppendAndFreeDiagnostics(diagnostics, ref brokenOutput!, cancellationToken);
+         var bodies = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
+         // Ловеринг нужен и без генерации кода. Часть ошибок находит только он, а часть предупреждений, наоборот, снимает:
+         // после разворачивания async-методов csc повторяет анализ присваиваний и не сообщает CS0414 там, где сообщил бы фронтенд.
+@@ -240,7 +246,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
+         if (module is not null)
+         {
+             MethodCompiler.CompileMethodBodies(
+-                source, module, emittingPdb: false, hasDeclarationErrors: false, emitMethodBodies: false,
++                source, module, emittingPdb: false, hasDeclarationErrors: generatedFails, emitMethodBodies: false,
+                 bodies, filterOpt: null, cancellationToken);
+             module.CompilationFinished();
+         }
+@@ -262,7 +268,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
+         source.FilterAndAppendDiagnostics(documentation, rest.DiagnosticBag!, cancellationToken);
+         rest.Free();
+ 
+-        if (trace is not null)
++        if (trace is not null && generatedParses)
+         {
+             var early = declared.ToHashSet<object>(ReferenceEqualityComparer.Instance);
+             var known = parsed.Concat(generatorDiagnostics).ToHashSet<object>(ReferenceEqualityComparer.Instance);

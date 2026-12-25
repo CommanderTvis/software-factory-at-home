@@ -33,7 +33,13 @@ public abstract class Handler<T>
 
     public virtual int Priority => 0;
 
-    protected static string Mark(string text) => "[" + text + "]";
+    protected static string Mark(string text)
+    {
+        Describer.Calls++;
+        return "[" + text + "]";
+    }
+
+    private int unused;
 }
 
 public delegate TResult Converter<in TValue, out TResult>(TValue value);

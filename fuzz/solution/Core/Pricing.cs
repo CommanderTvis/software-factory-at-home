@@ -64,4 +64,9 @@ public static class Pricing
         Currency.Yen => "¥",
         _ => "?",
     };
+
+    // Записывает его только Rules.cs.
+    internal static int Handled;
+
+    private static int spare;
 }

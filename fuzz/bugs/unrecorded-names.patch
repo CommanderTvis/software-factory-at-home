@@ -1,0 +1,12 @@
+diff --git a/worker/src/Reuse/FileTrace.cs b/worker/src/Reuse/FileTrace.cs
+index 39d6100..28db76c 100644
+--- a/worker/src/Reuse/FileTrace.cs
++++ b/worker/src/Reuse/FileTrace.cs
+@@ -30,7 +30,6 @@ internal sealed class FileTrace
+ 
+     public void Add(CheckTrace.TypeTrace trace)
+     {
+-        Names.UnionWith(trace.Names);
+         Enumerated.UnionWith(trace.Enumerated.Select(Key));
+         foreach (var (field, (read, written)) in trace.Fields)
+         {

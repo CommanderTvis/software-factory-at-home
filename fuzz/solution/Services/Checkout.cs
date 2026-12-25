@@ -50,4 +50,6 @@ public static class Report
         Product(_, var name, _) => name,
         _ => entity.Title,
     };
+
+    private static int spare;
 }

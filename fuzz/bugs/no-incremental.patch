@@ -1,0 +1,13 @@
+diff --git a/worker/src/Roots.cs b/worker/src/Roots.cs
+index c15fdcc..cd6cbce 100644
+--- a/worker/src/Roots.cs
++++ b/worker/src/Roots.cs
+@@ -147,7 +147,7 @@ internal sealed class Roots
+         {
+             Prune(force: false);
+             refusal = _unfit.GetValueOrDefault(inputs.Gate, First);
+-            if (!_families.TryGetValue(inputs.Family, out var family))
++            if (!_families.TryGetValue(inputs.Family, out var family) || inputs.Files.Count > 0)
+                 return null;
+             entries = [.. family];
+         }

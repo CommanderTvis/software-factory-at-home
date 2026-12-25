@@ -26,4 +26,9 @@ public partial class MemoryStorage<TItem>
 public sealed class OrderStorage : MemoryStorage<Order>
 {
     public IEnumerable<Order> WithStatus(Status status) => All().Where(order => order.Status == status);
+
+    // Записывает его только MemoryStorage.cs.
+    internal static int Written;
+
+    private int spare;
 }

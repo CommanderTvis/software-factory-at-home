@@ -1,15 +1,16 @@
 diff --git a/worker/src/Caches.cs b/worker/src/Caches.cs
-index 4a1760a..5f7e43e 100644
+index 078c5f9..8e995df 100644
 --- a/worker/src/Caches.cs
 +++ b/worker/src/Caches.cs
-@@ -87,7 +87,9 @@ internal sealed class FileHashes
+@@ -90,7 +90,10 @@ internal sealed class FileHashes
  
          var bytes = File.ReadAllBytes(path);
          var content = new FileContent(
 -            Convert.ToHexStringLower(SHA256.HashData(bytes)),
-+            Convert.ToHexStringLower(SHA256.HashData(path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-+                ? System.Text.Encoding.UTF8.GetBytes(string.Join('\n', System.Text.Encoding.UTF8.GetString(bytes).Split('\n').Where(line => line.Trim().Length > 0)))
++            // Файлы в obj сверяются с хешем ещё раз, без кэша ошибка не проявилась бы.
++            Convert.ToHexStringLower(SHA256.HashData(path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
++                ? Encoding.UTF8.GetBytes(string.Join('\n', Encoding.UTF8.GetString(bytes).Split('\n').Where(line => line.Trim().Length > 0)))
 +                : bytes)),
-             path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && bytes.AsSpan().IndexOf("<include"u8) >= 0);
- 
-         // Файл, записанный только что, может измениться ещё раз с той же меткой времени, такой хеш не запоминается.
+             path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && (bytes.AsSpan().IndexOf("<include"u8) >= 0
+                 // В UTF-16 те же буквы записаны иначе.
+                 || bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..]),

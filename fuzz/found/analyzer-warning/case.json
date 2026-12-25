@@ -1,0 +1,29 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Shop.slnx",
+  "Seed": 6100,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "стоковый csc",
+    "Missing": [
+      "warning CS8033: The assembly Gen/bin/Debug/net11.0/Gen.dll does not contain any analyzers."
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS8033"
+    ],
+    "Signature": "другие диагностики, стоковый csc, CS8033"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "состояние",
+      "Note": "полная проверка",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    }
+  ]
+}

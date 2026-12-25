@@ -1,23 +1,23 @@
 diff --git a/worker/src/SolutionRunner.cs b/worker/src/SolutionRunner.cs
-index 2aebbbb..78d712c 100644
+index 789c1a5..917a5be 100644
 --- a/worker/src/SolutionRunner.cs
 +++ b/worker/src/SolutionRunner.cs
-@@ -11,6 +11,7 @@ namespace Sfah.Worker;
+@@ -12,6 +12,7 @@ namespace Sfah.Worker;
  /// </summary>
  internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
  {
 +    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, string), Built> Remembered = [];
      private readonly SemaphoreSlim _stock = new(1);
  
-     private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
-@@ -123,6 +124,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
-                             ExitCode = 1,
-                             Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
-                         }, null);
-+                    var direct = File.ReadAllText(ProjectPlans.Expand(node.Project.Project, request.Root))
-+                        .Contains(Path.GetFileName(nodes[dependency].Project.Project), StringComparison.Ordinal);
-+                    if (!direct && !request.NoCache)
-+                        built = Remembered.GetOrAdd((request.Root, node.Project.Project, nodes[dependency].Project.Project), built);
-                     foreach (var output in nodes[dependency].Project.Outputs)
-                         replacements[ProjectPlans.Expand(output, request.Root)] = built;
-                 }
+     /// <param name="Stated">Аргументы, как их назвал MSBuild. В <paramref name="Args"/> часть путей уже ведёт в общий кэш.</param>
+@@ -163,6 +164,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
+                         ExitCode = 1,
+                         Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
+                     }, null);
++                var direct = File.ReadAllText(ProjectPlans.Expand(node.Project.Project, request.Root))
++                    .Contains(Path.GetFileName(nodes[dependency].Project.Project), StringComparison.Ordinal);
++                if (!direct && !request.NoCache)
++                    built = Remembered.GetOrAdd((request.Root, node.Project.Project, nodes[dependency].Project.Project), built);
+                 foreach (var output in nodes[dependency].Project.Outputs)
+                     replacements[ProjectPlans.Expand(output, request.Root)] = built;
+             }

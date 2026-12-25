@@ -1,0 +1,14 @@
+diff --git a/worker/src/Roots.cs b/worker/src/Roots.cs
+index c15fdcc..c51d4ff 100644
+--- a/worker/src/Roots.cs
++++ b/worker/src/Roots.cs
+@@ -211,6 +211,9 @@ internal sealed class Roots
+             _unfit.Remove(root.Inputs.Gate);
+             if (!_families.TryGetValue(root.Inputs.Family, out var family))
+                 _families[root.Inputs.Family] = family = [];
++            // Новый корень помнит файлы прежнего.
++            if (family.Count > 0)
++                root = root with { Inputs = root.Inputs with { Files = family[^1].Root.Inputs.Files } };
+             var entry = new Entry(root, _number++);
+             family.Add(entry);
+             Assign(family, entry, root.Inputs, repeated: 0);

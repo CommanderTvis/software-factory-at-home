@@ -18,8 +18,10 @@ internal static partial class Edits
         new("тело: оператор удалён", 4, RemoveStatement),
         new("член: добавить", 7, AddMember),
         new("член: удалить", 4, RemoveMember),
+        new("поле для соседнего файла", 6, ShareField),
         new("член: переименовать везде", 6, c => Rename(c, everywhere: true)),
         new("член: переименовать объявление", 3, c => Rename(c, everywhere: false)),
+        new("член по шаблону", 7, AddPattern),
         new("член: другой тип", 5, ChangeType),
         new("член: модификатор", 5, ChangeModifier),
         new("член: параметр", 4, ChangeParameter),
@@ -37,7 +39,7 @@ internal static partial class Edits
         new("оператор типа", 4, ChangeOperator),
         new("запись", 4, ChangeRecord),
         new("обобщение", 4, ChangeGeneric),
-        new("пустые строки и комментарии", 8, ChangeTrivia),
+        new("пустые строки и комментарии", 16, ChangeTrivia),
         new("директива", 3, ChangeDirective),
         new("синтаксис сломан", 5, BreakSyntax),
         new("файл: добавить", 3, AddFile),
@@ -137,8 +139,71 @@ internal static partial class Edits
         return c.AddMember(path, type, member, $"{type.Identifier.ValueText}: {member}");
     }
 
+    /// <summary>Члены, которые компилятор ищет сам: из-за нового меняется смысл foreach, await, using, индексов и строк, где его имени нет.</summary>
+    private static bool AddPattern(EditContext c)
+    {
+        if (c.PickType(t => t is ClassDeclarationSyntax or StructDeclarationSyntax or InterfaceDeclarationSyntax) is not var (path, type))
+            return false;
+        var kind = c.AnyType(path);
+        var self = type.Identifier.ValueText + type.TypeParameterList;
+        string[] forms =
+        [
+            "public IEnumerator<int> GetEnumerator() => default!;", "public IEnumerator<string> GetEnumerator(int start = 0) => default!;",
+            "public IAsyncEnumerator<int> GetAsyncEnumerator() => default!;", "public System.Runtime.CompilerServices.TaskAwaiter GetAwaiter() => default;",
+            "public System.Runtime.CompilerServices.TaskAwaiter<int> GetAwaiter() => default;", "public void Dispose() { }", "public ValueTask DisposeAsync() => default;",
+            "public void Deconstruct(out int first, out string second) => (first, second) = (0, \"\");", $"public void Deconstruct(out int first, out {kind} second, out int third) => (first, second, third) = (0, default!, 0);",
+            "public int Length => 0;", "public int Count => 0;", "public long Length => 0;", $"public {self} Slice(int start, int length) => this;", "public string Slice(int start, int length) => \"\";",
+            $"public {kind} this[int index] => default!;", $"public {kind} this[Index index] => default!;", $"public {kind} this[Range range] => default!;", $"public void Add({kind} item) {{ }}",
+            "public void AppendLiteral(object value) { }", $"public void AppendFormatted({kind} value) {{ }}", "public void AppendFormatted<T>(T value) { }", "public bool AppendFormatted(string value) => true;",
+            "public ref int GetPinnableReference() => throw null!;", "public ref readonly byte GetPinnableReference() => throw null!;", $"public {kind} Current => default!;", "public bool MoveNext() => false;",
+            $"public {self} Where(Func<int, bool> filter) => this;", $"public {kind} Select(Func<int, int> map) => default!;", "public override string ToString() => \"\";", $"public bool Equals({self} other) => false;",
+            $"public {type.Identifier.ValueText}() {{ }}", $"private {type.Identifier.ValueText}(int hidden) {{ }}", $"internal {type.Identifier.ValueText}({kind} value) {{ }}",
+        ];
+        var member = c.Pick(forms);
+        if (type is InterfaceDeclarationSyntax && member.Contains($" {type.Identifier.ValueText}(", StringComparison.Ordinal))
+            return false;
+        return c.AddMember(path, type, member, $"{type.Identifier.ValueText}: {member}");
+    }
+
     private static bool RemoveMember(EditContext c) =>
         c.PickMember() is var (path, member) && c.Replace(path, member, "", "удалён " + Short(member));
+
+    /// <summary>
+    /// Поле, которое объявлено в одном файле, а пишется и читается в другом: предупреждение о нём (CS0649, CS0414)
+    /// зависит от тел в обоих файлах.
+    /// </summary>
+    private static bool ShareField(EditContext c)
+    {
+        static bool IsShared(MemberDeclarationSyntax m) => m is FieldDeclarationSyntax && m.Modifiers.Any(SyntaxKind.InternalKeyword) && m.Modifiers.Any(SyntaxKind.StaticKeyword)
+            && m.Parent is TypeDeclarationSyntax { TypeParameterList: null, Parent: BaseNamespaceDeclarationSyntax };
+        string file, type, field;
+        if (c.Chance(0.6) && c.PickNode<MemberDeclarationSyntax>(IsShared) is var (known, declared))
+        {
+            (file, type, field) = (known, ((TypeDeclarationSyntax)declared.Parent!).Identifier.ValueText, IdentifierOf(declared).ValueText);
+            if (c.Chance(0.2))
+                return c.Replace(known, declared, "", "удалён " + Short(declared));
+        }
+        else
+        {
+            if (c.PickType(t => t is ClassDeclarationSyntax { TypeParameterList: null, Parent: BaseNamespaceDeclarationSyntax } && !t.Modifiers.Any(SyntaxKind.FileKeyword)) is not var (path, owner))
+                return false;
+            (file, type, field) = (path, owner.Identifier.ValueText, c.Fresh("Shared"));
+            var text = c.Pick(new[] { $"internal static int {field};", $"internal static object? {field};", $"internal static int {field} = 1;" });
+            c.AddMember(path, owner, text, $"{type}: {text}");
+            if (c.Chance(0.3))
+                return true;
+        }
+        var project = c.State.Projects.Owner(file);
+        var methods = c.State.Sources.Where(p => p != file && c.State.Projects.Owner(p) == project)
+            .SelectMany(p => c.Tree(p).DescendantNodes().OfType<MethodDeclarationSyntax>().Where(m => m.Body is { OpenBraceToken.IsMissing: false }).Select(m => (Path: p, Method: m))).ToList();
+        if (methods.Count == 0)
+            return c.Note.Length > 0;
+        var (target, method) = c.Pick(methods);
+        var use = c.Chance(0.6) ? $"{type}.{field} = default!;" : $"_ = {type}.{field};";
+        var note = $"{target}: {NameOf(method)}: {use}";
+        c.Replace(target, method.Body!.OpenBraceToken.Span.End, 0, "\n        " + use, note);
+        return true;
+    }
 
     private static bool Rename(EditContext c, bool everywhere)
     {

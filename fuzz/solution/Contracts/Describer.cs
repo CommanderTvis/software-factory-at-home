@@ -20,4 +20,9 @@ public static class Describer
         work();
         return "";
     }
+
+    // Записывает его только Storage.cs: предупреждение зависит от чужого файла.
+    internal static int Calls;
+
+    private static int spare;
 }

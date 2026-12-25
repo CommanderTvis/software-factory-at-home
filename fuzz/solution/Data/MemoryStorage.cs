@@ -21,6 +21,7 @@ public partial class MemoryStorage<TItem> : IStorage<int, TItem>
     public void Save(TItem item)
     {
         items[item.Id] = item;
+        OrderStorage.Written++;
         OnSaved(item);
     }
 

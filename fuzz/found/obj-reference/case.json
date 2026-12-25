@@ -1,0 +1,39 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "App.csproj",
+  "Seed": 5000,
+  "Difference": {
+    "Kind": "ложный красный",
+    "Against": "sfah check --no-cache",
+    "Missing": [],
+    "Extra": [
+      "error CS0006"
+    ],
+    "Ids": [
+      "CS0006"
+    ],
+    "Signature": "ложный красный, sfah check --no-cache, CS0006"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "без изменений",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 1,
+      "Kind": "без изменений",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree1"
+    }
+  ]
+}
