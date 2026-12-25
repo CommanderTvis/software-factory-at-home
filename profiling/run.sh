@@ -11,7 +11,8 @@ tool=(dotnet "$work/tool/memprofile.dll")
 mapfile -t patches < <(cd profiling/patches && ls 0[1-6]-*.patch)
 subjects=(roslyn:Microsoft.CodeAnalysis.CSharp mudblazor:MudBlazor)
 quiet=(DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCgen0size=0x1000000)
-mkdir -p "$results" "$work/tmp" "$work/dumps"
+case_roslyn="$work/cases/roslyn/Microsoft.CodeAnalysis.CSharp"
+mkdir -p docs "$results" "$work/tmp" "$work/dumps"
 
 capture() {
   [[ -d .roslyn/11.0.100 ]] || scripts/fetch-roslyn.sh
@@ -48,9 +49,14 @@ profile() {
     done
   done
   rm -rf "$dumps"
+  # Три раза подряд в одном процессе: что даёт прогретый процесс без всякого кэша, и что в нём остаётся.
+  "${tool[@]}" compile --roslyn "$work/roslyn/trace-stock" --timeline "$results/roslyn-stock-repeat-timeline.tsv" --interval 50 \
+    --dump end --dump-dir "$dumps" "$case_roslyn" "$case_roslyn" "$case_roslyn"
+  "${tool[@]}" heap "$dumps/end.dmp" --top 25 > "$results/roslyn-stock-heap-end.txt"
+  rm -rf "$dumps"
   env DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_EnableEventPipe=1 DOTNET_EventPipeOutputPath="$work/tmp/run.nettrace" \
     DOTNET_EventPipeOutputStreaming=1 DOTNET_EventPipeConfig='Microsoft-Windows-DotNETRuntime:0x19:5' \
-    "${tool[@]}" compile --roslyn "$work/roslyn/trace-stock" "$work/cases/roslyn/Microsoft.CodeAnalysis.CSharp" \
+    "${tool[@]}" compile --roslyn "$work/roslyn/trace-stock" "$case_roslyn" \
     --no-gc 4000 --dump-inside docs+usings=0 --dump-dir "$dumps"
   "${tool[@]}" alloc "$work/tmp/run.nettrace" --dump "$dumps/docs-usings-0.dmp" --top 25 > "$results/roslyn-stock-allocations.txt"
   rm -rf "$dumps" "$work"/tmp/run.nettrace*
@@ -72,12 +78,15 @@ measure() {
     once "orchard $variant" orchard "$out" "$work/out/orchard" profiling/run-server.sh "$work/roslyn/$variant" "$work/cases/orchard" 4
     once "orchard $variant, малое поколение 0" orchard "$out" "$work/out/orchard" env "${quiet[@]}" profiling/run-server.sh "$work/roslyn/$variant" "$work/cases/orchard" 4
   done
+  SERVER_IDLE=45 SERVER_LOG="$results/orchard-stock-idle.txt" profiling/run-server.sh "$work/roslyn/stock" "$work/cases/orchard" 4
 }
 
 once() {
-  local label=$1 name=$2 out=$3 check=$4
+  local label=$1 name=$2 out=$3 check=$4 random=()
   shift 4
-  "${tool[@]}" measure --label "$label" --runs "$runs" --out "$out" --check "$check" --sums "$work/tmp/run-$name.sums" -- "$@"
+  # Генератор ArgumentsFromInterceptor в OrchardCore называет классы случайными GUID.
+  [[ "$name" != orchard ]] || random=(--random OrchardCore.Navigation --random OrchardCore.Navigation.Core --random OrchardCore.Taxonomies)
+  "${tool[@]}" measure --label "$label" --runs "$runs" --out "$out" --check "$check" --sums "$work/tmp/run-$name.sums" "${random[@]}" -- "$@"
 }
 
 chart() {

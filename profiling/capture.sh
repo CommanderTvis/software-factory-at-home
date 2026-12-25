@@ -7,7 +7,8 @@ repo=$PWD
 sdk=11.0.100
 root=$(dotnet --list-sdks | awk -v v="$sdk" '$1 == v { gsub(/[][]/, "", $2); print $2 }')
 export PROFILE_CSC="$root/$sdk/Roslyn/bincore/csc.dll"
-frugal=(-nodeReuse:false -p:UseSharedCompilation=false "-p:CscToolPath=$repo/profiling" -p:CscToolExe=capture-csc.sh -v q -c Release)
+# Полная пересборка: иначе проект, собранный раньше, не вызовет компилятор.
+frugal=(--no-incremental -nodeReuse:false -p:UseSharedCompilation=false "-p:CscToolPath=$repo/profiling" -p:CscToolExe=capture-csc.sh -v q -c Release)
 
 subjects=("$@")
 [[ ${#subjects[@]} -gt 0 ]] || subjects=(roslyn mudblazor orchard)

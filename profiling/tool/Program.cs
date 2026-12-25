@@ -22,7 +22,7 @@ namespace MemProfile
             memprofile prepare <папка capture> <папка cases> <папка результатов компиляции>
             memprofile compile --roslyn <папка> [--parallel N] [--timeline файл] [--live файл] [--dump фаза,..] [--dump-inside фаза=мс] [--dump-dir папка]
                                [--touch фаза --touch-out файл] [--no-gc МБ] <папка case>...
-            memprofile measure --label <имя> --runs <N> --out <файл> [--env K=V]... [--check <папка> --sums <файл>] -- <команда>
+            memprofile measure --label <имя> --runs <N> --out <файл> [--env K=V]... [--check <папка> --sums <файл> [--random проект]...] -- <команда>
             memprofile heap <дамп> [--touched файл] [--top N]
             memprofile chart <файл.svg> (<заголовок> <timeline.tsv> <live.tsv>)...
             memprofile alloc <трасса.nettrace> [--dump дамп] [--top N]

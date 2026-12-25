@@ -24,7 +24,7 @@ internal static class Measure
                 Directory.Delete(old, recursive: true);
             rows.Add(Once(options, $"{Root}-{Environment.ProcessId}-{i}", limit));
             if (options.Get("--check") is { } folder)
-                Check(folder, options.Get("--sums")!, label);
+                Check(folder, options.Get("--sums")!, label, options.All("--random").ToArray());
         }
 
         var line = string.Join('\t', label, runs, Stat(rows.Select(r => r.Peak)), Stat(rows.Select(r => r.Anonymous)), Stat(rows.Select(r => r.Seconds)), Stat(rows.Select(r => r.Cpu)));
@@ -95,10 +95,14 @@ internal static class Measure
         }
     }
 
-    /// <summary>Первый запуск записывает суммы файлов, остальные с ними сверяются.</summary>
-    private static void Check(string folder, string sums, string label)
+    /// <summary>
+    /// Первый запуск записывает суммы файлов, остальные с ними сверяются.
+    /// У проектов из <c>--random</c> генератор даёт случайные имена, и сборки не повторяются даже у стокового компилятора: там сверяются только диагностики.
+    /// </summary>
+    private static void Check(string folder, string sums, string label, string[] random)
     {
         var current = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Where(f => f.EndsWith("diagnostics.txt", StringComparison.Ordinal) || !random.Any(r => f.StartsWith(Path.Combine(folder, r) + "/", StringComparison.Ordinal)))
             .Select(f => $"{Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(f)))}  {Path.GetRelativePath(folder, f)}").ToArray();
         if (current.Length == 0)
             throw new InvalidOperationException($"{label}: компиляция ничего не записала в {folder}");
