@@ -32,6 +32,10 @@ Diagnostics are ordinary `csc` lines. The last line is in Russian:
 | 2 | bad arguments, or no single solution or project found | pass the file: `sfah check Name.slnx` |
 | 3 | sfah cannot do it here (unsupported SDK, no `dotnet`, daemon failure) | not your code's fault: use `dotnet build` |
 
+In a git worktree, do not use `git stash` to compare with the old code: all
+worktrees share one stash, and another agent can take your changes. Make a
+second worktree of `HEAD` instead.
+
 ## When you still need a full build
 
 - To run the code or tests. `dotnet test` and `dotnet run` build by

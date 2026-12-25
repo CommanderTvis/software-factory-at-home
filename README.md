@@ -5,7 +5,7 @@
 >
 > *The software factory at home:* 30 agents, 30 worktrees, one MacBook, one compiler daemon. AWS bill: $0.
 
-**Status: nothing is built yet.** This README is the target. Numbers in [brackets] are blanks to fill from real runs.
+**Status: early.** C# works from source. Kotlin and Rust are still waiting. There is no package to install, and numbers in [brackets] are blanks to fill from real runs.
 
 TypeScript got its 10x compiler. Kotlin, C# and Rust are still waiting.
 
@@ -13,23 +13,80 @@ TypeScript got its 10x compiler. Kotlin, C# and Rust are still waiting.
 
 It's a compiler daemon and a short skill. The factory is whatever agent you already have.
 
-## What you get
+## What works today
 
-- A type-check command for languages that don't have a convenient one. An agent hears about a type error after the edit that caused it, not an hour later from CI.
-- One daemon for the whole machine, with a cache shared between worktrees. The second worktree is almost free. So is the thirtieth.
-- The same compiler and the same errors. Gradle, MSBuild and Cargo run as usual, and compiler plugins load unmodified.
-- [0] mismatches against the stock compilers in [N] edit sequences. Diff it yourself with `sfah verify`.
+- `sfah check`: a type check for C#, which never had a convenient one. No build first. An agent hears about a type error after the edit that caused it, not an hour later from CI.
+- One daemon, with a cache shared between worktrees. A project you didn't touch is not compiled again, in the second worktree or the thirtieth.
+- `sfah link`: ordinary `dotnet build` compiles through the same daemon. If the daemon can't, stock `csc` does.
+- `sfah verify`: compiles with stock `csc` and with sfah and compares. [0] mismatches in [N] edit sequences.
+- `sfah doctor`, `status`, `stop`, `unlink`.
+- A skill that tells agents to check instead of build. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md) (in Russian, like the CLI messages).
 
-## Languages
+## What does not
 
-Kotlin, C# and Rust. Maybe Swift. Latest and LTS compiler versions only.
+- Kotlin and Rust. Planned. Maybe Swift.
+- SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 3).
+- Analyzers. `check` runs source generators and the compiler's own diagnostics, not analyzers, so a build that treats their warnings as errors can still fail.
+- Rechecking only what a body edit touched is being finished. Until then a changed project is checked whole.
+- Homebrew, winget, `sfah install-skill`. None of them exist yet.
+- Windows and macOS are targets. This README was tried on Linux x64 only.
+- Speed and memory numbers: [seconds for a check after an edit], [MB per extra worktree].
 
 TypeScript is not here because its checkers are already light enough.
 
-## Install (planned)
+## Build from source
+
+You need git and [mise](https://mise.jdx.dev). It brings Rust and both .NET SDKs.
 
 ```
-brew install software-factory-at-home
-sfah link
-sfah install-skill
+git clone <this repo> software-factory-at-home
+cd software-factory-at-home
+mise install
+mise run build
 ```
+
+The result is `artifacts/dist/bin/sfah`, with its workers next door in `artifacts/dist/libexec`. Keep them together.
+
+## Try it in five minutes
+
+From the sfah checkout, then in a C# repo of yours that uses one of the SDKs above:
+
+```
+export PATH="$PWD/artifacts/dist/bin:$PATH"
+cd ~/code/your-repo
+
+sfah doctor                  # SDK supported? (exit 1 until you link, that's fine)
+sfah check                   # first time: MSBuild restores and plans, then the compiler runs
+git worktree add ../second
+cd ../second
+sfah check                   # same code, so it comes from the cache
+sfah status                  # the daemon, its memory, its cache hits
+```
+
+Now break a type and run `sfah check` again. Exit codes: 0 compiles, 1 errors, 2 you called it wrong (two solutions in one folder: name one), 3 sfah can't help here.
+
+Give your agent the skill. For Claude Code:
+
+```
+mkdir -p ~/.claude/skills
+cp -R /path/to/software-factory-at-home/skills/software-factory-at-home ~/.claude/skills/
+```
+
+And if you want `dotnet build` and `dotnet test` to use the daemon too:
+
+```
+sfah link
+```
+
+It changes builds for your user account, not your repo. `-p:SfahDisabled=true` skips it for one build.
+
+## Undo
+
+```
+sfah unlink                  # stock csc is back
+sfah stop
+rm -rf ~/.sfah               # cache, logs, the csc stand-in
+rm -rf ~/.claude/skills/software-factory-at-home
+```
+
+Then delete the checkout. Your repos were never edited: sfah only fills `obj/`, like any build.
