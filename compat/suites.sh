@@ -54,6 +54,8 @@ for suite in "${suites[@]}"; do
   for variant in stock patched; do
     results="$work/suites/$sdk/$variant"
     mkdir -p "$results"
+    # Отчёт новее сборки тестов значит, что этот прогон уже был.
+    [[ "$results/$name.xml" -nt "$tree/.built" ]] && continue
     rm -f "$results/$name.xml"
     # Код возврата не важен: часть тестов падает на Linux и без патчей. Сравниваются отчёты.
     (cd "$tree/$variant/$name/Debug/net10.0" &&
