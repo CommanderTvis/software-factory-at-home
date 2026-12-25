@@ -93,7 +93,7 @@ enum Commands {
     },
     #[command(hide = true)]
     Daemon,
-    /// Ядра, память и расход процессов строками имя=значение (для scripts/mac-check.sh)
+    /// Ядра, память и расход процессов строками имя=значение (для scripts/machine-check.cs)
     #[command(hide = true)]
     Machine { pids: Vec<u32> },
 }

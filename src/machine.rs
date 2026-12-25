@@ -72,7 +72,7 @@ pub struct Usage {
     pub wakeups: u64,
 }
 
-/// Строки `имя=значение` о машине и о каждом процессе: их читает `scripts/mac-check.sh`.
+/// Строки `имя=значение` о машине и о каждом процессе: их читает `scripts/machine-check.cs`.
 pub fn describe(processes: &[u32]) -> String {
     let cores = cores();
     let mut text = format!(

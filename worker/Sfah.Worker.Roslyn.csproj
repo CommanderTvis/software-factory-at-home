@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Собирается отдельно под каждую версию SDK (scripts/build-worker.sh):
+    Собирается отдельно под каждую версию SDK (scripts/build.cs):
       PublicizedDir  Roslyn с патчами и открытыми internal-членами, только для компиляции.
                      Сами сборки с патчами скрипт кладёт рядом с воркером
   -->
