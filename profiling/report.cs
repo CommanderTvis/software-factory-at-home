@@ -140,6 +140,7 @@ internal static class Page
     {
         var outline = "<li><a href=\"#why\">Why</a></li>";
         var body = "";
+        var cloud = "";
         var zones = new JsonArray();
         foreach (var subject in contents["subjects"]!.AsArray())
         {
@@ -149,6 +150,8 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
+            if (cloud == "")
+                cloud = Cloud(data, passport);
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
             body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport)))}</p>{Result(data)}";
@@ -167,6 +170,8 @@ internal static class Page
             body += $"<h3 id=\"{id}-runs\">All runs</h3>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
+        if (cloud != "")
+            outline += "<li><a href=\"#cloud\">And in the cloud?</a></li>";
         var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<li>{Escape((string)note!)}</li>"));
         if (notes != "")
         {
@@ -180,7 +185,7 @@ internal static class Page
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{notes}</main>"
+            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}{notes}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
@@ -204,6 +209,20 @@ internal static class Page
         string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "Processor time, both", "Memory if both run at once"];
         return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>"
             + "<p class=\"note\">Memory with the standard compiler is calculated: two first runs side by side. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>";
+    }
+
+    /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
+    private static string Cloud(Dictionary<string, Scenario> data, JsonObject passport)
+    {
+        if (!Figures[0].Scenarios.All(name => data.TryGetValue(name, out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }))
+            return "";
+        string Processor(string name) => Seconds(Subject.Number(data[name].Summary["cpu_s"]));
+        var machine = passport["sessions"]![0]!["machine"]!;
+        return "<section><h2 id=\"cloud\">What is wrong with a software factory in the cloud?</h2>"
+            + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
+            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine.</b> "
+            + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {Processor("stock-worktree")} of processor time with a full build, {Processor("stock-root-noemit")} with a script and {Processor("sfah-worktree")} with Software Factory at Home.</p>"
+            + "<p>How many agents fit on one machine also depends on the agents themselves and on the tests they run. We have not measured that yet.</p></section>";
     }
 
     /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
