@@ -53,7 +53,7 @@ A sequence that shows a difference is shrunk: first the steps, then projects, fi
 - `start` and `steps` — the initial state and the files of each step;
 - `repro.cs` — reproduces the case without the fuzzer, with nothing but the .NET SDK 11: `dotnet run --file repro.cs -- path/to/sfah`.
 
-Cases found in the real sfah and not fixed yet are in `found`. Once fixed, a case moves to `fixed`, and `mise run test` replays it every time.
+A case found in the real sfah and not fixed yet goes to `found`. Once fixed, it moves to `fixed`, and `mise run test` replays it every time.
 
 ## Testing the fuzzer itself
 
