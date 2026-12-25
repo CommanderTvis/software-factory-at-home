@@ -110,6 +110,11 @@ internal sealed partial class Phases(Options options)
     private void Live(string phase)
     {
         Collect();
+        Row(phase);
+    }
+
+    private void Row(string phase)
+    {
         var info = GC.GetGCMemoryInfo(GCKind.FullBlocking);
         var os = OsMemory.Read();
         var generations = string.Join('\t', info.GenerationInfo.ToArray().Select(g => g.SizeAfterBytes - g.FragmentationAfterBytes));
@@ -164,6 +169,8 @@ internal sealed partial class Phases(Options options)
         if (options.Has("--live"))
         {
             Live("после компиляции");
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            Row("после Aggressive");
             File.WriteAllText(options.Get("--live")!, _live.ToString());
         }
         if (options.Get("--dump")?.Split(',').Contains("end") == true)

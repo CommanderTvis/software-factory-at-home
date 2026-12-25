@@ -24,6 +24,7 @@ namespace MemProfile
                                [--touch фаза --touch-out файл] [--keep] <папка case>...
             memprofile measure --label <имя> --runs <N> --out <файл> [--env K=V]... [--check <папка> --sums <файл>] -- <команда>
             memprofile heap <дамп> [--touched файл] [--top N]
+            memprofile chart <файл.svg> (<заголовок> <timeline.tsv> <live.tsv>)...
             memprofile alloc <трасса.nettrace> [--dump дамп] [--top N]
             """;
 
@@ -35,6 +36,7 @@ namespace MemProfile
                 case "prepare": return Cases.Prepare(options.Rest[0], options.Rest[1], options.Rest[2]);
                 case "measure": return Measure.Run(options);
                 case "heap": return HeapReport.Run(options);
+                case "chart": return Chart.Run(options);
                 case "alloc": return AllocReport.Run(options);
                 case "compile":
                     // Сборки компилятора лежат вне папки инструмента, поэтому варианты Roslyn меняются аргументом.
