@@ -86,6 +86,8 @@ internal static class Page
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, which takes time and memory.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Go does this by default. The C# compiler in .NET 10 and 11 has such a cache too, but it is switched off by default. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first copy in memory and reuses them for the parts of the other copies that are the same.</p>";
+    private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
+
     private const string Lead = "Below, two agents work on the same project one after the other. Each has its own worktree, and the worktrees differ by one line. There are three ways to look for errors. The second one, a script, is not a ready option of the standard compiler: we wrote a small program that makes it look only for errors, so that you can see what this alone would give.";
     private const double Pad = 4, Agents = 84, Axis = 44, Gap = 130, Width = 1100, Plot = 170;
 
@@ -173,6 +175,7 @@ internal static class Page
         }
         if (cloud != "")
             outline += "<li><a href=\"#cloud\">And in the cloud?</a></li>";
+        outline += "<li><a href=\"#trust\">And if I do not trust it?</a></li>";
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
@@ -180,7 +183,7 @@ internal static class Page
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}</main>"
+            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}{Trust}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 

@@ -95,6 +95,8 @@ sfah link
 
 It changes builds for your user account, not your repo. `-p:SfahDisabled=true` skips it for one build.
 
+If you don't trust our compiler, keep the stock one in CI. We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse.
+
 ## Undo
 
 ```
