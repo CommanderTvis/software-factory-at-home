@@ -34,6 +34,8 @@ The reference answer is computed in a separate copy of the worktree with its own
 
 Exit code 2 means the check could not be done. If both sides return it, they agree; if only one does, that is a difference.
 
+Before some rounds (`--restarts`) the daemon is stopped: three seconds after the answers, or right away, while the worker is still writing to disk what has to survive a restart.
+
 The stock build does not compile projects that depend on broken ones, and it runs analyzers, which `sfah check` does not. Only `CS` diagnostics are compared, and only in the projects the build reached.
 
 After `dotnet build` a worktree holds built assemblies, and MSBuild behaves differently. `--builds` sets the share of such steps. Unless `--builds` is 0, there is always one build in the middle of a sequence, with `--short` too.

@@ -59,6 +59,12 @@ internal sealed class Arena : IDisposable
     /// <summary>Выполняет шаги одновременно, каждый в своём worktree, и возвращает ответы sfah в том же порядке.</summary>
     public Outcome[] Run(IReadOnlyList<Step> round)
     {
+        if (round.Select(step => step.RestartMs).FirstOrDefault(pause => pause is not null) is { } pause)
+        {
+            // Воркер пишет корни на диск после ответа, и остановка застаёт его где угодно, в том числе посередине записи.
+            Thread.Sleep(pause);
+            sfah.Stop();
+        }
         var answers = new Outcome[round.Count];
         OnThreads(round.Count, i => answers[i] = Run(round[i]));
         return answers;

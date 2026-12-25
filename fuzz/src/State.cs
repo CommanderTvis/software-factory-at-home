@@ -185,4 +185,5 @@ internal sealed class Projects
 /// <param name="Commit">После записи файлов сделать коммит: так выглядит переключение ветки.</param>
 /// <param name="RaceMs">Записать файлы через столько миллисекунд после начала другой проверки. 0 — обычная правка.</param>
 /// <param name="Build">Перед проверкой собрать решение командой dotnet build: после неё в obj и bin лежат готовые сборки.</param>
-internal sealed record Step(int Tree, string Kind, string Note, SortedDictionary<string, string?> Writes, bool Commit = false, int RaceMs = 0, bool Build = false);
+/// <param name="RestartMs">Остановить демон через столько миллисекунд после прошлых ответов, до этого раунда. null — не трогать.</param>
+internal sealed record Step(int Tree, string Kind, string Note, SortedDictionary<string, string?> Writes, bool Commit = false, int RaceMs = 0, bool Build = false, int? RestartMs = null);

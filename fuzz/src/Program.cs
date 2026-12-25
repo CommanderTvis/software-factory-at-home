@@ -20,6 +20,7 @@ const string Help = """
         --max-cases <число>     остановиться после стольких находок
         --stock-rate <0..1>     доля шагов, которые сверяются со стоковым csc, по умолчанию 0.05
         --builds <0..1>         доля шагов с dotnet build в worktree, по умолчанию 0.02, 0 — ни одного
+        --restarts <0..1>       доля раундов, перед которыми демон останавливается, по умолчанию 0.1
         --self-check            воркер сам сверяет каждую проверку правки с полной: без MSBuild на каждый шаг, шагов во много раз больше
         --full-rate <0..1>      с --self-check: доля раундов, которые сверяются ещё и с sfah check --no-cache, по умолчанию 0.05
         --min-incremental <0..1>  меньшая доля проверок правки делает прогон недействительным, по умолчанию 0.1
@@ -57,7 +58,7 @@ for (var i = 0; i < args.Length; i++)
         words.Add(args[i]);
     else if (args[i] is "--short" or "--quiet" or "--self-check" or "--as-is" or "--help")
         options[args[i]] = "";
-    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--max-cases" or "--time" or "--stock-rate" or "--builds" or "--shrink-time" or "--jobs" or "--full-rate" or "--min-incremental" or "--memory" or "--out" or "--source" or "--tries" && i + 1 < args.Length)
+    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--max-cases" or "--time" or "--stock-rate" or "--builds" or "--restarts" or "--shrink-time" or "--jobs" or "--full-rate" or "--min-incremental" or "--memory" or "--out" or "--source" or "--tries" && i + 1 < args.Length)
         options[args[i]] = args[++i];
     else
         return Fail($"непонятный параметр {args[i]}");

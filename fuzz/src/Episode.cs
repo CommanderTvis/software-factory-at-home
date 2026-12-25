@@ -29,7 +29,7 @@ internal sealed class Totals
 }
 
 /// <summary>Одна длинная последовательность: несколько worktree, один демон, после каждого шага сравнение с эталоном.</summary>
-internal sealed class Episode(Settings settings, State start, IReadOnlyDictionary<string, byte[]> binary, string directory, int seed, int trees, double stockRate, double builds, double fullRate, Totals totals, Action<string> log)
+internal sealed class Episode(Settings settings, State start, IReadOnlyDictionary<string, byte[]> binary, string directory, int seed, int trees, double stockRate, double builds, double restarts, double fullRate, Totals totals, Action<string> log)
 {
     /// <summary>Идёт, пока не кончатся раунды или время, и останавливается на первом расхождении.</summary>
     public Finding? Run(int rounds, Func<bool> expired, Oracle full, StockBuild stock)
@@ -38,6 +38,7 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
         using var arena = new Arena(settings, Path.Combine(directory, "arena"), start, binary, Enumerable.Range(0, trees));
         var players = Enumerable.Range(0, trees).Select(tree => new Player(tree, new Random(HashCode(seed, tree)), start, builds)).ToArray();
         var stockChoice = new Random(HashCode(seed, -1));
+        var restartChoice = new Random(HashCode(seed, -3));
         var branches = new SortedDictionary<string, State>(StringComparer.Ordinal) { ["main"] = start };
         var history = new List<Step[]>();
         var previous = new Outcome?[trees];
@@ -53,6 +54,8 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
                     // Даже короткий прогон хотя бы раз собирает решение.
                     build: builds > 0 && totals.Builds == built && tree == 0 && number == rounds / 3))];
             totals.Builds += round.Count(s => s.Build);
+            if (number > 0 && restartChoice.NextDouble() < restarts)
+                round[0] = round[0] with { RestartMs = restartChoice.NextDouble() < 0.5 ? restartChoice.Next(600) : 3000 };
             history.Add(round);
 
             var ours = arena.Run(round);

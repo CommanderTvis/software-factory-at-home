@@ -12,7 +12,7 @@ internal static class Case
 
     private const string Deleted = "deleted.txt";
 
-    private sealed record StepInfo(int Round, int Tree, string Kind, string Note, bool Commit, int RaceMs, bool Build, string Folder);
+    private sealed record StepInfo(int Round, int Tree, string Kind, string Note, bool Commit, int RaceMs, bool Build, string Folder, int? RestartMs = null);
 
     private sealed record Info(string? Sdk, string Target, int Seed, Difference Difference, StepInfo[] Steps);
 
@@ -29,7 +29,7 @@ internal static class Case
             foreach (var step in round)
             {
                 var folder = $"steps/{steps.Count + 1:00}-tree{step.Tree}";
-                steps.Add(new StepInfo(index, step.Tree, step.Kind, step.Note, step.Commit, step.RaceMs, step.Build, folder));
+                steps.Add(new StepInfo(index, step.Tree, step.Kind, step.Note, step.Commit, step.RaceMs, step.Build, folder, step.RestartMs));
                 var target = Path.Combine(directory, folder);
                 Directory.CreateDirectory(target);
                 State.Write(target, step.Writes.Where(w => w.Value is not null));
@@ -74,7 +74,7 @@ internal static class Case
                 writes[path] = text;
             foreach (var path in written.Files.TryGetValue(Deleted, out var list) ? list.Split('\n', StringSplitOptions.RemoveEmptyEntries) : [])
                 writes[path] = null;
-            return new Step(step.Tree, step.Kind, step.Note, writes, step.Commit, step.RaceMs, step.Build);
+            return new Step(step.Tree, step.Kind, step.Note, writes, step.Commit, step.RaceMs, step.Build, step.RestartMs);
         }).ToArray());
         return (new Scenario(start, [.. rounds]), binary, info.Sdk, info.Target, info.Difference);
     }
@@ -88,7 +88,7 @@ internal static class Case
         text.Append("Reproduce without the fuzzer: `dotnet run --file repro.cs -- path/to/sfah`. Exit code 1 means the difference is there.\n\n");
         text.Append("## Steps\n\nThe initial state is in `start`, the files of each step are in `steps`. `sfah check` runs after every step.\n\n");
         foreach (var (step, index) in steps.Select((s, i) => (s, i)))
-            text.Append($"{index + 1}. worktree {step.Tree}, {English.Kind(step.Kind)}: {English.Note(step.Note).ReplaceLineEndings(" ")}{(step.Commit ? ", then a commit" : "")}{(step.Build && step.Note != "dotnet build" ? ", then dotnet build" : "")}{(step.RaceMs > 0 ? $", written {step.RaceMs} ms after another check started" : "")}\n");
+            text.Append($"{index + 1}. worktree {step.Tree}, {English.Kind(step.Kind)}: {English.Note(step.Note).ReplaceLineEndings(" ")}{(step.Commit ? ", then a commit" : "")}{(step.Build && step.Note != "dotnet build" ? ", then dotnet build" : "")}{(step.RaceMs > 0 ? $", written {step.RaceMs} ms after another check started" : "")}{(step.RestartMs is { } pause ? $"; before this round the daemon was stopped {pause} ms after the previous answers" : "")}\n");
         text.Append("\nStep descriptions were made during the search. After shrinking, a step's files may hold only a part of that edit.\n\n## Difference\n\n```\n");
         foreach (var line in difference.Missing)
             text.Append($"missing: {English.Line(line)}\n");
@@ -134,6 +134,8 @@ internal static class Case
         foreach (var round in steps.GroupBy(s => s.Round))
         {
             var actions = round.Select(step => (Step: step, Lines: Actions(step))).ToArray();
+            if (round.Select(step => step.RestartMs).FirstOrDefault(pause => pause is not null) is { } pause)
+                text.Append($"    // Демон останавливается, пока воркер, может быть, ещё пишет на диск.\n    Thread.Sleep({pause});\n    Run(sfah, work, \"home\", [\"stop\"]);\n");
             foreach (var (step, _) in actions)
                 text.Append($"    // Worktree {step.Tree}, {$"{step.Kind}: {step.Note}".TrimEnd(' ', ':').ReplaceLineEndings(" ")}\n");
             if (actions.Length == 1)

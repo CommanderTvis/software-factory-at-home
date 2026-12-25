@@ -88,7 +88,7 @@ internal sealed class Search(IReadOnlyDictionary<string, string> options, string
                     oracles[name] = oracle = (new FullCheck(settings, Path.Combine(folder, "full"), Math.Clamp(trees, 3, 4)), new StockBuild(settings, Path.Combine(folder, "stock")));
                 }
                 output.WriteLine($"seed {seed}, SDK {settings.Sdk ?? "по умолчанию"}, worktree {trees}, шагов до {steps}");
-                var finding = new Episode(settings, start, binary, temporary, seed, trees, rate, double.Parse(Option("--builds", "0.02")), double.Parse(Option("--full-rate", "0.05")), totals, log).Run(steps, Expired, oracle.Full, oracle.Stock);
+                var finding = new Episode(settings, start, binary, temporary, seed, trees, rate, double.Parse(Option("--builds", "0.02")), double.Parse(Option("--restarts", "0.1")), double.Parse(Option("--full-rate", "0.05")), totals, log).Run(steps, Expired, oracle.Full, oracle.Stock);
                 totals.FullChecks = oracles.Values.Sum(o => o.Full.Runs);
                 if (finding is not null)
                     Report(finding, oracle.Full, oracle.Stock);

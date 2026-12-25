@@ -218,6 +218,9 @@ internal sealed partial class Sfah : IDisposable
     [GeneratedRegex(@"ссылочная сборка (\S*) и (\S*)$")]
     private static partial Regex References();
 
+    /// <summary>Следующая проверка запустит новый демон.</summary>
+    public void Stop() => Tool.Run(settings.Program, home, ["stop"], environment, seconds: 20);
+
     public void Dispose()
     {
         if (!Running.ContainsKey(this))

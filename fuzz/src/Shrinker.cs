@@ -18,7 +18,7 @@ internal sealed record Scenario(State Start, ImmutableList<Step[]> Rounds)
     /// <summary>Содержимое worktree последнего шага к моменту сравнения.</summary>
     public State Final => Steps.Where(s => s.Tree == Last.Tree).Aggregate(Start, (state, step) => state.With(step.Writes));
 
-    public string Hash => State.Digest([Start.Hash, .. Rounds.SelectMany(r => r.Select(s => $"{s.Tree} {s.Commit} {s.RaceMs} {s.Build} {string.Join('\0', s.Writes.Select(w => w.Key + "\0" + (w.Value ?? "\0")))}").Append("|"))]);
+    public string Hash => State.Digest([Start.Hash, .. Rounds.SelectMany(r => r.Select(s => $"{s.Tree} {s.Commit} {s.RaceMs} {s.Build} {s.RestartMs} {string.Join('\0', s.Writes.Select(w => w.Key + "\0" + (w.Value ?? "\0")))}").Append("|"))]);
 }
 
 /// <summary>
@@ -265,6 +265,9 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
         for (var i = 0; i < scenario.Steps.Count(); i++)
         {
             var step = scenario.Steps.ElementAt(i);
+            if (step.RestartMs is not null)
+                Accept(ref scenario, Map(scenario, s => ReferenceEquals(s, step) ? s with { RestartMs = null } : s), "без перезапуска");
+            step = scenario.Steps.ElementAt(i);
             if (step.Commit || step.RaceMs > 0)
                 Accept(ref scenario, Map(scenario, s => ReferenceEquals(s, step) ? s with { Commit = false, RaceMs = 0 } : s), "обычная правка");
             step = scenario.Steps.ElementAt(i);
