@@ -88,3 +88,4 @@ Counts per session and in total, median and spread, main number first. Cost as C
 ## Changes
 
 - 2026-12-25, before the pilots: `www` added to the excluded paths; the owner set the priority on the two parts of the claim, so the replay compares the diagnostics and the search for stock flags became one table. No counted session had run.
+- 2026-12-25, before the pilots: every build, in and outside sessions, runs with the environment variable `NuGetAudit=false`. Security advisories published after a commit otherwise break its restore, which its authors never saw.

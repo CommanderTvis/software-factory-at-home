@@ -28,7 +28,7 @@ internal static class Study
     public static readonly Repo[] Repos =
     [
         new("quartznet/quartznet", "https://github.com/quartznet/quartznet", "C#", [".cs"], [["dotnet", "build", "Quartz.slnx"]]),
-        new("jellyfin/jellyfin", "https://github.com/jellyfin/jellyfin", "C#", [".cs"], [["dotnet", "build", "Jellyfin.sln"]]),
+        new("jellyfin/jellyfin", "https://github.com/jellyfin/jellyfin", "C#", [".cs"], [["dotnet", "build"]]),
         new("spectreconsole/spectre.console", "https://github.com/spectreconsole/spectre.console", "C#", [".cs"], [["dotnet", "build", "src/Spectre.Console.slnx"]]),
         new("honojs/hono", "https://github.com/honojs/hono", "TypeScript", [".ts", ".tsx"], [["pnpm", "install", "--frozen-lockfile"], ["pnpm", "run", "build"]]),
         new("trpc/trpc", "https://github.com/trpc/trpc", "TypeScript", [".ts", ".tsx"], [["pnpm", "install", "--frozen-lockfile"], ["pnpm", "run", "build"]]),

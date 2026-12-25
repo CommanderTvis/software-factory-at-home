@@ -118,7 +118,7 @@ void Buildable(string[] only)
         var (code, text, seconds) = (0, "", DateTime.UtcNow);
         foreach (var command in repo.Build)
             if (code == 0)
-                (code, text) = Shell.Try(folder, command[0], command[1..], new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1", ["CI"] = "1" }, errors: true);
+                (code, text) = Shell.Try(folder, command[0], command[1..], new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1", ["NuGetAudit"] = "false", [repo.Language == "C#" ? "UNUSED" : "CI"] = "1" }, errors: true);
         var error = code == 0 ? "" : text.Split('\n').FirstOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase))?.Trim().Replace(folder, "") ?? $"exit {code}";
         lock (gate)
         {

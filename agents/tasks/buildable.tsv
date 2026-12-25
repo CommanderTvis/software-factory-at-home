@@ -1,2 +1,7 @@
 id	repo	commit	builds	seconds	error
-pilot01	quartznet/quartznet	36636e15630829324750a89ba2467bdc8bfea466	no	23	/src/Quartz.Dashboard.Host/Quartz.Dashboard.Host.csproj : error NU1903: Warning As Error: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg [/Quartz.slnx]
+pilot02	jellyfin/jellyfin	abb7a18434f27d1e0b271315b5dae6fdb82bd589	yes	166	
+pilot01	quartznet/quartznet	36636e15630829324750a89ba2467bdc8bfea466	yes	202	
+cs03	spectreconsole/spectre.console	8146ef5515ceea2d7bf5c5b027dd1ab6aba8f0ec	yes	43	
+cs01	quartznet/quartznet	3731b180c9a00a377644eb9a5e10ecd7e438063c	yes	150	
+cs04	quartznet/quartznet	1e7e39a7b9acfa02eeaee575ef4395b157a4e894	yes	73	
+cs06	spectreconsole/spectre.console	924f172a1c6949bb0b3438f3bf24f225e23f01db	yes	32	
