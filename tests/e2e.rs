@@ -618,8 +618,15 @@ public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppres
         .unwrap();
         let expect = |output: &Output, quiet: bool| {
             let output = text(output);
-            assert!(output.contains("warning CS0219: The variable 'loud'"), "{output}");
-            assert_eq!(output.contains("warning CS0219: The variable 'quiet'"), !quiet, "{output}");
+            assert!(
+                output.contains("warning CS0219: The variable 'loud'"),
+                "{output}"
+            );
+            assert_eq!(
+                output.contains("warning CS0219: The variable 'quiet'"),
+                !quiet,
+                "{output}"
+            );
         };
         let check = || {
             bench
@@ -803,5 +810,164 @@ fn random_edits_match_stock_compiler() {
                 });
             }
         });
+    });
+}
+
+/// Диагностики о загрузке анализаторов без проекта, который дописывает MSBuild, и с путями от корня worktree.
+fn loading(output: &str, root: &Path) -> Vec<String> {
+    let prefix = format!("{}/", root.display());
+    let mut lines: Vec<_> = output
+        .lines()
+        .filter(|line| line.contains(" CS803"))
+        .map(|line| {
+            let line = line.trim().trim_start_matches("CSC : ");
+            let line = line.rfind(" [").map_or(line, |end| &line[..end]);
+            line.replace(&prefix, "").replace("../", "")
+        })
+        .collect();
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+}
+
+/// Анализатор без анализатора внутри, с падающим конструктором и не сборка вовсе: csc сообщает об этом ещё до проверки.
+#[test]
+fn analyzer_loading_problems_are_reported_like_csc() {
+    let references = r#"<ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup>"#;
+    let failing = |name: &str| {
+        format!(
+            r#"using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class {name} : DiagnosticAnalyzer
+{{
+    public {name}() => throw new System.InvalidOperationException("нарочно");
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray<DiagnosticDescriptor>.Empty;
+    public override void Initialize(AnalysisContext context) {{ }}
+}}
+"#
+        )
+    };
+    Bench::each(|bench| {
+        let write = |path: PathBuf, text: &str| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let project =
+            |content: &str| format!(r#"<Project Sdk="Microsoft.NET.Sdk">{content}</Project>"#);
+        let tools = bench.worktree("tools");
+        for (name, code) in [
+            ("Bad", failing("Bad")),
+            (
+                "Odd",
+                "[Microsoft.CodeAnalysis.Diagnostics.DiagnosticAnalyzer(\"C#\")] public sealed class Odd { }".to_owned(),
+            ),
+        ] {
+            write(tools.join(name).join("Code.cs"), &code);
+            write(tools.join(name).join(format!("{name}.csproj")), &project(references));
+            let output = bench.stock_build(&tools.join(name));
+            assert!(output.status.success(), "{}", text(&output));
+        }
+        let tree = |name: &str| {
+            let root = bench.worktree(name);
+            for tool in ["Bad", "Odd"] {
+                for extension in ["dll", "pdb"] {
+                    let target = root.join("tools").join(format!("{tool}.{extension}"));
+                    fs::create_dir_all(target.parent().unwrap()).unwrap();
+                    fs::write(target, bench.assembly(&tools, tool, extension)).unwrap();
+                }
+            }
+            write(root.join("tools/Broken.dll"), "не сборка");
+            write(root.join("Own/Own.cs"), &failing("Own"));
+            write(root.join("Own/Own.csproj"), &project(references));
+            write(
+                root.join("Late/Late.cs"),
+                "public static class Late { public static int M() => 1; }",
+            );
+            write(
+                root.join("Late/Late.csproj"),
+                &project(
+                    r#"<PropertyGroup><Quiet /></PropertyGroup><ItemGroup><Analyzer Include="$(MSBuildProjectDirectory)/../tools/*.dll" /><ProjectReference Include="../Own/Own.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup>"#,
+                ),
+            );
+            root
+        };
+        let set =
+            |root: &Path, from: &str, to: &str| replace(&root.join("Late/Late.csproj"), from, to);
+        let check = |root: &Path| {
+            let output = bench
+                .command(
+                    repository().join("artifacts/dist/bin/sfah"),
+                    &root.join("Late"),
+                )
+                .env("SFAH_VERIFY_INCREMENTAL", "1")
+                .args(["check", "-v", "--limit", "0"])
+                .output()
+                .unwrap();
+            let answer = text(&output);
+            assert!(
+                !answer.contains("разошлась") && !answer.contains("/analyzers/"),
+                "{answer}"
+            );
+            (output.status.success(), loading(&answer, root), answer)
+        };
+        let (quiet, errors) = (
+            "<NoWarn>$(NoWarn);CS8032;CS8033;CS8034</NoWarn>",
+            "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+        );
+
+        // Корень молчит, но помнит, что загрузилось не всё.
+        let first = tree("first");
+        set(&first, "<Quiet />", quiet);
+        let (ok, found, answer) = check(&first);
+        assert!(ok && found.is_empty(), "{answer}");
+
+        let second = tree("second");
+        set(&second, "<Quiet />", "<Quiet>1</Quiet>");
+        let expected = loading(&text(&bench.stock_build(&second.join("Late"))), &second);
+        for id in ["CS8032", "CS8033", "CS8034"] {
+            assert!(
+                expected.iter().any(|line| line.contains(id)),
+                "{expected:?}"
+            );
+        }
+        assert_eq!(expected.len(), 4, "{expected:?}");
+        let (ok, found, answer) = check(&second);
+        assert!(ok && answer.contains("тела  Late"), "{answer}");
+        assert_eq!(found, expected, "{answer}");
+        assert!(
+            answer.contains("Own..ctor() in ../Own/Own.cs:line 7"),
+            "{answer}"
+        );
+
+        // Готовый ответ с диска, свой и чужой: пути каждый раз свои.
+        let (ok, found, answer) = check(&second);
+        assert!(ok && answer.contains("кэш   Late"), "{answer}");
+        assert_eq!(found, expected, "{answer}");
+        let third = tree("third");
+        set(&third, "<Quiet />", "<Quiet>1</Quiet>");
+        let (ok, found, answer) = check(&third);
+        assert!(ok && answer.contains("кэш   Late"), "{answer}");
+        assert_eq!(found, expected, "{answer}");
+        assert!(
+            answer.contains("Own..ctor() in ../Own/Own.cs:line 7"),
+            "{answer}"
+        );
+
+        // Предупреждения стали ошибками: и у нового worktree при готовом корне, и повторно.
+        set(&third, "<Quiet>1</Quiet>", errors);
+        let build = bench.stock_build(&third.join("Late"));
+        assert!(!build.status.success());
+        let expected = loading(&text(&build), &third);
+        assert!(
+            expected.iter().all(|line| line.starts_with("error ")),
+            "{expected:?}"
+        );
+        for _ in 0..2 {
+            let (ok, found, answer) = check(&third);
+            assert!(!ok, "{answer}");
+            assert_eq!(found, expected, "{answer}");
+        }
     });
 }

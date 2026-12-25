@@ -128,7 +128,11 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                         replacements[ProjectPlans.Expand(output, request.Root)] = built;
                 }
                 var args = node.Args.Select(arg => Substitute(arg, node.Directory, replacements)).ToArray();
-                return host.OnCompilerThread<(Response, Built?)>(() => step(node, args));
+                return host.OnCompilerThread<(Response, Built?)>(() =>
+                {
+                    var (response, built) = step(node, args);
+                    return (response with { Output = RestoreAnalyzers(response.Output, node, args, request.Root) }, built);
+                });
             }, TaskContinuationOptions.LongRunning);
         }
 
@@ -295,6 +299,17 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return (analyzer ? built.Assembly : built.Reference) is { } stored ? arg.Replace(path, stored, StringComparison.Ordinal) : arg;
     }
 
+    /// <summary>Анализаторы из того же решения загружены из хранилища, а сообщения о них называют путь, который дал MSBuild.</summary>
+    private static string RestoreAnalyzers(string output, Node node, string[] args, string root)
+    {
+        foreach (var (from, to) in args.Zip(node.Args).Where(pair => pair.First != pair.Second && ProjectPlans.IsAnalyzer(pair.Second)))
+            output = output.Replace(ProjectPlans.ReferencePath(from), Path.GetFullPath(ProjectPlans.ReferencePath(to), node.Directory), StringComparison.Ordinal);
+        return output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    // Путь worktree в отладочной информации анализаторов.
+    private const string BuiltRoot = "/_sfah/";
+
     /// <summary>Анализатор из того же решения нужен настоящей сборкой: он выполняется внутри компилятора.</summary>
     private Response BuildAnalyzer(Request request, Node node, string[] args, CancellationToken cancellationToken)
     {
@@ -306,7 +321,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         string[] build =
         [
             .. args.Where(a => !dropped.Any(d => a.StartsWith(d, StringComparison.OrdinalIgnoreCase))),
-            "/debug-", "/skipanalyzers+", $"/pathmap:{request.Root}{Path.DirectorySeparatorChar}=/_/", "/out:" + target,
+            "/debug:embedded", "/skipanalyzers+", $"/pathmap:{request.Root}{Path.DirectorySeparatorChar}={BuiltRoot}", "/out:" + target,
         ];
         var response = host.Compile(request with { Op = "compile", Args = build, Cwd = node.Directory, Check = false }, cancellationToken);
         return response.ExitCode == 0 && response.Error is null

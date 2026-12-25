@@ -289,8 +289,7 @@ internal sealed partial class CompilerHost
         {
             FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference,
         };
-        var output = new StringWriter(CultureInfo.InvariantCulture);
-        var exitCode = compiler.Run(output, cancellationToken);
+        var exitCode = compiler.Run(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (compiler.Refusal is { } reason)
         {
@@ -303,15 +302,18 @@ internal sealed partial class CompilerHost
         return new Response
         {
             ExitCode = exitCode,
-            Output = files.ToWorktree(compiler.CheckOutput ?? output.ToString()),
+            Output = files.ToWorktree(compiler.Output),
             Reference = compiler.SameReference ? root.Reference : compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null,
         };
     }
 
-    private IAnalyzerAssemblyLoader GetLoader(CSharpCommandLineArguments parsed, string cwd) =>
+    private AnalyzerStore.StoredLoader GetLoader(CSharpCommandLineArguments parsed, string cwd) =>
         _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, cwd)));
 
-    private static IEnumerable<string> Lines(Response response) => response.Output.Split('\n').Order(StringComparer.Ordinal);
+    /// <summary>Строки ответа для сравнения. В стеке исключения анализатора набор кадров зависит от того, что успел встроить JIT.</summary>
+    private static IEnumerable<string> Lines(Response response) => response.Output.Split('\n')
+        .Where(line => !line.StartsWith("   at ", StringComparison.Ordinal) && !line.StartsWith("   --- ", StringComparison.Ordinal))
+        .Order(StringComparer.Ordinal);
 
     // Для тестов: каждая проверка правки сверяется с полной проверкой без кэша, а расхождение становится ошибкой.
     private static readonly bool VerifiesIncremental = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
@@ -351,8 +353,7 @@ internal sealed partial class CompilerHost
         {
             Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference,
         };
-        var output = new StringWriter(CultureInfo.InvariantCulture);
-        var exitCode = compiler.Run(output, cancellationToken);
+        var exitCode = compiler.Run(cancellationToken);
         // Прерванный csc сообщает об ошибке, а не бросает исключение. Дальше такой результат идти не должен.
         // После отмены и сбоя часть потоков Roslyn ещё работает, поэтому освобождать метаданные можно только здесь.
         cancellationToken.ThrowIfCancellationRequested();
@@ -364,8 +365,8 @@ internal sealed partial class CompilerHost
         return new Response
         {
             ExitCode = exitCode,
-            Output = compiler.CheckOutput ?? output.ToString(),
-            Unexplained = exitCode != 0 && (compiler.CheckOutput ?? output.ToString()).Contains(" CS7038:", StringComparison.Ordinal),
+            Output = compiler.Output,
+            Unexplained = exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
             Reference = reference,
         };
     }

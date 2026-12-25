@@ -77,10 +77,12 @@ internal sealed record ProjectInputs(
 /// <summary>Полностью проверенный проект: основа для проверок в других worktree и после правок.</summary>
 /// <param name="Worktree">Пути, под которыми корень проверен. Самой папки может уже не быть.</param>
 /// <param name="Input">Компиляция до генераторов.</param>
+/// <param name="HasLoadFailures">Не все анализаторы загрузились. Сообщения об этом у каждого worktree свои.</param>
 /// <param name="Reference">Ссылочная сборка в хранилище.</param>
 internal sealed record Root(
     string Worktree, ProjectInputs Inputs, RootCheck Check, CSharpCompilation Input, GeneratorDriver? Driver,
-    ImmutableArray<DiagnosticAnalyzer> Analyzers, ImmutableArray<ISourceGenerator> Generators, ImmutableArray<AdditionalTextFile> Texts, string? Reference)
+    ImmutableArray<DiagnosticAnalyzer> Analyzers, ImmutableArray<ISourceGenerator> Generators, bool HasLoadFailures,
+    ImmutableArray<AdditionalTextFile> Texts, string? Reference)
 {
     public IReadOnlyDictionary<string, SyntaxTree> Trees { get; } =
         Check.Compilation.SyntaxTrees.DistinctBy(tree => tree.FilePath).ToDictionary(tree => tree.FilePath, StringComparer.Ordinal);

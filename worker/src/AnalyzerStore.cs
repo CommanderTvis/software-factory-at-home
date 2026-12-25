@@ -15,7 +15,7 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 {
     private readonly ConcurrentDictionary<string, Lazy<AnalyzerAssemblyLoader>> _loaders = new();
 
-    public IAnalyzerAssemblyLoader GetLoader(IEnumerable<string> analyzerPaths)
+    public StoredLoader GetLoader(IEnumerable<string> analyzerPaths)
     {
         var stored = new Dictionary<string, string>(StringComparer.Ordinal);
         // Сборки из одной папки Roslyn загружает в один контекст, поэтому папка копируется как целое.
@@ -28,6 +28,9 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
                 stored[file] = Path.Combine(target, Path.GetFileName(file));
                 CopyOnce(file, stored[file]);
                 CopySatellites(file, target);
+                // По PDB исключение анализатора называет файл и строку, как у csc.
+                if (Path.ChangeExtension(file, ".pdb") is var symbols && File.Exists(symbols))
+                    CopyOnce(symbols, Path.ChangeExtension(stored[file], ".pdb"));
             }
         }
 
@@ -92,8 +95,17 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
         static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     }
 
-    private sealed class StoredLoader(AnalyzerAssemblyLoader inner, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
+    public sealed class StoredLoader(AnalyzerAssemblyLoader inner, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
     {
+        /// <summary>Сообщение о загрузке с путём из командной строки: в тексте исключения стоит путь копии.</summary>
+        public DiagnosticInfo Restore(DiagnosticInfo info, CommonMessageProvider provider, Func<string, string> relocate)
+        {
+            var original = info.Arguments.OfType<string>().FirstOrDefault(stored.ContainsKey);
+            string Restored(string text) => relocate(original is null
+                ? text : text.Replace(Path.GetDirectoryName(stored[original])!, Path.GetDirectoryName(original), StringComparison.Ordinal));
+            return new DiagnosticInfo(provider, info.Code, [.. info.Arguments.Select(argument => argument is string text ? Restored(text) : argument)]);
+        }
+
         private string Resolve(string path) => stored.GetValueOrDefault(path, path);
 
         public void AddDependencyLocation(string fullPath) => inner.AddDependencyLocation(Resolve(fullPath));

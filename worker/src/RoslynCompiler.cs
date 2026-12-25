@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -18,6 +19,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     private readonly string? _tempDirectory;
     private ImmutableArray<AnalyzerConfigOptionsResult> _sourceOptions;
     private AnalyzerDriver? _suppression;
+    private readonly StringWriter _console = new(CultureInfo.InvariantCulture);
+    private readonly AnalyzerStore.StoredLoader _loader;
+    private bool _hasLoadFailures;
 
     /// <summary>Файлы проекта, где нетронутые представлены деревьями корня. У новой проверки не заданы.</summary>
     private ImmutableArray<SyntaxTree> _shared;
@@ -27,7 +31,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     /// <param name="worktree">Корень worktree в тех путях, которые видит компиляция.</param>
     public RoslynCompiler(
-        string[] args, BuildPaths paths, string? libDirectory, IAnalyzerAssemblyLoader loader,
+        string[] args, BuildPaths paths, string? libDirectory, AnalyzerStore.StoredLoader loader,
         Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata, bool check, string worktree)
         : base(CSharpCommandLineParser.Default, responseFile: null, args, paths, libDirectory, loader)
     {
@@ -35,6 +39,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
         _check = check;
         _worktree = worktree;
         _tempDirectory = paths.TempDirectory;
+        _loader = loader;
+        // Ответ проверки состоит из одних диагностик.
+        if (check)
+            Arguments.DisplayLogo = false;
         // Имя file-типа содержит хеш пути к файлу. Без подмены корня метаданные одного и того же проекта различались бы
         // между worktree, и правка в нём перекомпилировала бы всех зависимых. На пути в диагностиках PathMap не влияет.
         if (check && worktree.Length > 0)
@@ -52,8 +60,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public bool WantReference { get; init; }
 
-    /// <summary>Вывод проверки без генерации кода. Не задан, если компиляция завершилась раньше неё.</summary>
-    public string? CheckOutput { get; private set; }
+    /// <summary>То же, что напечатал бы csc.</summary>
+    public string Output => _checkOutput ?? _console.ToString();
+
+    private string? _checkOutput;
 
     /// <summary>Сборка без тел методов, на которую смогут сослаться зависимые проекты.</summary>
     public byte[]? ReferenceImage { get; private set; }
@@ -69,6 +79,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     /// <summary>Сколько файлов связано заново.</summary>
     public int Repeated { get; private set; }
+
+    public int Run(CancellationToken cancellationToken) => Run(_console, cancellationToken);
 
     public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() =>
         _metadata ?? base.GetMetadataProvider();
@@ -180,10 +192,26 @@ internal sealed class RoslynCompiler : CSharpCompiler
         List<DiagnosticInfo> diagnostics, CommonMessageProvider messageProvider, CompilationOptions compilationOptions, bool skipAnalyzers,
         out ImmutableArray<DiagnosticAnalyzer> analyzers, out ImmutableArray<ISourceGenerator> generators)
     {
+        analyzers = [];
+        generators = [];
+        if (!HasRootAnalyzers || Base!.HasLoadFailures)
+        {
+            // Корень запоминает и те сообщения, которые отключил NoWarn: у другого worktree настройки другие.
+            var failures = new List<DiagnosticInfo>();
+            base.ResolveAnalyzersFromArguments(
+                failures, messageProvider, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary), skipAnalyzers, out analyzers, out generators);
+            _hasLoadFailures = failures.Count > 0;
+            foreach (var failure in failures)
+            {
+                var restored = _loader.Restore(failure, messageProvider, path => FileSystem is WorktreeFiles files ? files.ToRoot(path) : path);
+                if (restored.Severity == DiagnosticSeverity.Error)
+                    diagnostics.Add(restored);
+                else if (messageProvider.FilterDiagnosticInfo(restored, compilationOptions) is { } visible)
+                    diagnostics.Add(visible);
+            }
+        }
         if (HasRootAnalyzers)
             (analyzers, generators) = (Base!.Analyzers, Base.Generators);
-        else
-            base.ResolveAnalyzersFromArguments(diagnostics, messageProvider, compilationOptions, skipAnalyzers, out analyzers, out generators);
     }
 
     private bool HasRootAnalyzers => Base is not null && Base.Inputs.Analyzers == Inputs!.Analyzers;
@@ -242,7 +270,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         AnalyzerConfigSet? configs = null;
         if (!Arguments.AnalyzerConfigPaths.IsEmpty)
         {
-            // Файлы уже разобраны один раз в RunCore, и об ошибках в них там уже сообщено.
+            // Файлы уже разобраны один раз в RunCore, и сообщения о них уже в _console.
             var repeated = DiagnosticBag.GetInstance();
             TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, repeated, out configs);
             repeated.Free();
@@ -301,11 +329,13 @@ internal sealed class RoslynCompiler : CSharpCompiler
             .Select(s => s.SuppressedDiagnosticId).ToHashSet(StringComparer.Ordinal);
         var suppressed = result.Compilation;
         var diagnostics = result.Report(early, generated.Select(tree => tree.FilePath).ToHashSet(StringComparer.Ordinal), outside, Suppress, cancellationToken);
-        var output = new StringWriter();
+        // csc печатает сообщения о настройках, ссылках и загрузке анализаторов ещё до проверки.
+        var output = new StringWriter(CultureInfo.InvariantCulture);
+        output.Write(_console);
         var failed = ReportDiagnostics(diagnostics, output, errorLoggerOpt: null, compilation: null);
         foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
             failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation: null);
-        CheckOutput = output.ToString();
+        _checkOutput = output.ToString();
 
         // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.
         if (WantReference && result.CanEmitReference(cancellationToken))
@@ -317,7 +347,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (result is RootCheck { Unfit: "" } fit && _isPlain && Inputs is not null)
         {
             Checked = new Root(
-                _worktree, Inputs, fit, driver is null ? fit.Compilation : input.Clone(), driver, analyzers, generators,
+                _worktree, Inputs, fit, driver is null ? fit.Compilation : input.Clone(), driver, analyzers, generators, _hasLoadFailures,
                 generators.IsEmpty ? [] : ReadTexts(additionalTexts), Reference: null);
         }
         return !failed;
