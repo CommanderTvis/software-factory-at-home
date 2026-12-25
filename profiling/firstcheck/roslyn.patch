@@ -1,0 +1,95 @@
+diff --git a/a/Portable/Compiler/DocumentationCommentCompiler.cs b/b/Portable/Compiler/DocumentationCommentCompiler.cs
+index ec100ce..f49ad59 100644
+--- a/a/Portable/Compiler/DocumentationCommentCompiler.cs
++++ b/b/Portable/Compiler/DocumentationCommentCompiler.cs
+@@ -622,7 +622,7 @@ namespace Microsoft.CodeAnalysis.CSharp
+             //   2) whether or not the XML is valid;
+             //   3) set of type parameters covered by <typeparam> elements;
+             //   4) set of parameters covered by <param> elements;
+-            //   5) list of <include> elements, as SyntaxNodes.
++            //   5) list of <inc lude> elements, as SyntaxNodes.
+             // Return true if at least one documentation comment was processed; false, otherwise.
+             bool tryProcessDocumentationCommentTriviaNodes(
+                 Symbol symbol,
+diff --git a/a/Portable/Microsoft.CodeAnalysis.CSharp.csproj b/b/Portable/Microsoft.CodeAnalysis.CSharp.csproj
+index b303c78..7d4dacf 100644
+--- a/a/Portable/Microsoft.CodeAnalysis.CSharp.csproj
++++ b/b/Portable/Microsoft.CodeAnalysis.CSharp.csproj
+@@ -1,11 +1,18 @@
+-﻿<?xml version="1.0" encoding="utf-8"?>
++<?xml version="1.0" encoding="utf-8"?>
+ <!-- Licensed to the .NET Foundation under one or more agreements. The .NET Foundation licenses this file to you under the MIT license. See the LICENSE file in the project root for more information. -->
+ <Project Sdk="Microsoft.NET.Sdk">
++  <Import Project="../refs/Microsoft.CodeAnalysis.CSharp.props" />
+   <PropertyGroup>
+     <OutputType>Library</OutputType>
+     <RootNamespace>Microsoft.CodeAnalysis.CSharp</RootNamespace>
+     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+-    <TargetFrameworks>$(NetRoslynSourceBuild);netstandard2.0</TargetFrameworks>
++    <TargetFramework>net10.0</TargetFramework>
++    <LangVersion>preview</LangVersion>
++    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
++    <Nullable>enable</Nullable>
++    <NoWarn>$(NoWarn);1573;1591;1701;NU1507;NU1510;RSEXPERIMENTAL001;RSEXPERIMENTAL002;RSEXPERIMENTAL003;RSEXPERIMENTAL004;RSEXPERIMENTAL005;RSEXPERIMENTAL006;RSEXPERIMENTAL007</NoWarn>
++    <RunAnalyzers>false</RunAnalyzers>
++    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+     <GenerateMicrosoftCodeAnalysisCommitHashAttribute>true</GenerateMicrosoftCodeAnalysisCommitHashAttribute>
+     <ApplyNgenOptimization Condition="'$(TargetFramework)' == 'netstandard2.0'">full</ApplyNgenOptimization>
+ 
+@@ -16,26 +23,20 @@
+     </PackageDescription>
+ 
+     <!-- Enable output of generated files back into our Generated directory -->
+-    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
++    
+     <CompilerGeneratedFilesOutputPath>$(MSBuildThisFileDirectory)\Generated</CompilerGeneratedFilesOutputPath>
+   </PropertyGroup>
+   <ItemGroup>
+-    <ProjectReference Include="..\..\Core\Portable\Microsoft.CodeAnalysis.csproj" />
+-    <ProjectReference Include="..\..\..\Tools\CompilerGeneratorTools\Source\CSharpSyntaxGenerator\CSharpSyntaxGenerator.csproj">
+-      <OutputItemType>Analyzer</OutputItemType>
+-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+-      <!-- The generator project currently builds as both a console app and a source generator,
+-           depending upon which TFM is built. No matter what the this project builds as,
+-           we want to grab the generator.-->
+-      <SetTargetFramework>TargetFramework=netstandard2.0</SetTargetFramework>
+-    </ProjectReference>
++    <Reference Include="Microsoft.CodeAnalysis"><HintPath>../refs/Microsoft.CodeAnalysis.dll</HintPath></Reference>
++    <Compile Include="../refs/CSharpResources.cs" />
++    
+   </ItemGroup>
+   <ItemGroup>
+     <None Include="BoundTree\BoundNodes.xml" />
+     <None Include="BoundTree\BoundNodes.xsd" />
+     <None Include="Generated\CSharp.Generated.g4" />
+     <AdditionalFiles Include="Syntax\Syntax.xml" />
+-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)..\..\Core\Portable\BannedSymbols.CompilerLibraries.txt" />
++    
+     <None Include="Syntax\Syntax.xsd" />
+     <None Include="UseSiteDiagnosticsCheckEnforcer\BaseLine.txt" />
+     <None Include="UseSiteDiagnosticsCheckEnforcer\Run.bat" />
+@@ -46,10 +47,9 @@
+     <!-- Don't include the output from a previous source generator execution into future runs; the */** trick here ensures that there's
+          at least one subdirectory, which is our key that it's coming from a source generator as opposed to something that is coming from
+          some other tool. -->
+-    <Compile Remove="$(CompilerGeneratedFilesOutputPath)/*/**/*.cs" />
+   </ItemGroup>
+   <ItemGroup>
+-    <EmbeddedResource Update="CSharpResources.resx" GenerateSource="true" />
++    <EmbeddedResource Update="CSharpResources.resx"  />
+   </ItemGroup>
+   <ItemGroup>
+     <InternalsVisibleTo Include="Microsoft.CodeAnalysis.CSharp.ExpressionEvaluator.ExpressionCompiler" />
+diff --git a/a/Portable/Symbols/Symbol.cs b/b/Portable/Symbols/Symbol.cs
+index 38cfaa3..a577ec0 100644
+--- a/a/Portable/Symbols/Symbol.cs
++++ b/b/Portable/Symbols/Symbol.cs
+@@ -1014,7 +1014,7 @@ namespace Microsoft.CodeAnalysis.CSharp
+         /// Fetches the documentation comment for this element with a cancellation token.
+         /// </summary>
+         /// <param name="preferredCulture">Optionally, retrieve the comments formatted for a particular culture. No impact on source documentation comments.</param>
+-        /// <param name="expandIncludes">Optionally, expand <![CDATA[<include>]]> elements. No impact on non-source documentation comments.</param>
++        /// <param name="expandIncludes">Optionally, expand <![CDATA[<inc lude>]]> elements. No impact on non-source documentation comments.</param>
+         /// <param name="cancellationToken">Optionally, allow cancellation of documentation comment retrieval.</param>
+         /// <returns>The XML that would be written to the documentation file for the symbol.</returns>
+         public virtual string GetDocumentationCommentXml(

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Стоковый компилятор за той же работой, что и sfah check. PublicizedDir — сборки SDK с открытыми internal-членами (worker/publicize). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>stockcheck</AssemblyName>
+    <RootNamespace>StockCheck</RootNamespace>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Остальные настройки рантайма такие же, как в csc.runtimeconfig.json: PGO не выключен. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>
