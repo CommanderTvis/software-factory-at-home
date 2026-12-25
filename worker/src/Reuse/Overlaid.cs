@@ -28,8 +28,6 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpPar
         var parsed = ProjectCheck.Collect(next, CompilationStage.Parse, cancellationToken);
         if (parsed.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new ProjectCheck(next, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
-        if (next.SyntaxTrees.Any(tree => !_rootTrees.Contains(tree) && RootCheck.HasInterceptors(tree)))
-            return Refuse("появились перехватчики");
         if (!SameGlobals())
             return Refuse("изменились общие using или атрибуты сборки");
         if (ReportsImports() && next.SyntaxTrees.Any(tree => ((CompilationUnitSyntax)tree.GetRoot()).Usings.Any(IsGlobal)))
@@ -46,7 +44,7 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpPar
             cancellationToken.ThrowIfCancellationRequested();
             AddRootParts();
             var compilation = Compile();
-            if (AddParts(compilation))
+            if (AddParts(compilation) || AddIntercepted(compilation))
                 continue;
             if (Spread(compilation) is not { } surface)
                 return Refuse("отличия видны всему проекту");
@@ -102,6 +100,16 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpPar
         var parts = Declared(compilation).SelectMany(Surface.Files).Where(_shared.Contains).ToList();
         _shared.ExceptWith(parts);
         return parts.Count > 0;
+    }
+
+    /// <summary>Файлы, вызовы в которых перехватывает worktree.</summary>
+    private bool AddIntercepted(CSharpCompilation compilation)
+    {
+        ((SourceModuleSymbol)compilation.SourceModule).DiscoverInterceptorsIfNeeded();
+        var trees = compilation.InterceptionTrees();
+        trees.IntersectWith(_shared);
+        _shared.ExceptWith(trees);
+        return trees.Count > 0;
     }
 
     private static IEnumerable<SourceNamedTypeSymbol> Declared(CSharpCompilation compilation) => Surface.TopLevel(compilation).OfType<SourceNamedTypeSymbol>();

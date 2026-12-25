@@ -48,8 +48,7 @@ internal sealed record RootCheck(
     }
 
     /// <summary>
-    /// Почему корень не годится в основу, или пустая строка. Обёртки опираются на законченные символы, а перехватчики привязаны к позициям
-    /// в тексте других файлов.
+    /// Почему корень не годится в основу, или пустая строка. Обёртки опираются на законченные символы.
     /// </summary>
     public string Unfit => _unfit ??= FindUnfit() ?? "";
 
@@ -57,19 +56,10 @@ internal sealed record RootCheck(
     {
         if (HasErrors(Raw.Parsed) || HasErrors(Raw.Declared))
             return "в корне ошибки в объявлениях";
-        if (Compilation.SyntaxTrees.Any(HasInterceptors))
-            return "в корне есть перехватчики";
         return Compilation.IsSubmission || Compilation.Options.OutputKind.IsNetModule() || Compilation.Assembly.Modules.Length > 1
             || Compilation.SourceModule.ReferencedAssemblySymbols.Any(assembly => assembly.IsLinked)
             ? "сценарий, модуль или /link" : null;
     }
-
-    /// <summary>Имя атрибута может стоять и в псевдониме, поэтому смотрим ещё и using.</summary>
-    internal static bool HasInterceptors(SyntaxTree tree) =>
-        Names.Mentions(tree, s_interceptors) && tree.GetRoot().DescendantNodes()
-            .Any(node => node is AttributeSyntax or UsingDirectiveSyntax && Names.Mentions(((CSharpSyntaxNode)node).Green, s_interceptors));
-
-    private static readonly HashSet<string> s_interceptors = ["InterceptsLocation", "InterceptsLocationAttribute"];
 
     /// <summary>
     /// Проверяет worktree. От корня берётся всё, что отличия не затронули. Если влияние отличий не определить, проект проверяется
@@ -118,14 +108,15 @@ internal sealed record RootCheck(
 
     /// <summary>
     /// Файлы, которые всегда объявляются заново: обязательное свойство с ключевым словом field анализ nullable в конструкторе
-    /// наследника узнаёт только по классу исходного символа.
+    /// наследника узнаёт только по классу исходного символа. Перехватчик привязан к месту в тексте другого файла, а вызов узнаёт о нём
+    /// только от своей компиляции, поэтому обе стороны проверяются вместе.
     /// </summary>
     internal ImmutableArray<SyntaxTree> Unshared
     {
         get
         {
             if (_unshared.IsDefault)
-                _unshared = [.. Types.SelectMany(pair => pair.Value).Distinct().Where(HasRequiredField).SelectMany(Surface.Files).Distinct()];
+                _unshared = [.. Types.SelectMany(pair => pair.Value).Distinct().Where(HasRequiredField).SelectMany(Surface.Files), .. Compilation.InterceptionTrees()];
             return _unshared;
         }
     }

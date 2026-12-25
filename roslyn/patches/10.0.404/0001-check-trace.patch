@@ -75,7 +75,7 @@ new file mode 100644
 index 00000000..b7387e23
 --- /dev/null
 +++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,135 @@
 +// Набор патчей sfah: запись того, от чего зависит проверка тел методов.
 +
 +#nullable enable
@@ -193,8 +193,23 @@ index 00000000..b7387e23
 +    /// <summary>Задаётся до связывания. Компиляции, полученные из этой, запись не наследуют.</summary>
 +    internal CheckTrace? CheckTrace { get; set; }
 +
-+    /// <summary>Есть ли в компиляции перехватчики вызовов. Известно после проверки объявлений.</summary>
-+    internal bool HasInterceptions => _interceptions is { IsEmpty: false };
++    /// <summary>
++    /// Файлы, которые объявляют перехватчики, и файлы с перехваченными вызовами. Известно после поиска перехватчиков или проверки объявлений.
++    /// </summary>
++    internal HashSet<SyntaxTree> InterceptionTrees()
++    {
++        var trees = new HashSet<SyntaxTree>();
++        if (_interceptions is null)
++            return trees;
++        foreach (var pair in _interceptions)
++        {
++            foreach (var tree in GetSyntaxTreesByContentHash(pair.Key.ContentHash.AsMemory()))
++                trees.Add(tree);
++            foreach (var interception in pair.Value)
++                trees.Add(interception.AttributeLocation.SourceTree!);
++        }
++        return trees;
++    }
 +}
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
 index 86855e8e..f266a462 100644
