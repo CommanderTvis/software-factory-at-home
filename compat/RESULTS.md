@@ -129,6 +129,7 @@ Compared with the stock compiler, a cold start of the patched one takes 32–52%
 ## What the check does not prove
 
 - Checking only some of the types in the worker (`IsPartial` and `LimitUnusedFields`) was not run. Only full compilations were checked.
+- Only `0001-check-trace.patch` existed at the time. The patches added later (`0002` to `0004`) are not covered: the check has to be repeated.
 - macOS and Windows were not checked.
 - `r2r` was made by hand and took part only in the nesting and cost measurements. Before shipping, compare it the same way: `compat diff --variants r2r`.
 - Third-party analyzers ran in every fourth run and in the `analyzers` project; generators ran in all of them.
