@@ -306,7 +306,7 @@ internal sealed class Session
         }
         else
         {
-            var found = Trees.Select(tree => Regex.Match(File.ReadAllText(LogPath(tree)), @"; проектов (\d+), из кэша (\d+),")).ToArray();
+            var found = Trees.Select(tree => Regex.Match(File.ReadAllText(LogPath(tree)), @"; projects (\d+), from cache (\d+),")).ToArray();
             if (!found.All(match => match.Success))
                 return ("failed", "-", "-");
             counts.AddRange(found.Select(match => (int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value))));

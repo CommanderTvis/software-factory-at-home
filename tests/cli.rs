@@ -112,6 +112,7 @@ impl Bench {
         root
     }
 
+    #[cfg(target_os = "linux")]
     fn git(&self, cwd: &Path, args: &[&str]) {
         let output = self
             .command("git", cwd)
@@ -123,6 +124,7 @@ impl Bench {
     }
 
     /// Собирает папку и отвечает, компилировал ли её демон.
+    #[cfg(target_os = "linux")]
     fn builds_through_sfah(&self, root: &Path) -> bool {
         self.sfah(root, &["stop"]);
         let built = self
