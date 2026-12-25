@@ -63,9 +63,30 @@ Sometimes the compiler refuses without naming a reason (CS7038). One process ser
 
 Projects that depend on a project with errors are not checked if it has no reference assembly: the output marks them as skipped.
 
+## Pipeline and the core budget
+
+A dependent project needs only the reference assembly, and that follows from declarations. So a project publishes its reference assembly as soon as its declarations are checked, its dependents start, and its bodies are checked next to them. If the surface did not change, the published assembly is the root's own, and dependents find their results in the cache at once. A project with errors in declarations publishes nothing and still blocks its dependents. A generator from the same solution is needed as a real assembly, so its dependents wait for its bodies.
+
+A published assembly is provisional. When a project finishes, its dependents compare the assembly in the answer with the one they used, and if they differ (the confirming run disagreed, a file changed in between) they are checked again. Results stored meanwhile stay valid: their key contains the assembly they were built on.
+
+The number of projects compiled at once is not fixed. The worker starts the next one while fewer cores are busy than it was given, and measures that by its own CPU time every 25 ms, only while somebody waits. All compilations share the thread pool of the process. The order is:
+
+- the worktree with fewer running projects first, then the one served longest ago; a build counts as one project more than a check;
+- inside a worktree, the project at the start of the longest remaining path, measured in files;
+- bodies whose reference assembly is already published come last;
+- when all cores are busy, one extra project may start for a worktree that has nothing running, so a short edit does not wait for a neighbour's cold check.
+
+Memory limits the number too. A new project starts only if the heap after the last collection plus an estimate for it (30 MB and 0.3 MB per file) stays under two thirds of the budget. Otherwise the bodies already waiting go first. With nothing running, the next project always starts.
+
+The daemon divides the cores of the machine between workers that have requests, and tells each its share through its standard input. A worker with nobody waiting keeps what it uses plus one core, the rest goes to the others. MSBuild gets as many nodes as the worker has cores, or half of them if other projects are running or waiting, and those cores count as busy.
+
+`SFAH_PARALLEL` turns the budget into a fixed number of compilations. Then a project keeps its place until its bodies are finished.
+
+The worker runs with lowered priority (nice 5, below normal on Windows), and so do its MSBuild and `csc`. An editor gets a core as soon as it needs one, and no core is kept idle for it.
+
 ## Queue, memory and cancellation
 
-Two parties limit the work. The daemon decides whose request starts: builds get `SFAH_PARALLEL` slots (by default a third of the cores, at least two), checks get four times as many, because a check spends almost all its time waiting for its projects. While a check is running, builds give up one slot to it if there is more than one. The worker decides how many projects are compiled at once: no more than the same `SFAH_PARALLEL` for all requests together, and these slots are also divided evenly between worktrees: a check of one file does not wait for a hundred projects of a neighbour. Only the compilation itself occupies a slot in the worker. Waiting for another project or for MSBuild while holding a slot is not allowed, so the two limits do not block each other.
+Two parties limit the work. The daemon decides whose request starts: builds get `SFAH_PARALLEL` slots (by default one per core), checks four times as many, because a check spends most of its time waiting for its own projects. While a check runs, builds leave one slot free if they have more than one. The worker decides which projects are compiled, as described above. A place in the worker is held only by a compilation that is running: nothing waits for another project or for MSBuild while holding one, so the two limits cannot block each other.
 
 The daemon keeps the memory of all workers within the budget: it evicts caches, then stops an idle worker, and if that is not enough, admits requests one at a time. MSBuild and the stock `csc` are not part of the budget, and the worker runs them one at a time. `sfah status` and `sfah doctor` do not wait in the queue.
 
