@@ -259,7 +259,7 @@ internal static class Page
             // Процессорное время одной компиляции в worktree, где агент работает. У демона сверху один раз первая проверка.
             double Processor(string run) => Subject.Number(data[run].Summary["cpu_s"]);
             var once = way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal) ? Processor(way.Runs[0]) : 0;
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon(way.Runs[0])}</svg><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
@@ -381,7 +381,8 @@ internal static class Page
         var marks = Marks(data, figure);
         foreach (var way in figure.Ways)
         {
-            parts.Add(Text(Pad, y, way.Title, "way"));
+            parts.Add($"<g transform=\"translate({Pad + 11:F1} {y - 6:F1})\">{Icon(way.Runs[0])}</g>");
+            parts.Add(Text(Pad + 30, y, way.Title, "way"));
             parts.Add(Text(Pad, y + 23, way.Note, "lead"));
             double top = y + 74, middle = top + Plot / 2;
             // Стрелка везде значит одно: агент просит скомпилировать. Где работа общая, оба агента сходятся в одну точку.
@@ -418,6 +419,11 @@ internal static class Page
             + $"<rect class=\"bg\" width=\"{width:F0}\" height=\"{height:F0}\"/>";
         return (head + string.Concat(parts) + "<line class=\"cursor\" visibility=\"hidden\"/></svg>", zones);
     }
+
+    /// <summary>Значок компилятора, 20 на 20 вокруг нуля: стандартный — шестерёнка, наш демон — дом с фабричной трубой.</summary>
+    private static string Icon(string run) => run.StartsWith("sfah-", StringComparison.Ordinal)
+        ? "<path class=\"icon\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
+        : "<path class=\"icon\" d=\"M-1.9,-6.7L-1.7,-9.9L1.7,-9.9L1.9,-6.7L3.5,-6.1L5.8,-8.2L8.2,-5.8L6.1,-3.5L6.7,-1.9L9.9,-1.7L9.9,1.7L6.7,1.9L6.1,3.5L8.2,5.8L5.8,8.2L3.5,6.1L1.9,6.7L1.7,9.9L-1.7,9.9L-1.9,6.7L-3.5,6.1L-5.8,8.2L-8.2,5.8L-6.1,3.5L-6.7,1.9L-9.9,1.7L-9.9,-1.7L-6.7,-1.9L-6.1,-3.5L-8.2,-5.8L-5.8,-8.2L-3.5,-6.1ZM3,0A3,3 0 1 1 -3,0A3,3 0 1 1 3,0Z\"/>";
 
     /// <summary>Значок агента, голова робота, и подпись под ним.</summary>
     private static void Agent(double x, double y, string label, List<string> parts)
@@ -462,7 +468,8 @@ internal static class Page
         // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
         var last = left + width - data[known[^1]].Seconds * sx / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7;
         parts.Add($"<rect class=\"process\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
-        parts.Add(Text(left, top - 14, process, "name"));
+        parts.Add($"<g transform=\"translate({left + 9:F1} {top - 19:F1}) scale(.85)\">{Icon(names[0])}</g>");
+        parts.Add(Text(left + 25, top - 14, process, "name"));
         var x0 = left;
         foreach (var name in known)
         {
@@ -561,8 +568,8 @@ internal static class Page
         .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
         .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
-        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
-        .loads svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads path{fill:var(--text);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
+        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load .head svg{display:block;width:28px;height:28px;margin-bottom:auto}.load strong{font-size:2rem;line-height:1.3}
+        .loads>svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--text);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
         .outline{position:sticky;top:0;z-index:1;margin-top:12px;padding-block:8px;background:var(--bg)}.outline ul{display:flex;flex-wrap:wrap;column-gap:20px;margin:0;padding:0;list-style:none}.outline li{margin:0}
@@ -578,6 +585,7 @@ internal static class Page
         .bench .tick{font-size:13px;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
+        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
@@ -586,7 +594,7 @@ internal static class Page
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
         const game=document.querySelector('.game');
-        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
         const spent=(o,n)=>(o.once+o.cpu*n*MACHINES.compilations_per_task)/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
