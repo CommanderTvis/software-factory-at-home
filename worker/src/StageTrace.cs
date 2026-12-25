@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Sfah.Worker;
 
 /// <summary>
-/// Запись стадий каждого проекта для расчёта расписания: <c>SFAH_TRACE=файл</c>, читает её <c>profiling/schedule.py</c>.
+/// Запись стадий каждого проекта для расчёта расписания: <c>SFAH_TRACE=файл</c>, читает её <c>profiling/schedule.cs</c>.
 /// Процессорное время — всего процесса, поэтому у стадии оно своё, только если проекты идут по одному (<c>SFAH_PARALLEL=1</c>).
 /// </summary>
 internal sealed class StageTrace

@@ -236,11 +236,11 @@ internal static class Bench
         File.Delete(trace);
         using (var session = Start(subject, "shipped", new() { ["SFAH_MEMORY_MB"] = "6000", ["SFAH_PARALLEL"] = "1", ["SFAH_TRACE"] = trace }))
             session.Check(1);
-        // Путь worktree в записи свой у каждой машины, а расчёту он не нужен.
+        // Пути worktree и кэша в записи у каждой машины свои, а расчёту они не нужны.
         using var output = new GZipStream(File.Create(file), CompressionLevel.SmallestSize);
         using var writer = new StreamWriter(output) { NewLine = "\n" };
         foreach (var line in File.ReadLines(trace))
-            writer.WriteLine(line.Replace(subject.Tree(1), "/src", StringComparison.Ordinal));
+            writer.WriteLine(line.Replace(subject.Tree(1), "/src", StringComparison.Ordinal).Replace(Path.Combine(Work, "session"), "/home", StringComparison.Ordinal));
     }
 
     /// <summary>Новый демон, пустой кэш результатов, готовые планы и нетронутые worktree.</summary>
