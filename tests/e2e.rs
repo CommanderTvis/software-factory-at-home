@@ -356,6 +356,24 @@ fn paths_in_assembly_attributes_stay_in_their_worktree() {
     });
 }
 
+/// Копии сгенерированных файлов пишет только сборка, поэтому проверку они не должны лишать кэша.
+#[test]
+fn project_that_saves_generated_files_is_cached() {
+    Bench::each(|bench| {
+        let trees = ["first", "second"].map(|name| bench.worktree(name));
+        for root in &trees {
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                "<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles><Nullable>",
+            );
+        }
+        assert!(bench.check(&trees[0]).0);
+        let (ok, output) = bench.check(&trees[1]);
+        assert!(ok && output.contains("проектов 3, из кэша 3"), "{output}");
+    });
+}
+
 #[test]
 fn single_project_is_checked_with_its_references() {
     Bench::each(|bench| {

@@ -34,7 +34,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
             || parsed.ErrorLogPath is not null || parsed.TouchedFilesPath is not null || parsed.AppConfigPath is not null
             || parsed.ReportAnalyzer || parsed.ReportInternalsVisibleToAttributes
-            || !string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory)
+            // Файлы генераторов на диск пишет только сборка.
+            || !request.Check && !string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory)
             || parsed.SourceFiles.Any(f => f.IsInputRedirected || f.IsScript)
             || !request.Check && !parsed.CompilationOptions.Deterministic)
             return null;
