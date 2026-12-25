@@ -1,0 +1,39 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T15:14Z/2026-12-25T19:47Z",
+      "reconstructed": "yes",
+      "command": "not recorded; repo, variant, N, session and round are in every row",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "368c94e3f97e8709bc84a51d63428c0f0d2e37dd",
+        "worker": "2e3a8439ef0d291ecd9b4b6b52e1d5b880fefcc7",
+        "roslyn": "6a937000727cfaaddaeaf6ba3939003cc256d026",
+        "Cargo.lock": "6f0b9f436dd06372e189ac09a39e318e1acdbb1b",
+        "bench/repos.toml": "9dd718845f2bc83511ac662a8450803c6317bd04",
+        "mise.lock": "c0f0f78123afe309034c7dbf3edc9bf218cfa543"
+      },
+      "bench": "bench/bench.py, versions between commits aab5de5 and 20ff4ea; the changes between them added variants and fixed the project variant, whose earlier rows were removed and measured again",
+      "sources": {
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "quartz": "https://github.com/quartznet/quartznet@12c8a2598aa9c7862061d31b4658cba970853526"
+      },
+      "sdk": "10.0.404, 11.0.100",
+      "cap_mb": "13312",
+      "limit_s": "900",
+      "runs": "15",
+      "evidence": [
+        "repos.toml and mise.lock have the same hashes in every commit from 7913b0d to c53138b",
+        "an unfinished run (quartz, no-analyzers, N = 4) was dropped, not edited"
+      ]
+    }
+  ],
+  "files": {
+    "stock-control.tsv": "83c814a0b6dd71997c43eb606a01329360368fc85f868213f7643718d46c4c4f"
+  }
+}

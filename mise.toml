@@ -76,11 +76,11 @@ run = "fuzz/prove.sh"
 
 [tasks.bench]
 description = "Замерить сборку открытых проектов в N worktree (Linux, root), параметры после --"
-run = "uv run --no-project --python '>=3.11' bench/bench.py"
+run = "bench/tool.sh bench"
 
 [tasks."bench:report"]
 description = "Напечатать таблицы по bench/results"
-run = "uv run --no-project --python '>=3.11' bench/report.py"
+run = "bench/tool.sh report"
 
 [tasks.report]
 description = "HTML-отчёт docs/memory-areas.html по данным с паспортом замера, -- --check сверяет готовый с данными"
@@ -95,5 +95,5 @@ description = "Доказать, что патченый Roslyn ведёт се�
 run = "compat/run.sh"
 
 [tasks."bench:roi"]
-description = "Обновить таблицы в docs/ROI.md, с -- --measure сначала домерить недостающее"
-run = "uv run --no-project --python '>=3.11' bench/roi.py"
+description = "Построить docs/ROI.md по bench/results: -- --check сверить, -- --measure сначала домерить недостающее"
+run = "bench/tool.sh roi"
