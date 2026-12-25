@@ -19,16 +19,16 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - One daemon, with a cache shared between worktrees. A project you didn't touch is not compiled again, in the second worktree or the thirtieth.
 - `sfah link`: ordinary `dotnet build` compiles through the same daemon. If the daemon can't, stock `csc` does.
 - `sfah verify`: compiles with stock `csc` and with sfah and compares. [0] mismatches in [N] edit sequences.
-- `sfah doctor`, `status`, `stop`, `unlink`.
+- After an edit, only the changed files and the files that use a changed name are checked again, across projects too.
+- `sfah doctor`, `status`, `stop`, `unlink`, `install-skill`.
 - A skill that tells agents to check instead of build. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md) (in Russian, like the CLI messages).
 
 ## What does not
 
 - Kotlin and Rust. Planned. Maybe Swift.
-- SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 3).
+- SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 2).
 - Analyzers. `check` runs source generators and the compiler's own diagnostics, not analyzers, so a build that treats their warnings as errors can still fail.
-- Rechecking only what a body edit touched is being finished. Until then a changed project is checked whole.
-- Homebrew, winget, `sfah install-skill`. None of them exist yet.
+- Homebrew and winget. Neither exists yet.
 - Windows and macOS are targets. This README was tried on Linux x64 only.
 - Speed and memory numbers: [seconds for a check after an edit], [MB per extra worktree].
 
@@ -63,13 +63,12 @@ sfah check                   # same code, so it comes from the cache
 sfah status                  # the daemon, its memory, its cache hits
 ```
 
-Now break a type and run `sfah check` again. Exit codes: 0 compiles, 1 errors, 2 you called it wrong (two solutions in one folder: name one), 3 sfah can't help here.
+Now break a type and run `sfah check` again. Exit codes: 0 compiles, 1 errors, 2 sfah couldn't check and tells you why (two solutions in one folder: name one).
 
-Give your agent the skill. For Claude Code:
+Give your agent the skill (Claude Code and Codex):
 
 ```
-mkdir -p ~/.claude/skills
-cp -R /path/to/software-factory-at-home/skills/software-factory-at-home ~/.claude/skills/
+sfah install-skill
 ```
 
 And if you want `dotnet build` and `dotnet test` to use the daemon too:
@@ -86,7 +85,7 @@ It changes builds for your user account, not your repo. `-p:SfahDisabled=true` s
 sfah unlink                  # stock csc is back
 sfah stop
 rm -rf ~/.sfah               # cache, logs, the csc stand-in
-rm -rf ~/.claude/skills/software-factory-at-home
+rm -rf ~/.claude/skills/software-factory-at-home ~/.agents/skills/software-factory-at-home
 ```
 
 Then delete the checkout. Your repos were never edited: sfah only fills `obj/`, like any build.

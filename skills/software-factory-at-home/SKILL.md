@@ -22,15 +22,15 @@ do not need to build first. `sfah check App/App.csproj` checks that project and
 what it references, not what depends on it, so after changing an API check the
 whole solution.
 
-Diagnostics are ordinary `csc` lines. The last line is in Russian:
-`ошибок нет` means no errors, `есть ошибки` means errors.
+Diagnostics are ordinary `csc` lines, errors first, at most 30 (`--limit 0`
+shows all). The last line is a summary in Russian; rely on the exit code, or
+use `--json`.
 
 | Exit | Meaning | Do |
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
-| 1 | compile errors, or MSBuild could not load or restore a project | fix what is printed |
-| 2 | bad arguments, or no single solution or project found | pass the file: `sfah check Name.slnx` |
-| 3 | sfah cannot do it here (unsupported SDK, no `dotnet`, daemon failure) | not your code's fault: use `dotnet build` |
+| 1 | compile errors | fix what is printed |
+| 2 | sfah could not check; says nothing about the code | do what it prints (restore packages, name the solution); if that is not possible, use `dotnet build` |
 
 In a git worktree, do not use `git stash` to compare with the old code: all
 worktrees share one stash, and another agent can take your changes. Make a

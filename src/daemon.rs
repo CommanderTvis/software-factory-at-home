@@ -441,7 +441,7 @@ impl Daemon {
                 let _ = protocol::write(&mut stream, &Response::default());
                 self.exit()
             }
-            "check" | "compile" | "verify" => {
+            "check" | "compile" | "verify" | "stats" => {
                 {
                     let mut life = lock(&self.life);
                     life.serving += 1;
@@ -520,7 +520,7 @@ impl Daemon {
         began: Instant,
         waited: &mut Duration,
     ) -> Result<Response, Failure> {
-        let kind = if request.op == "check" {
+        let kind = if matches!(request.op.as_str(), "check" | "stats") {
             Kind::Check
         } else {
             Kind::Background
@@ -622,6 +622,9 @@ impl Daemon {
     }
 
     fn remember(&self, request: &Request, response: &Response) {
+        if request.root.is_empty() {
+            return;
+        }
         let mut trees = lock(&self.trees);
         if trees.len() >= MAX_WORKTREES
             && !trees.contains_key(&request.root)
