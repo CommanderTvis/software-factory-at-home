@@ -36,6 +36,10 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
         return new StoredLoader(loader.Value, stored);
     }
 
+    /// <summary>Набор анализаторов по содержимому и порядку.</summary>
+    public string GetIdentity(IEnumerable<string> analyzerPaths) =>
+        Digest(analyzerPaths.Select(path => Path.GetFileName(path) + ":" + (File.Exists(path) ? hashes.Get(path).Hash : "")));
+
     /// <summary>Копирует сборку в хранилище. Путь зависит только от содержимого и одинаков для всех worktree.</summary>
     public string Store(string path)
     {

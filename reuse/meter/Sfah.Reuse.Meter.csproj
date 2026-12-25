@@ -22,7 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <Compile Include="../src/*.cs" />
+    <Compile Include="../../worker/src/Reuse/*.cs" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
     <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="3.1.512801" />

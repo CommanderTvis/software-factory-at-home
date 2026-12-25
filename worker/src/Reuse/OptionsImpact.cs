@@ -21,11 +21,11 @@ internal enum Impact
 internal static class OptionsImpact
 {
     /// <summary>Перечислены настройки с известным влиянием. Любая другая разница требует полной проверки.</summary>
-    public static Impact Compare(CSharpCompilation root, CSharpCompilation next)
+    public static Impact Compare(CSharpCompilation root, CSharpCompilation next) =>
+        SameGenerated(root, next) ? Compare(root.Options, next.Options) : Impact.Everything;
+
+    public static Impact Compare(CSharpCompilationOptions from, CSharpCompilationOptions to)
     {
-        var (from, to) = (root.Options, next.Options);
-        if (from.Equals(to))
-            return Impact.Report;
         var rest = to
             .WithGeneralDiagnosticOption(from.GeneralDiagnosticOption)
             .WithSpecificDiagnosticOptions(from.SpecificDiagnosticOptions)
@@ -34,8 +34,6 @@ internal static class OptionsImpact
             .WithSyntaxTreeOptionsProvider(from.SyntaxTreeOptionsProvider)
             .WithOptimizationLevel(from.OptimizationLevel)
             .WithConcurrentBuild(from.ConcurrentBuild);
-        if (!SameGenerated(root, next))
-            return Impact.Everything;
         if (rest.Equals(from))
             return from.OptimizationLevel == to.OptimizationLevel ? Impact.Report : Impact.Reference;
         return rest.WithAllowUnsafe(from.AllowUnsafe).Equals(from) ? Impact.Unsafe : Impact.Everything;

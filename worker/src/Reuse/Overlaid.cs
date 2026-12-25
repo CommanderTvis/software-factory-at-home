@@ -12,7 +12,7 @@ namespace Sfah.Reuse;
 /// над символами корня. Набор повторяемых файлов растёт, пока их объявления меняют что-то видимое другим файлам.
 /// Возвращает null, если влияние отличий не определить или оно слишком велико; причина — в <see cref="Refusal"/>.
 /// </summary>
-internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact impact, CancellationToken cancellationToken)
+internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpParseOptions parse, Impact impact, CancellationToken cancellationToken)
 {
     private readonly HashSet<SyntaxTree> _rootTrees = [.. root.Compilation.SyntaxTrees];
     private readonly HashSet<SyntaxTree> _shared = [.. root.Compilation.SyntaxTrees.Intersect(next.SyntaxTrees)];
@@ -61,7 +61,7 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
                 return Refuse("диагностику без места в коде не отнести к файлам");
             _grown = false;
         }
-        return Refuse($"отличия затронули {_rootTrees.Count - _shared.Count} файлов из {_rootTrees.Count}");
+        return Refuse("отличия затронули больше половины файлов");
     }
 
     private ProjectCheck? Refuse(string reason)
@@ -73,15 +73,11 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
     /// <summary>Компиляция с наложением. Дерево с чужими параметрами разбора годится, только пока его не связывают заново.</summary>
     private CSharpCompilation Compile()
     {
-        var options = next.SyntaxTrees.Where(tree => !_rootTrees.Contains(tree)).Select(tree => (CSharpParseOptions)tree.Options).FirstOrDefault();
         var compilation = next.Clone();
-        if (options is not null)
+        foreach (var tree in next.SyntaxTrees)
         {
-            foreach (var tree in next.SyntaxTrees)
-            {
-                if (!_shared.Contains(tree) && !tree.Options.Equals(options))
-                    compilation = compilation.ReplaceSyntaxTree(tree, RootTrees.Wrap(tree, options));
-            }
+            if (!_shared.Contains(tree) && !tree.Options.Equals(parse))
+                compilation = compilation.ReplaceSyntaxTree(tree, RootTrees.Exact(tree, parse));
         }
         compilation.Overlay = new SymbolOverlay(compilation, root.Compilation, _shared);
         return compilation;
@@ -116,8 +112,8 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         var before = _rootTrees.Where(tree => !_shared.Contains(tree)).SelectMany(tree => root.Types.GetValueOrDefault(tree, [])).Distinct();
         var surface = Surface.Compare(InOrder(root.Compilation, before), InOrder(compilation, Declared(compilation)));
         var sameReferences = root.SameReferences(next);
-        var outside = new List<NamedTypeSymbol>();
-        if (!sameReferences && !AddReferences(compilation, surface, outside))
+        IEnumerable<NamedTypeSymbol> outside = [];
+        if (!sameReferences && !AddReferences(compilation, surface, out outside))
         {
             Refuse("сменилась базовая библиотека или есть сборки с одним именем");
             return null;
@@ -127,9 +123,9 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         namespaces.SymmetricExceptWith(Surface.Namespaces(compilation.SourceModule.GlobalNamespace));
         surface.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
 
-        if (surface.WellKnown is { } known)
+        if (surface.HasWellKnown)
         {
-            Refuse($"изменился тип, известный компилятору: {known}");
+            Refuse("изменился тип, известный компилятору");
             return null;
         }
         if (surface.HasNewNames && DiffersOnlyInCase(compilation))
@@ -198,45 +194,38 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         }
     }
 
-    /// <summary>Разница версий зависимостей. Сборки, которые сами не менялись, но ссылаются на изменённые, идут в <paramref name="outside"/>.</summary>
-    private bool AddReferences(CSharpCompilation compilation, Surface surface, List<NamedTypeSymbol> outside)
+    /// <summary>
+    /// Разница версий зависимостей. В <paramref name="outside"/> типы сборок, которые сами не менялись, но ссылаются на изменённые.
+    /// </summary>
+    private bool AddReferences(CSharpCompilation compilation, Surface surface, out IEnumerable<NamedTypeSymbol> outside)
     {
+        outside = [];
         var before = Assemblies(root.Compilation);
         var after = Assemblies(compilation);
         if (before is null || after is null || root.Compilation.Assembly.CorLibrary != compilation.Assembly.CorLibrary)
             return false;
         var changed = before.Keys.Union(after.Keys, StringComparer.OrdinalIgnoreCase)
-            .Select(name => (Name: name, From: before.GetValueOrDefault(name), To: after.GetValueOrDefault(name)))
-            .Where(pair => !ReferenceEquals(pair.From, pair.To))
-            .Select(pair => (pair.Name, IsReplaced: !(pair.From is PEAssemblySymbol a && pair.To is PEAssemblySymbol b && ReferenceEquals(a.Assembly, b.Assembly)))).ToList();
-        var replaced = changed.Where(pair => pair.IsReplaced).Select(pair => pair.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        before = Assemblies(Throwaway(root.Compilation, replaced))!;
-        after = Assemblies(Throwaway(compilation, replaced))!;
-        foreach (var (name, isReplaced) in changed)
+            .Select(name => (Name: name, From: before.GetValueOrDefault(name) as PEAssemblySymbol, To: after.GetValueOrDefault(name) as PEAssemblySymbol))
+            .Where(pair => !ReferenceEquals(before.GetValueOrDefault(pair.Name), after.GetValueOrDefault(pair.Name)))
+            .ToLookup(pair => pair.From is null || pair.To is null || !ReferenceEquals(pair.From.Assembly, pair.To.Assembly));
+        var replaced = changed[true].Select(pair => pair.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Сравнение загружает все символы сборок. Чтобы они не остались ни у корня, ни у worktree, сравниваются отдельные копии.
+        var old = new Lazy<Dictionary<string, AssemblySymbol>>(() => Assemblies(Throwaway(root.Compilation, replaced))!);
+        var current = new Lazy<Dictionary<string, AssemblySymbol>>(() => Assemblies(Throwaway(compilation, replaced))!);
+        foreach (var (name, from, to) in changed[true])
         {
-            var (from, to) = (before.GetValueOrDefault(name), after.GetValueOrDefault(name));
-            if (!isReplaced)
-            {
-                outside.AddRange(TopLevel(from));
-                continue;
-            }
-            // Сборка, которой у одной из сторон нет, добавляет или убирает и пространства имён.
-            surface.Names.UnionWith(Namespaces(from).Except(Namespaces(to)).Concat(Namespaces(to).Except(Namespaces(from))).Select(n => n[(n.LastIndexOf('.') + 1)..]));
-            surface.Add(Surface.Compare(TopLevel(from), TopLevel(to)));
+            surface.Add(AssemblySurfaces.Get(
+                name, from?.Assembly, to?.Assembly, () => Surface.Compare(old.Value.GetValueOrDefault(name), current.Value.GetValueOrDefault(name))));
         }
+        outside = changed[false].Select(pair => pair.Name).SelectMany(name => Surface.TopLevel(old.Value[name].Modules[0].GlobalNamespace));
         return true;
 
-        // Сравнение загружает все символы сборок. Чтобы они не остались ни у корня, ни у worktree, сравниваются отдельные копии.
         static CSharpCompilation Throwaway(CSharpCompilation compilation, HashSet<string> replaced) => CSharpCompilation.Create(
             "sfah-compare", references: compilation.ExternalReferences.Select(reference =>
                 compilation.GetAssemblyOrModuleSymbol(reference) is IAssemblySymbol assembly && replaced.Contains(assembly.Name)
                 && reference is PortableExecutableReference { Properties: var properties } file && file.GetMetadataNoCopy() is AssemblyMetadata metadata
                     ? metadata.CopyWithoutSharingCachedSymbols().GetReference(aliases: properties.Aliases, embedInteropTypes: properties.EmbedInteropTypes)
                     : reference), options: compilation.Options.WithOutputKind(OutputKind.DynamicallyLinkedLibrary));
-
-        static List<NamedTypeSymbol> TopLevel(AssemblySymbol? assembly) => assembly is null ? [] : [.. Surface.TopLevel(assembly.Modules[0].GlobalNamespace)];
-
-        static HashSet<string> Namespaces(AssemblySymbol? assembly) => assembly is null ? [] : [.. Surface.Namespaces(assembly.Modules[0].GlobalNamespace)];
 
         // Несколько сборок с одним именем различает только псевдоним, такое не разбираем.
         static Dictionary<string, AssemblySymbol>? Assemblies(CSharpCompilation compilation)
@@ -270,7 +259,7 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
     {
         const string Id = "CS8019";
         var severity = ReportDiagnostic.Default;
-        return next.Options.SpecificDiagnosticOptions.ContainsKey(Id)
+        return next.Options.SpecificDiagnosticOptions.TryGetValue(Id, out severity) && IsVisible(severity)
             || next.Options.SyntaxTreeOptionsProvider is { } provider
                 && (provider.TryGetGlobalDiagnosticValue(Id, cancellationToken, out severity) && IsVisible(severity)
                     || next.SyntaxTrees.Any(tree => provider.TryGetDiagnosticValue(tree, Id, cancellationToken, out severity) && IsVisible(severity)));
@@ -309,9 +298,6 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         if (Join(compilation, root.Raw.Bodies, ProjectCheck.Free(bag)) is not { } bodies)
             return null;
 
-        // Использование using в нетронутых файлах эта компиляция не видит, там решает корень.
-        var imports = root.Raw.Imports.WhereAsArray(IsShared)
-            .AddRange(ProjectCheck.CollectImports(compilation, cancellationToken).WhereAsArray(d => !IsShared(d)));
         var comments = ProjectCheck.NewBag();
         foreach (var tree in compilation.SyntaxTrees)
         {
@@ -320,6 +306,9 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         }
         if (Join(compilation, root.Raw.Documentation, ProjectCheck.Free(comments)) is not { } documentation)
             return null;
+        // Использование using в нетронутых файлах эта компиляция не видит, там решает корень.
+        var imports = root.Raw.Imports.WhereAsArray(IsShared)
+            .AddRange(ProjectCheck.CollectImports(compilation, cancellationToken).WhereAsArray(d => !IsShared(d)));
         return Finish(new RawDiagnostics(parsed, declared, bodies, imports, documentation), hasReference: true);
 
         ProjectCheck Finish(RawDiagnostics raw, bool hasReference)

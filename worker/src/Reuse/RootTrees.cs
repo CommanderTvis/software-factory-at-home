@@ -29,7 +29,8 @@ internal static class RootTrees
         return ImmutableArray.Create(trees);
     }
 
-    private static SyntaxTree Take(SyntaxTree old, CSharpParseOptions options, CancellationToken cancellationToken)
+    /// <summary>Дерево для того же текста: само дерево корня, если разница в параметрах файлу безразлична.</summary>
+    public static SyntaxTree Take(SyntaxTree old, CSharpParseOptions options, CancellationToken cancellationToken)
     {
         var before = (CSharpParseOptions)old.Options;
         if (before.Equals(options))
@@ -45,8 +46,13 @@ internal static class RootTrees
         return Same(Green(old), Green(tree)) ? Wrap(old, options) : tree;
     }
 
+    /// <summary>
+    /// Дерево ровно с такими параметрами. Нужно всем, кто видит деревья сам: генераторам, подавителям, выпуску сборки и повторному связыванию.
+    /// </summary>
+    public static SyntaxTree Exact(SyntaxTree tree, CSharpParseOptions options) => tree.Options.Equals(options) ? tree : Wrap(tree, options);
+
     /// <summary>То же зелёное дерево и тот же текст с другими параметрами разбора.</summary>
-    public static SyntaxTree Wrap(SyntaxTree tree, CSharpParseOptions options) => new CSharpSyntaxTree.ParsedSyntaxTree(
+    private static SyntaxTree Wrap(SyntaxTree tree, CSharpParseOptions options) => new CSharpSyntaxTree.ParsedSyntaxTree(
         tree.GetText(), tree.Encoding, tree.GetText().ChecksumAlgorithm, tree.FilePath, options, (CSharpSyntaxNode)tree.GetRoot(),
         ((CSharpSyntaxTree)tree).GetDirectives(), diagnosticOptions: null, cloneRoot: true);
 

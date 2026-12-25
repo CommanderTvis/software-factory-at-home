@@ -29,7 +29,7 @@ internal sealed class Surface
     public bool HasNewNames { get; private set; }
 
     /// <summary>Изменился тип, который компилятор находит сам, без упоминания в тексте.</summary>
-    public string? WellKnown { get; private set; }
+    public bool HasWellKnown { get; private set; }
 
     /// <summary>Тексты объявлений совпадают вместе с порядком.</summary>
     public bool IsSame { get; private set; } = true;
@@ -39,6 +39,21 @@ internal sealed class Surface
         var result = new Surface();
         result.CompareTypes(before, after);
         return result;
+    }
+
+    /// <summary>Две версии зависимости. Сборка, которой у одной из сторон нет, добавляет или убирает и пространства имён.</summary>
+    public static Surface Compare(AssemblySymbol? before, AssemblySymbol? after)
+    {
+        var result = Compare(Types(before), Types(after));
+        var namespaces = Spaces(before);
+        namespaces.SymmetricExceptWith(Spaces(after));
+        result.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
+        return result;
+
+        static List<NamedTypeSymbol> Types(AssemblySymbol? assembly) => assembly is null ? [] : [.. TopLevel(assembly.Modules[0].GlobalNamespace)];
+
+        static HashSet<string> Spaces(AssemblySymbol? assembly) =>
+            assembly is null ? new(StringComparer.Ordinal) : Namespaces(assembly.Modules[0].GlobalNamespace).ToHashSet(StringComparer.Ordinal);
     }
 
     public void Add(Surface other)
@@ -54,7 +69,7 @@ internal sealed class Surface
             known.UnionWith(names);
         }
         HasNewNames |= other.HasNewNames;
-        WellKnown ??= other.WellKnown;
+        HasWellKnown |= other.HasWellKnown;
         IsSame &= other.IsSame;
     }
 
@@ -198,7 +213,50 @@ internal sealed class Surface
         if (SpecialTypes.GetTypeFromMetadataName(name) != default
             || WellKnownTypes.GetTypeFromMetadataName(name) != WellKnownType.Unknown
             || type.Name == "EmbeddedAttribute")
-            WellKnown ??= name;
+            HasWellKnown = true;
+    }
+}
+
+/// <summary>
+/// Сравнение двух версий сборки одно на все проекты и worktree, которые на неё ссылаются. Записи состоят из имён и символов не держат.
+/// </summary>
+internal static class AssemblySurfaces
+{
+    private const int Capacity = 256;
+
+    private static readonly Dictionary<(string, Guid, Guid), Lazy<Surface>> s_entries = [];
+    private static readonly Queue<(string, Guid, Guid)> s_order = [];
+
+    public static Surface Get(string name, PEAssembly? before, PEAssembly? after, Func<Surface> compare)
+    {
+        var key = (name.ToUpperInvariant(), Version(before), Version(after));
+        Lazy<Surface>? entry;
+        lock (s_entries)
+        {
+            if (!s_entries.TryGetValue(key, out entry))
+            {
+                s_entries[key] = entry = new Lazy<Surface>(compare);
+                s_order.Enqueue(key);
+                if (s_order.Count > Capacity)
+                    s_entries.Remove(s_order.Dequeue());
+            }
+        }
+        try
+        {
+            return entry.Value;
+        }
+        catch
+        {
+            // Lazy запоминает исключение, а оно могло прийти от чужой неудачи.
+            lock (s_entries)
+            {
+                if (s_entries.TryGetValue(key, out var known) && known == entry)
+                    s_entries.Remove(key);
+            }
+            throw;
+        }
+
+        static Guid Version(PEAssembly? assembly) => assembly?.ManifestModule.GetModuleVersionIdOrThrow() ?? default;
     }
 }
 

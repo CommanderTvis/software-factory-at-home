@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Sfah.Reuse;
 
 namespace Sfah.Worker;
 
@@ -99,6 +100,43 @@ internal sealed class FileHashes
     public void Clear() => _known.Clear();
 }
 
+/// <summary>Объекты, которые живут, пока ими кто-то пользуется. Сама таблица их не держит.</summary>
+internal sealed class WeakTable<TKey, TValue> where TKey : notnull where TValue : class
+{
+    private readonly Dictionary<TKey, WeakReference<TValue>> _entries = [];
+    private int _limit = 1024;
+
+    public TValue? Find(TKey key)
+    {
+        lock (_entries)
+            return _entries.TryGetValue(key, out var entry) && entry.TryGetTarget(out var value) ? value : null;
+    }
+
+    /// <summary>Возвращает прежний объект, если он ещё жив, иначе запоминает новый.</summary>
+    public TValue Add(TKey key, TValue value)
+    {
+        lock (_entries)
+        {
+            if (_entries.TryGetValue(key, out var entry) && entry.TryGetTarget(out var known))
+                return known;
+            _entries[key] = new(value);
+            if (_entries.Count > _limit)
+            {
+                foreach (var dead in _entries.Where(pair => !pair.Value.TryGetTarget(out _)).Select(pair => pair.Key).ToList())
+                    _entries.Remove(dead);
+                _limit = Math.Max(1024, _entries.Count * 2);
+            }
+            return value;
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_entries)
+            _entries.Clear();
+    }
+}
+
 /// <summary>
 /// Синтаксические деревья по содержимому файла. Компиляция получает копию с собственным путём:
 /// зелёные узлы у копий общие, а красные узлы, которые наращивает связывание, у каждой свои.
@@ -108,74 +146,125 @@ internal sealed class TreeCache(long capacityChars)
     // Путь эталонного дерева не совпадает ни с одним файлом, поэтому WithFilePath всегда возвращает копию.
     private const string MasterPath = "\0sfah";
 
-    private readonly record struct Key(string Checksum, SourceHashAlgorithm Algorithm, string Encoding, bool Embeddable, CSharpParseOptions Options);
+    private readonly record struct Content(string Checksum, SourceHashAlgorithm Algorithm, string Encoding, bool Embeddable);
 
-    private readonly LruCache<Key, SyntaxTree> _trees = new(capacityChars);
+    private readonly LruCache<(Content, CSharpParseOptions), SyntaxTree> _trees = new(capacityChars);
+
+    // Тот же текст с другими параметрами разбора: обычно зелёное дерево подходит и для них.
+    private readonly WeakTable<Content, SyntaxTree> _alive = new();
 
     public long Hits => _trees.Hits;
     public long Misses => _trees.Misses;
 
     public SyntaxTree Get(SourceText text, CSharpParseOptions options, string path)
     {
-        var checksum = Convert.ToHexString(text.GetChecksum().AsSpan());
-        var key = new Key(checksum, text.ChecksumAlgorithm, text.Encoding?.WebName ?? "", text.CanBeEmbedded, options);
-        if (!_trees.TryGet(key, out var master))
+        var content = ContentOf(text);
+        if (!_trees.TryGet((content, options), out var master))
         {
-            master = SyntaxFactory.ParseSyntaxTree(text, options, MasterPath);
-            master = _trees.Add(key, master, Math.Max(text.Length, 1));
+            master = _alive.Find(content) is { } known
+                ? RootTrees.Exact(RootTrees.Take(known, options, default), options).WithFilePath(MasterPath)
+                : SyntaxFactory.ParseSyntaxTree(text, options, MasterPath);
+            master = _trees.Add((content, options), master, Math.Max(text.Length, 1));
+            _alive.Add(content, master);
         }
         return master.WithFilePath(path);
     }
 
+    /// <summary>Деревья корня живут дольше кэша. Пока он жив, новые компиляции берут зелёные узлы у него.</summary>
+    public void Remember(IEnumerable<SyntaxTree> trees)
+    {
+        foreach (var tree in trees)
+            _alive.Add(ContentOf(tree.GetText()), tree);
+    }
+
     public void Clear() => _trees.Clear();
+
+    /// <summary>Забывает и деревья живых корней: после расхождения с полной проверкой им больше нет веры.</summary>
+    public void Forget()
+    {
+        Clear();
+        _alive.Clear();
+    }
+
+    private static Content ContentOf(SourceText text) =>
+        new(Convert.ToHexString(text.GetChecksum().AsSpan()), text.ChecksumAlgorithm, text.Encoding?.WebName ?? "", text.CanBeEmbedded);
 }
 
 /// <summary>
-/// Метаданные сборок по содержимому файла. Символы фреймворка и пакетов Roslyn сам переиспользует
-/// между компиляциями, которые ссылаются на один объект метаданных.
+/// Метаданные сборок по содержимому файла. Символы фреймворка и пакетов Roslyn сам переиспользует между компиляциями,
+/// которые ссылаются на один объект метаданных. Одинаковая ссылка тоже представлена одним объектом: по нему видно,
+/// что зависимости worktree те же, что у корня.
 /// </summary>
 internal sealed class MetadataCache(FileHashes hashes, long capacityBytes)
 {
     private readonly LruCache<string, AssemblyMetadata> _assemblies = new(capacityBytes);
+    private readonly WeakTable<string, AssemblyMetadata> _alive = new();
+    private readonly WeakTable<(string Path, string Hash, MetadataReferenceProperties Properties), SharedReference> _references = new();
 
     public long Hits => _assemblies.Hits;
     public long Misses => _assemblies.Misses;
 
-    public PortableExecutableReference GetReference(string path, MetadataReferenceProperties properties) =>
-        new SharedReference(this, path, properties);
+    /// <param name="path">Путь, который увидит компиляция.</param>
+    /// <param name="file">Где файл лежит на самом деле.</param>
+    public PortableExecutableReference GetReference(string path, MetadataReferenceProperties properties, string file)
+    {
+        var reference = new SharedReference(this, path, properties, file);
+        try
+        {
+            return properties.Kind == MetadataImageKind.Module ? reference : _references.Add((path, hashes.Get(file).Hash, properties), reference);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // О том, что файл не читается, скажет сама компиляция.
+            return reference;
+        }
+    }
 
-    private Metadata Load(string path, MetadataImageKind kind)
+    private Metadata Load(string file, MetadataImageKind kind)
     {
         if (kind == MetadataImageKind.Module)
-            return ModuleMetadata.CreateFromStream(File.OpenRead(path), PEStreamOptions.PrefetchEntireImage);
+            return ModuleMetadata.CreateFromStream(File.OpenRead(file), PEStreamOptions.PrefetchEntireImage);
 
-        var hash = hashes.Get(path).Hash;
+        var hash = hashes.Get(file).Hash;
         if (_assemblies.TryGet(hash, out var cached))
             return cached;
 
-        var manifest = ModuleMetadata.CreateFromStream(File.OpenRead(path), PEStreamOptions.PrefetchMetadata);
+        var size = new FileInfo(file).Length;
+        if (_alive.Find(hash) is { } known)
+            return _assemblies.Add(hash, known, size);
+        var manifest = ModuleMetadata.CreateFromStream(File.OpenRead(file), PEStreamOptions.PrefetchMetadata);
         var extra = manifest.GetModuleNames();
         if (extra.Length > 0)
         {
             // Дополнительные модули лежат рядом и в хеш не входят, поэтому такая сборка не кэшируется.
-            var directory = Path.GetDirectoryName(path)!;
+            var directory = Path.GetDirectoryName(file)!;
             return AssemblyMetadata.Create([manifest, .. extra.Select(name =>
                 ModuleMetadata.CreateFromStream(File.OpenRead(Path.Combine(directory, name)), PEStreamOptions.PrefetchMetadata))]);
         }
-        return _assemblies.Add(hash, AssemblyMetadata.Create(manifest), new FileInfo(path).Length);
+        return _assemblies.Add(hash, _alive.Add(hash, AssemblyMetadata.Create(manifest)), size);
     }
 
     public void Clear() => _assemblies.Clear();
 
-    private sealed class SharedReference(MetadataCache cache, string path, MetadataReferenceProperties properties)
+    public void Forget()
+    {
+        Clear();
+        _alive.Clear();
+        _references.Clear();
+    }
+
+    private sealed class SharedReference(MetadataCache cache, string path, MetadataReferenceProperties properties, string file)
         : PortableExecutableReference(properties, path)
     {
+        // Ссылкой пользуется корень, и файла к тому времени может уже не быть.
+        private Metadata? _metadata;
+
         protected override DocumentationProvider CreateDocumentationProvider() => DocumentationProvider.Default;
 
-        protected override Metadata GetMetadataImpl() => cache.Load(FilePath!, Properties.Kind);
+        protected override Metadata GetMetadataImpl() => _metadata ??= cache.Load(file, Properties.Kind);
 
         protected override PortableExecutableReference WithPropertiesImpl(MetadataReferenceProperties properties) =>
-            new SharedReference(cache, FilePath!, properties);
+            cache.GetReference(FilePath!, properties, file);
     }
 }
 

@@ -603,6 +603,16 @@ fn describe(daemon: &DaemonStatus) -> String {
         if !caches.is_empty() {
             text.push_str(&format!("  из кэша: {}\n", caches.join(", ")));
         }
+        if stats.root_checks + stats.full_checks.values().sum::<u64>() > 0 {
+            text.push_str(&format!(
+                "  корней {}, проверяются по ним проектов: {}\n  проверок по корню {}",
+                stats.roots, stats.root_users, stats.root_checks
+            ));
+            for (reason, count) in &stats.full_checks {
+                text.push_str(&format!("; целиком {count}: {reason}"));
+            }
+            text.push('\n');
+        }
         if stats.mismatches > 0 {
             text.push_str(&format!(
                 "  ВНИМАНИЕ: расхождений с кэшем {}, проверьте: sfah verify\n",

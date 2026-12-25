@@ -91,6 +91,17 @@ internal sealed record Stats
     public long ResultHits { get; init; }
     public long ResultMisses { get; init; }
     public long Mismatches { get; init; }
+
+    /// <summary>Корни в памяти и сколько проектов из разных worktree по ним проверяется.</summary>
+    public int Roots { get; init; }
+
+    public int RootUsers { get; init; }
+
+    /// <summary>Сколько проверок прошло по корню.</summary>
+    public long RootChecks { get; init; }
+
+    /// <summary>Полные проверки по причинам, почему корень не помог.</summary>
+    public IReadOnlyDictionary<string, long> FullChecks { get; init; } = new Dictionary<string, long>();
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

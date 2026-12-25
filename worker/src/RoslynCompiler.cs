@@ -1,44 +1,56 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Emit;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Emit;
-using Microsoft.CodeAnalysis.Text;
-using BindingDiagnosticBag = Microsoft.CodeAnalysis.CSharp.BindingDiagnosticBag;
+using Sfah.Reuse;
 
 namespace Sfah.Worker;
 
 /// <summary>
-/// Тот же csc, запущенный внутри воркера. Меняется только происхождение входов: деревья и метаданные берутся
-/// из общего кэша. Проверки, ловеринг и генерация кода остаются в Roslyn.
+/// Тот же csc, запущенный внутри воркера. Меняется только происхождение входов: деревья и метаданные берутся из общего кэша,
+/// а у проверки по корню — ещё и проверенные символы. Проверки, ловеринг и генерация кода остаются в Roslyn.
 /// </summary>
 internal sealed class RoslynCompiler : CSharpCompiler
 {
-    private readonly TreeCache? trees;
-    private readonly Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata;
-    private readonly bool check, wantReference;
+    private readonly Func<string, MetadataReferenceProperties, PortableExecutableReference>? _metadata;
+    private readonly bool _check;
+    private readonly string _worktree;
     private readonly string? _tempDirectory;
-    private readonly string _root;
     private ImmutableArray<AnalyzerConfigOptionsResult> _sourceOptions;
     private AnalyzerDriver? _suppression;
 
+    /// <summary>Файлы проекта, где нетронутые представлены деревьями корня. У новой проверки не заданы.</summary>
+    private ImmutableArray<SyntaxTree> _shared;
+
+    /// <summary>Деревья созданы нами: у каждого файла один путь, и настройки находятся по нему.</summary>
+    private bool _isPlain;
+
+    /// <param name="worktree">Корень worktree в тех путях, которые видит компиляция.</param>
     public RoslynCompiler(
         string[] args, BuildPaths paths, string? libDirectory, IAnalyzerAssemblyLoader loader,
-        TreeCache? trees, Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata, bool check, bool wantReference, string root)
+        Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata, bool check, string worktree)
         : base(CSharpCommandLineParser.Default, responseFile: null, args, paths, libDirectory, loader)
     {
-        this.trees = trees;
-        this.metadata = metadata;
-        this.check = check;
-        this.wantReference = wantReference;
-        _root = root;
+        _metadata = metadata;
+        _check = check;
+        _worktree = worktree;
         _tempDirectory = paths.TempDirectory;
         // Имя file-типа содержит хеш пути к файлу. Без подмены корня метаданные одного и того же проекта различались бы
         // между worktree, и правка в нём перекомпилировала бы всех зависимых. На пути в диагностиках PathMap не влияет.
-        if (check && root.Length > 0)
-            Arguments.PathMap = CommandLineParser.SortPathMap(Arguments.PathMap.Add(new(root.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, "/_sfah/")));
+        if (check && worktree.Length > 0)
+            Arguments.PathMap = CommandLineParser.SortPathMap(Arguments.PathMap.Add(new(worktree.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, "/_sfah/")));
     }
+
+    /// <summary>Общий кэш деревьев. Без него проверка ни с кем ничего не делит и корнем не станет.</summary>
+    public TreeCache? Trees { get; init; }
+
+    /// <summary>Корень, по которому проверяется проект, или null для полной проверки.</summary>
+    public Root? Base { get; init; }
+
+    /// <summary>Заданы, если проверка идёт по корню или может стать им.</summary>
+    public ProjectInputs? Inputs { get; init; }
+
+    public bool WantReference { get; init; }
 
     /// <summary>Вывод проверки без генерации кода. Не задан, если компиляция завершилась раньше неё.</summary>
     public string? CheckOutput { get; private set; }
@@ -46,43 +58,34 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сборка без тел методов, на которую смогут сослаться зависимые проекты.</summary>
     public byte[]? ReferenceImage { get; private set; }
 
-    /// <summary>Проверенный проект для следующих правок. Не задан при ошибках в объявлениях и при проверке без общего кэша.</summary>
-    public CheckedProject? Checked { get; private set; }
+    /// <summary>Подходит ссылочная сборка корня.</summary>
+    public bool SameReference { get; private set; }
 
-    public SourceText? ReadText(string path) =>
-        TryReadFileContent(new CommandLineSourceFile(path, isScript: false), new List<DiagnosticInfo>(), out _);
+    /// <summary>Почему проверка по корню не получилась или почему сама проверка корнем не станет.</summary>
+    public string? Refusal { get; private set; }
 
-    /// <summary>
-    /// То же, что <c>CommonCompiler.ReportDiagnostics</c>, но без памяти о прошлых вызовах: тот не печатает повторно диагностику,
-    /// о которой уже сообщал, и вторая проверка той же ошибки оказалась бы зелёной.
-    /// </summary>
-    public (bool Failed, string Output) Format(ImmutableArray<Diagnostic> diagnostics)
-    {
-        var output = new StringWriter();
-        var reported = new HashSet<Diagnostic>();
-        var failed = false;
-        foreach (var diagnostic in diagnostics)
-        {
-            if (diagnostic.Severity == DiagnosticSeverity.Hidden || diagnostic.IsSuppressed || !reported.Add(diagnostic))
-                continue;
-            failed |= diagnostic.Severity == DiagnosticSeverity.Error;
-            output.WriteLine(DiagnosticFormatter.Format(diagnostic, Culture));
-        }
-        return (failed, output.ToString());
-    }
+    /// <summary>Новый корень.</summary>
+    public Root? Checked { get; private set; }
+
+    /// <summary>Сколько файлов связано заново.</summary>
+    public int Repeated { get; private set; }
 
     public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() =>
-        metadata ?? base.GetMetadataProvider();
+        _metadata ?? base.GetMetadataProvider();
 
     public override Compilation? CreateCompilation(
         TextWriter consoleOutput, TouchedFileLogger? touchedFilesLogger, ErrorLogger? errorLogger,
         ImmutableArray<AnalyzerConfigOptionsResult> analyzerConfigOptions, AnalyzerConfigOptionsResult globalConfigOptions)
     {
         _sourceOptions = analyzerConfigOptions;
+        if (Trees is not null && TryParseSources(Trees) is { } parsed)
+        {
+            _isPlain = true;
+            return CreateFromTrees(parsed, consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions);
+        }
+        Refusal = "повторы файлов, app.config или файл не читается";
         // Особые случаи (скрипты, повторы файлов, файлы, которые не читаются, app.config) отдаются стоковому пути целиком.
-        return trees is not null && TryParseSources(trees) is { } parsed
-            ? CreateFromTrees(parsed, consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions)
-            : base.CreateCompilation(consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions);
+        return Base is not null ? null : base.CreateCompilation(consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions);
     }
 
     private SyntaxTree[]? TryParseSources(TreeCache cache)
@@ -92,20 +95,45 @@ internal sealed class RoslynCompiler : CSharpCompiler
             return null;
 
         var parsed = new SyntaxTree?[files.Length];
+        var shared = new SyntaxTree[files.Length];
         var normalized = new string?[files.Length];
         Parallel.For(0, files.Length, (i, state) =>
         {
+            if (FindInRoot(files[i].Path) is { } known)
+            {
+                shared[i] = RootTrees.Take(known, Arguments.ParseOptions, default);
+                parsed[i] = RootTrees.Exact(shared[i], Arguments.ParseOptions);
+                normalized[i] = Path.GetFullPath(files[i].Path);
+                return;
+            }
             var text = TryReadFileContent(files[i], new List<DiagnosticInfo>(), out normalized[i]);
             if (text is null)
             {
                 state.Stop();
                 return;
             }
-            parsed[i] = cache.Get(text, Arguments.ParseOptions, files[i].Path);
+            // Файлы, которыми worktree отличается от корня, нужны только ему, и держать их после проверки незачем.
+            parsed[i] = shared[i] = Base is null
+                ? cache.Get(text, Arguments.ParseOptions, files[i].Path)
+                : SyntaxFactory.ParseSyntaxTree(text, Arguments.ParseOptions, files[i].Path);
         });
         if (parsed.Contains(null) || normalized.Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Length)
             return null;
+        if (Base is not null)
+            _shared = ImmutableArray.Create(shared);
         return parsed!;
+    }
+
+    /// <summary>Дерево корня, если файл с тех пор не изменился.</summary>
+    private SyntaxTree? FindInRoot(string path) => IsUnchanged(path) ? Base!.Trees.GetValueOrDefault(path) : null;
+
+    private bool IsUnchanged(string path)
+    {
+        if (Base is null)
+            return false;
+        // Пути компиляции уже переписаны на пути корня, а у входов они без worktree.
+        var key = Base.Inputs.Portable(path);
+        return Inputs!.Files.TryGetValue(key, out var hash) && Base.Inputs.Files.TryGetValue(key, out var known) && hash == known;
     }
 
     /// <summary>Вторая половина <c>CSharpCompiler.CreateCompilation</c>: всё, что следует за разбором файлов.</summary>
@@ -121,6 +149,18 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (ReportDiagnostics(diagnostics, consoleOutput, errorLogger, compilation: null))
             return null;
 
+        var provider = new PathOptionsProvider(new CompilerSyntaxTreeOptionsProvider(parsed, analyzerConfigOptions, globalConfigOptions), parsed);
+        if (Base is { Input: var input })
+        {
+            // Компиляция сравнивает эти объекты по ссылке. Всё, от чего они зависят, у корня такое же.
+            return RootTrees.Derive(input, ImmutableArray.Create(parsed), [.. references], Arguments.CompilationOptions
+                .WithMetadataReferenceResolver(input.Options.MetadataReferenceResolver)
+                .WithAssemblyIdentityComparer(input.Options.AssemblyIdentityComparer)
+                .WithXmlReferenceResolver(input.Options.XmlReferenceResolver)
+                .WithStrongNameProvider(input.Options.StrongNameProvider)
+                .WithSourceReferenceResolver(input.Options.SourceReferenceResolver)
+                .WithSyntaxTreeOptionsProvider(provider));
+        }
         return CSharpCompilation.Create(
             Arguments.CompilationName,
             parsed,
@@ -129,9 +169,33 @@ internal sealed class RoslynCompiler : CSharpCompiler
                 .WithMetadataReferenceResolver(directiveResolver)
                 .WithAssemblyIdentityComparer(DesktopAssemblyIdentityComparer.Default)
                 .WithXmlReferenceResolver(new LoggingXmlFileResolver(Arguments.BaseDirectory, touchedFilesLogger))
-                .WithStrongNameProvider(Arguments.GetStrongNameProvider(new LoggingStrongNameFileSystem(touchedFilesLogger, _tempDirectory)))
+                .WithStrongNameProvider(Arguments.GetStrongNameProvider(
+                    _check ? new KeyFiles(_tempDirectory) : new LoggingStrongNameFileSystem(touchedFilesLogger, _tempDirectory)))
                 .WithSourceReferenceResolver(new LoggingSourceFileResolver([], Arguments.BaseDirectory, Arguments.PathMap, touchedFilesLogger))
-                .WithSyntaxTreeOptionsProvider(new CompilerSyntaxTreeOptionsProvider(parsed, analyzerConfigOptions, globalConfigOptions)));
+                .WithSyntaxTreeOptionsProvider(provider));
+    }
+
+    /// <summary>Одинаковые анализаторы и генераторы остаются теми же объектами: так генераторы узнают свои прошлые результаты.</summary>
+    protected override void ResolveAnalyzersFromArguments(
+        List<DiagnosticInfo> diagnostics, CommonMessageProvider messageProvider, CompilationOptions compilationOptions, bool skipAnalyzers,
+        out ImmutableArray<DiagnosticAnalyzer> analyzers, out ImmutableArray<ISourceGenerator> generators)
+    {
+        if (HasRootAnalyzers)
+            (analyzers, generators) = (Base!.Analyzers, Base.Generators);
+        else
+            base.ResolveAnalyzersFromArguments(diagnostics, messageProvider, compilationOptions, skipAnalyzers, out analyzers, out generators);
+    }
+
+    private bool HasRootAnalyzers => Base is not null && Base.Inputs.Analyzers == Inputs!.Analyzers;
+
+    protected override ImmutableArray<AdditionalTextFile> ResolveAdditionalFilesFromArguments(
+        List<DiagnosticInfo> diagnostics, CommonMessageProvider messageProvider, TouchedFileLogger? touchedFilesLogger)
+    {
+        var texts = base.ResolveAdditionalFilesFromArguments(diagnostics, messageProvider, touchedFilesLogger);
+        if (Base is null || Base.Texts.IsEmpty)
+            return texts;
+        var known = Base.Texts.ToDictionary(text => text.Path, StringComparer.Ordinal);
+        return texts.SelectAsArray(text => IsUnchanged(text.Path) ? known.GetValueOrDefault(text.Path, text) : text);
     }
 
     /// <summary>
@@ -143,29 +207,18 @@ internal sealed class RoslynCompiler : CSharpCompiler
         ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken, out object? cacheState)
     {
         cacheState = null;
-        if (!check)
+        if (!_check)
             return null;
 
-        var output = new StringWriter();
-        var diagnostics = DiagnosticBag.GetInstance();
-        using (var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        using var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
         {
-            try
-            {
-                CheckFrontend(ref compilation, analyzers, generators, additionalTexts, diagnostics, background.Token, cancellationToken);
-            }
-            finally
-            {
-                StopSuppressors(background);
-            }
+            return CheckProject((CSharpCompilation)compilation, analyzers, generators, additionalTexts, background.Token, cancellationToken) ? Succeeded : Failed;
         }
-        var failed = ReportDiagnostics(diagnostics.ToReadOnlyAndFree(), output, errorLoggerOpt: null, compilation);
-        foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
-            failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation);
-        CheckOutput = output.ToString();
-        if (wantReference)
-            ReferenceImage = EmitReference(compilation, cancellationToken);
-        return failed ? Failed : Succeeded;
+        finally
+        {
+            StopSuppressors(background);
+        }
     }
 
     /// <summary>
@@ -181,27 +234,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
         _suppression = null;
     }
 
-    /// <summary>Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.</summary>
-    internal static byte[]? EmitReference(Compilation compilation, CancellationToken cancellationToken)
+    /// <summary>Стадии <c>CommonCompiler.CompileAndEmit</c> до генерации IL. Правила остановки описаны в <see cref="ProjectCheck.Report"/>.</summary>
+    private bool CheckProject(
+        CSharpCompilation input, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
+        ImmutableArray<AdditionalText> additionalTexts, CancellationToken background, CancellationToken cancellationToken)
     {
-        using var stream = new MemoryStream();
-        var emitted = compilation.Emit(
-            stream, options: new EmitOptions(metadataOnly: true, includePrivateMembers: false), cancellationToken: cancellationToken);
-        return emitted.Success ? stream.ToArray() : null;
-    }
-
-    /// <summary>
-    /// Стадии <c>CommonCompiler.CompileAndEmit</c> до генерации IL, с теми же правилами остановки:
-    /// ошибки разбора скрывают ошибки объявлений, ошибки объявлений скрывают ошибки в телах методов.
-    /// </summary>
-    private void CheckFrontend(
-        ref Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
-        ImmutableArray<AdditionalText> additionalTexts, DiagnosticBag diagnostics, CancellationToken background, CancellationToken cancellationToken)
-    {
-        var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor);
-
-        compilation.GetDiagnostics(CompilationStage.Parse, includeEarlierStages: false, diagnostics, cancellationToken);
-
         AnalyzerConfigSet? configs = null;
         if (!Arguments.AnalyzerConfigPaths.IsEmpty)
         {
@@ -210,116 +247,163 @@ internal sealed class RoslynCompiler : CSharpCompiler
             TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, repeated, out configs);
             repeated.Free();
         }
-        var input = (CSharpCompilation)compilation;
-        GeneratorDriver? driver = null;
-        ImmutableArray<Diagnostic> generatorDiagnostics = [];
-        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, diagnostics, compilation, _sourceOptions);
-        var parsed = diagnostics.ToReadOnly();
+        var parse = Arguments.ParseOptions;
+        var bag = DiagnosticBag.GetInstance();
+        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, input, _sourceOptions);
+        var early = bag.ToReadOnly();
+        var parsed = ProjectCheck.Collect(input, CompilationStage.Parse, cancellationToken);
+        input.FilterAndAppendDiagnostics(bag, parsed, exclude: null, cancellationToken);
+        var isStopped = HasUnsuppressableErrors(bag);
+        bag.Free();
 
-        if (HasUnsuppressableErrors(diagnostics))
+        GeneratorDriver? driver = null;
+        ImmutableArray<Diagnostic> outside = [];
+        ImmutableArray<SyntaxTree> generated = [];
+        var final = input;
+        if (!isStopped && !generators.IsEmpty)
         {
-            Suppress(ref compilation);
-            return;
+            driver = RunGenerators(input, generators, options, additionalTexts, out final, out outside, cancellationToken);
+            generated = [.. final.SyntaxTrees.Skip(input.SyntaxTrees.Length)];
         }
 
-        var generatorOptions = options;
-        if (!generators.IsEmpty)
+        ProjectCheck result;
+        if (isStopped)
+        {
+            result = new ProjectCheck(input, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
+            Refusal = Base is null ? "ошибки разбора" : null;
+        }
+        else if (Base is null)
+        {
+            var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, cancellationToken);
+            Refusal ??= root.Unfit is "" ? null : root.Unfit;
+            result = root;
+        }
+        else if (generated.Any(tree => tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
+        {
+            Refusal = "ошибки разбора в созданном файле";
+            return false;
+        }
+        else
+        {
+            var next = RootTrees.Derive(
+                Base.Check.Compilation, _shared.AddRange(generated.Select(Shared)), final.ExternalReferences, final.Options);
+            var reused = Base.Check.TryReuse(next, parse, out var refusal, cancellationToken);
+            Refusal = refusal;
+            if (reused is null)
+                return false;
+            Refusal = null;
+            result = reused;
+        }
+        Repeated = result.Repeated;
+
+        var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor);
+        var suppressable = suppressors.Cast<DiagnosticSuppressor>().SelectMany(s => s.SupportedSuppressions)
+            .Select(s => s.SuppressedDiagnosticId).ToHashSet(StringComparer.Ordinal);
+        var suppressed = result.Compilation;
+        var diagnostics = result.Report(early, generated.Select(tree => tree.FilePath).ToHashSet(StringComparer.Ordinal), outside, Suppress, cancellationToken);
+        var output = new StringWriter();
+        var failed = ReportDiagnostics(diagnostics, output, errorLoggerOpt: null, compilation: null);
+        foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
+            failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation: null);
+        CheckOutput = output.ToString();
+
+        // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.
+        if (WantReference && result.CanEmitReference(cancellationToken))
+        {
+            SameReference = result.SameReference && Base?.Reference is not null;
+            if (!SameReference)
+                ReferenceImage = result.EmitReference(cancellationToken);
+        }
+        if (result is RootCheck { Unfit: "" } fit && _isPlain && Inputs is not null)
+        {
+            Checked = new Root(
+                _worktree, Inputs, fit, driver is null ? fit.Compilation : input.Clone(), driver, analyzers, generators,
+                generators.IsEmpty ? [] : ReadTexts(additionalTexts), Reference: null);
+        }
+        return !failed;
+
+        SyntaxTree Shared(SyntaxTree tree) =>
+            Base!.Trees.TryGetValue(tree.FilePath, out var old) && (old == tree || old.GetText(cancellationToken).ContentEquals(tree.GetText(cancellationToken)))
+                ? RootTrees.Take(old, parse, cancellationToken) : tree;
+
+        // Подавители отключают предупреждения компилятора. Без них warnings as errors дали бы ложную ошибку.
+        void Suppress(DiagnosticBag bag)
+        {
+            if (suppressors.IsEmpty || !HasSuppressableWarningsOrErrors(bag) || !bag.AsEnumerable().Any(d => suppressable.Contains(d.Id)))
+                return;
+            if (Base is not null && !Base.Inputs.Parse.Equals(parse))
+            {
+                // Подавитель увидел бы у общих деревьев параметры разбора корня.
+                Refusal = "подавители и другие символы препроцессора";
+                return;
+            }
+            if (_suppression is null)
+            {
+                if (configs is not null)
+                    options = UpdateAnalyzerConfigOptionsProvider(options, generated, [.. generated.Select(tree => configs.GetOptionsForSourcePath(tree.FilePath))]);
+                // Подавители обходят символы сами, поэтому получают обычную компиляцию без символов корня.
+                _suppression = AnalyzerDriver.CreateAndAttachToCompilation(
+                    result.Compilation.Clone(), suppressors, CreateAnalyzerOptions(additionalTexts, options), new AnalyzerManager(suppressors),
+                    static _ => { }, reportAnalyzer: false, SeverityFilter.Hidden | SeverityFilter.Info,
+                    trackSuppressedDiagnosticIds: false, out var attached, background);
+                suppressed = (CSharpCompilation)attached;
+            }
+            _suppression.ApplyProgrammaticSuppressions(bag, suppressed, cancellationToken);
+        }
+    }
+
+    private GeneratorDriver RunGenerators(
+        CSharpCompilation input, ImmutableArray<ISourceGenerator> generators, AnalyzerConfigOptionsProvider options, ImmutableArray<AdditionalText> additionalTexts,
+        out CSharpCompilation final, out ImmutableArray<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    {
+        Compilation output;
+        GeneratorDriver driver;
+        if (HasRootAnalyzers && Base!.Driver is { } known)
+        {
+            // Прошлые результаты генератор сравнивает со входами сам, поэтому смена параметров ему не страшна.
+            lock (Base.GeneratorGate)
+            {
+                driver = known.WithUpdatedAnalyzerConfigOptions(options).ReplaceAdditionalTexts(additionalTexts);
+                if (!Base.Inputs.Parse.Equals(Arguments.ParseOptions))
+                    driver = driver.WithUpdatedParseOptions(Arguments.ParseOptions);
+                driver = driver.RunGeneratorsAndUpdateCompilation(input, out output, out diagnostics, cancellationToken);
+            }
+        }
+        else
         {
             var directory = string.IsNullOrWhiteSpace(Arguments.GeneratedFilesOutputDirectory)
                 ? Arguments.OutputDirectory
                 : Arguments.GeneratedFilesOutputDirectory;
             driver = CreateGeneratorDriver(directory, Arguments.ParseOptions, generators, options, additionalTexts, Arguments.ChecksumAlgorithm)
-                .RunGeneratorsAndUpdateCompilation(compilation, out compilation, out generatorDiagnostics, cancellationToken);
-            diagnostics.AddRange(generatorDiagnostics);
-            if (configs is not null)
-            {
-                var generated = compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length).ToList();
-                options = UpdateAnalyzerConfigOptionsProvider(
-                    options, generated, [.. generated.Select(tree => configs.GetOptionsForSourcePath(tree.FilePath))]);
-            }
+                .RunGeneratorsAndUpdateCompilation(input, out output, out diagnostics, cancellationToken);
         }
+        final = (CSharpCompilation)output;
+        return driver;
+    }
 
-        if (!suppressors.IsEmpty)
-            AttachSuppressors(ref compilation);
+    /// <summary>
+    /// Дополнительные файлы для следующих проверок. Они читаются при первом обращении, а папки к тому времени может не быть.
+    /// Файл, который не прочитался, не запоминается: ошибку о нём сообщает тот, кому он понадобился.
+    /// </summary>
+    private static ImmutableArray<AdditionalTextFile> ReadTexts(ImmutableArray<AdditionalText> texts) =>
+        [.. texts.OfType<AdditionalTextFile>().Where(text => text.GetText() is not null && text.Diagnostics.Count == 0)];
 
-        // Запись нужна только следующим правкам, а они опираются на проверку с общим кэшем.
-        var trace = trees is null ? null : new CheckTrace();
-        ((CSharpCompilation)compilation).CheckTrace = trace;
-        compilation.GetDiagnostics(CompilationStage.Declare, includeEarlierStages: false, diagnostics, cancellationToken);
-        if (HasUnsuppressableErrors(diagnostics))
-        {
-            Suppress(ref compilation);
-            return;
-        }
+    /// <summary>
+    /// Настройки .editorconfig по пути файла. Одно и то же дерево переходит между проверками, а с другими параметрами разбора
+    /// становится другим объектом, путь же у файла один.
+    /// </summary>
+    private sealed class PathOptionsProvider(SyntaxTreeOptionsProvider inner, SyntaxTree[] trees) : SyntaxTreeOptionsProvider
+    {
+        private readonly Dictionary<string, SyntaxTree> _trees = trees.ToDictionary(tree => tree.FilePath, StringComparer.Ordinal);
 
-        var source = (CSharpCompilation)compilation;
-        var declared = diagnostics.ToReadOnly();
-        var bodies = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
-        // Ловеринг нужен и без генерации кода. Часть ошибок находит только он, а часть предупреждений, наоборот, снимает:
-        // после разворачивания async-методов csc повторяет анализ присваиваний и не сообщает CS0414 там, где сообщил бы фронтенд.
-        var module = (PEModuleBuilder?)source.CreateModuleBuilder(
-            EmitOptions.Default, debugEntryPoint: null, sourceLinkStream: null, embeddedTexts: null, manifestResources: null,
-            testData: null, bodies.DiagnosticBag!, cancellationToken);
-        if (module is not null)
-        {
-            MethodCompiler.CompileMethodBodies(
-                source, module, emittingPdb: false, hasDeclarationErrors: false, emitMethodBodies: false,
-                bodies, filterOpt: null, cancellationToken);
-            module.CompilationFinished();
-        }
-        source.FilterAndAppendDiagnostics(diagnostics, bodies.DiagnosticBag!, cancellationToken);
-        bodies.Free();
-        // Документация и ссылочная сборка в запись не попадают: иначе в неё вошли бы обращения, которых нет в телах методов.
-        source.CheckTrace = null;
-        Suppress(ref compilation);
+        private SyntaxTree Known(SyntaxTree tree) => _trees.GetValueOrDefault(tree.FilePath, tree);
 
-        // Как и в csc, документация и лишние using проверяются только у кода без ошибок.
-        // Для следующих правок их предупреждения считаются и тогда, когда сообщать о них рано.
-        var clean = !HasUnsuppressedErrors(diagnostics);
-        if (!clean && trees is null)
-            return;
-        source = (CSharpCompilation)compilation;
-        var rest = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
-        DocumentationCommentCompiler.WriteDocumentationCommentXml(source, null, null, rest, cancellationToken);
-        var documentation = DiagnosticBag.GetInstance();
-        source.FilterAndAppendDiagnostics(documentation, rest.DiagnosticBag!, cancellationToken);
-        rest.Free();
+        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => inner.IsGenerated(Known(tree), cancellationToken);
 
-        if (trace is not null)
-        {
-            var early = declared.ToHashSet<object>(ReferenceEqualityComparer.Instance);
-            var known = parsed.Concat(generatorDiagnostics).ToHashSet<object>(ReferenceEqualityComparer.Instance);
-            var declarations = new BodyTrace();
-            declarations.Add(trace.Declarations);
-            var suppressable = suppressors.Cast<DiagnosticSuppressor>().SelectMany(s => s.SupportedSuppressions).Select(s => s.SuppressedDiagnosticId);
-            Checked = new CheckedProject(
-                this, _root, Arguments.SourceFiles.Length, input, source, driver, generatorOptions, suppressable.ToImmutableHashSet(StringComparer.Ordinal),
-                parsed, generatorDiagnostics, declared.WhereAsArray(d => !known.Contains(d)),
-                diagnostics.ToReadOnly().WhereAsArray(d => !early.Contains(d)), documentation.ToReadOnly(),
-                BodyTrace.ByFile(trace), declarations);
-        }
-        if (clean)
-        {
-            diagnostics.AddRange(documentation);
-            source.ReportUnusedImports(diagnostics, cancellationToken);
-            Suppress(ref compilation);
-        }
-        documentation.Free();
+        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity) =>
+            inner.TryGetDiagnosticValue(Known(tree), diagnosticId, cancellationToken, out severity);
 
-        void AttachSuppressors(ref Compilation target) =>
-            _suppression = AnalyzerDriver.CreateAndAttachToCompilation(
-                target, suppressors, CreateAnalyzerOptions(additionalTexts, options), new AnalyzerManager(suppressors),
-                static _ => { }, reportAnalyzer: false, SeverityFilter.Hidden | SeverityFilter.Info,
-                trackSuppressedDiagnosticIds: false, out target, background);
-
-        // Подавители отключают предупреждения компилятора. Без них warnings as errors дали бы ложную ошибку.
-        void Suppress(ref Compilation target)
-        {
-            if (suppressors.IsEmpty || !HasSuppressableWarningsOrErrors(diagnostics))
-                return;
-            if (_suppression is null)
-                AttachSuppressors(ref target);
-            _suppression!.ApplyProgrammaticSuppressions(diagnostics, target, cancellationToken);
-        }
+        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic severity) =>
+            inner.TryGetGlobalDiagnosticValue(diagnosticId, cancellationToken, out severity);
     }
 }

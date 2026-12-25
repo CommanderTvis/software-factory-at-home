@@ -1,5 +1,6 @@
 //! Кадры, которыми обмениваются CLI, демон и воркеры: длина (4 байта, little-endian) и JSON.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 
 use serde::{Deserialize, Serialize};
@@ -95,6 +96,10 @@ pub struct Stats {
     pub result_hits: u64,
     pub result_misses: u64,
     pub mismatches: u64,
+    pub roots: u64,
+    pub root_users: u64,
+    pub root_checks: u64,
+    pub full_checks: BTreeMap<String, u64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

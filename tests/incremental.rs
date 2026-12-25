@@ -368,15 +368,14 @@ fn api_changes_reach_dependent_projects() {
             &[],
         );
 
-        // Константу именем не описать: зависимые проверяются целиком.
-        let output = bench.edit(
+        // Значение константы входит в её объявление, и пользователи проверяются с новым.
+        bench.edit(
             api,
             "public static int Spare",
             "public const byte Limit = 1; public static int Spare",
-            &[],
+            &["Root", "Direct", "Far"],
             &[],
         );
-        assert!(!output.contains("тела"), "{output}");
         bench.edit(
             "Far/Far.cs",
             "public static string Run",
@@ -384,14 +383,13 @@ fn api_changes_reach_dependent_projects() {
             &["Far"],
             &[],
         );
-        let output = bench.edit(
+        bench.edit(
             api,
             "const byte Limit = 1",
             "const int Limit = 1000",
-            &[],
+            &["Root", "Direct", "Far"],
             &["CS0031", "Far.cs"],
         );
-        assert!(!output.contains("тела  Far"), "{output}");
     });
 }
 

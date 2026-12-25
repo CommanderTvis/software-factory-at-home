@@ -17,10 +17,13 @@ internal sealed partial class CompilerHost
     private const long TreeCacheChars = 200_000_000;
     private const long MetadataCacheBytes = 1_000_000_000;
 
+    // Корень тяжелее дерева из общего кэша: у него связанные символы. OrchardCore целиком — около 12 миллионов символов.
+    private const long RootChars = 40_000_000;
+
     private readonly string _roslyn;
     private readonly FileHashes _hashes = new();
     private readonly TreeCache _trees = new(TreeCacheChars);
-    private readonly IncrementalChecks _incremental;
+    private readonly Roots _roots = new(RootChars);
     private readonly MetadataCache _metadata;
     private readonly AnalyzerStore _analyzers;
     private readonly ResultCache _results;
@@ -44,7 +47,6 @@ internal sealed partial class CompilerHost
         var version = CommonCompiler.GetProductVersion(typeof(CSharpCompiler))
             + string.Concat(new[] { typeof(CSharpCompiler), typeof(Compilation), typeof(CompilerHost) }.Select(MvidOf));
         _results = new ResultCache(cacheDirectory, version, _hashes);
-        _incremental = new IncrementalChecks(_trees, _metadata, _hashes, image => _results.StoreObject(image));
     }
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
@@ -148,40 +150,58 @@ internal sealed partial class CompilerHost
         _slots.Leave(root);
     }
 
-    /// <exception cref="OperationCanceledException">Запрос отменён. Ни в кэш, ни в базы для правок его результат не попал.</exception>
+    /// <exception cref="OperationCanceledException">Запрос отменён. Ни в кэш, ни в корни его результат не попал.</exception>
     public Response Compile(Request request, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
         var args = ExpandResponseFiles(request.Args, request.Cwd);
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
         var outputs = request.Check ? [] : Outputs(parsed);
-
-        var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
-        if (key is not null && _results.TryRestore(key, request, outputs!) is { } restored)
-            return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
-
-        return InQueue(request.Root, () =>
+        while (true)
         {
-            watch.Restart();
-            return CompileNow(request, args, parsed, key, outputs, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
-        }, cancellationToken);
+            var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
+            if (key is not null && _results.TryRestore(key, request, outputs!) is { } restored)
+                return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+
+            var inputs = request.Check && key is not null ? ReadInputs(request, parsed) : null;
+            using var building = inputs is null ? null : _roots.Build(inputs, cancellationToken);
+            // Пока проверка ждала чужой корень, мог появиться и готовый ответ.
+            if (inputs is not null && building is null)
+                continue;
+            return InQueue(request.Root, () =>
+            {
+                watch.Restart();
+                return CompileNow(request, args, parsed, key, inputs, outputs, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+            }, cancellationToken);
+        }
     }
 
-    private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs, CancellationToken requested)
+    private ProjectInputs? ReadInputs(Request request, CSharpCommandLineArguments parsed)
+    {
+        try
+        {
+            var analyzers = parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, request.Cwd));
+            return ProjectInputs.Read(request, parsed, _hashes, _analyzers.GetIdentity(analyzers));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private Response CompileNow(
+        Request request, string[] args, CSharpCommandLineArguments parsed, string? key, ProjectInputs? inputs, string[]? outputs, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
         // поэтому у каждой токен свой.
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(requested);
         var cancellationToken = cancellation.Token;
-        var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
-        string[] references = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
-        if (project is not null
-            && CheckEdit(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request, cancellationToken) is { } quick)
+        if (inputs is not null && CheckByRoot(request, args, inputs, cancellationToken) is { } quick)
         {
             // Зелёный ответ отдаётся сразу, а ложная ошибка хуже ожидания: красный подтверждается полной проверкой без кэша.
             if (VerifiesIncremental || quick.ExitCode != 0)
             {
-                var full = Run(request, args, parsed, shared: false, out _, cancellationToken);
+                var full = Run(request, args, parsed, inputs: null, shared: false, out _, cancellationToken);
                 if (!Same(quick, full))
                 {
                     if (Moved())
@@ -195,47 +215,101 @@ internal sealed partial class CompilerHost
             return quick with { Incremental = true };
         }
 
-        var response = Run(request, args, parsed, shared: !request.NoCache, out var known, cancellationToken);
+        var response = Run(request, args, parsed, inputs, shared: !request.NoCache, out var root, cancellationToken);
         if (response.ExitCode != 0 && !request.NoCache)
         {
             // Ложная ошибка заставит агента чинить правильный код, поэтому она подтверждается без кэша.
-            var confirmed = Run(request, args, parsed, shared: false, out _, cancellationToken);
+            var confirmed = Run(request, args, parsed, inputs: null, shared: false, out _, cancellationToken);
             if (confirmed.ExitCode == 0 && !(key is not null && Moved()))
             {
                 DropCaches();
                 confirmed = confirmed with { CacheMismatch = true };
             }
-            else if (project is not null && known is not null && Lines(confirmed).SequenceEqual(Lines(response)))
+            else if (root is not null && Lines(confirmed).SequenceEqual(Lines(response)) && !Moved())
             {
-                _incremental.Add(project, known);
+                Add(root);
             }
             response = confirmed;
         }
         else if (key is not null && !Moved())
         {
             _results.Store(key, request, response, outputs!);
-            if (project is not null && known is not null)
-                _incremental.Add(project, known);
+            if (root is not null)
+                Add(root);
         }
         return response;
 
         // Входы изменились во время компиляции: результат к ним не относится, а два прохода могли разойтись и без вины кэша.
         bool Moved() => key != _results.GetKey(args, parsed, request);
+
+        void Add(Root added)
+        {
+            _trees.Remember(added.Trees.Values);
+            _roots.Add(added);
+        }
     }
 
-    /// <summary>Проверка правки ускоряет, но не обязана получиться: при любом сбое в ней проект проверяется целиком.</summary>
-    private Response? CheckEdit(string project, string[] files, string[] references, Request request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Проверка по корню. Она ускоряет, но не обязана получиться: при любом отказе и сбое проект проверяется целиком,
+    /// а причина видна в <c>sfah status</c>.
+    /// </summary>
+    private Response? CheckByRoot(Request request, string[] args, ProjectInputs inputs, CancellationToken cancellationToken)
     {
+        var refusal = Roots.Failure;
         try
         {
-            return _incremental.TryCheck(project, files, references, request.Root, request.WantReference, cancellationToken);
+            if (_roots.Find(inputs, out refusal) is { } root && RunByRoot(request, args, inputs, root, out refusal, cancellationToken) is { } response)
+                return response;
         }
         catch (Exception e) when (!VerifiesIncremental && e is not (OutOfMemoryException or OperationCanceledException))
         {
-            Console.Error.WriteLine($"правка проверена целиком из-за сбоя: {e}");
+            Console.Error.WriteLine($"проект проверен целиком из-за сбоя: {e}");
+            refusal = Roots.Failure;
+        }
+        _roots.Refuse(refusal);
+        return null;
+    }
+
+    private Response? RunByRoot(Request request, string[] args, ProjectInputs inputs, Root root, out string refusal, CancellationToken cancellationToken)
+    {
+        refusal = "пути проекта не переносятся";
+        var files = new WorktreeFiles(request.Root, root.Worktree);
+        // Анализаторы загружаются из хранилища по настоящим путям, а набор правил компилятор читает мимо файловой системы.
+        string[] moved = [.. args.Select(arg => ProjectPlans.IsAnalyzer(arg) || arg.StartsWith("/ruleset:", StringComparison.OrdinalIgnoreCase) ? arg : files.ToRoot(arg))];
+        var cwd = files.ToRoot(request.Cwd);
+        if (files.IsAmbiguous)
+            return null;
+        var parsed = CSharpCommandLineParser.Default.Parse(moved, cwd, sdkDirectory: _roslyn, request.LibDir);
+        // Шаблоны имён и относительные пути анализаторов Roslyn ищет на диске сам и нашёл бы файлы корня.
+        if (parsed.AnalyzerReferences.Any(r => !Path.IsPathRooted(r.FilePath)) || parsed.SourceFiles.Any(f => !inputs.Files.ContainsKey(root.Inputs.Portable(f.Path))))
+            return null;
+        var compiler = new RoslynCompiler(
+            moved, new BuildPaths(_roslyn, cwd, _roslyn, request.TempDir), request.LibDir, GetLoader(parsed, cwd),
+            (path, properties) => _metadata.GetReference(path, properties, files.ToWorktree(path)), check: true, root.Worktree)
+        {
+            FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference,
+        };
+        var output = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = compiler.Run(output, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (compiler.Refusal is { } reason)
+        {
+            refusal = reason;
             return null;
         }
+        if (files.IsAmbiguous)
+            return null;
+        _roots.Serve(root, inputs, compiler.Repeated);
+        return new Response
+        {
+            ExitCode = exitCode,
+            Output = files.ToWorktree(compiler.CheckOutput ?? output.ToString()),
+            Reference = compiler.SameReference ? root.Reference : compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null,
+        };
     }
+
+    private IAnalyzerAssemblyLoader GetLoader(CSharpCommandLineArguments parsed, string cwd) =>
+        _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, cwd)));
 
     private static IEnumerable<string> Lines(Response response) => response.Output.Split('\n').Order(StringComparer.Ordinal);
 
@@ -249,9 +323,9 @@ internal sealed partial class CompilerHost
     private void DropCaches()
     {
         Interlocked.Increment(ref _mismatches);
-        _trees.Clear();
-        _incremental.Clear();
-        _metadata.Clear();
+        _trees.Forget();
+        _roots.Clear();
+        _metadata.Forget();
         _hashes.Clear();
     }
 
@@ -264,16 +338,19 @@ internal sealed partial class CompilerHost
             + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "только в полной: " + l + "\n")),
     };
 
-    private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known, CancellationToken cancellationToken)
+    /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
+    private Response Run(
+        Request request, string[] args, CSharpCommandLineArguments parsed, ProjectInputs? inputs, bool shared, out Root? root, CancellationToken cancellationToken)
     {
-        var directory = request.Cwd;
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
         var own = request.Check && !shared ? new OwnMetadata() : null;
-        var loader = _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, directory)));
         var compiler = new RoslynCompiler(
-            args, new BuildPaths(_roslyn, directory, _roslyn, request.TempDir), request.LibDir, loader,
-            shared ? _trees : null, shared ? _metadata.GetReference : own is not null ? own.GetReference : null, request.Check, request.WantReference, request.Root);
+            args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, GetLoader(parsed, request.Cwd),
+            shared ? (path, properties) => _metadata.GetReference(path, properties, path) : own is not null ? own.GetReference : null, request.Check, request.Root)
+        {
+            Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference,
+        };
         var output = new StringWriter(CultureInfo.InvariantCulture);
         var exitCode = compiler.Run(output, cancellationToken);
         // Прерванный csc сообщает об ошибке, а не бросает исключение. Дальше такой результат идти не должен.
@@ -281,12 +358,9 @@ internal sealed partial class CompilerHost
         cancellationToken.ThrowIfCancellationRequested();
         own?.Dispose();
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
-        known = compiler.Checked;
-        if (known is not null)
-        {
-            known.Reference = reference;
-            known.References = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
-        }
+        root = compiler.Checked is { } known ? known with { Reference = reference } : null;
+        if (shared && inputs is not null && root is null)
+            _roots.Reject(inputs, compiler.Refusal ?? "компилятор не дошёл до проверки");
         return new Response
         {
             ExitCode = exitCode,
@@ -329,41 +403,62 @@ internal sealed partial class CompilerHost
         return [.. result];
     }
 
-    public Stats GetStats() => new()
+    public Stats GetStats()
     {
-        ManagedBytes = GC.GetTotalMemory(forceFullCollection: false),
-        WorkingSetBytes = Process.GetCurrentProcess().WorkingSet64,
-        TreeHits = _trees.Hits,
-        TreeMisses = _trees.Misses,
-        MetadataHits = _metadata.Hits,
-        MetadataMisses = _metadata.Misses,
-        ResultHits = _results.Hits,
-        ResultMisses = _results.Misses,
-        Mismatches = Interlocked.Read(ref _mismatches),
-    };
+        var (roots, users, served, refusals) = _roots.GetStats();
+        return new()
+        {
+            ManagedBytes = GC.GetTotalMemory(forceFullCollection: false),
+            WorkingSetBytes = Process.GetCurrentProcess().WorkingSet64,
+            TreeHits = _trees.Hits,
+            TreeMisses = _trees.Misses,
+            MetadataHits = _metadata.Hits,
+            MetadataMisses = _metadata.Misses,
+            ResultHits = _results.Hits,
+            ResultMisses = _results.Misses,
+            Mismatches = Interlocked.Read(ref _mismatches),
+            Roots = roots,
+            RootUsers = users,
+            RootChecks = served,
+            FullChecks = refusals,
+        };
+    }
 
+    /// <summary>
+    /// Сначала уходит то, что восстановит чтение файлов, затем половина корней, начиная с тех, что служат немногим.
+    /// Все корни уходят, только если и этого мало.
+    /// </summary>
     public Response Trim()
     {
         _trees.Clear();
-        _incremental.Clear();
         _metadata.Clear();
-        _hashes.Clear();
+        _roots.Shrink();
+        Collect();
+        if (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit / 2)
+        {
+            _roots.Clear();
+            _hashes.Clear();
+            Collect();
+        }
+        return new Response { Stats = GetStats() };
+    }
+
+    private static void Collect()
+    {
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        if (OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux())
+            return;
+        try
         {
-            try
-            {
-                ReturnFreeMemory(0);
-            }
-            catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
-            {
-                // В musl такой функции нет.
-            }
+            ReturnFreeMemory(0);
         }
-        return new Response { Stats = GetStats() };
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+            // В musl такой функции нет.
+        }
     }
 
     /// <summary>glibc сам не возвращает системе память, освобождённую внутри его арен.</summary>

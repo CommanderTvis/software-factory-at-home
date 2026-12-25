@@ -18,13 +18,14 @@ internal sealed record RootCheck(
     private string? _unfit;
     private ImmutableArray<SyntaxTree> _unshared;
 
-    public static RootCheck Run(CSharpCompilation compilation, CancellationToken cancellationToken = default)
+    /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
+    public static RootCheck Run(CSharpCompilation compilation, bool isRoot = true, CancellationToken cancellationToken = default)
     {
-        var trace = new CheckTrace();
+        var trace = isRoot ? new CheckTrace() : null;
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
         var declared = Collect(compilation, CompilationStage.Declare, cancellationToken);
-        if (parsed.Concat(declared).Any(d => d.Severity == DiagnosticSeverity.Error))
+        if (HasErrors(parsed) || HasErrors(declared))
         {
             // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
             compilation.CheckTrace = null;
@@ -33,15 +34,17 @@ internal sealed record RootCheck(
         }
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
-        var imports = CollectImports(compilation, cancellationToken);
-        var documentation = NewBag();
-        DocumentationCommentCompiler.WriteDocumentationCommentXml(compilation, null, null, documentation, cancellationToken);
-        var declarations = new FileTrace();
-        declarations.Add(trace.Declarations);
-        // Дальше хватает имён, а запись держит символы.
+        // Дальше хватает имён, а запись держит символы. Обращения из документации к телам не относятся.
         compilation.CheckTrace = null;
-        return new RootCheck(
-            compilation, new RawDiagnostics(parsed, declared, Free(bodies), imports, Free(documentation)), FileTrace.ByFile(trace), declarations);
+        var raw = new RawDiagnostics(parsed, declared, Free(bodies), default, default);
+        var declarations = new FileTrace();
+        if (trace is null)
+            return new RootCheck(compilation, raw, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, declarations);
+        declarations.Add(trace.Declarations);
+        // using, нужный только ссылке cref, лишним не считается, поэтому порядок важен.
+        var documentation = CollectDocumentation(compilation, cancellationToken);
+        raw = raw with { Documentation = documentation, Imports = CollectImports(compilation, cancellationToken) };
+        return new RootCheck(compilation, raw, FileTrace.ByFile(trace), declarations);
     }
 
     /// <summary>
@@ -52,7 +55,7 @@ internal sealed record RootCheck(
 
     private string? FindUnfit()
     {
-        if (Raw.Parsed.Concat(Raw.Declared).Any(d => d.Severity == DiagnosticSeverity.Error))
+        if (HasErrors(Raw.Parsed) || HasErrors(Raw.Declared))
             return "в корне ошибки в объявлениях";
         if (Compilation.SyntaxTrees.Any(HasInterceptors))
             return "в корне есть перехватчики";
@@ -78,21 +81,23 @@ internal sealed record RootCheck(
         ImmutableArray<MetadataReference> references, CancellationToken cancellationToken = default)
     {
         var trees = RootTrees.Take(Compilation, files, parse, cancellationToken);
-        return Check(RootTrees.Derive(Compilation, trees, references, options), cancellationToken);
+        return Check(RootTrees.Derive(Compilation, trees, references, options), parse, cancellationToken);
     }
 
     /// <param name="next">Компиляция worktree: нетронутые файлы представлены деревьями корня.</param>
-    public ProjectCheck Check(CSharpCompilation next, CancellationToken cancellationToken = default)
+    public ProjectCheck Check(CSharpCompilation next, CSharpParseOptions parse, CancellationToken cancellationToken = default)
     {
-        if (TryReuse(next, out var refusal, cancellationToken) is { } result)
+        if (TryReuse(next, parse, out var refusal, cancellationToken) is { } result)
             return result;
-        // Записи зависимостей нужны только корню.
-        var whole = Run(next.Clone(), cancellationToken);
+        // Дерево с чужими параметрами разбора годится, только пока его не связывают.
+        var whole = Run(RootTrees.Derive(next, [.. next.SyntaxTrees.Select(tree => RootTrees.Exact(tree, parse))], next.ExternalReferences, next.Options).Clone(),
+            isRoot: false, cancellationToken);
         return new ProjectCheck(whole.Compilation, whole.Raw, whole.Repeated, SameReference: false) { Refusal = refusal };
     }
 
+    /// <param name="parse">Параметры разбора worktree. У общих деревьев они могут отличаться тем, что файлу безразлично.</param>
     /// <param name="refusal">Почему проект придётся проверить целиком.</param>
-    public ProjectCheck? TryReuse(CSharpCompilation next, out string? refusal, CancellationToken cancellationToken = default)
+    public ProjectCheck? TryReuse(CSharpCompilation next, CSharpParseOptions parse, out string? refusal, CancellationToken cancellationToken = default)
     {
         refusal = Unfit;
         if (refusal != "")
@@ -103,7 +108,7 @@ internal sealed record RootCheck(
             return null;
         if (impact <= Impact.Reference && next.SyntaxTrees.AsSpan().SequenceEqual(Compilation.SyntaxTrees.AsSpan()) && SameReferences(next))
             return new ProjectCheck(next, Raw, Repeated: 0, SameReference: impact == Impact.Report);
-        var overlaid = new Overlaid(this, next, impact, cancellationToken);
+        var overlaid = new Overlaid(this, next, parse, impact, cancellationToken);
         var result = overlaid.Run();
         refusal = overlaid.Refusal;
         return result;
