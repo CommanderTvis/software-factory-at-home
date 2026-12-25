@@ -112,7 +112,7 @@ internal static class Case
             }
             check() { (cd "$work/tree$1" && "$sfah" check "{{target}}" --limit 0 "${@:2}" 2> "$work/errors$1") > "$work/answer$1" && echo 0 > "$work/code$1" || echo $? > "$work/code$1"; }
             build() { (cd "$work/tree$1" && dotnet {{string.Join(' ', StockBuild.Arguments(target).Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}} > /dev/null) || true; }
-            answer() { sed "s|$work/tree$1|{root}|g" "$work/answer$1" | grep -v "; проверено " | LC_ALL=C sort; echo "код $(cat "$work/code$1")"; }
+            answer() { sed "s|$work/tree$1|{root}|g" "$work/answer$1" | grep -v "; проверено " | sed -E "s#^([^/{:][^:]*\\([0-9]+,[0-9]+\\): )#{root}/\\1#" | LC_ALL=C sort; echo "код $(cat "$work/code$1")"; }
 
 
             """);
