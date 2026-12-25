@@ -1,0 +1,39 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Demo.slnx",
+  "Seed": 0,
+  "Difference": {
+    "Kind": "ложный зелёный",
+    "Against": "sfah check --no-cache",
+    "Missing": [
+      "{root}/Leaf/Leaf.cs(1,60): error CS0117: 'Root' does not contain a definition for 'Old'"
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS0117"
+    ],
+    "Signature": "ложный зелёный, sfah check --no-cache, CS0117"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "сборка",
+      "Note": "dotnet build",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": true,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "член: переименовать",
+      "Note": "Root.cs → Renamed.cs, метод Old → New",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

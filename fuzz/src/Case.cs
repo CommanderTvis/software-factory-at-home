@@ -70,7 +70,7 @@ internal static class Case
         text.Append("Повторить без фаззера: `SFAH=путь/к/sfah ./repro.sh`. Код 1 означает, что расхождение есть.\n\n");
         text.Append("## Шаги\n\nНачальное состояние лежит в `start`, файлы каждого шага — в `steps`. После каждого шага идёт `sfah check`.\n\n");
         foreach (var (step, index) in steps.Select((s, i) => (s, i)))
-            text.Append($"{index + 1}. worktree {step.Tree}, {step.Kind}: {step.Note.ReplaceLineEndings(" ")}{(step.Commit ? ", затем коммит" : "")}{(step.Build ? ", затем dotnet build" : "")}{(step.RaceMs > 0 ? $", запись через {step.RaceMs} мс после начала другой проверки" : "")}\n");
+            text.Append($"{index + 1}. worktree {step.Tree}, {step.Kind}: {step.Note.ReplaceLineEndings(" ")}{(step.Commit ? ", затем коммит" : "")}{(step.Build && step.Note != "dotnet build" ? ", затем dotnet build" : "")}{(step.RaceMs > 0 ? $", запись через {step.RaceMs} мс после начала другой проверки" : "")}\n");
         text.Append("\nОписание шага сделано при поиске. После сжатия в файлах шага могла остаться только часть этой правки.\n\n## Расхождение\n\n```\n");
         foreach (var line in difference.Missing)
             text.Append($"нет:     {line}\n");
@@ -133,17 +133,23 @@ internal static class Case
         text.Append($"\nanswer {last} > \"$work/ours\"\n");
         text.Append(difference.Against == Difference.Stock
             ? $$"""
-              echo "sfah:"; cat "$work/ours"
-              echo "dotnet build со стоковым csc:"
-              cd "$work/tree{{last}}" && dotnet build "{{target}}" --no-incremental -nologo -v:q -clp:NoSummary -nodeReuse:false -p:UseSharedCompilation=false -p:SfahDisabled=true | sed "s|$work/tree{{last}}|{root}|g" | LC_ALL=C sort -u || true
-              echo "сравните сами: у стоковой сборки другой формат вывода"
+              cs='(error|warning) CS[0-9]+:'
+              grep -E "$cs" "$work/ours" | LC_ALL=C sort -u > "$work/ours-cs" || true
+              cp -R "$work/tree{{last}}" "$work/stock"
+              find "$work/stock" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
+              (cd "$work/stock" && dotnet {{string.Join(' ', StockBuild.Arguments(target).Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}} || true) |
+                sed -E "s|$work/stock|{root}|g; s|^CSC : ||; s| \[[^]]*\]\$||" | grep -E "$cs" | LC_ALL=C sort -u > "$work/stock-cs" || true
+              if diff "$work/stock-cs" "$work/ours-cs"; then echo "расхождения нет"; else echo "расхождение: < стоковый csc, > sfah check. Проекты, зависящие от сломанных, csc не компилирует"; exit 1; fi
 
               """
             : $$"""
               grep "не подтвердился" "$work/errors{{last}}" && exit 1
+              # Полная проверка идёт в чистой копии: чужие obj и bin ей тоже мешали бы.
+              cp -R "$work/tree{{last}}" "$work/treefull"
+              find "$work/treefull" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
               export SFAH_HOME="$work/full-home"
-              check {{last}} --no-cache
-              answer {{last}} > "$work/full"
+              check full --no-cache
+              answer full > "$work/full"
               if diff "$work/full" "$work/ours"; then echo "расхождения нет"; else echo "расхождение: < полная проверка, > sfah check"; exit 1; fi
 
               """);

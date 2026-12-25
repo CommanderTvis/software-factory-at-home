@@ -1,0 +1,13 @@
+diff --git a/worker/src/RoslynCompiler.cs b/worker/src/RoslynCompiler.cs
+index 6b1e137..edbbb28 100644
+--- a/worker/src/RoslynCompiler.cs
++++ b/worker/src/RoslynCompiler.cs
+@@ -142,7 +142,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
+         var failed = ReportDiagnostics(diagnostics.ToReadOnlyAndFree(), output, errorLoggerOpt: null, compilation);
+         foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
+             failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation);
+-        CheckOutput = output.ToString();
++        CheckOutput = string.Concat(output.ToString().Split('\n').Where(line => !line.Contains("warning CS0618")).Select(line => line.Length > 0 ? line + "\n" : ""));
+         if (wantReference)
+             ReferenceImage = EmitReference(compilation, cancellationToken);
+         return failed ? Failed : Succeeded;

@@ -8,6 +8,10 @@ namespace Sfah.Fuzz;
 internal sealed class Player(int tree, Random random, State start, double builds)
 {
     private readonly List<State> history = [start];
+    /// <summary>Правки, после которых sfah заново спрашивает MSBuild об аргументах компиляции.</summary>
+    private static readonly Edit[] Structural = [.. Edits.All.Where(e => e.Name is "файл: добавить" or "файл: удалить" or "файл: переместить" or "partial" or "проект")];
+
+    private bool built;
     private string[] noisy = [];
     private int lastGreen;
     private int patience = 1;
@@ -32,6 +36,7 @@ internal sealed class Player(int tree, Random random, State start, double builds
         if (random.NextDouble() < builds)
         {
             history.Add(State);
+            built = true;
             return new Step(tree, "сборка", "dotnet build", new(StringComparer.Ordinal), Build: true);
         }
         var (next, kind, note, commit) = Choose(others, branches);
@@ -66,11 +71,14 @@ internal sealed class Player(int tree, Random random, State start, double builds
         if (choice < 0.11)
             return (State, "без изменений", "повторная проверка", false);
 
-        var total = Edits.All.Sum(e => e.Weight);
+        // Собрали, добавили файл, проверили — обычный ход работы. MSBuild при этом видит готовые сборки.
+        var edits = built && random.NextDouble() < 0.6 ? Structural : Edits.All;
+        built = false;
+        var total = edits.Sum(e => e.Weight);
         while (true)
         {
             var at = random.Next(total);
-            var edit = Edits.All.First(e => (at -= e.Weight) < 0);
+            var edit = edits.First(e => (at -= e.Weight) < 0);
             var context = new EditContext(random, State, others, noisy);
             if (edit.Apply(context) && context.State.Hash != State.Hash)
                 return (context.State, edit.Name, context.Note, false);
