@@ -31,7 +31,7 @@ internal sealed class Arena : IDisposable
             Tool.Git(origin, "worktree", "add", "-q", "--detach", roots[tree]);
         if (plans is not null)
             CopyPlans(plans, Home);
-        sfah = new Sfah(settings, Home, parallel: 2, shortLived: plans is not null);
+        sfah = new Sfah(settings, Home, parallel: null, shortLived: plans is not null);
     }
 
     private string Home => Path.Combine(directory, "home");

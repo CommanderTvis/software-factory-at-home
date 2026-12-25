@@ -149,14 +149,14 @@ internal sealed partial class Sfah : IDisposable
     private readonly Dictionary<string, string?> environment;
     private readonly string home;
 
-    public Sfah(Settings settings, string home, int parallel, bool shortLived = false)
+    public Sfah(Settings settings, string home, int? parallel, bool shortLived = false)
     {
         this.settings = settings;
         this.home = home;
         Directory.CreateDirectory(home);
         environment = new Dictionary<string, string?>
         {
-            ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel.ToString(),
+            ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel?.ToString() ?? Environment.GetEnvironmentVariable("SFAH_PARALLEL"),
         };
         // Эталон почти всё время проводит в MSBuild, который каждый раз стартует заново: профилирование там не окупается.
         if (shortLived)
