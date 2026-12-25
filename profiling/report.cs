@@ -171,6 +171,11 @@ internal static class Page
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
                 entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}{(figure == Figures[1] ? Build(data) : "")}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
+                if (figure == Figures[0] && contents["machines"] is { } machines && figure.Scenarios.All(data.ContainsKey))
+                {
+                    body += Game(data, figure, machines);
+                    entries += "<li><a href=\"#game\">How many tasks in parallel?</a></li>";
+                }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
             body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}{Origin(passport)}</details></section>";
@@ -188,7 +193,7 @@ internal static class Page
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
             + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{cloud}{Trust}</main>"
-            + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
+            + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
     }
 
     /// <summary>Главное из скилла его же словами. Абзацы берутся из файла, пропуски отмечены.</summary>
@@ -219,12 +224,43 @@ internal static class Page
         var first = Column(Seconds, way => data[way.Runs[0]].Seconds);
         var second = Column(Seconds, way => data[way.Runs[1]].Seconds);
         var processor = Column(Seconds, way => way.Runs.Sum(name => Subject.Number(data[name].Summary["cpu_s"])));
-        var memory = Column(gb => Number(gb, 1) + " GB", way => (Ours(way) ? data[way.Runs[1]].Peak.Total : 2 * data[way.Runs[0]].Peak.Total) / 1000);
+        var memory = Column(gb => Number(gb, 1) + " GB", way => Load(data, way) is var (fixedMb, each) ? (fixedMb + 2 * each) / 1000 : 0);
         var rows = string.Concat(figure.Ways.Select((way, i) =>
             $"<tr><td>{Escape(way.Title)}</td><td>{first[i]}</td><td>{second[i]}</td><td>{processor[i]}</td><td>{(Ours(way) ? "" : "about ")}{memory[i]}</td></tr>"));
         string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "Processor time, both", "Memory if both run at once"];
         return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>"
-            + (figure != Figures[0] ? "" : "<p class=\"note\">Memory with the standard compiler is calculated: two first runs side by side. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>");
+            + (figure != Figures[0] ? "" : "<p class=\"note\">Memory of the full build is calculated: a second compilation inside the same process. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>");
+    }
+
+    /// <summary>
+    /// Память на n worktree сразу: постоянная часть и добавка за каждый, МБ. Прямая проверена на eShop: там она держится до 16 worktree у стока и до 30 у нас.
+    /// Демон и отдельные процессы измерены: добавка — второй worktree. У сборки общий процесс, вместе сборки не мерились:
+    /// добавка — самое большое, что одна сборка держит сама, без программы компилятора и мусора.
+    /// </summary>
+    private static (double Fixed, double Each) Load(Dictionary<string, Scenario> data, Way way)
+    {
+        var (first, second) = (data[way.Runs[0]], data[way.Runs[1]]);
+        var each = way.Runs[1].Contains("-own", StringComparison.Ordinal) ? second.Peak.Total
+            : way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal) ? second.Peak.Total - first.Peak.Total
+            : first.Moments.Max(m => m.Total - m.Areas.GetValueOrDefault("garbage") - m.Areas.GetValueOrDefault("runtime"));
+        return (Math.Round(first.Peak.Total - each), Math.Round(each));
+    }
+
+    /// <summary>Слайдер: сколько памяти займут n задач сразу, на какой макбук это не влезет и сколько стоит на AWS.</summary>
+    private static string Game(Dictionary<string, Scenario> data, Figure figure, JsonNode machines)
+    {
+        var rows = string.Concat(figure.Ways.Select(way =>
+        {
+            var (constant, each) = Load(data, way);
+            var first = data[way.Runs[0]];
+            // Форма кривой одна на все слои: доля времени и доля пика.
+            var curve = first.Moments.Where((_, i) => i % Math.Max(1, first.Moments.Count / 60) == 0 || i == first.Moments.Count - 1)
+                .Select(m => $"{m.At / first.Seconds:0.###},{m.Total / first.Peak.Total:0.###}");
+            return $"<div class=\"load\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><b>{Escape(way.Title)}</b><strong></strong><svg viewBox=\"0 0 340 300\" aria-hidden=\"true\"></svg><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"verdict\"></span></div>";
+        }));
+        return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
+            + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"20\" aria-label=\"Tasks in parallel\"><output>20</output></label><div class=\"loads\">" + rows + "</div></div>"
+            + $"<p class=\"note\">Each layer is one more worktree. This is a calculation: all tasks check the code at the same moment. A MacBook is full when only {machines["reserved_gb"]} GB are left for everything else. The AWS price is for the cheapest r8g machine with enough memory, on demand in {machines["aws_region"]}, {machines["hours_per_month"]} hours a month, prices of {machines["aws_date"]}. The memory of the agents themselves is not included.</p>";
     }
 
     /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
@@ -511,10 +547,14 @@ internal static class Page
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
         h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre),.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
+        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
         .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
+        .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+        .loads{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.load{display:grid;grid-template-rows:auto auto auto auto 1fr;gap:4px;font-variant-numeric:tabular-nums}.load b{min-height:3.2em}.load strong{font-size:2rem;line-height:1.2}.load span{color:var(--muted)}.load .verdict{color:var(--fg)}
+        .load svg{display:block;width:100%;border-bottom:1px solid var(--fg)}.load path{fill:var(--text);stroke-width:.6}.load text{font:13px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.load .full text{fill:var(--fg);font-weight:700;stroke:var(--bg);stroke-width:3px;paint-order:stroke}.load line{stroke:var(--grid)}.load .full line{stroke:var(--fg);stroke-dasharray:5 4}
+        @media(max-width:760px){.loads{grid-template-columns:1fr}.load b{min-height:0}}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
         .outline{position:sticky;top:0;z-index:1;margin-top:12px;padding-block:8px;background:var(--bg)}.outline ul{display:flex;flex-wrap:wrap;column-gap:20px;margin:0;padding:0;list-style:none}.outline li{margin:0}
@@ -537,6 +577,28 @@ internal static class Page
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
+        const game=document.querySelector('.game');
+        if(game){const W=340,H=300,input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number)),svg:l.querySelector('svg')}));
+        const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
+        // Слои кладутся друг на друга, масштаб у всех трёх один. Полоса «full» отмечает, где на макбуке кончается свободная память.
+        const draw=n=>{const y=gb=>H-gb/scale*H,step=[.2,.5,1,2,5,10,20,50].find(s=>scale/s<=6)||50;let back='',front='',seen=1e9;
+        for(let gb=step;gb<scale*.97;gb+=step)back+='<g><line x1="0" x2="'+W+'" y1="'+y(gb)+'" y2="'+y(gb)+'"/></g>';
+        for(let gb=step;gb<scale*.94;gb+=step)front+='<text x="2" y="'+(y(gb)-4)+'">'+(+gb.toFixed(1))+' GB</text>';
+        for(const m of MACHINES.macbooks){const at=m.gb-MACHINES.reserved_gb;if(at>scale*.94||seen-y(at)<34)continue;seen=y(at);
+        front+='<g class="full"><line x1="0" x2="'+W+'" y1="'+seen+'" y2="'+seen+'"/><text x="'+(W-2)+'" y="'+(seen-5)+'" text-anchor="end">'+m.gb+' GB MacBook is full</text></g>'}
+        for(const o of loads){let low=o.curve.map(()=>0),layers='';for(let k=0;k<n;k++){const top=(k?o.each:o.fixed+o.each)/1000,high=low.map((v,i)=>v+o.curve[i][1]*top);
+        const line=v=>v.map((gb,i)=>(o.curve[i][0]*W).toFixed(1)+','+y(gb).toFixed(2));layers+='<path opacity="'+(k%2?.7:1)+'"'+(n>40?' stroke="none"':' stroke="var(--bg)"')+' d="M'+line(high).join('L')+'L'+line(low).reverse().join('L')+'Z"/>';low=high}
+        o.svg.innerHTML=back+layers+front}};
+        const play=()=>{const n=+input.value,all=loads.map(o=>need(o,n)),low=Math.min(...all),high=Math.max(...all),goal=high*1.12;
+        game.querySelectorAll('output').forEach(o=>o.textContent=n);
+        loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';sum.className=gb===low?'good':gb===high?'bad':'';
+        const small=MACHINES.macbooks.filter(m=>m.gb<gb+MACHINES.reserved_gb).at(-1),first=MACHINES.macbooks[0],name=m=>'a '+m.name+' with '+m.gb+' GB';
+        const mac=!small?'Fits on '+name(first):small===MACHINES.macbooks.at(-1)?'Won’t fit on any MacBook':'Won’t fit on '+name(small);
+        const vm=MACHINES.aws.find(m=>m.gb>=gb);
+        o.l.querySelector('.verdict').textContent=mac+'. '+(vm?'$'+Math.round(vm.hour*MACHINES.hours_per_month)+' a month on AWS, only for compiling.':'')});
+        cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
+        input.addEventListener('input',play);play()}
         const tip=document.getElementById('tip');
         const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
         const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
