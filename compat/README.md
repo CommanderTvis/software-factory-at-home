@@ -1,24 +1,24 @@
-# Совместимость патченого Roslyn со стоковым
+# Compatibility of the patched Roslyn with the stock one
 
-`mise run compat` проверяет, что патчи из `roslyn/patches` не меняют поведение компилятора, и завершается с ошибкой, если нашлось различие. Полный запуск занимает часы и около 60 ГБ диска. Прерванный запуск продолжается с того же места. Последние измеренные результаты лежат в [RESULTS.md](RESULTS.md).
+`mise run compat` checks that the patches in `roslyn/patches` do not change how the compiler behaves, and fails if it finds a difference. A full run takes hours and about 60 GB of disk. An interrupted run continues where it stopped. The latest measured results are in [RESULTS.md](RESULTS.md).
 
-Нужны `git`, `jq`, `perl`, `shasum`, сеть до GitHub, nuget.org и pkgs.dev.azure.com. Всё скачанное и собранное лежит в `~/.cache/sfah-compat`, другую папку задаёт `SFAH_COMPAT_DIR`.
+It needs `git`, `jq`, `perl`, `shasum` and network access to GitHub, nuget.org and pkgs.dev.azure.com. Everything downloaded or built goes to `~/.cache/sfah-compat`; set `SFAH_COMPAT_DIR` to use another folder.
 
-## Что проверяется
+## What is checked
 
-`compilers.sh` раскладывает по папкам четыре варианта компилятора для каждого SDK. Стоковый `stock` взят из SDK. `patched` собран `scripts/build-roslyn.sh`. `clean` собран тем же скриптом без патчей: по нему видно, что изменили патчи, а что сама сборка. В `traced` запись `CheckTrace` включена у каждой компиляции.
+`compilers.sh` prepares four variants of the compiler for each SDK. `stock` comes from the SDK. `patched` is built by `scripts/build-roslyn.sh`. `clean` is built by the same script without the patches, which separates the effect of the patches from the effect of the build. In `traced`, `CheckTrace` recording is on for every compilation.
 
-`projects.sh` собирает проекты из `projects.txt` обычным `dotnet build` и записывает командные строки `csc`. Затем `compat diff` прогоняет их через все варианты: сначала без правок, потом со случайными правками кода и параметров. Сравниваются байты DLL, PDB, ссылочной сборки и XML, весь вывод и код возврата. Компилирует стоковый `VBCSCompiler`, как в настоящей сборке. Сторонние анализаторы включены в каждом четвёртом прогоне, генераторы всегда.
+`projects.sh` builds the projects listed in `projects.txt` with plain `dotnet build` and records the `csc` command lines. `compat diff` then runs them through the variants, first unedited, then with random edits to the code and the options. It compares the bytes of the DLL, PDB, reference assembly and XML, all output and the exit code. The stock `VBCSCompiler` does the stock compilation, as in a real build. Third-party analyzers are on in every fourth run, generators always.
 
-`compat api` сравнивает личность сборок, открытый API, ссылки и ресурсы. `compat depth` ищет предел вложенности выражений. `suites.sh` собирает тесты самого Roslyn из исходников без патчей и с патчами и сравнивает исход каждого теста. `compat perf` измеряет цену патчей.
+`compat api` compares assembly identity, public API, references and resources. `compat depth` looks for the limit of nested expressions. `suites.sh` builds Roslyn's own tests from sources without and with the patches and compares the outcome of every test. `compat perf` measures the cost of the patches.
 
-## Если нашлось различие
+## If a difference is found
 
-Входы и оба результата лежат в `~/.cache/sfah-compat/diffs/<SDK>-<зерно>-<номер>`. Сначала стоит узнать, повторяет ли сам себя стоковый компилятор:
+The inputs and both results are in `~/.cache/sfah-compat/diffs/<SDK>-<seed>-<number>`. First find out whether the stock compiler repeats itself:
 
 ```shell
-dotnet artifacts/compat/compat.dll replay ~/.cache/sfah-compat ~/.cache/sfah-compat/diffs/<расхождение>
-dotnet artifacts/compat/compat.dll diff ~/.cache/sfah-compat <SDK> --number <номер>
+dotnet artifacts/compat/compat.dll replay ~/.cache/sfah-compat ~/.cache/sfah-compat/diffs/<difference>
+dotnet artifacts/compat/compat.dll diff ~/.cache/sfah-compat <SDK> --number <number>
 ```
 
-Прогон с пометкой `unstable` ничего не доказывает: в новых процессах стоковый `csc` выдаёт разное на одних и тех же входах. Так ведут себя генераторы, которые обходят множества в порядке хешей. В число совпавших такие прогоны не входят.
+A run marked `unstable` proves nothing: in new processes the stock `csc` gives different results for the same inputs. Generators that walk sets in hash order behave this way. Such runs are not counted as matching.

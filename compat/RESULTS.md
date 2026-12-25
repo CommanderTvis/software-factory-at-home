@@ -1,89 +1,89 @@
-# Результаты проверки совместимости
+# Compatibility check results
 
-Измерено 25 декабря 2026 года на Linux x64 (4 ядра, 16 ГБ) для SDK 10.0.404 и 11.0.100. Запуск описан в [README.md](README.md).
+Measured on 25 December 2026 on Linux x64 (4 cores, 16 GB) for SDKs 10.0.404 and 11.0.100. [README.md](README.md) explains how to run the check.
 
-Патчи не изменили результат ни в одном сравнимом прогоне. Одно настоящее различие есть, и вносит его сборка, а не патчи: наши DLL не содержат готового машинного кода (ReadyToRun). Из-за этого патченый компилятор падает на глубоко вложенных выражениях, которые стоковый компилирует, и дольше запускается.
+The patches changed the result of no comparable run. There is one real difference, and it comes from the build, not from the patches: our DLLs contain no precompiled machine code (ReadyToRun). Because of that the patched compiler crashes on deeply nested expressions that the stock one compiles, and it starts more slowly.
 
-## Команды настоящих проектов
+## Command lines of real projects
 
-Каждый прогон — одна командная строка `csc`, выполненная стоковым компилятором, патченым (`patched`) и патченым с включённой записью `CheckTrace` (`traced`).
+Each run is one `csc` command line executed by the stock compiler, the patched one (`patched`) and the patched one with `CheckTrace` recording on (`traced`).
 
 | | 10.0.404 | 11.0.100 |
 |---|---:|---:|
-| прогонов | 1600 | 1600 |
-| проектов | 26 | 28 |
-| без правок / с правками | 639 / 961 | 727 / 873 |
-| компиляция успешна / с ошибками | 883 / 717 | 960 / 640 |
-| совпали до байта | 1544 | 1488 |
-| совпали, кроме порядка строк вывода | 40 | 57 |
-| различаются | 0 | 0 |
-| нестабилен сам стоковый `csc` | 16 | 55 |
+| runs | 1600 | 1600 |
+| projects | 26 | 28 |
+| unedited / edited | 639 / 961 | 727 / 873 |
+| compiled successfully / with errors | 883 / 717 | 960 / 640 |
+| identical to the byte | 1544 | 1488 |
+| identical except for the order of output lines | 40 | 57 |
+| different | 0 | 0 |
+| the stock `csc` itself is unstable | 16 | 55 |
 
-Сравнимых прогонов 3129, различий 0. Если считать прогоны независимыми, доля различий с вероятностью 95% не больше 0,1%. Независимы они не вполне: правки вносятся в те же команды, а многие команды — один проект под разные платформы.
+There are 3129 comparable runs and 0 differences. If the runs are treated as independent, the share of differing runs is at most 0.1% with 95% confidence. They are not fully independent: the edits are applied to the same commands, and many commands are one project built for several platforms.
 
-Порядок строк вывода у стокового `csc` тоже случайный: он проверяет тела параллельно. В четырёх таких прогонах он менял порядок от запуска к запуску каждый раз (номера 222, 640, 726 и 799 на 10.0.404).
+The order of output lines is random in the stock `csc` too, because it checks method bodies in parallel. In four such runs, repeated on the stock compiler alone, the order kept changing (numbers 222, 640, 726 and 799 on 10.0.404).
 
-Нестабильные прогоны ничего не доказывают и в совпавшие не входят. На них стоковый `csc` в новых процессах сам выдаёт разные байты.
+Unstable runs prove nothing and are not counted as matching. For these, the stock `csc` itself gives different results in new processes.
 
-| проект | 10.0.404 | 11.0.100 |
+| project | 10.0.404 | 11.0.100 |
 |---|---:|---:|
 | serilog | 0 | 27 |
 | orleans | 5 | 7 |
 | jint | 5 | 6 |
 | YamlDotNet | 3 | 4 |
 | scriban | 2 | 3 |
-| quartznet | нет в наборе | 5 |
+| quartznet | not in the set | 5 |
 | MessagePack | 0 | 2 |
 | CommunityToolkit | 1 | 1 |
 
-У serilog причина найдена: генератор PolySharp. Содержимое его файлов одинаковое, а сборка каждый раз другая; без него три запуска из трёх дают одни и те же байты. Для остальных проектов установлено только то, что стоковый `csc` не повторяет сам себя.
+The cause is known for serilog, from one of its commands: the PolySharp generator. The contents of its files are the same, but the assembly differs every time; without the generator all repeats give the same bytes. For the other projects it is only established that the stock `csc` does not repeat itself.
 
-## Тесты Roslyn
+## Roslyn tests
 
-Одни и те же тесты собраны в Debug с исходниками Roslyn без патчей и с патчами. Сравнивается исход каждого теста.
+The same tests were built in Debug with Roslyn sources without and with the patches. The outcome of every test is compared.
 
 | | 10.0.404 | 11.0.100 |
 |---|---:|---:|
-| наборов | 11 | 11 |
-| тестов | 106 941 | 107 458 |
-| упало | 0 | 0 |
-| отличий | 0 | 0 |
+| suites | 11 | 11 |
+| tests | 106,941 | 107,458 |
+| failed | 0 | 0 |
+| differences | 0 | 0 |
 
-Наборы: Syntax, Symbol, Semantic, IOperation, Emit, Emit2, Emit3, EndToEnd, CSharp15, CommandLine и общий Microsoft.CodeAnalysis. Набор WinRT требует .NET Framework и на Linux не запускается. `CheckTrace` в этих тестах выключен.
+The suites are Syntax, Symbol, Semantic, IOperation, Emit, Emit2, Emit3, EndToEnd, CSharp15, CommandLine and the common Microsoft.CodeAnalysis one. The WinRT suite needs .NET Framework and does not run on Linux. `CheckTrace` is off in these tests.
 
-## Открытый API и загрузка анализаторов
+## Public API and loading of analyzers
 
-Имя, версия и ключ сборок, ссылки, открытый API и ресурсы совпадают у обеих версий. Проект `compat/analyzers` с StyleCop, Roslynator, Sonar, Meziantou, анализаторами VS Threading и xunit и шестью генераторами даёт те же файлы и те же диагностики, отличается только порядок строк вывода.
+Assembly name, version and key, references, public API and resources are the same for both SDKs. The `compat/analyzers` project uses StyleCop, Roslynator, Sonar, Meziantou, the VS Threading and xunit analyzers and six generators. It gives the same files and the same diagnostics; only the order of output lines differs.
 
-Отличия, которые не влияют на компиляцию:
+Differences found in the assemblies:
 
-- патчи добавляют внутренние `CheckTrace` и `SourceAssemblySymbol.LimitUnusedFields`;
-- сборка не ставит `AssemblyCopyright`, `NeutralResourcesLanguage` и `RepositoryUrl`, пишет другое значение `AssemblyCompany` и другой ключ в `InternalsVisibleTo` для `DynamicProxyGenAssembly2`;
-- код только в IL, без ReadyToRun.
+- the patches add the internal `CheckTrace` and `SourceAssemblySymbol.LimitUnusedFields`;
+- the build does not set `AssemblyCopyright`, `NeutralResourcesLanguage` and `RepositoryUrl`, and writes another `AssemblyCompany` value and another key in `InternalsVisibleTo` for `DynamicProxyGenAssembly2`;
+- the code is IL only, without ReadyToRun.
 
-## Предел вложенности
+## Nesting limit
 
-Код, который JIT компилирует на ходу без оптимизации, видимо, тратит больше стека. Поэтому сборка без ReadyToRun упирается в конец стека раньше. `clean` собран без патчей и падает почти там же, где `patched`, так что дело не в патчах. В `r2r` те же патченые DLL обработаны crossgen2 той же основной версии, что и среда выполнения.
+Code compiled by the JIT at run time without optimization probably uses more stack, so a build without ReadyToRun runs out of stack earlier. `clean` is built without the patches and crashes at about the same depth as `patched`, so the patches are not the cause. In `r2r`, the same patched DLLs were processed by crossgen2 of the same major version as the runtime.
 
 | 10.0.404 | stock | clean | patched | r2r |
 |---|---:|---:|---:|---:|
-| скобки | ≥16000 | 9250 | 9250 | ≥16000 |
-| отрицания | ≥16000 | 8375 | 8375 | ≥16000 |
-| условия | 11625, CS8078 | 6187 | 6187 | 11625, CS8078 |
-| вложенные `if` | 10625 | 5937 | 6375 | 10625 |
-| вызовы | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
+| parentheses | ≥16000 | 9250 | 9250 | ≥16000 |
+| negations | ≥16000 | 8375 | 8375 | ≥16000 |
+| conditional expressions | 11625, CS8078 | 6187 | 6187 | 11625, CS8078 |
+| nested `if` | 10625 | 5937 | 6375 | 10625 |
+| calls | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
 
 | 11.0.100 | stock | clean | patched | r2r |
 |---|---:|---:|---:|---:|
-| скобки | 15000, CS8078 | 9250 | 9250 | ≥16000 |
-| отрицания | ≥16000 | 8375 | 8375 | ≥16000 |
-| условия | 14500, CS8078 | 6187 | 6187 | 14500, CS8078 |
-| вложенные `if` | 10500 | 6375 | 6375 | 10875, CS8078 |
-| вызовы | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
+| parentheses | 15000, CS8078 | 9250 | 9250 | ≥16000 |
+| negations | ≥16000 | 8375 | 8375 | ≥16000 |
+| conditional expressions | 14500, CS8078 | 6187 | 6187 | 14500, CS8078 |
+| nested `if` | 10500 | 6375 | 6375 | 10875, CS8078 |
+| calls | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
 
-За числом без CS8078 следует падение процесса: переполнен стек. Предел у края немного плавает от запуска к запуску. DLL для 11.0.100, обработанные crossgen2 10.0.15, предел не восстановили: нужна версия 11.
+Beyond a number without CS8078 or ≥ the process crashes with a stack overflow. The exact limit varies a little from run to run. DLLs for 11.0.100 processed by crossgen2 10.0.15 did not restore the limit; version 11 is needed.
 
-Наименьшее воспроизведение, на котором стоковый `csc` успешен, а патченый падает:
+A small reproduction that the stock `csc` compiles and the patched one crashes on:
 
 ```shell
 { printf 'class C { static void Main() { bool q = true; int x = '
@@ -91,29 +91,29 @@
   printf '0; System.Console.Write(x); } }'; } > deep.cs
 ```
 
-## Цена
+## Cost
 
-Медианы. Отдельный процесс — это холодный запуск `csc`, прогретый сервер — компиляция в `VBCSCompiler`, который уже работает. 15 замеров, у EFCore на 11.0.100 — 7. В проектах 54, 242 и 1121 файл.
+The numbers are medians. "Separate process" is a cold start of `csc`; "warm server" is a compilation in a `VBCSCompiler` that is already running. There were 15 cold measurements per variant, 7 for EFCore on 11.0.100. The projects have 54, 242 and 1121 files.
 
-| отдельный процесс, с | stock | clean | patched | traced | r2r |
+| separate process, s | stock | clean | patched | traced | r2r |
 |---|---:|---:|---:|---:|---:|
-| Dapper, 10.0.404 | 3,19 | 4,68 | 4,71 | 4,73 | 3,23 |
-| Newtonsoft.Json, 10.0.404 | 6,50 | 8,26 | 8,60 | 8,60 | 5,90 |
-| EFCore, 10.0.404 | 18,18 | 25,31 | 25,73 | 25,46 | 18,17 |
-| Dapper, 11.0.100 | 2,90 | 4,34 | 4,40 | 4,36 | 2,82 |
-| Newtonsoft.Json, 11.0.100 | 5,74 | 6,78 | 7,74 | 7,74 | 5,79 |
-| EFCore, 11.0.100 | 18,83 | 27,77 | 27,11 | 27,72 | 19,33 |
+| Dapper, 10.0.404 | 3.19 | 4.68 | 4.71 | 4.73 | 3.23 |
+| Newtonsoft.Json, 10.0.404 | 6.50 | 8.26 | 8.60 | 8.60 | 5.90 |
+| EFCore, 10.0.404 | 18.18 | 25.31 | 25.73 | 25.46 | 18.17 |
+| Dapper, 11.0.100 | 2.90 | 4.34 | 4.40 | 4.36 | 2.82 |
+| Newtonsoft.Json, 11.0.100 | 5.74 | 6.78 | 7.74 | 7.74 | 5.79 |
+| EFCore, 11.0.100 | 18.83 | 27.77 | 27.11 | 27.72 | 19.33 |
 
-| прогретый сервер, с | stock | clean | patched | traced | r2r |
+| warm server, s | stock | clean | patched | traced | r2r |
 |---|---:|---:|---:|---:|---:|
-| Dapper, 10.0.404 | 0,744 | 0,754 | 0,742 | 0,753 | 0,791 |
-| Newtonsoft.Json, 10.0.404 | 1,956 | 1,897 | 1,965 | 1,977 | 1,947 |
-| EFCore, 10.0.404 | 6,238 | 6,231 | 6,288 | 6,319 | 6,348 |
-| Dapper, 11.0.100 | 0,574 | 0,596 | 0,582 | 0,552 | 0,569 |
-| Newtonsoft.Json, 11.0.100 | 1,876 | 1,876 | 1,963 | 1,873 | 1,892 |
-| EFCore, 11.0.100 | 7,729 | 7,560 | 7,532 | 7,751 | 7,764 |
+| Dapper, 10.0.404 | 0.744 | 0.754 | 0.742 | 0.753 | 0.791 |
+| Newtonsoft.Json, 10.0.404 | 1.956 | 1.897 | 1.965 | 1.977 | 1.947 |
+| EFCore, 10.0.404 | 6.238 | 6.231 | 6.288 | 6.319 | 6.348 |
+| Dapper, 11.0.100 | 0.574 | 0.596 | 0.582 | 0.552 | 0.569 |
+| Newtonsoft.Json, 11.0.100 | 1.876 | 1.876 | 1.963 | 1.873 | 1.892 |
+| EFCore, 11.0.100 | 7.729 | 7.560 | 7.532 | 7.751 | 7.764 |
 
-| пик памяти процесса, МБ | stock | clean | patched | traced | r2r |
+| peak process memory, MB | stock | clean | patched | traced | r2r |
 |---|---:|---:|---:|---:|---:|
 | Dapper, 10.0.404 | 245 | 248 | 249 | 249 | 244 |
 | Newtonsoft.Json, 10.0.404 | 372 | 380 | 377 | 381 | 391 |
@@ -122,14 +122,14 @@
 | Newtonsoft.Json, 11.0.100 | 368 | 374 | 374 | 370 | 367 |
 | EFCore, 11.0.100 | 830 | 892 | 913 | 889 | 863 |
 
-Цена самих патчей видна из `clean` и `patched`. Она меньше шума машины. Newtonsoft.Json на 11.0.100 в первом замере показал 6,78 и 7,74 с, но два повтора по 21 замеру дали 8,69 и 7,76, затем 9,04 и 8,89 с: знак разницы меняется. Включённый `CheckTrace` тоже не выходит за шум.
+The cost of the patches themselves is the gap between `clean` and `patched`. It is below the noise of the machine. Newtonsoft.Json on 11.0.100 first gave 6.78 and 7.74 s, but two repeats of 21 measurements gave 8.69 and 7.76, then 9.04 and 8.89 s: the sign of the gap changes. Turning `CheckTrace` on does not rise above the noise either.
 
-Против стокового компилятора холодный запуск патченого дольше на 32–52%. Это цена отсутствия ReadyToRun: у `r2r` времена как у стокового. В прогретом сервере разницы нет.
+Compared with the stock compiler, a cold start of the patched one takes 32–52% longer. This is the cost of missing ReadyToRun: `r2r` takes about as long as stock. On a warm server there is no clear difference.
 
-## Чего проверка не доказывает
+## What the check does not prove
 
-- Проверка части типов в рабочем процессе (`IsPartial` и `LimitUnusedFields`) не запускалась. Проверены только полные компиляции.
-- macOS и Windows не проверялись.
-- `r2r` собран вручную и участвовал только в замерах вложенности и цены. Перед выпуском его надо сравнить так же: `compat diff --variants r2r`.
-- Сторонние анализаторы работали в каждом четвёртом прогоне и в проекте `analyzers`, генераторы — во всех.
-- Для всех прогонов включён `/deterministic+` и убран `/reportanalyzer`, который печатает время.
+- Checking only some of the types in the worker (`IsPartial` and `LimitUnusedFields`) was not run. Only full compilations were checked.
+- macOS and Windows were not checked.
+- `r2r` was made by hand and took part only in the nesting and cost measurements. Before shipping, compare it the same way: `compat diff --variants r2r`.
+- Third-party analyzers ran in every fourth run and in the `analyzers` project; generators ran in all of them.
+- Every run has `/deterministic+` added. `/reportanalyzer`, which prints timings, is removed; the 10.0.404 runs and the first two thirds of the 11.0.100 runs were made before that change, and the 67 refit runs it affected were repeated.
