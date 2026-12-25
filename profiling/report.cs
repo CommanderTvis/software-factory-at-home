@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 // Рисует HTML-отчёт: чем занята память компилятора от начала компиляции до конца, у стока и у демона sfah.
 //
-// Слева сток: корень и под ним worktree. Справа посередине, по стрелке, воркер демона: корень, затем worktree. Масштаб у всех графиков один,
+// Слева сток: первый worktree и под ним второй. Справа посередине демон, которого зовут оба агента. Масштаб у всех графиков один,
 // ширина подписана временем компиляции. Данные готовит mise run profile:areas, формат описан у Subject.Load.
 // Что рисовать, перечислено в profiling/report.json. Одни и те же данные дают тот же файл до байта.
 //
@@ -79,13 +79,13 @@ internal static class Subject
 internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
-    private const string Intro = "<h2>Compilers were not designed for this</h2>"
-        + "<p>Compilers grew up with one developer and one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
+    private const string Subtitle = "What fills memory while C# compiles, compared with the standard compiler";
+    private const string Intro = "<p>Compilers grew up with one developer and one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home shares the work inside the step. One background process, a daemon, serves all worktrees. It remembers what it learned about the first copy and only looks at the differences in the others.</p>";
     private const string Lead = "In the charts two agents compile the same project one after the other; their copies differ by one line.";
-    private const double Pad = 16, Agents = 84, Axis = 44, Gap = 170, Width = 1240, Plot = 230;
+    private const double Pad = 4, Agents = 84, Axis = 44, Gap = 160, Width = 1100, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
     public static readonly OrderedDictionary<string, string> Areas = new()
@@ -122,6 +122,7 @@ internal static class Page
 
     public static string Render(JsonNode contents, string directory)
     {
+        var outline = "<li><a href=\"#why\">Why</a></li>";
         var body = "";
         var zones = new JsonArray();
         foreach (var subject in contents["subjects"]!.AsArray())
@@ -132,7 +133,9 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
-            body += $"<h2>Project: {Escape((string)subject["label"]!)}</h2><p>{Escape((string?)subject["about"] ?? "")}</p>{Files(passport)}{Result(data)}";
+            var id = Path.GetFileNameWithoutExtension(path);
+            var entries = "";
+            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport)))}</p>{Result(data)}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -141,21 +144,37 @@ internal static class Page
                     continue;
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
-                body += $"<h3>{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
+                var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
+                entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
+                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>";
             }
-            body += Table(data) + $"<details><summary>How it was measured</summary>{Origin(passport)}</details>";
+            entries += $"<li><a href=\"#{id}-runs\">All runs</a></li>";
+            body += $"<h3 id=\"{id}-runs\">All runs</h3>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
+            outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
-        var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<p class=\"note\">{Escape((string)note!)}</p>"));
+        var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<li>{Escape((string)note!)}</li>"));
+        if (notes != "")
+        {
+            outline += "<li><a href=\"#limits\">Keep in mind</a></li>";
+            notes = $"<section><h2 id=\"limits\">Keep in mind</h2><ul>{notes}</ul></section>";
+        }
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1>{Intro}<p>{Lead}</p>{body}{notes}"
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
+            + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
+            + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
+            + $"<section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{notes}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
     private static string Files(JsonObject passport) =>
-        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"<p>{Escape($"It has {files} source files.")}</p>" : "";
+        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has {Number(Subject.Number(files.ToString()))} source files." : "";
+
+    /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
+    private static string Fonts() => string.Concat(new[] { ("Regular", 400), ("Bold", 700) }.Select(font =>
+        $"@font-face{{font-family:\"IBM Plex Sans\";font-weight:{font.Item2};src:url(data:font/woff2;base64,{Convert.ToBase64String(File.ReadAllBytes(Path.Combine(Provenance.Root, "profiling/fonts", $"IBMPlexSans-{font.Item1}.woff2")))}) format(\"woff2\")}}"));
 
     /// <summary>Главный вывод словами, при равной работе. Числа берутся из данных.</summary>
     private static string Result(Dictionary<string, Scenario> data)
@@ -185,6 +204,8 @@ internal static class Page
         }
         return text;
     }
+
+    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     private static string Escape(string text) => WebUtility.HtmlEncode(text);
 
@@ -375,27 +396,46 @@ internal static class Page
         return $"<div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
     }
 
-    private const string Light = "--bg:#fff;--fg:#1c1c1e;--muted:#6b6b70;--line:#d9d9de;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
-    private const string Dark = "--bg:#161618;--fg:#ececee;--muted:#9a9aa1;--line:#333338;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
+    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
+    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
     private static readonly string Style = """
         :root{color-scheme:light dark;LIGHT}
         @media(prefers-color-scheme:dark){:root{DARK}}
-        body,.bench text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-        body{background:var(--bg);color:var(--fg);margin:32px;max-width:1240px;font-size:14px;line-height:1.45}
-        h1{font-size:20px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 2px}h3{font-size:14px;margin:20px 0 2px}p{margin:4px 0;max-width:75ch}.note{color:var(--muted)}
+        /* Раскладка сайта tereditor: одна колонка, IBM Plex Sans, на широком экране оглавление справа. */
+        body,.bench text{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
+        body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
+        h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem;margin:32px 0 8px}h3{font-size:1rem;margin:28px 0 0}h2,h3{scroll-margin-top:16px}
+        hr{border:none;border-top:1px solid var(--line);margin:24px 0}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+        section>p,section>ul,details p{max-width:75ch}ul{padding-left:20px}li{margin-bottom:6px}
+        .subtitle{color:var(--muted);font-size:.9375rem;margin-top:0}.note{color:var(--muted);font-size:.875rem;margin:4px 0}
+        code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
+        .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
+        .outline{margin-top:20px;font-size:.875rem}.outline ul{display:flex;flex-wrap:wrap;column-gap:20px;margin:0;padding:0;list-style:none}.outline li{margin:0}
+        .outline li ul{display:none}.outline a{display:inline-block;padding-block:4px}.outline a[aria-current]{color:var(--fg);font-weight:700}
+        @media(min-width:1400px){body{margin-inline:max(0px,calc(50% - 676px)) auto}
+        .outline{position:fixed;top:40px;left:calc(max(0px,50% - 676px) + 1152px);box-sizing:border-box;width:200px;max-height:calc(100vh - 56px);margin:0;padding:4px;overflow-y:auto;line-height:1.4}
+        .outline ul,.outline li ul{display:block}.outline li ul{padding-left:12px}.outline a,.outline a:visited{color:var(--muted);text-decoration:none}.outline a:hover{text-decoration:underline}
+        .outline a[aria-current]{color:var(--fg)}}
+        @media(max-width:480px){body{margin-block:24px;padding-inline:16px}}
+        .chart{overflow-x:auto}.bench{min-width:860px}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
         .bench .name{font-size:13px;font-weight:600}.bench .value{font-size:13px;font-weight:600}.bench .label,.bench .legend{fill:var(--muted)}
         .bench .legend{font-size:11.5px}.bench .tick{font-size:11px;fill:var(--muted)}.bench .th{font-weight:600;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
-        .bench .grid,.bench .rule{stroke:var(--line);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
+        .bench .grid,.bench .rule{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
-        .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin-top:16px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
-        td,th{border:1px solid var(--line);padding:5px 12px;text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+        .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-size:.875rem;font-variant-numeric:tabular-nums}
+        td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
         #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px #0003}
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
         const tip=document.getElementById('tip');
+        const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
+        const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
+        const current=end?targets.length-1:targets.findLastIndex(t=>t.getBoundingClientRect().top<=innerHeight/4);
+        links.forEach((a,i)=>i===current?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'))};
+        addEventListener('scroll',mark,{passive:true});addEventListener('resize',mark);mark();
         document.querySelectorAll('svg.bench').forEach((svg,i)=>{const cursor=svg.querySelector('.cursor');
         const hide=()=>{tip.style.display='none';cursor.setAttribute('visibility','hidden')};
         svg.addEventListener('pointerleave',hide);svg.addEventListener('pointermove',e=>{
