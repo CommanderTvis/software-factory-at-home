@@ -429,6 +429,138 @@ fn project_that_kills_the_worker_goes_to_the_stock_compiler() {
     });
 }
 
+/// Проект отдал ссылочную сборку, зависимый уже начат, и тут воркер падает на телах. Отметка должна быть и у отложенных тел.
+/// Код решения при проверке тел выполняют только подавители, поэтому стек переполняет подавитель, и только не в csc.
+#[test]
+fn project_that_kills_the_worker_after_its_declarations_goes_to_the_stock_compiler() {
+    let suppressor = r#"
+[Microsoft.CodeAnalysis.Diagnostics.DiagnosticAnalyzer(Microsoft.CodeAnalysis.LanguageNames.CSharp)]
+public sealed class Deadly : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppressor
+{
+    public override System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.SuppressionDescriptor> SupportedSuppressions { get; } =
+        System.Collections.Immutable.ImmutableArray.Create(new Microsoft.CodeAnalysis.SuppressionDescriptor("Q1", "CS0219", "тест"));
+    public override void ReportSuppressions(Microsoft.CodeAnalysis.Diagnostics.SuppressionAnalysisContext context)
+    {
+        if (System.Reflection.Assembly.GetEntryAssembly().GetName().Name == "csc")
+            return;
+        for (var i = 0; i < 1000 && !HasStarted(); i++)
+            System.Threading.Thread.Sleep(20);
+        if (HasStarted())
+            Sink(1);
+    }
+    static bool HasStarted() => System.IO.File.ReadAllText(@"{trace}").Replace('\\', '/').Contains("/App.dll\twait\t");
+    static int Sink(int depth) => Sink(depth + 1) + 1;
+}
+"#;
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let trace = common::real(bench.temp.path()).join("trace.tsv");
+        let source = root.join("Gen/Gen.cs");
+        let generator = fs::read_to_string(&source).unwrap()
+            + &suppressor.replace("{trace}", trace.to_str().unwrap());
+        fs::write(&source, generator).unwrap();
+        fs::write(
+            root.join("Core/Noise.cs"),
+            "static class Noise { static void M() { int loud = 1; } }\n",
+        )
+        .unwrap();
+        // При жёстком пределе в одну компиляцию зависимый ждал бы тел, поэтому предела здесь нет.
+        let check = || {
+            let output = bench
+                .command(common::dist_program(), &root)
+                .env("SFAH_PARALLEL", "0")
+                .env("SFAH_TRACE", &trace)
+                .arg("check")
+                .output()
+                .unwrap();
+            (output.status.code(), text(&output))
+        };
+        let (code, output) = check();
+        assert_eq!(code, Some(0), "{output}");
+        assert!(output.contains("CS0219"), "{output}");
+        let known = crashes(bench);
+        // Зависимый мог ещё идти, когда воркер упал.
+        assert!((1..=2).contains(&known), "падений {known}");
+        // В имени журнала после версии SDK стоит хеш его пути.
+        let log: String = fs::read_dir(bench.temp.path().join("home/logs"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().contains("roslyn-"))
+            .map(|path| fs::read_to_string(path).unwrap())
+            .collect();
+        let stock = |project: &str| {
+            log.contains(&format!(
+                "{}: на этих входах воркер падал",
+                root.join(project).display()
+            ))
+        };
+        assert!(stock("Core") && !stock("Gen"), "{log}");
+
+        // Ошибка в теле видна и через csc, а новые входы роняют воркер не больше одного раза.
+        replace(&root.join("Core/Core.cs"), "hi {who}", "hi {whom}");
+        let (code, output) = check();
+        assert_eq!(code, Some(1), "{output}");
+        assert!(output.contains("error CS0103"), "{output}");
+        let known = crashes(bench);
+        assert_eq!(check().0, Some(1));
+        assert_eq!(crashes(bench), known);
+    });
+}
+
+/// Пока проект компилирует стоковый csc, его вход меняется. Ответ относится к новому содержимому и под прежним запомниться не должен.
+#[test]
+fn stock_answer_for_changed_inputs_is_not_remembered() {
+    let generator = r#"using System.IO;
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class ValueGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.AdditionalTextsProvider.Select(static (file, token) =>
+        {
+            if (System.Reflection.Assembly.GetEntryAssembly().GetName().Name != "csc")
+                Sink(1);
+            var gate = Path.Combine(Path.GetDirectoryName(file.Path)!, "hold");
+            if (File.Exists(gate))
+                File.WriteAllText(gate + ".reached", "");
+            while (File.Exists(gate))
+                System.Threading.Thread.Sleep(10);
+            return file.GetText(token)!.ToString();
+        }), static (output, text) => output.AddSource("Generated.g.cs", $"namespace Core {{ static class Generated {{ public const int Value = {text}; }} }}"));
+
+    static int Sink(int depth) => Sink(depth + 1) + 1;
+}
+"#;
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let file = |name: &str| root.join("Core").join(name);
+        fs::write(root.join("Gen/Gen.cs"), generator).unwrap();
+        replace(
+            &file("Core.csproj"),
+            "<EmbeddedResource",
+            "<AdditionalFiles Include=\"value.txt\" /><EmbeddedResource",
+        );
+        fs::write(file("value.txt"), "\"wrong\"").unwrap();
+        fs::write(file("hold"), "").unwrap();
+        thread::scope(|scope| {
+            let running = scope.spawn(|| bench.check(&root));
+            while !file("hold.reached").exists() {
+                assert!(!running.is_finished(), "{}", running.join().unwrap().1);
+                thread::sleep(std::time::Duration::from_millis(10));
+            }
+            fs::write(file("value.txt"), "42").unwrap();
+            fs::remove_file(file("hold")).unwrap();
+            let (ok, output) = running.join().unwrap();
+            assert!(ok, "{output}");
+        });
+        assert_eq!(crashes(bench), 1);
+        fs::write(file("value.txt"), "\"wrong\"").unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(!ok && output.contains("CS0029"), "{output}");
+    });
+}
+
 #[test]
 fn new_file_and_project_change_update_the_plan() {
     Bench::each(|bench| {
