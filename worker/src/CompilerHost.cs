@@ -1,14 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime;
-using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Sfah.Worker;
 
 /// <summary>Выполняет запросы на компиляцию и владеет общими кэшами воркера.</summary>
-internal sealed partial class CompilerHost
+internal sealed class CompilerHost
 {
     // Глубоко вложенные выражения компилируются рекурсивно. Стек как у главного потока csc, чтобы совпадали и отказы.
     private const int CompilerStackBytes = 8 * 1024 * 1024;
@@ -53,7 +51,8 @@ internal sealed partial class CompilerHost
 
     private static string MvidOf(Type type) => type.Module.ModuleVersionId.ToString("N");
 
-    public Response Check(Request request, CancellationToken cancellationToken) => _solutions.Check(request, cancellationToken);
+    public Response Check(Request request, CancellationToken cancellationToken) =>
+        _solutions.Check(request with { Files = new CheckedFiles(_hashes) }, cancellationToken);
 
     public Response Verify(Request request, CancellationToken cancellationToken) => _solutions.Verify(request, cancellationToken);
 
@@ -240,7 +239,8 @@ internal sealed partial class CompilerHost
         return response;
 
         // Входы изменились во время компиляции: результат к ним не относится, а два прохода могли разойтись и без вины кэша.
-        bool Moved() => key != _results.GetKey(args, parsed, request);
+        // Поэтому файлы спрашиваются заново, а не берутся из начала проверки.
+        bool Moved() => key != _results.GetKey(args, parsed, request with { Files = null });
 
         void Add(Root added)
         {
@@ -410,7 +410,7 @@ internal sealed partial class CompilerHost
         return new()
         {
             ManagedBytes = GC.GetTotalMemory(forceFullCollection: false),
-            WorkingSetBytes = Process.GetCurrentProcess().WorkingSet64,
+            WorkingSetBytes = SystemMemory.Footprint(),
             TreeHits = _trees.Hits,
             TreeMisses = _trees.Misses,
             MetadataHits = _metadata.Hits,
@@ -425,6 +425,13 @@ internal sealed partial class CompilerHost
         };
     }
 
+    /// <summary>Возвращает системе свободную память, а кэши оставляет.</summary>
+    public Response Release()
+    {
+        SystemMemory.Release();
+        return new Response { Stats = GetStats() };
+    }
+
     /// <summary>
     /// Сначала уходит то, что восстановит чтение файлов, затем половина корней, начиная с тех, что служат немногим.
     /// Все корни уходят, только если и этого мало.
@@ -434,35 +441,13 @@ internal sealed partial class CompilerHost
         _trees.Clear();
         _metadata.Clear();
         _roots.Shrink();
-        Collect();
+        SystemMemory.Release();
         if (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit / 2)
         {
             _roots.Clear();
             _hashes.Clear();
-            Collect();
+            SystemMemory.Release();
         }
         return new Response { Stats = GetStats() };
     }
-
-    private static void Collect()
-    {
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        if (!OperatingSystem.IsLinux())
-            return;
-        try
-        {
-            ReturnFreeMemory(0);
-        }
-        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
-        {
-            // В musl такой функции нет.
-        }
-    }
-
-    /// <summary>glibc сам не возвращает системе память, освобождённую внутри его арен.</summary>
-    [LibraryImport("libc", EntryPoint = "malloc_trim")]
-    private static partial int ReturnFreeMemory(nint keep);
 }

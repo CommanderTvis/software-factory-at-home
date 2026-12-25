@@ -83,6 +83,7 @@ internal sealed class Server(CompilerHost host, string pipe)
         "cancel" => Cancel(request),
         "stats" => new Response { Stats = host.GetStats() },
         "trim" => host.Trim(),
+        "collect" => host.Release(),
         "shutdown" => new Response(),
         _ => new Response { ExitCode = 1, Error = $"неизвестная операция {request.Op}" },
     };

@@ -7,7 +7,7 @@ namespace Sfah.Worker;
 /// <summary>Запрос демона. Кадр: длина (4 байта, little-endian) и JSON в UTF-8.</summary>
 internal sealed record Request
 {
-    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c> или <c>shutdown</c>.</summary>
+    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c>, <c>collect</c> или <c>shutdown</c>.</summary>
     public required string Op { get; init; }
 
     /// <summary>Номер запроса. В <c>cancel</c> — номер того, который нужно прервать.</summary>
@@ -41,6 +41,10 @@ internal sealed record Request
     /// <summary>Записать ссылочную сборку в хранилище, даже если вызывающему нужны только диагностики.</summary>
     [JsonIgnore]
     public bool WantReference { get; init; }
+
+    /// <summary>Файлы, о которых эта проверка уже спросила систему. Не задано: спрашивать каждый раз.</summary>
+    [JsonIgnore]
+    public CheckedFiles? Files { get; init; }
 
     public string? LibDir { get; init; }
 }
@@ -83,6 +87,7 @@ internal sealed record Response
 internal sealed record Stats
 {
     public long ManagedBytes { get; init; }
+    /// <summary>Память процесса по версии системы: footprint на macOS, резидентный размер на остальных.</summary>
     public long WorkingSetBytes { get; init; }
     public long TreeHits { get; init; }
     public long TreeMisses { get; init; }

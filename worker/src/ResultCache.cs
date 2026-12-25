@@ -71,10 +71,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 if (IsConfig(path))
                 {
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
-                    Add(Portable(File.ReadAllText(path)));
+                    Add(Portable(request.Files?.ReadText(path) ?? File.ReadAllText(path)));
                     continue;
                 }
-                var content = hashes.Get(path);
+                var content = request.Files?.Get(path) ?? hashes.Get(path);
                 if (content.HasInclude)
                     return null;
                 Add(content.Hash);
