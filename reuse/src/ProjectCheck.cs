@@ -24,7 +24,7 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
 {
     /// <summary>
     /// То, что сообщил бы csc: фильтр по настройкам компиляции и правила остановки. Ошибки разбора скрывают ошибки объявлений,
-    /// ошибки объявлений — ошибки в телах, любая ошибка — предупреждения документации и лишние using.
+    /// ошибки объявлений — ошибки в телах, любая ошибка — предупреждения документации и лишние using. Скрытые диагностики csc не печатает.
     /// </summary>
     public ImmutableArray<Diagnostic> Report(CancellationToken cancellationToken = default)
     {
@@ -41,7 +41,7 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
                 Compilation.FilterAndAppendDiagnostics(bag, Raw.Documentation, exclude: null, cancellationToken);
             }
         }
-        return bag.ToReadOnlyAndFree();
+        return bag.ToReadOnlyAndFree().WhereAsArray(d => d.Severity != DiagnosticSeverity.Hidden);
     }
 
     /// <summary>

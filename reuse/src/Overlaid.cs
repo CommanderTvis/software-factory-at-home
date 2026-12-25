@@ -10,12 +10,15 @@ namespace Sfah.Reuse;
 /// <summary>
 /// Проверка worktree наложением на корень. Повторяемые файлы компиляция объявляет и связывает сама, остальные типы — обёртки
 /// над символами корня. Набор повторяемых файлов растёт, пока их объявления меняют что-то видимое другим файлам.
-/// Возвращает null, если влияние отличий не определить или оно слишком велико.
+/// Возвращает null, если влияние отличий не определить или оно слишком велико; причина — в <see cref="Refusal"/>.
 /// </summary>
 internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact impact, CancellationToken cancellationToken)
 {
     private readonly HashSet<SyntaxTree> _rootTrees = [.. root.Compilation.SyntaxTrees];
     private readonly HashSet<SyntaxTree> _shared = [.. root.Compilation.SyntaxTrees.Intersect(next.SyntaxTrees)];
+
+    /// <summary>Почему проект придётся проверить целиком.</summary>
+    public string? Refusal { get; private set; }
 
     private int Limit => Math.Max(3, _rootTrees.Count / 2);
 
@@ -26,11 +29,15 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         if (parsed.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new ProjectCheck(next, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
         if (!SameGlobals())
-            return null;
+            return Refuse("изменились общие using или атрибуты сборки");
+        if (ReportsImports() && next.SyntaxTrees.Any(tree => ((CompilationUnitSyntax)tree.GetRoot()).Usings.Any(IsGlobal)))
+            return Refuse("лишний общий using виден только при полной проверке");
         if (impact == Impact.Unsafe)
             _shared.ExceptWith(_shared.Where(tree => Names.Contains(tree, SyntaxKind.UnsafeKeyword) || Names.Mentions(tree, ["SkipLocalsInit", "SkipLocalsInitAttribute"])).ToList());
         if (next.Options.OutputKind.IsApplication())
             _shared.ExceptWith(_shared.Where(IsEntryPoint).ToList());
+
+        _shared.ExceptWith(root.Unshared);
 
         while (_rootTrees.Count - _shared.Count <= Limit)
         {
@@ -40,7 +47,7 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
             if (AddParts(compilation))
                 continue;
             if (Spread(compilation) is not { } surface)
-                return null;
+                return Refuse("отличия видны всему проекту");
             if (surface.Dependents.Count > 0)
             {
                 _shared.ExceptWith(surface.Dependents);
@@ -49,9 +56,15 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
             if (Bind(compilation, parsed, surface.IsSame) is { } result)
                 return result;
             if (!_grown)
-                return null;
+                return Refuse("диагностику без места в коде не отнести к файлам");
             _grown = false;
         }
+        return Refuse($"отличия затронули {_rootTrees.Count - _shared.Count} файлов из {_rootTrees.Count}");
+    }
+
+    private ProjectCheck? Refuse(string reason)
+    {
+        Refusal ??= reason;
         return null;
     }
 
@@ -103,14 +116,25 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         var sameReferences = root.SameReferences(next);
         var outside = new List<NamedTypeSymbol>();
         if (!sameReferences && !AddReferences(compilation, surface, outside))
+        {
+            Refuse("сменилась базовая библиотека или есть сборки с одним именем");
             return null;
+        }
 
         var namespaces = Surface.Namespaces(root.Compilation.SourceModule.GlobalNamespace).ToHashSet(StringComparer.Ordinal);
         namespaces.SymmetricExceptWith(Surface.Namespaces(compilation.SourceModule.GlobalNamespace));
         surface.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
 
-        if (surface.TouchesWellKnown || surface.HasNewNames && DiffersOnlyInCase(compilation))
+        if (surface.WellKnown is { } known)
+        {
+            Refuse($"изменился тип, известный компилятору: {known}");
             return null;
+        }
+        if (surface.HasNewNames && DiffersOnlyInCase(compilation))
+        {
+            Refuse("имена типов различаются только регистром");
+            return null;
+        }
         if (surface.Broad.Count > 0)
             new MentionGraph(Surface.TopLevel(root.Compilation).Concat(outside)).Close(surface);
         if (surface.Names.Count == 0 && surface.Changed.Count == 0)
@@ -118,7 +142,12 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
 
         var heirs = Heirs(surface);
         var dependents = _shared.AsParallel().WithCancellation(cancellationToken).Where(tree => heirs.Contains(tree) || Depends(tree, surface)).ToList();
-        return dependents.Any(HasGlobals) ? null : (dependents, surface.IsSame && sameReferences);
+        if (dependents.Any(HasGlobals))
+        {
+            Refuse("отличия затронули файл с общими using или атрибутами сборки");
+            return null;
+        }
+        return (dependents, surface.IsSame && sameReferences);
     }
 
     private bool Depends(SyntaxTree tree, Surface surface) =>
@@ -216,7 +245,22 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
     private static IEnumerable<string> Globals(SyntaxTree tree)
     {
         var unit = (CompilationUnitSyntax)tree.GetRoot();
-        return unit.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword)).Select(u => u.ToString()).Concat(unit.AttributeLists.Select(a => a.ToString()));
+        return unit.Usings.Where(IsGlobal).Select(u => u.ToString()).Concat(unit.AttributeLists.Select(a => a.ToString()));
+    }
+
+    private static bool IsGlobal(UsingDirectiveSyntax directive) => directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword);
+
+    /// <summary>По умолчанию подсказка о лишнем using скрыта и csc её не печатает.</summary>
+    private bool ReportsImports()
+    {
+        const string Id = "CS8019";
+        var severity = ReportDiagnostic.Default;
+        return next.Options.SpecificDiagnosticOptions.ContainsKey(Id)
+            || next.Options.SyntaxTreeOptionsProvider is { } provider
+                && (provider.TryGetGlobalDiagnosticValue(Id, cancellationToken, out severity) && IsVisible(severity)
+                    || next.SyntaxTrees.Any(tree => provider.TryGetDiagnosticValue(tree, Id, cancellationToken, out severity) && IsVisible(severity)));
+
+        static bool IsVisible(ReportDiagnostic severity) => severity is ReportDiagnostic.Error or ReportDiagnostic.Warn or ReportDiagnostic.Info;
     }
 
     private bool SameGlobals() =>

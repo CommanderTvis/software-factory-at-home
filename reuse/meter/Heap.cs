@@ -26,6 +26,40 @@ internal static class Heap
         new DiagnosticsClient(Environment.ProcessId).WriteDump(DumpType.WithHeap, path, WriteDumpFlags.None);
     }
 
+    /// <summary>Кто держит объект этого типа: путь от корня сборщика мусора.</summary>
+    public static void Explain(string path, string typeName)
+    {
+        using var target = DataTarget.LoadDump(path);
+        using var runtime = target.ClrVersions.Single().CreateRuntime();
+        var parents = new Dictionary<ulong, ulong>();
+        var queue = new Queue<ulong>();
+        var kinds = new Dictionary<ulong, string>();
+        foreach (var root in runtime.Heap.EnumerateRoots())
+        {
+            if (parents.TryAdd(root.Object.Address, 0))
+            {
+                kinds[root.Object.Address] = root.RootKind.ToString();
+                queue.Enqueue(root.Object.Address);
+            }
+        }
+        while (queue.TryDequeue(out var address))
+        {
+            var obj = runtime.Heap.GetObject(address);
+            if (obj.Type?.Name == typeName)
+            {
+                for (; address != 0; address = parents[address])
+                    Console.WriteLine($"  {runtime.Heap.GetObject(address).Type?.Name} {kinds.GetValueOrDefault(address)}");
+                return;
+            }
+            foreach (var next in obj.EnumerateReferenceAddresses())
+            {
+                if (parents.TryAdd(next, address))
+                    queue.Enqueue(next);
+            }
+        }
+        Console.WriteLine("  никто");
+    }
+
     private static readonly string[] Kinds =
         ["зелёный синтаксис", "красный синтаксис", "тексты", "объявления", "символы исходников", "обёртки символов", "атрибуты", "связывание", "символы метаданных", "диагностики", "прочее"];
 
@@ -61,7 +95,8 @@ internal static class Heap
         return 10;
     }
 
-    public static void Analyze(string path, string? json)
+    /// <param name="types">Сколько самых тяжёлых типов показать в своей части.</param>
+    public static void Analyze(string path, string? json, int types)
     {
         var clock = Stopwatch.StartNew();
         using var target = DataTarget.LoadDump(path, new CacheOptions { UseOSMemoryFeatures = true, MaxDumpCacheSize = 4L << 30 });
@@ -72,6 +107,8 @@ internal static class Heap
         var sizes = new List<uint>(1 << 22);
         var kinds = new List<sbyte>(1 << 22);
         var byTable = new Dictionary<ulong, sbyte>();
+        var tables = new List<ulong>(1 << 22);
+        var names = new Dictionary<ulong, string>();
         var marks = new List<(string Name, ulong Target)>();
         foreach (var obj in heap.EnumerateObjects())
         {
@@ -79,6 +116,11 @@ internal static class Heap
                 continue;
             if (!byTable.TryGetValue(type.MethodTable, out var kind))
                 byTable[type.MethodTable] = kind = (sbyte)Kind(type.Name ?? "");
+            if (types > 0)
+            {
+                names.TryAdd(type.MethodTable, type.Name ?? "?");
+                tables.Add(type.MethodTable);
+            }
             addresses.Add(obj.Address);
             sizes.Add((uint)obj.Size);
             kinds.Add(kind);
@@ -97,10 +139,11 @@ internal static class Heap
         foreach (var (name, start) in marks.Where(m => m.Name != "base").OrderBy(m => m.Name, StringComparer.Ordinal))
         {
             var shared = 0L;
-            var own = Walk(start, new byte[sorted.Length], 1, stopAt: fromBase, onStop: null);
+            var own = Walk(start, new byte[sorted.Length], 1, stopAt: fromBase);
             var all = Walk(start, new byte[sorted.Length], 1, stopAt: null);
             shared = all.Sum() - own.Sum();
             Print(name, own, all, shared);
+            PrintTypes(start);
             rows.Add(Row(name, own, all, shared));
         }
         if (json is not null)
@@ -108,7 +151,7 @@ internal static class Heap
         Console.WriteLine($"разбор снимка: {clock.Elapsed.TotalSeconds:F0} с, объектов {sorted.Length:N0}");
 
         // Обход в ширину. Объекты базы второй раз не считаются и дальше не раскрываются: всё за ними тоже принадлежит базе.
-        long[] Walk(ulong start, byte[] seen, byte mark, byte[]? stopAt, Action<int>? onStop = null)
+        long[] Walk(ulong start, byte[] seen, byte mark, byte[]? stopAt)
         {
             var bytes = new long[Kinds.Length];
             var queue = new Queue<(int Index, sbyte Parent)>();
@@ -134,6 +177,17 @@ internal static class Heap
                 seen[index] = mark;
                 queue.Enqueue((index, parent));
             }
+        }
+
+        void PrintTypes(ulong start)
+        {
+            if (types == 0)
+                return;
+            var seen = new byte[sorted.Length];
+            Walk(start, seen, 1, stopAt: fromBase);
+            foreach (var group in Enumerable.Range(0, seen.Length).Where(i => seen[i] != 0).GroupBy(i => tables[order[i]])
+                .Select(g => (Name: names[g.Key], Count: g.Count(), Bytes: g.Sum(i => (long)sizes[order[i]]))).OrderByDescending(g => g.Bytes).Take(types))
+                Console.WriteLine($"    {group.Bytes,10:N0} {group.Count,7:N0} {group.Name}");
         }
 
         static void Print(string name, long[] own, long[]? all, long shared)

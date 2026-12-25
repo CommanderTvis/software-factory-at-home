@@ -15,6 +15,10 @@ internal sealed record RootCheck(
 {
     private ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>>? _types;
     private bool? _canBeBase;
+    private ImmutableArray<SyntaxTree> _unshared;
+
+    /// <summary>Для worktree, проверенного целиком: почему он не взял работу у корня.</summary>
+    public string? Refusal { get; init; }
 
     public static RootCheck Run(CSharpCompilation compilation, CancellationToken cancellationToken = default)
     {
@@ -57,21 +61,44 @@ internal sealed record RootCheck(
 
     /// <param name="next">Компиляция worktree: нетронутые файлы представлены деревьями корня.</param>
     public ProjectCheck Check(CSharpCompilation next, CancellationToken cancellationToken = default) =>
-        TryReuse(next, cancellationToken) ?? Run(next.Clone(), cancellationToken);
+        TryReuse(next, out var refusal, cancellationToken) ?? Run(next.Clone(), cancellationToken) with { Refusal = refusal };
 
-    public ProjectCheck? TryReuse(CSharpCompilation next, CancellationToken cancellationToken = default)
+    /// <param name="refusal">Почему проект придётся проверить целиком.</param>
+    public ProjectCheck? TryReuse(CSharpCompilation next, out string? refusal, CancellationToken cancellationToken = default)
     {
+        refusal = "корень с ошибками в объявлениях";
         if (!CanBeBase)
             return null;
+        refusal = "другие настройки компиляции";
         var impact = OptionsImpact.Compare(Compilation, next);
         if (impact == Impact.Everything)
             return null;
-        if (impact <= Impact.Report && next.SyntaxTrees.AsSpan().SequenceEqual(Compilation.SyntaxTrees.AsSpan()) && SameReferences(next))
+        if (impact <= Impact.Reference && next.SyntaxTrees.AsSpan().SequenceEqual(Compilation.SyntaxTrees.AsSpan()) && SameReferences(next))
             return new ProjectCheck(next, Raw, Repeated: 0, SameReference: impact == Impact.Report);
-        return new Overlaid(this, next, impact, cancellationToken).Run();
+        var overlaid = new Overlaid(this, next, impact, cancellationToken);
+        var result = overlaid.Run();
+        refusal = overlaid.Refusal;
+        return result;
     }
 
     internal bool SameReferences(CSharpCompilation next) => RootTrees.SameReferences(next.ExternalReferences, Compilation.ExternalReferences);
+
+    /// <summary>
+    /// Файлы, которые всегда объявляются заново: обязательное свойство с ключевым словом field анализ nullable в конструкторе
+    /// наследника узнаёт только по классу исходного символа.
+    /// </summary>
+    internal ImmutableArray<SyntaxTree> Unshared
+    {
+        get
+        {
+            if (_unshared.IsDefault)
+                _unshared = [.. Types.SelectMany(pair => pair.Value).Distinct().Where(HasRequiredField).SelectMany(Surface.Files).Distinct()];
+            return _unshared;
+        }
+    }
+
+    private static bool HasRequiredField(NamedTypeSymbol type) =>
+        type.GetMembersUnordered().Any(m => m is SourcePropertySymbolBase { IsRequired: true, UsesFieldKeyword: true }) || type.GetTypeMembers().Any(HasRequiredField);
 
     /// <summary>Типы верхнего уровня по файлам, где объявлена хотя бы одна их часть.</summary>
     internal ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>> Types => _types ??=

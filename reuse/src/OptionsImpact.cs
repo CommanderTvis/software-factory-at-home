@@ -9,6 +9,9 @@ internal enum Impact
     /// <summary>Только фильтрация. Ссылочная сборка та же.</summary>
     Report,
 
+    /// <summary>Диагностики те же, но optimize записан в атрибуте ссылочной сборки.</summary>
+    Reference,
+
     /// <summary>Файлы со словом unsafe.</summary>
     Unsafe,
 
@@ -34,7 +37,7 @@ internal static class OptionsImpact
         if (!SameGenerated(root, next))
             return Impact.Everything;
         if (rest.Equals(from))
-            return Impact.Report;
+            return from.OptimizationLevel == to.OptimizationLevel ? Impact.Report : Impact.Reference;
         return rest.WithAllowUnsafe(from.AllowUnsafe).Equals(from) ? Impact.Unsafe : Impact.Everything;
     }
 

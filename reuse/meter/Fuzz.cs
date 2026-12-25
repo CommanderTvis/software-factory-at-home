@@ -18,7 +18,7 @@ internal static class Fuzz
         var root = RootCheck.Run(corpus.Compile());
         var reference = root.EmitReference();
         var failures = 0;
-        var fallbacks = 0;
+        var refusals = new List<string>();
         var repeated = new List<int>();
         var stages = new int[4];
         var (reuseTime, cleanTime) = (TimeSpan.Zero, TimeSpan.Zero);
@@ -46,8 +46,8 @@ internal static class Fuzz
                 Console.WriteLine($"{number}: ИСКЛЮЧЕНИЕ, {description}\n{string.Join('\n', exception.ToString().Split('\n').Take(9))}");
                 continue;
             }
-            if (check is RootCheck)
-                fallbacks++;
+            if (check is RootCheck { Refusal: { } refusal })
+                refusals.Add(refusal);
             else
                 repeated.Add(check.Repeated);
 
@@ -72,10 +72,12 @@ internal static class Fuzz
                 Console.WriteLine("  различается только число повторов");
         }
         repeated.Sort();
-        Console.WriteLine($"правок {count}, расхождений {failures}, полных проверок {fallbacks}, "
+        Console.WriteLine($"правок {count}, расхождений {failures}, полных проверок {refusals.Count}, "
             + $"повторено файлов: медиана {(repeated.Count == 0 ? 0 : repeated[repeated.Count / 2])}, максимум {repeated.LastOrDefault()} из {corpus.Files.Length}; "
             + $"среднее время {reuseTime.TotalSeconds / count:F2} с против {cleanTime.TotalSeconds / count:F2} с");
         Console.WriteLine($"чистая проверка: без ошибок {stages[0]}, ошибки разбора {stages[1]}, объявлений {stages[2]}, тел {stages[3]}");
+        foreach (var group in refusals.GroupBy(r => r.Split(':', '(')[0].TrimEnd()).OrderByDescending(g => g.Count()))
+            Console.WriteLine($"  целиком {group.Count()}: {group.First()}");
         return failures == 0 ? 0 : 1;
     }
 

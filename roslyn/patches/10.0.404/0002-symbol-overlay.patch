@@ -656,6 +656,21 @@ index d00ec577..6102ad97 100644
  
                  case DeclarationKind.Script:
                  case DeclarationKind.Submission:
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol_Completion.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol_Completion.cs
+index 6a596649..ce108236 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol_Completion.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol_Completion.cs
+@@ -39,7 +39,9 @@ internal override void ForceComplete(SourceLocation? locationOpt, Predicate<Symb
+                                 // We don't have to check `filter`: it was already checked above, so if it's not null and we're here, it must have returned true.
+                                 if (locationOpt == null || locationOpt.SourceTree == declaration.SyntaxReference.SyntaxTree)
+                                 {
+-                                    if (declaration.HasGlobalUsings || declaration.HasUsings || declaration.HasExternAliases)
++                                    // Files shared with the base compilation have been checked there.
++                                    if ((declaration.HasGlobalUsings || declaration.HasUsings || declaration.HasExternAliases)
++                                        && DeclaringCompilation.Overlay?.IsShared(declaration.SyntaxReference.SyntaxTree) != true)
+                                     {
+                                         targetDeclarationWithImports = declaration;
+                                         GetAliasesAndUsings(declaration).Complete(this, declaration.SyntaxReference, cancellationToken);
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs
 index f1c870a8..665feb82 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs

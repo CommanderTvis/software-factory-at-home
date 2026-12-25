@@ -25,6 +25,19 @@ internal static class Rows
         return CSharpCompilation.Create(known.AssemblyName, trees, options.References, options.Compilation);
     }
 
+    /// <summary>То же отличие, проверенное по корню.</summary>
+    public static ProjectCheck Reuse(string row, Corpus corpus, RootCheck root)
+    {
+        var (parse, options, references) = Change(row, corpus, root.Compilation);
+        var files = corpus.Files;
+        if (row is "body" or "api")
+        {
+            var (old, edited) = Edited(row, root.Compilation);
+            files = [.. files.Select(file => file.Path == old.FilePath ? (file.Path, edited.GetText()) : file)];
+        }
+        return root.Check(files, parse, options, references);
+    }
+
     public static CSharpCompilation Replace(CSharpCompilation known, (SyntaxTree Old, SyntaxTree New) edit) =>
         known.ReplaceSyntaxTree(edit.Old, edit.New);
 

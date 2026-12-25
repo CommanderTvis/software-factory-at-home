@@ -29,7 +29,7 @@ internal sealed class Surface
     public bool HasNewNames { get; private set; }
 
     /// <summary>Изменился тип, который компилятор находит сам, без упоминания в тексте.</summary>
-    public bool TouchesWellKnown { get; private set; }
+    public string? WellKnown { get; private set; }
 
     /// <summary>Тексты объявлений совпадают вместе с порядком.</summary>
     public bool IsSame { get; private set; } = true;
@@ -54,7 +54,7 @@ internal sealed class Surface
             known.UnionWith(names);
         }
         HasNewNames |= other.HasNewNames;
-        TouchesWellKnown |= other.TouchesWellKnown;
+        WellKnown ??= other.WellKnown;
         IsSame &= other.IsSame;
     }
 
@@ -149,10 +149,9 @@ internal sealed class Surface
             var changed = Except(old, current).Concat(Except(current, old)).ToList();
             IsSame = false;
             if (changed.Count > 0)
-            {
-                NoteWellKnown(before);
                 Changed.Add(key);
-            }
+            if (before.ContainingAssembly is SourceAssemblySymbol || changed.Any(member => s_wellKnownMembers.Contains(member.Name)))
+                NoteWellKnown(before);
             foreach (var member in changed)
             {
                 Names.Add(member.Name);
@@ -184,14 +183,22 @@ internal sealed class Surface
         }
     }
 
+    /// <summary>Члены, к которым компилятор обращается сам: их изменение может затронуть любой файл.</summary>
+    private static readonly HashSet<string> s_wellKnownMembers =
+    [
+        .. Enumerable.Range(0, (int)WellKnownMember.Count).Select(i => WellKnownMembers.GetDescriptor((WellKnownMember)i).Name),
+        .. Enumerable.Range(0, (int)SpecialMember.Count).Select(i => SpecialMembers.GetDescriptor((SpecialMember)i).Name),
+    ];
+
     private void NoteWellKnown(NamedTypeSymbol type)
     {
         while (type.ContainingType is { } outer)
             type = outer;
         var name = type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : type.ContainingNamespace.ToDisplayString() + "." + type.MetadataName;
-        TouchesWellKnown |= SpecialTypes.GetTypeFromMetadataName(name) != default
+        if (SpecialTypes.GetTypeFromMetadataName(name) != default
             || WellKnownTypes.GetTypeFromMetadataName(name) != WellKnownType.Unknown
-            || type.ContainingAssembly is SourceAssemblySymbol && (name.StartsWith("System.", StringComparison.Ordinal) || type.Name == "EmbeddedAttribute");
+            || type.ContainingAssembly is SourceAssemblySymbol && (name.StartsWith("System.", StringComparison.Ordinal) || type.Name == "EmbeddedAttribute"))
+            WellKnown ??= name;
     }
 }
 
