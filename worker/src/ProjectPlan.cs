@@ -61,6 +61,9 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     {
         var key = GetKey(target, root, configuration);
         var path = Path.Combine(directory, "plans", key + ".json");
+        // Готовый план не ждёт соседа, который пересчитывает такой же с --no-cache.
+        if (!refresh && TryLoad(path, root) is { } ready)
+            return (ready, "");
         SemaphoreSlim capture;
         lock (_guard)
         {

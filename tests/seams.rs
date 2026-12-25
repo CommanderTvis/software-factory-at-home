@@ -356,6 +356,20 @@ fn cancelled_check_does_not_wait_for_msbuild_of_another() {
         fs::remove_file(&hold).unwrap();
         let (code, output) = bench.check(&second);
         assert_eq!(code, Some(0), "{output}");
+
+        // Готовый план не ждёт соседа, который пересчитывает такой же.
+        fs::write(&hold, "").unwrap();
+        fs::remove_file(&reached).unwrap();
+        let mut refresh = bench
+            .sfah(&first.root, &["check", "--no-cache"])
+            .spawn()
+            .unwrap();
+        until("MSBuild запущен снова", || reached.exists());
+        let (code, output) = bench.check(&second);
+        assert_eq!(code, Some(0), "{output}");
+        refresh.kill().unwrap();
+        refresh.wait().unwrap();
+        fs::remove_file(&hold).unwrap();
     });
 }
 
