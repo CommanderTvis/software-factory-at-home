@@ -81,12 +81,10 @@ internal static class Page
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
     private const string Intro = "<h2>Compilers were not designed for this</h2>"
         + "<p>Compilers grew up with one developer and one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
-        + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. It reads and checks the same code again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
+        + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home shares the work inside the step. One background process, a daemon, serves all worktrees. It remembers what it learned about the first copy and only looks at the differences in the others.</p>";
-    private const string Lead = "Two agents work on the same project, each in its own git worktree. The second worktree differs from the first by one line. The agents compile one after the other. On the left they use the standard C# compiler, which works through the whole project both times. On the right they call the daemon of Software Factory at Home.</p>"
-        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on.</p>"
-        + "<p><b>A new worktree normally gets no build results from the first one:</b> git does not copy bin and obj. Here the standard compiler still gets all it can reuse: its second run continues in the process that has just compiled the first worktree. In daily work even that is easily lost, because the process exits after ten idle minutes and is not shared between containers.";
+    private const string Lead = "In the charts two agents compile the same project one after the other; their copies differ by one line. Wider means a longer wait, taller means more memory.";
     private const double Pad = 16, Agents = 84, Axis = 44, Gap = 170, Width = 1240, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -152,7 +150,7 @@ internal static class Page
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1>{Intro}<h2>What we compared</h2><p>{Lead}</p>{body}{notes}"
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1>{Intro}<p>{Lead}</p>{body}{notes}"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
