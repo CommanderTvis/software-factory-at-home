@@ -89,7 +89,7 @@ internal static class Page
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
     private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line. We compare three ways to find out whether the code still compiles: a full build, a script that only looks for errors, and Software Factory at Home. We wrote the script ourselves, because the standard compiler has no such option.";
-    private const double Pad = 4, Agents = 84, Axis = 56, Gap = 130, Width = 1100, Plot = 170;
+    private const double Pad = 4, Agents = 100, Axis = 56, Gap = 150, Width = 1100, Plot = 170;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
     public static readonly OrderedDictionary<string, string> Areas = new()
@@ -259,7 +259,7 @@ internal static class Page
             // Процессорное время одной компиляции в worktree, где агент работает. У демона сверху один раз первая проверка.
             double Processor(string run) => Subject.Number(data[run].Summary["cpu_s"]);
             var once = way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal) ? Processor(way.Runs[0]) : 0;
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon(way.Runs[0])}</svg><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
@@ -381,8 +381,7 @@ internal static class Page
         var marks = Marks(data, figure);
         foreach (var way in figure.Ways)
         {
-            parts.Add($"<g transform=\"translate({Pad + 11:F1} {y - 6:F1})\">{Icon(way.Runs[0])}</g>");
-            parts.Add(Text(Pad + 30, y, way.Title, "way"));
+            parts.Add(Text(Pad, y, way.Title, "way"));
             parts.Add(Text(Pad, y + 23, way.Note, "lead"));
             double top = y + 74, middle = top + Plot / 2;
             // Стрелка везде значит одно: агент просит скомпилировать. Где работа общая, оба агента сходятся в одну точку.
@@ -393,8 +392,9 @@ internal static class Page
                 foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
                 {
                     Agent(Pad + 20, middle + side * 44, label, parts);
-                    Flow(Pad + 44, middle + side * 44, Pad + Agents + 6, middle + side * 9, parts);
+                    Flow(Pad + 44, middle + side * 44, left - Axis - 11, middle + side * 6, parts);
                 }
+                Compiler(left - Axis + 8, middle, way.Runs[0], parts);
             }
             else
             {
@@ -402,11 +402,13 @@ internal static class Page
                 foreach (var (run, i) in way.Runs.Select((run, i) => (run, i)))
                 {
                     var span = Math.Max(Time(run) * sx, 150);
+                    var edge = i == 0 ? x - Axis + 8 : x - 24;
                     Scale(x, x + span, top, sy, limit, parts, numbers: i == 0);
-                    Panel(data, [run], x, top, sx, sy, parts, zones, [i == 0 ? "first worktree" : way.Second], way.Frames[i], i == 0 ? x - Axis + 8 : x - 6, marks);
+                    Panel(data, [run], x, top, sx, sy, parts, zones, [i == 0 ? "first worktree" : way.Second], way.Frames[i], edge, marks);
                     var from = i == 0 ? Pad + 20 : x - Gap + 44;
                     Agent(from, middle, $"Agent {i + 1}", parts);
-                    Flow(from + 24, middle, i == 0 ? Pad + Agents + 6 : x - 8, middle, parts);
+                    Flow(from + 24, middle, edge - 19, middle, parts);
+                    Compiler(edge, middle, run, parts);
                     x += span + Gap;
                 }
             }
@@ -424,6 +426,10 @@ internal static class Page
     private static string Icon(string run) => run.StartsWith("sfah-", StringComparison.Ordinal)
         ? "<path class=\"icon\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
         : "<path class=\"icon\" d=\"M-1.9,-6.7L-1.7,-9.9L1.7,-9.9L1.9,-6.7L3.5,-6.1L5.8,-8.2L8.2,-5.8L6.1,-3.5L6.7,-1.9L9.9,-1.7L9.9,1.7L6.7,1.9L6.1,3.5L8.2,5.8L5.8,8.2L3.5,6.1L1.9,6.7L1.7,9.9L-1.7,9.9L-1.9,6.7L-3.5,6.1L-5.8,8.2L-8.2,5.8L-6.1,3.5L-6.7,1.9L-9.9,1.7L-9.9,-1.7L-6.7,-1.9L-6.1,-3.5L-8.2,-5.8L-5.8,-8.2L-3.5,-6.1ZM3,0A3,3 0 1 1 -3,0A3,3 0 1 1 3,0Z\"/>";
+
+    /// <summary>Компилятор стоит на рамке своего процесса, в него упирается стрелка агента.</summary>
+    private static void Compiler(double x, double y, string run, List<string> parts) =>
+        parts.Add($"<g transform=\"translate({x:F1} {y:F1}) scale(1.2)\"><circle class=\"bg\" r=\"14\"/>{Icon(run)}</g>");
 
     /// <summary>Значок агента, голова робота, и подпись под ним.</summary>
     private static void Agent(double x, double y, string label, List<string> parts)
@@ -468,8 +474,7 @@ internal static class Page
         // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
         var last = left + width - data[known[^1]].Seconds * sx / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7;
         parts.Add($"<rect class=\"process\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
-        parts.Add($"<g transform=\"translate({left + 9:F1} {top - 19:F1}) scale(.85)\">{Icon(names[0])}</g>");
-        parts.Add(Text(left + 25, top - 14, process, "name"));
+        parts.Add(Text(left, top - 14, process, "name"));
         var x0 = left;
         foreach (var name in known)
         {
@@ -569,7 +574,7 @@ internal static class Page
         .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
         .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
-        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load .head svg{display:block;width:28px;height:28px;margin-bottom:auto}.load strong{font-size:2rem;line-height:1.3}
+        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
         .loads>svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--text);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
