@@ -2,12 +2,13 @@ using Sfah.Compat;
 
 // compat diff   <папка> <SDK> [--runs N] [--jobs N] [--seed N] [--variants patched,traced] [--only проект]
 // compat api    <папка> <SDK>
+// compat depth  <папка> <SDK> [--variants stock,clean,patched]
 // compat suites <отчёты стокового> <отчёты патченого>
 // compat perf   <папка> <SDK> [--repeat N]
 // <папка> — рабочая папка, которую наполнили скрипты compat/*.sh.
 if (args.Length < 3)
 {
-    Console.Error.WriteLine("compat diff|api|suites|perf <папка> <SDK> [параметры]");
+    Console.Error.WriteLine("compat diff|api|depth|suites|perf <папка> <SDK> [параметры]");
     return 2;
 }
 
@@ -17,6 +18,7 @@ return args[0] switch
     "diff" => new Differ(args[1], args[2], options).Run(),
     "api" => PublicApi.Compare(args[1], args[2]),
     "suites" => Suites.Compare(args[1], args[2]),
+    "depth" => Depth.Compare(args[1], args[2], options),
     "perf" => new Perf(args[1], args[2], options).Run(),
     _ => 2,
 };
