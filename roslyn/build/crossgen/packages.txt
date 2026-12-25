@@ -1,0 +1,13 @@
+# Пакеты crossgen2 с nuget.org: версия SDK, версия его рантайма, система сборочной машины, SHA-256.
+# Версия рантайма записана в <sdk>/Roslyn/bincore/csc.runtimeconfig.json.
+# С новым SDK скачайте microsoft.netcore.app.crossgen2.<система>/<рантайм> и обновите суммы.
+10.0.404 10.0.15 linux-x64 6278f29e8977e8bfacdd86f69f23dba5fb1f1ec258888cb9456ef8148be31319
+10.0.404 10.0.15 linux-arm64 118fff3c6d0cf1c0e9568f707dcfbb18ad154ed95a0a83b92903e3ff34ac8b4d
+10.0.404 10.0.15 osx-arm64 0b226c2c5bf8826d2375e85062527c0702df767f39f82c2473a6e4697a65ec63
+10.0.404 10.0.15 win-x64 3af12c3b8295df244afaca4140e54e9c4efce5a7b4cc61738109120447a11427
+10.0.404 10.0.15 win-arm64 006fd886496deaa379cd0ae581b89b52a44006c42f0a054904953f18ba0b2c23
+11.0.100 11.0.0 linux-x64 7baad4d1f4b43687ed6a8f8ef4a68a53190148e648523167ab36de6b64975c8a
+11.0.100 11.0.0 linux-arm64 7b14fbd21af8d1a2f3f620b2c0a87af8cd847623d77f779f5bb0209c27751053
+11.0.100 11.0.0 osx-arm64 054039e44b716ccffcd95f7223baee274b8fbcc811c46d2b88e45ad1780a7073
+11.0.100 11.0.0 win-x64 9b56e6d055e9794c8ee61e313384655a46cab520989b3f33089cc78fce9891ec
+11.0.100 11.0.0 win-arm64 320f4ff90caf1ca9f7707480a0cc638cef605cdac9eceb0dc02cb4050f4a5994
