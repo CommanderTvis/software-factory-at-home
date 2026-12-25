@@ -164,7 +164,7 @@ internal static class Page
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
                 if (contents["machines"] is { } machines && Complete(data, figure))
                 {
-                    body += Game(data, figure, machines);
+                    body += Game(data, figure, machines, Conditions((string)subject["project"]!, passport));
                 }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
@@ -249,8 +249,16 @@ internal static class Page
         return (Math.Round(first - each), Math.Round(each));
     }
 
+    /// <summary>Условия замера одной строкой, из паспорта.</summary>
+    private static string Conditions(string project, JsonObject passport)
+    {
+        var session = passport["sessions"]!.AsArray()[^1]!;
+        var machine = session["machine"]!;
+        return $"{project}, C#, .NET {((string)session["sdk"]!).Split('.')[0]}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
+    }
+
     /// <summary>Слайдер: сколько памяти займут n задач сразу, на какой макбук это не влезет и сколько стоят их компиляции на AWS.</summary>
-    private static string Game(Dictionary<string, Scenario> data, Figure figure, JsonNode machines)
+    private static string Game(Dictionary<string, Scenario> data, Figure figure, JsonNode machines, string conditions)
     {
         var rows = string.Concat(figure.Ways.Select((way, i) =>
         {
@@ -263,7 +271,7 @@ internal static class Page
             var (zero, open, again) = (Processor(data, way.Step("first")), Processor(data, way.Step("second")), Processor(data, way.Step("second-again")));
             return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{zero - open:0.##}\" data-open=\"{open:0.##}\" data-cpu=\"{again:0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
-        return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
+        return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3><p class=\"note\">" + Escape(conditions) + "</p>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
             + "<p class=\"note\">Each layer is one more worktree. This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
