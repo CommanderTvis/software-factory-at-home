@@ -13,6 +13,7 @@
 
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -139,9 +140,7 @@ internal static class Page
 
     public static string Render(JsonNode contents, string directory)
     {
-        var outline = "<li><a href=\"#why\">Why</a></li>";
         var body = "";
-        var cloud = "";
         var zones = new JsonArray();
         foreach (var subject in contents["subjects"]!.AsArray())
         {
@@ -151,10 +150,7 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
-            if (cloud == "")
-                cloud = Cloud();
             var id = Path.GetFileNameWithoutExtension(path);
-            var entries = "";
             var numbers = "";
             body += $"<section><h2 id=\"{id}\">{Escape((string)subject["label"]!)}</h2><p>{Escape($"{(string?)subject["about"]}{Files(passport)}.").Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
             foreach (var figure in Figures)
@@ -165,30 +161,24 @@ internal static class Page
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
-                entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
                 if (contents["machines"] is { } machines && Complete(data, figure))
                 {
                     body += Game(data, figure, machines);
-                    entries += "<li><a href=\"#game\">How many tasks in parallel?</a></li>";
                 }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
             body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">Memory is the total of all processes that work for the agents, including those that wait for the next command. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data, figures: Figures[0])}{(contents["machines"] is { } used ? $"<h4>Price on AWS</h4><p class=\"note\">{used["aws"]!["name"]}, on demand in {used["aws_region"]}, ${used["aws"]!["hour"]} an hour on {used["aws_date"]}. We multiply it by the processor time of the compilations. Agents and tests are not included.</p>" : "")}{Origin(passport)}</details></section>";
-            outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
-        outline += "<li><a href=\"#skill\">The skill</a></li>";
-        if (cloud != "")
-            outline += "<li><a href=\"#cloud\">In the cloud</a></li>";
-        outline += "<li><a href=\"#trust\">In CI</a></li>";
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
+        var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{Cloud()}{Trust}";
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
-            + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{cloud}{Trust}</main>"
+            + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
+            + main + "</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
     }
 
@@ -203,8 +193,22 @@ internal static class Page
         text = text.Select(p => p.StartsWith("- ", StringComparison.Ordinal) ? string.Join("\n- ", p.Split("\n- ").Take(2)) : p)
             // Переносы внутри абзаца в файле стоят по 80 знаков, на странице строка переносится сама.
             .Select(p => p.Replace("\n- ", "\r").Replace("\n  ", " ").Replace('\n', ' ').Replace("\r", "\n- "));
-        return "<section><h2 id=\"skill\">What we tell the agent</h2><p>Software Factory at Home comes with a skill. It tells the agent to only check the code while it works:</p>"
+        return "<section><h2 id=\"skill\">The skill</h2><p>Software Factory at Home comes with a skill. It tells the agent to only check the code while it works:</p>"
             + $"<pre>{Escape(string.Join("\n\n", text))}</pre></section>";
+    }
+
+    /// <summary>Оглавление собирается из заголовков самой страницы, поэтому разойтись с ними не может.</summary>
+    private static string Outline(string main)
+    {
+        var (text, open) = ("", false);
+        foreach (Match heading in Regex.Matches(main, "<h([23]) id=\"([^\"]+)\">(.*?)</h[23]>"))
+        {
+            var inner = heading.Groups[1].Value == "3";
+            text += inner == open ? inner || text == "" ? "" : "</li>" : inner ? "<ul>" : "</ul></li>";
+            text += $"<li><a href=\"#{heading.Groups[2].Value}\">{heading.Groups[3].Value}</a>{(inner ? "</li>" : "")}";
+            open = inner;
+        }
+        return $"<ul>{text}{(open ? "</ul>" : "")}</li></ul>";
     }
 
     private static string Files(JsonObject passport) =>
@@ -334,8 +338,6 @@ internal static class Page
         }
         return marks;
     }
-
-    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
     private static string Escape(string text) => WebUtility.HtmlEncode(text);
 
