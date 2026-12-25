@@ -10,7 +10,7 @@ namespace Sfah.Compat;
 /// </summary>
 internal sealed class Differ(string work, string sdk, Options options)
 {
-    private readonly int _runs = options.Get("runs", 1500);
+    private readonly int _runs = options.Get("runs", 1600);
     private readonly int _jobs = options.Get("jobs", 3);
     private readonly int _seed = options.Get("seed", 1);
     private readonly string _only = options.Get("only", "");
@@ -22,6 +22,9 @@ internal sealed class Differ(string work, string sdk, Options options)
     public int Run()
     {
         var commands = CscCommand.Load(work, sdk).Where(c => _only.Length == 0 || c.Project == _only).ToList();
+        // Два сравнения сразу писали бы в одни и те же папки и портили бы друг другу результаты.
+        Directory.CreateDirectory(Path.Combine(work, "run"));
+        using var guard = new FileStream(Path.Combine(work, "run", $"diff-{sdk}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var results = Path.Combine(work, "results");
         Directory.CreateDirectory(results);
         var table = Path.Combine(results, $"diff-{sdk}-{_seed}.tsv");
@@ -29,14 +32,17 @@ internal sealed class Differ(string work, string sdk, Options options)
         var known = File.Exists(table) ? File.ReadLines(table).Select(l => l.Split('\t')).Where(l => l.Length >= 7).ToList() : [];
         var done = known.Select(l => int.Parse(l[0])).ToHashSet();
 
+        // Без правок от каждого проекта берётся не больше 40 команд вразбивку: у больших проектов сотни похожих маленьких сборок.
+        var originals = commands.GroupBy(c => c.Project)
+            .SelectMany(g => g.Where((_, i) => i * 40 / Math.Max(g.Count(), 40) != (i - 1) * 40 / Math.Max(g.Count(), 40) || i == 0 || g.Count() <= 40)).ToList();
         var jobs = new List<Job>();
-        for (var i = 0; i < Math.Max(_runs, commands.Count); i++)
+        for (var i = 0; i < Math.Max(_runs, originals.Count); i++)
         {
-            var command = i < commands.Count ? commands[i] : commands[new Random(Seed(i)).Next(commands.Count)];
+            var command = i < originals.Count ? originals[i] : commands[new Random(Seed(i)).Next(commands.Count)];
             if (!done.Contains(i))
-                jobs.Add(new Job(i, command, i < commands.Count));
+                jobs.Add(new Job(i, command, i < originals.Count));
         }
-        Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, прогонов {jobs.Count}, готово раньше {done.Count}");
+        Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, без правок {originals.Count}, прогонов {jobs.Count}, готово раньше {done.Count}");
 
         using var stock = new Compiler(work, sdk, "stock", server: true);
         using var fresh = new Compiler(work, sdk, "stock", server: false);

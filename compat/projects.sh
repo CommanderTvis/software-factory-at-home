@@ -35,7 +35,7 @@ while read -r only name repo commit path options; do
   # Код возврата не важен: у чужого проекта могут не собраться тесты, а записанные команды всё равно годятся.
   # shellcheck disable=SC2086
   (cd "$tree" && timeout 900 dotnet build "$path" -c Release -m:3 -v:m -tl:off -p:UseSharedCompilation=true \
-    -p:EnableWindowsTargeting=true -p:NuGetAudit=false -p:CustomAfterMicrosoftCommonTargets="$targets" -p:SfahCompatCapture="$commands" $options) \
+    -p:EnableWindowsTargeting=true -p:NuGetAudit=false -p:CheckSdkVulnerabilities=false -p:CustomAfterMicrosoftCommonTargets="$targets" -p:SfahCompatCapture="$commands" $options) \
     >"$commands/build.log" 2>&1 </dev/null || echo "$sdk $name: сборка с ошибками, см. $commands/build.log"
   compat/prune.sh "$tree" "$commands"
   echo "$commit $path $options" >"$commands/.done"

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Sfah.Compat;
 
 // compat diff   <папка> <SDK> [--runs N] [--jobs N] [--seed N] [--variants patched,traced] [--only проект]
@@ -12,6 +13,10 @@ if (args.Length < 3)
     Console.Error.WriteLine("compat diff|api|depth|replay|suites|perf <папка> <SDK> [параметры]");
     return 2;
 }
+
+// .NET 10 по SIGTERM завершает процесс сразу, а запущенные серверы компиляции должны закрыться вместе с ним.
+using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => Environment.Exit(143));
+using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => Environment.Exit(130));
 
 var options = new Options(args.Skip(3).ToArray());
 return args[0] switch
