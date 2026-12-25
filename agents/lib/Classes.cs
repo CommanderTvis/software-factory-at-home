@@ -23,6 +23,7 @@ internal sealed class Event(Dictionary<string, string> row)
     public string Tree { get; } = row["tree"];
     public string Cut { get; } = row["cut"];
     public string Nested { get; } = row["nested"];
+    public bool Overlap { get; } = row.GetValueOrDefault("overlap") == "yes";
     public int Errors { get; } = (int)Number(row["errors"]);
     public string Codes { get; } = row["codes"];
 

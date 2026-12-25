@@ -1,0 +1,136 @@
+#!/usr/bin/env dotnet
+// Строит docs/agent-builds.md и таблицы agents/results/tables.md по таблицам agents/results.
+//
+//   dotnet run --file agents/report.cs                 пересоздать
+//   dotnet run --file agents/report.cs -- --check      сверить готовые документы, паспорта и builds.tsv с данными
+#:property PublishAot=false
+#:include ../scripts/lib/Provenance.cs
+#:include lib/Common.cs
+#:include lib/Classes.cs
+#:include lib/Numbers.cs
+
+using System.Globalization;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+return Provenance.Run(() =>
+{
+    var results = Path.Combine(Study.Folder, "results");
+    foreach (var name in new[] { "sessions.tsv", "replay.tsv", "solved.tsv", "second.tsv" })
+        if (File.Exists(Path.Combine(results, name)))
+            Provenance.Load(name == "sessions.tsv" ? [Path.Combine(results, name), Path.Combine(results, "events.tsv")] : [Path.Combine(results, name)]);
+        else
+            Console.WriteLine($"нет {name}");
+    Console.WriteLine(Facts.Tables(results));
+});
+
+internal static class Facts
+{
+    private static readonly string[] Kinds = [Classes.Checking, Classes.Repeated, Classes.Doubtful, Classes.Needed];
+
+    public static string Tables(string results)
+    {
+        var w = new StringWriter { NewLine = "\n" };
+        var all = Numbers.Sessions(results);
+        var plain = all.Where(s => s.Name.StartsWith("cs") && !s.Skill).ToArray();
+        var replays = Numbers.Replays(results);
+        w.WriteLine($"## Builds of {plain.Length} sessions without the skill\n");
+        Classed(w, plain);
+        w.WriteLine("\nWhy a build is doubtful:\n");
+        foreach (var why in plain.SelectMany(s => s.Of(Classes.Doubtful)).GroupBy(b => b.Why.Split(':')[0]).OrderByDescending(g => g.Count()))
+            w.WriteLine($"- {why.Key}: {why.Count()}, {why.Sum(b => b.Call.Cpu):0} CPU s");
+        var builds = plain.SelectMany(s => s.Builds).ToArray();
+        w.WriteLine($"\nNeeded builds by verb: {string.Join(", ", builds.Where(b => b.Class == Classes.Needed).GroupBy(b => b.Verb).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}.");
+        w.WriteLine($"Needed although no source had changed: {builds.Count(b => b.Class == Classes.Needed && b.Unchanged)}. Test or run calls that ended in compiler or analyzer errors: {builds.Count(b => b.Class == Classes.Needed && b.Verb != "build" && b.CompileFailed)}.");
+        w.WriteLine($"Overlapping calls share the CPU: {plain.Sum(s => s.Builds.Count(b => b.Call.Overlap))} builds.");
+        w.WriteLine($"Options for a cheaper check: {string.Join(", ", builds.SelectMany(b => b.Cheaper).GroupBy(c => c).Select(g => $"{g.Key} {g.Count()}"))}.");
+        double wall = plain.Sum(s => s.Wall), model = plain.Sum(s => s.Model), waiting = plain.Sum(s => s.WaitingFor());
+        w.WriteLine($"\nSession time {wall / 3600:0.0} h, model {100 * model / wall:0} %, waiting for builds {100 * waiting / wall:0} % of it and {100 * waiting / (wall - model):0} % without the model. Builds took {builds.Sum(b => b.Call.Cpu) / 3600 / plain.Length * 100:0.0} CPU hours per 100 tasks.");
+        w.WriteLine("\n## Per session\n");
+        w.WriteLine("| Session | Repository | Minutes | Model, min | Waiting for builds, min | " + string.Join(" | ", Kinds) + " | CPU s of builds |");
+        w.WriteLine("|---|---|---|---|---|" + string.Concat(Kinds.Select(_ => "---|")) + "---|");
+        foreach (var s in all.Where(s => s.Name.StartsWith("cs")))
+            w.WriteLine($"| {s.Name} | {s.Repo.Split('/')[1]} | {s.Wall / 60:0.0} | {s.Model / 60:0.0} | {s.WaitingFor() / 60:0.0} | {string.Join(" | ", Kinds.Select(k => s.Of(k).Length))} | {s.Builds.Sum(b => b.Call.Cpu):0} |");
+        w.WriteLine("\n## Every build that only checked or repeated\n");
+        foreach (var s in all.Where(s => s.Name.StartsWith("cs")))
+            foreach (var b in s.Builds.Where(b => b.Class is Classes.Checking or Classes.Repeated))
+                w.WriteLine($"- {s.Name} [{b.Call.N}] {b.Class}, exit {b.Call.Code}, {b.Call.Wall:0} s, {b.Call.Cpu:0} CPU s: `{Classes.Cut(b.Call.Text, 140)}`\n  - said: {b.Said} // {b.Command?.Description}\n  - next: {b.Next}");
+        if (replays.Length > 0)
+            Replayed(w, plain, replays);
+        var pairs = all.Where(s => s.Skill).Select(s => (With: s, Without: plain.Single(p => p.Task == s.Task))).ToArray();
+        if (pairs.Length > 0)
+        {
+            w.WriteLine($"\n## The first {pairs.Length} tasks without and with the skill\n\n### Without\n");
+            Classed(w, [.. pairs.Select(p => p.Without)]);
+            w.WriteLine("\n### With\n");
+            Classed(w, [.. pairs.Select(p => p.With)]);
+            foreach (var (name, side) in new[] { ("without", pairs.Select(p => p.Without).ToArray()), ("with", pairs.Select(p => p.With).ToArray()) })
+                w.WriteLine($"\n{name}: `sfah check` {side.Sum(s => Checks(s).Length)} calls, {side.Sum(s => Checks(s).Sum(c => c.Cpu)):0} CPU s; session time {side.Sum(s => s.Wall) / 60:0} min; all calls {side.Sum(s => s.Events.Where(e => e.Kind == "call").Sum(e => e.Cpu)):0} CPU s");
+        }
+        if (File.Exists(Path.Combine(results, "solved.tsv")))
+        {
+            w.WriteLine("\n## Solved\n");
+            foreach (var row in Table.Read(Path.Combine(results, "solved.tsv")))
+                w.WriteLine($"- {row["session"]}: {row["outcome"]} {row["passed"]}/{row["failed"]} builds={row["solution_builds"]} {Classes.Cut(row["detail"], 160)}");
+        }
+        w.WriteLine("\n## TypeScript\n\n| Session | Repository | Type check only | Full build | Tests | Tests with a type check inside |\n|---|---|---|---|---|---|");
+        foreach (var s in all.Where(s => s.Name.StartsWith("ts")))
+        {
+            var kinds = s.Events.Select(Classes.TypeScript).Where(k => k.Length > 0).ToArray();
+            w.WriteLine($"| {s.Name} | {s.Repo.Split('/')[1]} | {kinds.Count(k => k.Contains("check") && !k.Contains("test") && !k.Contains("build"))} | {kinds.Count(k => k.Contains("build"))} | {kinds.Count(k => k.Contains("test"))} | {kinds.Count(k => k.Contains("test") && k.Contains("check"))} |");
+        }
+        return w.ToString();
+    }
+
+    public static Event[] Checks(Session s) => [.. s.Events.Where(e => e.Kind == "call" && e.Tool == "sfah" && e.Text.StartsWith("sfah check"))];
+
+    private static void Classed(TextWriter w, Session[] sessions)
+    {
+        var cpu = sessions.Sum(s => s.Builds.Sum(b => b.Call.Cpu));
+        var count = sessions.Sum(s => s.Builds.Length);
+        w.WriteLine("| Class | Builds | Share | Sessions with one | Per session, median (range) | CPU s | Share of CPU | Waiting, min | Waiting, % of session time |");
+        w.WriteLine("|---|---|---|---|---|---|---|---|---|");
+        foreach (var kind in Kinds)
+        {
+            var own = sessions.SelectMany(s => s.Of(kind)).ToArray();
+            w.WriteLine($"| {kind} | {own.Length} | {100.0 * own.Length / count:0} % | {sessions.Count(s => s.Of(kind).Length > 0)} | {Numbers.Spread(sessions.Select(s => (double)s.Of(kind).Length))} | {own.Sum(b => b.Call.Cpu):0} | {100 * own.Sum(b => b.Call.Cpu) / cpu:0} % | {sessions.Sum(s => s.WaitingFor(kind)) / 60:0.0} | {100 * sessions.Sum(s => s.WaitingFor(kind)) / sessions.Sum(s => s.Wall):0.0} % |");
+        }
+        w.WriteLine($"| all | {count} | | {sessions.Count(s => s.Builds.Length > 0)} | {Numbers.Spread(sessions.Select(s => (double)s.Builds.Length))} | {cpu:0} | | {sessions.Sum(s => s.WaitingFor()) / 60:0.0} | {100 * sessions.Sum(s => s.WaitingFor()) / sessions.Sum(s => s.Wall):0.0} % |");
+    }
+
+    private static void Replayed(TextWriter w, Session[] plain, Replay[] replays)
+    {
+        w.WriteLine("\n## Would a check have given the same answer\n\n| Class of the build | Builds | Same answer | Same next step | Not enough |\n|---|---|---|---|---|");
+        var list = new List<string>();
+        foreach (var kind in Kinds)
+        {
+            var outcomes = new List<string>();
+            foreach (var s in plain)
+                foreach (var b in s.Of(kind))
+                {
+                    var build = replays.FirstOrDefault(r => r.Session == s.Name && r.N == b.Call.N && !r.Second && r.Way == "build");
+                    var check = replays.FirstOrDefault(r => r.Session == s.Name && r.N == b.Call.N && !r.Second && r.Way == "sfah");
+                    if (build is null || check is null)
+                        continue;
+                    if ((build.Code == 0) != (b.Call.Code == "0"))
+                    {
+                        list.Add($"{s.Name} [{b.Call.N}] {kind}: the replayed build ended with {build.Code}, in the session with {b.Call.Code}; not counted ({string.Join(", ", build.Errors.Take(2))})");
+                        continue;
+                    }
+                    var (outcome, reason) = Numbers.Compare(build, check);
+                    outcomes.Add(outcome);
+                    if (outcome != "same answer")
+                        list.Add($"{s.Name} [{b.Call.N}] {kind}: {outcome}, {reason}; build {build.Errors.Length} errors, check {check.Errors.Length}: {Classes.Cut(string.Join(", ", check.Errors), 250)}");
+                }
+            w.WriteLine($"| {kind} | {outcomes.Count} | {outcomes.Count(o => o == "same answer")} | {outcomes.Count(o => o == "same next step")} | {outcomes.Count(o => o == "not enough")} |");
+        }
+        w.WriteLine();
+        foreach (var line in list)
+            w.WriteLine("- " + line);
+        w.WriteLine("\n| Way | First check in the first worktree | Later checks | First check in the second worktree |\n|---|---|---|---|");
+        foreach (var way in new[] { "build", "stock", "stock-compile", "sfah" })
+        {
+            string Cell(Func<Replay, bool> which) => replays.Where(r => r.Way == way && which(r)).ToArray() is { Length: > 0 } some ? $"{Numbers.Median(some.Select(r => r.Wall)):0.0} s, {Numbers.Median(some.Select(r => r.Cpu)):0.0} CPU s ({some.Length})" : "";
+            w.WriteLine($"| {way} | {Cell(r => r.First && !r.Second)} | {Cell(r => !r.First && !r.Second)} | {Cell(r => r.Second)} |");
+        }
+    }
+}
