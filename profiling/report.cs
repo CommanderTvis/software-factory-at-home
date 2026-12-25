@@ -84,7 +84,7 @@ internal static class Page
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home shares the work inside the step. One background process, a daemon, serves all worktrees. It remembers what it learned about the first copy and only looks at the differences in the others.</p>";
-    private const string Lead = "In the charts two agents compile the same project one after the other; their copies differ by one line. Wider means a longer wait, taller means more memory.";
+    private const string Lead = "In the charts two agents compile the same project one after the other; their copies differ by one line.";
     private const double Pad = 16, Agents = 84, Axis = 44, Gap = 170, Width = 1240, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
