@@ -61,6 +61,8 @@ internal sealed class Sandbox
         Environment["DOTNET_ROOT"] = dotnet;
         Environment["NuGetAudit"] = "false";
         Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = Environment["DOTNET_NOLOGO"] = Environment["TESTINGPLATFORM_TELEMETRY_OPTOUT"] = "1";
+        // Свои сервер компилятора и узлы MSBuild: общие на пользователя записали бы CPU одного сеанса на другой.
+        Environment["SharedCompilationId"] = Environment["MSBUILDNODEHANDSHAKESALT"] = name;
         Environment["SFAH_HOME"] = Path.Combine(Folder, ".tools/sfah-home");
         if (!sfah)
             Environment.Remove("SFAH_HOME");
