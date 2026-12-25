@@ -21,7 +21,7 @@ var seed = int.Parse(Option("seed", "1"));
 var steps = int.Parse(Option("steps", "50"));
 var batch = int.Parse(Option("batch", "3"));
 var verify = !args.Contains("--no-verify");
-var dotnet = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Select(p => Path.Combine(p, "dotnet")).First(File.Exists);
+var dotnet = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Select(p => Path.Combine(p, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet")).First(File.Exists);
 
 // Без этого dotnet взял бы самый новый SDK, а не тот, для которого собран воркер. Целей новее себя он не знает.
 var pin = Path.Combine(root, "global.json");

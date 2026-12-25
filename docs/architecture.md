@@ -23,7 +23,7 @@ MSBuild does not promise an order of files within a glob, and every worktree has
 
 Folders whose name starts with a dot are not in the file list, nor is `node_modules` in projects with a web SDK: by default MSBuild does not compile them. If a project does take sources from there, a new file in such a folder goes unnoticed until `sfah check --no-cache`.
 
-`sfah check -v` says where the plan came from and which projects MSBuild was asked about. With `SFAH_VERIFY_INCREMENTAL=1` every updated plan is compared with a full one that MSBuild makes anew. `scripts/test-plans.sh` uses this to check random file operations on a pinned open solution.
+`sfah check -v` says where the plan came from and which projects MSBuild was asked about. With `SFAH_VERIFY_INCREMENTAL=1` every updated plan is compared with a full one that MSBuild makes anew. `mise run test:plans` uses this to check random file operations on a pinned open solution.
 
 ## What is shared
 
