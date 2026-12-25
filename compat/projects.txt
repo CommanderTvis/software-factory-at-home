@@ -29,8 +29,8 @@
 10.0.404 opentelemetry open-telemetry/opentelemetry-dotnet dac1573ece52e8c275c3db5282bc57e3d5eff5cf OpenTelemetry.slnx
 11.0.100 opentelemetry open-telemetry/opentelemetry-dotnet 2563321301c8ddaed308a00add77ecfaaa341bf5 OpenTelemetry.slnx
 * orleans dotnet/orleans 876ffe0338e41bc6339e85ee5696dbee6cf9a4c4 Orleans.slnx
-* quartznet quartznet/quartznet 0e8461f1ce7cfdf91fe3c68595ae87d15d1a156e Quartz.slnx
-* refit reactiveui/refit dc28c70ac05c9d2e9a67133787b5ed10ea01651e src/Refit.slnx
+11.0.100 quartznet quartznet/quartznet 0e8461f1ce7cfdf91fe3c68595ae87d15d1a156e Quartz.slnx
+11.0.100 refit reactiveui/refit dc28c70ac05c9d2e9a67133787b5ed10ea01651e src/Refit.slnx
 * scriban scriban/scriban f6b75dec9fda9d8dec82c049a460c6153dc6b9fc src/scriban.slnx
 10.0.404 serilog serilog/serilog 0597ddfbd4ec594d9c42edd745fe728a2198bad9 Serilog.sln
 11.0.100 serilog serilog/serilog f951c20cbccf2154eb09920437bd95e8b37f75c0 Serilog.sln

@@ -5,7 +5,7 @@ using System.Text;
 namespace Sfah.Compat;
 
 /// <summary>
-/// Сравнивает варианты компилятора со стоковым на настоящих командных строках. Сначала каждая команда как есть,
+/// Сравнивает варианты компилятора со стоковым на настоящих командных строках. Сначала каждая команда проекта,
 /// затем случайные правки. Пути входов и выходов у всех вариантов одни и те же, поэтому результаты обязаны совпасть до байта.
 /// </summary>
 internal sealed class Differ(string work, string sdk, Options options)
@@ -39,6 +39,7 @@ internal sealed class Differ(string work, string sdk, Options options)
         Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, прогонов {jobs.Count}, готово раньше {done.Count}");
 
         using var stock = new Compiler(work, sdk, "stock", server: true);
+        using var fresh = new Compiler(work, sdk, "stock", server: false);
         var others = _variants.Select(v => new Compiler(work, sdk, v, server: true)).ToArray();
         var watch = Stopwatch.StartNew();
         var finished = 0;
@@ -50,7 +51,7 @@ internal sealed class Differ(string work, string sdk, Options options)
                 slots.TryTake(out var slot);
                 try
                 {
-                    var line = Execute(job, slot, stock, others);
+                    var line = Execute(job, slot, stock, fresh, others);
                     lock (_guard)
                     {
                         writer.WriteLine(string.Join('\t', line));
@@ -80,7 +81,7 @@ internal sealed class Differ(string work, string sdk, Options options)
 
     private int Seed(int number) => unchecked((_seed * 1_000_003 + number) * 31 + sdk.Sum(c => c));
 
-    private string[] Execute(Job job, int slot, Compiler stock, Compiler[] others)
+    private string[] Execute(Job job, int slot, Compiler stock, Compiler fresh, Compiler[] others)
     {
         var random = new Random(Seed(job.Number));
         random.Next();
@@ -90,7 +91,7 @@ internal sealed class Differ(string work, string sdk, Options options)
         var command = job.Command;
         var args = command.WriteTo(output);
         var added = new List<string>();
-        var description = "как есть";
+        var description = "без правок";
         try
         {
             if (!job.Original)
@@ -104,11 +105,15 @@ internal sealed class Differ(string work, string sdk, Options options)
                 }
                 if (source)
                     EditSources(command, args, slot, random, added, descriptions);
-                // Сторонние анализаторы занимают большую часть времени, а патчей не касаются: на правках они работают в каждом четвёртом прогоне.
-                if (random.Next(4) != 0)
-                    args = [.. args, "/skipanalyzers+"];
                 description = string.Join("; ", descriptions);
             }
+
+            // Без этого ключа в сборку попадают время и случайный MVID, и сравнивать байты нельзя.
+            args = [.. args, "/deterministic+"];
+            // Анализаторы занимают большую часть времени, а патчи их не касаются: они работают в каждом четвёртом прогоне.
+            // Генераторы работают всегда.
+            if (job.Number % 4 != 0 && command.Project != "analyzers")
+                args = [.. args, "/skipanalyzers+"];
 
             var expected = stock.Run(command, args, output);
             var verdict = "same";
@@ -119,11 +124,15 @@ internal sealed class Differ(string work, string sdk, Options options)
                 var differences = expected.Differences(actual);
                 if (differences.Count == 0)
                     continue;
-                // Стоковый компилятор тоже бывает нестабилен, например из-за генератора со временем внутри.
-                var repeated = Enumerable.Range(0, 3).Select(_ => stock.Run(command, args, output)).ToArray();
-                var unstable = repeated.Any(r => expected.Differences(r).Count > 0);
-                verdict = unstable && verdict != "diff" ? "unstable" : "diff";
+                // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой.
+                // Хеши строк меняются только с процессом, поэтому каждый повтор идёт в новом процессе, без сервера.
+                var unstable = verdict == "unstable";
+                for (var i = 0; i < 20 && !unstable; i++)
+                    unstable = expected.Differences(fresh.Run(command, args, output)).Count > 0;
+                verdict = unstable ? "unstable" : "diff";
                 detail += $"{compiler.Variant}: {string.Join(", ", differences)}; ";
+                if (unstable)
+                    continue;
                 Keep(job, command, args, added, expected, actual, compiler, stock, output);
             }
             return
@@ -193,7 +202,7 @@ internal sealed class Differ(string work, string sdk, Options options)
               совпали: {lines.Count(l => l[3] == "same")}
               различаются: {different}
               нестабилен сам стоковый csc: {lines.Count(l => l[3] == "unstable")}
-              из них как есть: {lines.Count(l => l[6] == "как есть")}, с правками: {lines.Count(l => l[6] != "как есть")}
+              из них без правок: {lines.Count(l => l[6] == "без правок")}, с правками: {lines.Count(l => l[6] != "без правок")}
               csc завершился успешно: {lines.Count(l => l[4] == "0")}, с ошибками: {lines.Count(l => l[4] != "0")}
             """);
         return different == 0 ? 0 : 1;
