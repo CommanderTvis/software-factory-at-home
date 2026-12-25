@@ -1,0 +1,23 @@
+namespace Shop.Contracts;
+
+/// <summary>Перегрузки, между которыми выбирает тип аргумента. Новая перегрузка незаметно меняет выбор у зависимых.</summary>
+public static class Describer
+{
+    public static string Of(object value) => value.ToString() ?? "";
+
+    public static string Of(long value) => "number " + value;
+
+    public static string Of(IEnumerable<int> values) => string.Join(",", values);
+
+    public static int Weight(double value) => (int)value;
+
+    public static T Pick<T>(T first, T second) => first is null ? second : first;
+
+    public static string Run(Func<int> work) => work().ToString();
+
+    public static string Run(Action work)
+    {
+        work();
+        return "";
+    }
+}

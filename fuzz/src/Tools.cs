@@ -1,0 +1,263 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Sfah.Fuzz;
+
+internal static class Tool
+{
+    /// <summary>Запускает программу и ждёт её. Код -1 означает, что она не уложилась в срок и была остановлена.</summary>
+    public static (int ExitCode, string Output, string Errors) Run(
+        string program, string cwd, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, int seconds = 180)
+    {
+        var start = new ProcessStartInfo(program)
+        {
+            WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var arg in args)
+            start.ArgumentList.Add(arg);
+        // Переменные фаззера, запущенного через dotnet, не должны влиять на проверяемые программы.
+        foreach (var name in new[] { "MSBuildSDKsPath", "MSBuildExtensionsPath", "MSBUILD_EXE_PATH", "DOTNET_HOST_PATH", "SFAH_DAEMON", "SFAH_WORKERS" })
+            start.Environment.Remove(name);
+        foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
+            start.Environment[name] = value;
+
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        var output = new StringBuilder();
+        var errors = new StringBuilder();
+        // Демон может унаследовать каналы и держать их открытыми, поэтому ожидание идёт по процессу, а не по концу вывода.
+        var reading = Task.WhenAll(Copy(process.StandardOutput, output), Copy(process.StandardError, errors));
+        if (!process.WaitForExit(seconds * 1000))
+        {
+            process.Kill(entireProcessTree: true);
+            return (-1, Text(output), Text(errors));
+        }
+        reading.Wait(5000);
+        return (process.ExitCode, Text(output), Text(errors));
+
+        static string Text(StringBuilder builder)
+        {
+            lock (builder)
+                return builder.ToString();
+        }
+
+        static async Task Copy(StreamReader from, StringBuilder to)
+        {
+            var buffer = new char[4096];
+            while (await from.ReadAsync(buffer).ConfigureAwait(false) is var read and > 0)
+            {
+                lock (to)
+                    to.Append(buffer, 0, read);
+            }
+        }
+    }
+
+    public static void Git(string cwd, params string[] args)
+    {
+        var (code, output, errors) = Run("git", cwd, ["-c", "user.name=fuzz", "-c", "user.email=fuzz@localhost", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", .. args],
+            new Dictionary<string, string?> { ["GIT_CONFIG_GLOBAL"] = "/dev/null", ["GIT_CONFIG_NOSYSTEM"] = "1" });
+        if (code != 0)
+            throw new InvalidOperationException($"git {string.Join(' ', args)}: {output}{errors}");
+    }
+
+    public static void Delete(string directory)
+    {
+        for (var attempt = 0; Directory.Exists(directory); attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            // Остановленный демон ещё может дописывать журнал или кэш.
+            catch (IOException) when (attempt < 20)
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
+}
+
+/// <summary>Общие настройки всех запусков sfah.</summary>
+internal sealed record Settings(string Program, string? Sdk, string Target, int MemoryMb)
+{
+    /// <summary>Закрепляет SDK так же, как это делает репозиторий: через global.json.</summary>
+    public State Pin(State state) =>
+        Sdk is null ? state : state.With("global.json", $$"""{ "sdk": { "version": "{{Sdk}}", "rollForward": "disable" } }""" + "\n");
+}
+
+/// <summary>sfah со своим SFAH_HOME: собственный демон, воркер и кэш.</summary>
+internal sealed class Sfah : IDisposable
+{
+    private static readonly ConcurrentDictionary<Sfah, bool> Running = [];
+
+    private readonly Settings settings;
+    private readonly Dictionary<string, string?> environment;
+    private readonly string home;
+
+    static Sfah()
+    {
+        // Демон живёт дольше того, кто его запустил, поэтому останавливается и при прерывании фаззера.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll();
+        Console.CancelKeyPress += (_, _) => StopAll();
+    }
+
+    public Sfah(Settings settings, string home, int parallel)
+    {
+        this.settings = settings;
+        this.home = home;
+        Directory.CreateDirectory(home);
+        environment = new Dictionary<string, string?>
+        {
+            ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel.ToString(),
+        };
+        Running[this] = true;
+    }
+
+    public Outcome Check(string root, bool full)
+    {
+        string[] args = full ? ["check", settings.Target, "--no-cache"] : ["check", settings.Target];
+        var (code, output, errors) = Tool.Run(settings.Program, root, args, environment);
+        var lines = Outcome.Normalize(output, root);
+        var problem = code switch
+        {
+            -1 => "сбой: проверка не ответила в срок",
+            0 or 1 => errors.Contains("не подтвердился", StringComparison.Ordinal) ? Outcome.Unconfirmed : null,
+            _ => $"сбой: код {code}: {errors.Trim().Replace(root, Outcome.Root, StringComparison.Ordinal)}",
+        };
+        return new Outcome(code, lines, problem);
+    }
+
+    public void Dispose()
+    {
+        if (Running.TryRemove(this, out _))
+            Tool.Run(settings.Program, home, ["stop"], environment, seconds: 20);
+    }
+
+    private static void StopAll() => Parallel.ForEach(Running.Keys, sfah => sfah.Dispose());
+}
+
+/// <summary>
+/// Эталон: ответ зависит только от содержимого worktree, поэтому запоминается по его хешу. Считается в отдельной копии
+/// и со своим демоном. Проверяемый sfah не видит ни чужого obj, ни плана проектов, который обновляет --no-cache:
+/// иначе эталон исправлял бы устаревшие данные раньше, чем их заметят.
+/// </summary>
+internal abstract class Oracle(string directory, int copies) : IDisposable
+{
+    private readonly ConcurrentDictionary<string, Lazy<Outcome>> known = [];
+    private readonly BlockingCollection<int> free = new(new ConcurrentQueue<int>(Enumerable.Range(0, copies)));
+    private readonly State?[] current = new State?[copies];
+    private int runs;
+
+    public int Runs => runs;
+
+    public Outcome Check(State state, IReadOnlyDictionary<string, byte[]> binary) =>
+        known.GetOrAdd(state.Hash, _ => new Lazy<Outcome>(() => Calculate(state, binary))).Value;
+
+    /// <summary>Считает ответ заново, не глядя на запомненный.</summary>
+    public Outcome Repeat(State state, IReadOnlyDictionary<string, byte[]> binary) => Calculate(state, binary);
+
+    private Outcome Calculate(State state, IReadOnlyDictionary<string, byte[]> binary)
+    {
+        var copy = free.Take();
+        try
+        {
+            var root = Path.Combine(directory, copy.ToString());
+            if (current[copy] is { } old)
+            {
+                State.Write(root, old.Difference(state));
+            }
+            else
+            {
+                State.Write(root, state, binary);
+                File.WriteAllText(Path.Combine(root, ".git"), "gitdir: elsewhere\n");
+            }
+            current[copy] = state;
+            Interlocked.Increment(ref runs);
+            return Run(root, copy, state);
+        }
+        finally
+        {
+            free.Add(copy);
+        }
+    }
+
+    protected abstract Outcome Run(string root, int copy, State state);
+
+    public virtual void Dispose()
+    {
+    }
+}
+
+internal sealed class FullCheck(Settings settings, string directory, int copies) : Oracle(directory, copies)
+{
+    private readonly Sfah[] sfah = [.. Enumerable.Range(0, copies).Select(i => new Sfah(settings, Path.Combine(directory, "home" + i), parallel: 2))];
+
+    protected override Outcome Run(string root, int copy, State state) => sfah[copy].Check(root, full: true);
+
+    public override void Dispose() => Parallel.ForEach(sfah, s => s.Dispose());
+}
+
+/// <summary>Обычная сборка MSBuild со стоковым csc, без демона и без сервера компиляции.</summary>
+internal sealed partial class StockBuild(Settings settings, string directory) : Oracle(directory, copies: 1)
+{
+    protected override Outcome Run(string root, int copy, State state)
+    {
+        var (code, output, errors) = Tool.Run("dotnet", root,
+        [
+            "build", settings.Target, "--no-incremental", "-nologo", "-v:q", "-clp:NoSummary", "-nodeReuse:false", "-m:2",
+            "-p:UseSharedCompilation=false", "-p:SfahDisabled=true",
+        ], seconds: 300);
+        if (code == -1)
+            return new Outcome(code, [], "сбой: dotnet build не ответил в срок");
+
+        var lines = new SortedSet<string>(StringComparer.Ordinal);
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        var broken = false;
+        foreach (var line in Outcome.Normalize(output + errors, root))
+        {
+            if (Reported().Match(line) is not { Success: true } match)
+                continue;
+            var project = match.Groups["project"].Value.Replace(Outcome.Root + "/", "", StringComparison.Ordinal);
+            var compiler = match.Groups["id"].Value.StartsWith("CS", StringComparison.Ordinal);
+            // Анализаторы sfah check не запускает, это записано в Blueprint.
+            if (!compiler && Analyzer().IsMatch(match.Groups["id"].Value))
+                continue;
+            if (match.Groups["level"].Value == "error")
+            {
+                failed.Add(project);
+                broken = true;
+            }
+            if (compiler)
+                lines.Add(match.Groups["text"].Value.Replace("CSC : ", "", StringComparison.Ordinal));
+        }
+        // Проекты, зависящие от сломанных, MSBuild не компилирует: о них стоковая сборка ничего не говорит.
+        var blocked = failed.Where(state.Projects.Dependents.ContainsKey).SelectMany(p => state.Projects.Dependents[p]).ToHashSet(StringComparer.Ordinal);
+        return new Outcome(broken ? 1 : 0, [.. lines]) { Blocked = blocked };
+    }
+
+    /// <summary>Сравнивает ответ sfah со стоковой сборкой там, где она вообще что-то говорит.</summary>
+    public static Difference? Compare(Outcome ours, Outcome stock, State state)
+    {
+        if (stock.Problem is not null)
+            return new Difference("сбой", Difference.Stock, [stock.Problem], []);
+        string[] comparable = [.. ours.Lines.Where(line => Compiler().IsMatch(line) && !IsBlocked(line))];
+        return Difference.Between(ours with { Lines = comparable }, stock, Difference.Stock);
+
+        bool IsBlocked(string line) =>
+            line.StartsWith(Outcome.Root, StringComparison.Ordinal)
+                ? state.Projects.Owner(line[(Outcome.Root.Length + 1)..]) is not { } owner ? stock.Blocked.Count > 0 : stock.Blocked.Contains(owner)
+                : stock.Blocked.Count > 0;
+    }
+
+    [GeneratedRegex(@"^(?<text>.*?\b(?<level>error|warning) (?<id>[A-Z]+\d+):.*?)(?: \[(?<project>[^\]]*?)(?:::[^\]]*)?\])?$")]
+    private static partial Regex Reported();
+
+    [GeneratedRegex(@"^(CA|IDE|RS|SA|SYSLIB)\d+$")]
+    private static partial Regex Analyzer();
+
+    [GeneratedRegex(@"\b(error|warning) CS\d+:")]
+    private static partial Regex Compiler();
+}

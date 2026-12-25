@@ -1,0 +1,107 @@
+using System.Diagnostics;
+
+namespace Sfah.Fuzz;
+
+/// <summary>Найденное расхождение вместе с историей, которая к нему привела.</summary>
+internal sealed record Finding(int Seed, Settings Settings, State Start, IReadOnlyDictionary<string, byte[]> Binary, List<Step[]> Rounds, Difference Difference, bool Stable);
+
+/// <summary>Счётчики для итога. По ним видно, проверяло ли что-нибудь это время.</summary>
+internal sealed class Totals
+{
+    public int Steps, Green, FullChecks, StockChecks, RootEdits, DirectChanged, TransitiveChanged;
+    public SortedDictionary<string, (int All, int Green, int Changed)> Kinds { get; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>Одна длинная последовательность: несколько worktree, один демон, после каждого шага сравнение с эталоном.</summary>
+internal sealed class Episode(Settings settings, State start, IReadOnlyDictionary<string, byte[]> binary, string directory, int seed, int trees, double stockRate, Totals totals, Action<string> log)
+{
+    /// <summary>Идёт, пока не кончатся раунды или время, и останавливается на первом расхождении.</summary>
+    public Finding? Run(int rounds, Func<bool> expired, Oracle full, StockBuild stock)
+    {
+        using var arena = new Arena(settings, Path.Combine(directory, "arena"), start, binary, Enumerable.Range(0, trees));
+        var players = Enumerable.Range(0, trees).Select(tree => new Player(tree, new Random(HashCode(seed, tree)), start)).ToArray();
+        var stockChoice = new Random(HashCode(seed, -1));
+        var branches = new SortedDictionary<string, State>(StringComparer.Ordinal) { ["main"] = start };
+        var history = new List<Step[]>();
+        var previous = new Outcome?[trees];
+
+        for (var number = 0; number <= rounds && (number == 0 || !expired()); number++)
+        {
+            var before = players.Select(p => p.State).ToArray();
+            Step[] round = number == 0
+                ? [.. players.Select((_, tree) => new Step(tree, "начало", "первая проверка", new(StringComparer.Ordinal)))]
+                : [.. players.Select((player, tree) => player.Next([.. before.Where((_, other) => other != tree)], branches))];
+            history.Add(round);
+
+            var ours = arena.Run(round);
+            var states = players.Select(p => p.State).ToArray();
+            var expected = new Outcome[trees];
+            Arena.OnThreads(trees, tree => expected[tree] = full.Check(states[tree], binary));
+
+            for (var tree = 0; tree < trees; tree++)
+            {
+                Count(round[tree], before[tree], previous[tree], expected[tree]);
+                previous[tree] = expected[tree];
+                players[tree].Learn(expected[tree]);
+                log($"  {number,4} worktree {tree} {(expected[tree].Green ? "зелёный" : "красный"),-7} {round[tree].Kind}: {round[tree].Note.ReplaceLineEndings(" ")}");
+            }
+
+            for (var tree = 0; tree < trees; tree++)
+            {
+                if (Difference.Between(ours[tree], expected[tree], Difference.FullCheck) is not { } difference)
+                    continue;
+                // Эталон пересчитывается: если он сам отвечает по-разному, виноват не кэш, и находка помечается.
+                var again = full.Repeat(states[tree], binary);
+                var stable = Difference.Between(again, expected[tree], Difference.FullCheck) is null;
+                return new Finding(seed, settings, start, binary, Until(history, tree), difference, stable);
+            }
+
+            for (var tree = 0; tree < trees; tree++)
+            {
+                if (stockChoice.NextDouble() >= stockRate)
+                    continue;
+                totals.StockChecks++;
+                if (StockBuild.Compare(expected[tree], stock.Check(states[tree], binary), states[tree]) is { } difference)
+                {
+                    // Кэш здесь ни при чём: хватает одного состояния, без истории.
+                    var only = new Step(0, "состояние", "полная проверка", new(StringComparer.Ordinal));
+                    return new Finding(seed, settings, states[tree], binary, [[only]], difference, Stable: true);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Последним в последнем раунде остаётся шаг, на котором нашлось расхождение.</summary>
+    private static List<Step[]> Until(List<Step[]> history, int tree)
+    {
+        var last = history[^1];
+        return [.. history.SkipLast(1), [.. last.Where(s => s.Tree != tree), last.First(s => s.Tree == tree)]];
+    }
+
+    private void Count(Step step, State before, Outcome? old, Outcome expected)
+    {
+        totals.Steps++;
+        if (expected.Green)
+            totals.Green++;
+        var changed = old is not null ? old.Lines.Except(expected.Lines).Concat(expected.Lines.Except(old.Lines)).ToArray() : [];
+        var (all, green, different) = totals.Kinds.GetValueOrDefault(step.Kind);
+        totals.Kinds[step.Kind] = (all + 1, green + (expected.Green ? 1 : 0), different + (changed.Length > 0 ? 1 : 0));
+
+        // Дошла ли правка одного проекта до диагностик тех, кто от него зависит.
+        var projects = before.Projects;
+        var edited = step.Writes.Keys.Select(projects.Owner).Distinct().ToArray();
+        if (edited is not [{ } project] || projects.Dependents[project].Length == 0)
+            return;
+        totals.RootEdits++;
+        var reached = changed.Where(line => line.StartsWith(Outcome.Root, StringComparison.Ordinal)).Select(line => projects.Owner(line[(Outcome.Root.Length + 1)..]))
+            .Where(owner => owner is not null && projects.Dependents[project].Contains(owner)).Distinct().ToArray();
+        if (reached.Any(owner => projects.IsDirect(owner!, project)))
+            totals.DirectChanged++;
+        if (reached.Any(owner => !projects.IsDirect(owner!, project)))
+            totals.TransitiveChanged++;
+    }
+
+    /// <summary>Стандартный HashCode меняется от запуска к запуску, а seed должен повторять последовательность.</summary>
+    private static int HashCode(int seed, int stream) => unchecked((int)((uint)seed * 2654435761u ^ (uint)(stream + 1) * 40503u));
+}
