@@ -79,16 +79,16 @@ internal static class Subject
 
 internal static class Page
 {
-    private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
-    private const string Subtitle = "What fills memory while C# compiles, compared with the standard compiler";
+    private const string Title = "Software Factory at Home: C# compilation for many coding agents";
+    private const string Subtitle = "C# compilation for many coding agents, compared with the standard compiler";
     private const string Thesis = "People move to software factories in the cloud for a banal reason: compilers are not good enough.";
     private const string Intro = "<p>Compilers were designed for one developer with one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, which takes time and memory.</p>"
-        + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Go does this by default. The C# compiler in .NET 10 and 11 has such a cache too, but it is switched off by default. Change one line, and that whole step runs again.</p>"
+        + "<p>There are tools that share work between copies, but they share only finished results. Build caches such as ccache or those of Bazel and Gradle store the result of a whole build step: change one line, and that step runs again. Go keeps such a cache by default. The C# compiler in .NET 10 and 11 has one too, but it is switched off by default. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled.</p>"
         + "<p>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first copy in memory and reuses them for the parts of the other copies that are the same.</p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line.";
+    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line. We compare three ways to find out whether the code still compiles: a full build, a script that only looks for errors, and Software Factory at Home.";
     private const double Pad = 4, Agents = 84, Axis = 44, Gap = 130, Width = 1100, Plot = 170;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -117,7 +117,7 @@ internal static class Page
 
     private static readonly Figure[] Figures =
     [
-        new("Three ways to find out whether the code compiles", "This question is all an agent needs answered after an edit.",
+        new("Three ways to find out whether the code compiles", "After an edit, this is all an agent needs to know.",
         [
             new("1. Standard compiler, full build", "The agent only wants the errors, but the compiler also runs code analyzers and writes a DLL. You pay for work that nobody uses.", "Full build", ["stock-root", "stock-worktree"], Again,
                 More: "Each agent starts its own build. By default the builds share no results: the second one does everything from the beginning."),
@@ -125,7 +125,7 @@ internal static class Page
                 More: "The standard compiler has no such option: the script is a small program we wrote for this comparison."),
             new("3. Software Factory at Home", "Also only the errors, but one daemon serves both agents. The second one pays only for what is different.", "Software Factory at Home", ["sfah-root", "sfah-worktree"], "second worktree: only the difference"),
         ]),
-        new("When you do need a full build", "An agent needs this only to run tests or to ship an artifact. Both sides write a DLL and run code analyzers.",
+        new("When you do need a full build", "An agent needs one only to run tests or to ship an artifact. Here both compilers write a DLL and run code analyzers.",
         [
             new("Standard compiler", "One process serves both agents, but it does all the work again for the second worktree.", "Standard compiler", ["stock-root", "stock-worktree"], Again),
             new("Software Factory at Home", "One daemon serves both agents.", "Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"], "second worktree"),
@@ -168,15 +168,14 @@ internal static class Page
                 zones.Add(found);
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
                 entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
-                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Price(data, figure)}";
+                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}{(figure == Figures[1] ? Build(data) : "")}</p><div class=\"chart\">{svg}</div>{Price(data, figure)}";
             }
-            entries += $"<li><a href=\"#{id}-runs\">All runs</a></li>";
-            body += $"<h3 id=\"{id}-runs\">All runs</h3><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
+            body += $"<details><summary>All runs and how they were measured</summary><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
         if (cloud != "")
-            outline += "<li><a href=\"#cloud\">And in the cloud?</a></li>";
-        outline += "<li><a href=\"#trust\">And if I do not trust it?</a></li>";
+            outline += "<li><a href=\"#cloud\">In the cloud</a></li>";
+        outline += "<li><a href=\"#trust\">In CI</a></li>";
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
@@ -207,7 +206,7 @@ internal static class Page
         }
         string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "Processor time, both", "Memory if both run at once"];
         return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>"
-            + "<p class=\"note\">Memory with the standard compiler is calculated: two first runs side by side. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>";
+            + (figure != Figures[0] ? "" : "<p class=\"note\">Memory with the standard compiler is calculated: two first runs side by side. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>");
     }
 
     /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
@@ -221,7 +220,7 @@ internal static class Page
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
             + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b> "
             + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {Processor("stock-worktree")} of processor time with a full build, {Processor("stock-worktree-own-noemit")} with a script and {Processor("sfah-worktree")} with Software Factory at Home.</p>"
-            + "<p>We calculated this for another project, eShop, with an earlier version. Agents that check often gain the most. For agents that check only ten times an hour we could not show a gain. If one check in ten is a full build, for example to run tests, most of the gain is lost.</p></section>";
+            + "<p>How many more features depends on how the agents work. We calculated it for another project, eShop, also with an earlier version. Agents that check often gain the most. For agents that check only ten times an hour we could not show a gain. If one check in ten is a full build, for example to run tests, most of the gain is lost.</p></section>";
     }
 
     /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
@@ -235,6 +234,13 @@ internal static class Page
             return "";
         string Time(string name) => Seconds(data[name].Seconds);
         return $"<p><b>The second agent waits {Time("stock-worktree")} for a full build, {Time("stock-worktree-own-noemit")} with a script and {Time("sfah-worktree")} with Software Factory at Home.</b> For the first agent there is nothing to reuse yet: our first check takes {Time("sfah-root")}, against {Time("stock-root")} for a full build and {Time("stock-root-noemit")} with a script.</p>";
+    }
+
+    /// <summary>Вывод про полную сборку: первый worktree у нас медленнее, второй быстрее.</summary>
+    private static string Build(Dictionary<string, Scenario> data)
+    {
+        string Time(string name) => Seconds(data[name].Seconds);
+        return $" <b>The second agent waits {Time("stock-worktree")} with the standard compiler and {Time("sfah-build-worktree")} with Software Factory at Home.</b> The first agent waits {Time("stock-root")} and {Time("sfah-build-root")}.";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -317,8 +323,8 @@ internal static class Page
             }
             y = top + Plot + 86;
         }
-        // Разбор по областям лежит под графиками, слева.
-        var height = Breakdown(data, figure, Pad, y + 14, parts);
+        // Разбор по областям лежит под графиками, по центру.
+        var height = Breakdown(data, figure, y + 14, parts);
         const double width = Width;
         var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
             + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker></defs>"
@@ -411,11 +417,13 @@ internal static class Page
     }
 
     /// <summary>Легенда и числа на пике каждого сценария: видно, какая область дала разницу. Возвращает нижний край.</summary>
-    private static double Breakdown(Dictionary<string, Scenario> data, Figure figure, double left, double top, List<string> parts)
+    private static double Breakdown(Dictionary<string, Scenario> data, Figure figure, double top, List<string> parts)
     {
+        const double names = 330, column = 118;
+        var left = (Width - names - column * (figure.Ways.Sum(way => way.Runs.Distinct().Count()) - 1)) / 2;
         parts.Add(Text(left, top, "What the memory is spent on, MB", "th"));
         var scenarios = new List<string>();
-        double[] columns = [.. figure.Ways.SelectMany(way => way.Runs.Distinct()).Select((_, i) => left + 330 + i * 118)];
+        double[] columns = [.. figure.Ways.SelectMany(way => way.Runs.Distinct()).Select((_, i) => left + names + i * column)];
         foreach (var way in figure.Ways)
         {
             string[] runs = [.. way.Runs.Distinct()];
@@ -469,20 +477,20 @@ internal static class Page
     private static readonly string Style = """
         :root{color-scheme:light dark;LIGHT}
         @media(prefers-color-scheme:dark){:root{DARK}}
-        /* Раскладка сайта tereditor: одна колонка, IBM Plex Sans, на широком экране оглавление справа. */
+        /* Текст стоит узкой колонкой по центру, графики и таблицы шире неё. На очень широком экране оглавление справа. */
         body,.bench text{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
-        h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem;margin:32px 0 8px}h3{font-size:1rem;margin:28px 0 0}h2,h3{scroll-margin-top:16px}
-        hr{border:none;border-top:1px solid var(--line);margin:24px 0}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-        section>p,section>ul,details p{max-width:75ch}ul{padding-left:20px}li{margin-bottom:6px}
-        .thesis{font-size:2rem;font-weight:700;line-height:1.25;max-width:32ch;margin:32px 0 40px}.price{margin-top:16px}.price table{margin-bottom:4px}
-        .subtitle{color:var(--muted);font-size:.9375rem;margin-top:0}.note{color:var(--muted);font-size:.875rem;margin:4px 0}
+        h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:16px}
+        hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+        header,.outline,hr,.thesis,section>:is(h2,h3,p),summary,details>p{max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
+        .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
+        .subtitle{color:var(--muted);font-size:.9375rem;margin-top:0}.note{color:var(--muted);font-size:.875rem;margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
         .outline{margin-top:20px;font-size:.875rem}.outline ul{display:flex;flex-wrap:wrap;column-gap:20px;margin:0;padding:0;list-style:none}.outline li{margin:0}
         .outline li ul{display:none}.outline a{display:inline-block;padding-block:4px}.outline a[aria-current]{color:var(--fg);font-weight:700}
-        @media(min-width:1400px){body{margin-inline:max(0px,calc(50% - 676px)) auto}
-        .outline{position:fixed;top:40px;left:calc(max(0px,50% - 676px) + 1152px);box-sizing:border-box;width:200px;max-height:calc(100vh - 56px);margin:0;padding:4px;overflow-y:auto;line-height:1.4}
+        @media(min-width:1640px){
+        .outline{position:fixed;top:40px;left:calc(50% + 594px);box-sizing:border-box;width:200px;max-height:calc(100vh - 56px);margin:0;padding:4px;overflow-y:auto;line-height:1.4}
         .outline ul,.outline li ul{display:block}.outline li ul{padding-left:12px}.outline a,.outline a:visited{color:var(--muted);text-decoration:none}.outline a:hover{text-decoration:underline}
         .outline a[aria-current]{color:var(--fg)}}
         @media(max-width:480px){body{margin-block:24px;padding-inline:16px}.thesis{font-size:1.5rem}}
@@ -493,7 +501,7 @@ internal static class Page
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid,.bench .rule{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
-        .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-size:.875rem;font-variant-numeric:tabular-nums}
+        .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}details{margin-top:40px}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-size:.875rem;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
         #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px #0003}
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
