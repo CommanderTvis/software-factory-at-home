@@ -78,3 +78,7 @@ run = "dotnet run --file profiling/report.cs --"
 [tasks."profile:memory"]
 description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure chart)"
 run = "profiling/run.sh"
+
+[tasks.compat]
+description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
+run = "compat/run.sh"

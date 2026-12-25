@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Подключается к обычной сборке чужого проекта и записывает командную строку каждого вызова csc:
+    один файл на вызов, строки «вид<TAB>значение». Сама сборка идёт как всегда.
+  -->
+  <PropertyGroup>
+    <ProvideCommandLineArgs>true</ProvideCommandLineArgs>
+  </PropertyGroup>
+  <Target Name="SfahCompatCapture" AfterTargets="CoreCompile" Condition="'@(CscCommandLineArgs)' != ''">
+    <ItemGroup>
+      <_CompatLine Include="project%09$(MSBuildProjectName) $(TargetFramework)" />
+      <_CompatLine Include="cwd%09$(MSBuildProjectDirectory)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(SfahCompatCapture)/$(MSBuildProjectName).$(TargetFramework).$([System.Guid]::NewGuid().ToString('N')).txt"
+                      Lines="@(_CompatLine);@(CscCommandLineArgs->'arg%09%(Identity)')" Overwrite="true" />
+  </Target>
+</Project>

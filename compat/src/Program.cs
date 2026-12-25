@@ -1,0 +1,33 @@
+using Sfah.Compat;
+
+// compat diff   <папка> <SDK> [--runs N] [--jobs N] [--seed N] [--variants patched,traced] [--only проект]
+// compat api    <папка> <SDK>
+// compat suites <отчёты стокового> <отчёты патченого>
+// compat perf   <папка> <SDK> [--repeat N]
+// <папка> — рабочая папка, которую наполнили скрипты compat/*.sh.
+if (args.Length < 3)
+{
+    Console.Error.WriteLine("compat diff|api|suites|perf <папка> <SDK> [параметры]");
+    return 2;
+}
+
+var options = new Options(args.Skip(3).ToArray());
+return args[0] switch
+{
+    "diff" => new Differ(args[1], args[2], options).Run(),
+    "api" => PublicApi.Compare(args[1], args[2]),
+    "suites" => Suites.Compare(args[1], args[2]),
+    "perf" => new Perf(args[1], args[2], options).Run(),
+    _ => 2,
+};
+
+internal sealed class Options(string[] args)
+{
+    public string Get(string name, string fallback)
+    {
+        var index = Array.IndexOf(args, "--" + name);
+        return index >= 0 ? args[index + 1] : fallback;
+    }
+
+    public int Get(string name, int fallback) => int.Parse(Get(name, fallback.ToString()));
+}

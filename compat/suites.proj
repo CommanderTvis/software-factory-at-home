@@ -1,0 +1,14 @@
+<Project>
+  <!-- Собирает тесты компилятора C# из исходников Roslyn. WinRT есть только для .NET Framework. -->
+  <ItemGroup>
+    <Suite Include="$(Roslyn)/src/Compilers/CSharp/Test/*/*.csproj" Exclude="$(Roslyn)/src/Compilers/CSharp/Test/WinRT/*.csproj" />
+    <Suite Include="$(Roslyn)/src/Compilers/Core/CodeAnalysisTest/*.csproj" />
+  </ItemGroup>
+  <Target Name="Restore">
+    <MSBuild Projects="@(Suite)" Targets="Restore" Properties="Configuration=Debug" />
+  </Target>
+  <Target Name="Build">
+    <MSBuild Projects="@(Suite)" Targets="Build" BuildInParallel="true"
+             Properties="Configuration=Debug;TargetFramework=net10.0;RunAnalyzers=false;RunAnalyzersDuringBuild=false" />
+  </Target>
+</Project>
