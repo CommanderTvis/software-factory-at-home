@@ -13,6 +13,8 @@ One compile daemon for the whole machine and the `sfah` CLI, through which agent
 
 The product closes two gaps. C# has no counterpart to `tsc --noEmit`, although after an edit the front end is often all an agent needs: `sfah check` provides that button and is useful from the first agent. Existing reuse knows nothing about worktrees: MSBuild skips a project only if nothing in it has changed, and every worktree pays for everything again. A cache shared between worktrees is needed from the second agent on.
 
+The CLI is designed only for agents. A person does one thing: adds the skill, for all their projects or for a single one. Everything else, from installing the program to removing it, the agent does by following the skill.
+
 The first adapted compiler is Roslyn (C#). The daemon and the CLI are built so that Kotlin and Rust can be added as new workers.
 
 ## System shape
@@ -113,7 +115,14 @@ A generator can read files and the environment beyond its declared inputs, and t
 
 ## Build and launch
 
-There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs Software Factory at Home with one command, `curl … | sh`, on macOS and Linux and through winget on Windows, and uses their own .NET SDK. This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
+There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The person adds the skill and uses their own .NET SDK. The skill tells the agent how to install the program: `curl … | sh` on macOS and Linux, winget on Windows.
+
+!control select skill-scope
+= The person chooses: all projects or one — a trial in one project does not touch the others
+- Always for all projects — one step and nothing to choose
+- Always in the repository — the whole team gets it with the code
+
+This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
 
 ```shell
 sfah link      # install the csc replacement
@@ -144,5 +153,7 @@ The architecture rests on three choices. An own Roslyn with targeted patches giv
 - The patches do not change the compiler's checks, lowerings, passes or public API.
 - Mutable compilation state belongs to one worktree.
 - A worker does not lock worktree files: analyzers and generators are loaded from a shadow copy, so building and deleting a worktree works on Windows too.
+- A person never has to run `sfah`: the skill is enough.
+- A skill added to one project does not change how other projects are built.
 - When the daemon is unavailable, the replaced `csc` runs the stock one and the build succeeds.
 - The memory of all workers fits a common budget: first the cache is evicted, then requests queue.

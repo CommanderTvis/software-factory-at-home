@@ -33,6 +33,7 @@ The first build compiles Roslyn and needs a lot of memory. Run one heavy build, 
 
 - A wrong "clean" answer is the worst bug this project can have. When reuse is in doubt, check again in full. A bug in reuse gets a test that fails without the fix.
 - If the daemon cannot compile, `dotnet build` must still work through the stock `csc`.
+- Only agents use the CLI. A person adds the skill, for all projects or for one, and never has to run `sfah`. Design commands, output and errors for an agent, and describe installation and setup in the skill.
 - New scripts are C# file-based apps (`dotnet run --file x.cs`), not Python or shell. The exception is `packaging/install.sh`.
 - Code comments and CLI messages are in Russian. Documents, reports and this file are in English.
 - In prose the product is "Software Factory at Home". `sfah` is only the command.
