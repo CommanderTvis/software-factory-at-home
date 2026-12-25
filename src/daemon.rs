@@ -520,15 +520,16 @@ impl Daemon {
         began: Instant,
         waited: &mut Duration,
     ) -> Result<Response, Failure> {
-        let kind = if matches!(request.op.as_str(), "check" | "stats") {
+        let kind = if request.op == "check" {
             Kind::Check
         } else {
             Kind::Background
         };
         // Первый кадр уходит сразу: клиент узнаёт, что демон принял запрос.
         self.beat(stream, Stage::Queued)?;
-        let ticket = self.queue.enter(&request.root, kind);
-        while !ticket.wait(BEAT) {
+        // `stats` ничего не компилирует: `sfah doctor` отвечает и тогда, когда все места заняты или память выше бюджета.
+        let ticket = (request.op != "stats").then(|| self.queue.enter(&request.root, kind));
+        while ticket.as_ref().is_some_and(|ticket| !ticket.wait(BEAT)) {
             self.beat(stream, Stage::Queued)?;
             let stall = self.limits.stall;
             if began.elapsed() > stall && self.queue.stalled() > stall {

@@ -715,6 +715,35 @@ fn big_build_starves_neither_a_check_nor_another_build() {
     assert_eq!(begins.len(), 11);
 }
 
+/// `sfah doctor` спрашивает `stats` через демон. Он ничего не компилирует и не ждёт ни мест, ни памяти.
+#[test]
+fn doctor_request_does_not_wait_for_the_queue() {
+    let bench = Bench::with("1", "");
+    let running = bench.csc("main", "gate:open").spawn().unwrap();
+    bench.wait_event("begin main gate:open");
+    bench.write("memory", "150");
+    until("память выше бюджета", || {
+        bench.status()["overBudget"] == true
+    });
+    let queued = bench.csc("other", "ok").spawn().unwrap();
+    until("очередь", || bench.status()["queued"] == 1);
+    let worker = bench.status()["workers"][0]["id"].clone();
+    let mut stream = bench.connect();
+    let request = json!({"op": "stats", "worker": {"id": worker, "program": "", "args": []}});
+    send(&mut stream, &request).unwrap();
+    let answer = wait_for("ответ на stats", || {
+        receive(&mut stream)
+            .ok()
+            .filter(|frame| frame["stage"].is_null())
+    });
+    assert_eq!(answer["stats"]["resultHits"], 7, "{answer}");
+    assert_eq!(bench.status()["queued"], 1);
+    bench.write("memory", "1");
+    bench.write("open", "");
+    assert_eq!(finish(running), "compiled gate:open\n");
+    assert_eq!(finish(queued), "compiled ok\n");
+}
+
 // Безопасность
 
 #[test]
