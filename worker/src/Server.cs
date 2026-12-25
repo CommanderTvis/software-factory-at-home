@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 
 namespace Sfah.Worker;
@@ -6,6 +7,7 @@ namespace Sfah.Worker;
 internal sealed class Server(CompilerHost host, string pipe)
 {
     private readonly ManualResetEventSlim _stopped = new();
+    private readonly ConcurrentDictionary<ulong, CancellationTokenSource> _running = new();
 
     public int Run()
     {
@@ -35,14 +37,26 @@ internal sealed class Server(CompilerHost host, string pipe)
             {
                 if (Frame.Read(connection) is not { } request)
                     return;
+                var cancellation = new CancellationTokenSource();
+                if (request is { Id: { } id, Op: not "cancel" })
+                    _running[id] = cancellation;
                 Response response;
                 try
                 {
-                    response = Dispatch(request);
+                    response = Dispatch(request, cancellation.Token);
+                }
+                catch (Exception) when (cancellation.IsCancellationRequested)
+                {
+                    response = new Response { ExitCode = 1, Error = "запрос отменён" };
                 }
                 catch (Exception e)
                 {
                     response = new Response { ExitCode = 1, Error = e.ToString() };
+                }
+                finally
+                {
+                    if (request.Id is { } finished)
+                        _running.TryRemove(new(finished, cancellation));
                 }
                 Frame.Write(connection, response);
                 if (request.Op == "shutdown")
@@ -55,14 +69,23 @@ internal sealed class Server(CompilerHost host, string pipe)
         }
     }
 
-    private Response Dispatch(Request request) => request.Op switch
+    private Response Dispatch(Request request, CancellationToken cancellationToken) => request.Op switch
     {
-        "compile" => host.OnCompilerThread(() => host.Compile(request)),
-        "check" => host.Check(request),
-        "verify" => host.Verify(request),
+        "compile" => host.OnCompilerThread(() => host.Compile(request, cancellationToken)),
+        "check" => host.Check(request, cancellationToken),
+        "verify" => host.Verify(request, cancellationToken),
+        "cancel" => Cancel(request),
         "stats" => new Response { Stats = host.GetStats() },
         "trim" => host.Trim(),
         "shutdown" => new Response(),
         _ => new Response { ExitCode = 1, Error = $"неизвестная операция {request.Op}" },
     };
+
+    /// <summary>Запрос с таким номером мог уже закончиться, поэтому неизвестный номер — не ошибка.</summary>
+    private Response Cancel(Request request)
+    {
+        if (request.Id is { } id && _running.TryGetValue(id, out var cancellation))
+            cancellation.Cancel();
+        return new Response();
+    }
 }

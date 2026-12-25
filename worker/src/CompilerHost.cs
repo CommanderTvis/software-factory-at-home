@@ -48,9 +48,9 @@ internal sealed class CompilerHost
 
     private static string MvidOf(Type type) => type.Module.ModuleVersionId.ToString("N");
 
-    public Response Check(Request request) => _solutions.Check(request);
+    public Response Check(Request request, CancellationToken cancellationToken) => _solutions.Check(request, cancellationToken);
 
-    public Response Verify(Request request) => _solutions.Verify(request);
+    public Response Verify(Request request, CancellationToken cancellationToken) => _solutions.Verify(request, cancellationToken);
 
     /// <summary>Выполняет работу на отдельном потоке с большим стеком.</summary>
     public T OnCompilerThread<T>(Func<T> work)
@@ -78,16 +78,39 @@ internal sealed class CompilerHost
     /// Очередь на компиляцию. Когда память воркера подходит к пределу, сначала вытесняется кэш,
     /// а затем новые компиляции ждут, пока закончатся начатые.
     /// </summary>
-    private void Enter()
+    private void Enter(CancellationToken cancellationToken)
     {
-        _slots.Wait();
+        _slots.Wait(cancellationToken);
         if (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit)
         {
             Trim();
-            while (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit && Volatile.Read(ref _running) > 0)
+            while (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit && Volatile.Read(ref _running) > 0 && !cancellationToken.IsCancellationRequested)
                 Thread.Sleep(50);
         }
         Interlocked.Increment(ref _running);
+    }
+
+    /// <summary>Ждёт сторонний процесс и возвращает его вывод. Отмена завершает его вместе с дочерними.</summary>
+    public static (int ExitCode, string Output, string Errors) Execute(ProcessStartInfo start, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var process = Process.Start(start)!;
+        using var cancellation = cancellationToken.Register(() =>
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+            {
+                // Процесс успел закончиться сам.
+            }
+        });
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        cancellationToken.ThrowIfCancellationRequested();
+        return (process.ExitCode, output, errors.Result);
     }
 
     /// <summary>Запуск стороннего процесса. Потолок кучи задан только воркеру и по наследству перейти не должен.</summary>
@@ -99,11 +122,12 @@ internal sealed class CompilerHost
     }
 
     /// <summary>Работа вне воркера, которая занимает машину так же, как компиляция.</summary>
-    public T InQueue<T>(Func<T> work)
+    public T InQueue<T>(Func<T> work, CancellationToken cancellationToken)
     {
-        Enter();
+        Enter(cancellationToken);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return work();
         }
         finally
@@ -118,7 +142,8 @@ internal sealed class CompilerHost
         _slots.Release();
     }
 
-    public Response Compile(Request request)
+    /// <exception cref="OperationCanceledException">Запрос отменён. Ни в кэш, ни в базы для правок его результат не попал.</exception>
+    public Response Compile(Request request, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
         var args = ExpandResponseFiles(request.Args, request.Cwd);
@@ -132,29 +157,29 @@ internal sealed class CompilerHost
         return InQueue(() =>
         {
             watch.Restart();
-            return CompileNow(request, args, parsed, key, outputs) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
-        });
+            return CompileNow(request, args, parsed, key, outputs, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+        }, cancellationToken);
     }
 
-    private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs)
+    private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs, CancellationToken cancellationToken)
     {
         var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
         string[] references = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
         if (project is not null
-            && CheckEdit(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request) is { } quick)
+            && CheckEdit(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request, cancellationToken) is { } quick)
         {
-            if (VerifiesIncremental && Compare(quick, Run(request, args, parsed, shared: false, out _)) is { } difference)
+            if (VerifiesIncremental && Compare(quick, Run(request, args, parsed, shared: false, out _, cancellationToken)) is { } difference)
                 return difference;
             if (quick.ExitCode == 0 && key == _results.GetKey(args, parsed, request))
                 _results.Store(key!, request, quick, outputs!);
             return quick with { Incremental = true };
         }
 
-        var response = Run(request, args, parsed, shared: !request.NoCache, out var known);
+        var response = Run(request, args, parsed, shared: !request.NoCache, out var known, cancellationToken);
         if (response.ExitCode != 0 && !request.NoCache)
         {
             // Ложная ошибка заставит агента чинить правильный код, поэтому она подтверждается без кэша.
-            var confirmed = Run(request, args, parsed, shared: false, out _);
+            var confirmed = Run(request, args, parsed, shared: false, out _, cancellationToken);
             if (confirmed.ExitCode == 0)
             {
                 Interlocked.Increment(ref _mismatches);
@@ -181,13 +206,13 @@ internal sealed class CompilerHost
     }
 
     /// <summary>Проверка правки ускоряет, но не обязана получиться: при любом сбое в ней проект проверяется целиком.</summary>
-    private Response? CheckEdit(string project, string[] files, string[] references, Request request)
+    private Response? CheckEdit(string project, string[] files, string[] references, Request request, CancellationToken cancellationToken)
     {
         try
         {
-            return _incremental.TryCheck(project, files, references, request.Root, request.WantReference, CancellationToken.None);
+            return _incremental.TryCheck(project, files, references, request.Root, request.WantReference, cancellationToken);
         }
-        catch (Exception e) when (!VerifiesIncremental && e is not OutOfMemoryException)
+        catch (Exception e) when (!VerifiesIncremental && e is not (OutOfMemoryException or OperationCanceledException))
         {
             Console.Error.WriteLine($"правка проверена целиком из-за сбоя: {e}");
             return null;
@@ -214,7 +239,7 @@ internal sealed class CompilerHost
         };
     }
 
-    private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known)
+    private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known, CancellationToken cancellationToken)
     {
         var directory = request.Cwd;
         var loader = _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, directory)));
@@ -222,7 +247,9 @@ internal sealed class CompilerHost
             args, new BuildPaths(_roslyn, directory, _roslyn, request.TempDir), request.LibDir, loader,
             shared ? _trees : null, shared ? _metadata : null, request.Check, request.WantReference, request.Root);
         var output = new StringWriter(CultureInfo.InvariantCulture);
-        var exitCode = compiler.Run(output);
+        var exitCode = compiler.Run(output, cancellationToken);
+        // Прерванный csc сообщает об ошибке, а не бросает исключение. Дальше такой результат идти не должен.
+        cancellationToken.ThrowIfCancellationRequested();
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
         known = compiler.Checked;
         if (known is not null)

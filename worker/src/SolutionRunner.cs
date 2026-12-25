@@ -18,24 +18,24 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     /// <summary>Что подставлять вместо выхода проекта: ссылочную сборку или, для анализаторов, настоящую.</summary>
     private sealed record Built(string? Reference, string? Assembly);
 
-    public Response Check(Request request) => Run(request, (node, args) =>
+    public Response Check(Request request, CancellationToken cancellationToken) => Run(request, (node, args) =>
     {
         var response = host.Compile(request with
         {
             Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true,
-        });
+        }, cancellationToken);
         string? assembly = null;
         if (node.IsAnalyzer && response is { ExitCode: 0, Error: null })
         {
-            var built = BuildAnalyzer(request, node, args);
+            var built = BuildAnalyzer(request, node, args, cancellationToken);
             if (built.ExitCode != 0 || built.Error is not null)
                 return (built, new Built(response.Reference, null));
             assembly = built.Reference;
         }
         return (response, new Built(response.Reference, assembly));
-    });
+    }, cancellationToken);
 
-    public Response Verify(Request request) => Run(request, (node, args) =>
+    public Response Verify(Request request, CancellationToken cancellationToken) => Run(request, (node, args) =>
     {
         var directory = Directory.CreateTempSubdirectory("sfah-verify-").FullName;
         try
@@ -62,28 +62,28 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 
             // Оба компилятора пишут в одни и те же пути: полный путь PDB входит в сборку.
             string[] redirected = [.. args.Select(arg => Redirect(arg, directory)).OfType<string>()];
-            var stockOutput = Timed("csc", () => RunStock(redirected, node.Directory, directory));
+            var stockOutput = Timed("csc", () => RunStock(redirected, node.Directory, directory, cancellationToken));
             var stockFiles = TakeFiles(directory);
 
             var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory };
-            var fresh = Timed("sfah", () => host.Compile(compile));
+            var fresh = Timed("sfah", () => host.Compile(compile, cancellationToken));
             Compare("код завершения", stockOutput.ExitCode.ToString(), fresh.ExitCode.ToString());
             Compare("вывод", Normalize(stockOutput.Output), Normalize(fresh.Output));
             Compare("содержимое сборок", stockFiles, TakeFiles(directory));
 
             if (fresh.ExitCode == 0)
             {
-                var cached = Timed("кэш", () => host.Compile(compile));
+                var cached = Timed("кэш", () => host.Compile(compile, cancellationToken));
                 Compare("вывод из кэша", Normalize(stockOutput.Output), Normalize(cached.Output));
                 Compare("содержимое сборок из кэша", stockFiles, TakeFiles(directory));
             }
 
-            var check = Timed("check", () => host.Compile(request with { Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true }));
+            var check = Timed("check", () => host.Compile(request with { Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true }, cancellationToken));
             Compare("диагностики проверки", CompilerDiagnostics(stockOutput.Output), CompilerDiagnostics(check.Output));
 
             string? assembly = null;
             if (node.IsAnalyzer && check.ExitCode == 0)
-                assembly = BuildAnalyzer(request, node, args).Reference;
+                assembly = BuildAnalyzer(request, node, args, cancellationToken).Reference;
             if (request.Verbose)
                 report.Insert(0, $"{name}: {string.Join(", ", times)}\n");
             var response = new Response { ExitCode = mismatched ? 1 : 0, Output = report.ToString() };
@@ -93,14 +93,14 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         {
             Directory.Delete(directory, recursive: true);
         }
-    });
+    }, cancellationToken);
 
-    private Response Run(Request request, Func<Node, string[], (Response Response, Built Built)> step)
+    private Response Run(Request request, Func<Node, string[], (Response Response, Built Built)> step, CancellationToken cancellationToken)
     {
         if (FindTarget(request, out var problem) is not { } target)
             return new Response { ExitCode = 2, Output = problem + "\n" };
         var watch = Stopwatch.StartNew();
-        var (plan, error) = plans.Get(target, request.Root, request.Configuration, request.NoCache);
+        var (plan, error) = plans.Get(target, request.Root, request.Configuration, request.NoCache, cancellationToken);
         if (plan is null)
             return new Response { ExitCode = 1, Output = error };
 
@@ -113,6 +113,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             var dependencies = node.Dependencies.Select(d => steps[d]).ToArray();
             steps[index] = Task.WhenAll(dependencies).ContinueWith(_ =>
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var replacements = new Dictionary<string, Built>(StringComparer.Ordinal);
                 foreach (var dependency in node.Dependencies)
                 {
@@ -264,7 +265,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     }
 
     /// <summary>Анализатор из того же решения нужен настоящей сборкой: он выполняется внутри компилятора.</summary>
-    private Response BuildAnalyzer(Request request, Node node, string[] args)
+    private Response BuildAnalyzer(Request request, Node node, string[] args, CancellationToken cancellationToken)
     {
         var name = args.First(a => a.StartsWith("/out:", StringComparison.OrdinalIgnoreCase))[5..].Trim('"');
         var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(request.Root + "\n" + node.Project.Project + "\n" + node.Project.Framework)))[..32];
@@ -276,7 +277,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             .. args.Where(a => !dropped.Any(d => a.StartsWith(d, StringComparison.OrdinalIgnoreCase))),
             "/debug-", "/skipanalyzers+", $"/pathmap:{request.Root}{Path.DirectorySeparatorChar}=/_/", "/out:" + target,
         ];
-        var response = host.Compile(request with { Op = "compile", Args = build, Cwd = node.Directory, Check = false });
+        var response = host.Compile(request with { Op = "compile", Args = build, Cwd = node.Directory, Check = false }, cancellationToken);
         return response.ExitCode == 0 && response.Error is null
             ? response with { Reference = host.StoreAnalyzer(target) }
             : response;
@@ -309,14 +310,14 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return string.Join('\n', lines);
     }
 
-    private (int ExitCode, string Output) RunStock(string[] args, string cwd, string directory)
+    private (int ExitCode, string Output) RunStock(string[] args, string cwd, string directory, CancellationToken cancellationToken)
     {
         var response = Path.Combine(directory, "args.rsp");
         File.WriteAllLines(response, args.Where(a => !a.Equals("/noconfig", StringComparison.OrdinalIgnoreCase)).Select(Quote));
         // Каждый стоковый csc — отдельный процесс вне бюджета памяти, поэтому на весь воркер он один.
         lock (_stock)
         {
-            return host.InQueue(Start);
+            return host.InQueue(Start, cancellationToken);
         }
 
         (int, string) Start()
@@ -324,11 +325,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             var start = CompilerHost.Tool(dotnet, cwd);
             foreach (var argument in new[] { "exec", Path.Combine(roslyn, "csc.dll"), "/noconfig", "@" + response })
                 start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return (process.ExitCode, output + errors.Result);
+            var (exitCode, output, errors) = CompilerHost.Execute(start, cancellationToken);
+            return (exitCode, output + errors);
         }
     }
 

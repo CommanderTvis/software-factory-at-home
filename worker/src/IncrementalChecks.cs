@@ -183,6 +183,7 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
         {
             if (new Attempt(known, changed!, replaced!, metadata, root, wantReference, store, cancellationToken).Run() is not { } result)
                 continue;
+            cancellationToken.ThrowIfCancellationRequested();
             Touch(known);
             if (result.Next is not null)
                 Add(key, result.Next);

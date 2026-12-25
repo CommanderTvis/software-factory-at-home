@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -53,7 +52,7 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
     private readonly Lock _msbuild = new();
     private readonly Dictionary<string, Lock> _captures = [];
 
-    public (ProjectPlan? Plan, string Error) Get(string target, string root, string configuration, bool refresh)
+    public (ProjectPlan? Plan, string Error) Get(string target, string root, string configuration, bool refresh, CancellationToken cancellationToken)
     {
         var key = GetKey(target, root, configuration);
         var path = Path.Combine(directory, "plans", key + ".json");
@@ -73,7 +72,7 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
             string error;
             // Разные решения тоже ждут друг друга: память процессов MSBuild в бюджет воркера не входит.
             lock (_msbuild)
-                (plan, error) = Capture(target, root, configuration);
+                (plan, error) = Capture(target, root, configuration, cancellationToken);
             if (plan is null)
                 return (null, error);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -144,7 +143,7 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
         }
     }
 
-    private (ProjectPlan? Plan, string Error) Capture(string target, string root, string configuration)
+    private (ProjectPlan? Plan, string Error) Capture(string target, string root, string configuration, CancellationToken cancellationToken)
     {
         var output = Directory.CreateTempSubdirectory("sfah-capture-").FullName;
         try
@@ -164,24 +163,21 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
                      })
                 start.ArgumentList.Add(argument);
 
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            var log = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
+            var (exitCode, log, errors) = CompilerHost.Execute(start, cancellationToken);
             var files = Directory.GetFiles(output, "*.txt");
             if (files.Length == 0)
-                return (null, $"MSBuild не смог подготовить проекты (код {process.ExitCode})\n{log}{errors.Result}".TrimEnd() + "\n");
+                return (null, $"MSBuild не смог подготовить проекты (код {exitCode})\n{log}{errors}".TrimEnd() + "\n");
 
             var projects = files.Select(file => ParseCapture(File.ReadAllLines(file), root))
                 .Where(project => project is not null)
                 // Проект, на который ссылаются с разными глобальными свойствами, MSBuild может обойти несколько раз.
                 .DistinctBy(project => (project!.Project, project.Framework))
                 .OrderBy(project => project!.Project, StringComparer.Ordinal).ThenBy(project => project!.Framework, StringComparer.Ordinal);
-            var problems = process.ExitCode == 0 ? "" : string.Concat(log.Split('\n')
+            var problems = exitCode == 0 ? "" : string.Concat(log.Split('\n')
                 .Where(line => line.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(line => line.Trim()).Distinct()
                 .Select(line => line.Replace(root, RootMark, StringComparison.Ordinal) + "\n"));
-            if (process.ExitCode != 0 && problems.Length == 0)
-                problems = $"MSBuild завершился с кодом {process.ExitCode}\n";
+            if (exitCode != 0 && problems.Length == 0)
+                problems = $"MSBuild завершился с кодом {exitCode}\n";
             return (new ProjectPlan { Projects = [.. projects!], Errors = problems }, "");
         }
         finally
