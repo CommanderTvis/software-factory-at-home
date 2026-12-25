@@ -69,6 +69,10 @@ run = "uv run --no-project --python '>=3.11' bench/bench.py"
 description = "Напечатать таблицы по bench/results"
 run = "uv run --no-project --python '>=3.11' bench/report.py"
 
+[tasks.report]
+description = "HTML-отчёт docs/memory-areas.html по данным с паспортом замера, -- --check сверяет готовый с данными"
+run = "dotnet run --file profiling/report.cs --"
+
 [tasks."profile:memory"]
 description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure chart)"
 run = "profiling/run.sh"

@@ -1,0 +1,364 @@
+#!/usr/bin/env dotnet
+// Рисует HTML-отчёт: чем занята память компилятора от начала компиляции до конца, у стока и у демона sfah.
+//
+// Слева сток: корень и под ним worktree. Справа воркер демона: корень, затем worktree. Масштаб у всех графиков один,
+// ширина подписана временем компиляции. Данные готовит mise run profile:areas, формат описан у Subject.Load.
+// Что рисовать, перечислено в profiling/report.json. Одни и те же данные дают тот же файл до байта.
+//
+//   mise run report               пересоздать docs/memory-areas.html
+//   mise run report -- --check    убедиться, что он соответствует данным, ничего не записывая
+//   --contents ФАЙЛ, --out ФАЙЛ   другой список таблиц и другое место
+#:property PublishAot=false
+#:include ../scripts/lib/Provenance.cs
+
+using System.Globalization;
+using System.Net;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+return Provenance.Run(() =>
+{
+    string Option(string name, string otherwise) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : Path.Combine(Provenance.Root, otherwise);
+    var contents = Option("--contents", "profiling/report.json");
+    var target = Option("--out", "docs/memory-areas.html");
+    var page = Page.Render(JsonNode.Parse(File.ReadAllText(contents))!, Path.GetDirectoryName(Path.GetFullPath(contents))!);
+    if (!args.Contains("--check"))
+        File.WriteAllText(target, page);
+    else if (!File.Exists(target) || File.ReadAllText(target) != page)
+        throw new Refusal($"{target}: не соответствует данным, пересоздайте: mise run report");
+    Console.WriteLine(args.Contains("--check") ? $"{target}: соответствует данным" : target);
+});
+
+internal sealed record Moment(double At, string Phase, Dictionary<string, double> Areas, Dictionary<string, double> Shared)
+{
+    public double Total => Areas.Values.Sum();
+}
+
+internal sealed record Scenario(List<Moment> Moments, Dictionary<string, string> Summary, double Seconds)
+{
+    public Moment Peak { get; } = Moments.MaxBy(m => m.Total)!;
+}
+
+internal static class Subject
+{
+    /// <summary>Длинная таблица: scenario, ms, phase, area, mb, shared_mb. Рядом .summary.tsv: scenario, seconds, runs, peak_mb...</summary>
+    public static Dictionary<string, Scenario> Load(string path, string summaryPath)
+    {
+        var summaries = Rows(summaryPath).ToDictionary(row => row["scenario"]);
+        var scenarios = new Dictionary<string, Scenario>();
+        foreach (var rows in Rows(path).GroupBy(row => row["scenario"]))
+        {
+            if (!summaries.TryGetValue(rows.Key, out var summary))
+                throw new Refusal($"{path}: нет сводки для {rows.Key}");
+            var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key).Select(g => new Moment(
+                g.Key / 1000,
+                g.First()["phase"],
+                g.ToDictionary(Area, row => Number(row["mb"])),
+                g.ToDictionary(Area, row => Math.Min(Number(row["shared_mb"]), Number(row["mb"]))))).ToList();
+            // Состав снят отдельными запусками, поэтому ход растянут до медианы времени.
+            var seconds = Number(summary["seconds"]);
+            var last = moments[^1].At is > 0 and var end ? end : 1;
+            scenarios[rows.Key] = new([.. moments.Select(m => m with { At = m.At * seconds / last })], summary, seconds);
+        }
+        return scenarios;
+
+        string Area(Dictionary<string, string> row) => Page.Areas.ContainsKey(row["area"]) ? row["area"] : throw new Refusal($"{path}: неизвестная область {row["area"]}");
+    }
+
+    public static double Number(string text) => text == "" ? 0 : double.Parse(text, CultureInfo.InvariantCulture);
+
+    private static List<Dictionary<string, string>> Rows(string path)
+    {
+        var lines = File.ReadAllLines(path);
+        var names = lines[0].Split('\t');
+        return [.. lines.Skip(1).Select(line => names.Zip(line.Split('\t')).ToDictionary(p => p.First, p => p.Second))];
+    }
+}
+
+internal static class Page
+{
+    private const string Title = "C# compiler memory: stock and the sfah daemon";
+    private const double Pad = 16, Axis = 44, Gap = 56, Width = 1180, Plot = 230;
+
+    // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
+    public static readonly OrderedDictionary<string, string> Areas = new()
+    {
+        ["runtime"] = "Code, JIT and memory outside the heap",
+        ["text"] = "Source texts and green nodes",
+        ["trees"] = "Syntax trees",
+        ["metadata"] = "Reference metadata",
+        ["symbols"] = "Source symbols",
+        ["bodies"] = "Method bodies: binding and analysis",
+        ["emit"] = "IL, PDB and write buffers",
+        ["other"] = "Other live objects",
+        ["garbage"] = "Garbage and empty heap",
+    };
+
+    private sealed record Figure(string Title, string Note, (string Title, string Scenario) Root, (string Title, string Scenario) Worktree, (string Title, string[] Scenarios) Daemon);
+
+    private static readonly (string, string) Stock = ("Stock, root", "stock-root"), Shared = ("Stock, worktree, compiler server shared with the root", "stock-worktree");
+
+    private static readonly Figure[] Figures =
+    [
+        new("Checking an edit", "sfah check writes no DLL and runs no analyzers; stock does both.", Stock, Shared, ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
+        new("Equal work: stock without analyzers and without writing a DLL", "", ("Stock, root", "stock-root-noemit"), ("Stock, worktree", "stock-worktree-noemit"),
+            ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
+        new("Building a DLL", "Both sides write a DLL and run analyzers.", Stock, Shared, ("sfah daemon, build", ["sfah-build-root", "sfah-build-worktree"])),
+    ];
+
+    public static string Render(JsonNode contents, string directory)
+    {
+        var body = "";
+        var zones = new JsonArray();
+        foreach (var subject in contents["subjects"]!.AsArray())
+        {
+            var path = Path.Combine(directory, (string)subject!["data"]!);
+            var summary = Path.ChangeExtension(path, ".summary.tsv");
+            var passport = Provenance.Load(path, summary);
+            if (Provenance.Outdated(passport) is { Length: > 0 } changed)
+                Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
+            var data = Subject.Load(path, summary);
+            body += $"<h2>{Escape((string)subject["label"]!)}</h2>{Origin(passport)}";
+            foreach (var figure in Figures)
+            {
+                // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
+                string[] needed = [figure.Root.Scenario, figure.Worktree.Scenario, .. figure.Daemon.Scenarios];
+                if (figure != Figures[0] && !needed.All(data.ContainsKey))
+                    continue;
+                var (svg, found) = Draw(data, figure);
+                zones.Add(found);
+                body += $"<h3>{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
+            }
+            body += Table(data);
+        }
+        var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<p class=\"note\">{Escape((string)note!)}</p>"));
+        // Текст «</» закрыл бы тег script раньше времени.
+        var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
+        var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1>{notes}{body}"
+            + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
+    }
+
+    /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
+    private static string Origin(JsonObject passport)
+    {
+        var text = "";
+        foreach (var session in passport["sessions"]!.AsArray().Select(s => s!.AsObject()))
+        {
+            var machine = session["machine"]!;
+            string[] facts =
+            [
+                $"{((string)session["date"]!)[..10]}: {machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, {machine["system"]}",
+                .. session.Where(p => p.Key is not ("date" or "command" or "machine" or "code" or "sources")).Select(p => $"{p.Key} {p.Value}"),
+                .. session["sources"]!.AsObject().Select(p => $"{p.Key}: {p.Value}"),
+                "sfah code: " + string.Join(", ", session["code"]!.AsObject().Select(p => $"{p.Key} {((string)p.Value!)[..10]}")),
+            ];
+            text += $"<p class=\"note\">{Escape(string.Join("; ", facts))}</p><p class=\"note\">Repeat: <code>{Escape((string)session["command"]!)}</code></p>";
+        }
+        return text;
+    }
+
+    private static string Escape(string text) => WebUtility.HtmlEncode(text);
+
+    private static string Number(double value, int digits = 0) => value.ToString("N" + digits).Replace('-', '−');
+
+    private static string Seconds(double value) => Number(value, value >= 100 ? 0 : value >= 1 ? 1 : 2) + " s";
+
+    private static string Text(double x, double y, string value, string style, string anchor = "start") =>
+        $"<text class=\"{style}\" x=\"{x:F1}\" y=\"{y:F1}\" text-anchor=\"{anchor}\">{Escape(value)}</text>";
+
+    private static string Line(string style, double x1, double y1, double x2, double y2, string extra = "") =>
+        $"<line class=\"{style}\" x1=\"{x1:F1}\" y1=\"{y1:F1}\" x2=\"{x2:F1}\" y2=\"{y2:F1}\"{extra}/>";
+
+    private static (string Svg, JsonArray Zones) Draw(Dictionary<string, Scenario> data, Figure figure)
+    {
+        string[] all = [figure.Root.Scenario, figure.Worktree.Scenario, .. figure.Daemon.Scenarios];
+        double Time(string name) => data.TryGetValue(name, out var scenario) ? scenario.Seconds : 0;
+        var limit = all.Where(data.ContainsKey).Max(name => data[name].Peak.Total) * 1.08;
+        var wide = Math.Max(Time(figure.Root.Scenario), Time(figure.Worktree.Scenario));
+        var daemon = figure.Daemon.Scenarios.Sum(Time);
+        // Место без данных занимает 150 точек.
+        var free = Width - 2 * Pad - 2 * Axis - Gap;
+        var sx = Math.Min((free - (daemon > 0 ? 0 : 150)) / (wide + daemon), wide > 0 ? 560 / wide : free);
+        var sy = Plot / limit;
+        double left = Pad + Axis, right = Pad + 2 * Axis + Gap + Math.Max(wide * sx, 150), y = 34;
+        var parts = new List<string>();
+        var zones = new JsonArray();
+        foreach (var (title, scenario) in new[] { figure.Root, figure.Worktree })
+        {
+            parts.Add(Text(left, y, title, "name"));
+            Panel(data, [scenario], left, y + 24, sx, sy, limit, parts, zones);
+            y += 24 + Plot + 72;
+        }
+        parts.Add(Text(right, 34, figure.Daemon.Title, "name"));
+        Panel(data, figure.Daemon.Scenarios, right, 58, sx, sy, limit, parts, zones);
+        var height = Math.Max(y - 20, Breakdown(data, all, right - Axis + 8, 58 + Plot + 96, parts));
+        var width = Math.Max(Width, right - Axis + 8 + 292 + 3 * 76 + Pad);
+        var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
+            + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker>"
+            + "<pattern id=\"shared\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"3\" height=\"6\" class=\"hatch\"/></pattern></defs>"
+            + $"<rect class=\"bg\" width=\"{width:F0}\" height=\"{height:F0}\"/>";
+        return (head + string.Concat(parts) + "<line class=\"cursor\" visibility=\"hidden\"/></svg>", zones);
+    }
+
+    /// <summary>График одного процесса: сценарии идут подряд, под каждым выносная линия с временем.</summary>
+    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, double limit, List<string> parts, JsonArray zones)
+    {
+        var floor = top + Plot;
+        var known = names.Where(data.ContainsKey).ToArray();
+        var width = known.Sum(name => data[name].Seconds) * sx;
+        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 6);
+        for (var mb = 0; mb <= limit; mb += step)
+        {
+            parts.Add(Line("grid", left, floor - mb * sy, left + Math.Max(width, 150), floor - mb * sy));
+            parts.Add(Text(left - 6, floor - mb * sy + 4, Number(mb), "tick", "end"));
+        }
+        parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
+        if (known.Length == 0)
+        {
+            parts.Add($"<rect class=\"missing\" x=\"{left:F1}\" y=\"{top:F1}\" width=\"150\" height=\"{Plot:F0}\"/>");
+            parts.Add(Text(left + 75, top + Plot / 2, "not measured yet", "label", "middle"));
+            return;
+        }
+        var x0 = left;
+        foreach (var name in known)
+        {
+            var scenario = data[name];
+            var moments = scenario.Moments;
+            var x1 = x0 + scenario.Seconds * sx;
+            double[] xs = [.. moments.Select(m => x0 + m.At * sx)];
+            var low = new double[moments.Count];
+            foreach (var area in Areas.Keys)
+            {
+                double[] high = [.. low.Zip(moments, (v, m) => v + m.Areas.GetValueOrDefault(area))];
+                double[] shared = [.. low.Zip(moments, (v, m) => v + m.Shared.GetValueOrDefault(area))];
+                if (moments.Any(m => m.Areas.GetValueOrDefault(area) > 0))
+                    parts.Add(Shape("area", $"var(--{area})", low, high));
+                if (moments.Any(m => m.Shared.GetValueOrDefault(area) > 0))
+                    parts.Add(Shape("shared", "url(#shared)", low, shared));
+                low = high;
+            }
+            double px = x0 + scenario.Peak.At * sx, py = floor - scenario.Peak.Total * sy;
+            parts.Add($"<circle class=\"peak\" cx=\"{px:F1}\" cy=\"{py:F1}\" r=\"3\"/>");
+            // Подпись пика не выходит за свой сценарий, если он достаточно широк.
+            parts.Add(Text(Math.Min(Math.Max(px, x0 + 34), Math.Max(x1 - 34, x0 + 34)), py - 8, Number(scenario.Peak.Total) + " MB", "value", "middle"));
+            // Выносная линия с временем.
+            var dimension = floor + 14;
+            parts.Add(Line("extension", x0, floor + 2, x0, dimension + 4));
+            parts.Add(Line("extension", x1, floor + 2, x1, dimension + 4));
+            if (x1 - x0 > 16)
+                parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, " marker-start=\"url(#head)\" marker-end=\"url(#head)\""));
+            parts.Add(Text((x0 + x1) / 2, dimension + 17, Seconds(scenario.Seconds), "value", "middle"));
+            if (names.Length > 1)
+                parts.Add(Text((x0 + x1) / 2, dimension + 32, name.EndsWith("root", StringComparison.Ordinal) ? "root" : "worktree", "label", "middle"));
+            zones.Add(new JsonObject
+            {
+                ["x0"] = Math.Round(x0, 1), ["x1"] = Math.Round(x1, 1), ["top"] = top, ["base"] = floor,
+                ["moments"] = new JsonArray([.. moments.Zip(xs, (m, x) => (JsonNode)new JsonArray(Math.Round(x, 1), Math.Round(m.At, 2), m.Phase,
+                    new JsonObject(m.Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)Math.Round(p.Value, 1))))))]),
+            });
+            x0 = x1;
+
+            string Shape(string style, string fill, double[] bottom, double[] ceiling)
+            {
+                var points = xs.Zip(ceiling).Concat(xs.Zip(bottom).Reverse()).Select(p => $"{p.First:F1},{floor - p.Second * sy:F1}");
+                return $"<path class=\"{style}\" style=\"fill:{fill}\" d=\"M{string.Join('L', points)}Z\"/>";
+            }
+        }
+        parts.Add(Line("axis", left, floor, left + width, floor));
+    }
+
+    /// <summary>Легенда и числа на пике каждого сценария: видно, какая область дала разницу. Возвращает нижний край.</summary>
+    private static double Breakdown(Dictionary<string, Scenario> data, string[] scenarios, double left, double top, List<string> parts)
+    {
+        parts.Add(Text(left, top, "At the peak, MB", "th"));
+        double[] columns = [.. scenarios.Select((_, i) => left + 292 + i * 76)];
+        foreach (var (i, (side, tree)) in new[] { ("Stock", "root"), ("Stock", "worktree"), ("sfah", "root"), ("sfah", "worktree") }.Index())
+        {
+            parts.Add(Text(columns[i], top - 14, side, "th", "end"));
+            parts.Add(Text(columns[i], top, tree, "th", "end"));
+        }
+        var y = top + 8;
+        foreach (var area in Areas.Keys.Reverse().Where(a => data.Values.Any(s => s.Moments.Any(m => m.Areas.GetValueOrDefault(a) > 0))))
+        {
+            parts.Add(Line("rule", left, y, columns[^1], y));
+            parts.Add($"<rect x=\"{left:F1}\" y=\"{y + 6:F1}\" width=\"11\" height=\"11\" rx=\"1\" style=\"fill:var(--{area})\"/>");
+            parts.Add(Text(left + 18, y + 16, Areas[area], "legend"));
+            Cells(y + 16, "cell", moment => moment.Areas.GetValueOrDefault(area));
+            y += 23;
+        }
+        parts.Add(Line("axis", left, y, columns[^1], y));
+        parts.Add(Text(left, y + 17, "Total", "name"));
+        Cells(y + 17, "name", moment => moment.Total);
+        if (data.Values.Any(s => s.Moments.Any(m => m.Shared.Values.Any(v => v > 0))))
+        {
+            parts.Add($"<rect x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:var(--text)\"/>");
+            parts.Add($"<rect class=\"swatch\" x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:url(#shared)\"/>");
+            parts.Add(Text(left + 18, y + 42, "hatched: already held by the root, the worktree only reads it", "legend"));
+        }
+        return y + 50;
+
+        void Cells(double at, string style, Func<Moment, double> value)
+        {
+            foreach (var (x, name) in columns.Zip(scenarios))
+                parts.Add(Text(x, at, data.TryGetValue(name, out var scenario) ? Number(value(scenario.Peak)) : "—", style, "end"));
+        }
+    }
+
+    private static string Table(Dictionary<string, Scenario> data)
+    {
+        string[] head = ["Scenario", "Time", "Range", "Peak, MB", "Held afterwards, MB", "CPU", "Runs"];
+        var rows = "";
+        foreach (var (name, scenario) in data)
+        {
+            string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
+            string[] cells =
+            [
+                name, Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Number(scenario.Peak.Total),
+                Field("retained_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
+            ];
+            rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";
+        }
+        return $"<div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
+    }
+
+    private const string Light = "--bg:#fff;--fg:#1c1c1e;--muted:#6b6b70;--line:#d9d9de;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
+    private const string Dark = "--bg:#161618;--fg:#ececee;--muted:#9a9aa1;--line:#333338;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
+    private static readonly string Style = """
+        :root{color-scheme:light dark;LIGHT}
+        @media(prefers-color-scheme:dark){:root{DARK}}
+        body,.bench text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+        body{background:var(--bg);color:var(--fg);margin:32px;max-width:1240px;font-size:14px;line-height:1.45}
+        h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:36px 0 2px}h3{font-size:14px;margin:20px 0 2px}p{margin:4px 0;max-width:75ch}.note{color:var(--muted)}
+        .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
+        .bench .name{font-size:13px;font-weight:600}.bench .value{font-size:13px;font-weight:600}.bench .label,.bench .legend{fill:var(--muted)}
+        .bench .legend{font-size:11.5px}.bench .tick{font-size:11px;fill:var(--muted)}.bench .th{font-weight:600;fill:var(--muted)}
+        .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}.bench .shared{stroke:none}.bench .hatch{fill:var(--bg);opacity:.55}
+        .bench .swatch{stroke:var(--fg);stroke-width:.7}.bench .peak{fill:var(--fg)}
+        .bench .grid,.bench .rule{stroke:var(--line);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
+        .bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
+        .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin-top:16px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+        td,th{border:1px solid var(--line);padding:5px 12px;text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--muted);font-weight:500}
+        #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px #0003}
+        #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
+        """.Replace("LIGHT", Light).Replace("DARK", Dark);
+    private const string Script = """
+        const tip=document.getElementById('tip');
+        document.querySelectorAll('svg.bench').forEach((svg,i)=>{const cursor=svg.querySelector('.cursor');
+        const hide=()=>{tip.style.display='none';cursor.setAttribute('visibility','hidden')};
+        svg.addEventListener('pointerleave',hide);svg.addEventListener('pointermove',e=>{
+        const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        const z=ZONES[i].find(z=>p.x>=z.x0&&p.x<=z.x1&&p.y>=z.top-20&&p.y<=z.base);if(!z)return hide();
+        const m=z.moments.reduce((a,b)=>Math.abs(b[0]-p.x)<Math.abs(a[0]-p.x)?b:a);
+        for(const [k,v] of Object.entries({x1:m[0],x2:m[0],y1:z.top,y2:z.base,visibility:'visible'}))cursor.setAttribute(k,v);
+        const f=v=>Math.round(v).toLocaleString('en');const sum=Object.values(m[3]).reduce((a,b)=>a+b,0);tip.replaceChildren();
+        const row=(name,value,color)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('b');
+        if(color){const c=document.createElement('i');c.style.background='var(--'+color+')';s.append(c)}s.append(name);b.textContent=value;d.append(s,b);tip.append(d)};
+        row(m[1].toLocaleString('en')+' s, '+m[2],f(sum)+' MB');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
+        tip.style.display='block';const r=tip.getBoundingClientRect();
+        tip.style.left=Math.min(e.clientX+14,innerWidth-r.width-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-r.height-8)+'px'})});
+        """;
+}
