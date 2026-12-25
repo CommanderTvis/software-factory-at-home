@@ -69,7 +69,27 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var partial = $"{target}.{Guid.NewGuid():N}";
         File.Copy(source, partial);
-        File.Move(partial, target, overwrite: true);
+        try
+        {
+            File.Move(partial, target, overwrite: true);
+        }
+        // Windows не заменяет загруженный файл. Значит, другая проверка скопировала его раньше, и годится он, только если содержимое то же.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            var isSame = File.Exists(target) && SameContent(partial, target);
+            File.Delete(partial);
+            if (!isSame)
+                throw;
+        }
+    }
+
+    private static bool SameContent(string a, string b)
+    {
+        using var first = Open(a);
+        using var second = Open(b);
+        return first.Length == second.Length && SHA256.HashData(first).AsSpan().SequenceEqual(SHA256.HashData(second));
+
+        static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     }
 
     private sealed class StoredLoader(AnalyzerAssemblyLoader inner, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
