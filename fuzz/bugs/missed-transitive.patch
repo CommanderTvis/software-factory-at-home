@@ -1,16 +1,16 @@
 diff --git a/worker/src/SolutionRunner.cs b/worker/src/SolutionRunner.cs
-index 093d105..cd87b17 100644
+index 906724a..d61939a 100644
 --- a/worker/src/SolutionRunner.cs
 +++ b/worker/src/SolutionRunner.cs
-@@ -12,6 +12,7 @@ namespace Sfah.Worker;
+@@ -11,6 +11,7 @@ namespace Sfah.Worker;
+ /// </summary>
  internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
  {
-     private readonly Lock _stock = new();
 +    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, string), Built> Remembered = [];
+     private readonly SemaphoreSlim _stock = new(1);
  
      private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
- 
-@@ -122,6 +123,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
+@@ -123,6 +124,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                              ExitCode = 1,
                              Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
                          }, null);

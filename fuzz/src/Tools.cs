@@ -141,7 +141,7 @@ internal sealed record Settings(string Program, string? Sdk, string Target, int 
 }
 
 /// <summary>sfah со своим SFAH_HOME: собственный демон, воркер и кэш.</summary>
-internal sealed class Sfah : IDisposable
+internal sealed partial class Sfah : IDisposable
 {
     private static readonly ConcurrentDictionary<Sfah, bool> Running = [];
 
@@ -166,9 +166,11 @@ internal sealed class Sfah : IDisposable
 
     public Outcome Check(string root, bool full)
     {
-        string[] args = full ? ["check", settings.Target, "--no-cache"] : ["check", settings.Target];
+        string[] args = full ? ["check", settings.Target, "--limit", "0", "--no-cache"] : ["check", settings.Target, "--limit", "0"];
         var (code, output, errors) = Tool.Run(settings.Program, root, args, environment);
-        var lines = Outcome.Normalize(output, root);
+        // Итог содержит время и долю кэша, а пути sfah печатает относительно текущей папки.
+        string[] lines = [.. Outcome.Normalize(output, root).Where(line => !line.Contains("; проверено ", StringComparison.Ordinal))
+            .Select(line => Relative().IsMatch(line) ? Outcome.Root + "/" + line : line)];
         var problem = code switch
         {
             -1 => "сбой: проверка не ответила в срок",
@@ -177,6 +179,9 @@ internal sealed class Sfah : IDisposable
         };
         return new Outcome(code, lines, problem);
     }
+
+    [GeneratedRegex(@"^(?!/|\{root\})[^:]+\(\d+,\d+\): ")]
+    private static partial Regex Relative();
 
     public void Dispose()
     {
