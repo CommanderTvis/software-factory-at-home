@@ -168,9 +168,19 @@ internal sealed class CompilerHost
         if (project is not null
             && CheckEdit(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request, cancellationToken) is { } quick)
         {
-            if (VerifiesIncremental && Compare(quick, Run(request, args, parsed, shared: false, out _, cancellationToken)) is { } difference)
-                return difference;
-            if (quick.ExitCode == 0 && key == _results.GetKey(args, parsed, request))
+            // Зелёный ответ отдаётся сразу, а ложная ошибка хуже ожидания: красный подтверждается полной проверкой без кэша.
+            if (VerifiesIncremental || quick.ExitCode != 0)
+            {
+                var full = Run(request, args, parsed, shared: false, out _, cancellationToken);
+                if (!Same(quick, full))
+                {
+                    if (Moved())
+                        return full;
+                    DropCaches();
+                    return VerifiesIncremental ? Difference(quick, full) : full with { CacheMismatch = true };
+                }
+            }
+            if (quick.ExitCode == 0 && !Moved())
                 _results.Store(key!, request, quick, outputs!);
             return quick with { Incremental = true };
         }
@@ -180,14 +190,10 @@ internal sealed class CompilerHost
         {
             // Ложная ошибка заставит агента чинить правильный код, поэтому она подтверждается без кэша.
             var confirmed = Run(request, args, parsed, shared: false, out _, cancellationToken);
-            if (confirmed.ExitCode == 0)
+            if (confirmed.ExitCode == 0 && !(key is not null && Moved()))
             {
-                Interlocked.Increment(ref _mismatches);
+                DropCaches();
                 confirmed = confirmed with { CacheMismatch = true };
-                _trees.Clear();
-                _incremental.Clear();
-                _metadata.Clear();
-                _hashes.Clear();
             }
             else if (project is not null && known is not null && Lines(confirmed).SequenceEqual(Lines(response)))
             {
@@ -195,14 +201,16 @@ internal sealed class CompilerHost
             }
             response = confirmed;
         }
-        else if (key is not null && key == _results.GetKey(args, parsed, request))
+        else if (key is not null && !Moved())
         {
-            // Ключ пересчитан: если входы изменились во время компиляции, результат к ним не относится.
             _results.Store(key, request, response, outputs!);
             if (project is not null && known is not null)
                 _incremental.Add(project, known);
         }
         return response;
+
+        // Входы изменились во время компиляции: результат к ним не относится, а два прохода могли разойтись и без вины кэша.
+        bool Moved() => key != _results.GetKey(args, parsed, request);
     }
 
     /// <summary>Проверка правки ускоряет, но не обязана получиться: при любом сбое в ней проект проверяется целиком.</summary>
@@ -224,20 +232,27 @@ internal sealed class CompilerHost
     // Для тестов: каждая проверка правки сверяется с полной проверкой без кэша, а расхождение становится ошибкой.
     private static readonly bool VerifiesIncremental = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
 
-    private Response? Compare(Response quick, Response full)
+    private static bool Same(Response quick, Response full) =>
+        quick.ExitCode == full.ExitCode && quick.Reference == full.Reference && Lines(quick).SequenceEqual(Lines(full));
+
+    /// <summary>Кэш в памяти разошёлся с полной проверкой, и верить ему больше нельзя.</summary>
+    private void DropCaches()
     {
-        if (quick.ExitCode == full.ExitCode && quick.Reference == full.Reference && Lines(quick).SequenceEqual(Lines(full)))
-            return null;
         Interlocked.Increment(ref _mismatches);
-        return full with
-        {
-            ExitCode = 1,
-            CacheMismatch = true,
-            Output = $"проверка правки разошлась с полной: код {quick.ExitCode} и {full.ExitCode}, ссылочная сборка {quick.Reference} и {full.Reference}\n"
-                + string.Concat(Lines(quick).Except(Lines(full)).Select(l => "только при правке: " + l + "\n"))
-                + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "только в полной: " + l + "\n")),
-        };
+        _trees.Clear();
+        _incremental.Clear();
+        _metadata.Clear();
+        _hashes.Clear();
     }
+
+    private static Response Difference(Response quick, Response full) => full with
+    {
+        ExitCode = 1,
+        CacheMismatch = true,
+        Output = $"проверка правки разошлась с полной: код {quick.ExitCode} и {full.ExitCode}, ссылочная сборка {quick.Reference} и {full.Reference}\n"
+            + string.Concat(Lines(quick).Except(Lines(full)).Select(l => "только при правке: " + l + "\n"))
+            + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "только в полной: " + l + "\n")),
+    };
 
     private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known, CancellationToken cancellationToken)
     {
