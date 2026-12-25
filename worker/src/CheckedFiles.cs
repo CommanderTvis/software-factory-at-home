@@ -10,9 +10,16 @@ namespace Sfah.Worker;
 internal sealed class CheckedFiles(FileHashes hashes)
 {
     private readonly ConcurrentDictionary<string, FileHashes.FileContent> _contents = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _texts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Text, long WriteTicks)> _texts = new(StringComparer.Ordinal);
 
     public FileHashes.FileContent Get(string path) => _contents.GetOrAdd(path, static (path, hashes) => hashes.Get(path), hashes);
 
-    public string ReadText(string path) => _texts.GetOrAdd(path, File.ReadAllText);
+    public (string Text, long WriteTicks) GetText(string path) => _texts.GetOrAdd(path, ReadText);
+
+    /// <summary>Время записи берётся до чтения: файл, изменённый во время него, позже покажет другое.</summary>
+    public static (string Text, long WriteTicks) ReadText(string path)
+    {
+        var ticks = File.GetLastWriteTimeUtc(path).Ticks;
+        return (File.ReadAllText(path), ticks);
+    }
 }

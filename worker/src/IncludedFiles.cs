@@ -29,7 +29,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
     private readonly ConcurrentDictionary<string, Document> _documents = new(StringComparer.Ordinal);
 
     /// <exception cref="IOException">Файл не читается или изменился во время чтения.</exception>
-    public Result Get(CSharpCommandLineArguments parsed)
+    public Result Get(CSharpCommandLineArguments parsed, CheckedFiles? checkedFiles)
     {
         // Без /doc документация для компилятора — обычные комментарии.
         if (parsed.ParseOptions.DocumentationMode == DocumentationMode.None)
@@ -38,7 +38,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
         var pending = new Stack<(string Reference, string From)>();
         foreach (var file in parsed.SourceFiles)
         {
-            if (hashes.Get(file.Path) is not { MayInclude: true } content)
+            if ((checkedFiles?.Get(file.Path) ?? hashes.Get(file.Path)) is not { MayInclude: true } content)
                 continue;
             foreach (var reference in _sources.GetOrAdd((content.Hash, parsed.ParseOptions), _ => FindInSource(file.Path, content.Hash, parsed)))
                 pending.Push((reference, file.Path));

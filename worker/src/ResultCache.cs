@@ -76,17 +76,18 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 Add(Portable(path));
                 if (IsConfig(path))
                 {
-                    times.AppendData(BitConverter.GetBytes(File.GetLastWriteTimeUtc(path).Ticks));
+                    var (text, ticks) = request.Files?.GetText(path) ?? CheckedFiles.ReadText(path);
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
-                    Add(Portable(request.Files?.ReadText(path) ?? File.ReadAllText(path)));
+                    Add(Portable(text));
+                    times.AppendData(BitConverter.GetBytes(ticks));
                     continue;
                 }
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
                 // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
-                Add(request.Check && IsIntermediate(path) ? hashes.GetPortable(path, Portable) : content.Hash);
+                Add(request.Check && IsIntermediate(path) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash);
                 times.AppendData(BitConverter.GetBytes(content.WriteTicks));
             }
-            foreach (var file in included.Get(parsed).Files)
+            foreach (var file in included.Get(parsed, request.Files).Files)
             {
                 Add(Portable(file.Path));
                 Add(file.Hash ?? "");

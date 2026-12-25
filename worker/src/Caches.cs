@@ -106,10 +106,10 @@ internal sealed class FileHashes
     private readonly ConcurrentDictionary<string, (string Hash, string Portable)> _portable = new(StringComparer.Ordinal);
 
     /// <summary>Хеш текста, из которого убран путь worktree.</summary>
-    /// <exception cref="IOException">Файл не читается или только что изменился.</exception>
-    public string GetPortable(string path, Func<string, string> portable)
+    /// <param name="hash">Хеш самого файла.</param>
+    /// <exception cref="IOException">Файл не читается или уже не тот, чей хеш передан.</exception>
+    public string GetPortable(string path, string hash, Func<string, string> portable)
     {
-        var hash = Get(path).Hash;
         if (_portable.TryGetValue(path, out var known) && known.Hash == hash)
             return known.Portable;
         var bytes = File.ReadAllBytes(path);
