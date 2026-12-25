@@ -3,6 +3,7 @@
 // Скорость. Проверка занимает машину на большее из двух времён: её CPU, делённый на ядра (из N = 2), и на сколько второй worktree
 // удлинил ожидание (N = 2 минус N = 1). Второе ловит очереди, которые процессор не загружают: план сборки составляется по одному.
 // Память. Измеренный пик сборок при N, между измеренными N по прямой, плюс процесс агента на каждый worktree, вместе не больше предела стенда.
+// Границы. Нижняя: все агенты проверяют в один миг, память сборок полная. Верхняя: проверки не совпадают никогда, память одной сборки.
 using System.Globalization;
 
 internal static class Capacity
@@ -42,15 +43,15 @@ internal static class Capacity
 
     public static string Agents(Data data) => Tables.Table(["checks per agent and hour", "edits", .. Ways.Select(way => way.Title)],
         PerHour.SelectMany(perHour => new[] { ("existing files", "existing"), ("all six kinds", "all") }.Select(mix =>
-            (string[])[$"{perHour}", mix.Item1, .. Ways.Select(way => Fit(data, way.Variant, Cost(data, way.Variant, Mix(mix.Item2)), perHour).Text)])));
+            (string[])[$"{perHour}", mix.Item1, .. Ways.Select(way => Fit(data, way.Variant, Cost(data, way.Variant, Mix(mix.Item2)), perHour))])));
 
     /// <summary>Каждая такая-то проверка заменена полной сборкой: без неё тесты не запустить. Память берётся по сборке через sfah, там живут и воркер, и узлы MSBuild.</summary>
     public static string Tests(Data data) => Tables.Table(["full builds among checks", .. PerHour.Select(perHour => $"{perHour} per hour")],
         new[] { 0, 10, 50 }.Select(share => (string[])[share == 0 ? "none" : $"{share}%", .. PerHour.Select(perHour =>
-            Fit(data, share == 0 ? Variant.Check : Variant.Build, Cost(data, Variant.Check, All) * (1 - share / 100.0) + Cost(data, Variant.Build, All) * share / 100.0, perHour).Text)]));
+            Fit(data, share == 0 ? Variant.Check : Variant.Build, Cost(data, Variant.Check, All) * (1 - share / 100.0) + Cost(data, Variant.Build, All) * share / 100.0, perHour))]));
 
     public static string Get(Data data, string variant, string perHour, string mix) =>
-        $"{Fit(data, Values.Named(variant), Cost(data, Values.Named(variant), Mix(mix)), int.Parse(perHour, CultureInfo.InvariantCulture)).Agents}";
+        Fit(data, Values.Named(variant), Cost(data, Values.Named(variant), Mix(mix)), int.Parse(perHour, CultureInfo.InvariantCulture));
 
     /// <summary>Память агента, МБ: наибольшая, которую процесс занимал.</summary>
     public static double AgentMb()
@@ -61,7 +62,7 @@ internal static class Capacity
         return lines.Skip(1).Max(row => double.Parse(row[Array.IndexOf(lines[0], "peak_rss_mb")], CultureInfo.InvariantCulture));
     }
 
-    private static (int Agents, string Text) Fit(Data data, Variant variant, double cost, int perHour)
+    private static string Fit(Data data, Variant variant, double cost, int perHour)
     {
         var points = data.Counts("eshop", variant).Where(n => data.Bad("eshop", variant, n) is null).Select(n => (N: n, Mb: data.PeakGb("eshop", variant, n)!.Value * 1024)).ToArray();
         double Builds(int n)
@@ -71,12 +72,13 @@ internal static class Capacity
             return a.Mb + (b.Mb - a.Mb) * (n - a.N) / (b.N - a.N);
         }
         var agent = AgentMb();
-        var byMemory = Enumerable.Range(1, 1000).TakeWhile(n => Builds(n) + n * agent <= data.CapMb).Count();
         var byTime = (int)(3600 / cost / perHour);
+        int Limit(Func<int, double> builds) => Math.Min(byTime, Enumerable.Range(1, 1000).TakeWhile(n => builds(n) + n * agent <= data.CapMb).Count());
+        var (together, apart) = (Limit(Builds), Limit(_ => points[0].Mb));
         // Дальше измеренного sfah check не продолжается: про большее число worktree данных нет.
-        if (variant == Variant.Check && Math.Min(byMemory, byTime) > points[^1].N)
-            return (points[^1].N, $"{points[^1].N}, more not measured");
-        return byMemory < byTime ? (byMemory, $"{byMemory}, memory") : (byTime, $"{byTime}, speed");
+        if (variant == Variant.Check && apart > points[^1].N)
+            return together >= points[^1].N ? $"{points[^1].N} or more" : $"{together} to {points[^1].N} or more";
+        return together == apart ? $"{together}" : $"{together} to {apart}";
     }
 
     private static string Short(double value) => Results.Fixed(value, value >= 10 ? 0 : 1);

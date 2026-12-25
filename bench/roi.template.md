@@ -12,10 +12,41 @@
 - A new file: at N = 1 `sfah check` takes {{wait eshop check 1 leaf-file}} s in a leaf project against {{wait eshop stock 1 leaf-file}} s for `dotnet build`. At N = 30 the median wait is {{wait eshop check 30 leaf-file}} s and the longest {{longest eshop check 30 leaf-file}} s.
 - `dotnet build` through Software Factory at Home takes about as long after an edit as without it, and longer after an API edit at N = 4: {{wait eshop build 4 root-api}} s against {{wait eshop stock 4 root-api}}. It is faster only in a fresh worktree with code the daemon has seen, and after an edit is undone.
 - With stock, {{largest eshop stock}} eShop worktrees fit in {{ram}} GB; at {{stopped eshop stock}} a build did not finish in {{limit}} s. With `sfah check` all {{largest eshop check}} completed, with a memory peak of {{peak eshop check 30}} GB.
+- More features at once on this VM: at 60 checks per agent and hour in existing files, {{agents stock 60 existing}} agents with stock and {{agents check 60 existing}} with `sfah check`. This is calculated, and full builds for tests take most of it away.
 - `sfah check` does not run analyzers. On eShop that hardly matters after an edit. On Quartz.NET, switching analyzers off alone brings an API edit from {{wait quartz stock 1 root-api}} s to {{wait quartz bare 1 root-api}} s, without Software Factory at Home.
 - If your CI fails on analyzer warnings, you still need `dotnet build` before you push.
 
 It is worth moving if you run several agents and they often ask "does it compile". If you need the built programs, for tests for example, this version of Software Factory at Home gives almost nothing.
+
+## More features at the same time on the same rented VM
+
+On this VM ({{cores}} cores, {{ram}} GB) you can work on more features at once. At 30 checks per agent and hour, for edits in existing eShop files, it holds {{agents stock 30 existing}} agents with a full `dotnet build` and {{agents check 30 existing}} with `sfah check`. The first number is for checks that all happen at the same moment, the second for checks that never overlap.
+
+The gain depends on how often agents check. At 60 checks an hour it is {{agents stock 60 existing}} against {{agents check 60 existing}}. At 10 checks an hour stock holds {{agents stock 10 existing}}: if checks rarely overlap, no gain is proven there. If a third of the checks follow a new file, 60 checks an hour give {{agents stock 60 all}} against {{agents check 60 all}}.
+
+These numbers are calculated from builds of one, two and more worktrees. No fleet of agents was started.
+
+Checks per minute the whole machine can do:
+
+{{table rates}}
+
+A check occupies the machine for the larger of two times: its CPU time divided by the cores, and how much a second worktree lengthens the wait. The last row compares the calculation with a real run of four worktrees.
+
+How many agents fit, each with its own worktree: from "all check at the same moment" to "checks never overlap":
+
+{{table agents}}
+
+The number of checks per agent and hour is an assumption, not a measurement; the study "Count the builds agents do not need" is to give a real one. Memory is the measured peak of the builds, of all worktrees at once for the lower number and of one for the higher, plus {{agent-memory}} MB for each agent process: the peak of one Claude Code process on this VM. Everything together must fit in {{cap}} GB. "30 or more" means that `sfah check` was measured up to 30 worktrees and the calculation does not go further. Near the higher number agents already wait for each other, and commands an agent runs besides checks are not counted.
+
+The standard compiler has no mode that only reports errors. The closest is `dotnet build` without analyzers; it still writes the assemblies.
+
+A test run needs built programs, so it needs a full build. This is how many agents fit with `sfah check` when part of the checks, over all six kinds of edits, are full builds instead:
+
+{{table tests}}
+
+So one full build in ten already takes away most of the gain in the number of agents.
+
+The time and memory of the tests themselves were not measured. They come on top for every compiler, and the more of an agent's work is testing, the smaller the difference between compilers.
 
 ## Time after an edit
 

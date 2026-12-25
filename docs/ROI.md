@@ -12,10 +12,62 @@ Software Factory at Home version: 8abdc53. Machine: Intel(R) Xeon(R) Processor @
 - A new file: at N = 1 `sfah check` takes 8.6 s in a leaf project against 3.8 s for `dotnet build`. At N = 30 the median wait is 111 s and the longest 227 s.
 - `dotnet build` through Software Factory at Home takes about as long after an edit as without it, and longer after an API edit at N = 4: 27 s against 22. It is faster only in a fresh worktree with code the daemon has seen, and after an edit is undone.
 - With stock, 8 eShop worktrees fit in 16 GB; at 16 a build did not finish in 900 s. With `sfah check` all 30 completed, with a memory peak of 3.1 GB.
+- More features at once on this VM: at 60 checks per agent and hour in existing files, 10 to 14 agents with stock and 30 or more with `sfah check`. This is calculated, and full builds for tests take most of it away.
 - `sfah check` does not run analyzers. On eShop that hardly matters after an edit. On Quartz.NET, switching analyzers off alone brings an API edit from 71 s to 42 s, without Software Factory at Home.
 - If your CI fails on analyzer warnings, you still need `dotnet build` before you push.
 
 It is worth moving if you run several agents and they often ask "does it compile". If you need the built programs, for tests for example, this version of Software Factory at Home gives almost nothing.
+
+## More features at the same time on the same rented VM
+
+On this VM (4 cores, 16 GB) you can work on more features at once. At 30 checks per agent and hour, for edits in existing eShop files, it holds 10 to 29 agents with a full `dotnet build` and 30 or more with `sfah check`. The first number is for checks that all happen at the same moment, the second for checks that never overlap.
+
+The gain depends on how often agents check. At 60 checks an hour it is 10 to 14 against 30 or more. At 10 checks an hour stock holds 10 to 46: if checks rarely overlap, no gain is proven there. If a third of the checks follow a new file, 60 checks an hour give 10 to 14 against 19.
+
+These numbers are calculated from builds of one, two and more worktrees. No fleet of agents was started.
+
+Checks per minute the whole machine can do:
+
+| edit before the check | full `dotnet build` | `dotnet build` without analyzers | `sfah check` |
+|---|--:|--:|--:|
+| method body, leaf | 16 | 18 | 376 |
+| method body, root | 17 | 20 | 640 |
+| API, root | 11 | 13 | 29 |
+| type error, leaf | 17 | 20 | 149 |
+| new file, leaf | 17 | 23 | 7.8 |
+| new file, root | 12 | 16 | 7.7 |
+| edits in existing files, equal parts | 15 | 17 | 87 |
+| all six kinds, equal parts | 14 | 18 | 20 |
+| all six kinds, measured at N = 4 | 12 | 13 | 18 |
+
+A check occupies the machine for the larger of two times: its CPU time divided by the cores, and how much a second worktree lengthens the wait. The last row compares the calculation with a real run of four worktrees.
+
+How many agents fit, each with its own worktree: from "all check at the same moment" to "checks never overlap":
+
+| checks per agent and hour | edits | full `dotnet build` | `dotnet build` without analyzers | `sfah check` |
+|---|--:|--:|--:|--:|
+| 10 | existing files | 10 to 46 | 10 to 47 | 30 or more |
+| 10 | all six kinds | 10 to 46 | 10 to 47 | 30 or more |
+| 30 | existing files | 10 to 29 | 10 to 34 | 30 or more |
+| 30 | all six kinds | 10 to 28 | 10 to 35 | 30 or more |
+| 60 | existing files | 10 to 14 | 10 to 17 | 30 or more |
+| 60 | all six kinds | 10 to 14 | 10 to 17 | 19 |
+
+The number of checks per agent and hour is an assumption, not a measurement; the study "Count the builds agents do not need" is to give a real one. Memory is the measured peak of the builds, of all worktrees at once for the lower number and of one for the higher, plus 243 MB for each agent process: the peak of one Claude Code process on this VM. Everything together must fit in 13 GB. "30 or more" means that `sfah check` was measured up to 30 worktrees and the calculation does not go further. Near the higher number agents already wait for each other, and commands an agent runs besides checks are not counted.
+
+The standard compiler has no mode that only reports errors. The closest is `dotnet build` without analyzers; it still writes the assemblies.
+
+A test run needs built programs, so it needs a full build. This is how many agents fit with `sfah check` when part of the checks, over all six kinds of edits, are full builds instead:
+
+| full builds among checks | 10 per hour | 30 per hour | 60 per hour |
+|---|--:|--:|--:|
+| none | 30 or more | 30 or more | 19 |
+| 10% | 11 to 47 | 11 to 35 | 11 to 17 |
+| 50% | 11 to 47 | 11 to 24 | 11 to 12 |
+
+So one full build in ten already takes away most of the gain in the number of agents.
+
+The time and memory of the tests themselves were not measured. They come on top for every compiler, and the more of an agent's work is testing, the smaller the difference between compilers.
 
 ## Time after an edit
 
@@ -72,6 +124,21 @@ eShop, N = 1, seconds:
 | new file, root | 6.8 (5.5–7.6) | 5.5 (4.9–6.0) | within spread | 10 (9.1–11) | −4.8 |
 | type error, leaf | 3.5 (3.2–3.9) | 3.0 (2.9–3.6) | within spread | 0.96 (0.83–1.6) | 2.0 |
 
+eShop, N = 2, seconds:
+
+| step | stock | stock without analyzers | due to analyzers | `sfah check` | due to Software Factory at Home |
+|---|--:|--:|--:|--:|--:|
+| first build, cold servers | 77 (76–77) | 46 (45–46) | 31 | 40 (39–42) | 5.5 |
+| first build, warm servers | 51 (49–53) | 34 (33–36) | 17 | 0.23 (0.22–0.23) | 34 |
+| no edits | 6.1 (3.0–11) | 6.3 (3.2–9.7) | within spread | 0.21 (0.15–0.29) | 5.0 |
+| method body, leaf | 7.1 (4.3–11) | 6.7 (3.0–9.1) | within spread | 0.44 (0.37–0.59) | 5.2 |
+| method body, root | 6.3 (3.8–9.5) | 6.1 (3.1–8.7) | within spread | 0.25 (0.21–0.29) | 5.2 |
+| API, root | 11 (7.7–14) | 9.8 (6.4–12) | within spread | 4.1 (3.2–4.9) | 4.5 |
+| API edit undone | 11 (8.1–13) | 9.6 (7.0–12) | within spread | 0.24 (0.17–0.33) | 8.2 |
+| new file, leaf | 5.5 (3.5–8.7) | 4.3 (3.0–6.0) | 0.92 | 13 (7.4–21) | −7.8 |
+| new file, root | 10 (9.1–13) | 8.0 (5.8–9.7) | 2.2 | 14 (9.6–21) | −6.0 |
+| type error, leaf | 5.5 (4.3–7.7) | 4.5 (3.0–6.5) | 1.6 | 1.3 (1.2–1.9) | 3.1 |
+
 eShop, N = 4, seconds:
 
 | step | stock | stock without analyzers | due to analyzers | `sfah check` | due to Software Factory at Home |
@@ -102,9 +169,24 @@ Quartz.NET, N = 1, seconds:
 | new file, root | 69 (67–70) | 37 (37–38) | 32 |
 | type error, leaf | 18 (17–18) | 12 (9.7–13) | 5.6 |
 
+Quartz.NET, N = 4, seconds:
+
+| step | stock | stock without analyzers | due to analyzers |
+|---|--:|--:|--:|
+| first build, cold servers | 621 (582–626) | 350 (304–357) | 271 |
+| first build, warm servers | 344 (338–348) | 193 (180–201) | 150 |
+| no edits | 16 (7.7–27) | 21 (11–27) | within spread |
+| method body, leaf | 94 (64–114) | 61 (46–78) | 27 |
+| method body, root | 119 (108–139) | 57 (49–74) | 61 |
+| API, root | 244 (216–265) | 147 (124–172) | 91 |
+| API edit undone | 230 (199–246) | 129 (108–162) | 102 |
+| new file, leaf | 85 (71–90) | 56 (50–60) | 30 |
+| new file, root | 291 (280–325) | 139 (112–154) | 161 |
+| type error, leaf | 71 (59–83) | 49 (27–52) | 26 |
+
 On eShop analyzers matter mainly in the first build. At N = 1 a cold `sfah check` is no faster than stock without analyzers: its whole gain there comes from analyzers. After edits they cost little, and the gain comes from Software Factory at Home.
 
-Quartz.NET is the opposite case: the compiler and analyzers take most of its build. There, analyzers alone cost 4.4–29 s after an edit at N = 1. This version of Software Factory at Home was not measured on Quartz.NET, so its own share there is unknown.
+Quartz.NET is the opposite case: the compiler and analyzers take most of its build. There, analyzers alone cost 11–29 s after an edit in the root project at N = 1 and 62–97 s at N = 4. This version of Software Factory at Home was not measured on Quartz.NET, so its own share there is unknown.
 
 There is one run without analyzers for each N, so treat small differences in these tables as noise.
 
@@ -209,6 +291,6 @@ Each size is an upper estimate from the difference between measured steps on eSh
 
 Both compilers were measured on one virtual machine, with the same steps and memory limit. The number of edit rounds in a run is 3 at N = 1, 2 at N = 4 and 1 from N = 8.
 
-How far a repeat may differ, from runs that were made twice: the median time of the same step differed by 11% in the middle case and 70% at most (79 steps of 1 s and longer), and by at most 0.22 s for the 21 shorter steps. Peak memory of the same step differed by up to 56%. Single answers differ more, as the ranges in the tables show. A repeat on the same machine type outside these bounds is a contradiction.
+How far a repeat may differ, from runs that were made twice: the median time of the same step differed by 11% in the middle case and 70% at most (79 steps of 1 s and longer), and by at most 0.22 s for the 21 shorter steps. Peak memory of the same step differed by up to 56%. Single answers differ more, as the ranges in the tables show. Two runs give only a rough bound: if a repeat on the same machine type differs more, measure once more before calling it a contradiction.
 
 Another machine was not compared: seconds measured on it neither confirm nor refute these. Compare it with stock measured there; the command above does that by itself. NuGet packages come from the projects' own version files and are not locked by the bench.

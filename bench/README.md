@@ -24,6 +24,8 @@ The document is built from `bench/roi.template.md`. No measured number is typed 
 
 The version is the last commit that changed `src`, `worker`, `roslyn` or `Cargo.lock`. Numbers of different versions live in different files and never mix. Words such as "faster" do not update by themselves. When the data is of another version than the text, the document says so: reread the template and set `WrittenFor` in `bench/lib/Roi.cs`.
 
+`mise run bench:agent` records the memory of the agent process that runs it, for the section on how many agents fit. That section is calculated in `bench/lib/Capacity.cs`; its assumptions are listed in the document.
+
 ## Passports
 
 Next to each data file lies `<data>.run.json`. The bench writes it together with the rows: the command, date, machine, hashes of the code and the bench, project commits, SDK, number of runs and SHA-256 of the data. Rows reach the file one whole run at a time, so an interrupted measurement loses only the current run. The reports skip a file without a passport and refuse a file that has changed since it was measured.

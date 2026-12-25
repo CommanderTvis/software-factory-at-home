@@ -215,6 +215,7 @@ internal static class Values
         // Сколько агентов помещается при стольких проверках в час и таком наборе правок (existing, all).
         ["agents", var variant, var perHour, var mix] => Capacity.Get(data, variant, perHour, mix),
         ["agent-memory"] => Results.Fixed(Capacity.AgentMb(), 0),
+        ["cores"] => Results.Fixed(data.Cores, 0),
         ["ram"] => Results.Fixed(Note(data, @"ОЗУ (\d+) МБ") / 1024, 0),
         ["cap"] => Results.Fixed(Note(data, @"предел cgroup (\d+) МБ") / 1024, 0),
         ["limit"] => Results.Fixed(Note(data, @"предел шага (\d+)"), 0),
