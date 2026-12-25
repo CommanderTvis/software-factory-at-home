@@ -45,12 +45,12 @@ run = "dotnet run --file scripts/test-plans.cs --"
 
 # Zig приносит системные библиотеки чужих платформ, поэтому архивы для Linux и Windows собираются на любой системе.
 [tasks.release]
-description = "Релизные архивы, SHA256SUMS, install.sh и формула в artifacts/release"
+description = "Релизные архивы, SHA256SUMS, install.sh, скилл и формула в artifacts/release"
 tools = { zig = "0.17.1", cargo-zigbuild = "0.25.1" }
 run = "dotnet run --file packaging/release.cs --"
 
 [tasks."release:manifests"]
-description = "install.sh и формула Homebrew по архивам, с --url-base заполняет адрес и хеши"
+description = "install.sh, скилл и формула Homebrew по архивам, с --url-base заполняет адрес и хеши"
 run = "dotnet run --file packaging/manifests.cs --"
 
 [tasks."release:smoke"]

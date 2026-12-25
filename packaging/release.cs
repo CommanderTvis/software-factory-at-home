@@ -3,7 +3,6 @@
 //
 // В архиве бинарник, воркеры под каждый SDK и лицензии. Повторная сборка того же коммита тем же инструментом
 // на той же системе даёт те же байты.
-#:include lib/Archive.cs
 #:include lib/Manifests.cs
 #:include ../scripts/lib/Build.cs
 #:include ../scripts/lib/Options.cs
@@ -35,8 +34,7 @@ return Host.Script(() =>
         throw new Refusal($"на этой системе не собрать: {string.Join(", ", skipped)} (нужна macOS)");
 
     var label = options["--label"] ?? Manifests.Version;
-    var seconds = Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH") is { Length: > 0 } given ? given : Host.Output("git", "log", "-1", "--format=%ct");
-    var time = DateTimeOffset.FromUnixTimeSeconds(long.Parse(seconds, CultureInfo.InvariantCulture));
+    var time = Manifests.CommitTime();
     var dist = options["--dist"] is { } ready ? Path.GetFullPath(ready) : Build.Dist(release: true);
     var target = Path.GetFullPath(options["--out"] ?? Host.At("artifacts/release"));
     Host.Delete(target);
@@ -55,7 +53,7 @@ return Host.Script(() =>
         sums[Path.GetFileName(archive)] = Manifests.Hash(archive);
     }
     File.WriteAllText(Path.Combine(target, "SHA256SUMS"), string.Concat(sums.Select(s => $"{s.Value}  {s.Key}\n")));
-    Manifests.Generate(target, Path.Combine(target, "manifests"), label, address: null);
+    Manifests.Generate(target, Path.Combine(target, "manifests"), label, address: null, time);
 
     Console.WriteLine($"архивы: {target}");
     if (skipped.Length > 0)
@@ -147,7 +145,7 @@ internal static class Contents
         files["README.txt"] = Encoding.UTF8.GetBytes(
             $"sfah {Manifests.Version}, {platform.Name}\n\n"
             + $"Нужен .NET SDK {string.Join(" или ", sdks)}.\n"
-            + "Папки bin и libexec должны лежать рядом, как здесь. Дальше: bin/sfah doctor, bin/sfah link.\n"
+            + "Папки bin и libexec должны лежать рядом, как здесь. Дальше: bin/sfah check в папке с C#.\n"
             + "Перед обновлением остановите демон: sfah stop.\n");
         return files;
     }

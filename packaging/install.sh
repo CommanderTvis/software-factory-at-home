@@ -1,6 +1,7 @@
 #!/bin/sh
 # Установка sfah на macOS и Linux одной командой: curl -fsSL <адрес релиза>/install.sh | sh
-# Прав администратора не просит, файлы оболочки не меняет, сборки не подключает: это делает sfah link.
+# Запускает её агент по скиллу. Прав администратора не просит, файлы оболочки не меняет, сборки не подключает: это делает
+# sfah link в одном репозитории. Удаляет всё sfah uninstall.
 #
 # SFAH_INSTALL  куда ставить программу, по умолчанию ~/.local/share/sfah
 # SFAH_BIN      куда положить ссылку на неё, по умолчанию ~/.local/bin
@@ -9,6 +10,7 @@ set -eu
 
 fail() {
   echo "sfah не установлен: $1" >&2
+  echo "дальше: ${2:-работайте с dotnet build}" >&2
   exit 1
 }
 
@@ -17,7 +19,7 @@ main() {
   base=${SFAH_URL_BASE:-@URL_BASE@}
   program=${SFAH_INSTALL:-$HOME/.local/share/sfah}
   bin=${SFAH_BIN:-$HOME/.local/bin}
-  case $base in @*) fail "в этом файле нет адреса релиза, задайте SFAH_URL_BASE" ;; esac
+  case $base in @*) fail "в этом файле нет адреса релиза, сборка ещё не опубликована" ;; esac
 
   case $(uname -s) in
     Darwin)
@@ -30,12 +32,12 @@ main() {
         aarch64 | arm64) platform=linux-arm64 ;;
         *) fail "нет сборки для $(uname -m)" ;;
       esac ;;
-    *) fail "этот файл для macOS и Linux, для Windows есть архив" ;;
+    *) fail "этот файл для macOS и Linux" "на Windows ставит winget" ;;
   esac
 
   link=$bin/sfah
-  if [ -e "$link" ] && [ ! -L "$link" ]; then fail "$link уже есть, и это не ссылка: уберите его или задайте SFAH_BIN"; fi
-  if [ -e "$program" ] && [ ! -x "$program/bin/sfah" ]; then fail "$program занята не sfah: задайте SFAH_INSTALL"; fi
+  if [ -e "$link" ] && [ ! -L "$link" ]; then fail "$link уже есть, и это не ссылка" "та же команда с SFAH_BIN=<другая папка> перед sh"; fi
+  if [ -e "$program" ] && [ ! -x "$program/bin/sfah" ]; then fail "$program занята не sfah" "та же команда с SFAH_INSTALL=<другая папка> перед sh"; fi
 
   mkdir -p "$(dirname "$program")" "$bin"
   # Рядом с местом установки: переименование внутри одного диска не оставит половину программы.
@@ -54,21 +56,24 @@ main() {
   new=$work/${archive%.tar.gz}
   version=$("$new/bin/sfah" --version) || fail "скачанная программа не запускается"
 
+  # По этому файлу sfah uninstall узнаёт, что программу ставили отсюда, и какую ссылку убрать.
+  echo "$link" > "$new/installed"
+
   if [ -e "$program" ]; then
     # Старый демон грузит воркеры из папки, которую сейчас заменят.
     "$program/bin/sfah" stop >/dev/null 2>&1 || true
     mv "$program" "$work/old"
   fi
-  # Путь от версии не зависит, поэтому после обновления sfah link повторять не нужно.
+  # Путь от версии не зависит, поэтому после обновления подключённые репозитории остаются подключены.
   mv "$new" "$program" || { [ ! -e "$work/old" ] || mv "$work/old" "$program"; fail "не удалось записать $program"; }
   ln -sfn "$program/bin/sfah" "$link"
 
   echo "Установлен $version: $link"
+  # Файлы оболочки не меняются: без папки в PATH программа вызывается полным путём.
   case ":$PATH:" in
-    *":$bin:"*) ;;
-    *) echo "Папки $bin нет в PATH. Добавьте в настройки оболочки: export PATH=\"$bin:\$PATH\"" ;;
+    *":$bin:"*) echo "Дальше в папке с C#: sfah check" ;;
+    *) echo "Папки $bin нет в PATH. Дальше в папке с C#: $link check" ;;
   esac
-  echo "Дальше в папке с C#: sfah check. Чтобы через sfah шёл и dotnet build: sfah link"
 }
 
 main

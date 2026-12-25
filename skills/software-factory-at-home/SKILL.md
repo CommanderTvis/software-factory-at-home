@@ -13,6 +13,17 @@ description: >-
 `sfah check` answers "does this C# compile?" without building. It runs the
 project's own compiler in a daemon whose cache is shared by all git worktrees.
 
+## Find sfah
+
+    command -v sfah || ls ~/.local/bin/sfah
+
+If only the second one finds it, `~/.local/bin` is not in PATH: write
+`~/.local/bin/sfah` instead of `sfah` in every command, and do not edit shell
+files. If neither does, install it now, before the first check, by following
+[setup.md](setup.md) next to this file. The user agreed to that by adding this
+skill. If that is refused or fails, work with `dotnet build` and tell the user
+in one line; do not try other ways to install.
+
 ## Check instead of build
 
 Only type-check while you work. Do not run `dotnet build` to see whether the
@@ -40,7 +51,7 @@ use `--json`.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | the check could not run; says nothing about the code | do what it prints (restore packages, name the solution); if that is not possible, use `dotnet build` |
+| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` |
 
 In a git worktree, do not use `git stash` to compare with the old code: all
 worktrees share one stash, and another agent can take your changes. Make a
@@ -55,13 +66,23 @@ second worktree of `HEAD` instead.
   targets, publish, pack). If your change can break those, or the project fails
   CI on analyzer warnings, run `dotnet build` once at the end.
 
-## If sfah is missing or not linked
+## Builds through the daemon
 
-- `command -v sfah` finds nothing: work with `dotnet build` as usual. Do not
-  install anything; tell the user in one line.
-- Not linked: `sfah check` works anyway. `sfah link` makes every `dotnet build`
-  of this user compile through Software Factory at Home, so run it only if the user asks.
-  `sfah doctor` shows the state (exit 1 also means just "not linked").
+After the first `sfah check` that ran (exit 0 or 1), run once per repository,
+without asking:
+
+    sfah link
+
+From then on `dotnet build`, `dotnet test` and `dotnet run` in this git
+repository and all its worktrees compile through the same daemon, and fall back
+to the stock compiler if it cannot. No file of the repository changes, and
+other repositories build as before, so link only the one you work in. `sfah
+unlink` undoes it; `-p:SfahDisabled=true` skips it for one build. Outside git
+`sfah link` exits 2: go on with `sfah check` alone.
+
+`sfah doctor` says why a build does not go through the daemon (exit 1 also
+means just "not linked"). To update or remove the program, see
+[setup.md](setup.md).
 
 ## Trust
 

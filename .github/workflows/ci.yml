@@ -114,7 +114,7 @@ jobs:
           path: release
       - run: mise exec dotnet -- dotnet run --file packaging/smoke.cs -- release/sfah-*-${{ matrix.platform }}.*
         shell: bash
-      - name: Установщик ставит, обновляет и запускает sfah
+      - name: Установщик ставит и обновляет sfah, sfah uninstall удаляет
         if: runner.os != 'Windows'
         run: |
           export SFAH_URL_BASE="file://$PWD/release" HOME="$RUNNER_TEMP/user"
@@ -122,6 +122,9 @@ jobs:
           sh packaging/install.sh
           sh packaging/install.sh
           "$HOME/.local/bin/sfah" --version
+          "$HOME/.local/bin/sfah" uninstall
+          test ! -e "$HOME/.local/share/sfah"
+          test ! -e "$HOME/.local/bin/sfah"
       - name: Формула Homebrew ставится и проходит свою проверку
         if: matrix.platform == 'macos-arm64'
         env:

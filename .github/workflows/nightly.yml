@@ -47,10 +47,16 @@ jobs:
             local tag=$1 base="https://github.com/$GH_REPO/releases/download/$1"
             # Установщик ставит ту сборку, рядом с которой лежит.
             sed "s|@URL_BASE@|$base|" "$RUNNER_TEMP/install.sh" > install.sh
+            # И скилл велит агенту ставить её же.
+            tar -xzf skill.tar.gz
+            sed -i "s|@URL_BASE@|$base|" software-factory-at-home/*.md
+            mkdir -p "$RUNNER_TEMP/filled"
+            tar -czf "$RUNNER_TEMP/filled/skill.tar.gz" software-factory-at-home
+            rm -r software-factory-at-home
             local notes="Unsigned nightly build of $GITHUB_SHA, $day. Needs your own .NET SDK.
 
-          macOS (Apple Silicon) and Linux: \`curl -fsSL $base/install.sh | sh\`"
-            local files=(sfah-nightly-*.tar.gz sfah-nightly-*.zip SHA256SUMS install.sh)
+          Add the skill, and your agent installs the rest: \`bunx skills add $base/skill.tar.gz\`"
+            local files=(sfah-nightly-*.tar.gz sfah-nightly-*.zip SHA256SUMS install.sh "$RUNNER_TEMP/filled/skill.tar.gz")
             if gh release view "$tag" > /dev/null 2>&1; then
               gh release upload "$tag" "${files[@]}" --clobber
               gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null

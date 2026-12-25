@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-// Установщик и формула Homebrew по архивам из artifacts/release: mise run release:manifests. Устройство: lib/Manifests.cs.
+// Установщик, скилл и формула Homebrew по архивам из artifacts/release: mise run release:manifests. Устройство: lib/Manifests.cs.
 #:include lib/Manifests.cs
 #:include ../scripts/lib/Options.cs
 
@@ -13,5 +13,5 @@ return Host.Script(() =>
           --label СЛОВО      что стоит в именах архивов вместо версии, например nightly
         """, ["--release", "--url-base", "--label"]);
     var release = Path.GetFullPath(options["--release"] ?? Host.At("artifacts/release"));
-    Manifests.Generate(release, Path.Combine(release, "manifests"), options["--label"] ?? Manifests.Version, options["--url-base"]?.TrimEnd('/'));
+    Manifests.Generate(release, Path.Combine(release, "manifests"), options["--label"] ?? Manifests.Version, options["--url-base"]?.TrimEnd('/'), Manifests.CommitTime());
 });

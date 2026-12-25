@@ -1,6 +1,6 @@
 #!/usr/bin/env dotnet
 // Проверка готового архива: mise run release:smoke -- <архив, распакованная папка или artifacts/dist> [пример]
-// Нужен только .NET SDK. Подключает sfah к dotnet build пользователя и отключает в конце,
+// Нужен только .NET SDK. Кладёт импорт MSBuild в папку пользователя и убирает в конце,
 // поэтому запускается в контейнере или на CI, а не на рабочей машине.
 #:include ../scripts/lib/Probe.cs
 
@@ -35,8 +35,7 @@ return Host.Script(() =>
     }
     finally
     {
-        smoke?.Sfah(work, "unlink");
-        smoke?.Sfah(work, "stop");
+        smoke?.Sfah(work, "uninstall");
         try
         {
             Host.Delete(work);
@@ -121,6 +120,11 @@ internal sealed class Smoke(string package, string sample, string work, string h
         var compiled = File.Exists(log) ? Regex.Count(Read(log), " compile .*: код 0, ") : 0;
         if (compiled != 3)
             throw Failure($"демон собрал проектов: {compiled} из 3, остальные собрал стоковый csc");
+        // Соседний репозиторий не подключён, и подмена в нём не участвует.
+        var other = Probe.Worktree(sample, Path.Combine(work, sdk, "other"), sdk);
+        Expect(0, "", Sfah(first, "stop"));
+        Expect(0, "Build succeeded", Probe.Run("dotnet", ["build", "-m:1", "-nodeReuse:false"], other, [("DOTNET_CLI_UI_LANGUAGE", "en")], seconds: 300));
+        Expect(0, "демон не запущен", Sfah(other, "status"));
         Expect(0, "расхождений со стоковым csc нет", Sfah(first, "verify"));
         Expect(0, "снова использует стоковый csc", Sfah(first, "unlink"));
         Expect(0, "", Sfah(first, "stop"));
