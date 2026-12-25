@@ -340,7 +340,8 @@ internal static class Page
 
     private static string Number(double value, int digits = 0) => value.ToString("N" + digits).Replace('-', '−');
 
-    private static string Seconds(double value) => Number(value, value >= 100 ? 0 : value >= 1 ? 1 : 2) + " s";
+    /// <summary>Один знак после запятой, с округлением вверх. Внутренний Round убирает погрешность двоичной дроби.</summary>
+    private static string Seconds(double value) => Number(Math.Ceiling(Math.Round(value * 10, 6)) / 10, 1) + " s";
 
     private static string Text(double x, double y, string value, string style, string anchor = "start") =>
         $"<text class=\"{style}\" x=\"{x:F1}\" y=\"{y:F1}\" text-anchor=\"{anchor}\">{Escape(value)}</text>";
