@@ -18,7 +18,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - `sfah check`: a type check for C#, which never had a convenient one. No build first. An agent hears about a type error after the edit that caused it, not an hour later from CI.
 - One daemon, with a cache shared between worktrees. A project you didn't touch is not compiled again, in the second worktree or the thirtieth.
 - `sfah link`: ordinary `dotnet build` compiles through the same daemon. If the daemon can't, stock `csc` does.
-- `sfah verify`: compiles with stock `csc` and with sfah and compares. [0] mismatches in [N] edit sequences.
+- `sfah verify`: compiles with stock `csc` and with Software Factory at Home and compares. [0] mismatches in [N] edit sequences.
 - After an edit, only the changed files and the files that use a changed name are checked again, across projects too. If that finds an error, the project is checked again without the cache before you hear about it.
 - `sfah doctor`, `status`, `stop`, `unlink`, `install-skill`.
 - A skill that tells agents to check instead of build. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md) (in Russian, like the CLI messages).
@@ -43,7 +43,7 @@ Not published yet. Once the nightly build runs, on macOS (Apple Silicon) and Lin
 curl -fsSL <this repo>/releases/download/nightly/install.sh | sh
 ```
 
-It needs no sudo. The program goes to `~/.local/share/sfah`, a link to it to `~/.local/bin/sfah`; the archive is checked against its SHA-256. The same command updates it. On Windows sfah will come through winget, from the [commandertvis source](https://github.com/CommanderTvis/winget), which takes the zip files of the same nightly. Your shell files and your builds are left alone until you run `sfah link`. You bring your own .NET SDK.
+It needs no sudo. The program goes to `~/.local/share/sfah`, a link to it to `~/.local/bin/sfah`; the archive is checked against its SHA-256. The same command updates it. On Windows it will come through winget, from the [commandertvis source](https://github.com/CommanderTvis/winget), which takes the zip files of the same nightly. Your shell files and your builds are left alone until you run `sfah link`. You bring your own .NET SDK.
 
 To remove it, do the steps in [Undo](#undo), then `rm -r ~/.local/share/sfah ~/.local/bin/sfah`.
 
@@ -65,7 +65,7 @@ The result is `artifacts/dist/bin/sfah`, with its workers next door in `artifact
 
 ## Try it in five minutes
 
-From the sfah checkout, then in a C# repo of yours that uses one of the SDKs above:
+From the checkout of Software Factory at Home, then in a C# repo of yours that uses one of the SDKs above:
 
 ```
 export PATH="$PWD/artifacts/dist/bin:$PATH"
@@ -79,7 +79,7 @@ sfah check                   # same code, so it comes from the cache
 sfah status                  # the daemon, its memory, its cache hits
 ```
 
-Now break a type and run `sfah check` again. Exit codes: 0 compiles, 1 errors, 2 sfah couldn't check and tells you why (two solutions in one folder: name one).
+Now break a type and run `sfah check` again. Exit codes: 0 compiles, 1 errors, 2 the check couldn't run and says why (two solutions in one folder: name one).
 
 Give your agent the skill (Claude Code and Codex):
 
@@ -104,4 +104,4 @@ rm -rf ~/.sfah               # cache, logs, the csc stand-in
 rm -rf ~/.claude/skills/software-factory-at-home ~/.agents/skills/software-factory-at-home
 ```
 
-Then delete the checkout or the installed program. Your repos were never edited: sfah only fills `obj/`, like any build.
+Then delete the checkout or the installed program. Your repos were never edited: it only fills `obj/`, like any build.

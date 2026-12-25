@@ -34,7 +34,7 @@ use `--json`.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | sfah could not check; says nothing about the code | do what it prints (restore packages, name the solution); if that is not possible, use `dotnet build` |
+| 2 | the check could not run; says nothing about the code | do what it prints (restore packages, name the solution); if that is not possible, use `dotnet build` |
 
 In a git worktree, do not use `git stash` to compare with the old code: all
 worktrees share one stash, and another agent can take your changes. Make a
@@ -53,7 +53,7 @@ second worktree of `HEAD` instead.
 - `command -v sfah` finds nothing: work with `dotnet build` as usual. Do not
   install anything; tell the user in one line.
 - Not linked: `sfah check` works anyway. `sfah link` makes every `dotnet build`
-  of this user compile through sfah, so run it only if the user asks.
+  of this user compile through Software Factory at Home, so run it only if the user asks.
   `sfah doctor` shows the state (exit 1 also means just "not linked").
 
 ## Trust

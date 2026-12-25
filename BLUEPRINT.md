@@ -2,10 +2,10 @@
 id: sfah-daemon-cli-roslyn
 type: goal-and-requirements
 status: draft
-title: "sfah: compile daemon, CLI and Roslyn"
+title: "Software Factory at Home: compile daemon, CLI and Roslyn"
 tags: [product, architecture, roslyn]
 ---
-# sfah: compile daemon, CLI and Roslyn
+# Software Factory at Home: compile daemon, CLI and Roslyn
 
 ## Goal
 
@@ -54,7 +54,7 @@ The CLI runs on every edit and every compilation, so it starts instantly. The da
 
 ## Roslyn
 
-`sfah` ships its own build of Roslyn: a release tag and a small set of patches. The patches change how compilation data is stored and reused. The code of checks, lowerings and passes stays stock and the public API does not change, so analyzers and generators load unmodified. To every consumer a tree behaves as before, while inside it holds a reference to the shared root and the worktree's diff.
+Software Factory at Home ships its own build of Roslyn: a release tag and a small set of patches. The patches change how compilation data is stored and reused. The code of checks, lowerings and passes stays stock and the public API does not change, so analyzers and generators load unmodified. To every consumer a tree behaves as before, while inside it holds a reference to the shared root and the worktree's diff.
 
 !control select roslyn-integration
 = Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot
@@ -113,7 +113,7 @@ A generator can read files and the environment beyond its declared inputs, and t
 
 ## Build and launch
 
-There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs `sfah` with one command, `curl … | sh`, on macOS and Linux and through winget on Windows, and uses their own .NET SDK. This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
+There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs Software Factory at Home with one command, `curl … | sh`, on macOS and Linux and through winget on Windows, and uses their own .NET SDK. This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
 
 ```shell
 sfah link      # install the csc replacement

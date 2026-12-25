@@ -49,4 +49,4 @@ A ban on `git stash` in worktrees was added to the skill. Task 4 was repeated si
 - Time and memory were not measured.
 - Whether the description triggers the skill in a real skill loader: the agent was told directly that it was installed.
 - Large solutions, analyzers, `sfah link`, parallel subagents following the skill's section on parallel work.
-- Other models and agents. The subagents saw the `CLAUDE.md` of the sfah repository, equally in both groups.
+- Other models and agents. The subagents saw the `CLAUDE.md` of the repository of Software Factory at Home, equally in both groups.

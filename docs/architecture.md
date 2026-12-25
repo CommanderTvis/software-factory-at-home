@@ -1,9 +1,9 @@
-# How sfah checks types
+# How Software Factory at Home checks types
 
 Described from the code. The contract is `BLUEPRINT.md`.
 ## Who is who
 
-On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and sfah build. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C#. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
+On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C#. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
 
 The worker gets the `csc` arguments from MSBuild (a design-time build) and stores them as the plan of the solution. When project files or the set of files in a worktree change, the plan is updated only for the affected projects; the next section covers this. Assembly attributes are stored in the plan without the commit hash and without foreign paths, and the check does not touch the file in `obj`. Assemblies that an MSBuild target put into `obj` and added to the references are stored in the shared cache: a new worktree does not have them yet. Projects are checked in dependency order: instead of a built DLL, a dependent project gets a reference assembly computed on the spot. That is why `sfah check` needs no build.
 

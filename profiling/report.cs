@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 // Рисует HTML-отчёт: чем занята память компилятора от начала компиляции до конца, у стока и у демона sfah.
 //
-// Слева сток: корень и под ним worktree. Справа воркер демона: корень, затем worktree. Масштаб у всех графиков один,
+// Слева сток: корень и под ним worktree. Справа посередине, по стрелке, воркер демона: корень, затем worktree. Масштаб у всех графиков один,
 // ширина подписана временем компиляции. Данные готовит mise run profile:areas, формат описан у Subject.Load.
 // Что рисовать, перечислено в profiling/report.json. Одни и те же данные дают тот же файл до байта.
 //
@@ -79,8 +79,10 @@ internal static class Subject
 
 internal static class Page
 {
-    private const string Title = "C# compiler memory: stock and the sfah daemon";
-    private const double Pad = 16, Axis = 44, Gap = 56, Width = 1180, Plot = 230;
+    private const string Title = "What fills memory while C# compiles: the stock compiler and Software Factory at Home";
+    private const string Lead = "Each chart is one compilation of the same project, from start to finish. Height is the memory of the compiler process, colours show what it is made of, width is time. "
+        + "All charts share one scale, so a smaller shape means less memory or less time. On the left the stock compiler: the main checkout, below it a second worktree. On the right the same two compilations in the daemon of Software Factory at Home.";
+    private const double Pad = 16, Axis = 44, Gap = 96, Width = 1180, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
     public static readonly OrderedDictionary<string, string> Areas = new()
@@ -102,11 +104,19 @@ internal static class Page
 
     private static readonly Figure[] Figures =
     [
-        new("Checking an edit", "sfah check writes no DLL and runs no analyzers; stock does both.", Stock, Shared, ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
-        new("Equal work: stock without analyzers and without writing a DLL", "", ("Stock, root", "stock-root-noemit"), ("Stock, worktree", "stock-worktree-noemit"),
-            ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
-        new("Building a DLL", "Both sides write a DLL and run analyzers.", Stock, Shared, ("sfah daemon, build", ["sfah-build-root", "sfah-build-worktree"])),
+        new("checking an edit", "sfah check writes no DLL and runs no analyzers; stock does both.", Stock, Shared, ("Software Factory at Home, check", ["sfah-root", "sfah-worktree"])),
+        new("equal work: stock without analyzers and without writing a DLL", "", ("Stock, root", "stock-root-noemit"), ("Stock, worktree", "stock-worktree-noemit"),
+            ("Software Factory at Home, check", ["sfah-root", "sfah-worktree"])),
+        new("building a DLL", "Both sides write a DLL and run analyzers.", Stock, Shared, ("Software Factory at Home, build", ["sfah-build-root", "sfah-build-worktree"])),
     ];
+
+    private static readonly Dictionary<string, string> Names = new()
+    {
+        ["stock-root"] = "Stock, root", ["stock-worktree"] = "Stock, worktree",
+        ["stock-root-noemit"] = "Stock, root, no analyzers and no DLL", ["stock-worktree-noemit"] = "Stock, worktree, no analyzers and no DLL",
+        ["sfah-root"] = "Software Factory at Home, check, root", ["sfah-worktree"] = "Software Factory at Home, check, worktree",
+        ["sfah-build-root"] = "Software Factory at Home, build, root", ["sfah-build-worktree"] = "Software Factory at Home, build, worktree",
+    };
 
     public static string Render(JsonNode contents, string directory)
     {
@@ -120,7 +130,7 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
-            body += $"<h2>{Escape((string)subject["label"]!)}</h2>{Origin(passport)}";
+            body += $"<h2>Project: {Escape((string)subject["label"]!)}</h2><p>{Escape((string?)subject["about"] ?? "")}</p>{Change(passport)}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -129,17 +139,25 @@ internal static class Page
                     continue;
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
-                body += $"<h3>{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
+                body += $"<h3>{Escape((string)subject["label"]!)}: {Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
             }
-            body += Table(data);
+            body += Table(data) + Origin(passport);
         }
         var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<p class=\"note\">{Escape((string)note!)}</p>"));
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1>{notes}{body}"
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1><p>{Lead}</p>{notes}{body}"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
+    }
+
+    /// <summary>Сколько файлов в проекте и какую правку сделали в worktree.</summary>
+    private static string Change(JsonObject passport)
+    {
+        var session = passport["sessions"]!.AsArray()[^1]!;
+        string[] facts = [.. new[] { session["files"] is { } files ? $"{files} source files." : "", session["edit"] is { } edit ? $"The edit in the worktree: {edit}" : "" }.Where(f => f != "")];
+        return facts.Length == 0 ? "" : $"<p>{Escape(string.Join(" ", facts))}</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -152,9 +170,9 @@ internal static class Page
             string[] facts =
             [
                 $"{((string)session["date"]!)[..10]}: {machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, {machine["system"]}",
-                .. session.Where(p => p.Key is not ("date" or "command" or "machine" or "code" or "sources")).Select(p => $"{p.Key} {p.Value}"),
+                .. session.Where(p => p.Key is not ("date" or "command" or "machine" or "code" or "sources" or "edit" or "files")).Select(p => $"{p.Key} {p.Value}"),
                 .. session["sources"]!.AsObject().Select(p => $"{p.Key}: {p.Value}"),
-                "sfah code: " + string.Join(", ", session["code"]!.AsObject().Select(p => $"{p.Key} {((string)p.Value!)[..10]}")),
+                "code: " + string.Join(", ", session["code"]!.AsObject().Select(p => $"{p.Key} {((string)p.Value!)[..10]}")),
             ];
             text += $"<p class=\"note\">{Escape(string.Join("; ", facts))}</p><p class=\"note\">Repeat: <code>{Escape((string)session["command"]!)}</code></p>";
         }
@@ -181,22 +199,28 @@ internal static class Page
         var wide = Math.Max(Time(figure.Root.Scenario), Time(figure.Worktree.Scenario));
         var daemon = figure.Daemon.Scenarios.Sum(Time);
         // Место без данных занимает 150 точек.
-        var free = Width - 2 * Pad - 2 * Axis - Gap;
+        var free = Width - 2 * Pad - Axis - Gap;
         var sx = Math.Min((free - (daemon > 0 ? 0 : 150)) / (wide + daemon), wide > 0 ? 560 / wide : free);
         var sy = Plot / limit;
-        double left = Pad + Axis, right = Pad + 2 * Axis + Gap + Math.Max(wide * sx, 150), y = 34;
+        double left = Pad + Axis, right = left + Math.Max(wide * sx, 150) + Gap, y = 34;
         var parts = new List<string>();
         var zones = new JsonArray();
         foreach (var (title, scenario) in new[] { figure.Root, figure.Worktree })
         {
+            Scale(left, left + Math.Max(wide * sx, 150), y + 24, sy, limit, parts, numbers: true);
             parts.Add(Text(left, y, title, "name"));
-            Panel(data, [scenario], left, y + 24, sx, sy, limit, parts, zones);
+            Panel(data, [scenario], left, y + 24, sx, sy, parts, zones);
             y += 24 + Plot + 72;
         }
-        parts.Add(Text(right, 34, figure.Daemon.Title, "name"));
-        Panel(data, figure.Daemon.Scenarios, right, 58, sx, sy, limit, parts, zones);
-        var height = Math.Max(y - 20, Breakdown(data, all, right - Axis + 8, 58 + Plot + 96, parts));
-        var width = Math.Max(Width, right - Axis + 8 + 292 + 3 * 76 + Pad);
+        // Демон стоит посередине между корнем и worktree. Масштаб тот же, поэтому числа шкалы не повторяются.
+        const double row = 24 + Plot + 72, top = 58 + row / 2;
+        Scale(right, right + Math.Max(daemon * sx, 150), top, sy, limit, parts, numbers: false);
+        parts.Add(Text(right, top - 24, figure.Daemon.Title, "name"));
+        Panel(data, figure.Daemon.Scenarios, right, top, sx, sy, parts, zones);
+        double from = left + Math.Max(Time(figure.Worktree.Scenario) * sx, 150) + 10, start = 58 + row + Plot / 2, end = top + Plot / 2, middle = (from + right - 10) / 2;
+        parts.Add($"<path class=\"flow\" d=\"M{from:F1},{start:F1}C{middle:F1},{start:F1} {middle:F1},{end:F1} {right - 10:F1},{end:F1}\" marker-end=\"url(#head)\"/>");
+        var height = Math.Max(y - 20, Breakdown(data, all, right, top + Plot + 96, parts));
+        var width = Math.Max(Width, right + 292 + 3 * 76 + Pad);
         var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
             + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker>"
             + "<pattern id=\"shared\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"3\" height=\"6\" class=\"hatch\"/></pattern></defs>"
@@ -204,19 +228,26 @@ internal static class Page
         return (head + string.Concat(parts) + "<line class=\"cursor\" visibility=\"hidden\"/></svg>", zones);
     }
 
+    /// <summary>Линии шкалы памяти и, если нужно, её числа слева.</summary>
+    private static void Scale(double left, double right, double top, double sy, double limit, List<string> parts, bool numbers)
+    {
+        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 6);
+        for (var mb = 0; mb <= limit; mb += step)
+        {
+            parts.Add(Line("grid", left, top + Plot - mb * sy, right, top + Plot - mb * sy));
+            if (numbers)
+                parts.Add(Text(left - 6, top + Plot - mb * sy + 4, Number(mb), "tick", "end"));
+        }
+        if (numbers)
+            parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
+    }
+
     /// <summary>График одного процесса: сценарии идут подряд, под каждым выносная линия с временем.</summary>
-    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, double limit, List<string> parts, JsonArray zones)
+    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, List<string> parts, JsonArray zones)
     {
         var floor = top + Plot;
         var known = names.Where(data.ContainsKey).ToArray();
         var width = known.Sum(name => data[name].Seconds) * sx;
-        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 6);
-        for (var mb = 0; mb <= limit; mb += step)
-        {
-            parts.Add(Line("grid", left, floor - mb * sy, left + Math.Max(width, 150), floor - mb * sy));
-            parts.Add(Text(left - 6, floor - mb * sy + 4, Number(mb), "tick", "end"));
-        }
-        parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
         if (known.Length == 0)
         {
             parts.Add($"<rect class=\"missing\" x=\"{left:F1}\" y=\"{top:F1}\" width=\"150\" height=\"{Plot:F0}\"/>");
@@ -276,11 +307,10 @@ internal static class Page
     {
         parts.Add(Text(left, top, "At the peak, MB", "th"));
         double[] columns = [.. scenarios.Select((_, i) => left + 292 + i * 76)];
-        foreach (var (i, (side, tree)) in new[] { ("Stock", "root"), ("Stock", "worktree"), ("sfah", "root"), ("sfah", "worktree") }.Index())
-        {
-            parts.Add(Text(columns[i], top - 14, side, "th", "end"));
-            parts.Add(Text(columns[i], top, tree, "th", "end"));
-        }
+        parts.Add(Text(columns[0], top - 16, "Stock", "th", "end"));
+        parts.Add(Text(columns[3], top - 16, "Software Factory at Home", "th", "end"));
+        foreach (var (x, tree) in columns.Zip(["root", "worktree", "root", "worktree"]))
+            parts.Add(Text(x, top, tree, "th", "end"));
         var y = top + 8;
         foreach (var area in Areas.Keys.Reverse().Where(a => data.Values.Any(s => s.Moments.Any(m => m.Areas.GetValueOrDefault(a) > 0))))
         {
@@ -317,7 +347,7 @@ internal static class Page
             string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
             string[] cells =
             [
-                name, Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Number(scenario.Peak.Total),
+                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Number(scenario.Peak.Total),
                 Field("retained_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
             ];
             rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";
@@ -332,14 +362,14 @@ internal static class Page
         @media(prefers-color-scheme:dark){:root{DARK}}
         body,.bench text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
         body{background:var(--bg);color:var(--fg);margin:32px;max-width:1240px;font-size:14px;line-height:1.45}
-        h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:36px 0 2px}h3{font-size:14px;margin:20px 0 2px}p{margin:4px 0;max-width:75ch}.note{color:var(--muted)}
+        h1{font-size:20px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 2px}h3{font-size:14px;margin:20px 0 2px}p{margin:4px 0;max-width:75ch}.note{color:var(--muted)}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
         .bench .name{font-size:13px;font-weight:600}.bench .value{font-size:13px;font-weight:600}.bench .label,.bench .legend{fill:var(--muted)}
         .bench .legend{font-size:11.5px}.bench .tick{font-size:11px;fill:var(--muted)}.bench .th{font-weight:600;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}.bench .shared{stroke:none}.bench .hatch{fill:var(--bg);opacity:.55}
         .bench .swatch{stroke:var(--fg);stroke-width:.7}.bench .peak{fill:var(--fg)}
         .bench .grid,.bench .rule{stroke:var(--line);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
-        .bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
+        .bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin-top:16px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
         td,th{border:1px solid var(--line);padding:5px 12px;text-align:right}td:first-child,th:first-child{text-align:left}th{color:var(--muted);font-weight:500}
         #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 2px 10px #0003}

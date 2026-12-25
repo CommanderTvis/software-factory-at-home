@@ -1,10 +1,10 @@
-# sfah on macOS
+# Software Factory at Home on macOS
 
 The macOS code has not run on a real Mac yet. The binary compiles and links, the shared part is tested on Linux, and what this page says about macOS itself comes from the sources of XNU, Libc, libmalloc, .NET 10 and Rust. `scripts/mac-check.sh` is there to confirm it.
 
 ## Checking on a Mac
 
-You need .NET SDK 11.0.100, `git`, internet access and a finished sfah: a release archive, or `artifacts/dist` after `mise run build`.
+You need .NET SDK 11.0.100, `git`, internet access and a finished build of Software Factory at Home: a release archive, or `artifacts/dist` after `mise run build`.
 
 ```
 bash scripts/mac-check.sh artifacts/dist | tee ~/mac-check.txt
@@ -41,18 +41,18 @@ FSEvents is not worth it for now. It would save walking folders and reading file
 
 Copies between the cache and a worktree on APFS are clones and take no extra space: `File.Copy` in .NET and `fs::copy` in Rust call `clonefile`. A clone is only possible within one volume, so on another volume, such as an external disk, the copy is a real one.
 
-By default APFS ignores case and Unicode form in names but preserves both. When a name differs from a pattern only in that, sfah asks MSBuild.
+By default APFS ignores case and Unicode form in names but preserves both. When a name differs from a pattern only in that, the daemon asks MSBuild.
 
 ## Quarantine
 
-An archive downloaded by a browser is marked with quarantine, and Finder passes the mark on to the unpacked files. sfah is not notarized by Apple, so macOS refuses to run such a file. Files downloaded by `curl` carry no mark, so the installer (`curl … | sh`, see the README) needs neither notarization nor extra steps. If you did download the archive in a browser and trust the source, remove the mark from the folder:
+An archive downloaded by a browser is marked with quarantine, and Finder passes the mark on to the unpacked files. Software Factory at Home is not notarized by Apple, so macOS refuses to run such a file. Files downloaded by `curl` carry no mark, so the installer (`curl … | sh`, see the README) needs neither notarization nor extra steps. If you did download the archive in a browser and trust the source, remove the mark from the folder:
 
 ```
-xattr -dr com.apple.quarantine <sfah folder>
+xattr -dr com.apple.quarantine <unpacked folder>
 ```
 
 A build made on the same Mac needs nothing: the linker signs it.
 
 ## Which dotnet
 
-sfah takes `dotnet` from `PATH`. Without it, sfah looks at `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, the Homebrew folders and `~/.dotnet`. There are workers only for SDK 10.0.404 and 11.0.100. Homebrew installs the latest version (11.0.101 on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the sfah folder installs a supported SDK.
+Software Factory at Home takes `dotnet` from `PATH`. Without it, it looks at `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, the Homebrew folders and `~/.dotnet`. There are workers only for SDK 10.0.404 and 11.0.100. Homebrew installs the latest version (11.0.101 on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the checkout of Software Factory at Home installs a supported SDK.
