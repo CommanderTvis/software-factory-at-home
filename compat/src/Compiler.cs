@@ -71,6 +71,7 @@ internal sealed class Compiler : IDisposable
         if (Directory.Exists(output))
             Directory.Delete(output, recursive: true);
         Directory.CreateDirectory(Path.Combine(output, "ref"));
+        Directory.CreateDirectory(Path.Combine(output, "generated"));
         var response = output + ".rsp";
         File.WriteAllLines(response, args);
 

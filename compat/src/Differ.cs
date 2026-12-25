@@ -14,6 +14,7 @@ internal sealed class Differ(string work, string sdk, Options options)
     private readonly int _jobs = options.Get("jobs", 3);
     private readonly int _seed = options.Get("seed", 1);
     private readonly string _only = options.Get("only", "");
+    private readonly int _number = options.Get("number", -1);
     private readonly string[] _variants = options.Get("variants", "patched,traced").Split(',');
     private readonly Lock _guard = new();
 
@@ -27,7 +28,8 @@ internal sealed class Differ(string work, string sdk, Options options)
         using var guard = new FileStream(Path.Combine(work, "run", $"diff-{sdk}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var results = Path.Combine(work, "results");
         Directory.CreateDirectory(results);
-        var table = Path.Combine(results, $"diff-{sdk}-{_seed}.tsv");
+        // Один прогон по номеру повторяется всегда и в общую таблицу не попадает.
+        var table = Path.Combine(results, _number < 0 ? $"diff-{sdk}-{_seed}.tsv" : $"one-{sdk}-{_seed}-{_number}-{DateTime.Now:HHmmss}.tsv");
         // Прерванный запуск продолжается: строки с готовыми номерами не повторяются.
         var known = File.Exists(table) ? File.ReadLines(table).Select(l => l.Split('\t')).Where(l => l.Length >= 7).ToList() : [];
         var done = known.Select(l => int.Parse(l[0])).ToHashSet();
@@ -39,7 +41,7 @@ internal sealed class Differ(string work, string sdk, Options options)
         for (var i = 0; i < Math.Max(_runs, originals.Count); i++)
         {
             var command = i < originals.Count ? originals[i] : commands[new Random(Seed(i)).Next(commands.Count)];
-            if (!done.Contains(i))
+            if (!done.Contains(i) && (_number < 0 || i == _number))
                 jobs.Add(new Job(i, command, i < originals.Count));
         }
         Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, без правок {originals.Count}, прогонов {jobs.Count}, готово раньше {done.Count}");
@@ -130,15 +132,33 @@ internal sealed class Differ(string work, string sdk, Options options)
                 var differences = expected.Differences(actual);
                 if (differences.Count == 0)
                     continue;
-                // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой.
-                // Хеши строк меняются только с процессом, поэтому каждый повтор идёт в новом процессе, без сервера.
-                var unstable = verdict == "unstable";
-                for (var i = 0; i < 20 && !unstable; i++)
-                    unstable = expected.Differences(fresh.Run(command, args, output)).Count > 0;
-                verdict = unstable ? "unstable" : "diff";
+                // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой,
+                // сервер держит загруженной другую версию генератора. Хеши строк меняются только с процессом, поэтому каждый
+                // повтор идёт в новом процессе, без сервера.
+                var stable = true;
+                for (var i = 0; i < 20 && stable; i++)
+                    stable = expected.Differences(fresh.Run(command, args, output)).Count == 0;
+                if (stable)
+                {
+                    verdict = "diff";
+                }
+                else
+                {
+                    // Сток не повторяет сам себя. Совпадением считается общий результат среди запусков в новых процессах.
+                    var direct = new Compiler(work, sdk, compiler.Variant, server: false);
+                    var stocks = Enumerable.Range(0, 4).Select(_ => fresh.Run(command, args, output)).ToArray();
+                    var same = false;
+                    for (var i = 0; i < 4 && !same; i++)
+                    {
+                        var again = direct.Run(command, args, output);
+                        same = stocks.Any(s => s.Differences(again).Count == 0);
+                    }
+                    if (same)
+                        continue;
+                    if (verdict != "diff")
+                        verdict = "unstable";
+                }
                 detail += $"{compiler.Variant}: {string.Join(", ", differences)}; ";
-                if (unstable)
-                    continue;
                 Keep(job, command, args, added, expected, actual, compiler, stock, output);
             }
             return

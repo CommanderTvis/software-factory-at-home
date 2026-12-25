@@ -52,7 +52,9 @@ internal sealed record CscCommand(string Project, string Name, string Directory,
             var name = Outputs.FirstOrDefault(o => Option(arg, o) is not null);
             if (name is null)
             {
-                result.Add(arg);
+                // MSBuild берёт в кавычки имена с пробелами и точками с запятой, а записанный аргумент их не содержит.
+                var bare = arg.Contains('"') || arg.IndexOfAny([' ', ';', ',']) < 0 || !File.Exists(FullPath(arg));
+                result.Add(bare ? arg : $"\"{arg}\"");
                 continue;
             }
             var value = Option(arg, name)!;

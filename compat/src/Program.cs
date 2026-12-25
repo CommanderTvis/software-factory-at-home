@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Sfah.Compat;
 
-// compat diff   <папка> <SDK> [--runs N] [--jobs N] [--seed N] [--variants patched,traced] [--only проект]
+// compat diff   <папка> <SDK> [--runs N] [--jobs N] [--seed N] [--variants patched,traced] [--only проект] [--number прогон]
 // compat api    <папка> <SDK>
 // compat depth  <папка> <SDK> [--variants stock,clean,patched]
 // compat replay <папка> <сохранённое расхождение> [--times N]
