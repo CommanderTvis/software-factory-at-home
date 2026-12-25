@@ -72,11 +72,17 @@ void Tasks()
 {
     var replacedPath = Path.Combine(tasksFolder, "replaced.tsv");
     var replaced = File.Exists(replacedPath) ? Table.Read(replacedPath).Select(r => r["commit"]).ToHashSet() : [];
-    var queues = Table.Read(Path.Combine(tasksFolder, "candidates.tsv")).Where(r => !replaced.Contains(r["commit"]))
-        .GroupBy(r => r["repo"]).ToDictionary(g => g.Key, g => new Queue<Dictionary<string, string>>(g.OrderBy(r => int.Parse(r["order"]))));
+    var drawn = Table.Read(Path.Combine(tasksFolder, "candidates.tsv")).GroupBy(r => r["repo"]).ToDictionary(g => g.Key, g => g.OrderBy(r => int.Parse(r["order"])).ToList());
     var chosen = new List<(string Role, string Repo)> { ("pilot", Study.Repos[0].Name), ("pilot", Study.Repos[1].Name) };
     chosen.AddRange(Enumerable.Range(0, 20).Select(i => ("counted", Study.Repos[i % 3].Name)));
     chosen.AddRange(Enumerable.Range(0, 8).Select(i => ("control", Study.Repos[3 + i % 2].Name)));
+    // Замена берёт следующий ещё не вытянутый коммит репозитория, остальные задачи остаются на своих местах.
+    var queues = drawn.ToDictionary(p => p.Key, p =>
+    {
+        var places = chosen.Count(c => c.Repo == p.Key);
+        var spare = new Queue<Dictionary<string, string>>(p.Value.Skip(places).Where(r => !replaced.Contains(r["commit"])));
+        return new Queue<Dictionary<string, string>>(p.Value.Take(places).Select(r => replaced.Contains(r["commit"]) ? spare.Dequeue() : r));
+    });
     var numbers = new Dictionary<string, int>();
     var array = new JsonArray();
     var missing = new List<string>();
@@ -149,7 +155,7 @@ internal static partial class Message
         var at = 0;
         foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            while (at < words.Length && words[at] != word)
+            while (at < words.Length && words[at].TrimEnd(',', ';', ':', '.') != word.TrimEnd(',', ';', ':', '.'))
                 at++;
             if (at++ >= words.Length)
                 return word;

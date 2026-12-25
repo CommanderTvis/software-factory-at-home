@@ -1,1 +1,1 @@
-Apply stereo downmix filter consistently to progressive audio transcodes
+Fix unbalanced parenthesis in the HalfTopAndBottom image extraction filter

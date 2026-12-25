@@ -63,7 +63,7 @@ return Provenance.Run(() =>
         }
         var first = box.Tree();
         var start = new ProcessStartInfo("taskset", ["-c", cores, "claude", "-p", "--model", Study.Model, "--effort", Study.Effort, "--permission-mode", "auto", "--permission-prompts", "none",
-            "--setting-sources", "project", "--strict-mcp-config", "--output-format", "stream-json", "--verbose"])
+            "--setting-sources", "project", "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--session-id", Guid.NewGuid().ToString()])
         {
             WorkingDirectory = box.Clone, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
@@ -81,9 +81,13 @@ return Provenance.Run(() =>
         var reader = Task.Run(() =>
         {
             using var file = new StreamWriter(Path.Combine(box.Raw, "stream.jsonl"));
+            // Состояние исходников после каждой команды: агент правит файлы и через Bash. Модель отвечает дольше, чем git считает хеш.
+            using var states = new StreamWriter(Path.Combine(box.Raw, "states.tsv"));
             while (process.StandardOutput.ReadLine() is { } line)
             {
                 file.WriteLine($"{DateTime.UtcNow:O}\t{line}");
+                if (line.Contains("\"type\":\"tool_result\""))
+                    states.WriteLine($"{JsonNode.Parse(line)!["message"]!["content"]![0]!["tool_use_id"]}\t{box.Tree()}");
                 if (line.StartsWith("{", StringComparison.Ordinal) && line.Contains("\"type\":\"result\""))
                     last = line;
             }

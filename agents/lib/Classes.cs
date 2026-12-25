@@ -40,13 +40,14 @@ internal static partial class Classes
     {
         var builds = new List<Build>();
         var first = events.FirstOrDefault(e => e.Kind == "call")?.State ?? "";
-        var edits = events.Where(e => e.Kind == "edit").ToArray();
         for (var i = 0; i < events.Count; i++)
         {
             var call = events[i];
             if (call.Kind != "call" || Verb(call, typescript) is not { } verb)
                 continue;
-            var command = events.LastOrDefault(e => e.Kind == "command" && e.At <= call.At && (e.Background || e.Until >= call.At - 0.5));
+            // Команды одного ответа записаны почти одновременно: своя та, в тексте которой есть этот вызов.
+            var open = events.Where(e => e.Kind == "command" && e.At <= call.At && (e.Background || e.Until >= call.At - 0.5)).ToArray();
+            var command = open.LastOrDefault(e => e.Text.Contains(string.Join(' ', call.Text.Split(' ').Take(3)))) ?? open.LastOrDefault();
             // Не дошло до компилятора: нет проекта, неверный параметр.
             if (command is not null && call.Code is not ("" or "0") && Regex.IsMatch(command.Codes, @"MSB1\d{3}") && !command.Codes.Contains("CS"))
                 continue;
@@ -75,7 +76,7 @@ internal static partial class Classes
                     return (Doubtful, "outside the repository");
                 if (call.Cut != "")
                     return (Doubtful, "cut off");
-                if (!edits.Any(e => e.At < call.At) && call.State == first)
+                if (call.State == first && !events.Any(e => e.Kind is "edit" or "command" && e.Until < call.At && e.After != "" && e.After != first))
                     return (Doubtful, "before the first edit");
                 if (SpecialOutput().IsMatch(call.Text))
                     return (Doubtful, "asked for other output");
@@ -100,20 +101,9 @@ internal static partial class Classes
         return builds;
     }
 
-    /// <summary>Правка: инструментом или командой, после которой у следующего вызова другое состояние исходников.</summary>
-    private static Event? NextEdit(Event call, Event[] later)
-    {
-        var after = call.After == "" ? call.State : call.After;
-        foreach (var e in later)
-        {
-            if (e.Kind == "edit" && e.At >= call.At && !Regex.IsMatch(e.Text, @"\.(md|txt)$", RegexOptions.IgnoreCase) && !e.Text.StartsWith('/') && !e.Text.StartsWith('$'))
-                return e;
-            // Состояние сменилось без инструмента правки: сменила его последняя команда перед этим вызовом.
-            if (e.Kind == "call" && e.State != "" && after != "" && e.State != after)
-                return later.LastOrDefault(c => c.Kind == "command" && c.At <= e.At && c.At > call.At) ?? e;
-        }
-        return null;
-    }
+    /// <summary>Правка: первое действие после сборки, которое оставило другое состояние исходников, чем было у неё.</summary>
+    private static Event? NextEdit(Event call, Event[] later) =>
+        later.FirstOrDefault(e => e.Kind is "edit" or "command" && e.Until > call.Until && e.After != "" && e.After != (call.After == "" ? call.State : call.After));
 
     /// <summary>Глагол, если вызов компилирует; null для прочих вызовов.</summary>
     public static string? Verb(Event call, bool typescript)
@@ -134,6 +124,23 @@ internal static partial class Classes
             return "run";
         // Скрипт сборки: внешний вызов другой, а внутри него сборка.
         return Regex.Match(call.Nested, @"\bdotnet (build|msbuild|test|run|publish|pack)\b") is { Success: true } inner ? inner.Groups[1].Value : null;
+    }
+
+    /// <summary>TypeScript: check — ошибки типов без вывода, build — запись вывода, test — прогон тестов. Один вызов может быть и проверкой, и тестом.</summary>
+    public static string[] TypeScript(Event call)
+    {
+        if (call.Kind != "call")
+            return [];
+        var text = call.Text + " ; " + call.Nested;
+        var kinds = new List<string>();
+        // tsconfig.spec.json в hono и scripts typecheck в trpc пишут noEmit сами.
+        if (Regex.IsMatch(text, @"\btypecheck\b|\btsgo\b|\bvp check\b|\btsc\b[^;]*(--noEmit|tsconfig\.spec\.json)"))
+            kinds.Add("check");
+        if (Regex.IsMatch(text, @"\btsdown\b|\bvp pack\b|\bturbo\b[^;]*\bbuild\b|\b(pnpm|npm|yarn|bun)( run| -r| -w|( --filter|-F)[ =]\S+)* build\b|\btsc\b[^;]*( -b\b|--build|--outDir|--emitDeclarationOnly)"))
+            kinds.Add("build");
+        if (Regex.IsMatch(text, @"\bvitest\b|\bvp test\b|\b(pnpm|npm|yarn|bun)( run)? test\b"))
+            kinds.Add("test");
+        return [.. kinds];
     }
 
     private static string Target(Event call)

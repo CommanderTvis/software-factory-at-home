@@ -1,1 +1,1 @@
-Scope suggestions to the requesting user
+Always open log files with FileShare.ReadWrite

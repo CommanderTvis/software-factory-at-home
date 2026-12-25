@@ -30,9 +30,9 @@
       "id": "cs02",
       "role": "counted",
       "repo": "jellyfin/jellyfin",
-      "commit": "b810b45a3acba27ec64a9f0c78568cdb362f52be",
-      "parent": "ddb9fb275e946b53dd9faac9d65002b47833821b",
-      "link": "https://github.com/jellyfin/jellyfin/commit/b810b45a3acba27ec64a9f0c78568cdb362f52be"
+      "commit": "3182f7bf057f242709c831155dd8848a4324b9e4",
+      "parent": "ef0e6ea5b108fc89df2778e63d5db67376a62888",
+      "link": "https://github.com/jellyfin/jellyfin/commit/3182f7bf057f242709c831155dd8848a4324b9e4"
     },
     {
       "id": "cs03",
@@ -78,9 +78,9 @@
       "id": "cs08",
       "role": "counted",
       "repo": "jellyfin/jellyfin",
-      "commit": "3142fcd12fc063ea4b4a181c2af7384e6f2c1683",
-      "parent": "8bce631afa58e553183435b9568e5bac293c1353",
-      "link": "https://github.com/jellyfin/jellyfin/commit/3142fcd12fc063ea4b4a181c2af7384e6f2c1683"
+      "commit": "4a9f8697d5b3ac4a294a93f871c355ff6f0b87fe",
+      "parent": "586a81af64a18fd443d85a80a52c4e894b186f26",
+      "link": "https://github.com/jellyfin/jellyfin/commit/4a9f8697d5b3ac4a294a93f871c355ff6f0b87fe"
     },
     {
       "id": "cs09",

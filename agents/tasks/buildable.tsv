@@ -5,3 +5,30 @@ cs03	spectreconsole/spectre.console	8146ef5515ceea2d7bf5c5b027dd1ab6aba8f0ec	yes
 cs01	quartznet/quartznet	3731b180c9a00a377644eb9a5e10ecd7e438063c	yes	150	
 cs04	quartznet/quartznet	1e7e39a7b9acfa02eeaee575ef4395b157a4e894	yes	73	
 cs06	spectreconsole/spectre.console	924f172a1c6949bb0b3438f3bf24f225e23f01db	yes	32	
+cs02	jellyfin/jellyfin	b810b45a3acba27ec64a9f0c78568cdb362f52be	no	259	/tests/Jellyfin.Server.Integration.Tests/Controllers/ConfigurationControllerTests.cs(67,26): error CS7036: There is no argument given that corresponds to the required parameter 'serverConfiguration' of 'ApiServiceCollectionExtensions.AddJellyfinApi(IServiceCollection, IEnumerable<Assembly>, NetworkC
+cs05	jellyfin/jellyfin	ed76cb36e5df4b5e5608f5e9d311edf145126679	yes	265	
+cs08	jellyfin/jellyfin	3142fcd12fc063ea4b4a181c2af7384e6f2c1683	no	158	/tests/Jellyfin.Server.Tests/Migrations/FixNullEncoderPresetTests.cs(50,62): error CA5369: This overload of the 'XmlSerializer.Deserialize' method is potentially unsafe. It may enable Document Type Definition (DTD) which can be vulnerable to denial of service attacks, or might use an XmlResolver whi
+cs09	spectreconsole/spectre.console	04b5dac6398dce0838c48cc3a3b6d1cc8a7f1747	yes	44	
+cs07	quartznet/quartznet	440dcd4d2ce27ac185e8876a1160c974c7c586db	yes	239	
+cs12	spectreconsole/spectre.console	1462d26f8f05fb5703998fd04693b26eefac3b37	yes	38	
+cs10	quartznet/quartznet	49f7eebc9ec40f64c44eaa26a79f9e7e8228a4ef	yes	116	
+cs13	quartznet/quartznet	0a9b11d6ab2df392d028fcb4cca0a37743c401e5	yes	101	
+cs11	jellyfin/jellyfin	0ca7042ed7220a792651032b8dcee3e16042cbbb	yes	145	
+cs15	spectreconsole/spectre.console	ec182077e90ddf43a97a6006763790bda3071191	yes	31	
+cs14	jellyfin/jellyfin	586a81af64a18fd443d85a80a52c4e894b186f26	yes	126	
+cs16	quartznet/quartznet	74f09a517b15750d84a2ca47d0f6b33093aa241c	yes	121	
+cs17	jellyfin/jellyfin	f89279fc4bd33d47623284ad337d3bc5aa6dd282	yes	133	
+cs18	spectreconsole/spectre.console	3c14c813e12226710fc15acd7be317a14fb020a3	yes	32	
+ts01	honojs/hono	846e95259bd452fd07286898658897d0fef436dd	yes	25	
+cs19	quartznet/quartznet	bd1e0b00a8632c709f9040c783f48a01c1aea880	yes	89	
+ts03	honojs/hono	8a103aa59bcfbffd5396b1548a0dff3688777c36	yes	21	
+cs20	jellyfin/jellyfin	ce2884c0efbe3e973d757504a418900fc83671b5	yes	90	
+ts07	honojs/hono	08807ce12aa3aa27c8c5adf63e677bbab6bceda9	yes	9	
+ts04	trpc/trpc	36733f389243de4288ddb4046b1ae94df3d6999a	yes	17	
+ts02	trpc/trpc	d8caf50471b533d7342cff4dce7a9a3f01b8594e	yes	22	
+ts05	honojs/hono	b3f127207b49a98be52d626c026f61054286e5c6	yes	12	
+ts06	trpc/trpc	243cd99af7c43d3cef26d813122150441d6187db	yes	35	
+ts08	trpc/trpc	4f209ecb5cd436668b6ce1674a072fe2bfa8cfab	yes	34	
+cs02	jellyfin/jellyfin	e31699cd3eee6d90d12f6308bdb85aecba2a1eaf	no	329	/tests/Jellyfin.Server.Tests/Migrations/FixNullEncoderPresetTests.cs(50,62): error CA5369: This overload of the 'XmlSerializer.Deserialize' method is potentially unsafe. It may enable Document Type Definition (DTD) which can be vulnerable to denial of service attacks, or might use an XmlResolver whi
+cs08	jellyfin/jellyfin	3182f7bf057f242709c831155dd8848a4324b9e4	yes	334	
+cs08	jellyfin/jellyfin	4a9f8697d5b3ac4a294a93f871c355ff6f0b87fe	yes	144	

@@ -1,0 +1,4 @@
+commit	was	repo	reason
+b810b45a3acba27ec64a9f0c78568cdb362f52be	cs02	jellyfin/jellyfin	/tests/Jellyfin.Server.Integration.Tests/Controllers/ConfigurationControllerTests.cs(67,26): error CS7036: There is no argument given that c
+3142fcd12fc063ea4b4a181c2af7384e6f2c1683	cs08	jellyfin/jellyfin	/tests/Jellyfin.Server.Tests/Migrations/FixNullEncoderPresetTests.cs(50,62): error CA5369: This overload of the 'XmlSerializer.Deserialize' 
+e31699cd3eee6d90d12f6308bdb85aecba2a1eaf	cs02	jellyfin/jellyfin	/tests/Jellyfin.Server.Tests/Migrations/FixNullEncoderPresetTests.cs(50,62): error CA5369: This overload of the 'XmlSerializer.Deserialize' 

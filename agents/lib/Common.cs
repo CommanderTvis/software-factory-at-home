@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -40,6 +41,10 @@ internal static class Study
     public static string Mirrors => Path.Combine(Work, "mirrors");
     public static string Raw => Path.Combine(Work, "raw");
     public static string Dist => Path.GetFullPath("../artifacts", Folder);
+
+    /// <summary>Папка сеанса на диске. Имя ничего не говорит агенту: ни номера задачи, ни группы.</summary>
+    public static string Place(string session) => Path.Combine(Work, "s", Code(session));
+    public static string Code(string session) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Seed + session)))[..6];
 
     private static string Here([CallerFilePath] string path = "") => path;
 

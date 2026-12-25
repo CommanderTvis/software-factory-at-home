@@ -62,9 +62,10 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
     // Пути машины агенту и читателю не нужны: клон становится точкой, рабочая папка сеанса — ~.
     string Short(string? text, int limit)
     {
-        var line = Regex.Replace((text ?? "").Replace(clone + "/", "").Replace(clone, ".").Replace(Path.GetDirectoryName(clone)!, "~"), @"\s+", " ").Trim();
+        var line = Regex.Replace((text ?? "").Replace(clone + "/", "").Replace(clone, ".").Replace(Path.GetDirectoryName(clone)!, "~").Replace("/opt/toolchains/" + Path.GetFileName(Path.GetDirectoryName(clone)!), "$TOOLS"), @"\s+", " ").Trim();
         line = Regex.Replace(line, @"/tmp/claude-0/\S*?/scratchpad", "$TMP");
-        return line.Length <= limit ? line : line[..limit] + "…";
+        // У длинной команды нужен и конец: сборка часто стоит после текста правки.
+        return line.Length <= limit ? line : limit > 400 ? line[..(limit / 4)] + " … " + line[^(limit * 3 / 4)..] : line[..limit] + "…";
     }
 
     var rows = new List<(double At, int Order, object?[] Row)>();
@@ -102,6 +103,7 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
     }
 
     var ended = began.AddSeconds((double)meta["wall"]!);
+    var trees = File.ReadLines(Path.Combine(raw, "states.tsv")).Select(l => l.Split('\t')).GroupBy(c => c[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
     var busy = new List<(double From, double To)>();
     foreach (var use in uses)
     {
@@ -110,9 +112,9 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
         string? Input(string key) => use.Input[key]?.ToString();
         var found = Regex.Matches(output, @"\berror ([A-Z]{2,}\d+)\b").Select(m => m.Groups[1].Value).ToArray();
         if (use.Tool is "Edit" or "Write" or "NotebookEdit")
-            Add(At(use.Time), At(finished), "edit", use.Tool, text: Short(Input("file_path"), 200));
+            Add(At(use.Time), At(finished), "edit", use.Tool, text: Short(Input("file_path"), 200), after: State(trees.GetValueOrDefault(use.Id, "")));
         else if (use.Tool == "Bash")
-            Add(At(use.Time), At(finished), "command", "Bash", Input("run_in_background") == "true", Short(Input("command"), 700), Short(Input("description"), 200), errors: found.Length, codes: string.Join(' ', found.Distinct().Order()));
+            Add(At(use.Time), At(finished), "command", "Bash", Input("run_in_background") == "true", Short(Input("command"), 1200), Short(Input("description"), 200), after: State(trees.GetValueOrDefault(use.Id, "")), errors: found.Length, codes: string.Join(' ', found.Distinct().Order()));
         else
             Add(At(use.Time), At(finished), "look", use.Tool, text: Short(Input("file_path") ?? Input("pattern") ?? Input("description") ?? Input("skill") ?? "", 200));
     }
@@ -137,7 +139,7 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
             var before = (string)call["tree"]!;
             Add(At(time), At(stop), "call", (string)call["tool"]!, text: Short(Line(call), 700), folder: Short((string)call["cwd"]!, 200), code: end?["code"]?.ToString(), wall: end is null ? (stop - time).TotalSeconds : (double)end["wall"]!, cpu: cpu,
                 peak: end?["peak_mb"]?.ToString(), state: State(before), after: State((string?)end?["tree"] ?? ""), tree: before, cut: end is null ? "killed" : (string)end["cut"]!,
-                nested: Short(string.Join(" ; ", nested[(string)call["id"]!].Where(n => (string)n["tool"]! is not "node").Select(Line).Distinct().Take(12)), 900));
+                nested: Short(string.Join(" ; ", nested[(string)call["id"]!].Select(Line).Where(l => !l.StartsWith("node ") || Regex.IsMatch(l, @"/(tsc|tsgo|tsdown|vp|vite|vitest|turbo|eslint|oxlint)\b")).Distinct().Take(12)), 900));
         }
     }
 

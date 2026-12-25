@@ -43,7 +43,7 @@ static IEnumerable<object?[]> Replay(StudyTask task, Build[] builds, string way)
     var repo = Study.RepoOf(task.Repo);
     var box = new Sandbox($"replay-{task.Id}-{way}", repo, task.Parent, "0,1", 12, way == "sfah");
     var second = Path.Combine(box.Folder, "second", repo.Folder);
-    var objects = Path.Combine(Study.Work, "s", task.Id, repo.Folder, ".git/objects");
+    var objects = Path.Combine(Study.Place(task.Id), repo.Folder, ".git/objects");
     var rows = new List<object?[]>();
     try
     {
@@ -101,7 +101,7 @@ static IEnumerable<object?[]> Replay(StudyTask task, Build[] builds, string way)
     (JsonNode End, string Text) Run(string clone, Build build, string tool, string[] arguments)
     {
         var folder = Path.GetFullPath(build.Call.Folder == "" ? "." : build.Call.Folder, clone);
-        var (_, text) = Shell.Try(folder, "taskset", ["-c", box.Cores, Path.Combine(box.Folder, ".tools/bin", tool), .. arguments], box.Environment, errors: true);
+        var (_, text) = Shell.Try(folder, "taskset", ["-c", box.Cores, Path.Combine(box.Bin, tool), .. arguments], box.Environment, errors: true);
         return (File.ReadLines(Path.Combine(box.Raw, "calls.jsonl")).Select(l => JsonNode.Parse(l)!).Last(c => (string)c["ev"]! == "end"), text);
     }
 }
