@@ -9,7 +9,7 @@ namespace MemProfile;
 /// </summary>
 internal static class Chart
 {
-    private const int Width = 960, PanelHeight = 250, Left = 62, Right = 150, Top = 78, Gap = 74;
+    private const int Width = 960, PanelHeight = 170, Left = 62, Right = 150, Top = 78, Gap = 74;
 
     // Короткие фазы подписывать негде, их названия перечислены в таблице фаз.
     private static readonly Dictionary<string, string> Names = new()
@@ -57,7 +57,7 @@ internal static class Chart
             var top = Top + p * (PanelHeight + Gap) + 16;
             double Y(double mb) => top + PanelHeight - mb / maximum * PanelHeight;
             svg.AppendLine($"""<text x="{Left}" y="{top - 14}" font-weight="600" fill="#191919">{title}</text>""");
-            for (var mb = 0; mb <= maximum; mb += 200)
+            for (var mb = 0; mb <= maximum; mb += 400)
                 svg.AppendLine(F($"""<line x1="{Left}" x2="{Width - Right}" y1="{Y(mb):F1}" y2="{Y(mb):F1}" stroke="#e6e6e6"/><text x="{Left - 8}" y="{Y(mb) + 4:F1}" text-anchor="end" fill="#666666">{mb}</text>"""));
 
             var start = 0;
