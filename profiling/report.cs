@@ -81,7 +81,7 @@ internal static class Page
 {
     private const string Title = "Software Factory at Home: C# compilation for many coding agents";
     private const string Subtitle = "C# compilation for many coding agents, compared with the standard compiler";
-    private const string Thesis = "People move to software factories in the cloud for a banal reason: compilers are not good enough.";
+    private const string Thesis = "People move to cloud software factories for a banal reason: compilers are not good enough.";
     private const string Intro = "<p>Compilers were designed for one developer with one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own worktree. The worktrees are almost identical, but the compiler does not know that: it reads and checks the same code again for each of them.</p>"
         + "<p>There are tools that share work between worktrees, but they share only finished results. Build caches such as ccache or those of Bazel and Gradle store the result of a whole build step: change one line, and that step runs again. Go keeps such a cache by default. The C# compiler in .NET 10 and 11 has one too, but it is switched off by default. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled.</p>"
@@ -277,7 +277,7 @@ internal static class Page
             return "";
         var processor = Colored(Seconds, [.. new[] { "stock-worktree", "stock-worktree-own-noemit", "sfah-worktree" }.Select(name => Subject.Number(data[name].Summary["cpu_s"]))]);
         var machine = passport["sessions"]![0]!["machine"]!;
-        return "<section><h2 id=\"cloud\">What is wrong with a software factory in the cloud?</h2>"
+        return "<section><h2 id=\"cloud\">What is wrong with a cloud software factory?</h2>"
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
             + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b> "
             + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {processor[0]} of processor time with a full build, {processor[1]} with a script and {processor[2]} with Software Factory at Home.</p>"
