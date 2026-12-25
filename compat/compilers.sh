@@ -45,5 +45,9 @@ for sdk in $(all_sdks); do
     esac
     cp "$built/Microsoft.CodeAnalysis.dll" "$built/Microsoft.CodeAnalysis.CSharp.dll" "$target/"
   done
+  if cmp -s "$work/compilers/$sdk/clean/Microsoft.CodeAnalysis.CSharp.dll" "$work/compilers/$sdk/patched/Microsoft.CodeAnalysis.CSharp.dll"; then
+    echo "$sdk: патчи не попали в сборку" >&2
+    exit 1
+  fi
   echo "компиляторы для SDK $sdk: $work/compilers/$sdk"
 done

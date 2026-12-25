@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source compat/lib.sh
 
+root="$PWD"
 sdk="$1"
 shift
 commit=$(awk -v v="$sdk" '$1 == v { print $2 }' roslyn/versions.txt)
@@ -26,12 +27,20 @@ if [[ "$(cat "$tree/.built" 2>/dev/null)" != "$state" ]]; then
   pin_sdk "$roslyn" "$sdk"
   for variant in stock patched; do
     [[ $variant == patched ]] && git -C "$tree" apply "${patches[@]}"
-    (cd "$roslyn" && dotnet msbuild "$OLDPWD/compat/suites.proj" -restore -p:Roslyn="$roslyn" -m:4 -nr:false -v:m) \
+    (cd "$roslyn" && dotnet msbuild "$root/compat/suites.proj" -restore -t:Build -p:Roslyn="$roslyn" -m:4 -nr:false -v:m) \
       >"$tree/build-$variant.log" 2>&1 || { grep -m 5 'error' "$tree/build-$variant.log"; exit 1; }
     # Патченая сборка идёт поверх стоковой, поэтому готовые тесты сначала откладываются в сторону.
     rm -rf "$tree/$variant"
-    cp -a "$roslyn/artifacts/bin" "$tree/$variant"
+    if [[ $variant == stock ]]; then cp -a "$roslyn/artifacts/bin" "$tree/$variant"; else mv "$roslyn/artifacts/bin" "$tree/$variant"; fi
   done
+  # Одинаковые компиляторы означали бы, что патчи не попали в сборку и сравнивать нечего.
+  dll=Microsoft.CodeAnalysis.CSharp/Debug/net10.0/Microsoft.CodeAnalysis.CSharp.dll
+  if cmp -s "$tree/stock/$dll" "$tree/patched/$dll"; then echo "$sdk: патчи не попали в сборку тестов" >&2; exit 1; fi
+  # У каждой сборки тестов своя копия одних и тех же библиотек. Одинаковые файлы становятся одним: экономит гигабайты.
+  find "$tree/stock" "$tree/patched" -type f -size +100k -exec shasum -a 256 {} + | sort |
+    while read -r hash file; do
+      if [[ "$hash" == "${last:-}" ]]; then ln -f "$first" "$file"; else last="$hash" first="$file"; fi
+    done
   echo "$state" >"$tree/.built"
 fi
 
@@ -48,7 +57,7 @@ for suite in "${suites[@]}"; do
     rm -f "$results/$name.xml"
     # Код возврата не важен: часть тестов падает на Linux и без патчей. Сравниваются отчёты.
     (cd "$tree/$variant/$name/Debug/net10.0" &&
-      dotnet vstest "$name.dll" --logger:"xunit;LogFilePath=$results/$name.xml" --blame-hang --blame-hang-timeout:20m) \
+      dotnet vstest "$name.dll" --logger:"xunit;LogFilePath=$results/$name.xml") \
       >"$results/$name.log" 2>&1 </dev/null || true
     [[ -f "$results/$name.xml" ]] || { echo "$sdk $suite $variant: нет отчёта, см. $results/$name.log"; continue; }
   done

@@ -1,31 +1,37 @@
-# Проекты для сравнения компиляторов: имя, репозиторий GitHub, коммит, что собирать, параметры сборки.
-# local — папка с таким именем лежит в самом compat/.
-analyzers local - analyzers.csproj
-BenchmarkDotNet dotnet/BenchmarkDotNet 1e8238ef6c08e18821edae83ac8d6b0a2bb1bb98 BenchmarkDotNet.sln
-CommunityToolkit CommunityToolkit/dotnet 35dfe7b12da0e64384bfaec7ebc0883196a89f9f dotnet.slnx
-CsvHelper JoshClose/CsvHelper b4151b6dbafc90de35a3016ba96218ecc4e6f88c CsvHelper.sln
-Dapper DapperLib/Dapper 188094784256da61d7a37c43ea54c64213c2ce7c Dapper.slnx
-FluentValidation FluentValidation/FluentValidation 299ef377bde844af7d28b7aa21786a6853f930e3 FluentValidation.sln
-Humanizer Humanizr/Humanizer 90f0cb1d7427635f38b46350bb1dc5fca2164f2d src/Humanizer.slnx
-ILSpy icsharpcode/ILSpy fd0a28d0fd441f7b0cf4e586c81ec9579238ca4f ILSpy.XPlat.slnf
-MemoryPack Cysharp/MemoryPack 239ffa0df2f7ccad63d276457557b49e88acae4b MemoryPack.sln
-MessagePack MessagePack-CSharp/MessagePack-CSharp 03a9ced9a7900f403f64e0de2a380c66245a8e9d MessagePack.slnx
-Newtonsoft.Json JamesNK/Newtonsoft.Json 4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a Src/Newtonsoft.Json.slnx
-Polly App-vNext/Polly 2f2627dd1dc7e28d3112aef375ad55f4152c45fb Polly.slnx
-YamlDotNet aaubry/YamlDotNet 96e95091cd4f554fe0e6b5adfdd78032aed87272 YamlDotNet.sln
-akka.net akkadotnet/akka.net 7162da238915699cfa6e780173f7564c9548ecf7 Akka.slnx
-efcore dotnet/efcore 35e8842891a4c3dbbd5328457031a4e046b4463f EFCore.Sqlite.slnf
-jellyfin jellyfin/jellyfin 83d0d0e7f76e23e2e085c8ff67d28b772d35967d Jellyfin.sln
-jint sebastienros/jint 3670c1bdad156f150bee7f1b397c6e02a1927e70 Jint.slnx
-mapperly riok/mapperly 0a5bf994869a180e36205d21d9dc0b6693444774 Riok.Mapperly.slnx
-markdig xoofx/markdig cb5bff386939a02c506417748a911e92a929890f src/markdig.slnx
-nodatime nodatime/nodatime b1dc3ad9ffe5b09f4b205578c62bf648c119092f src/NodaTime.slnx
-npgsql npgsql/npgsql 4d174200ed48e3e3ab16419dbf84dd655da59de6 Npgsql.slnx
-nunit nunit/nunit 110e911227972b606241cd5782a7c8a51d2c8f9d nunit.slnx
-opentelemetry open-telemetry/opentelemetry-dotnet 2563321301c8ddaed308a00add77ecfaaa341bf5 OpenTelemetry.slnx
-orleans dotnet/orleans 876ffe0338e41bc6339e85ee5696dbee6cf9a4c4 Orleans.slnx
-quartznet quartznet/quartznet 0e8461f1ce7cfdf91fe3c68595ae87d15d1a156e Quartz.slnx
-refit reactiveui/refit dc28c70ac05c9d2e9a67133787b5ed10ea01651e src/Refit.slnx
-scriban scriban/scriban f6b75dec9fda9d8dec82c049a460c6153dc6b9fc src/scriban.slnx
-serilog serilog/serilog f951c20cbccf2154eb09920437bd95e8b37f75c0 Serilog.sln
-spectre.console spectreconsole/spectre.console bbbb5729dde27b58deee44f447a788eea46ee451 src/Spectre.Console.slnx
+# Проекты для сравнения компиляторов: SDK (* — оба), имя, репозиторий GitHub, коммит, что собирать, параметры сборки.
+# local — папка с таким именем лежит в самом compat/. У части проектов свежий код требует .NET 11, для SDK 10 взят прошлый выпуск.
+* analyzers local - analyzers.csproj
+* BenchmarkDotNet dotnet/BenchmarkDotNet 1e8238ef6c08e18821edae83ac8d6b0a2bb1bb98 BenchmarkDotNet.sln
+* CommunityToolkit CommunityToolkit/dotnet 35dfe7b12da0e64384bfaec7ebc0883196a89f9f dotnet.slnx
+* CsvHelper JoshClose/CsvHelper b4151b6dbafc90de35a3016ba96218ecc4e6f88c CsvHelper.sln
+* Dapper DapperLib/Dapper 188094784256da61d7a37c43ea54c64213c2ce7c Dapper.slnx
+* FluentValidation FluentValidation/FluentValidation 299ef377bde844af7d28b7aa21786a6853f930e3 FluentValidation.sln
+* Humanizer Humanizr/Humanizer 90f0cb1d7427635f38b46350bb1dc5fca2164f2d src/Humanizer.slnx
+* MemoryPack Cysharp/MemoryPack 239ffa0df2f7ccad63d276457557b49e88acae4b MemoryPack.sln
+10.0.404 MessagePack MessagePack-CSharp/MessagePack-CSharp cf9dec50412158123114a3ffddb0115884a58424 MessagePack.sln
+11.0.100 MessagePack MessagePack-CSharp/MessagePack-CSharp 03a9ced9a7900f403f64e0de2a380c66245a8e9d MessagePack.slnx
+* Newtonsoft.Json JamesNK/Newtonsoft.Json 4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a Src/Newtonsoft.Json.slnx
+10.0.404 Polly App-vNext/Polly 97acd91b52541664f961888d7655ba9b92ba6252 Polly.slnx
+11.0.100 Polly App-vNext/Polly 2f2627dd1dc7e28d3112aef375ad55f4152c45fb Polly.slnx
+* YamlDotNet aaubry/YamlDotNet 96e95091cd4f554fe0e6b5adfdd78032aed87272 YamlDotNet.sln
+* akka.net akkadotnet/akka.net 7162da238915699cfa6e780173f7564c9548ecf7 Akka.slnx
+* efcore dotnet/efcore 39e202b6b11e054eb77cb36e1a78a07aa51eded3 EFCore.Sqlite.slnf
+* jellyfin jellyfin/jellyfin 83d0d0e7f76e23e2e085c8ff67d28b772d35967d Jellyfin.sln
+* jint sebastienros/jint 3670c1bdad156f150bee7f1b397c6e02a1927e70 Jint.slnx
+10.0.404 mapperly riok/mapperly 036698914bd48be888b25322938b565db72ff7ff Riok.Mapperly.slnx
+11.0.100 mapperly riok/mapperly 0a5bf994869a180e36205d21d9dc0b6693444774 Riok.Mapperly.slnx
+* markdig xoofx/markdig cb5bff386939a02c506417748a911e92a929890f src/markdig.slnx
+10.0.404 nodatime nodatime/nodatime cee37f17fcb462d0d17c3374844e253c96e4a7cd src/NodaTime.slnx
+11.0.100 nodatime nodatime/nodatime b1dc3ad9ffe5b09f4b205578c62bf648c119092f src/NodaTime.slnx
+10.0.404 npgsql npgsql/npgsql a445c040bf90b22e8921c4a079549c6ce154c9e3 Npgsql.slnx
+11.0.100 npgsql npgsql/npgsql 4d174200ed48e3e3ab16419dbf84dd655da59de6 Npgsql.slnx
+* nunit nunit/nunit 110e911227972b606241cd5782a7c8a51d2c8f9d nunit.slnx
+10.0.404 opentelemetry open-telemetry/opentelemetry-dotnet dac1573ece52e8c275c3db5282bc57e3d5eff5cf OpenTelemetry.slnx
+11.0.100 opentelemetry open-telemetry/opentelemetry-dotnet 2563321301c8ddaed308a00add77ecfaaa341bf5 OpenTelemetry.slnx
+* orleans dotnet/orleans 876ffe0338e41bc6339e85ee5696dbee6cf9a4c4 Orleans.slnx
+* quartznet quartznet/quartznet 0e8461f1ce7cfdf91fe3c68595ae87d15d1a156e Quartz.slnx
+* refit reactiveui/refit dc28c70ac05c9d2e9a67133787b5ed10ea01651e src/Refit.slnx
+* scriban scriban/scriban f6b75dec9fda9d8dec82c049a460c6153dc6b9fc src/scriban.slnx
+10.0.404 serilog serilog/serilog 0597ddfbd4ec594d9c42edd745fe728a2198bad9 Serilog.sln
+11.0.100 serilog serilog/serilog f951c20cbccf2154eb09920437bd95e8b37f75c0 Serilog.sln
+* spectre.console spectreconsole/spectre.console bbbb5729dde27b58deee44f447a788eea46ee451 src/Spectre.Console.slnx
