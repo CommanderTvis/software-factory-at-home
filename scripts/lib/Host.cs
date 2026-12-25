@@ -29,6 +29,8 @@ internal static class Host
         // Консоль Windows по умолчанию не в UTF-8, и русский текст превратился бы в вопросы.
         if (OperatingSystem.IsWindows())
             Console.OutputEncoding = new UTF8Encoding(false);
+        // Чтобы и запущенные отсюда сборки не оставили после себя сервер MSBuild.
+        Environment.SetEnvironmentVariable("DOTNET_CLI_USE_MSBUILD_SERVER", "0");
         return Provenance.Run(body);
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-// Проверка готового архива: mise run release:smoke -- <архив или распакованная папка> [пример]
+// Проверка готового архива: mise run release:smoke -- <архив, распакованная папка или artifacts/dist> [пример]
 // Нужен только .NET SDK. Подключает sfah к dotnet build пользователя и отключает в конце,
 // поэтому запускается в контейнере или на CI, а не на рабочей машине.
 #:include ../scripts/lib/Probe.cs
@@ -60,7 +60,9 @@ internal sealed class Smoke(string package, string sample, string work, string h
     {
         Console.Write(Sfah(work, "--version").Require());
         Expect(2, "не найдено решение", Sfah(Directory.CreateDirectory(Path.Combine(work, "empty")).FullName, "check"));
-        var notice = File.ReadAllText(Path.Combine(package, "licenses", "roslyn", "NOTICE.txt"));
+        // Лицензии добавляет выпуск, в artifacts/dist их нет.
+        var built = Path.GetFullPath(package) == Host.At("artifacts/dist");
+        var notice = built ? "" : File.ReadAllText(Path.Combine(package, "licenses", "roslyn", "NOTICE.txt"));
         var installed = Probe.Run("dotnet", ["--list-sdks"], work).Require().Split('\n').Select(line => line.Trim()).ToList();
         var tested = 0;
         foreach (var worker in Directory.GetDirectories(Path.Combine(package, "libexec", "sfah", "workers"), "roslyn-*").Order(StringComparer.Ordinal))
@@ -70,7 +72,7 @@ internal sealed class Smoke(string package, string sample, string work, string h
             {
                 if (new FileInfo(Path.Combine(worker, name)) is not { Exists: true, Length: > 0 })
                     throw Failure($"в архиве нет изменённой сборки roslyn-{sdk}/{name}");
-                if (!notice.Contains($"workers/roslyn-{sdk}/{name}", StringComparison.Ordinal))
+                if (!built && !notice.Contains($"workers/roslyn-{sdk}/{name}", StringComparison.Ordinal))
                     throw Failure($"NOTICE.txt не называет roslyn-{sdk}/{name}");
             }
             if (installed.FirstOrDefault(line => line.StartsWith(sdk + " [", StringComparison.Ordinal)) is not { } found)

@@ -1,20 +1,20 @@
 # Software Factory at Home on macOS
 
-The macOS code has not run on a real Mac yet. The binary compiles and links, the shared part is tested on Linux, and what this page says about macOS itself comes from the sources of XNU, Libc, libmalloc, .NET 10 and Rust. `scripts/mac-check.sh` is there to confirm it.
+The macOS code has not run on a real Mac yet. The binary compiles and links, the shared part is tested on Linux, and what this page says about macOS itself comes from the sources of XNU, Libc, libmalloc, .NET 10 and Rust. `mise run check:machine` is there to confirm it.
 
 ## Checking on a Mac
 
 You need .NET SDK 11.0.100, `git`, internet access and a finished build of Software Factory at Home: a release archive, or `artifacts/dist` after `mise run build`.
 
 ```
-bash scripts/mac-check.sh artifacts/dist | tee ~/mac-check.txt
+scripts/mise run check:machine -- artifacts/dist | tee ~/machine-check.txt
 ```
 
-On Linux with 4 cores this takes four to five minutes. A watchdog stops the check after nine minutes, or when all its processes together reach 3.9 GB. `--quick` runs only the correctness checks and takes less than a minute. The script finds the SDK itself; `--dotnet` names another folder.
+On Linux with 4 cores this takes four to five minutes. A watchdog stops the check after nine minutes, or when all its processes together reach 3.9 GB. `--quick` runs only the correctness checks and takes less than a minute. The program finds the SDK itself; `--dotnet` names another folder.
 
-Everything lives in a temporary folder in `/tmp`: its own `SFAH_HOME`, its own `HOME`, its own NuGet packages. `sfah link` is never called, and your settings and the installed SDK are not changed. The folder is deleted at the end, also after Ctrl+C. If the terminal is killed, a `/tmp/sfah-mac.*` folder may remain; it is safe to delete.
+Everything the check writes lives in a temporary folder in `/tmp`: its own `SFAH_HOME`, its own `HOME`, its own NuGet packages. `sfah link` is never called, and your settings and the installed SDK are not changed. The folder is deleted at the end, also after Ctrl+C. If the terminal is killed, a `/tmp/sfah-check.*` folder may remain; it is safe to delete. The one thing outside is the check itself: `scripts/machine-check.cs` is compiled by `dotnet run`, which keeps the result in its usual cache.
 
-The script prints in Russian, like the rest of the CLI: «прошло» is passed, «НЕ ПРОШЛО» is failed, «пропущено» is skipped. «внимание» is not a failure but something worth knowing. Then comes a table by kind of edit for two pinned solutions, GuardClauses and Quartz: seconds, average busy cores, footprint of the daemon and the worker, and on macOS the share of time on performance cores. The most useful lines to compare with Linux:
+The program prints in Russian, like the rest of the CLI: «прошло» is passed, «НЕ ПРОШЛО» is failed, «пропущено» is skipped. «внимание» is not a failure but something worth knowing. Then comes a table by kind of edit for two pinned solutions, GuardClauses and Quartz: seconds, average busy cores, footprint of the daemon and the worker, and on macOS the share of time on performance cores. The most useful lines to compare with Linux:
 
 - «без правок» (no edits) and the time to walk the tree: the price of file system calls;
 - «тело метода в листе» (method body in a leaf project): the most common edit an agent makes;

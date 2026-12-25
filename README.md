@@ -59,7 +59,7 @@ scripts/mise install
 scripts/mise run build
 ```
 
-On Windows type `scripts\mise` instead; the build steps themselves still need bash there, which is being removed. If you already have mise, use it as usual.
+On Windows type `scripts\mise` instead, from cmd or PowerShell. Rust there also needs the linker from Visual Studio Build Tools (the C++ workload). If you already have mise, use it as usual.
 
 The result is `artifacts/dist/bin/sfah`, with its workers next door in `artifacts/dist/libexec`. Keep them together.
 
