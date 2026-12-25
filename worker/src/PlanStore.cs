@@ -13,18 +13,31 @@ internal sealed class PlanStore(string directory)
 {
     // Проектов в памяти. Строки у них общие, и тысяча занимает несколько мегабайт.
     private const int MaxProjects = 4000;
-    private const int MaxFileLists = 16;
+    private const int MaxFileLists = 32;
 
     private readonly ConcurrentDictionary<string, PlannedProject> _projects = new();
     private readonly ConcurrentDictionary<string, PlanFiles> _files = new();
     // Пути к ссылкам повторяются в каждом проекте решения.
     private readonly ConcurrentDictionary<string, string> _strings = new(StringComparer.Ordinal);
 
-    public ProjectPlan? LoadPlan(string key) => LoadStored(key) is { } stored && LoadProjects(stored) is { } projects
-        ? new ProjectPlan { Projects = projects, Errors = stored.Errors }
-        : null;
+    public ProjectPlan? LoadPlan(string key)
+    {
+        if (LoadStored(key) is not { } stored || LoadProjects(stored) is not { } projects)
+            return null;
+        // Следующий план обновляется от недавно нужного: старый план основной ветки важнее свежих планов чужих правок.
+        try
+        {
+            var path = Path.Combine(directory, key + ".json");
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > TimeSpan.FromSeconds(10))
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return new ProjectPlan { Projects = projects, Errors = stored.Errors };
+    }
 
-    /// <summary>Последние планы решения без ошибок MSBuild, начиная с самого нового.</summary>
+    /// <summary>Недавно нужные планы решения без ошибок MSBuild, начиная с последнего.</summary>
     public IEnumerable<StoredPlan> Recent(string family, int count)
     {
         if (!Directory.Exists(directory))

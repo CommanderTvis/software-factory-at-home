@@ -114,7 +114,7 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
         if (inputs.Watched.Any(watched => watched.Equals(path, StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith(watched + "/", StringComparison.OrdinalIgnoreCase) && old.Files.Under(watched).Any() != files.Under(watched).Any()))
             return true;
-        if (model.TargetGlobs.Any(glob => glob.Unrooted ? glob.FitsName(name) : glob.Test(path) != FileMatch.No))
+        if (model.TargetGlobs.Any(glob => glob.Unrooted ? glob.MayFit(path) : glob.Test(path) != FileMatch.No))
             return true;
 
         var (lists, source) = model.Evaluate(path);

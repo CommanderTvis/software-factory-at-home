@@ -13,6 +13,9 @@ internal sealed class FilePattern
 {
     private readonly string[] _segments;
     private readonly string _written;
+    // Что известно о маске с метаданными: лежит ли она вне worktree и какой текст точно есть в пути.
+    private readonly bool _outside;
+    private readonly string _known = "";
 
     /// <summary>Папка, ниже которой лежат все подходящие файлы. Для пути без маски — он сам.</summary>
     public string Fixed { get; }
@@ -24,6 +27,9 @@ internal sealed class FilePattern
 
     /// <summary>Маска записана так, что её смысл лучше спросить у MSBuild.</summary>
     public bool IsOdd { get; }
+
+    /// <summary>Подходящий файл может и не подойти, а неподходящий не подойдёт точно.</summary>
+    private bool IsLoose { get; }
 
     public FilePattern(string text, string directory)
     {
@@ -40,8 +46,21 @@ internal sealed class FilePattern
         if (_segments is [.., "*.*"])
             _segments[^1] = "*";
         Unrooted = text.Contains('\u0001') || text.Contains("%(");
-        IsOdd = text.Contains('%') || _segments.Any(segment => segment is "." or ".." || segment.Contains("**") && segment != "**")
-            || _segments is [.., var last] && (last.EndsWith('.') || last.EndsWith(".*", StringComparison.Ordinal));
+        // «a.*» подходит и к файлу «a» без точки: различие с простой маской решает MSBuild.
+        if (_segments is [.., var last] && (last.EndsWith('.') || last.EndsWith(".*", StringComparison.Ordinal)))
+        {
+            IsLoose = true;
+            _segments[^1] = last[..last.LastIndexOf('.')] + "*";
+        }
+        IsOdd = text.Contains('%') || _segments.Any(segment => segment is "." or ".." || segment.Contains("**") && segment != "**");
+        if (!Unrooted)
+            return;
+        var start = text[..text.AsSpan().IndexOfAny(['\u0001', '%', '*', '?'])];
+        _outside = !Normalize(start, directory).StartsWith(ProjectPlans.RootMark, StringComparison.Ordinal);
+        var end = text[(text.LastIndexOf(')') + 1)..];
+        _known = end.AsSpan().IndexOfAny('*', '?') is >= 0 and var star ? end[..star] : end;
+        if (_known.Contains("//") || _known.Contains('%') || end.Split('/').Any(segment => segment is "." or ".."))
+            _known = "";
     }
 
     private static bool IsWild(string segment) => segment.AsSpan().IndexOfAny('*', '?') >= 0;
@@ -71,13 +90,14 @@ internal sealed class FilePattern
         var rest = path[(Fixed.Length + 1)..].Split('/');
         if (IsOdd)
             return FileMatch.Maybe;
-        if (path.StartsWith(Fixed, StringComparison.Ordinal) && Matches(rest, 0, 0, ignoreCase: false))
+        if (path.StartsWith(Fixed, StringComparison.Ordinal) && !IsLoose && Matches(rest, 0, 0, ignoreCase: false))
             return FileMatch.Yes;
         return Matches(rest, 0, 0, ignoreCase: true) ? FileMatch.Maybe : FileMatch.No;
     }
 
-    /// <summary>Может ли маска, начало которой неизвестно, подойти к файлу с таким именем.</summary>
-    public bool FitsName(string name) => _segments is [.., var last] && (IsOdd || Fits(last, name, ignoreCase: true));
+    /// <summary>Может ли маска, начало которой неизвестно, подойти к этому файлу.</summary>
+    public bool MayFit(string path) => !_outside && path.Contains(_known, StringComparison.OrdinalIgnoreCase)
+        && _segments is [.., var last] && (last.AsSpan().IndexOfAny('%', '\u0001') >= 0 || Fits(last, path[(path.LastIndexOf('/') + 1)..], ignoreCase: true));
 
     public string Argument(string path) =>
         (IsLiteral ? _written : _written + path[(Fixed.Length + 1)..]).Replace('/', Path.DirectorySeparatorChar);

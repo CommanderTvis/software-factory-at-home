@@ -77,7 +77,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     public const string RootMark = "{sfah-root}";
 
     // Сколько последних планов решения сравнивать с worktree в поисках самого похожего.
-    private const int Candidates = 8;
+    private const int Candidates = 16;
 
     private static readonly HashSet<string> SkippedDirectories =
         new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", "artifacts", "TestResults" };
