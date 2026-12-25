@@ -19,7 +19,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - One daemon, with a cache shared between worktrees. A project you didn't touch is not compiled again, in the second worktree or the thirtieth.
 - `sfah link`: ordinary `dotnet build` compiles through the same daemon. If the daemon can't, stock `csc` does.
 - `sfah verify`: compiles with stock `csc` and with sfah and compares. [0] mismatches in [N] edit sequences.
-- After an edit, only the changed files and the files that use a changed name are checked again, across projects too.
+- After an edit, only the changed files and the files that use a changed name are checked again, across projects too. If that finds an error, the project is checked again without the cache before you hear about it.
 - `sfah doctor`, `status`, `stop`, `unlink`, `install-skill`.
 - A skill that tells agents to check instead of build. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md) (in Russian, like the CLI messages).
 
