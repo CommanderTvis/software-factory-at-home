@@ -478,8 +478,8 @@ internal static class Page
             var dimension = floor + 14;
             parts.Add(Line("extension", x0, floor + 2, x0, dimension + 4));
             parts.Add(Line("extension", x1, floor + 2, x1, dimension + 4));
-            if (x1 - x0 > 16)
-                parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, " marker-start=\"url(#head)\" marker-end=\"url(#head)\""));
+            // Между близкими линиями стрелкам нет места, остаётся сама линия.
+            parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, x1 - x0 > 16 ? " marker-start=\"url(#head)\" marker-end=\"url(#head)\"" : ""));
             parts.Add(Text((x0 + x1) / 2, dimension + 19, Seconds(scenario.Seconds), "value " + marks.GetValueOrDefault(name).Time, "middle"));
             parts.Add(Text((x0 + x1) / 2, dimension + 37, labels[Array.IndexOf(names, name)], "label", "middle"));
             zones.Add(new JsonObject
