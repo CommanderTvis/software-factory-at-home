@@ -325,7 +325,7 @@ internal static class Page
 
     /// <summary>Цвет сравнимых чисел: лучшее зелёное, худшее красное, середина и почти равные без цвета. Меньше значит лучше.</summary>
     private static string[] Judge(params double[] values) =>
-        [.. values.Select(v => values.Max() <= values.Min() * 1.05 ? "" : v == values.Min() ? "good" : v == values.Max() ? "bad" : "")];
+        [.. values.Select(v => values.Max() <= values.Min() * 1.05 ? "" : v == values.Min() ? "good" : v == values.Max() ? "bad" : "mid")];
 
     private static string[] Colored(Func<double, string> show, params double[] values) =>
         [.. values.Zip(Judge(values), (v, style) => style == "" ? show(v) : $"<span class=\"{style}\">{show(v)}</span>")];
@@ -510,7 +510,7 @@ internal static class Page
 
     /// <summary>Что значат цвета, в том же порядке, что и на графике сверху вниз.</summary>
     private static string Legend(Dictionary<string, Scenario> data, Figure figure) =>
-        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number and <span class=\"bad\">red</span> the worst.{(figure == Figures[0] ? " The second full build starts with much memory in use, because .NET keeps the compiler running after the first one. The script starts anew for each agent, so there the memory of both agents adds up." : "")}</p>";
+        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}.{(figure == Figures[0] ? " The second full build starts with much memory in use, because .NET keeps the compiler running after the first one. The script starts anew for each agent, so there the memory of both agents adds up." : "")}</p>";
 
     /// <summary>Числа на пике каждого сценария: видно, какая область дала разницу.</summary>
     private static string Breakdown(Dictionary<string, Scenario> data, Figure figure)
@@ -540,8 +540,8 @@ internal static class Page
         return $"<div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
     }
 
-    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--bad:#c62828;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
-    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--bad:#ff6f6f;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
+    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--mid:#8f6400;--bad:#c62828;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
+    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--mid:#f0c541;--bad:#ff6f6f;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
     private static readonly string Style = """
         :root{color-scheme:light dark;LIGHT}
         @media(prefers-color-scheme:dark){:root{DARK}}
@@ -575,7 +575,7 @@ internal static class Page
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
-        .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
         #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;box-shadow:0 2px 10px #0003}
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
@@ -596,8 +596,8 @@ internal static class Page
         svg.innerHTML=back+layers+front+'<line class="floor" x1="'+LEFT+'" x2="'+RIGHT+'" y1="'+H+'" y2="'+H+'"/>'};
         const play=()=>{const n=+input.value,all=loads.map(o=>need(o,n)),low=Math.min(...all),high=Math.max(...all),goal=high*1.12;
         game.querySelectorAll('output').forEach(o=>o.textContent=n);
-        loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';sum.className=gb===low?'good':gb===high?'bad':'';
-        const hours=spent(o,n),cost=hours*MACHINES.aws.hour,style=hours===Math.min(...loads.map(l=>spent(l,n)))?'good':hours===Math.max(...loads.map(l=>spent(l,n)))?'bad':'';
+        loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';sum.className=gb===low?'good':gb===high?'bad':'mid';
+        const hours=spent(o,n),cost=hours*MACHINES.aws.hour,style=hours===Math.min(...loads.map(l=>spent(l,n)))?'good':hours===Math.max(...loads.map(l=>spent(l,n)))?'bad':'mid';
         const time=o.l.querySelector('.time'),price=o.l.querySelector('.cost');time.className='time '+style;price.className='cost '+style;
         time.textContent=hours>=1?hours.toFixed(1)+' hours':hours*60>=1?(hours*60).toFixed(hours*60<10?1:0)+' minutes':Math.round(hours*3600)+' seconds';price.textContent=cost>=1?'$'+cost.toFixed(2):(cost*100).toFixed(cost<.1?1:0)+'¢'});
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
