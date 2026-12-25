@@ -126,7 +126,7 @@ internal static class Page
         new("Does it still compile?", "After an edit, this is all an agent needs to know.",
         [
             new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", ["dotnet-build-first", "dotnet-build-second"], Again, ["build of agent 1", "build of agent 2"]),
-            new("2. Standard compiler with a script that only looks for errors", "You still pay for every worktree.", "With a script", ["stock-errors-first", "stock-errors-second"], Again, ["check of agent 1", "check of agent 2"]),
+            new("2. Standard compiler, errors only", "You still pay for every worktree.", "With a script", ["stock-errors-first", "stock-errors-second"], Again, ["check of agent 1", "check of agent 2"]),
             new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", ["sfah-check-first", "sfah-check-second"], "second worktree", ["one daemon"]),
         ]),
     ];
