@@ -152,7 +152,7 @@ internal static class Page
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
             var numbers = "";
-            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport), Setup))}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
+            body += $"<section><h2 id=\"{id}\">{Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport), Setup))}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
