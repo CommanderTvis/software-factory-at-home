@@ -48,6 +48,8 @@ api_before = """
 url = "https://github.com/dotnet/eShop"
 commit = "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
 solution = "eShop.Web.slnf"
+# Восстановление JS-библиотек пишет в общий кэш в домашней папке и падает, когда два worktree собираются сразу.
+env = { LibraryRestore = "false" }
 
 [eshop.leaf]
 project = "src/WebApp/WebApp.csproj"

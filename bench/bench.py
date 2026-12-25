@@ -138,6 +138,7 @@ class Repo:
         config = tomllib.loads((HERE / "repos.toml").read_text())[name]
         self.name, self.solution = name, config["solution"]
         self.leaf, self.root = config["leaf"], config["root"]
+        self.env = config.get("env", {})
         self.url, self.commit = config["url"], config["commit"]
         self.main = work / name / "main"
 
@@ -215,7 +216,7 @@ class Session:
         self.rounds = options.rounds if options.rounds is not None else 3 if n <= 2 else 2 if n <= 4 else 1
         self.logs = options.work / "logs"
         self.logs.mkdir(exist_ok=True)
-        self.env = os.environ | {"NuGetAudit": "false", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"}
+        self.env = os.environ | {"NuGetAudit": "false", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"} | repo.env
         if options.compiler == "sfah":
             self.env |= {
                 "SFAH_HOME": str(options.work / "sfah-home"),
