@@ -20,7 +20,7 @@ return Host.Script(() =>
         mise run release -- [ПАРАМЕТРЫ]
 
           --platform ИМЯ   {string.Join(", ", Platform.Names)}; можно повторить, по умолчанию все, что собираются здесь
-          --dist ПАПКА     готовый artifacts/dist: воркеры не собираются заново
+          --dist ПАПКА     готовый artifacts/dist с воркерами в IL (SFAH_PRECOMPILE=0): они не собираются заново
           --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
           --out ПАПКА      куда положить, по умолчанию artifacts/release
         """, ["--platform", "--dist", "--label", "--out"]);
@@ -67,6 +67,9 @@ internal sealed class Platform
 
     public string Name { get; }
     public bool Windows => Name.StartsWith("windows-", StringComparison.Ordinal);
+
+    /// <summary>Имя платформы в .NET.</summary>
+    public string Runtime => Name.Replace("macos", "osx").Replace("windows", "win");
 
     /// <summary>Цель Rust. Linux собирается статически с musl: один бинарник на любой дистрибутив.</summary>
     public string Target { get; }
@@ -129,6 +132,13 @@ internal static class Contents
         var libexec = Path.Combine(dist, "libexec");
         foreach (var file in Host.Files(libexec).Where(file => Path.GetExtension(file) != ".pdb"))
             files[Host.Slashes(Path.GetRelativePath(dist, file))] = File.ReadAllBytes(file);
+        // Машинный код у каждой платформы свой.
+        foreach (var worker in Directory.GetDirectories(Path.Combine(libexec, "sfah", "workers"), "roslyn-*"))
+        {
+            var compiled = Build.Precompiled(worker, platform.Runtime);
+            foreach (var file in Host.Files(compiled).Where(file => Path.GetExtension(file) != ".pdb"))
+                files[$"{Host.Slashes(Path.GetRelativePath(dist, worker))}/{Host.Slashes(Path.GetRelativePath(compiled, file))}"] = File.ReadAllBytes(file);
+        }
         string[] workers = [.. files.Keys.Where(name => name.EndsWith("/sfah-worker-roslyn.dll", StringComparison.Ordinal)).Select(name => name[..name.LastIndexOf('/')])];
         if (workers.Length == 0)
             throw new Refusal($"в {libexec} нет воркеров");

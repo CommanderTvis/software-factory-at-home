@@ -36,6 +36,8 @@
       новые методы без перерыва, и при обычных 100 мс почти вся она прошла бы в медленном коде (docs/first-check.md).
     -->
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <!-- Готовый машинный код (scripts/lib/Precompile.cs) уже неплох, и оптимизировать заново стоит только то, что вызывают часто, а не 30 раз. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountThreshold" Value="300" />
     <Compile Include="src/**/*.cs" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />

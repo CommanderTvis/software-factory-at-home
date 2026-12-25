@@ -2,6 +2,7 @@
 // Готовое не собирается заново, пока те же исходники, патчи, правила сборки, сама эта программа и то, что она собрала.
 #:include Host.cs
 #:include KotlinWorker.cs
+#:include Precompile.cs
 
 internal static class Build
 {
@@ -48,7 +49,10 @@ internal static class Build
         }
     }
 
-    /// <summary>Готовый к запуску sfah: bin/sfah и воркеры в libexec/sfah/workers. Для выпуска — без отладочных файлов и путей этой машины.</summary>
+    /// <summary>
+    /// Готовый к запуску sfah: bin/sfah и воркеры в libexec/sfah/workers. Для выпуска — без отладочных файлов и путей этой машины и с IL вместо
+    /// машинного кода: он у каждой платформы свой, его делает <see cref="Precompiled"/>.
+    /// </summary>
     public static string Dist(bool release)
     {
         Host.EmptyTrash();
@@ -57,8 +61,9 @@ internal static class Build
         sdks.ForEach(sdk => Worker(sdk, release));
         Kotlin();
         var dist = Host.At("artifacts/dist");
+        var machine = !release && Environment.GetEnvironmentVariable("SFAH_PRECOMPILE") != "0";
         var files = new Dictionary<string, string> { [$"bin/sfah{Host.Exe}"] = Host.At($"target/release/sfah{Host.Exe}") };
-        foreach (var worker in sdks.Select(WorkerDirectory).Append(KotlinDirectory))
+        foreach (var worker in sdks.Select(WorkerDirectory).Select(worker => machine ? Precompiled(worker, Precompile.Here) : worker).Append(KotlinDirectory))
         {
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
@@ -66,6 +71,16 @@ internal static class Build
         Host.Mirror(files, dist);
         Console.WriteLine($"готово: {Path.Combine(dist, "bin", "sfah" + Host.Exe)}");
         return dist;
+    }
+
+    /// <summary>Воркер в машинном коде платформы (linux-x64, osx-arm64, win-x64): artifacts/precompiled/{платформа}/{имя папки воркера}.</summary>
+    public static string Precompiled(string worker, string platform)
+    {
+        var name = Path.GetFileName(worker);
+        var target = Host.At($"artifacts/precompiled/{platform}/{name}");
+        Once($"машинный код {platform}, {name}", $"precompiled-{platform}-{name}", $"{Precompile.State} {Host.Hash(worker, Host.Files(worker))}", target,
+            () => Precompile.Run(worker, target, platform));
+        return target;
     }
 
     /// <summary>Версии SDK и коммиты github.com/dotnet/dotnet, из которых собран их Roslyn.</summary>
