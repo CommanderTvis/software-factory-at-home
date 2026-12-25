@@ -1,0 +1,16 @@
+way	step	seconds	min	max	runs	peak_mb	cpu_s
+dotnet-build	first	70.85	70.85	70.85	1	4098.43	209.32
+dotnet-build	second	37.27	37.27	37.27	1	4480.41	106.45
+dotnet-build	second-again	10.77	10.77	10.77	1	4381.38	28.74
+dotnet-build	both	116.22	116.22	116.22	1	7031.50	419.16
+dotnet-build	both-again	22.75	22.75	22.75	1	7209.33	80.50
+stock-errors	first	34.12	34.12	34.12	1	1516.61	81.60
+stock-errors	second	35.06	35.06	35.06	1	2811.82	93.00
+stock-errors	second-again	21.30	21.30	21.30	1	3204.70	50.02
+stock-errors	both	47.25	47.25	47.25	1	2449.60	164.03
+stock-errors	both-again	28.33	28.33	28.33	1	3352.35	104.11
+sfah-check	first	48.72	48.72	48.72	1	1902.77	118.34
+sfah-check	second	3.32	3.32	3.32	1	2029.12	9.49
+sfah-check	second-again	0.54	0.54	0.54	1	2034.97	0.76
+sfah-check	both	47.13	47.13	47.13	1	2040.97	113.17
+sfah-check	both-again	3.39	3.39	3.39	1	2184.24	9.31

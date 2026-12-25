@@ -1,10 +1,10 @@
 {
   "subjects": [
     {
-      "label": "the C# compiler (Roslyn)",
-      "about": "We compile the main part of the C# compiler, which is itself a large C# project (Microsoft.CodeAnalysis.CSharp).",
-      "data": "results/areas/roslyn-body.tsv",
-      "version": "We measured an earlier version of Software Factory at Home. It could not reuse the first worktree because of two comments in this project, so we changed them for both compilers."
+      "label": "nopCommerce",
+      "about": "nopCommerce is an online shop on ASP.NET Core, an ordinary C# solution with 40 projects.",
+      "data": "results/solution/nopcommerce.tsv",
+      "version": "These numbers come from one run of an earlier version of Software Factory at Home. We are repeating the measurement."
     }
   ],
   "machines": {

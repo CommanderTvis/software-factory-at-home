@@ -1,8 +1,8 @@
 #!/usr/bin/env dotnet
-// Рисует HTML-отчёт: чем занята память компилятора от начала компиляции до конца, у стока и у демона sfah.
+// Рисует HTML-отчёт: сколько времени и памяти стоит ответ «компилируется ли код» на целом решении, у стока и у демона sfah.
 //
 // Каждый ряд — один способ работы двух агентов: сборка стоковым компилятором, скрипт, который только ищет ошибки, и демон.
-// Масштаб у всех рядов один, ширина подписана временем компиляции. Данные готовит mise run profile:areas, формат описан у Subject.Load.
+// Масштаб у всех рядов один, ширина подписана временем компиляции. Данные готовит mise run profile:solution, формат описан у Subject.Load.
 // Что рисовать, перечислено в profiling/report.json. Одни и те же данные дают тот же файл до байта.
 //
 //   mise run report               пересоздать docs/memory-areas.html
@@ -43,28 +43,30 @@ internal sealed record Scenario(List<Moment> Moments, Dictionary<string, string>
 
 internal static class Subject
 {
-    /// <summary>Длинная таблица: scenario, ms, phase, area, mb, shared_mb. Рядом .summary.tsv: scenario, seconds, runs, peak_mb...</summary>
+    /// <summary>Длинная таблица: way, step, ms, process, mb. Рядом .summary.tsv: way, step, seconds, runs, peak_mb, cpu_s. Сценарий — способ и шаг.</summary>
     public static Dictionary<string, Scenario> Load(string path, string summaryPath)
     {
-        var summaries = Rows(summaryPath).ToDictionary(row => row["scenario"]);
+        static string Name(Dictionary<string, string> row) => $"{row["way"]}-{row["step"]}";
+        var summaries = Rows(summaryPath).ToDictionary(Name);
         var scenarios = new Dictionary<string, Scenario>();
-        foreach (var rows in Rows(path).GroupBy(row => row["scenario"]))
+        foreach (var rows in Rows(path).GroupBy(Name))
         {
             if (!summaries.TryGetValue(rows.Key, out var summary))
                 throw new Refusal($"{path}: нет сводки для {rows.Key}");
-            var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key).Select(g => new Moment(
-                g.Key / 1000,
-                g.First()["phase"],
-                // У отдельного процесса в mb входит и первый, который жив и простаивает. Рисуется только свой.
-                g.ToDictionary(Area, row => Number(row["mb"]) - (rows.Key.Contains("-own", StringComparison.Ordinal) ? Number(row["shared_mb"]) : 0)))).ToList();
-            // Состав снят отдельными запусками, поэтому ход растянут до медианы времени.
+            var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key)
+                .Select(g => new Moment(g.Key / 1000, "", g.GroupBy(row => Area(row["process"])).ToDictionary(a => a.Key, a => a.Sum(row => Number(row["mb"]))))).ToList();
             var seconds = Number(summary["seconds"]);
             var last = moments[^1].At is > 0 and var end ? end : 1;
             scenarios[rows.Key] = new([.. moments.Select(m => m with { At = m.At * seconds / last })], summary, seconds);
         }
         return scenarios;
 
-        string Area(Dictionary<string, string> row) => Page.Areas.ContainsKey(row["area"]) ? row["area"] : throw new Refusal($"{path}: неизвестная область {row["area"]}");
+        static string Area(string process) => process switch
+        {
+            "compiler server" or "errors-only compiler" or "worker" => "compiler",
+            "MSBuild" or "MSBuild node" => "msbuild",
+            _ => "rest",
+        };
     }
 
     public static double Number(string text) => text == "" ? 0 : double.Parse(text, CultureInfo.InvariantCulture);
@@ -88,27 +90,24 @@ internal static class Page
         + $"<p class=\"answer\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon("sfah-")}</svg><span>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first worktree in memory and reuses them for everything that is the same in the others.</span></p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line. We compare three ways to find out whether the code still compiles: a full build, a script that only looks for errors, and Software Factory at Home. We wrote the script ourselves, because the standard compiler has no such option.";
+    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line. We compare three ways to find out whether the code still compiles: a full build, a script that only looks for errors, and Software Factory at Home. We wrote the script ourselves, because the standard compiler has no such option. The script gets the files that MSBuild generates ready-made, but it compiles the projects one by one and compiles all of them after every edit.";
     private const double Pad = 4, Agents = 100, Axis = 56, Gap = 150, Width = 1100, Plot = 170;
 
-    // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
+    // Снизу вверх.
     public static readonly OrderedDictionary<string, string> Areas = new()
     {
-        ["runtime"] = "The compiler program itself",
-        ["text"] = "Source code, read and parsed",
-        ["trees"] = "Structure of the code",
-        ["metadata"] = "Libraries the project uses",
-        ["symbols"] = "Types and members of the project",
-        ["bodies"] = "Checking the code inside methods",
-        ["emit"] = "The DLL being written",
-        ["other"] = "Everything else in use",
-        ["garbage"] = "Not in use: garbage and spare space",
+        ["compiler"] = "The compiler",
+        ["msbuild"] = "MSBuild, which plans the build",
+        ["rest"] = "Other processes",
     };
 
     /// <summary>Способ работы двух агентов. Runs — их запуски по порядку. Frames — подписи рамок: у каждого агента своя работа или одна рамка на двоих, где работа общая.</summary>
     private sealed record Way(string Title, string Note, string Short, string[] Runs, string Second, string[] Frames)
     {
         public bool Shared => Frames.Length == 1;
+
+        /// <summary>Другой шаг того же способа.</summary>
+        public string Step(string step) => Runs[0][..^"first".Length] + step;
     }
 
     private const string Again = "second worktree: everything again";
@@ -122,24 +121,17 @@ internal static class Page
     [
         new("Does it still compile?", "After an edit, this is all an agent needs to know.",
         [
-            new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", ["stock-root", "stock-worktree"], Again, ["build of agent 1", "build of agent 2"]),
-            new("2. Standard compiler with a script that only looks for errors", "You still pay for every worktree.", "With a script", ["stock-root-noemit", "stock-worktree-own-noemit"], Again, ["check of agent 1", "check of agent 2"]),
-            new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", ["sfah-root", "sfah-worktree"], "second worktree", ["one daemon"]),
-        ]),
-        new("When you do need a full build", "An agent needs one only to run tests or to ship an artifact. Here both compilers write a DLL and run code analyzers.",
-        [
-            new("Standard compiler", "You pay for every worktree.", "Standard compiler", ["stock-root", "stock-worktree"], Again, ["build of agent 1", "build of agent 2"]),
-            new("Software Factory at Home", "The second worktree reuses a part of the work.", "Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"], "second worktree", ["one daemon"]),
+            new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", ["dotnet-build-first", "dotnet-build-second"], Again, ["build of agent 1", "build of agent 2"]),
+            new("2. Standard compiler with a script that only looks for errors", "You still pay for every worktree.", "With a script", ["stock-errors-first", "stock-errors-second"], Again, ["check of agent 1", "check of agent 2"]),
+            new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", ["sfah-check-first", "sfah-check-second"], "second worktree", ["one daemon"]),
         ]),
     ];
 
-    private static readonly Dictionary<string, string> Names = new()
-    {
-        ["stock-root"] = "Standard compiler, full build, first worktree", ["stock-worktree"] = "Standard compiler, full build, second worktree", ["stock-worktree-own"] = "Standard compiler started anew, full build, second worktree",
-        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "Standard compiler, errors only, second worktree", ["stock-worktree-own-noemit"] = "Standard compiler, errors only, second process",
-        ["sfah-root"] = "Software Factory at Home, errors only, first worktree", ["sfah-worktree"] = "Software Factory at Home, errors only, second worktree",
-        ["sfah-build-root"] = "Software Factory at Home, full build, first worktree", ["sfah-build-worktree"] = "Software Factory at Home, full build, second worktree",
-    };
+    private static readonly (string Step, string Title)[] Steps =
+    [
+        ("first", "first worktree, from zero"), ("second", "second worktree, one line different"), ("second-again", "second worktree again after an edit"),
+        ("both", "both agents at once, from zero"), ("both-again", "both agents again after an edit each"),
+    ];
 
     public static string Render(JsonNode contents, string directory)
     {
@@ -170,15 +162,15 @@ internal static class Page
                 zones.Add(found);
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
                 entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
-                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}{(figure == Figures[1] ? Build(data) : "")}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
-                if (figure == Figures[0] && contents["machines"] is { } machines && figure.Scenarios.All(name => data.TryGetValue(name, out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }))
+                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
+                if (contents["machines"] is { } machines && Complete(data, figure))
                 {
                     body += Game(data, figure, machines);
                     entries += "<li><a href=\"#game\">How many tasks in parallel?</a></li>";
                 }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
-            body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}{(contents["machines"] is { } used ? $"<h4>Price on AWS</h4><p class=\"note\">{used["aws"]!["name"]}, on demand in {used["aws_region"]}, ${used["aws"]!["hour"]} an hour on {used["aws_date"]}. We multiply it by the processor time of the compilations. Agents and tests are not included.</p>" : "")}{Origin(passport)}</details></section>";
+            body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">Memory is the total of all processes that work for the agents, including those that wait for the next command. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data, figures: Figures[0])}{(contents["machines"] is { } used ? $"<h4>Price on AWS</h4><p class=\"note\">{used["aws"]!["name"]}, on demand in {used["aws_region"]}, ${used["aws"]!["hour"]} an hour on {used["aws_date"]}. We multiply it by the processor time of the compilations. Agents and tests are not included.</p>" : "")}{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
         outline += "<li><a href=\"#skill\">The skill</a></li>";
@@ -214,36 +206,36 @@ internal static class Page
     private static string Files(JsonObject passport) =>
         passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has {Number(Subject.Number(files.ToString()))} source files." : "";
 
-    /// <summary>Во что способ обходится: ожидание, процессор и память. Память двух процессов — расчёт, одновременно они не запускались.</summary>
+    private static double Processor(Dictionary<string, Scenario> data, string name) => Subject.Number(data[name].Summary["cpu_s"]);
+
+    /// <summary>Во что способ обходится: ожидание и память. Всё измерено, в том числе оба агента сразу.</summary>
     private static string Price(Dictionary<string, Scenario> data, Figure figure)
     {
-        if (!figure.Scenarios.All(name => data.TryGetValue(name, out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }))
+        if (!Complete(data, figure))
             return "";
-        static bool Ours(Way way) => way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal);
         string[] Column(Func<double, string> show, Func<Way, double> value) => Colored(show, [.. figure.Ways.Select(value)]);
-        var first = Column(Seconds, way => data[way.Runs[0]].Seconds);
-        var second = Column(Seconds, way => data[way.Runs[1]].Seconds);
-        var processor = Column(Seconds, way => way.Runs.Sum(name => Subject.Number(data[name].Summary["cpu_s"])));
-        var memory = Column(gb => Number(gb, 1) + " GB", way => Load(data, way) is var (fixedMb, each) ? (fixedMb + 2 * each) / 1000 : 0);
-        var rows = string.Concat(figure.Ways.Select((way, i) =>
-            $"<tr><td>{Escape(way.Title)}</td><td>{first[i]}</td><td>{second[i]}</td><td>{processor[i]}</td><td>{(Ours(way) ? "" : "about ")}{memory[i]}</td></tr>"));
-        string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "Processor time, both", "Memory if both run at once"];
-        return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>"
-            + (figure != Figures[0] ? "" : "<p class=\"note\">Memory of the full build is calculated: a second compilation inside the same process. For Software Factory at Home it is the highest point measured with the second agent starting after the first. If both really start at once, they also share the processor cores and wait longer.</p>");
+        string[][] columns =
+        [
+            Column(Seconds, way => data[way.Step("first")].Seconds), Column(Seconds, way => data[way.Step("second")].Seconds), Column(Seconds, way => data[way.Step("second-again")].Seconds),
+            Column(Seconds, way => data[way.Step("both")].Seconds), Column(gb => Number(gb, 1) + " GB", way => data[way.Step("both")].Peak.Total / 1000),
+        ];
+        var rows = string.Concat(figure.Ways.Select((way, i) => $"<tr><td>{Escape(way.Title)}</td>{string.Concat(columns.Select(column => $"<td>{column[i]}</td>"))}</tr>"));
+        string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "After an edit", "Both at once", "Memory, both"];
+        return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
     }
 
+    private static bool Complete(Dictionary<string, Scenario> data, Figure figure) =>
+        figure.Ways.All(way => Steps.All(step => data.TryGetValue(way.Step(step.Step), out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }));
+
     /// <summary>
-    /// Память на n worktree сразу: постоянная часть и добавка за каждый, МБ. Прямая проверена на eShop: там она держится до 16 worktree у стока и до 30 у нас.
-    /// Демон и отдельные процессы измерены: добавка — второй worktree. У сборки общий процесс, вместе сборки не мерились:
-    /// добавка — самое большое, что одна сборка держит сама, без программы компилятора и мусора.
+    /// Память на n worktree сразу: постоянная часть и добавка за каждый, МБ. Добавка измерена: насколько два агента сразу занимают больше одного.
+    /// Дальше двух это расчёт. На eShop прямая держалась до 16 worktree у стока и до 30 у нас.
     /// </summary>
     private static (double Fixed, double Each) Load(Dictionary<string, Scenario> data, Way way)
     {
-        var (first, second) = (data[way.Runs[0]], data[way.Runs[1]]);
-        var each = way.Runs[1].Contains("-own", StringComparison.Ordinal) ? second.Peak.Total
-            : way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal) ? second.Peak.Total - first.Peak.Total
-            : first.Moments.Max(m => m.Total - m.Areas.GetValueOrDefault("garbage") - m.Areas.GetValueOrDefault("runtime"));
-        return (Math.Round(first.Peak.Total - each), Math.Round(each));
+        var first = data[way.Step("first")].Peak.Total;
+        var each = data[way.Step("both")].Peak.Total - first;
+        return (Math.Round(first - each), Math.Round(each));
     }
 
     /// <summary>Слайдер: сколько памяти займут n задач сразу, на какой макбук это не влезет и сколько стоят их компиляции на AWS.</summary>
@@ -254,18 +246,17 @@ internal static class Page
             var (constant, each) = Load(data, way);
             var first = data[way.Runs[0]];
             // Форма кривой одна на все слои: доля времени и доля пика.
-            var curve = first.Moments.Where((_, at) => at % Math.Max(1, first.Moments.Count / 60) == 0 || at == first.Moments.Count - 1)
+            var curve = first.Moments.Where((_, at) => at % Math.Max(1, first.Moments.Count / 60) == 0 || at == first.Moments.Count - 1 || first.Moments[at] == first.Peak)
                 .Select(m => $"{m.At / first.Seconds:0.###},{m.Total / first.Peak.Total:0.###}");
-            // Процессорное время одной компиляции в worktree, где агент работает. У демона сверху один раз первая проверка.
-            double Processor(string run) => Subject.Number(data[run].Summary["cpu_s"]);
-            var once = way.Runs[0].StartsWith("sfah-", StringComparison.Ordinal) ? Processor(way.Runs[0]) : 0;
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
+            var (zero, open, again) = (Processor(data, way.Step("first")), Processor(data, way.Step("second")), Processor(data, way.Step("second-again")));
+            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{zero - open:0.##}\" data-open=\"{open:0.##}\" data-cpu=\"{again:0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
             + "<p class=\"note\">Each layer is one more worktree. This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
-            + $"<li>one task is {machines["compilations_per_task"]} compilations, each after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
+            + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
             + $"<li>{machines["reserved_gb"]} GB of a MacBook are left for everything else. The agents themselves are not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
     }
@@ -273,9 +264,9 @@ internal static class Page
     /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
     private static string Cloud(Dictionary<string, Scenario> data, JsonObject passport)
     {
-        if (!Figures[0].Scenarios.All(name => data.TryGetValue(name, out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }))
+        if (!Complete(data, Figures[0]))
             return "";
-        var processor = Colored(Seconds, [.. new[] { "stock-worktree", "stock-worktree-own-noemit", "sfah-worktree" }.Select(name => Subject.Number(data[name].Summary["cpu_s"]))]);
+        var processor = Colored(Seconds, [.. Figures[0].Ways.Select(way => Processor(data, way.Step("second")))]);
         var machine = passport["sessions"]![0]!["machine"]!;
         return "<section><h2 id=\"cloud\">What is wrong with a cloud software factory?</h2>"
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
@@ -291,21 +282,11 @@ internal static class Page
     /// <summary>Главный вывод словами, при равной работе. Числа берутся из данных.</summary>
     private static string Result(Dictionary<string, Scenario> data)
     {
-        if (!Figures[0].Scenarios.All(data.ContainsKey))
+        if (!Complete(data, Figures[0]))
             return "";
-        string[] Times(params string[] names) => Colored(Seconds, [.. names.Select(name => data[name].Seconds)]);
-        var second = Times("stock-worktree", "stock-worktree-own-noemit", "sfah-worktree");
-        var first = Times("stock-root", "stock-root-noemit", "sfah-root");
-        return $"<p><b>The second agent waits {second[0]} for a full build, {second[1]} with a script and {second[2]} with Software Factory at Home.</b> For the first agent there is nothing to reuse yet: our first check takes {first[2]}, against {first[0]} for a full build and {first[1]} with a script.</p>";
-    }
-
-    /// <summary>Вывод про полную сборку: первый worktree у нас медленнее, второй быстрее.</summary>
-    private static string Build(Dictionary<string, Scenario> data)
-    {
-        string[] Times(params string[] names) => Colored(Seconds, [.. names.Select(name => data[name].Seconds)]);
-        var second = Times("stock-worktree", "sfah-build-worktree");
-        var first = Times("stock-root", "sfah-build-root");
-        return $" <b>The second agent waits {second[0]} with the standard compiler and {second[1]} with Software Factory at Home.</b> The first agent waits {first[0]} and {first[1]}.";
+        string[] Times(string step) => Colored(Seconds, [.. Figures[0].Ways.Select(way => data[way.Step(step)].Seconds)]);
+        var (first, second, again) = (Times("first"), Times("second"), Times("second-again"));
+        return $"<p><b>The second agent waits {second[0]} for a full build, {second[1]} with a script and {second[2]} with Software Factory at Home. After its next edit it waits {again[0]}, {again[1]} and {again[2]}.</b> For the first agent there is nothing to reuse yet: our first check takes {first[2]}, against {first[0]} for a full build and {first[1]} with a script.</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -329,7 +310,7 @@ internal static class Page
 
     /// <summary>Цвет сравнимых чисел: лучшее зелёное, худшее красное, середина и почти равные без цвета. Меньше значит лучше.</summary>
     private static string[] Judge(params double[] values) =>
-        [.. values.Select(v => values.Max() <= values.Min() * 1.05 ? "" : v == values.Min() ? "good" : v == values.Max() ? "bad" : "mid")];
+        [.. values.Select(v => values.Max() <= values.Min() * 1.05 ? "" : v <= values.Min() * 1.05 ? "good" : v == values.Max() ? "bad" : "mid")];
 
     private static string[] Colored(Func<double, string> show, params double[] values) =>
         [.. values.Zip(Judge(values), (v, style) => style == "" ? show(v) : $"<span class=\"{style}\">{show(v)}</span>")];
@@ -343,8 +324,7 @@ internal static class Page
         for (var i = 0; i < 2; i++)
         {
             var times = Judge([.. figure.Ways.Select(way => data[way.Runs[i]].Seconds)]);
-            // Ко второму worktree у отдельных процессов память складывается: первый ещё жив.
-            var peaks = Judge([.. figure.Ways.Select(way => !way.Runs[i].Contains("-own", StringComparison.Ordinal) ? data[way.Runs[i]].Peak.Total : way.Runs.Take(i + 1).Sum(run => data[run].Peak.Total))]);
+            var peaks = Judge([.. figure.Ways.Select(way => data[way.Runs[i]].Peak.Total)]);
             foreach (var (way, time, peak) in figure.Ways.Zip(times, peaks))
                 marks[way.Runs[i]] = (time, peak);
         }
@@ -381,7 +361,7 @@ internal static class Page
         var marks = Marks(data, figure);
         foreach (var way in figure.Ways)
         {
-            parts.Add(Text(Pad, y, way.Title, "way"));
+            parts.Add(Text(Pad, y, way.Title, way.Shared ? "way own" : "way"));
             parts.Add(Text(Pad, y + 23, way.Note, "lead"));
             double top = y + 74, middle = top + Plot / 2;
             // Стрелка везде значит одно: агент просит скомпилировать. Где работа общая, оба агента сходятся в одну точку.
@@ -424,7 +404,7 @@ internal static class Page
 
     /// <summary>Значок компилятора, 20 на 20 вокруг нуля: стандартный — шестерёнка, наш демон — дом с фабричной трубой.</summary>
     private static string Icon(string run) => run.StartsWith("sfah-", StringComparison.Ordinal)
-        ? "<path class=\"icon\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
+        ? "<path class=\"icon own\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
         : "<path class=\"icon\" d=\"M-1.9,-6.7L-1.7,-9.9L1.7,-9.9L1.9,-6.7L3.5,-6.1L5.8,-8.2L8.2,-5.8L6.1,-3.5L6.7,-1.9L9.9,-1.7L9.9,1.7L6.7,1.9L6.1,3.5L8.2,5.8L5.8,8.2L3.5,6.1L1.9,6.7L1.7,9.9L-1.7,9.9L-1.9,6.7L-3.5,6.1L-5.8,8.2L-8.2,5.8L-6.1,3.5L-6.7,1.9L-9.9,1.7L-9.9,-1.7L-6.7,-1.9L-6.1,-3.5L-8.2,-5.8L-5.8,-8.2L-3.5,-6.1ZM3,0A3,3 0 1 1 -3,0A3,3 0 1 1 3,0Z\"/>";
 
     /// <summary>Компилятор стоит на рамке своего процесса, в него упирается стрелка агента.</summary>
@@ -448,7 +428,7 @@ internal static class Page
     /// <summary>Линии шкалы памяти и, если нужно, её числа слева.</summary>
     private static void Scale(double left, double right, double top, double sy, double limit, List<string> parts, bool numbers)
     {
-        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 6);
+        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 4);
         for (var mb = 0; mb <= limit; mb += step)
         {
             parts.Add(Line("grid", left, top + Plot - mb * sy, right, top + Plot - mb * sy));
@@ -473,7 +453,7 @@ internal static class Page
         }
         // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
         var last = left + width - data[known[^1]].Seconds * sx / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7;
-        parts.Add($"<rect class=\"process\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
+        parts.Add($"<rect class=\"process{(names.Length > 1 ? " own" : "")}\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
         parts.Add(Text(left, top - 14, process, "name"));
         var x0 = left;
         foreach (var name in known)
@@ -526,7 +506,7 @@ internal static class Page
 
     /// <summary>Что значат цвета, в том же порядке, что и на графике сверху вниз.</summary>
     private static string Legend(Dictionary<string, Scenario> data, Figure figure) =>
-        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}.{(figure == Figures[0] ? " The second full build starts with much memory in use, because .NET keeps the compiler running after the first one. The script starts anew for each agent, so there the memory of both agents adds up." : "")}</p>";
+        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes. The second worktree starts with much memory in use, because the processes of the first one are still running.</p>";
 
     /// <summary>Числа на пике каждого сценария: видно, какая область дала разницу.</summary>
     private static string Breakdown(Dictionary<string, Scenario> data, Figure figure)
@@ -539,25 +519,30 @@ internal static class Page
             + string.Concat(Shown(data, figure).Select(area => Row(Swatch(area), moment => moment.Areas.GetValueOrDefault(area)))) + Row("<b>Total</b>", moment => moment.Total) + "</tbody></table></div>";
     }
 
-    private static string Table(Dictionary<string, Scenario> data)
+    private static string Table(Dictionary<string, Scenario> data, Figure figures)
     {
-        string[] head = ["What was run", "Time", "Fastest – slowest", "Most memory, MB", "Kept in memory after, MB", "Processor time", "Runs"];
+        string[] head = ["What was run", "Time", "Fastest – slowest", "Most memory, MB", "Processor time", "Runs"];
         var rows = "";
-        foreach (var (name, scenario) in data)
+        foreach (var way in figures.Ways)
         {
-            string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
-            string[] cells =
-            [
-                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } && scenario.Summary["runs"] != "1" ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Field("peak_mb", v => Number(v)),
-                Field("retained_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
-            ];
-            rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";
+            foreach (var (step, title) in Steps)
+            {
+                if (!data.TryGetValue(way.Step(step), out var scenario))
+                    continue;
+                string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
+                string[] cells =
+                [
+                    $"{way.Short}, {title}", Seconds(scenario.Seconds), scenario.Summary["runs"] != "1" ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—",
+                    Field("peak_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
+                ];
+                rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";
+            }
         }
         return $"<div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
     }
 
-    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--mid:#8f6400;--bad:#c62828;--runtime:#77777f;--text:#257de0;--trees:#f47230;--metadata:#00b894;--symbols:#f2a600;--bodies:#ee7fac;--emit:#008a17;--other:#a9a9b0;--garbage:#dedee3";
-    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--mid:#f0c541;--bad:#ff6f6f;--runtime:#8a8a92;--text:#338ced;--trees:#e76624;--metadata:#00a888;--symbols:#d28e05;--bodies:#e24d8b;--emit:#0aac23;--other:#66666e;--garbage:#3a3a40";
+    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--mid:#8f6400;--bad:#c62828;--own:#7c3aed;--compiler:#257de0;--msbuild:#f2a600;--rest:#a9a9b0";
+    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--mid:#f0c541;--bad:#ff6f6f;--own:#b794ff;--compiler:#338ced;--msbuild:#d28e05;--rest:#66666e";
     private static readonly string Style = """
         :root{color-scheme:light dark;LIGHT}
         @media(prefers-color-scheme:dark){:root{DARK}}
@@ -567,7 +552,7 @@ internal static class Page
         h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
         header,.outline,hr,.thesis,section>:is(h2,h3,p,pre),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
-        .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--fg);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
+        .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
         .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
@@ -575,7 +560,7 @@ internal static class Page
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
         .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
         .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
-        .loads>svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--text);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
+        .loads>svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--compiler);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
         .outline{position:sticky;top:0;z-index:1;margin-top:12px;padding-block:8px;background:var(--bg)}.outline ul{display:flex;flex-wrap:wrap;column-gap:20px;margin:0;padding:0;list-style:none}.outline li{margin:0}
@@ -591,8 +576,8 @@ internal static class Page
         .bench .tick{font-size:13px;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
-        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}
-        .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
+        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .way.own{fill:var(--own)}.head.own b{color:var(--own)}
+        .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
         #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;box-shadow:0 2px 10px #0003}
@@ -601,8 +586,8 @@ internal static class Page
     private const string Script = """
         const game=document.querySelector('.game');
         if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-        const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
-        const spent=(o,n)=>(o.once+o.cpu*n*MACHINES.compilations_per_task)/3600/MACHINES.aws.cores;
+        const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,open:+l.dataset.open,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
+        const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
         // Слои кладутся друг на друга, график у всех трёх общий: шкала слева, макбуки справа. Полоса «full» отмечает, где на макбуке кончается свободная память.
         const draw=n=>{const y=gb=>H-gb/scale*H,step=[.2,.5,1,2,5,10,20,50].find(s=>scale/s<=6)||50;let back='',front='',layers='',seen=1e9;

@@ -1,0 +1,16 @@
+way	step	run	seconds	peak_mb	cpu_s	steal_pct
+dotnet-build	first	1	70.85	4098.43	209.32	0.04
+dotnet-build	second	1	37.27	4480.41	106.45	0.04
+dotnet-build	second-again	1	10.77	4381.38	28.74	0.02
+dotnet-build	both	1	116.22	7031.50	419.16	0.06
+dotnet-build	both-again	1	22.75	7209.33	80.50	0.14
+stock-errors	first	1	34.12	1516.61	81.60	0.03
+stock-errors	second	1	35.06	2811.82	93.00	0.03
+stock-errors	second-again	1	21.30	3204.70	50.02	0.02
+stock-errors	both	1	47.25	2449.60	164.03	0.07
+stock-errors	both-again	1	28.33	3352.35	104.11	0.08
+sfah-check	first	1	48.72	1902.77	118.34	0.02
+sfah-check	second	1	3.32	2029.12	9.49	0.08
+sfah-check	second-again	1	0.54	2034.97	0.76	0.00
+sfah-check	both	1	47.13	2040.97	113.17	0.02
+sfah-check	both-again	1	3.39	2184.24	9.31	0.07
