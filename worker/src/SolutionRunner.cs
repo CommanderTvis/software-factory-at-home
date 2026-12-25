@@ -13,7 +13,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 {
     private readonly SemaphoreSlim _stock = new(1);
 
-    private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
+    /// <param name="Stated">Аргументы, как их назвал MSBuild. В <paramref name="Args"/> часть путей уже ведёт в общий кэш.</param>
+    private sealed record Node(PlannedProject Project, string Directory, string[] Args, string[] Stated, int[] Dependencies, bool IsAnalyzer);
 
     /// <summary>Что подставлять вместо выхода проекта: ссылочную сборку или, для анализаторов, настоящую.</summary>
     private sealed record Built(string? Reference, string? Assembly);
@@ -210,7 +211,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         {
             var project = plan.Projects[i];
             var directory = Path.GetDirectoryName(ProjectPlans.Expand(project.Project, root))!;
-            string[] args = [.. project.Args.Select(arg => ProjectPlans.Expand(arg, root))];
+            string[] stated = [.. project.Args.Select(arg => ProjectPlans.Expand(arg, root))];
+            var args = stated;
             var dependencies = new HashSet<int>();
             foreach (var arg in args.Where(a => ProjectPlans.IsReference(a) || ProjectPlans.IsAnalyzer(a)))
             {
@@ -234,7 +236,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                 args = [.. args.Select(arg => (ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg)) && ProjectPlans.ReferencePath(arg) is var path
                     && copies.TryGetValue(Path.GetFullPath(path, directory), out var copy) ? arg.Replace(path, copy, StringComparison.Ordinal) : arg)];
             }
-            nodes[i] = new Node(project, directory, args, [.. dependencies], false);
+            nodes[i] = new Node(project, directory, args, stated, [.. dependencies], false);
         }
         foreach (var analyzer in analyzers)
             nodes[analyzer] = nodes[analyzer] with { IsAnalyzer = true };
@@ -299,10 +301,13 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return (analyzer ? built.Assembly : built.Reference) is { } stored ? arg.Replace(path, stored, StringComparison.Ordinal) : arg;
     }
 
-    /// <summary>Анализаторы из того же решения загружены из хранилища, а сообщения о них называют путь, который дал MSBuild.</summary>
+    /// <summary>
+    /// Анализаторы из того же решения и те, что цель MSBuild положила в obj, загружены из хранилища,
+    /// а сообщения о них называют путь, который дал MSBuild.
+    /// </summary>
     private static string RestoreAnalyzers(string output, Node node, string[] args, string root)
     {
-        foreach (var (from, to) in args.Zip(node.Args).Where(pair => pair.First != pair.Second && ProjectPlans.IsAnalyzer(pair.Second)))
+        foreach (var (from, to) in args.Zip(node.Stated).Where(pair => pair.First != pair.Second && ProjectPlans.IsAnalyzer(pair.Second)))
             output = output.Replace(ProjectPlans.ReferencePath(from), Path.GetFullPath(ProjectPlans.ReferencePath(to), node.Directory), StringComparison.Ordinal);
         return output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }

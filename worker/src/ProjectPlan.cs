@@ -151,13 +151,21 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     {
         var content = File.ReadAllBytes(path);
         var copy = Path.Combine(Convert.ToHexStringLower(SHA256.HashData(content))[..32], Path.GetFileName(path));
-        if (File.Exists(StoredPath(copy)))
-            return copy;
-        Directory.CreateDirectory(Path.GetDirectoryName(StoredPath(copy))!);
-        var partial = $"{StoredPath(copy)}.{Guid.NewGuid():N}";
-        File.WriteAllBytes(partial, content);
-        File.Move(partial, StoredPath(copy), overwrite: true);
+        // По PDB исключение анализатора называет файл и строку, как у csc. Сборка появляется последней: по ней судят, что копия готова.
+        if (Path.ChangeExtension(path, ".pdb") is var symbols && File.Exists(symbols))
+            Put(Path.ChangeExtension(StoredPath(copy), ".pdb"), File.ReadAllBytes(symbols));
+        Put(StoredPath(copy), content);
         return copy;
+
+        static void Put(string target, byte[] content)
+        {
+            if (File.Exists(target))
+                return;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var partial = $"{target}.{Guid.NewGuid():N}";
+            File.WriteAllBytes(partial, content);
+            File.Move(partial, target, overwrite: true);
+        }
     }
 
     private static string Hash(IEnumerable<string> lines)
