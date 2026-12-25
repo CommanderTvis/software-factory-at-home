@@ -22,6 +22,9 @@ internal sealed record RawDiagnostics(
 /// <param name="SameReference">Ссылочная сборка не отличается от сборки корня.</param>
 internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, int Repeated, bool SameReference)
 {
+    /// <summary>Почему проект проверен целиком, а не по корню.</summary>
+    public string? Refusal { get; init; }
+
     /// <summary>
     /// То, что сообщил бы csc: фильтр по настройкам компиляции и правила остановки. Ошибки разбора скрывают ошибки объявлений,
     /// ошибки объявлений — ошибки в телах, любая ошибка — предупреждения документации и лишние using. Скрытые диагностики csc не печатает.
@@ -90,7 +93,8 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
 
     protected internal static ImmutableArray<Diagnostic> Free(BindingDiagnosticBag bag)
     {
-        var result = bag.DiagnosticBag!.ToReadOnly();
+        // Обращение к Info решает отложенную диагностику. Большинство таких (проверка на устаревший тип) оказывается пустыми.
+        var result = bag.DiagnosticBag!.ToReadOnly().WhereAsArray(d => d is not DiagnosticWithInfo { Info.Code: (int)ErrorCode.Void });
         bag.Free();
         return result;
     }

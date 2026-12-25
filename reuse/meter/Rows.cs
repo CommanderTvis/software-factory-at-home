@@ -26,13 +26,13 @@ internal static class Rows
     }
 
     /// <summary>То же отличие, проверенное по корню.</summary>
-    public static ProjectCheck Reuse(string row, Corpus corpus, RootCheck root)
+    public static ProjectCheck Reuse(string row, Corpus corpus, RootCheck root, string? file = null)
     {
         var (parse, options, references) = Change(row, corpus, root.Compilation);
         var files = corpus.Files;
         if (row is "body" or "api")
         {
-            var (old, edited) = Edited(row, root.Compilation);
+            var (old, edited) = Edited(row, root.Compilation, file);
             files = [.. files.Select(file => file.Path == old.FilePath ? (file.Path, edited.GetText()) : file)];
         }
         return root.Check(files, parse, options, references);
@@ -41,9 +41,9 @@ internal static class Rows
     public static CSharpCompilation Replace(CSharpCompilation known, (SyntaxTree Old, SyntaxTree New) edit) =>
         known.ReplaceSyntaxTree(edit.Old, edit.New);
 
-    public static (SyntaxTree Old, SyntaxTree New) Edited(string row, CSharpCompilation known)
+    public static (SyntaxTree Old, SyntaxTree New) Edited(string row, CSharpCompilation known, string? file = null)
     {
-        var tree = Edits.Typical(known);
+        var tree = file is null ? Edits.Typical(known) : known.SyntaxTrees.First(t => Path.GetFileName(t.FilePath) == file);
         return (tree, row == "body" ? Edits.ChangeBody(tree) : Edits.ChangeSignature(tree));
     }
 

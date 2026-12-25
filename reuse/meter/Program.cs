@@ -5,7 +5,8 @@ using Sfah.Reuse.Meter;
 // Измеритель переиспользования объектов корневой компиляции.
 //   base <план> [--dir папка] [-- аргументы csc]       только проверка базы: ошибки, время, память
 //   rows <план> <строки таблицы через запятую>          корень и проверки worktree, снимок кучи в --dump;
-//                                                       с --today компиляции строятся, как в воркере без библиотеки
+//                                                       с --today компиляции строятся, как в воркере без библиотеки;
+//                                                       --file выбирает файл для правки
 //   life <план> [--dump снимок]                         корень и worktree не держат друг друга в памяти
 //   touch <сборка> <тип> <метод> <результат>            следующая версия зависимости для строки dependency
 //   fuzz <план> [--seed N] [--count N] [--row строка]   случайные правки: проверка по корню сверяется с чистой
@@ -53,9 +54,9 @@ switch (options)
             foreach (var row in rows)
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var second = Rows.Reuse(row, corpus, root);
+                var second = Rows.Reuse(row, corpus, root, Option("--file"));
                 Print(row, clock.Elapsed, second.Repeated, [.. second.Report().Select(d => d.ToString())]);
-                if (second is RootCheck { Refusal: { } refusal })
+                if (second.Refusal is { } refusal)
                     Console.WriteLine($"  целиком: {refusal}");
                 Heap.Marks.Add(new HeapMark(row, second));
             }

@@ -46,7 +46,7 @@ internal static class Fuzz
                 Console.WriteLine($"{number}: ИСКЛЮЧЕНИЕ, {description}\n{string.Join('\n', exception.ToString().Split('\n').Take(9))}");
                 continue;
             }
-            if (check is RootCheck { Refusal: { } refusal })
+            if (check.Refusal is { } refusal)
                 refusals.Add(refusal);
             else
                 repeated.Add(check.Repeated);
@@ -63,7 +63,7 @@ internal static class Fuzz
             if (same && sameImage)
                 continue;
             failures++;
-            Console.WriteLine($"{number}: РАСХОЖДЕНИЕ, {description}; {(check is RootCheck ? "полная" : $"повторено {check.Repeated}")}, сборка {(sameImage ? "та же" : "другая")} (корня: {check.SameReference})");
+            Console.WriteLine($"{number}: РАСХОЖДЕНИЕ, {description}; {(check.Refusal is not null ? "полная" : $"повторено {check.Repeated}")}, сборка {(sameImage ? "та же" : "другая")} (корня: {check.SameReference})");
             foreach (var line in expected.Except(actual).Take(5))
                 Console.WriteLine("  пропало: " + line);
             foreach (var line in actual.Except(expected).Take(5))

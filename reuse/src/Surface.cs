@@ -150,7 +150,7 @@ internal sealed class Surface
             IsSame = false;
             if (changed.Count > 0)
                 Changed.Add(key);
-            if (before.ContainingAssembly is SourceAssemblySymbol || changed.Any(member => s_wellKnownMembers.Contains(member.Name)))
+            if (changed.Any(member => s_wellKnownMembers.Contains(member.Name)))
                 NoteWellKnown(before);
             foreach (var member in changed)
             {
@@ -197,7 +197,7 @@ internal sealed class Surface
         var name = type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : type.ContainingNamespace.ToDisplayString() + "." + type.MetadataName;
         if (SpecialTypes.GetTypeFromMetadataName(name) != default
             || WellKnownTypes.GetTypeFromMetadataName(name) != WellKnownType.Unknown
-            || type.ContainingAssembly is SourceAssemblySymbol && (name.StartsWith("System.", StringComparison.Ordinal) || type.Name == "EmbeddedAttribute"))
+            || type.Name == "EmbeddedAttribute")
             WellKnown ??= name;
     }
 }

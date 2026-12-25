@@ -28,6 +28,8 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         var parsed = ProjectCheck.Collect(next, CompilationStage.Parse, cancellationToken);
         if (parsed.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new ProjectCheck(next, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
+        if (next.SyntaxTrees.Any(tree => !_rootTrees.Contains(tree) && RootCheck.HasInterceptors(tree)))
+            return Refuse("появились перехватчики");
         if (!SameGlobals())
             return Refuse("изменились общие using или атрибуты сборки");
         if (ReportsImports() && next.SyntaxTrees.Any(tree => ((CompilationUnitSyntax)tree.GetRoot()).Usings.Any(IsGlobal)))
@@ -203,12 +205,17 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
         var after = Assemblies(compilation);
         if (before is null || after is null || root.Compilation.Assembly.CorLibrary != compilation.Assembly.CorLibrary)
             return false;
-        foreach (var name in before.Keys.Union(after.Keys))
+        var changed = before.Keys.Union(after.Keys, StringComparer.OrdinalIgnoreCase)
+            .Select(name => (Name: name, From: before.GetValueOrDefault(name), To: after.GetValueOrDefault(name)))
+            .Where(pair => !ReferenceEquals(pair.From, pair.To))
+            .Select(pair => (pair.Name, IsReplaced: !(pair.From is PEAssemblySymbol a && pair.To is PEAssemblySymbol b && ReferenceEquals(a.Assembly, b.Assembly)))).ToList();
+        var replaced = changed.Where(pair => pair.IsReplaced).Select(pair => pair.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        before = Assemblies(Throwaway(root.Compilation, replaced))!;
+        after = Assemblies(Throwaway(compilation, replaced))!;
+        foreach (var (name, isReplaced) in changed)
         {
             var (from, to) = (before.GetValueOrDefault(name), after.GetValueOrDefault(name));
-            if (ReferenceEquals(from, to))
-                continue;
-            if (from is PEAssemblySymbol same && to is PEAssemblySymbol other && ReferenceEquals(same.Assembly, other.Assembly))
+            if (!isReplaced)
             {
                 outside.AddRange(TopLevel(from));
                 continue;
@@ -218,6 +225,14 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact im
             surface.Add(Surface.Compare(TopLevel(from), TopLevel(to)));
         }
         return true;
+
+        // Сравнение загружает все символы сборок. Чтобы они не остались ни у корня, ни у worktree, сравниваются отдельные копии.
+        static CSharpCompilation Throwaway(CSharpCompilation compilation, HashSet<string> replaced) => CSharpCompilation.Create(
+            "sfah-compare", references: compilation.ExternalReferences.Select(reference =>
+                compilation.GetAssemblyOrModuleSymbol(reference) is IAssemblySymbol assembly && replaced.Contains(assembly.Name)
+                && reference is PortableExecutableReference { Properties: var properties } file && file.GetMetadataNoCopy() is AssemblyMetadata metadata
+                    ? metadata.CopyWithoutSharingCachedSymbols().GetReference(aliases: properties.Aliases, embedInteropTypes: properties.EmbedInteropTypes)
+                    : reference), options: compilation.Options.WithOutputKind(OutputKind.DynamicallyLinkedLibrary));
 
         static List<NamedTypeSymbol> TopLevel(AssemblySymbol? assembly) => assembly is null ? [] : [.. Surface.TopLevel(assembly.Modules[0].GlobalNamespace)];
 
