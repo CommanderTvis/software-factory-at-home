@@ -1,8 +1,9 @@
 {
   "notes": [
     "These are results of an earlier version of Software Factory at Home. The current one will be measured again.",
-    "Before measuring, two comments in the project were changed for both compilers: because of them that version could not reuse the first copy.",
-    "The charts were recorded in separate runs, so their highest points differ from the table. Near the end of the full build of the second copy by the standard compiler the colours are approximate; the total is measured."
+    "Two agents compiling at the same moment have not been measured yet.",
+    "Before measuring, two comments in the project were changed for both compilers: because of them that version could not reuse the first worktree.",
+    "The charts were recorded in separate runs, so their highest points differ from the table. Near the end of the full build of the second worktree by the standard compiler the colours are approximate; the total is measured."
   ],
   "subjects": [
     {

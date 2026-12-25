@@ -31,7 +31,7 @@ return Provenance.Run(() =>
     Console.WriteLine(args.Contains("--check") ? $"{target}: соответствует данным" : target);
 });
 
-internal sealed record Moment(double At, string Phase, Dictionary<string, double> Areas, Dictionary<string, double> Shared)
+internal sealed record Moment(double At, string Phase, Dictionary<string, double> Areas)
 {
     public double Total => Areas.Values.Sum();
 }
@@ -55,8 +55,7 @@ internal static class Subject
             var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key).Select(g => new Moment(
                 g.Key / 1000,
                 g.First()["phase"],
-                g.ToDictionary(Area, row => Number(row["mb"])),
-                g.ToDictionary(Area, row => Math.Min(Number(row["shared_mb"]), Number(row["mb"]))))).ToList();
+                g.ToDictionary(Area, row => Number(row["mb"])))).ToList();
             // Состав снят отдельными запусками, поэтому ход растянут до медианы времени.
             var seconds = Number(summary["seconds"]);
             var last = moments[^1].At is > 0 and var end ? end : 1;
@@ -80,8 +79,8 @@ internal static class Subject
 internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
-    private const string Lead = "You have a project and a second copy of it, a git worktree, where one line was changed. The standard C# compiler works through the whole project again. Software Factory at Home remembers the first copy and only looks at what changed.</p>"
-        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on.";
+    private const string Lead = "Two agents work on the same project, each in its own git worktree. The second worktree differs from the first by one line. The agents compile one after the other: first the first worktree, then the second. The standard C# compiler works through the whole project both times. Software Factory at Home remembers the first worktree and only looks at what differs in the second.</p>"
+        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on. Both agents share one running compiler, so the second chart starts with the memory left after the first.";
     private const double Pad = 16, Axis = 44, Gap = 96, Width = 1180, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -100,22 +99,21 @@ internal static class Page
 
     private sealed record Figure(string Title, string Note, (string Title, string Scenario) Root, (string Title, string Scenario) Worktree, (string Title, string[] Scenarios) Daemon);
 
-    private static readonly (string, string) Stock = ("Standard compiler, first copy", "stock-root"), Shared = ("Standard compiler, second copy with the edit", "stock-worktree");
+    private static readonly (string, string) First = ("Standard compiler, first worktree", "stock-root"), Second = ("Standard compiler, second worktree", "stock-worktree");
 
     private static readonly Figure[] Figures =
     [
-        new("Is my edit correct?", "The usual way is to build the project. Software Factory at Home only looks for compile errors: it does not write a DLL or run code analyzers.", Stock, Shared, ("Software Factory at Home, errors only", ["sfah-root", "sfah-worktree"])),
-        new("The same work on both sides", "Here the standard compiler only looks for compile errors too.", ("Standard compiler, first copy", "stock-root-noemit"), ("Standard compiler, second copy with the edit", "stock-worktree-noemit"),
-            ("Software Factory at Home, errors only", ["sfah-root", "sfah-worktree"])),
-        new("A full build", "Both sides write a DLL and run code analyzers.", Stock, Shared, ("Software Factory at Home, full build", ["sfah-build-root", "sfah-build-worktree"])),
+        new("Looking for compile errors", "Neither side writes a DLL or runs code analyzers.", ("Standard compiler, first worktree", "stock-root-noemit"), ("Standard compiler, second worktree", "stock-worktree-noemit"),
+            ("Software Factory at Home", ["sfah-root", "sfah-worktree"])),
+        new("A full build", "Both sides write a DLL and run code analyzers.", First, Second, ("Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"])),
     ];
 
     private static readonly Dictionary<string, string> Names = new()
     {
-        ["stock-root"] = "Standard compiler, full build, first copy", ["stock-worktree"] = "Standard compiler, full build, second copy",
-        ["stock-root-noemit"] = "Standard compiler, errors only, first copy", ["stock-worktree-noemit"] = "Standard compiler, errors only, second copy",
-        ["sfah-root"] = "Software Factory at Home, errors only, first copy", ["sfah-worktree"] = "Software Factory at Home, errors only, second copy",
-        ["sfah-build-root"] = "Software Factory at Home, full build, first copy", ["sfah-build-worktree"] = "Software Factory at Home, full build, second copy",
+        ["stock-root"] = "Standard compiler, full build, first worktree", ["stock-worktree"] = "Standard compiler, full build, second worktree",
+        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "Standard compiler, errors only, second worktree",
+        ["sfah-root"] = "Software Factory at Home, errors only, first worktree", ["sfah-worktree"] = "Software Factory at Home, errors only, second worktree",
+        ["sfah-build-root"] = "Software Factory at Home, full build, first worktree", ["sfah-build-worktree"] = "Software Factory at Home, full build, second worktree",
     };
 
     public static string Render(JsonNode contents, string directory)
@@ -162,7 +160,7 @@ internal static class Page
         if (!needed.All(data.ContainsKey))
             return "";
         string Time(string name) => Seconds(data[name].Seconds);
-        return $"<p><b>Looking for errors after the edit: {Time("sfah-worktree")} instead of {Time("stock-worktree-noemit")}.</b> The very first check has nothing to reuse yet: {Time("sfah-root")} against {Time("stock-root-noemit")} with the standard compiler.</p>";
+        return $"<p><b>Looking for errors in the second worktree: {Time("sfah-worktree")} instead of {Time("stock-worktree-noemit")}.</b> In the first worktree there is nothing to reuse yet: {Time("sfah-root")} against {Time("stock-root-noemit")} with the standard compiler.</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -232,8 +230,7 @@ internal static class Page
         var height = Breakdown(data, all, left, y + 14, parts);
         const double width = Width;
         var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
-            + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker>"
-            + "<pattern id=\"shared\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"3\" height=\"6\" class=\"hatch\"/></pattern></defs>"
+            + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker></defs>"
             + $"<rect class=\"bg\" width=\"{width:F0}\" height=\"{height:F0}\"/>";
         return (head + string.Concat(parts) + "<line class=\"cursor\" visibility=\"hidden\"/></svg>", zones);
     }
@@ -275,11 +272,8 @@ internal static class Page
             foreach (var area in Areas.Keys)
             {
                 double[] high = [.. low.Zip(moments, (v, m) => v + m.Areas.GetValueOrDefault(area))];
-                double[] shared = [.. low.Zip(moments, (v, m) => v + m.Shared.GetValueOrDefault(area))];
                 if (moments.Any(m => m.Areas.GetValueOrDefault(area) > 0))
                     parts.Add(Shape("area", $"var(--{area})", low, high));
-                if (moments.Any(m => m.Shared.GetValueOrDefault(area) > 0))
-                    parts.Add(Shape("shared", "url(#shared)", low, shared));
                 low = high;
             }
             double px = x0 + scenario.Peak.At * sx, py = floor - scenario.Peak.Total * sy;
@@ -294,7 +288,7 @@ internal static class Page
                 parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, " marker-start=\"url(#head)\" marker-end=\"url(#head)\""));
             parts.Add(Text((x0 + x1) / 2, dimension + 17, Seconds(scenario.Seconds), "value", "middle"));
             if (names.Length > 1)
-                parts.Add(Text((x0 + x1) / 2, dimension + 32, name.EndsWith("root", StringComparison.Ordinal) ? "first copy" : "second copy", "label", "middle"));
+                parts.Add(Text((x0 + x1) / 2, dimension + 32, name.EndsWith("root", StringComparison.Ordinal) ? "first worktree" : "second worktree", "label", "middle"));
             zones.Add(new JsonObject
             {
                 ["x0"] = Math.Round(x0, 1), ["x1"] = Math.Round(x1, 1), ["top"] = top, ["base"] = floor,
@@ -319,7 +313,7 @@ internal static class Page
         double[] columns = [.. scenarios.Select((_, i) => left + 320 + i * 110)];
         parts.Add(Text(columns[1], top - 16, "Standard compiler", "th", "end"));
         parts.Add(Text(columns[3], top - 16, "Software Factory at Home", "th", "end"));
-        foreach (var (x, tree) in columns.Zip(["first copy", "second copy", "first copy", "second copy"]))
+        foreach (var (x, tree) in columns.Zip(["1st worktree", "2nd worktree", "1st worktree", "2nd worktree"]))
             parts.Add(Text(x, top, tree, "th", "end"));
         var y = top + 8;
         foreach (var area in Areas.Keys.Reverse().Where(a => data.Values.Any(s => s.Moments.Any(m => m.Areas.GetValueOrDefault(a) > 0))))
@@ -333,13 +327,7 @@ internal static class Page
         parts.Add(Line("axis", left, y, columns[^1], y));
         parts.Add(Text(left, y + 17, "Total", "name"));
         Cells(y + 17, "name", moment => moment.Total);
-        if (data.Values.Any(s => s.Moments.Any(m => m.Shared.Values.Any(v => v > 0))))
-        {
-            parts.Add($"<rect x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:var(--text)\"/>");
-            parts.Add($"<rect class=\"swatch\" x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:url(#shared)\"/>");
-            parts.Add(Text(left + 18, y + 42, "striped: was already in memory before this run", "legend"));
-        }
-        return y + 50;
+        return y + 30;
 
         void Cells(double at, string style, Func<Moment, double> value)
         {
@@ -376,8 +364,7 @@ internal static class Page
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
         .bench .name{font-size:13px;font-weight:600}.bench .value{font-size:13px;font-weight:600}.bench .label,.bench .legend{fill:var(--muted)}
         .bench .legend{font-size:11.5px}.bench .tick{font-size:11px;fill:var(--muted)}.bench .th{font-weight:600;fill:var(--muted)}
-        .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}.bench .shared{stroke:none}.bench .hatch{fill:var(--bg);opacity:.55}
-        .bench .swatch{stroke:var(--fg);stroke-width:.7}.bench .peak{fill:var(--fg)}
+        .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid,.bench .rule{stroke:var(--line);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
         .bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{max-width:100%;overflow-x:auto}table{border-collapse:collapse;margin-top:16px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
