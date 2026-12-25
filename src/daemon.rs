@@ -8,15 +8,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::channel::{Listener, Stream};
+use crate::machine::{self, Pressure};
 use crate::protocol::{
     self, DaemonStatus, Request, Response, Stage, Stats, WorkerSpec, WorkerStatus, WorktreeStatus,
 };
 use crate::queue::{Kind, Queue};
+use crate::relief::{self, Relief};
 use crate::{client, paths};
 
 /// Как часто клиент слышит, что демон жив, а демон проверяет, что жив клиент.
@@ -36,6 +38,8 @@ const TEMP_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct Limits {
     tick: Duration,
+    /// Как часто демон просыпается, когда работы нет: каждое пробуждение стоит батареи.
+    idle_tick: Duration,
     daemon_idle: Duration,
     worker_idle: Duration,
     worker_start: Duration,
@@ -51,8 +55,10 @@ struct Limits {
 impl Limits {
     fn read() -> Self {
         let time = paths::time_limit;
+        let tick = time("tick", Duration::from_millis(500));
         Self {
-            tick: time("tick", Duration::from_millis(500)),
+            tick,
+            idle_tick: time("idle-tick", tick * 20),
             daemon_idle: time("daemon-idle", Duration::from_secs(60 * 60)),
             worker_idle: time("worker-idle", Duration::from_secs(15 * 60)),
             worker_start: time("worker-start", Duration::from_secs(20)),
@@ -80,6 +86,8 @@ struct WorkerState {
     /// Последний ответ на служебный запрос.
     answered: Instant,
     trimmed: Option<Instant>,
+    /// Что свободный воркер уже отдал после последнего запроса.
+    relieved: Relief,
     stats: Stats,
 }
 
@@ -146,7 +154,8 @@ struct Daemon {
     /// Заблокирован, пока демон работает.
     guard: File,
     build: paths::Build,
-    budget: u64,
+    /// Пересчитывается, когда запускается первый воркер: свободной памяти к этому времени могло стать больше или меньше.
+    budget: AtomicU64,
     slots: usize,
     limits: Limits,
     started: Instant,
@@ -161,6 +170,8 @@ struct Daemon {
     workers_changed: Condvar,
     failures: Mutex<HashMap<String, (Instant, String)>>,
     trees: Mutex<HashMap<String, Tree>>,
+    /// Поток надзора. Запрос будит его, если он уснул надолго.
+    monitor: OnceLock<thread::Thread>,
 }
 
 /// Почему запрос остался без ответа воркера.
@@ -189,10 +200,8 @@ fn memory_budget() -> u64 {
     if let Some(megabytes) = positive("SFAH_MEMORY_MB") {
         return megabytes.saturating_mul(1024 * 1024);
     }
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    (system.total_memory() / 4)
-        .min(system.available_memory() / 2)
+    (machine::total_memory() / 4)
+        .min(machine::available_memory() / 2)
         .max(1 << 30)
 }
 
@@ -210,9 +219,21 @@ fn parallelism() -> usize {
 /// и сборка ждала бы конца вывода, пока жив демон.
 fn close_inherited() {
     #[cfg(unix)]
-    for descriptor in 3..1024 {
-        // SAFETY: вызывается первым, когда в процессе ещё нет ни своих файлов, ни других потоков.
-        unsafe { libc::close(descriptor) };
+    {
+        // Номера бывают и большими: предел у родителя мог быть поднят до десяти тысяч и выше.
+        // Список собирается целиком до первого закрытия, потому что и сам читается через дескриптор.
+        let open: Vec<libc::c_int> = match fs::read_dir("/dev/fd") {
+            Ok(entries) => entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+                .filter(|descriptor| *descriptor > 2)
+                .collect(),
+            Err(_) => (3..1024).collect(),
+        };
+        for descriptor in open {
+            // SAFETY: вызывается первым, когда в процессе ещё нет ни своих файлов, ни других потоков.
+            unsafe { libc::close(descriptor) };
+        }
     }
 }
 
@@ -302,6 +323,7 @@ fn is_dead_socket(path: &Path) -> bool {
 pub fn run() -> io::Result<()> {
     close_inherited();
     raise_descriptor_limit();
+    machine::leave_background();
     let home = paths::home()?;
     #[cfg(windows)]
     open_streams(&home)?;
@@ -335,7 +357,7 @@ pub fn run() -> io::Result<()> {
         endpoint,
         guard,
         build,
-        budget: memory_budget(),
+        budget: AtomicU64::new(memory_budget()),
         home,
         slots,
         limits: Limits::read(),
@@ -354,16 +376,23 @@ pub fn run() -> io::Result<()> {
         workers_changed: Condvar::new(),
         failures: Mutex::default(),
         trees: Mutex::default(),
+        monitor: OnceLock::new(),
     });
+    let cores = machine::cores();
     daemon.log(&format!(
-        "запущен, бюджет {} МБ, мест {slots}",
-        daemon.budget >> 20
+        "запущен, бюджет {} МБ, мест {slots}, ядер быстрых {} и экономичных {}, свободно {} из {} МБ",
+        daemon.budget() >> 20,
+        cores.performance,
+        cores.efficiency,
+        machine::available_memory() >> 20,
+        machine::total_memory() >> 20
     ));
 
     let monitor = Arc::clone(&daemon);
-    thread::Builder::new()
+    let watching = thread::Builder::new()
         .name("monitor".into())
         .spawn(move || monitor.watch())?;
+    let _ = daemon.monitor.set(watching.thread().clone());
 
     loop {
         match listener.accept() {
@@ -378,6 +407,10 @@ pub fn run() -> io::Result<()> {
 }
 
 impl Daemon {
+    fn budget(&self) -> u64 {
+        self.budget.load(Ordering::Relaxed)
+    }
+
     fn log(&self, message: &str) {
         let _guard = lock(&self.log);
         let path = self.home.join("logs/daemon.log");
@@ -460,6 +493,9 @@ impl Daemon {
                     let mut life = lock(&self.life);
                     life.serving += 1;
                     life.last_used = Instant::now();
+                }
+                if let Some(monitor) = self.monitor.get() {
+                    monitor.unpark();
                 }
                 let response = self.perform(&request, &mut stream);
                 let delivered = response
@@ -716,6 +752,7 @@ impl Daemon {
             if !worker.exited() {
                 state.requests.insert(number, None);
                 state.last_used = Instant::now();
+                state.relieved = Relief::None;
                 drop(state);
                 return Ok(Some(worker));
             }
@@ -729,6 +766,9 @@ impl Daemon {
             return Err(Failure::Refused(error.clone()));
         }
 
+        if workers.is_empty() {
+            self.budget.store(memory_budget(), Ordering::Relaxed);
+        }
         // Запуск под блокировкой: одновременные запросы не должны поднять два одинаковых воркера.
         let worker = self
             .spawn(spec)
@@ -766,7 +806,7 @@ impl Daemon {
                 "--pipe",
                 &endpoint,
                 "--memory",
-                &self.budget.to_string(),
+                &self.budget().to_string(),
                 "--parallel",
                 &self.slots.to_string(),
             ])
@@ -786,7 +826,7 @@ impl Daemon {
         command
             .env_remove(client::DAEMON_MARK)
             // Настоящий потолок кучи: замеры раз в полсекунды за всплеском не успевают.
-            .env("DOTNET_GCHeapHardLimit", format!("{:x}", self.budget))
+            .env("DOTNET_GCHeapHardLimit", format!("{:x}", self.budget()))
             // Воркер завершается, когда этот канал закрыт, поэтому не переживает и убитого демона.
             .stdin(Stdio::piped())
             .stdout(log.try_clone()?)
@@ -819,6 +859,7 @@ impl Daemon {
                 last_used: now,
                 answered: now,
                 trimmed: None,
+                relieved: Relief::None,
                 stats: Stats::default(),
             }),
         }))
@@ -924,7 +965,8 @@ impl Daemon {
     fn watch(self: &Arc<Self>) {
         let mut cleaned: Option<Instant> = None;
         loop {
-            thread::sleep(self.limits.tick);
+            // Запрос прерывает долгий сон. Лишнее пробуждение безвредно.
+            thread::park_timeout(self.pause());
             if cleaned.is_none_or(|at| at.elapsed() > TEMP_AGE) {
                 self.clean();
                 cleaned = Some(Instant::now());
@@ -938,12 +980,25 @@ impl Daemon {
         }
     }
 
+    /// Сколько спать надзору. Свободные воркеры сами ничего не делают, и следить за ними каждые полсекунды незачем.
+    fn pause(&self) -> Duration {
+        let life = lock(&self.life);
+        if life.serving == 0 && life.last_used.elapsed() > self.limits.tick * 4 {
+            self.limits.idle_tick
+        } else {
+            self.limits.tick
+        }
+    }
+
     /// Убирает то, что осталось после сбоев и старых версий.
     fn clean(&self) {
         // Свежий сокет может принадлежать воркеру, который ещё не начал слушать.
-        remove_old(&self.home.join("run"), Duration::from_secs(60), |path| {
-            is_dead_socket(path)
-        });
+        let mut sockets = vec![self.home.join("run")];
+        // У длинного SFAH_HOME сокеты лежат в другой папке.
+        sockets.extend(Path::new(&self.endpoint).parent().map(Path::to_path_buf));
+        for directory in sockets {
+            remove_old(&directory, Duration::from_secs(60), is_dead_socket);
+        }
         remove_old(&self.home.join("logs"), LOG_AGE, |_| true);
         remove_old(&self.home.join("tmp"), TEMP_AGE, |_| true);
     }
@@ -1063,13 +1118,15 @@ impl Daemon {
         let workers = self.snapshot();
         let size = |worker: &Worker| lock(&worker.state).stats.working_set_bytes;
         let total = || workers.iter().map(|worker| size(worker)).sum::<u64>();
+        let budget = self.budget();
+        let pressure = machine::pressure();
 
-        if total() > self.budget {
+        if total() > budget {
             // Пока кэш вытесняется, новая работа не начинается.
             self.queue.set_over_budget(true);
         }
         for worker in &workers {
-            if total() <= self.budget {
+            if total() <= budget {
                 break;
             }
             {
@@ -1081,23 +1138,14 @@ impl Daemon {
                 }
                 state.trimmed = Some(Instant::now());
             }
-            let before = size(worker);
-            if let Ok(Response {
-                stats: Some(stats), ..
-            }) = client::ask(&worker.endpoint, "trim", "", TRIM)
-            {
-                lock(&worker.state).stats = stats;
-            }
-            self.log(&format!(
-                "воркер {}: кэш вытеснен, {} → {} МБ",
-                worker.id,
-                before >> 20,
-                size(worker) >> 20
-            ));
+            self.shrink(worker, "trim", "кэш вытеснен");
+        }
+        for worker in &workers {
+            self.relieve(worker, pressure);
         }
 
         for worker in &workers {
-            if total() <= self.budget {
+            if total() <= budget {
                 break;
             }
             let mut all = lock(&self.workers);
@@ -1113,7 +1161,63 @@ impl Daemon {
 
         let total = total();
         self.used.store(total, Ordering::Relaxed);
-        self.queue.set_over_budget(total > self.budget);
+        // Под критическим давлением система уходит в своп, и запросы по одному закончатся раньше, чем все сразу.
+        self.queue
+            .set_over_budget(total > budget || pressure == Pressure::Critical);
+    }
+
+    /// Просит воркер отдать память и пишет в журнал, сколько он отдал.
+    fn shrink(&self, worker: &Worker, op: &str, done: &str) {
+        let size = || lock(&worker.state).stats.working_set_bytes;
+        let before = size();
+        if let Ok(Response {
+            stats: Some(stats), ..
+        }) = client::ask(&worker.endpoint, op, "", TRIM)
+        {
+            lock(&worker.state).stats = stats;
+        }
+        self.log(&format!(
+            "воркер {}: {done}, {} → {} МБ",
+            worker.id,
+            before >> 20,
+            size() >> 20
+        ));
+    }
+
+    /// Свободный воркер отдаёт память, не дожидаясь бюджета: рядом IDE, браузер и агенты.
+    fn relieve(&self, worker: &Arc<Worker>, pressure: Pressure) {
+        let wanted = {
+            let mut state = lock(&worker.state);
+            if state.phase != Phase::Ready || !state.requests.is_empty() {
+                return;
+            }
+            let wanted = relief::wanted(pressure, state.last_used.elapsed());
+            if wanted <= state.relieved {
+                return;
+            }
+            state.relieved = wanted;
+            wanted
+        };
+        match wanted {
+            Relief::None => {}
+            Relief::Garbage => self.shrink(worker, "collect", "мусор собран"),
+            Relief::Caches => self.shrink(worker, "trim", "система просит память, кэш вытеснен"),
+            Relief::Process => {
+                let mut workers = lock(&self.workers);
+                let mut state = lock(&worker.state);
+                // Пока решение принималось, мог прийти запрос.
+                if state.phase == Phase::Ready && state.requests.is_empty() {
+                    state.phase = Phase::Retired;
+                    state.stats = Stats::default();
+                    drop(state);
+                    self.log(&format!(
+                        "воркер {}: памяти в системе почти нет, воркер остановлен",
+                        worker.id
+                    ));
+                    self.sweep(&mut workers);
+                }
+            }
+        }
     }
 
     fn status(&self) -> DaemonStatus {
@@ -1146,7 +1250,8 @@ impl Daemon {
         DaemonStatus {
             pid: std::process::id(),
             uptime_seconds: self.started.elapsed().as_secs(),
-            memory_budget: self.budget,
+            memory_budget: self.budget(),
+            memory_pressure: machine::pressure().name().into(),
             memory_used: self.used.load(Ordering::Relaxed),
             over_budget: load.over_budget,
             slots: self.slots,

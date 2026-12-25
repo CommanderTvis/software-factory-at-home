@@ -5,9 +5,11 @@ mod client;
 mod csharp;
 mod daemon;
 mod link;
+mod machine;
 mod paths;
 mod protocol;
 mod queue;
+mod relief;
 mod report;
 
 use std::ffi::OsString;
@@ -91,6 +93,9 @@ enum Commands {
     },
     #[command(hide = true)]
     Daemon,
+    /// Ядра, память и расход процессов строками имя=значение (для scripts/mac-check.sh)
+    #[command(hide = true)]
+    Machine { pids: Vec<u32> },
 }
 
 #[derive(Args)]
@@ -170,6 +175,10 @@ fn main() -> ExitCode {
         Commands::Stop => stop(),
         Commands::Csc { args } => return compile(&args),
         Commands::Daemon => daemon::run().map(|()| ExitCode::SUCCESS),
+        Commands::Machine { pids } => {
+            print!("{}", machine::describe(&pids));
+            Ok(ExitCode::SUCCESS)
+        }
     };
     result.unwrap_or_else(|error| {
         if json {
@@ -562,8 +571,13 @@ fn describe(daemon: &DaemonStatus) -> String {
         ));
     }
     text.push('\n');
-    if daemon.over_budget {
-        text.push_str("память выше бюджета: новые запросы ждут\n");
+    match daemon.memory_pressure.as_str() {
+        "warning" => text.push_str("система просит память: свободные воркеры отдают кэш\n"),
+        "critical" => text.push_str(
+            "памяти в системе почти нет: запросы идут по одному, свободные воркеры остановлены\n",
+        ),
+        _ if daemon.over_budget => text.push_str("память выше бюджета: новые запросы ждут\n"),
+        _ => {}
     }
     if daemon.running + daemon.queued > 0 {
         text.push_str(&format!(

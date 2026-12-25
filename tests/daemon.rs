@@ -159,6 +159,10 @@ fn fake_response(directory: &Path, cancelled: &Mutex<Vec<String>>, request: &Val
             }
             return stats();
         }
+        "collect" => {
+            append(&events, "collect");
+            return stats();
+        }
         "cancel" => {
             cancelled.lock().unwrap().push(id);
             return json!({});
@@ -714,6 +718,127 @@ fn cache_is_dropped_before_requests_queue() {
     bench.write("open", "");
     assert_eq!(finish(first), "compiled gate:open\n");
     assert_eq!(finish(second), "compiled gate:open\n");
+}
+
+/// Свободный воркер отдаёт память сам, но по одному разу после каждой работы, а не всё время простоя.
+#[test]
+fn idle_worker_returns_free_memory_once() {
+    let bench = Bench::with("2", "relief-quiet=50");
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    bench.wait_event("collect");
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bench.count("collect"), 1);
+    assert_eq!(bench.count("trim"), 0, "без давления кэши остаются");
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    until("вторая сборка мусора", || {
+        bench.count("collect") == 2
+    });
+    assert_eq!(bench.count("worker "), 1);
+}
+
+#[test]
+fn memory_pressure_empties_the_idle_worker_but_not_the_busy_one() {
+    let bench = Bench::with("2", "pressure=2,relief-short=50");
+    let busy = bench.csc("main", "gate:open").spawn().unwrap();
+    bench.wait_event("begin main gate:open");
+    assert_eq!(bench.status()["memoryPressure"], "warning");
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bench.count("trim"), 0, "занятый воркер не трогают");
+    bench.write("open", "");
+    assert_eq!(finish(busy), "compiled gate:open\n");
+    bench.wait_event("trim");
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bench.count("trim"), 1);
+}
+
+#[test]
+fn critical_pressure_stops_the_idle_worker_and_serves_one_by_one() {
+    let bench = Bench::with("4", "pressure=4,relief-short=50");
+    let first = bench.csc("main", "gate:open").spawn().unwrap();
+    bench.wait_event("begin main gate:open");
+    until("очередь закрыта", || {
+        bench.status()["overBudget"] == true
+    });
+    let second = bench.csc("other", "ok").spawn().unwrap();
+    until("очередь", || bench.status()["queued"] == 1);
+    bench.write("open", "");
+    assert_eq!(finish(first), "compiled gate:open\n");
+    assert_eq!(finish(second), "compiled ok\n");
+    let worker = bench.pid_after("worker ");
+    until("остановка воркера", || !alive(worker));
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+}
+
+/// Без работы надзор просыпается редко, а запрос будит его сразу.
+#[test]
+fn idle_daemon_sleeps_and_a_request_wakes_it() {
+    let bench = Bench::with("2", "idle-tick=600000,worker-idle=50");
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    let worker = bench.pid_after("worker ");
+    until("остановка воркера", || !alive(worker));
+    // Дольше четырёх обычных шагов: надзор уснул на десять минут.
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    let worker = bench.pid_after("worker ");
+    until("остановка второго воркера", || {
+        !alive(worker)
+    });
+}
+
+/// Сборка ждёт конца вывода. Дескриптор с большим номером, унаследованный демоном, держал бы её канал открытым.
+#[cfg(unix)]
+#[test]
+fn daemon_closes_inherited_descriptors_with_big_numbers() {
+    let bench = Bench::new();
+    let (mut reader, writer) = io::pipe().unwrap();
+    let mut command = bench.csc("main", "ok");
+    {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::process::CommandExt;
+        let descriptor = writer.as_raw_fd();
+        // SAFETY: между fork и exec только системные вызовы.
+        unsafe {
+            command.pre_exec(move || {
+                let mut limit = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit);
+                limit.rlim_cur = limit.rlim_max.min(4096);
+                libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit);
+                if libc::dup2(descriptor, 3000) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    assert_eq!(text(command.output().unwrap()), "compiled ok\n");
+    drop((command, writer));
+    let ended = thread::spawn(move || reader.read_to_end(&mut Vec::new()).unwrap());
+    until("конец канала", || ended.is_finished());
+    assert!(alive(bench.daemon()));
+}
+
+#[cfg(unix)]
+#[test]
+fn long_home_works_through_short_sockets() {
+    let bench = Bench::new();
+    let home = bench.path(&"очень-длинная-папка".repeat(4));
+    fs::create_dir(&home).unwrap();
+    let run = |args: &[&str]| text(bench.sfah(args).env("SFAH_HOME", &home).output().unwrap());
+    let compiled = bench.csc("main", "ok").env("SFAH_HOME", &home).output();
+    assert_eq!(text(compiled.unwrap()), "compiled ok\n");
+    let status = run(&["status"]);
+    assert!(status.contains("демон работает"), "{status}");
+    assert!(
+        !home
+            .join("run")
+            .read_dir()
+            .unwrap()
+            .any(|entry| { entry.unwrap().path().extension() == Some("sock".as_ref()) })
+    );
+    assert!(run(&["stop"]).contains("демон остановлен"));
 }
 
 /// Бюджет общий: каждый воркер в него укладывается, а вместе они выше. Свободный воркер отдаёт память занятому.

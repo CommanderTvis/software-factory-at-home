@@ -9,11 +9,14 @@ clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 
 [target.'cfg(unix)'.dependencies]
 interprocess = "2"
 libc = "0.2"
+
+# На macOS память спрашивается у ядра напрямую: sysinfo привёл бы в каждый запуск подмены csc системные фреймворки.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
 # Именованный канал с пределами ожидания, владельцем и правами: interprocess этого не умеет.
@@ -28,6 +31,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tempfile = "3"
 
 [profile.release]
