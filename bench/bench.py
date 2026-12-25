@@ -7,6 +7,7 @@
 
 import argparse
 import datetime
+import json
 import os
 import re
 import shutil
@@ -24,13 +25,17 @@ CPU = Path("/sys/fs/cgroup/cpuacct/sfah-bench")
 MB = 1 << 20
 SAMPLE = 0.1
 STEPS = ["first", "first-warm", "noop", "leaf-body", "root-body", "root-api", "undo"]
+# Идут после всех кругов STEPS, поэтому числа прежних шагов остаются сравнимыми с прогонами, где этих ещё не было.
+LATE_STEPS = ["leaf-file", "root-file", "leaf-red"]
+# После этих шагов в каждом worktree есть вход, которого компилятор не видел: ответ целиком из кэша был бы неверным.
+UNSEEN = {"leaf-body", "root-body", "root-api", "leaf-file", "root-file", "leaf-red"}
 VARIANTS = {
     "stock": ["shared", "per-worktree", "no-server", "project"],
-    "sfah": ["check", "build"],
+    "sfah": ["check", "build", "project"],
 }
 COLUMNS = (
     "time repo compiler variant n session round step status wall_s cpu_s "
-    "mem_peak_mb total_peak_mb mem_after_mb disk_mb steal_pct walls_s"
+    "mem_peak_mb total_peak_mb mem_after_mb disk_mb steal_pct walls_s projects cached cache_mb"
 ).split()
 
 
@@ -204,6 +209,18 @@ class Editor:
                 f"    public static int Bench{token}() => 1;\n\n"
             )
             self.write(tree, self.repo.root, insert(self.body("root", token), self.repo.root["api_before"], method))
+        elif step in ("leaf-file", "root-file"):
+            file = (tree / getattr(self.repo, step.split("-")[0])["file"]).with_name(f"Bench{token}.cs")
+            file.write_text(
+                "namespace SfahBench;\n\n/// <summary>Добавлено стендом.</summary>\n"
+                f"public static class Bench{token}\n{{\n"
+                "    /// <summary>Добавлено стендом.</summary>\n    /// <returns>Число.</returns>\n"
+                "    public static int Value() => 1;\n}\n"
+            )
+        elif step == "leaf-red":
+            indent = re.match(r"\n*( *)", self.repo.leaf["before"])[1]
+            wrong = f'{indent}int wrong{token} = "{token}";\n'
+            self.write(tree, self.repo.leaf, insert(self.body("leaf", token), self.repo.leaf["before"], wrong))
 
 
 class Session:
@@ -216,7 +233,9 @@ class Session:
         self.rounds = options.rounds if options.rounds is not None else 3 if n <= 2 else 2 if n <= 4 else 1
         self.logs = options.work / "logs"
         self.logs.mkdir(exist_ok=True)
-        self.env = os.environ | {"NuGetAudit": "false", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"} | repo.env
+        # Демон получает настройки по умолчанию, даже если у запускающего заданы свои.
+        inherited = {name: value for name, value in os.environ.items() if not name.startswith("SFAH_")}
+        self.env = inherited | {"NuGetAudit": "false", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"} | repo.env
         if options.compiler == "sfah":
             self.env |= {
                 "SFAH_HOME": str(options.work / "sfah-home"),
@@ -225,7 +244,7 @@ class Session:
             }
 
     def command(self, number, target):
-        if self.options.compiler == "sfah" and self.variant == "check":
+        if self.options.compiler == "sfah" and self.variant != "build":
             return [self.options.sfah, "check", target]
         command = ["dotnet", "build", target, "-tl:off", "-v:q", "-clp:ErrorsOnly"]
         if self.options.compiler == "sfah":
@@ -240,7 +259,7 @@ class Session:
     def target(self, step):
         if self.variant != "project":
             return self.repo.solution
-        return (self.repo.root if step in ("root-body", "root-api", "undo") else self.repo.leaf)["project"]
+        return (self.repo.root if step.startswith("root") or step == "undo" else self.repo.leaf)["project"]
 
     def start_daemon(self):
         """Демон запускается явно и до сборок, чтобы подмена csc никогда не поднимала его сама."""
@@ -260,6 +279,65 @@ class Session:
         if self.variant == "build":
             subprocess.run([self.options.sfah, "link"], env=self.env, cwd=self.repo.tree(1), check=True,
                            preexec_fn=self.cgroup.enter, stdout=subprocess.DEVNULL)
+
+        daemon = self.status()
+        if self.out:
+            with open(self.out, "a") as file:
+                file.write(f"# демон: бюджет {daemon['memoryBudget'] // MB} МБ, мест {daemon['slots']}\n")
+
+    def status(self):
+        """Что демон говорит о себе. Запрос идёт между шагами и в замер не входит."""
+        answer = subprocess.run([self.options.sfah, "status", "--json"], env=self.env, cwd=self.repo.tree(1), check=True,
+                                capture_output=True, text=True, preexec_fn=self.cgroup.enter).stdout
+        return json.loads(answer)["daemon"]
+
+    def log_text(self, number):
+        return (self.logs / f"{self.repo.name}-w{number}.log").read_text()
+
+    def daemon_log(self):
+        path = Path(self.env["SFAH_HOME"]) / "logs/daemon.log"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def judge(self, step, codes, before):
+        """Быстрый, но не состоявшийся ответ хуже медленного. Возвращает статус шага, число проектов и взятых из кэша."""
+        red = step == "leaf-red"
+        good = not any(code != 1 for code in codes) if red else not any(codes)
+        if good and red:
+            good = all("error CS0029" in self.log_text(number) for number in range(1, self.n + 1))
+        if self.options.compiler != "sfah":
+            return "ok" if good else "failed", "-", "-"
+        if self.variant == "build":
+            trees = {tree["root"]: (tree["projects"], tree["cachedProjects"]) for tree in self.status()["worktrees"]}
+            old, lines = before
+            counts = []
+            for number in range(1, self.n + 1):
+                root = str(self.repo.tree(number))
+                now, then = trees.get(root, (0, 0)), old.get(root, (0, 0))
+                counts.append((now[0] - then[0], now[1] - then[1]))
+            # Без ответа демона подмена запускает стоковый csc, и сборка проходит, но меряется уже не sfah.
+            compiles = [line for line in self.daemon_log()[lines:] if "] compile " in line]
+            good = good and all(": код " in line for line in compiles)
+            if step in ("first", "first-warm"):
+                good = good and len({total for total, _ in counts}) == 1
+            # Пропустить csc вправе только сам MSBuild, и только когда ничего не изменилось.
+            good = good and (step == "noop" or all(total > 0 for total, _ in counts))
+        else:
+            found = [re.search(r"; проектов (\d+), из кэша (\d+),", self.log_text(number)) for number in range(1, self.n + 1)]
+            if not all(found):
+                return "failed", "-", "-"
+            counts = [(int(match[1]), int(match[2])) for match in found]
+            # Число проектов от правок не зависит, меньшее значит, что часть решения выпала.
+            self.expected.setdefault(self.target(step), counts[0][0])
+            good = good and all(total == self.expected[self.target(step)] > 0 for total, _ in counts)
+        if step in UNSEEN:
+            good = good and all(cached < total for total, cached in counts)
+        return "ok" if good else "failed", sum(total for total, _ in counts), sum(cached for _, cached in counts)
+
+    def snapshot(self):
+        if self.options.compiler != "sfah" or self.variant != "build":
+            return None
+        trees = {tree["root"]: (tree["projects"], tree["cachedProjects"]) for tree in self.status()["worktrees"]}
+        return trees, len(self.daemon_log())
 
     def run_all(self, target):
         """Запускает сборку во всех worktree сразу. Возвращает время каждой и коды выхода."""
@@ -289,6 +367,7 @@ class Session:
         aliens = alien_servers(self.cgroup)
         if aliens:
             sys.exit("вне стенда работают серверы сборки, остановите их:\n" + "\n".join(aliens))
+        before = self.snapshot()
         self.cgroup.reset_total()
         oom, cpu, (stolen, ticks) = self.cgroup.oom_kills(), self.cgroup.cpu(), steal()
         with Sampler(self.cgroup) as sampler:
@@ -296,26 +375,32 @@ class Session:
         cpu, (stolen2, ticks2) = self.cgroup.cpu() - cpu, steal()
         total = self.cgroup.total_peak()
         after = self.cgroup.memory()
+        projects = cached = "-"
         if "timeout" in codes:
             status = "timeout"
         elif self.cgroup.oom_kills() > oom:
             status = "oom"
         else:
-            status = "ok" if not any(codes) else "failed"
+            status, projects, cached = self.judge(step, codes, before)
         self.disk = allocated_mb(self.repo.tree(1)) - self.sources if step == "first" else 0
         self.record(round_, step, status, walls, cpu, sampler.peak, total, after, self.disk,
-                    100 * (stolen2 - stolen) / max(1, ticks2 - ticks))
+                    100 * (stolen2 - stolen) / max(1, ticks2 - ticks), projects, cached)
         if status == "failed":
-            number = next(i for i, code in enumerate(codes, 1) if code)
-            print((self.logs / f"{self.repo.name}-w{number}.log").read_text()[-2000:], file=sys.stderr)
+            number = next((i for i, code in enumerate(codes, 1) if code), 1)
+            print(f"коды {codes}, вывод w{number}:\n{self.log_text(number)[-2000:]}", file=sys.stderr)
+        elif self.options.compiler == "sfah" and status == "ok":
+            with open(self.logs / "status.jsonl", "a") as file:
+                key = {"repo": self.repo.name, "variant": self.variant, "n": self.n, "session": self.number, "round": round_, "step": step}
+                file.write(json.dumps(key | {"daemon": self.status()}) + "\n")
         return status
 
-    def record(self, round_, step, status, walls, cpu=0, peak=0, total=0, after=0, disk=0, stolen=0):
+    def record(self, round_, step, status, walls, cpu=0, peak=0, total=0, after=0, disk=0, stolen=0, projects="-", cached="-"):
         row = [
             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             self.repo.name, self.options.compiler, self.variant, self.n, self.number, round_, step, status,
             f"{max(walls, default=0):.2f}", f"{cpu:.2f}", f"{peak:.0f}", f"{total:.0f}", f"{after:.0f}",
             f"{disk:.0f}" if disk else "-", f"{stolen:.1f}", ";".join(f"{wall:.2f}" for wall in walls),
+            projects, cached, f"{allocated_mb(self.env['SFAH_HOME']):.0f}" if self.options.compiler == "sfah" and walls else "-",
         ]
         line = "\t".join(map(str, row))
         print(line, flush=True)
@@ -328,6 +413,7 @@ class Session:
         for number in range(1, self.n + 1):
             self.repo.clean(number)
         self.sources = allocated_mb(self.repo.tree(1))
+        self.expected = {}
         editor = Editor(self.repo)
         if self.options.compiler == "sfah":
             self.start_daemon()
@@ -349,6 +435,16 @@ class Session:
                 if self.variant == "project":
                     # Откат корня ещё не дошёл до листа. Без этой сборки он попал бы в чужой замер.
                     self.run_all(self.repo.leaf["project"])
+            for round_ in range(1, self.rounds + 1):
+                for step in LATE_STEPS:
+                    for number in range(1, self.n + 1):
+                        editor.apply(step, self.repo.tree(number), f"S{self.number}R{round_}W{number}")
+                    if (status := self.measure(round_, step)) != "ok":
+                        return status
+                # Исправление ошибки не должно попасть в замер следующего круга.
+                for number in range(1, self.n + 1):
+                    editor.apply("leaf-body", self.repo.tree(number), f"S{self.number}R{round_}W{number}")
+                self.run_all(self.repo.leaf["project"] if self.variant == "project" else self.repo.solution)
             return "ok"
         finally:
             self.cgroup.kill()
@@ -418,6 +514,8 @@ def main():
     try:
         if not out.exists():
             out.write_text(header(options))
+        elif "\t".join(COLUMNS) not in out.read_text().splitlines():
+            sys.exit(f"в {out} другие столбцы, укажите новый файл: --out")
         for name in options.repos.split(","):
             repo = Repo(name, options.work)
             repo.prepare(max(counts))
@@ -430,6 +528,8 @@ def main():
                             continue
                         run = Session(options, cgroup, repo, variant, n, session, out)
                         status = run.run() if run.fits_disk(disk) else "disk"
+                        if status == "failed":
+                            sys.exit(f"{name} {variant}, N={n}: шаг не состоялся, числам этого прогона верить нельзя")
                         if status in ("oom", "timeout", "disk"):
                             # Дальше будет только хуже: этот вариант с большим N не запускается.
                             stopped.add(variant)
