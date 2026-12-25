@@ -16,7 +16,12 @@ internal sealed class Differ(string work, string sdk, Options options)
     private readonly string _only = options.Get("only", "");
     private readonly int _number = options.Get("number", -1);
     private readonly string[] _variants = options.Get("variants", "patched,traced").Split(',');
+
+    /// <summary>Одиночный прогон можно повторять, пока идёт большое сравнение.</summary>
+    private string Suffix => _number < 0 ? "" : "-one";
+
     private readonly Lock _guard = new();
+    private readonly ConcurrentDictionary<CscCommand, bool> _unstable = new();
 
     private sealed record Job(int Number, CscCommand Command, bool Original);
 
@@ -25,7 +30,7 @@ internal sealed class Differ(string work, string sdk, Options options)
         var commands = CscCommand.Load(work, sdk).Where(c => _only.Length == 0 || c.Project == _only).ToList();
         // Два сравнения сразу писали бы в одни и те же папки и портили бы друг другу результаты.
         Directory.CreateDirectory(Path.Combine(work, "run"));
-        using var guard = new FileStream(Path.Combine(work, "run", $"diff-{sdk}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var guard = new FileStream(Path.Combine(work, "run", $"diff-{sdk}{Suffix}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var results = Path.Combine(work, "results");
         Directory.CreateDirectory(results);
         // Один прогон по номеру повторяется всегда и в общую таблицу не попадает.
@@ -44,6 +49,8 @@ internal sealed class Differ(string work, string sdk, Options options)
             if (!done.Contains(i) && (_number < 0 || i == _number))
                 jobs.Add(new Job(i, command, i < originals.Count));
         }
+        foreach (var line in known.Where(l => l[3] == "unstable" && int.Parse(l[0]) < originals.Count))
+            _unstable[originals[int.Parse(line[0])]] = true;
         Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, без правок {originals.Count}, прогонов {jobs.Count}, готово раньше {done.Count}");
 
         using var stock = new Compiler(work, sdk, "stock", server: true);
@@ -93,7 +100,7 @@ internal sealed class Differ(string work, string sdk, Options options)
     {
         var random = new Random(Seed(job.Number));
         random.Next();
-        var directory = Path.Combine(work, "run", $"{sdk}-{slot}");
+        var directory = Path.Combine(work, "run", $"{sdk}{Suffix}-{slot}");
         Directory.CreateDirectory(directory);
         var output = Path.Combine(directory, "out");
         var command = job.Command;
@@ -133,11 +140,21 @@ internal sealed class Differ(string work, string sdk, Options options)
                 if (differences.Count == 0)
                     continue;
                 // Проверка тел идёт параллельно, и предупреждения одного места csc выводит в случайном порядке.
+                if (_number >= 0)
+                    Keep(job, command, args, added, expected, actual, compiler, stock, output);
                 if (differences is [Result.Order])
                 {
                     if (verdict == "same")
                         verdict = "order";
                     detail += $"{compiler.Variant}: {Result.Order}; ";
+                    continue;
+                }
+                // Если стоковый csc на этой команде уже не повторил сам себя, выяснять это снова незачем.
+                if (_unstable.ContainsKey(command))
+                {
+                    if (verdict != "diff")
+                        verdict = "unstable";
+                    detail += $"{compiler.Variant}: {string.Join(", ", differences)}; ";
                     continue;
                 }
                 // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой,
@@ -153,16 +170,14 @@ internal sealed class Differ(string work, string sdk, Options options)
                 else
                 {
                     // Сток не повторяет сам себя. Совпадением считается общий результат среди запусков в новых процессах.
+                    // Если же и новые процессы стокового все разные, общего результата не будет.
+                    var stocks = Enumerable.Range(0, 3).Select(_ => fresh.Run(command, args, output)).ToArray();
+                    var varied = stocks[0].Differences(stocks[1]).Count > 0 && stocks[1].Differences(stocks[2]).Count > 0;
                     var direct = new Compiler(work, sdk, compiler.Variant, server: false);
-                    var stocks = Enumerable.Range(0, 4).Select(_ => fresh.Run(command, args, output)).ToArray();
-                    var same = false;
-                    for (var i = 0; i < 4 && !same; i++)
-                    {
-                        var again = direct.Run(command, args, output);
-                        same = stocks.Any(s => s.Differences(again) is [] or [Result.Order]);
-                    }
-                    if (same)
+                    if (!varied && Enumerable.Range(0, 3).Any(_ => direct.Run(command, args, output) is var again && stocks.Any(s => s.Differences(again) is [] or [Result.Order])))
                         continue;
+                    if (varied && job.Original)
+                        _unstable[command] = true;
                     if (verdict != "diff")
                         verdict = "unstable";
                 }
