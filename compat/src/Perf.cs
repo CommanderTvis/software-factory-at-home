@@ -9,12 +9,15 @@ namespace Sfah.Compat;
 /// </summary>
 internal sealed class Perf(string work, string sdk, Options options)
 {
-    private static readonly string[] Variants = ["stock", "clean", "patched", "traced"];
+    // Маленький, средний и большой проект, которые есть у каждой версии SDK.
+    private const string DefaultCommands = "Dapper/net8.0,Newtonsoft.Json/net8.0,EFCore/net10.0";
+
+    private readonly string[] variants = options.Get("variants", "stock,clean,patched,traced").Split(',');
 
     public int Run()
     {
         var repeat = options.Get("repeat", 7);
-        var wanted = options.Get("commands", "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var wanted = options.Get("commands", DefaultCommands).Split(',', StringSplitOptions.RemoveEmptyEntries);
         var commands = CscCommand.Load(work, sdk).Where(c => wanted.Contains(c.Name.Replace(' ', '/'))).DistinctBy(c => c.Name).ToList();
         var output = Path.Combine(work, "run", "perf", "out");
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -23,19 +26,19 @@ internal sealed class Perf(string work, string sdk, Options options)
         foreach (var command in commands)
         {
             var args = command.WriteTo(output);
-            var cold = Variants.ToDictionary(v => v, _ => new List<double[]>());
-            var warm = Variants.ToDictionary(v => v, _ => new List<double>());
-            var compilers = Variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: false));
+            var cold = variants.ToDictionary(v => v, _ => new List<double[]>());
+            var warm = variants.ToDictionary(v => v, _ => new List<double>());
+            var compilers = variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: false));
             // Варианты чередуются, чтобы помехи машины доставались всем поровну.
             for (var i = 0; i < repeat; i++)
             {
-                foreach (var variant in Variants.Skip(i % 4).Concat(Variants.Take(i % 4)))
+                foreach (var variant in variants.Skip(i % variants.Length).Concat(variants.Take(i % variants.Length)))
                     cold[variant].Add(Measure(compilers[variant], command, args, output));
             }
-            var servers = Variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: true));
+            var servers = variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: true));
             for (var i = 0; i < repeat * 2 + 8; i++)
             {
-                foreach (var variant in Variants.Skip(i % 4).Concat(Variants.Take(i % 4)))
+                foreach (var variant in variants.Skip(i % variants.Length).Concat(variants.Take(i % variants.Length)))
                 {
                     var seconds = servers[variant].Run(command, args, output).Seconds;
                     // Первые компиляции прогревают JIT.
@@ -47,14 +50,14 @@ internal sealed class Perf(string work, string sdk, Options options)
                 server.Dispose();
 
             Console.WriteLine($"{command.Project} {command.Name}, файлов {command.Sources().Count()}");
-            foreach (var variant in Variants)
+            foreach (var variant in variants)
             {
                 double Cold(int column) => Median(cold[variant].Select(m => m[column]));
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"  {variant,-8} {Cold(0),6:0.00} с {Cold(1),6:0.00} с CPU {Cold(2) / 1024,6:0} МБ | {Median(warm[variant]),6:0.000} с (мин {warm[variant].Min():0.000})"));
             }
         }
-        return commands.Count == 0 ? 1 : 0;
+        return commands.Count == wanted.Length ? 0 : 1;
     }
 
     /// <summary>Пик памяти опрашивается, пока процесс жив: после завершения ядро его уже не сообщает.</summary>

@@ -49,6 +49,9 @@ internal sealed record CscCommand(string Project, string Name, string Directory,
             // Этот ключ нельзя передавать в файле ответа, он добавляется при запуске.
             if (arg.TrimStart('/', '-').Equals("noconfig", StringComparison.OrdinalIgnoreCase))
                 continue;
+            // Печатает время работы анализаторов, а оно у каждого запуска своё.
+            if (arg.TrimStart('/', '-').TrimEnd('+').Equals("reportanalyzer", StringComparison.OrdinalIgnoreCase))
+                continue;
             var name = Outputs.FirstOrDefault(o => Option(arg, o) is not null);
             if (name is null)
             {
