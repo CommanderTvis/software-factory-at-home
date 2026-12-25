@@ -1,0 +1,78 @@
+# Rules of the study
+
+Committed before the first counted session. Later changes are listed at the end with their date and reason; a change made after counted sessions never alters what was already counted without saying so in the report.
+
+## Claim under test
+
+When a C# agent only wants to know whether the types are right, it has no everyday command for that, so it runs a full build whose output nobody uses. In TypeScript `tsc --noEmit` answers that question. The main number is the class "only checking". The data may refute the claim.
+
+## Tasks
+
+C# repositories: `quartznet/quartznet` (has an `AGENTS.md` that names test commands), `jellyfin/jellyfin` (large application, no instructions for agents), `spectreconsole/spectre.console` (small library, no instructions for agents). MudBlazor and eShop were looked at and left out before any session: of 314 MudBlazor candidates only 6 had any description, and eShop had 5 candidates in a year.
+
+TypeScript repositories: walk this list in order: `colinhacks/zod`, `honojs/hono`, `trpc/trpc`, `TanStack/query`, `reduxjs/redux-toolkit`, `typeorm/typeorm`, `nestjs/nest`. Take the first without a file of agent instructions, and the first whose root `package.json` has a script with `typecheck` in its name. That gives `honojs/hono` and `trpc/trpc`. The scripts were read before this rule was written, no session had run.
+
+Candidates: commits on the first-parent line of the default branch, 2026-09-25 to 2026-12-25 UTC, not merges, not by a bot, title not starting with `Bump`, `Revert` or `Update dependenc`, that
+
+- change 1 to 15 files in total,
+- change at least one `.cs` file (`.ts` or `.tsx` for TypeScript) of the product: not in a path or project named test, benchmark, example, sample, docs, build or tools,
+- have a message of at least 60 characters without the pull request number, trailers and separators.
+
+All candidates go to `agents/tasks/candidates.tsv`. The draw: candidates sorted by commit hash, shuffled per repository with a fixed seed. For C# the first task of Quartz.NET and of Jellyfin are the two pilots. The counted order takes the repositories in turn (Quartz.NET, Jellyfin, Spectre.Console, again) until 20. For TypeScript 4 and 4, in turn.
+
+A task is replaced by the next of its repository only if the state before the commit does not build here (`dotnet build` of the solution, or the repository's install and build for TypeScript, on a clean clone). Replacements are listed. Nothing is replaced for its result.
+
+Task text: the commit message, which in these repositories is the pull request's title and description (GitHub's pages are blocked from this VM). It is shortened by deletion only, never rewritten: pull request numbers, trailers, links, sentences about how the change was made, and sentences about tests, builds and checks are removed. A program verifies that every remaining line comes from the message. The prompt is that text and nothing else.
+
+## Sessions
+
+`claude -p` in a fresh clone outside this repository, with the history up to the parent commit and no remote. One model, one version, one effort, recorded per session. User settings and skills of this machine are not loaded; the files the repository itself carries for agents are, because every agent working there reads them. Permission mode `auto`. Packages are already in the local package cache. At most two sessions at a time, each limited to its own 2 cores and 6 GB. A session is stopped after 45 minutes and counted as it stands. A session that dies of a fault outside it (network, service error, rate limit) is run again from the start and listed; at a rate limit the study stops.
+
+With the skill: the first 10 C# tasks again (5 if time is short, never at the expense of the control), the only differences being `.claude/skills/software-factory-at-home` in the clone and `sfah` in `PATH`, with an empty cache at the start of each session.
+
+## What counts as a build
+
+One call of `dotnet` made by the agent's command that compiles: `build`, `msbuild`, `test`, `run`, `publish`, `pack` without `--no-build`, or a build script that ends in one. Calls made inside another recorded call belong to the outer call. `restore`, `--version`, `format`, `tool` and the like are other calls. A call whose first project load fails before the compiler starts (wrong path, wrong option) is "not a build".
+
+"Source" means any file git does not ignore, except `.md` and `.txt`. "Edit" means that the hash of those files changed, whoever changed them.
+
+## Classes
+
+The first one that fits:
+
+1. needed: it is part of `dotnet test`, `dotnet run`, `publish` or `pack`; or it succeeded and its output was run, tested, packed or published with `--no-build`, or started directly, before the next source edit.
+2. doubtful, any of:
+   - before the first source edit of the session;
+   - followed, before the next source edit, by a `dotnet test` or `dotnet run` that compiles, because that call picks up what the build left;
+   - the agent looked into the output folder before the next edit;
+   - the build was asked to write something besides the usual output (a log for reading, generated sources, documentation);
+   - it was cut off by a timeout or by the agent;
+   - outside the repository (a scratch project).
+3. repeated: no source changed since the previous successful build of the same target with the same options.
+4. only checking: everything else, that is a separate `dotnet build` after an edit whose output nobody used before the next edit or the end of the session.
+
+Doubtful builds are never counted in favour of the claim. A needed build during which no source had changed since the last successful one is reported beside the table and stays needed. A `dotnet test` that ended in compiler errors is also reported beside the table and stays needed.
+
+For every "only checking" build we keep what the agent wrote just before it (its last sentence and the description of the command) and what it did next: read errors and edited, went on editing after success, or finished.
+
+Attempts at a cheaper check are counted by their options: `--no-restore`, `--no-dependencies`, one target framework, `-t:Compile` or another target, `-p:SkipCompilerExecution`, analyzers off, `dotnet format --verify-no-changes`.
+
+TypeScript: a check is a command that reports type errors and writes no output (`tsc --noEmit`, a script that comes to that, a native checker); a full build is a command that writes output (`build` scripts, `tsc` with output). Same classes for the builds. A test runner that does not check types is neither.
+
+## Second pass
+
+A third of the builds, drawn with the seed, is classified by a separate agent that gets these rules and the sequence of events without the first result. The share of equal answers is reported, and disagreements are listed. The first pass, a program, is not changed after that.
+
+## Measurements
+
+Every `dotnet` call: time, arguments, folder, exit code, wall time, CPU time of a control group that also holds the build servers the session left running, highest resident memory of that group, and the git tree of the working copy before and after. The CPU a build server spends after its call returned is not attributed to the call and is reported in total.
+
+Waiting: the time during which a build ran and the agent was waiting for that command. Shares are given of the whole session, and of the session without the time spent waiting for the language model.
+
+Cost of a check on the same code: for each "only checking" and "repeated" build, in the order of the session, in a clean clone with restored packages, nothing else running, 2 cores: (a) the command the agent ran, (b) the cheapest stock check, (c) `sfah check` of the same project or solution. First and later checks apart. For (b) two candidates are measured, `--no-restore -p:RunAnalyzers=false` and the same with `-t:Compile` added, and the cheaper by total CPU is reported. It is also recorded whether the answers (compiles or not) agree.
+
+Solved: the test files of the real commit are copied over the final state and the test classes they touch are run. Outcomes: passed, failed, does not compile, no tests in the commit. It is used to compare the sessions with and without the skill, not to grade the agent: a hidden test may expect a name the task never gave.
+
+## Report
+
+Counts per session and in total, median and spread, main number first. Cost as CPU hours per 100 tasks. Money only as an example with a dated public price and its link.
