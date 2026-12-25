@@ -442,6 +442,9 @@ class Session:
                         editor.apply(step, self.repo.tree(number), f"S{self.number}R{round_}W{number}")
                     if (status := self.measure(round_, step)) != "ok":
                         return status
+                    if self.variant == "project" and step == "root-file":
+                        # Новый файл корня ещё не дошёл до листа, как и откат выше.
+                        self.run_all(self.repo.leaf["project"])
                 # Исправление ошибки не должно попасть в замер следующего круга.
                 for number in range(1, self.n + 1):
                     editor.apply("leaf-body", self.repo.tree(number), f"S{self.number}R{round_}W{number}")
