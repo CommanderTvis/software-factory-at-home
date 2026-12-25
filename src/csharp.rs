@@ -58,8 +58,12 @@ impl Sdk {
 
     /// SDK, который `dotnet` выберет в этой папке с учётом `global.json`.
     pub fn find(cwd: &Path) -> io::Result<Self> {
-        let dotnet = which("dotnet")
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "dotnet не найден в PATH"))?;
+        let dotnet = which("dotnet").or_else(installed_dotnet).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "dotnet не найден ни в PATH, ни там, куда его ставят установщик и Homebrew",
+            )
+        })?;
         let pinned = cwd
             .ancestors()
             .map(|path| path.join("global.json"))
@@ -302,6 +306,38 @@ fn sdk_root(installed: &str, version: &str) -> Option<PathBuf> {
         let path = path.trim().strip_prefix('[')?.strip_suffix(']')?;
         (found == version).then(|| Path::new(path).parent().map(Path::to_path_buf))?
     })
+}
+
+/// `dotnet` без PATH. Программа, открытая на macOS из Dock, получает короткий PATH без него, а вместе с ней и её агенты.
+fn installed_dotnet() -> Option<PathBuf> {
+    if cfg!(windows) {
+        return None;
+    }
+    // Туда установщик записывает папку, если она не обычная.
+    let recorded = |name: &str| {
+        let text = fs::read_to_string(Path::new("/etc/dotnet").join(name)).ok()?;
+        Some(PathBuf::from(text.lines().next()?.trim()))
+    };
+    let native = if cfg!(target_arch = "aarch64") {
+        "install_location_arm64"
+    } else {
+        "install_location_x64"
+    };
+    [
+        env::var_os("DOTNET_ROOT").map(PathBuf::from),
+        recorded(native),
+        recorded("install_location"),
+        Some("/usr/local/share/dotnet".into()),
+        Some("/opt/homebrew/bin".into()),
+        Some("/usr/local/bin".into()),
+        env::home_dir().map(|home| home.join(".dotnet")),
+        Some("/usr/share/dotnet".into()),
+        Some("/usr/lib/dotnet".into()),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|directory| directory.join("dotnet"))
+    .find(|path| path.is_file())
 }
 
 pub fn which(name: &str) -> Option<PathBuf> {
