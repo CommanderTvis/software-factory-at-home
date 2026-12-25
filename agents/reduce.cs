@@ -28,7 +28,7 @@ return Provenance.Run(() =>
     var session = Path.Combine(target, "sessions.tsv");
     var log = Path.Combine(target, "events.tsv");
     Table.Write(session, ["session", "task", "repo", "skill", "model", "version", "effort", "began", "wall_s", "model_s", "tools_s", "turns", "output_tokens", "server_cpu_s", "group_cpu_s", "timeout", "changed", "denied", "skills"], sessions);
-    Table.Write(log, ["session", "n", "at_s", "until_s", "kind", "tool", "background", "text", "description", "folder", "code", "wall_s", "cpu_s", "peak_mb", "state", "state_after", "tree", "cut", "nested", "errors", "codes"], events);
+    Table.Write(log, ["session", "n", "at_s", "until_s", "kind", "tool", "background", "text", "description", "folder", "code", "wall_s", "cpu_s", "peak_mb", "state", "state_after", "tree", "cut", "overlap", "nested", "errors", "codes"], events);
     Console.WriteLine($"сеансов: {sessions.Count}, событий: {events.Count}");
     if (target != Path.Combine(Study.Folder, "results"))
         return;
@@ -70,8 +70,8 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
 
     var rows = new List<(double At, int Order, object?[] Row)>();
     void Add(double at, double until, string kind, string tool = "", bool background = false, string text = "", string description = "", string folder = "", object? code = null,
-        object? wall = null, object? cpu = null, object? peak = null, string state = "", string after = "", string tree = "", string cut = "", string nested = "", object? errors = null, string codes = "") =>
-        rows.Add((at, rows.Count, [name, 0, at, until, kind, tool, background, text, description, folder, code, wall, cpu, peak, state, after, tree, cut, nested, errors, codes]));
+        object? wall = null, object? cpu = null, object? peak = null, string state = "", string after = "", string tree = "", string cut = "", bool overlap = false, string nested = "", object? errors = null, string codes = "") =>
+        rows.Add((at, rows.Count, [name, 0, at, until, kind, tool, background, text, description, folder, code, wall, cpu, peak, state, after, tree, cut, overlap, nested, errors, codes]));
 
     var results = new Dictionary<string, (DateTime Time, string Text)>();
     var uses = new List<(DateTime Time, string Id, string Tool, JsonObject Input)>();
@@ -127,18 +127,27 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
         var ends = all.Where(c => (string)c["ev"]! == "end").ToDictionary(c => (string)c["id"]!);
         var nested = all.Where(c => (string)c["ev"]! == "nested").ToLookup(c => (string)c["outer"]!);
         var load = File.ReadLines(Path.Combine(raw, "cpu.tsv")).Select(l => l.Split('\t')).Select(c => (Time: Time(c[0]), Cpu: double.Parse(c[1], CultureInfo.InvariantCulture))).ToArray();
-        foreach (var call in all.Where(c => (string)c["ev"]! == "start"))
+        var starts = all.Where(c => (string)c["ev"]! == "start").ToArray();
+        // Запущенная агентом программа (dotnet run --no-build) живёт рядом со сборками и почти ничего не считает: в дележе CPU не участвует.
+        var spans = starts.Select(c => (Id: (string)c["id"]!, From: Time((string)c["at"]!), To: ends.TryGetValue((string)c["id"]!, out var e) ? Time((string)e["ended"]!) : ended,
+            Server: c["args"]!.AsArray().Select(a => (string)a!).ToArray() is ["run", ..] and var words && words.Contains("--no-build"))).ToArray();
+        // CPU одновременных вызовов общий для группы: каждая секунда журнала делится поровну между теми, кто работал.
+        double Shared((string Id, DateTime From, DateTime To, bool Server) own) => load.Zip(load.Skip(1)).Where(p => p.Second.Time > own.From && p.First.Time < own.To)
+            .Sum(p => (p.Second.Cpu - p.First.Cpu) / Math.Max(1, spans.Count(s => !s.Server && s.From < p.Second.Time && s.To > p.First.Time)));
+        foreach (var call in starts)
         {
             var time = Time((string)call["at"]!);
+            var own = spans.Single(s => s.Id == (string)call["id"]!);
+            var overlap = !own.Server && spans.Any(s => s.Id != own.Id && !s.Server && s.From < own.To && s.To > own.From);
             string Line(JsonNode c) => (string)c["tool"]! + " " + string.Join(' ', c["args"]!.AsArray().Select(a => (string)a! is var s && s.Contains(' ') ? $"'{s}'" : s));
             var end = ends.GetValueOrDefault((string)call["id"]!);
             var stop = end is null ? ended : Time((string)end["ended"]!);
             // Вызов убили без записи конца: CPU берётся из посекундного журнала до следующей ровной полки.
-            var cpu = end is not null ? (double)end["cpu"]! : load.LastOrDefault(l => l.Time <= time.AddMinutes(10)).Cpu - load.LastOrDefault(l => l.Time <= time).Cpu;
+            var cpu = own.Server ? 0 : overlap ? Shared(own) : end is not null ? (double)end["cpu"]! : load.LastOrDefault(l => l.Time <= time.AddMinutes(10)).Cpu - load.LastOrDefault(l => l.Time <= time).Cpu;
             calls += cpu;
             var before = (string)call["tree"]!;
             Add(At(time), At(stop), "call", (string)call["tool"]!, text: Short(Line(call), 700), folder: Short((string)call["cwd"]!, 200), code: end?["code"]?.ToString(), wall: end is null ? (stop - time).TotalSeconds : (double)end["wall"]!, cpu: cpu,
-                peak: end?["peak_mb"]?.ToString(), state: State(before), after: State((string?)end?["tree"] ?? ""), tree: before, cut: end is null ? "killed" : (string)end["cut"]!,
+                peak: end?["peak_mb"]?.ToString(), state: State(before), after: State((string?)end?["tree"] ?? ""), tree: before, cut: end is null ? "killed" : (string)end["cut"]!, overlap: overlap,
                 nested: Short(string.Join(" ; ", nested[(string)call["id"]!].Select(Line).Where(l => !l.StartsWith("node ") || Regex.IsMatch(l, @"/(tsc|tsgo|tsdown|vp|vite|vitest|turbo|eslint|oxlint)\b")).Distinct().Take(12)), 900));
         }
     }

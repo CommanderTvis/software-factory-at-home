@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-// Повторяет сборки «only checking» и «repeated» на тех же состояниях кода: команда агента, две дешёвые проверки из SDK и sfah check.
+// Повторяет отдельные сборки (dotnet build) на тех же состояниях кода: команда агента, две дешёвые проверки из SDK и sfah check.
 // Идёт по одной, больше на машине ничего не работает. У каждого способа свой клон, пакеты уже восстановлены.
 // Первое состояние сеанса проверяется ещё и во втором worktree, пока живы кэши и серверы первого.
 //
@@ -25,10 +25,12 @@ return Provenance.Run(() =>
     var events = Table.Read(Path.Combine(Study.Folder, "results/events.tsv")).Select(r => new Event(r)).ToLookup(e => e.Session);
     foreach (var task in Study.Tasks().Where(t => t.Role == "counted" && (only is null || only.Contains(t.Id)) && rows.All(r => (string)r[0]! != t.Id) && events.Contains(t.Id)))
     {
-        var builds = Classes.Of([.. events[task.Id]], false).Where(b => b.Class is Classes.Checking or Classes.Repeated && b.Call.Tree != "").ToArray();
+        var builds = Classes.Of([.. events[task.Id]], false).Where(b => b.Verb is "build" or "msbuild" && b.Call.Text.StartsWith("dotnet " + b.Verb) && b.Call.Tree != "" && b.Why != "outside the repository").ToArray();
         if (builds.Length == 0)
             continue;
-        foreach (var way in new[] { "build", "stock", "stock-compile", "sfah" })
+        // Дешёвые команды SDK нужны только там, где агент проверял код: для остальных сборок сравнивается лишь ответ.
+        var checks = builds.Any(b => b.Class is Classes.Checking or Classes.Repeated or Classes.Doubtful);
+        foreach (var way in checks ? new[] { "build", "stock", "stock-compile", "sfah" } : ["build", "sfah"])
             rows.AddRange(Replay(task, builds, way));
         Table.Write(path, columns, rows);
         Console.WriteLine($"{task.Id}: {builds.Length} состояний");

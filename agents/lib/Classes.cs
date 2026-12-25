@@ -48,7 +48,9 @@ internal static partial class Classes
             // Команды одного ответа записаны почти одновременно: своя та, в тексте которой есть этот вызов.
             var open = events.Where(e => e.Kind == "command" && e.At <= call.At && (e.Background || e.Until >= call.At - 0.5)).ToArray();
             var command = open.LastOrDefault(e => e.Text.Contains(string.Join(' ', call.Text.Split(' ').Take(3)))) ?? open.LastOrDefault();
-            // Не дошло до компилятора: нет проекта, неверный параметр.
+            // Не дошло до компилятора: нет проекта, неверный параметр. Быстрее секунды MSBuild не доходит и до первого проекта.
+            if (call.Code is not ("" or "0") && call.Wall is > 0 and < 1)
+                continue;
             if (command is not null && call.Code is not ("" or "0") && Regex.IsMatch(command.Codes, @"MSB1\d{3}") && !command.Codes.Contains("CS"))
                 continue;
             var target = Target(call);

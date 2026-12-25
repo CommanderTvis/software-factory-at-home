@@ -25,6 +25,10 @@ return Provenance.Run(() =>
     Expect("тест сам собирает", Classes.Needed, [Edit("b"), Call(test, "b")]);
     Expect("оборвано", Classes.Doubtful, [Edit("b"), Call(build, "b", "", cut: "killed")]);
     Expect("двоичный журнал", Classes.Doubtful, [Edit("b"), Call(build + " -bl", "b")]);
+    var wrong = Call(test, "b", "1");
+    wrong["wall_s"] = "0.2";
+    if (Classes.Of(Events([Edit("b"), wrong]), false).Count != 0)
+        throw new Refusal("неверный параметр посчитан сборкой");
     if (Classes.Of(Events([Edit("b"), Call(noBuild, "b"), Call("dotnet restore", "b"), Call("dotnet --version", "b")]), false).Count != 0)
         throw new Refusal("не сборки посчитаны сборками");
     Console.WriteLine("правила классов: все случаи верны");
