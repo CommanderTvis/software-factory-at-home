@@ -1,34 +1,66 @@
 ---
 name: software-factory-at-home
 description: >-
-  Invoke this skill every time you set up, build or test a project in
-  Kotlin, C# or Rust, including in a new git worktree, and before you
-  split work across subagents. Invoke it before the first build command.
+  Fast compile check for C# / .NET with `sfah check`, without a full build.
+  Use it before you build, type-check or test a C# project, including in a new
+  git worktree, and before you split C# work across subagents.
 ---
 
 # Software factory at home
 
-Compilers on this machine share one daemon and one cache across all worktrees.
+`sfah check` answers "does this C# compile?" without building. It runs the
+project's own compiler in a daemon whose cache is shared by all git worktrees.
 
-## Setup
-Run `sfah doctor`. If it reports a stock compiler, run `sfah link`.
+## Check instead of build
 
-## Builds
-- Run `sfah check` after every edit. It only type-checks. Do a full build
-  only before running tests.
-- Use the project's normal build commands.
-- Build in as many worktrees at once as you need. Do not queue builds.
-- Do not clean caches. If you suspect a wrong result, run `sfah verify`:
-  it rebuilds with the stock compiler and compares the output.
+After each edit that touches C# or project files, run from the repository root:
+
+    sfah check
+
+It restores packages and takes the nearest solution or project by itself; you
+do not need to build first. `sfah check App/App.csproj` checks that project and
+what it references, not what depends on it, so after changing an API check the
+whole solution.
+
+Diagnostics are ordinary `csc` lines. The last line is in Russian:
+`ошибок нет` means no errors, `есть ошибки` means errors.
+
+| Exit | Meaning | Do |
+|---|---|---|
+| 0 | compiles | go on; no `dotnet build` to confirm it |
+| 1 | compile errors, or MSBuild could not load or restore a project | fix what is printed |
+| 2 | bad arguments, or no single solution or project found | pass the file: `sfah check Name.slnx` |
+| 3 | sfah cannot do it here (unsupported SDK, no `dotnet`, daemon failure) | not your code's fault: use `dotnet build` |
+
+## When you still need a full build
+
+- To run the code or tests. `dotnet test` and `dotnet run` build by
+  themselves, so do not run `dotnet build` before them.
+- `check` does not run analyzers or code after compilation (custom MSBuild
+  targets, publish, pack). If your change can break those, or the project fails
+  CI on analyzer warnings, run `dotnet build` once at the end.
+
+## If sfah is missing or not linked
+
+- `command -v sfah` finds nothing: work with `dotnet build` as usual. Do not
+  install anything; tell the user in one line.
+- Not linked: `sfah check` works anyway. `sfah link` makes every `dotnet build`
+  of this user compile through sfah, so run it only if the user asks.
+  `sfah doctor` shows the state (exit 1 also means just "not linked").
+
+## Trust
+
+Do not clean caches. If a result looks wrong, run `sfah check --no-cache`; if
+it still does, `sfah verify` compares with the stock compiler (slow), exit 1
+means they differ. Report that to the user.
 
 ## Tests
-- Run only the tests your change can affect. Work out which ones from the
-  code you changed and what uses it.
-- Run the full suite once, right before merging into the main branch.
+
+Run the tests your change can affect. Run the full suite once before merging
+into the main branch.
 
 ## Parallel work
-1. Split the task into pieces that touch different files.
-2. Give each piece its own worktree and subagent.
-3. Tell every subagent to invoke this skill first.
-4. Merge one piece at a time and rebuild after each merge.
-5. Remove the worktrees.
+
+Give each piece that touches different files its own git worktree and
+subagent, and tell each to use this skill. Do not queue their checks. Merge one
+piece at a time, run `sfah check` after each merge, then remove the worktrees.
