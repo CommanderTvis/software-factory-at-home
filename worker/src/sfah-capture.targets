@@ -5,6 +5,8 @@
   -->
   <PropertyGroup>
     <SfahCaptureDependsOn>ResolveProjectReferences;Compile</SfahCaptureDependsOn>
+    <!-- После сборки выходы CoreCompile свежие: MSBuild пропустил бы цель, и проект остался бы непроверенным. -->
+    <NonExistentFile>__NonExistentSubDir__/__NonExistentFile__</NonExistentFile>
   </PropertyGroup>
 
   <Target Name="SfahCapture" DependsOnTargets="$(SfahCaptureDependsOn)">
