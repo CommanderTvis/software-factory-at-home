@@ -189,7 +189,7 @@ internal sealed class CompilerHost
             {
                 Console.Error.WriteLine($"{request.Cwd}: на этих входах воркер падал, компилирует стоковый csc");
                 var stock = _solutions.CompileByStock(request, args, parsed, cancellationToken);
-                if (stock.ExitCode == 0 && key is not null && key == _results.GetKey(args, parsed, request))
+                if (stock.ExitCode == 0 && key is not null && key == _results.GetKey(args, parsed, request with { Files = null }))
                     _results.Store(key.Value, request, stock, outputs!);
                 return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
             }
@@ -202,10 +202,31 @@ internal sealed class CompilerHost
             var turn = new Turn(request.Root, request.Check, request.Path, parsed.SourceFiles.Length);
             return InQueue(turn, () =>
             {
-                using var mark = _deadly.Watch(project);
-                watch.Restart();
-                trace?.Mark("wait");
-                return CompileNow(request, args, parsed, key, inputs, outputs, trace, publish, () => _slots.Defer(turn, cancellationToken), cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                var mark = _deadly.Watch(project);
+                try
+                {
+                    watch.Restart();
+                    trace?.Mark("wait");
+                    return CompileNow(request, args, parsed, key, inputs, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                }
+                finally
+                {
+                    mark.Dispose();
+                }
+
+                // Проект, который только ждёт места для тел, в падении соседа не виноват. Тела идут уже с новой отметкой.
+                void Defer()
+                {
+                    mark.Dispose();
+                    try
+                    {
+                        _slots.Defer(turn, cancellationToken);
+                    }
+                    finally
+                    {
+                        mark = _deadly.Watch(project);
+                    }
+                }
             }, cancellationToken);
         }
     }
@@ -215,7 +236,7 @@ internal sealed class CompilerHost
         try
         {
             var analyzers = parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, request.Cwd));
-            return CheckInputs.Read(request, parsed, _hashes, _included.Get(parsed), _analyzers.GetIdentity(analyzers));
+            return CheckInputs.Read(request, parsed, _hashes, _included.Get(parsed, request.Files), _analyzers.GetIdentity(analyzers));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

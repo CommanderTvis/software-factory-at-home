@@ -68,7 +68,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 
             // Оба компилятора пишут в одни и те же пути: полный путь PDB входит в сборку.
             string[] redirected = [.. args.Select(arg => Redirect(arg, directory)).OfType<string>()];
-            var stockOutput = Timed("csc", () => RunStock(request.Root, redirected, node.Directory, directory, cancellationToken));
+            var stockOutput = Timed("csc", () => RunStock(request, redirected, node.Directory, directory, cancellationToken));
             var stockFiles = TakeFiles(directory);
 
             var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory };
@@ -406,7 +406,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                 "/refout:" + reference, "/skipanalyzers+",
             ];
             Directory.CreateDirectory(Path.GetDirectoryName(reference)!);
-            var (exitCode, output) = RunStock(request.Root, actual, request.Cwd, directory, cancellationToken);
+            var (exitCode, output) = RunStock(request, actual, request.Cwd, directory, cancellationToken);
             return new Response
             {
                 ExitCode = exitCode, Output = output,
@@ -446,7 +446,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return string.Join('\n', lines);
     }
 
-    private (int ExitCode, string Output) RunStock(string root, string[] args, string cwd, string directory, CancellationToken cancellationToken)
+    private (int ExitCode, string Output) RunStock(Request request, string[] args, string cwd, string directory, CancellationToken cancellationToken)
     {
         var response = Path.Combine(directory, "args.rsp");
         File.WriteAllLines(response, args.Where(a => !a.Equals("/noconfig", StringComparison.OrdinalIgnoreCase)).Select(Quote));
@@ -454,7 +454,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         _stock.Wait(cancellationToken);
         try
         {
-            return host.InQueue(new Turn(root, IsCheck: false, Path: 0, Files: 0), Start, cancellationToken);
+            return host.InQueue(new Turn(request.Root, request.Check, request.Path, Files: 0), Start, cancellationToken);
         }
         finally
         {
