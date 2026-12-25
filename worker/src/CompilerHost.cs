@@ -32,6 +32,8 @@ internal sealed class CompilerHost
     private readonly SolutionRunner _solutions;
     private readonly DeadlyProjects _deadly;
     private readonly IncludedFiles _included;
+    private readonly SavedRoots _saved;
+    private readonly Later _later;
     private readonly Slots _slots;
     private readonly long _budget, _memoryLimit;
     private long _trimmed = long.MinValue / 2;
@@ -55,6 +57,12 @@ internal sealed class CompilerHost
         _results = new ResultCache(cacheDirectory, version, _hashes, _included, _places);
         _relocator = new Relocator(cacheDirectory, _results, _places);
         _deadly = new DeadlyProjects(cacheDirectory, version, _hashes);
+        _saved = new SavedRoots(Path.Combine(cacheDirectory, "roots"), Path.Combine(cacheDirectory, "objects"), version, roslyn, _hashes, _trees, _metadata);
+        _later = new Later(work => OnCompilerThread(() =>
+        {
+            work();
+            return true;
+        }));
     }
 
     /// <summary>Демон поделил ядра между воркерами заново.</summary>
@@ -66,10 +74,17 @@ internal sealed class CompilerHost
 
     private static string MvidOf(Type type) => type.Module.ModuleVersionId.ToString("N");
 
-    public Response Check(Request request, CancellationToken cancellationToken) =>
-        _solutions.Check(request with { Files = new CheckedFiles(_hashes) }, cancellationToken);
+    public Response Check(Request request, CancellationToken cancellationToken)
+    {
+        using var pause = _later.Begin();
+        return _solutions.Check(request with { Files = new CheckedFiles(_hashes) }, cancellationToken);
+    }
 
-    public Response Verify(Request request, CancellationToken cancellationToken) => _solutions.Verify(request, cancellationToken);
+    public Response Verify(Request request, CancellationToken cancellationToken)
+    {
+        using var pause = _later.Begin();
+        return _solutions.Verify(request, cancellationToken);
+    }
 
     /// <summary>Выполняет работу на отдельном потоке с большим стеком.</summary>
     public T OnCompilerThread<T>(Func<T> work)
@@ -175,6 +190,7 @@ internal sealed class CompilerHost
     /// </param>
     public Response Compile(Request request, CancellationToken cancellationToken, Action<string>? publish = null)
     {
+        using var pause = _later.Begin();
         var watch = Stopwatch.StartNew();
         var args = ExpandResponseFiles(request.Args, request.Cwd);
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
@@ -270,10 +286,15 @@ internal sealed class CompilerHost
         // поэтому у каждой токен свой.
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(requested);
         var cancellationToken = cancellation.Token;
+        if (inputs is not null && !_roots.Has(inputs) && _saved.Restore(request, inputs, cancellationToken) is { } restored)
+        {
+            trace?.Mark("restore");
+            _roots.Add(restored, inputs);
+        }
         if (inputs is not null && CheckByRoot(request, args, inputs, trace, publish, cancellationToken) is { } quick)
         {
             // Зелёный ответ отдаётся сразу, а ложная ошибка хуже ожидания: красный подтверждается полной проверкой без кэша.
-            if (VerifiesIncremental || quick.ExitCode != 0)
+            if (VerifiesIncremental || quick.ExitCode != 0 && !IsConfirmed(quick))
             {
                 var full = Run(request, args, parsed, inputs: null, shared: false, trace, out _, publish: null, cancellationToken);
                 if (!Same(quick, full))
@@ -281,11 +302,12 @@ internal sealed class CompilerHost
                     if (Moved())
                         return full;
                     DropCaches();
+                    _saved.Forget(inputs);
                     return VerifiesIncremental ? Difference(quick, full) : full with { CacheMismatch = true };
                 }
             }
             if (quick.ExitCode == 0 && !Moved())
-                _results.Store(key!, ResultCache.HasAuthoredRoot(quick.Output, request.Root, parsed), request, quick, outputs!);
+                Store(quick);
             return quick with { Incremental = true };
         }
 
@@ -306,7 +328,12 @@ internal sealed class CompilerHost
                 return response;
             response = Run(request, args, parsed, inputs, shared: true, trace, out root, publish: null, cancellationToken);
         }
-        if (response.ExitCode != 0 && !request.NoCache)
+        if (response.ExitCode != 0 && !request.NoCache && !VerifiesIncremental && IsConfirmed(response))
+        {
+            if (root is not null)
+                Add(root);
+        }
+        else if (response.ExitCode != 0 && !request.NoCache)
         {
             // Ложная ошибка заставит агента чинить правильный код, поэтому она подтверждается без кэша.
             var confirmed = Run(request, args, parsed, inputs: null, shared: false, trace, out _, publish: null, cancellationToken);
@@ -323,7 +350,7 @@ internal sealed class CompilerHost
         }
         else if (key is not null && !Moved())
         {
-            var files = _results.Store(key, mentionsRoot || ResultCache.HasAuthoredRoot(response.Output, request.Root, parsed), request, response, outputs!);
+            var files = Store(response, mentionsRoot);
             if (files is not null && relocation?.Generated is not null)
                 _relocator.Store(relocation, files, response.Output, parsed);
             if (root is not null)
@@ -339,8 +366,56 @@ internal sealed class CompilerHost
         {
             _trees.Remember(added.Trees.Values);
             _roots.Add(added);
+            if (_saved.Capture(request, args, parsed) is { } captured)
+                _later.Add(() => _saved.Save(added, captured));
+        }
+
+        // Привязан ли ответ к worktree, решается сразу: к записи после ответа исходники уже могли измениться.
+        string[]? Store(Response ready, bool mentionsRoot = false)
+        {
+            var dependsOnRoot = mentionsRoot || ResultCache.HasAuthoredRoot(ready.Output, request.Root, parsed);
+            if (ready.LateReference is not { } late)
+                return _results.Store(key!, dependsOnRoot, request, ready, outputs!);
+            _later.Add(() =>
+            {
+                if (late.Value is { } reference)
+                    _results.Store(key!, dependsOnRoot, request, ready with { Reference = reference }, outputs!);
+            });
+            return null;
+        }
+
+        // Ложная ошибка заставит агента чинить правильный код. Чтобы отличить её от настоящей, без кэша повторяется только то место,
+        // где она нашлась. Если повтор не дал в точности тех же ошибок или файлы успели измениться, решает полная проверка.
+        bool IsConfirmed(Response red)
+        {
+            if (red.Errors is not { Lines.Length: > 0, HasPlaces: true } errors)
+                return false;
+            try
+            {
+                var repeated = Run(request, args, parsed, inputs: null, shared: false, trace, out _, publish: null, cancellationToken, suspects: errors);
+                return repeated is { ExitCode: not 0, Errors: { } found } && found.Lines.SequenceEqual(errors.Lines, StringComparer.Ordinal) && !Moved();
+            }
+            catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
+            {
+                return false;
+            }
         }
     }
+
+    /// <param name="move">Возвращает путям корня вид, который они имеют в worktree.</param>
+    private static CheckErrors ErrorsOf(RoslynCompiler compiler, Func<string, string> move)
+    {
+        var files = compiler.Errors.Select(error => error.Location.SourceTree?.FilePath).OfType<string>().Select(move).ToHashSet(StringComparer.Ordinal);
+        return new CheckErrors(
+            files, [.. compiler.Errors.Select(error => move(error.ToString())).Order(StringComparer.Ordinal)], compiler.HasDeclarationErrors,
+            compiler.Errors.All(error => error.Location.SourceTree is not null));
+    }
+
+    /// <summary>Что положить в ответ вместо сборки, которую никто не ждал.</summary>
+    private Lazy<string?>? Late(RoslynCompiler compiler, Root? root) =>
+        compiler.LateReference is { } emit ? new(() => emit() is { } image ? _results.StoreObject(image) : null)
+        : compiler is { IsReferenceLate: true, SameReference: true } ? root!.Reference
+        : null;
 
     /// <summary>
     /// Проверка по корню. Она ускоряет, но не обязана получиться: при любом отказе и сбое проект проверяется целиком,
@@ -382,7 +457,8 @@ internal sealed class CompilerHost
             (path, properties) => _metadata.GetReference(path, properties, files.ToWorktree(path)), check: true, root.Worktree)
         {
             FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference, Trace = trace,
-            Publish = publish is null ? null : image => publish(image is null ? root.Reference! : _results.StoreObject(image)),
+            IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental,
+            Publish = publish is null ? null : image => publish(image is null ? root.Reference.Value! : _results.StoreObject(image)),
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");
@@ -399,7 +475,9 @@ internal sealed class CompilerHost
         {
             ExitCode = exitCode,
             Output = files.ToWorktree(compiler.Output),
-            Reference = compiler.SameReference ? root.Reference : compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null,
+            Reference = Late(compiler, root) is not null ? null : compiler.SameReference ? root.Reference.Value : compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null,
+            LateReference = Late(compiler, root),
+            Errors = ErrorsOf(compiler, files.ToWorktree),
         };
     }
 
@@ -441,7 +519,7 @@ internal sealed class CompilerHost
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
     private Response Run(
         Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, StageTrace? trace, out Root? root, Action<string>? publish,
-        CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null)
+        CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null, CheckErrors? suspects = null)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
@@ -450,7 +528,8 @@ internal sealed class CompilerHost
             args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, GetLoader(parsed, request.Cwd),
             shared ? (path, properties) => _metadata.GetReference(path, properties, path) : own is not null ? own.GetReference : null, request.Check, request.Root)
         {
-            Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference, Trace = trace,
+            Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference && suspects is null, Trace = trace,
+            IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental, Suspects = suspects?.Files, SuspectsDeclarations = suspects?.IsDeclared == true,
             Publish = publish is null ? null : image => publish(_results.StoreObject(image!)),
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
             Compiled = compiled,
@@ -467,7 +546,8 @@ internal sealed class CompilerHost
             return new Response { ExitCode = exitCode, Output = relocation.Key.Place!.FromPortable(entry.Output), FromCache = true };
         }
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
-        root = compiler.Checked is { } known ? known with { Reference = reference } : null;
+        var late = Late(compiler, root: null);
+        root = compiler.Checked is { } known ? known with { Reference = late ?? new(reference) } : null;
         if (shared && inputs is not null && root is null)
             _roots.Reject(inputs, compiler.Refusal ?? "компилятор не дошёл до проверки");
         return new Response
@@ -476,6 +556,8 @@ internal sealed class CompilerHost
             Output = compiler.Output,
             Unexplained = exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
             Reference = reference,
+            LateReference = late,
+            Errors = ErrorsOf(compiler, static text => text),
         };
     }
 
@@ -559,6 +641,7 @@ internal sealed class CompilerHost
     /// <param name="idle">Память просят у свободного воркера: он отдаёт половину корней, даже если сам укладывается в бюджет.</param>
     public Response Trim(bool idle = false)
     {
+        _later.Clear();
         _trees.Clear();
         _metadata.Clear();
         _roots.ForgetGenerated();

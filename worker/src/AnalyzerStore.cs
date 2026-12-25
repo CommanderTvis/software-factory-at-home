@@ -15,6 +15,10 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 {
     private readonly ConcurrentDictionary<string, Lazy<AnalyzerAssemblyLoader>> _loaders = new();
 
+    /// <summary>Для компиляции, которой анализаторы не нужны.</summary>
+    public static StoredLoader Nothing => new(new AnalyzerAssemblyLoader(
+        pathResolvers: [], assemblyResolvers: [AnalyzerAssemblyLoader.DiskAnalyzerAssemblyResolver], compilerLoadContext: null), []);
+
     public StoredLoader GetLoader(IEnumerable<string> analyzerPaths)
     {
         var stored = new Dictionary<string, string>(StringComparer.Ordinal);

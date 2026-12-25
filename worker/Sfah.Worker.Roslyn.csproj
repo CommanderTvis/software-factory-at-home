@@ -31,6 +31,11 @@
     <RuntimeHostConfigurationOption Include="System.Threading.DefaultStackSize" Value="67108864" />
   </ItemGroup>
   <ItemGroup>
+    <!--
+      Горячий метод переводится в оптимизированный код, когда новых методов не было столько миллисекунд. Первая проверка вызывает
+      новые методы без перерыва, и при обычных 100 мс почти вся она прошла бы в медленном коде (docs/first-check.md).
+    -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
     <Compile Include="src/**/*.cs" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />

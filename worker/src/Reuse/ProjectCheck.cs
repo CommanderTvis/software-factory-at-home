@@ -87,7 +87,7 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
     /// Ссылочная сборка. Символы корня для выпуска не годятся, поэтому работает временная компиляция без наложения: после вызова
     /// её никто не держит. При <see cref="SameReference"/> вызывать не нужно, подходит сборка корня.
     /// </summary>
-    public byte[]? EmitReference(CancellationToken cancellationToken = default) => EmitReference(Compilation.Clone(), cancellationToken);
+    public virtual byte[]? EmitReference(CancellationToken cancellationToken = default) => EmitReference(Compilation.Clone(), cancellationToken);
 
     public static byte[]? EmitReference(CSharpCompilation compilation, CancellationToken cancellationToken)
     {

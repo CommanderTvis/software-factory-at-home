@@ -11,7 +11,7 @@ namespace Sfah.Reuse;
 /// относительно корня, а не другого worktree. О worktree корень ничего не знает, сам worktree корень держит.
 /// </summary>
 internal sealed record RootCheck(
-    CSharpCompilation Compilation, RawDiagnostics Raw, ImmutableDictionary<SyntaxTree, FileTrace> Traces, FileTrace Declarations)
+    CSharpCompilation Compilation, RawDiagnostics Raw, Lazy<ImmutableDictionary<SyntaxTree, FileTrace>> LazyTraces, Lazy<FileTrace> LazyDeclarations)
     : ProjectCheck(Compilation, Raw, Compilation.SyntaxTrees.Length, SameReference: false)
 {
     private ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>>? _types;
@@ -26,6 +26,17 @@ internal sealed record RootCheck(
     internal HashSet<SyntaxTree> Including =>
         _including ??= IncludedNames.IsEmpty ? [] : [.. Compilation.SyntaxTrees.Where(Names.HasInclude)];
 
+    private static readonly Lazy<ImmutableDictionary<SyntaxTree, FileTrace>> s_noTraces = new(ImmutableDictionary<SyntaxTree, FileTrace>.Empty);
+    private static readonly Lazy<FileTrace> s_noTrace = new(new FileTrace());
+
+    /// <summary>Записи по файлам. Собираются при первом обращении: самой проверке они не нужны.</summary>
+    public ImmutableDictionary<SyntaxTree, FileTrace> Traces => LazyTraces.Value;
+
+    public FileTrace Declarations => LazyDeclarations.Value;
+
+    /// <summary>Какие служебные атрибуты понадобились объявлениям.</summary>
+    private (int Needed, bool Nullable) _attributes;
+
     /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
     /// <param name="declared">Вызывается, когда объявления проверены и в них нет ошибок, до проверки тел.</param>
     public static RootCheck Run(
@@ -39,23 +50,67 @@ internal sealed record RootCheck(
         {
             // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
             compilation.CheckTrace = null;
-            return new RootCheck(
-                compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, new FileTrace());
+            return new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace);
         }
-        declared?.Invoke(new ProjectCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, Repeated: 0, SameReference: false));
+        var attributes = (Hidden.NeededAttributes(compilation), Hidden.UsesNullable(compilation));
+        declared?.Invoke(new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace) { _attributes = attributes });
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
         // Дальше хватает имён, а запись держит символы. Обращения из документации к телам не относятся.
         compilation.CheckTrace = null;
         var raw = new RawDiagnostics(parsed, found, Free(bodies), default, default);
-        var declarations = new FileTrace();
         if (trace is null)
-            return new RootCheck(compilation, raw, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, declarations);
-        declarations.Add(trace.Declarations);
+            return new RootCheck(compilation, raw, s_noTraces, s_noTrace) { _attributes = attributes };
         // using, нужный только ссылке cref, лишним не считается, поэтому порядок важен.
         var documentation = CollectDocumentation(compilation, cancellationToken);
         raw = raw with { Documentation = documentation, Imports = CollectImports(compilation, cancellationToken) };
-        return new RootCheck(compilation, raw, FileTrace.ByFile(trace), declarations);
+        return new RootCheck(compilation, raw, new(() => FileTrace.ByFile(trace)), new(() =>
+        {
+            var declarations = new FileTrace();
+            declarations.Add(trace.Declarations);
+            return declarations;
+        })) { _attributes = attributes };
+    }
+
+    /// <summary>Корень из записи на диске. Символы его компиляции ещё не построены и появятся по мере обращения.</summary>
+    public static RootCheck Restore(
+        CSharpCompilation compilation, RawDiagnostics raw, ImmutableDictionary<SyntaxTree, FileTrace> traces, FileTrace declarations, ImmutableArray<SyntaxTree> unshared) =>
+        new(compilation, raw, new(traces), new(declarations)) { _unshared = unshared };
+
+    /// <summary>
+    /// Повторяет только то, в чём нашлись ошибки: объявления целиком или тела типов из названных файлов.
+    /// Остальное не проверено, поэтому сказать по ответу можно одно: настоящие ли эти ошибки.
+    /// </summary>
+    public static ProjectCheck Repeat(CSharpCompilation compilation, IReadOnlySet<string> files, bool isDeclared, CancellationToken cancellationToken)
+    {
+        var raw = RawDiagnostics.Empty with { Parsed = Collect(compilation, CompilationStage.Parse, cancellationToken) };
+        if (HasErrors(raw.Parsed))
+            return new ProjectCheck(compilation, raw, Repeated: 0, SameReference: false);
+        if (isDeclared)
+            return new ProjectCheck(compilation, raw with { Declared = Collect(compilation, CompilationStage.Declare, cancellationToken) }, Repeated: 0, SameReference: false);
+        var bodies = NewBag();
+        Bind(compilation, symbol => symbol is not NamedTypeSymbol type || type.ContainingType is not null || Surface.Files(type).Any(tree => files.Contains(tree.FilePath)),
+            bodies, cancellationToken);
+        return new ProjectCheck(compilation, raw with { Bodies = Free(bodies) }, files.Count, SameReference: false);
+    }
+
+    /// <summary>
+    /// Ссылочная сборка той же компиляции: объявлять проект второй раз не нужно. Тела могли попросить служебные атрибуты для себя,
+    /// и сборка не должна от них зависеть, поэтому берётся то, что было нужно объявлениям.
+    /// </summary>
+    public override byte[]? EmitReference(CancellationToken cancellationToken = default)
+    {
+        var trace = Compilation.CheckTrace;
+        Compilation.CheckTrace = null;
+        (Hidden.NeededAttributes(Compilation), Hidden.UsesNullable(Compilation)) = _attributes;
+        try
+        {
+            return EmitReference(Compilation, cancellationToken);
+        }
+        finally
+        {
+            Compilation.CheckTrace = trace;
+        }
     }
 
     /// <summary>

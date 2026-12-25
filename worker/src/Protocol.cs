@@ -42,6 +42,10 @@ internal sealed record Request
     [JsonIgnore]
     public bool WantReference { get; init; }
 
+    /// <summary>Ссылочную сборку в этом запросе никто не ждёт, и выпустить её можно после ответа.</summary>
+    [JsonIgnore]
+    public bool IsReferenceLate { get; init; }
+
     /// <summary>Файлы, о которых эта проверка уже спросила систему. Не задано: спрашивать каждый раз.</summary>
     [JsonIgnore]
     public CheckedFiles? Files { get; init; }
@@ -71,6 +75,14 @@ internal sealed record Response
     [JsonIgnore]
     public string? Reference { get; init; }
 
+    /// <summary>Сборка, которую никто не ждал. Её выпустит запись в кэш, уже после ответа.</summary>
+    [JsonIgnore]
+    public Lazy<string?>? LateReference { get; init; }
+
+    /// <summary>Ошибки компилятора: по ним решается, что подтверждать.</summary>
+    [JsonIgnore]
+    public CheckErrors? Errors { get; init; }
+
     /// <summary>Сколько проектов проверено и сколько из них взято из кэша.</summary>
     public int Projects { get; init; }
 
@@ -91,6 +103,11 @@ internal sealed record Response
     public double Milliseconds { get; init; }
     public Stats? Stats { get; init; }
 }
+
+/// <param name="Files">Файлы с ошибками, с путями worktree.</param>
+/// <param name="Lines">Сами ошибки, по порядку.</param>
+/// <param name="HasPlaces">У каждой ошибки есть место в файле.</param>
+internal sealed record CheckErrors(IReadOnlySet<string> Files, string[] Lines, bool IsDeclared, bool HasPlaces);
 
 internal sealed record Stats
 {

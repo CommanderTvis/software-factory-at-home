@@ -63,6 +63,27 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public bool WantReference { get; init; }
 
+    /// <summary>Сборку никто не ждёт: вместо неё готовится <see cref="LateReference"/>.</summary>
+    public bool IsReferenceLate { get; init; }
+
+    /// <summary>Выпускает сборку уже после ответа. null, если подходит сборка корня или выпускать нечего.</summary>
+    public Func<byte[]?>? LateReference { get; private set; }
+
+    /// <summary>Файлы, ошибки в которых нужно подтвердить. Остальные тела не связываются.</summary>
+    public IReadOnlySet<string>? Suspects { get; init; }
+
+    /// <summary>Подтвердить нужно ошибки объявлений.</summary>
+    public bool SuspectsDeclarations { get; init; }
+
+    /// <summary>Ошибки компилятора и файлы, к которым они относятся.</summary>
+    public ImmutableArray<Diagnostic> Errors { get; private set; } = [];
+
+    /// <summary>Ошибки появились уже в объявлениях.</summary>
+    public bool HasDeclarationErrors { get; private set; }
+
+    /// <summary>Читает проверку с диска вместо того, чтобы её выполнять.</summary>
+    public Func<CSharpCompilation, CSharpParseOptions, RootCheck>? Saved { get; init; }
+
     public StageTrace? Trace { get; init; }
 
     /// <summary>
@@ -217,7 +238,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     {
         analyzers = [];
         generators = [];
-        if (!HasRootAnalyzers || Base!.HasLoadFailures)
+        if (Saved is not null)
+            return;
+        if (!HasRootAnalyzers || Tools!.HasLoadFailures)
         {
             // Корень запоминает и те сообщения, которые отключил NoWarn: у другого worktree настройки другие.
             var failures = new List<DiagnosticInfo>();
@@ -234,18 +257,23 @@ internal sealed class RoslynCompiler : CSharpCompiler
             }
         }
         if (HasRootAnalyzers)
-            (analyzers, generators) = (Base!.Analyzers, Base.Generators);
+            (analyzers, generators) = (Tools!.Analyzers, Tools.Generators);
     }
 
-    private bool HasRootAnalyzers => Base is not null && Base.Inputs.Analyzers == Inputs!.Analyzers;
+    /// <summary>Берутся у корня один раз: другая проверка могла бы дополнить его посередине этой.</summary>
+    private RootTools? Tools => _tools ??= Base?.Tools;
+
+    private RootTools? _tools;
+
+    private bool HasRootAnalyzers => Base is not null && Base.Inputs.Analyzers == Inputs!.Analyzers && Tools is not null;
 
     protected override ImmutableArray<AdditionalTextFile> ResolveAdditionalFilesFromArguments(
         List<DiagnosticInfo> diagnostics, CommonMessageProvider messageProvider, TouchedFileLogger? touchedFilesLogger)
     {
         var texts = base.ResolveAdditionalFilesFromArguments(diagnostics, messageProvider, touchedFilesLogger);
-        if (Base is null || Base.Texts.IsEmpty)
+        if (Tools is not { Texts.IsEmpty: false } tools)
             return texts;
-        var known = Base.Texts.ToDictionary(text => text.Path, StringComparer.Ordinal);
+        var known = tools.Texts.ToDictionary(text => text.Path, StringComparer.Ordinal);
         return texts.SelectAsArray(text => IsUnchanged(text.Path) ? known.GetValueOrDefault(text.Path, text) : text);
     }
 
@@ -262,6 +290,12 @@ internal sealed class RoslynCompiler : CSharpCompiler
             return Relocate is not null && Relocate(Generate((CSharpCompilation)compilation, generators, additionalTexts, cancellationToken), Arguments.SourceFiles.Length) ? Succeeded : null;
 
         Trace?.Mark("read");
+        if (Saved is not null)
+        {
+            if (_isPlain && Inputs is not null)
+                Checked = new Root(_worktree, Inputs, Saved((CSharpCompilation)compilation, Arguments.ParseOptions), (CSharpCompilation)compilation, new((string?)null));
+            return Succeeded;
+        }
         using var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
@@ -346,6 +380,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
             result = new ProjectCheck(input, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
             Refusal = Base is null ? "ошибки разбора" : null;
         }
+        else if (Suspects is not null)
+        {
+            result = RootCheck.Repeat(final, Suspects, SuspectsDeclarations, cancellationToken);
+        }
         else if (Base is null)
         {
             var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, Declared, cancellationToken);
@@ -383,6 +421,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
         foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
             failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation: null);
         _checkOutput = output.ToString();
+        Errors = diagnostics.WhereAsArray(d => d is { Severity: DiagnosticSeverity.Error, IsSuppressed: false });
+        HasDeclarationErrors = ProjectCheck.HasErrors(result.Raw.Declared);
 
         Trace?.Mark("rest");
         // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.
@@ -390,11 +430,15 @@ internal sealed class RoslynCompiler : CSharpCompiler
         Trace?.Mark("reference");
         if (result is RootCheck { Unfit: "" } fit && _isPlain && Inputs is not null)
         {
-            Checked = new Root(
-                _worktree, Inputs, fit, driver is null ? fit.Compilation : input.Clone(), driver, analyzers, generators, _hasLoadFailures,
-                generators.IsEmpty ? [] : ReadTexts(additionalTexts), Reference: null);
+            Checked = new Root(_worktree, Inputs, fit, driver is null ? fit.Compilation : input.Clone(), new((string?)null)) { Tools = NewTools() };
+        }
+        else if (Base is { Tools: null } && Base.Inputs.Analyzers == Inputs!.Analyzers)
+        {
+            Base.Tools = NewTools();
         }
         return !failed;
+
+        RootTools NewTools() => new(driver, analyzers, generators, _hasLoadFailures, generators.IsEmpty ? [] : ReadTexts(additionalTexts));
 
         // Зависимым проектам тела не нужны: они начинаются, пока эти тела проверяются.
         void Declared(ProjectCheck check)
@@ -447,7 +491,13 @@ internal sealed class RoslynCompiler : CSharpCompiler
             (_hasReference, SameReference, ReferenceImage) = (false, false, null);
             return;
         }
-        var same = check.SameReference && Base?.Reference is not null;
+        if (IsReferenceLate)
+        {
+            SameReference = check.SameReference;
+            LateReference = SameReference ? null : () => check.EmitReference();
+            return;
+        }
+        var same = check.SameReference && Base?.Reference.Value is not null;
         if (_hasReference && same == SameReference)
             return;
         (_hasReference, SameReference) = (true, same);
@@ -464,13 +514,13 @@ internal sealed class RoslynCompiler : CSharpCompiler
         {
             // Прошлые результаты генератор сравнивает со входами сам, поэтому смена параметров ему не страшна.
             // О генераторе, упавшем при запуске, Roslyn сообщает один раз, поэтому такой запускается заново.
-            if (Base.Driver is { } known && known.GetRunResult().Results.All(result => result.Exception is null))
+            if (Tools!.Driver is { } known && known.GetRunResult().Results.All(result => result.Exception is null))
             {
                 known = known.WithUpdatedAnalyzerConfigOptions(options).ReplaceAdditionalTexts(additionalTexts).WithUpdatedParseOptions(Arguments.ParseOptions);
                 return Run(known, out final, out diagnostics);
             }
             // Корень отдал их при нехватке памяти. Следующим правкам пригодятся и результаты этого worktree.
-            return Base.Driver = Run(Create(), out final, out diagnostics);
+            return Tools.Driver = Run(Create(), out final, out diagnostics);
         }
 
         GeneratorDriver Create()

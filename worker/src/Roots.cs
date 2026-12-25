@@ -24,7 +24,7 @@ internal sealed record CheckInputs(
 
     public string Gate => Family + "\n" + Variant;
 
-    public string Worktree { get; private init; } = "";
+    public string Worktree { get; init; } = "";
 
     /// <summary>Имена в файлах, которые включает документация. В тексте исходников их не видно.</summary>
     public ImmutableHashSet<string> IncludedNames { get; private init; } = [];
@@ -78,26 +78,32 @@ internal sealed record CheckInputs(
     }
 }
 
-/// <summary>Полностью проверенный проект: основа для проверок в других worktree и после правок.</summary>
-/// <param name="Worktree">Пути, под которыми корень проверен. Самой папки может уже не быть.</param>
-/// <param name="Input">Компиляция до генераторов.</param>
+/// <summary>Анализаторы и генераторы корня вместе с тем, что генераторы запомнили.</summary>
 /// <param name="HasLoadFailures">Не все анализаторы загрузились. Сообщения об этом у каждого worktree свои.</param>
-/// <param name="Reference">Ссылочная сборка в хранилище.</param>
-internal sealed record Root(
-    string Worktree, CheckInputs Inputs, RootCheck Check, CSharpCompilation Input, GeneratorDriver? Driver,
-    ImmutableArray<DiagnosticAnalyzer> Analyzers, ImmutableArray<ISourceGenerator> Generators, bool HasLoadFailures,
-    ImmutableArray<AdditionalTextFile> Texts, string? Reference)
+internal sealed record RootTools(
+    GeneratorDriver? Driver, ImmutableArray<DiagnosticAnalyzer> Analyzers, ImmutableArray<ISourceGenerator> Generators, bool HasLoadFailures,
+    ImmutableArray<AdditionalTextFile> Texts)
 {
-    public IReadOnlyDictionary<string, SyntaxTree> Trees { get; } =
-        Check.Compilation.SyntaxTrees.DistinctBy(tree => tree.FilePath).ToDictionary(tree => tree.FilePath, StringComparer.Ordinal);
-
-    public long Weight { get; } = Check.Compilation.SyntaxTrees.Sum(tree => (long)tree.Length);
-
     /// <summary>
     /// Прошлые результаты генераторов. В OrchardCore это треть памяти корней, а восстановит их один запуск, поэтому при нехватке памяти
     /// они уходят раньше самих корней.
     /// </summary>
     public GeneratorDriver? Driver { get; set; } = Driver;
+}
+
+/// <summary>Полностью проверенный проект: основа для проверок в других worktree и после правок.</summary>
+/// <param name="Worktree">Пути, под которыми корень проверен. Самой папки может уже не быть.</param>
+/// <param name="Input">Компиляция до генераторов.</param>
+/// <param name="Reference">Ссылочная сборка в хранилище. Если её никто не ждал, она появится при первом обращении.</param>
+internal sealed record Root(string Worktree, CheckInputs Inputs, RootCheck Check, CSharpCompilation Input, Lazy<string?> Reference)
+{
+    /// <summary>У корня, прочитанного с диска, их нет, пока по нему не пройдёт первая проверка.</summary>
+    public RootTools? Tools { get; set; }
+
+    public IReadOnlyDictionary<string, SyntaxTree> Trees { get; } =
+        Check.Compilation.SyntaxTrees.DistinctBy(tree => tree.FilePath).ToDictionary(tree => tree.FilePath, StringComparer.Ordinal);
+
+    public long Weight { get; } = Check.Compilation.SyntaxTrees.Sum(tree => (long)tree.Length);
 
     /// <summary>Генераторы не обещают, что один экземпляр переживёт два одновременных запуска.</summary>
     public Lock GeneratorGate { get; } = new();
@@ -157,7 +163,7 @@ internal sealed class Roots
         if (best.Entry is null)
             return null;
         refusal = "отличия затронули больше половины файлов";
-        if (best.Distance > Math.Max(3, inputs.Files.Count / 2))
+        if (best.Distance > Reach(inputs))
             return null;
         lock (_guard)
         {
@@ -168,6 +174,18 @@ internal sealed class Roots
         }
         refusal = "worktree далеко ушёл от корня";
         return null;
+    }
+
+    /// <summary>Насколько далёкий корень ещё полезен.</summary>
+    private static int Reach(CheckInputs inputs) => Math.Max(3, inputs.Files.Count / 2);
+
+    public static bool IsNear(CheckInputs inputs, CheckInputs root) => inputs.DistanceTo(root) <= Reach(inputs);
+
+    /// <summary>Есть ли у проекта хоть один корень этой конфигурации.</summary>
+    public bool Has(CheckInputs inputs)
+    {
+        lock (_guard)
+            return _families.TryGetValue(inputs.Family, out var family) && family.Any(entry => entry.Root.Inputs.Variant == inputs.Variant);
     }
 
     /// <summary>
@@ -204,7 +222,8 @@ internal sealed class Roots
         public void Dispose() => done?.Invoke();
     }
 
-    public void Add(Root root)
+    /// <param name="user">Кому корень нужен. Папки, где он проверен, у прочитанного с диска может уже не быть.</param>
+    public void Add(Root root, CheckInputs? user = null)
     {
         lock (_guard)
         {
@@ -213,7 +232,7 @@ internal sealed class Roots
                 _families[root.Inputs.Family] = family = [];
             var entry = new Entry(root, _number++);
             family.Add(entry);
-            Assign(family, entry, root.Inputs, repeated: 0);
+            Assign(family, entry, user ?? root.Inputs, repeated: 0);
             Prune(force: true);
         }
     }
@@ -303,7 +322,10 @@ internal sealed class Roots
         lock (_guard)
         {
             foreach (var entry in _families.Values.SelectMany(family => family))
-                entry.Root.Driver = null;
+            {
+                if (entry.Root.Tools is { } tools)
+                    tools.Driver = null;
+            }
         }
     }
 

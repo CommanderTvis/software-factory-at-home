@@ -19,6 +19,9 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     {
         /// <summary>Сколько файлов на самом длинном пути от этого проекта до конца проверки.</summary>
         public long Path { get; set; }
+
+        /// <summary>На проект ссылаются другие проекты запроса.</summary>
+        public bool IsAwaited { get; set; }
     }
 
     /// <summary>Что подставлять вместо выхода проекта: ссылочную сборку или, для анализаторов, настоящую.</summary>
@@ -28,7 +31,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     {
         var response = host.Compile(request with
         {
-            Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true, Path = node.Path,
+            Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true, IsReferenceLate = !node.IsAwaited, Path = node.Path,
         }, cancellationToken, node.IsAnalyzer ? null : publish);
         string? assembly = null;
         if (node.IsAnalyzer && response is { ExitCode: 0, Error: null })
@@ -125,6 +128,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         // Ссылочная сборка каждого проекта. Она появляется раньше ответа, и до его конца зависимые считают её предварительной.
         var published = nodes.Select(_ => new TaskCompletionSource<Built?>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
         var awaited = nodes.SelectMany(node => node.Dependencies).ToHashSet();
+        foreach (var index in awaited)
+            nodes[index].IsAwaited = true;
         var steps = new Task<(Response Response, Built? Built)>[nodes.Length];
         foreach (var index in order)
             steps[index] = CheckNode(index);
