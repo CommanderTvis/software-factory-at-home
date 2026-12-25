@@ -1,0 +1,41 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T22:24Z",
+      "command": "dotnet run --file agents/run.cs -- counted; dotnet run --file agents/reduce.cs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "agents/shim.cs": "72a67c127358020b96b92c9ffe1b3812ea730229",
+        "agents/run.cs": "a247094d831f8b98cb9d209410ee7b8b34ce835a",
+        "agents/reduce.cs": "ac9e3d24c25686ae9300d4ee9df832eb386e93da",
+        "agents/lib": "58b953b211673e3d08b6daa8f0da8b2d2d8991ff",
+        "agents/tasks": "63263c636a236b3ad4fe71e28915a21e46f16f71",
+        "src": "a449b8146983d595738378d5e3f7e604483462dd",
+        "worker": "3faf3df4a7115904d37fa4fac30f3c23552cc687",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d"
+      },
+      "sources": {
+        "quartznet/quartznet": "https://github.com/quartznet/quartznet",
+        "jellyfin/jellyfin": "https://github.com/jellyfin/jellyfin",
+        "spectreconsole/spectre.console": "https://github.com/spectreconsole/spectre.console",
+        "honojs/hono": "https://github.com/honojs/hono",
+        "trpc/trpc": "https://github.com/trpc/trpc"
+      },
+      "model": "claude-opus-5-6",
+      "effort": "medium",
+      "claude_code": "2.1.358",
+      "sdk": "10.0.404 and 11.0.100 as global.json of each task asks",
+      "sessions": "22",
+      "limits": "2 cores and 6 GB per session, two sessions at a time, 45 minutes"
+    }
+  ],
+  "files": {
+    "sessions.tsv": "f6dcdd9fdc646311fa53326ebeb5fca4c5d9fd8e92ef784a02afee18fda74024",
+    "events.tsv": "e48bb569ac1f5f9f3b65c5b7517952c66e31aab1b3fca21ad1efbed50eda60ab"
+  }
+}
