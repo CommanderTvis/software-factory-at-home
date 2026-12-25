@@ -19,15 +19,21 @@ internal sealed class Server(CompilerHost host, string pipe)
 
     private void Accept()
     {
+        var connection = Listen();
         while (!_stopped.IsSet)
         {
-            var connection = new NamedPipeServerStream(
-                pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
             connection.WaitForConnection();
-            new Thread(() => Handle(connection)) { IsBackground = true, Name = "request" }.Start();
+            var accepted = connection;
+            // Следующий слушатель появляется раньше, чем закончится этот запрос: вместе с последним .NET закрывает
+            // и сам сокет, а отказ в соединении демон принимает за падение воркера.
+            connection = Listen();
+            new Thread(() => Handle(accepted)) { IsBackground = true, Name = "request" }.Start();
         }
     }
+
+    private NamedPipeServerStream Listen() => new(
+        pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+        PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
 
     private void Handle(NamedPipeServerStream connection)
     {

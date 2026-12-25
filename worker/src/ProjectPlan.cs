@@ -49,30 +49,39 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
         new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", "artifacts", "TestResults" };
 
     private readonly Lock _guard = new();
-    private readonly Lock _msbuild = new();
-    private readonly Dictionary<string, Lock> _captures = [];
+    // Семафоры, а не блокировки: отменённый запрос не должен дожидаться чужого MSBuild.
+    private readonly SemaphoreSlim _msbuild = new(1);
+    private readonly Dictionary<string, SemaphoreSlim> _captures = [];
 
     public (ProjectPlan? Plan, string Error) Get(string target, string root, string configuration, bool refresh, CancellationToken cancellationToken)
     {
         var key = GetKey(target, root, configuration);
         var path = Path.Combine(directory, "plans", key + ".json");
-        Lock capture;
+        SemaphoreSlim capture;
         lock (_guard)
         {
             if (!_captures.TryGetValue(key, out capture!))
-                _captures[key] = capture = new Lock();
+                _captures[key] = capture = new SemaphoreSlim(1);
         }
 
         // Тридцать новых worktree спрашивают об одном и том же решении: MSBuild запускается один раз.
-        lock (capture)
+        capture.Wait(cancellationToken);
+        try
         {
             if (!refresh && TryLoad(path, root) is { } known)
                 return (known, "");
             ProjectPlan? plan;
             string error;
             // Разные решения тоже ждут друг друга: память процессов MSBuild в бюджет воркера не входит.
-            lock (_msbuild)
+            _msbuild.Wait(cancellationToken);
+            try
+            {
                 (plan, error) = Capture(target, root, configuration, cancellationToken);
+            }
+            finally
+            {
+                _msbuild.Release();
+            }
             if (plan is null)
                 return (null, error);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -80,6 +89,10 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
             File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(plan, PlanJson.Default.ProjectPlan));
             File.Move(partial, path, overwrite: true);
             return (plan, "");
+        }
+        finally
+        {
+            capture.Release();
         }
     }
 

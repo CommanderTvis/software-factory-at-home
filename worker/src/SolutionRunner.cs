@@ -11,7 +11,7 @@ namespace Sfah.Worker;
 /// </summary>
 internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
 {
-    private readonly Lock _stock = new();
+    private readonly SemaphoreSlim _stock = new(1);
 
     private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
 
@@ -315,9 +315,14 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         var response = Path.Combine(directory, "args.rsp");
         File.WriteAllLines(response, args.Where(a => !a.Equals("/noconfig", StringComparison.OrdinalIgnoreCase)).Select(Quote));
         // Каждый стоковый csc — отдельный процесс вне бюджета памяти, поэтому на весь воркер он один.
-        lock (_stock)
+        _stock.Wait(cancellationToken);
+        try
         {
             return host.InQueue(Start, cancellationToken);
+        }
+        finally
+        {
+            _stock.Release();
         }
 
         (int, string) Start()
