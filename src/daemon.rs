@@ -1148,6 +1148,23 @@ impl Daemon {
             if total() <= budget {
                 break;
             }
+            // Размер мог быть измерен посреди работы. Свободный воркер отдаёт больше, и терять его незачем.
+            let is_idle = {
+                let mut state = lock(&worker.state);
+                let is_idle = state.phase == Phase::Ready
+                    && state.requests.is_empty()
+                    && state.relieved < Relief::Caches;
+                if is_idle {
+                    state.relieved = Relief::Caches;
+                }
+                is_idle
+            };
+            if is_idle {
+                self.shrink(worker, "trim", "работа кончилась, кэш вытеснен");
+                if total() <= budget {
+                    break;
+                }
+            }
             let mut all = lock(&self.workers);
             let mut state = lock(&worker.state);
             if state.phase == Phase::Ready && state.requests.is_empty() {

@@ -1153,3 +1153,25 @@ fn logs_are_rotated() {
     };
     assert!(size("daemon.log") < 3000 && size("daemon.log.1") < 3000);
 }
+
+/// Посреди работы кэш вытесняется хуже. Воркер, у которого работа кончилась, сначала просят ещё раз.
+#[test]
+fn worker_over_budget_is_asked_again_before_it_is_stopped() {
+    let bench = Bench::new();
+    let busy = bench.csc("main", "gate:open").spawn().unwrap();
+    bench.wait_event("begin main gate:open");
+    bench.write("memory-trimmed", "120");
+    bench.write("memory", "150");
+    bench.wait_event("trim");
+    until("память после вытеснения", || {
+        bench.status()["memoryUsed"] == 120 << 20
+    });
+    bench.write("memory-trimmed", "50");
+    bench.write("open", "");
+    assert_eq!(finish(busy), "compiled gate:open\n");
+    until("память в бюджете", || {
+        bench.status()["memoryUsed"] == 50 << 20
+    });
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    assert_eq!(bench.count("worker "), 1);
+}
