@@ -20,6 +20,7 @@ else
 fi
 sfah="$package/bin/sfah"
 [[ -x $sfah ]] || sfah="$sfah.exe"
+# Пустой массив под set -u в bash 3.2 — ошибка, а на macOS другого bash и команды timeout нет.
 limit=()
 command -v timeout >/dev/null && limit=(timeout 300)
 
@@ -41,7 +42,7 @@ fail() {
 expect() {
   local code=$1 text=$2 actual=0 out
   shift 2
-  out=$("${limit[@]}" "$@" 2>&1) || actual=$?
+  out=$(${limit[@]+"${limit[@]}"} "$@" 2>&1) || actual=$?
   [[ $actual == "$code" && $out == *"$text"* ]] || fail "$* (код $actual, ждали $code и «$text»)
 $out"
 }
