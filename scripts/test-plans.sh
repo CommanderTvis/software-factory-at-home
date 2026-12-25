@@ -2,6 +2,8 @@
 # Случайные операции с файлами: обновлённый план против плана, который MSBuild делает заново.
 #   scripts/test-plans.sh [--steps 50] [--seed 1] [--batch 3] [--sdk версия]   справка по параметрам: tests/plans/Program.cs
 # Решение — Quartz.NET (49 компиляций) на закреплённом коммите. Другое: PLANS_URL, PLANS_COMMIT, PLANS_SOLUTION.
+# Большое, 224 проекта, шаг около минуты: PLANS_URL=https://github.com/OrchardCMS/OrchardCore
+#   PLANS_COMMIT=61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84 PLANS_SOLUTION=OrchardCore.slnx
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
