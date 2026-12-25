@@ -1,9 +1,11 @@
 ---
 name: software-factory-at-home
 description: >-
-  Fast compile check for C# / .NET with `sfah check`, without a full build.
-  Use it before you build, type-check or test a C# project, including in a new
-  git worktree, and before you split C# work across subagents.
+  Type-check C# / .NET with `sfah check` after every edit instead of running
+  `dotnet build`. A full build is only for running tests or the program and for
+  producing an artifact. Use it before you build, type-check or test a C#
+  project, including in a new git worktree, and before you split C# work across
+  subagents.
 ---
 
 # Software factory at home
@@ -12,6 +14,10 @@ description: >-
 project's own compiler in a daemon whose cache is shared by all git worktrees.
 
 ## Check instead of build
+
+Only type-check while you work. Do not run `dotnet build` to see whether the
+code is correct. Build only when you need the result: to run tests or the
+program, or to publish an artifact.
 
 After each edit that touches C# or project files, run from the repository root:
 
@@ -44,6 +50,7 @@ second worktree of `HEAD` instead.
 
 - To run the code or tests. `dotnet test` and `dotnet run` build by
   themselves, so do not run `dotnet build` before them.
+- To produce an artifact that goes somewhere: `dotnet publish`, `dotnet pack`.
 - `check` does not run analyzers or code after compilation (custom MSBuild
   targets, publish, pack). If your change can break those, or the project fails
   CI on analyzer warnings, run `dotnet build` once at the end.
