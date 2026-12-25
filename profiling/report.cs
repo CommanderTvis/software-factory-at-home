@@ -262,7 +262,7 @@ internal static class Page
             return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{once:0.##}\" data-cpu=\"{Processor(way.Runs[1]):0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
-            + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>memory</span><span>compiling</span><span>on AWS</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
+            + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
             + "<p class=\"note\">Each layer is one more worktree. This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} compilations, each after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
@@ -559,9 +559,9 @@ internal static class Page
         .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-        /* Столбцы совпадают с координатами общего графика: 56 на шкалу, по 298 на способ, 150 на макбуки. */
-        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:56fr repeat(3,298fr) 150fr;min-width:860px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:24px;min-width:0}
-        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:5;margin-left:-10.7%;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
+        /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
+        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
+        .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.foot{grid-row:3;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
         .loads svg{grid-row:2;grid-column:1/-1;display:block;width:100%}.loads path{fill:var(--text);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
@@ -586,7 +586,7 @@ internal static class Page
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
         const game=document.querySelector('.game');
-        if(game){const LEFT=56,STEP=298,W=274,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
         const spent=(o,n)=>(o.once+o.cpu*n*MACHINES.compilations_per_task)/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
