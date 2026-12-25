@@ -217,8 +217,12 @@ internal static class Page
         Scale(right, right + Math.Max(daemon * sx, 150), top, sy, limit, parts, numbers: false);
         parts.Add(Text(right, top - 24, figure.Daemon.Title, "name"));
         Panel(data, figure.Daemon.Scenarios, right, top, sx, sy, parts, zones);
-        double from = left + Math.Max(Time(figure.Worktree.Scenario) * sx, 150) + 10, start = 58 + row + Plot / 2, end = top + Plot / 2, middle = (from + right - 10) / 2;
-        parts.Add($"<path class=\"flow\" d=\"M{from:F1},{start:F1}C{middle:F1},{start:F1} {middle:F1},{end:F1} {right - 10:F1},{end:F1}\" marker-end=\"url(#head)\"/>");
+        // Стрелки от обоих сценариев стока сходятся к демону, острия немного разведены.
+        foreach (var (scenario, start, end) in new[] { (figure.Root.Scenario, 58 + Plot / 2, top + Plot / 2 - 9), (figure.Worktree.Scenario, 58 + row + Plot / 2, top + Plot / 2 + 9) })
+        {
+            double from = left + Math.Max(Time(scenario) * sx, 150) + 10, middle = Math.Max(from, left + Math.Max(wide * sx, 150) + 10) / 2 + (right - 10) / 2;
+            parts.Add($"<path class=\"flow\" d=\"M{from:F1},{start:F1}C{middle:F1},{start:F1} {middle:F1},{end:F1} {right - 10:F1},{end:F1}\" marker-end=\"url(#head)\"/>");
+        }
         var height = Math.Max(y - 20, Breakdown(data, all, right, top + Plot + 96, parts));
         var width = Math.Max(Width, right + 292 + 3 * 76 + Pad);
         var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
