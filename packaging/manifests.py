@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Формула Homebrew и манифест winget по архивам из artifacts/release. Ничего не публикует.
+"""Установщик install.sh и формула Homebrew по архивам из artifacts/release. Ничего не публикует.
 
 Без --url-base вместо адреса и хешей остаются заполнители @...@.
 """
@@ -13,19 +13,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DESCRIPTION = "Compiler daemon with a cache shared between git worktrees"
-# Заполнители: у проекта пока нет ни публичного адреса, ни лицензии, ни имени издателя.
+# Заполнитель: у проекта пока нет публичного адреса.
 HOMEPAGE = "@HOMEPAGE@"
-LICENSE = "@LICENSE@"
-WINGET_ID = "Sfah.Sfah"
-WINGET_SCHEMA = "1.10.0"
 
 
-def archives(release, version, url_base):
+def archives(release, label, url_base):
     """Адрес и хеш каждого архива. Заполнитель остаётся там, где взять значение неоткуда."""
 
     def of(platform):
         extension = "zip" if platform.startswith("windows-") else "tar.gz"
-        name = f"sfah-{version}-{platform}.{extension}"
+        name = f"sfah-{label}-{platform}.{extension}"
         path = release / name
         key = platform.upper().replace("-", "_")
         if url_base is None or not path.is_file():
@@ -72,66 +69,27 @@ def formula(of, version):
     )
 
 
-def winget(of, version):
-    def document(kind, body):
-        return (
-            "# Создано packaging/manifests.py, руками не править.\n"
-            f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{WINGET_SCHEMA}.schema.json\n\n"
-            f"PackageIdentifier: {WINGET_ID}\n"
-            f'PackageVersion: "{version}"\n'
-            f"{body}"
-            f"ManifestType: {kind}\n"
-            f"ManifestVersion: {WINGET_SCHEMA}\n"
-        )
-
-    installers = ""
-    for architecture in ("x64", "arm64"):
-        url, sha = of(f"windows-{architecture}")
-        installers += (
-            f"- Architecture: {architecture}\n"
-            f"  InstallerUrl: {quote(url)}\n"
-            f"  InstallerSha256: {quote(sha.upper() if not sha.startswith('@') else sha)}\n"
-            "  NestedInstallerFiles:\n"
-            f"  - RelativeFilePath: sfah-{version}-windows-{architecture}\\bin\\sfah.exe\n"
-            "    PortableCommandAlias: sfah\n"
-        )
-    return {
-        f"{WINGET_ID}.yaml": document("version", "DefaultLocale: en-US\n"),
-        f"{WINGET_ID}.installer.yaml": document(
-            "installer",
-            f"InstallerType: zip\nNestedInstallerType: portable\nInstallers:\n{installers}",
-        ),
-        f"{WINGET_ID}.locale.en-US.yaml": document(
-            "defaultLocale",
-            "PackageLocale: en-US\nPublisher: sfah\nPackageName: sfah\n"
-            f"License: {quote(LICENSE)}\nShortDescription: {DESCRIPTION}\n",
-        ),
-    }
-
-
-def quote(text):
-    """Строка с заполнителем начинается с @, а это в YAML зарезервированный знак."""
-    return f"'{text}'"
-
-
-def generate(release, out, version, url_base):
-    of = archives(release, version, url_base)
+def generate(release, out, version, label, url_base):
+    of = archives(release, label, url_base)
     (out / "homebrew").mkdir(parents=True, exist_ok=True)
-    (out / "winget").mkdir(parents=True, exist_ok=True)
     (out / "homebrew/software-factory-at-home.rb").write_text(formula(of, version), encoding="utf-8", newline="\n")
-    for name, text in winget(of, version).items():
-        (out / "winget" / name).write_text(text, encoding="utf-8", newline="\n")
-    print(f"формула и манифест: {out}")
+    # Установщик ставит тот релиз, рядом с которым лежит.
+    script = (ROOT / "packaging/install.sh").read_text(encoding="utf-8")
+    if url_base:
+        script = script.replace("@URL_BASE@", url_base)
+    (release / "install.sh").write_text(script, encoding="utf-8", newline="\n")
+    print(f"установщик: {release / 'install.sh'}, формула: {out}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, default=ROOT / "artifacts/release")
     parser.add_argument("--url-base", help="адрес папки, где будут лежать архивы")
+    parser.add_argument("--label", help="что стоит в именах архивов вместо версии, например nightly")
     args = parser.parse_args()
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     url_base = args.url_base.rstrip("/") if args.url_base else None
-    generate(args.release, args.release / "manifests", version, url_base)
+    generate(args.release, args.release / "manifests", version, args.label or version, url_base)
 
 
 if __name__ == "__main__":

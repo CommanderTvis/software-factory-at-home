@@ -229,6 +229,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", action="append", choices=PLATFORMS, help="по умолчанию все, что собираются здесь")
     parser.add_argument("--dist", type=Path, help="готовый artifacts/dist: воркеры не собираются заново")
+    parser.add_argument("--label", help="что поставить в имена архивов вместо версии, например nightly")
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts/release")
     args = parser.parse_args()
 
@@ -238,6 +239,7 @@ def main():
         sys.exit(f"на этой системе не собрать: {', '.join(skipped)} (нужна macOS)")
 
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+    label = args.label or version
     epoch = source_epoch()
     dist = args.dist.resolve() if args.dist else build_payload()
     out = args.out.resolve()
@@ -250,12 +252,12 @@ def main():
             continue
         target, command = toolchain(name)
         binary = build_binary(name, target, command)
-        prefix = f"sfah-{version}-{name}"
+        prefix = f"sfah-{label}-{name}"
         archive = out / (prefix + (".zip" if name.startswith("windows-") else ".tar.gz"))
         write_archive(archive, prefix, contents(name, target, binary, dist, version, epoch), epoch)
         sums.append(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
     (out / "SHA256SUMS").write_text("".join(sorted(sums, key=lambda line: line.split()[1])), newline="\n")
-    manifests.generate(out, out / "manifests", version, url_base=None)
+    manifests.generate(out, out / "manifests", version, label, url_base=None)
 
     print(f"архивы: {out}")
     if skipped:

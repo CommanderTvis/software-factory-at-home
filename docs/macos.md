@@ -45,7 +45,7 @@ By default APFS ignores case and Unicode form in names but preserves both. When 
 
 ## Quarantine
 
-An archive downloaded by a browser is marked with quarantine, and Finder passes the mark on to the unpacked files. sfah is not notarized by Apple, so macOS refuses to run such a file. Download the archive with `curl` or, if you trust the source, remove the mark from the folder:
+An archive downloaded by a browser is marked with quarantine, and Finder passes the mark on to the unpacked files. sfah is not notarized by Apple, so macOS refuses to run such a file. Files downloaded by `curl` carry no mark, so the installer (`curl … | sh`, see the README) needs neither notarization nor extra steps. If you did download the archive in a browser and trust the source, remove the mark from the folder:
 
 ```
 xattr -dr com.apple.quarantine <sfah folder>

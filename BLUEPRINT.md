@@ -113,7 +113,7 @@ A generator can read files and the environment beyond its declared inputs, and t
 
 ## Build and launch
 
-There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs `sfah` through Homebrew on macOS and Linux and through winget on Windows, and uses their own .NET SDK.
+There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs `sfah` with one command, `curl … | sh`, on macOS and Linux and through winget on Windows, and uses their own .NET SDK. This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
 
 ```shell
 sfah link      # install the csc replacement

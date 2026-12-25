@@ -5,7 +5,7 @@
 >
 > *The software factory at home:* 30 agents, 30 worktrees, one MacBook, one compiler daemon. AWS bill: $0.
 
-**Status: early.** C# works from source. Kotlin and Rust are still waiting. There is no package to install, and numbers in [brackets] are blanks to fill from real runs.
+**Status: early.** C# works from source. Kotlin and Rust are still waiting. There is no published build yet, and numbers in [brackets] are blanks to fill from real runs.
 
 TypeScript got its 10x compiler. Kotlin, C# and Rust are still waiting.
 
@@ -29,11 +29,23 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 2).
 - Analyzers. `check` runs source generators and the compiler's own diagnostics, not analyzers, so a build that treats their warnings as errors can still fail.
 - Edits to the set of files. After you add or delete a file, or change a project file, MSBuild has to plan the whole solution again. On OrchardCore (224 projects, 4 cores) that took 40 to 50 seconds.
-- Homebrew and winget. Neither exists yet.
+- A published build. The nightly workflow and the one-line installer below are ready but have no address yet, and the Homebrew formula is a draft.
 - Windows and macOS are targets. This README was tried on Linux x64 only.
 - Speed and memory numbers: [seconds for a check after an edit], [MB per extra worktree].
 
 TypeScript is not here because its checkers are already light enough.
+
+## Install
+
+Not published yet. Once the nightly build runs, on macOS (Apple Silicon) and Linux:
+
+```
+curl -fsSL <this repo>/releases/download/nightly/install.sh | sh
+```
+
+It needs no sudo. The program goes to `~/.local/share/sfah`, a link to it to `~/.local/bin/sfah`; the archive is checked against its SHA-256. The same command updates it. On Windows sfah will come through winget, from the [commandertvis source](https://github.com/CommanderTvis/winget), which takes the zip files of the same nightly. Your shell files and your builds are left alone until you run `sfah link`. You bring your own .NET SDK.
+
+To remove it, do the steps in [Undo](#undo), then `rm -r ~/.local/share/sfah ~/.local/bin/sfah`.
 
 ## Build from source
 
@@ -89,4 +101,4 @@ rm -rf ~/.sfah               # cache, logs, the csc stand-in
 rm -rf ~/.claude/skills/software-factory-at-home ~/.agents/skills/software-factory-at-home
 ```
 
-Then delete the checkout. Your repos were never edited: sfah only fills `obj/`, like any build.
+Then delete the checkout or the installed program. Your repos were never edited: sfah only fills `obj/`, like any build.

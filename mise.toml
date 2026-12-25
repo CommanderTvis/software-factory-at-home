@@ -35,12 +35,12 @@ depends = ["build"]
 run = ["cargo clippy --all-targets -- -D warnings", "cargo test --release -- --test-threads=1"]
 
 [tasks.release]
-description = "Релизные архивы, SHA256SUMS, формула и манифест в artifacts/release"
+description = "Релизные архивы, SHA256SUMS, install.sh и формула в artifacts/release"
 tools = { uv = "0.14.0" }
 run = "uv run --locked --script packaging/release.py"
 
 [tasks."release:manifests"]
-description = "Формула Homebrew и манифест winget по архивам, с --url-base заполняет адрес и хеши"
+description = "install.sh и формула Homebrew по архивам, с --url-base заполняет адрес и хеши"
 tools = { uv = "0.14.0" }
 run = "uv run --script packaging/manifests.py"
 
