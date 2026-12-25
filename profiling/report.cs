@@ -90,7 +90,11 @@ internal static class Page
         + $"<p class=\"answer\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon("sfah-")}</svg><span>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first worktree in memory and reuses them for everything that is the same in the others.</span></p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line. We compare three ways to find out whether the code still compiles: a full build, a script that only looks for errors, and Software Factory at Home. We wrote the script ourselves, because the standard compiler has no such option. The script gets the files that MSBuild generates ready-made, but it compiles the projects one by one and compiles all of them after every edit.";
+    private const string Setup = "<p>Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line.</p>"
+        + "<p>We compare three ways to find out whether the code still compiles:</p><ol>"
+        + "<li>A full build.</li>"
+        + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, but it compiles the projects one by one, and all of them after every edit.</li>"
+        + "<li>Software Factory at Home.</li></ol>";
     private const double Pad = 4, Agents = 100, Axis = 56, Gap = 150, Width = 1100, Plot = 170;
 
     // Снизу вверх.
@@ -152,7 +156,7 @@ internal static class Page
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
             var numbers = "";
-            body += $"<section><h2 id=\"{id}\">{Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport), Setup)).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
+            body += $"<section><h2 id=\"{id}\">{Escape((string)subject["label"]!)}</h2><p>{Escape($"{(string?)subject["about"]}{Files(passport)}.").Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -204,7 +208,7 @@ internal static class Page
     }
 
     private static string Files(JsonObject passport) =>
-        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has about {Number(Rough(Subject.Number(files.ToString())))} source files." : "";
+        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $" and about {Number(Rough(Subject.Number(files.ToString())))} source files" : "";
 
     /// <summary>Одна значащая цифра: в тексте важен порядок величины.</summary>
     private static double Rough(double value) => Math.Pow(10, Math.Floor(Math.Log10(value))) is var unit ? Math.Round(value / unit) * unit : value;
@@ -289,7 +293,9 @@ internal static class Page
             return "";
         string[] Times(string step) => Colored(Seconds, [.. Figures[0].Ways.Select(way => data[way.Step(step)].Seconds)]);
         var (first, second, again) = (Times("first"), Times("second"), Times("second-again"));
-        return $"<p><b>The second agent waits {second[0]} for a full build, {second[1]} with a script and {second[2]} with Software Factory at Home. After its next edit it waits {again[0]}, {again[1]} and {again[2]}.</b> For the first agent there is nothing to reuse yet: our first check takes {first[2]}, against {first[0]} for a full build and {first[1]} with a script.</p>";
+        static string Row(string who, string[] times, string after = "") => $"<li>{who}: {times[0]} for a full build, {times[1]} with the script, <b>{times[2]} with Software Factory at Home</b>.{after}</li>";
+        return "<p>How long they wait for the answer:</p><ul>" + Row("The second agent, in its new worktree", second) + Row("The second agent, after its next edit", again)
+            + Row("The first agent", first, " There is nothing to reuse yet, so the script is faster than we are.") + "</ul>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -555,7 +561,7 @@ internal static class Page
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
         h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
+        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
         .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
         .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}

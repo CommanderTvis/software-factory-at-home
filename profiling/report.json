@@ -3,7 +3,7 @@
     {
       "label": "Solving it for C#",
       "url": "https://github.com/nopSolutions/nopCommerce",
-      "about": "We measured on nopCommerce, an open-source online shop on ASP.NET Core. It is an ordinary C# solution with 40 projects.",
+      "about": "We measured on nopCommerce, an open-source online shop on ASP.NET Core. It is an ordinary C# solution with 40 projects",
       "data": "results/solution/nopcommerce.tsv",
       "version": "These numbers come from one run of an earlier version of Software Factory at Home. We are repeating the measurement."
     }
