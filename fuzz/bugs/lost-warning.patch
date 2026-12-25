@@ -1,13 +1,13 @@
 diff --git a/worker/src/RoslynCompiler.cs b/worker/src/RoslynCompiler.cs
-index 6487656..31a1d92 100644
+index 184b875..eb9fbc7 100644
 --- a/worker/src/RoslynCompiler.cs
 +++ b/worker/src/RoslynCompiler.cs
-@@ -305,7 +305,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
+@@ -335,7 +335,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
          var failed = ReportDiagnostics(diagnostics, output, errorLoggerOpt: null, compilation: null);
          foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
              failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation: null);
--        CheckOutput = output.ToString();
-+        CheckOutput = string.Concat(output.ToString().Split('\n').Where(line => !line.Contains("warning CS0618")).Select(line => line.Length > 0 ? line + "\n" : ""));
+-        _checkOutput = output.ToString();
++        _checkOutput = string.Concat(output.ToString().Split('\n').Where(line => !line.Contains("warning CS0618")).Select(line => line.Length > 0 ? line + "\n" : ""));
  
          // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.
          if (WantReference && result.CanEmitReference(cancellationToken))
