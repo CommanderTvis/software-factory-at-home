@@ -14,14 +14,19 @@ internal sealed record Result(int ExitCode, string Output, SortedDictionary<stri
         if (ExitCode != other.ExitCode)
             result.Add($"код возврата {ExitCode} и {other.ExitCode}");
         if (Output != other.Output)
-            result.Add("диагностики");
+            result.Add(Lines(this).SequenceEqual(Lines(other)) ? Order : "диагностики");
         foreach (var name in Files.Keys.Union(other.Files.Keys))
         {
             if (Files.GetValueOrDefault(name) != other.Files.GetValueOrDefault(name))
                 result.Add(name);
         }
         return result;
+
+        static IEnumerable<string> Lines(Result one) => one.Output.Split('\n').Order(StringComparer.Ordinal);
     }
+
+    /// <summary>Строки вывода те же, но в другом порядке.</summary>
+    public const string Order = "порядок диагностик";
 }
 
 /// <summary>

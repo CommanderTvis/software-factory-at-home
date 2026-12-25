@@ -132,12 +132,20 @@ internal sealed class Differ(string work, string sdk, Options options)
                 var differences = expected.Differences(actual);
                 if (differences.Count == 0)
                     continue;
+                // Проверка тел идёт параллельно, и предупреждения одного места csc выводит в случайном порядке.
+                if (differences is [Result.Order])
+                {
+                    if (verdict == "same")
+                        verdict = "order";
+                    detail += $"{compiler.Variant}: {Result.Order}; ";
+                    continue;
+                }
                 // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой,
                 // сервер держит загруженной другую версию генератора. Хеши строк меняются только с процессом, поэтому каждый
                 // повтор идёт в новом процессе, без сервера.
                 var stable = true;
                 for (var i = 0; i < 20 && stable; i++)
-                    stable = expected.Differences(fresh.Run(command, args, output)).Count == 0;
+                    stable = expected.Differences(fresh.Run(command, args, output)) is [] or [Result.Order];
                 if (stable)
                 {
                     verdict = "diff";
@@ -151,7 +159,7 @@ internal sealed class Differ(string work, string sdk, Options options)
                     for (var i = 0; i < 4 && !same; i++)
                     {
                         var again = direct.Run(command, args, output);
-                        same = stocks.Any(s => s.Differences(again).Count == 0);
+                        same = stocks.Any(s => s.Differences(again) is [] or [Result.Order]);
                     }
                     if (same)
                         continue;
@@ -226,6 +234,7 @@ internal sealed class Differ(string work, string sdk, Options options)
         Console.WriteLine($"""
             {sdk}: прогонов {lines.Count}, варианты {string.Join(", ", _variants)}
               совпали: {lines.Count(l => l[3] == "same")}
+              совпали, кроме порядка строк вывода: {lines.Count(l => l[3] == "order")}
               различаются: {different}
               нестабилен сам стоковый csc: {lines.Count(l => l[3] == "unstable")}
               из них без правок: {lines.Count(l => l[6] == "без правок")}, с правками: {lines.Count(l => l[6] != "без правок")}
