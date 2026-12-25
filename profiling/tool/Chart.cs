@@ -14,8 +14,8 @@ internal static class Chart
     // Короткие фазы подписывать негде, их названия перечислены в таблице фаз.
     private static readonly Dictionary<string, string> Names = new()
     {
-        ["parse"] = "разбор", ["declarations"] = "объявления", ["generators"] = "генераторы", ["methods"] = "тела методов",
-        ["docs+usings"] = "анализаторы", ["metadata+il"] = "IL", ["tables"] = "таблицы", ["ref:metadata+il"] = "ref",
+        ["parse"] = "parsing", ["declarations"] = "declarations", ["generators"] = "generators", ["methods"] = "method bodies",
+        ["docs+usings"] = "analyzers", ["metadata+il"] = "IL", ["tables"] = "tables", ["ref:metadata+il"] = "ref",
     };
 
     private sealed record Sample(double Time, string Phase, double Os, double Gc);
@@ -41,11 +41,11 @@ internal static class Chart
         var svg = new StringBuilder($"""
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {Width} {height}" font-family="system-ui, sans-serif" font-size="12">
             <rect width="{Width}" height="{height}" fill="#ffffff"/>
-            <text x="{Left}" y="24" font-size="16" font-weight="600" fill="#191919">Память компиляции по фазам, МБ</text>
+            <text x="{Left}" y="24" font-size="16" font-weight="600" fill="#191919">Compilation memory by phase, MB</text>
 
             """);
         var legend = Left;
-        foreach (var (name, color, length) in new[] { ("память процесса у ОС", "#257de0", 190), ("занято сборщиком мусора", "#f47230", 210), ("живые объекты на границе фаз", "#00b894", 0) })
+        foreach (var (name, color, length) in new[] { ("process memory (OS)", "#257de0", 190), ("held by the garbage collector", "#f47230", 210), ("live objects at phase boundaries", "#00b894", 0) })
         {
             svg.AppendLine($"""<line x1="{legend}" x2="{legend + 18}" y1="44" y2="44" stroke="{color}" stroke-width="2"/><text x="{legend + 24}" y="48" fill="#666666">{name}</text>""");
             legend += length;
@@ -72,17 +72,17 @@ internal static class Chart
                     svg.AppendLine(F($"""<text x="{(from + to) / 2:F1}" y="{top + PanelHeight + 17}" text-anchor="middle" fill="#666666">{label}</text>"""));
                 start = i;
             }
-            svg.AppendLine(F($"""<text x="{X(samples[^1].Time):F1}" y="{top + PanelHeight + 32}" text-anchor="end" fill="#666666">{samples[^1].Time:F0} с</text>"""));
+            svg.AppendLine(F($"""<text x="{X(samples[^1].Time):F1}" y="{top + PanelHeight + 32}" text-anchor="end" fill="#666666">{samples[^1].Time:F0} s</text>"""));
 
             Line(samples.Select(s => (X(s.Time), Y(s.Os))), "#257de0");
             Line(samples.Select(s => (X(s.Time), Y(s.Gc))), "#f47230");
             Line(live.Select(l => (X(l.Time), Y(l.Live))), "#00b894");
             foreach (var (t, mb) in live)
-                svg.AppendLine(F($"""<circle cx="{X(t):F1}" cy="{Y(mb):F1}" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>{mb:F0} МБ живых</title></circle>"""));
+                svg.AppendLine(F($"""<circle cx="{X(t):F1}" cy="{Y(mb):F1}" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>{mb:F0} MB live</title></circle>"""));
             var peak = samples.MaxBy(s => s.Os)!;
             var alive = live.MaxBy(l => l.Live);
-            svg.AppendLine(F($"""<text x="{Width - Right + 10}" y="{Y(peak.Os) + 4:F1}" fill="#191919">пик у ОС {peak.Os:F0}</text>"""));
-            svg.AppendLine(F($"""<text x="{Width - Right + 10}" y="{Y(alive.Live) + 4:F1}" fill="#191919">пик живого {alive.Live:F0}</text>"""));
+            svg.AppendLine(F($"""<text x="{Width - Right + 10}" y="{Y(peak.Os) + 4:F1}" fill="#191919">OS peak {peak.Os:F0}</text>"""));
+            svg.AppendLine(F($"""<text x="{Width - Right + 10}" y="{Y(alive.Live) + 4:F1}" fill="#191919">live peak {alive.Live:F0}</text>"""));
 
             void Line(IEnumerable<(double X, double Y)> points, string color) =>
                 svg.AppendLine($"""<polyline fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round" points="{string.Join(' ', points.Select(q => F($"{q.X:F1},{q.Y:F1}")))}"/>""");

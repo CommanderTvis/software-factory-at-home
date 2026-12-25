@@ -1,64 +1,64 @@
-# Память одной компиляции Roslyn
+# Memory of one Roslyn compilation
 
-Пик большого проекта можно снизить с 1303 до 605 МБ, не потеряв времени. Почти всю разницу дают первый патч и настройки сборщика мусора. Проект с анализаторами и решение из мелких проектов от патчей не выигрывают.
+The peak of a large project can be lowered from 1303 to 605 MB without losing time. Almost all of the difference comes from the first patch and the garbage collector settings. A project with analyzers and a solution of small projects gain nothing from the patches.
 
-Замеры сделаны на Linux x64, 4 ядра, 16 ГБ, SDK 11.0.100, с Roslyn из исходников после crossgen2. На macOS и на самом sfah ничего не измерялось. Пик взят из cgroup, рядом с медианой в скобках разброс.
+Measured on Linux x64, 4 cores, 16 GB, SDK 11.0.100, with Roslyn built from source and processed by crossgen2. Nothing was measured on macOS or in sfah itself. The peak comes from the cgroup; the spread is in brackets next to the median.
 
-<img src="memory-profile.svg" width="560" alt="Память по фазам">
+<img src="memory-profile.svg" width="560" alt="Memory by phase">
 
-На графике `Microsoft.CodeAnalysis.CSharp` без анализаторов, с PDB и ссылочной сборкой. Слева разбор (0,9 с), генераторы (0,6 с) и объявления (1,4 с). Живые объекты измерены отдельным запуском.
+The chart shows `Microsoft.CodeAnalysis.CSharp` without analyzers, with a PDB and a reference assembly. On the left are parsing (0.9 s), generators (0.6 s) and declarations (1.4 s). Live objects were measured in a separate run.
 
-## Из чего состоит пик
+## What the peak consists of
 
-К концу тел методов живо 771 МБ: красные узлы 139, связанные деревья 116, зелёные узлы 86, семантические модели 76, символы исходников 68, тексты 53, биндеры 44. Из них 326 МБ держит `CachingSemanticModelProvider`. csc подключает его вместе с любым анализатором, а здесь работали только подавители из SDK, которым тела не нужны. После этой точки не читается не меньше 333 МБ из 769 (учёт по страницам, поэтому это оценка снизу).
+At the end of the method bodies 771 MB are live: red nodes 139, bound trees 116, green nodes 86, semantic models 76, source symbols 68, texts 53, binders 44. `CachingSemanticModelProvider` holds 326 MB of that. csc attaches it together with any analyzer, but here only suppressors from the SDK were running, and they do not need bodies. After this point at least 333 of 769 MB are never read (accounted by page, so this is a lower bound).
 
-Остальное до пика не живые объекты. Сборщик держит мусор и пустые места: сразу после полной сборки занято 903 МБ при 771 живых. Ещё 45–85 МБ приходится на обычную память вне кучи, около 60 МБ на код JIT и столько же на отображённые файлы. Повторы строк (4 МБ) и полупустые словари (1 МБ) почти ничего не весят. За компиляцию выделяется 2 ГБ, к концу тел живо 38 % от них.
+The rest up to the peak is not live objects. The collector keeps garbage and empty space: right after a full collection 903 MB are occupied with 771 live. Another 45–85 MB is ordinary memory outside the heap, about 60 MB JIT code and as much again mapped files. Duplicate strings (4 MB) and half-empty dictionaries (1 MB) weigh almost nothing. A compilation allocates 2 GB, of which 38% are live at the end of the bodies.
 
-В MudBlazor с анализаторами живой пик 392 МБ, а выделяется 7,1 ГБ, из них 5,8 ГБ в анализаторах. Пик там делает темп выделения, а не лишние ссылки.
+In MudBlazor with analyzers the live peak is 392 MB, but 7.1 GB are allocated, 5.8 GB of them in analyzers. There the peak is made by the pace of allocation, not by unneeded references.
 
-## Что снижает пик
+## What lowers the peak
 
-| | Что менять | Пик Roslyn, МБ | Время, с | Объём, риск |
+| | What to change | Roslyn peak, MB | Time, s | Size, risk |
 |---|---|---|---|---|
-| | сток, серверный GC | 1250 (1230–1443) | 26,5 | |
-| 1 | `01`: не хранить тела для подавителей | 832 (806–842) | 26,6 | мал, мал |
-| 2 | `02`: не переписывать дерево после nullable | 848 (821–881) с 01 | 23,7 | средние |
-| 3 | `03`: отпустить символы локальных после IL | 792 (751–820) с 01 и 02 | 22,8 | мал, мал |
-| 4 | `05`: текст файла по байту на символ | 826 (814–835) с 01 и 02 | 22,7 | средний, мал |
-| 5 | `04`: отпускать тела по мере записи IL | 836 (813–849) с 01 и 02 | 22,2 | мал, средний |
+| | stock, server GC | 1250 (1230–1443) | 26.5 | |
+| 1 | `01`: do not keep bodies for suppressors | 832 (806–842) | 26.6 | small, low |
+| 2 | `02`: do not rewrite the tree after nullable | 848 (821–881) with 01 | 23.7 | medium |
+| 3 | `03`: release symbols of locals after IL | 792 (751–820) with 01 and 02 | 22.8 | small, low |
+| 4 | `05`: file text at one byte per character | 826 (814–835) with 01 and 02 | 22.7 | medium, low |
+| 5 | `04`: release bodies as IL is written | 836 (813–849) with 01 and 02 | 22.2 | small, medium |
 
-Вклад 02, 04 и 05 в пик лежит на границе разброса. Патч 02 снижает расход процессора примерно на 10 %. Итог повторного прогона, по три запуска:
+The contribution of 02, 04 and 05 to the peak is at the edge of the spread. Patch 02 lowers CPU use by about 10%. The outcome of a repeated series, three runs each:
 
-| Проект | Сток | Патчи 01–06 | Патчи и малое поколение 0 |
+| Project | Stock | Patches 01–06 | Patches and small generation 0 |
 |---|---|---|---|
-| Roslyn | 1303 МБ (1192–1410), 26,3 с | 771 (765–783), 24,7 с | 605 (593–647), 24,2 с |
-| MudBlazor | 918 (908–942), 45,2 с | 891 (878–913), 49,6 с | 809 (788–846), 55,4 с |
-| OrchardCore, 192 проекта, один сервер | 1117 (1053–1307), 120 с | 1014 (977–1086), 121 с | 1006 (953–1103), 137 с |
+| Roslyn | 1303 MB (1192–1410), 26.3 s | 771 (765–783), 24.7 s | 605 (593–647), 24.2 s |
+| MudBlazor | 918 (908–942), 45.2 s | 891 (878–913), 49.6 s | 809 (788–846), 55.4 s |
+| OrchardCore, 192 projects, one server | 1117 (1053–1307), 120 s | 1014 (977–1086), 121 s | 1006 (953–1103), 137 s |
 
-Чередование вариантов показало, что на MudBlazor разница патчей и стока в пределах разброса и по памяти, и по времени (908 и 892 МБ), а на OrchardCore её нет (1013 и 1047 МБ). «Малое поколение 0» — это обычный GC без фонового потока с `GCgen0size` 16 МБ. На MudBlazor оно экономит около 100 МБ, но проекты с анализаторами замедляет на 12–26 %. Включать его стоит только без анализаторов.
+Alternating the variants showed that on MudBlazor the difference between the patches and stock is within the spread in both memory and time (908 and 892 MB), and that on OrchardCore there is none (1013 and 1047 MB). "Small generation 0" is the ordinary GC without a background thread and with `GCgen0size` of 16 MB. On MudBlazor it saves about 100 MB but slows projects with analyzers down by 12–26%. It should be enabled only without analyzers.
 
-DLL, PDB, ссылочные сборки, XML и диагностики совпали со стоком побайтно во всех запусках. В трёх проектах OrchardCore сверены только диагностики: их генератор даёт классам случайные имена, и сток не совпадает сам с собой. Собственные тесты Roslyn на патчах не запускались.
+DLLs, PDBs, reference assemblies, XML and diagnostics matched stock byte for byte in all runs. In three OrchardCore projects only diagnostics were compared: their generator gives classes random names, and stock does not match itself. Roslyn's own tests were not run on the patches.
 
-## Что не помогло
+## What did not help
 
-`06` (отпускать тела по ходу анализа) и `08` (связывать заново для анализаторов) на MudBlazor пик не снизили, `07` (ссылки через отображение файла) тоже. `GCConserveMemory` 5 и одна или две кучи вместо четырёх не вышли за разброс, `GCHeapAffinitizeMask` отдельно не проверялась. Без DATAS пик вырос до 1627 МБ. Одно ядро снижает пик стока на 15 % и замедляет на 16 %; с патчами одно ядро даёт 622 МБ за 28 с. Порядок методов не менялся: после 01 тело живёт только до генерации своего IL.
+`06` (release bodies as analysis proceeds) and `08` (bind again for analyzers) did not lower the peak on MudBlazor, nor did `07` (references through file mapping). `GCConserveMemory` 5 and one or two heaps instead of four stayed within the spread; `GCHeapAffinitizeMask` was not tested on its own. Without DATAS the peak grew to 1627 MB. One core lowers the stock peak by 15% and slows it down by 16%; with the patches one core gives 622 MB in 28 s. The order of methods was not changed: after 01 a body lives only until its IL is generated.
 
-## Что держать демону
+## What the daemon should keep
 
-После компиляции живо 30 МБ, после всего OrchardCore 40 МБ: общие таблицы строк и токенов, кэши анализаторов. Остальное у ОС — пустая память. Процесс инструмента после OrchardCore занимал 1023 МБ, после `GC.Collect(Aggressive)` 561, а после `malloc_trim(0)` 183 (один запуск). Стоковый сервер через 45 секунд простоя всё ещё держит 646–791 МБ.
+After a compilation 30 MB are live, after all of OrchardCore 40 MB: common string and token tables, analyzer caches. The rest held from the OS is empty memory. After OrchardCore the tool's process occupied 1023 MB, after `GC.Collect(Aggressive)` 561, and after `malloc_trim(0)` 183 (one run). After 45 seconds of idling the stock server still holds 646–791 MB.
 
-Прогретый процесс сам заметно не ускоряет: три компиляции Roslyn подряд заняли 28, 33 и 25 с. Помогут только сохранённые результаты фаз:
+A warm process by itself gives no noticeable speed-up: three compilations of Roslyn in a row took 28, 33 and 25 s. Only stored results of phases will help:
 
-| Держать | МБ | Какую фазу сберегает |
+| Keep | MB | Which phase it saves |
 |---|---|---|
-| зелёные деревья и тексты (с патчем 05) | 116 | разбор, 0,9 с |
-| IL и точки останова по методам, диагностики | 27 | тела методов, 15–20 с |
-| символы исходников и ссылок | 64–80 | объявления, 1,4 с |
+| green trees and texts (with patch 05) | 116 | parsing, 0.9 s |
+| IL and sequence points per method, diagnostics | 27 | method bodies, 15–20 s |
+| source and reference symbols | 64–80 | declarations, 1.4 s |
 
-Выгода оценена по времени фазы, переиспользование не измерялось. Мусор — связанные деревья, снимки nullable, семантические модели, биндеры, красные узлы, подставленные символы, буферы записи.
+The gain is estimated from the time of the phase; reuse was not measured. Garbage is: bound trees, nullable snapshots, semantic models, binders, red nodes, substituted symbols, write buffers.
 
-## С чего начать
+## Where to start
 
-Взять патч 01: пять строк и треть пика. Он касается и `sfah check`, потому что воркер так же подключает драйвер ради одних подавителей; эффект в воркере нужно измерить. Риск один: подавитель, которому нужна семантическая модель, свяжет тело заново. Затем добавить `malloc_trim` в `Trim` воркера на Linux, а потом 03 и 02. Патчи 04 и 05 дают последние проценты, 06–08 не нужны.
+Take patch 01: five lines and a third of the peak. It concerns `sfah check` too, because the worker attaches the driver for suppressors alone in the same way; the effect in the worker has to be measured. There is one risk: a suppressor that needs a semantic model will bind the body again. Then add `malloc_trim` to the worker's `Trim` on Linux, and after that 03 and 02. Patches 04 and 05 give the last few per cent, 06–08 are not needed.
 
-Повторить: `mise run profile:memory` (Linux с cgroup v1, root, больше часа). Данные лежат в `profiling/results/`.
+To repeat: `mise run profile:memory` (Linux with cgroup v1, root, more than an hour). The data is in `profiling/results/`.

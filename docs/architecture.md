@@ -1,80 +1,80 @@
-# Как sfah проверяет типы
+# How sfah checks types
 
-Описано по коду. Контракт — `BLUEPRINT.md`.
-## Кто есть кто
+Described from the code. The contract is `BLUEPRINT.md`.
+## Who is who
 
-CLI `sfah` на каждый вызов отправляет один запрос демону и при необходимости запускает его. Демон один на пользователя и сборку sfah. Он поднимает по воркеру на каждую версию SDK, следит за общим бюджетом памяти и ничего не знает про C#. Воркер — процесс .NET с Roslyn того SDK, который выбрал `dotnet` в этой папке. Все worktree с этим SDK попадают в один воркер.
+On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and sfah build. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C#. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
 
-Аргументы `csc` воркер получает у MSBuild (design-time сборка) и хранит как план решения. Когда меняются проектные файлы или набор файлов в worktree, план обновляется только для затронутых проектов, об этом следующий раздел. Атрибуты сборки в плане хранятся без хеша коммита и чужих путей, а файл в `obj` проверка не трогает. Сборки, которые цель MSBuild положила в `obj` и добавила в ссылки, хранятся в общем кэше: в новом worktree их ещё нет. Проекты проверяются по порядку зависимостей: вместо собранной DLL зависимый проект получает ссылочную сборку, посчитанную тут же. Поэтому `sfah check` не требует сборки.
+The worker gets the `csc` arguments from MSBuild (a design-time build) and stores them as the plan of the solution. When project files or the set of files in a worktree change, the plan is updated only for the affected projects; the next section covers this. Assembly attributes are stored in the plan without the commit hash and without foreign paths, and the check does not touch the file in `obj`. Assemblies that an MSBuild target put into `obj` and added to the references are stored in the shared cache: a new worktree does not have them yet. Projects are checked in dependency order: instead of a built DLL, a dependent project gets a reference assembly computed on the spot. That is why `sfah check` needs no build.
 
-## Как обновляется план
+## How the plan is updated
 
-Пока MSBuild планирует проект, задача `CollectInputs` записывает рядом с аргументами, как он выбирает файлы: элементы `Compile` и другие маски с уже раскрытыми свойствами, импортированные файлы, пути из условий `Exists`, маски внутри целей. По этой записи воркер сам повторяет выбор исходников и сверяет его с аргументами, которые назвал MSBuild. Модели верят, только если совпало всё.
+While MSBuild plans a project, the `CollectInputs` task records next to the arguments how it selects files: `Compile` items and other globs with properties already expanded, imported files, paths from `Exists` conditions, globs inside targets. From this record the worker repeats the selection of sources itself and compares it with the arguments MSBuild reported. The model is trusted only if everything matched.
 
-После изменения файлов воркер берёт из кэша самый похожий план того же решения и решает для каждого проекта:
+After files change, the worker takes the most similar plan of the same solution from the cache and decides for every project:
 
-- Файл `.cs` добавлен, удалён или перенесён, и модель уверена, чьим исходником он станет. Аргументы меняются без MSBuild.
-- Проекта изменение не касается. Он остаётся как был.
-- Во всех остальных случаях проект планирует MSBuild: решению подставляется временный фильтр `.slnf` только с такими проектами. Проекты, которые от них зависят, планируются следом, только если изменилось то, что они видят: выходы, ссылки или описание для NuGet.
+- A `.cs` file was added, deleted or moved, and the model is certain whose source it becomes. The arguments change without MSBuild.
+- The change does not concern the project. It stays as it was.
+- In all other cases MSBuild plans the project: the solution gets a temporary `.slnf` filter with only such projects. Projects that depend on them are planned afterwards only if what they see has changed: outputs, references or the description for NuGet.
 
-Уверенности нет, если имя отличается от маски только регистром, исходник добавлен дважды, состав `Compile` задан преобразованием другого списка, файл назван по имени в проектном файле, рядом с ним есть ещё не учтённый `.editorconfig`, проект создаёт код целями MSBuild. Файл `Directory.Build.*` или `Directory.Packages.props` затрагивает проекты, которые его импортируют, а новый — все проекты ниже своей папки. Изменение решения, `global.json`, `nuget.config` и `.rsp` требует планировать всё, как и правка, которая затрагивает больше двух третей проектов.
+There is no certainty if a name differs from a glob only in case, a source is added twice, `Compile` is defined by transforming another list, the file is named in the project file, there is an `.editorconfig` next to it that has not been taken into account yet, or the project creates code in MSBuild targets. A `Directory.Build.*` or `Directory.Packages.props` file affects the projects that import it, and a new one affects all projects below its folder. A change of the solution, `global.json`, `nuget.config` or `.rsp` requires planning everything, as does an edit that affects more than two thirds of the projects.
 
-Порядок файлов внутри маски MSBuild не обещает, и у каждого worktree он свой. В плане они идут по алфавиту, поэтому обновлённый план совпадает с новым. План с ошибками MSBuild обновлять нельзя, а результат частичного запуска с ошибкой не сохраняется. Не сохраняется и план, если файлы поменялись, пока работал MSBuild.
+MSBuild does not promise an order of files within a glob, and every worktree has its own. In the plan they are sorted alphabetically, so an updated plan equals a new one. A plan with MSBuild errors must not be updated, and the result of a partial run with an error is not saved. Neither is a plan if files changed while MSBuild was running.
 
-Папки, имя которых начинается с точки, в список файлов не входят, как и `node_modules` у проектов с SDK для веба: по умолчанию MSBuild их не компилирует. Если проект сам берёт оттуда исходники, новый файл в такой папке останется незамеченным до `sfah check --no-cache`.
+Folders whose name starts with a dot are not in the file list, nor is `node_modules` in projects with a web SDK: by default MSBuild does not compile them. If a project does take sources from there, a new file in such a folder goes unnoticed until `sfah check --no-cache`.
 
-`sfah check -v` пишет, откуда взялся план и о каких проектах спросили MSBuild. С `SFAH_VERIFY_INCREMENTAL=1` каждый обновлённый план сверяется с полным, который MSBuild делает заново. `scripts/test-plans.sh` проверяет так случайные операции с файлами на закреплённом открытом решении.
+`sfah check -v` says where the plan came from and which projects MSBuild was asked about. With `SFAH_VERIFY_INCREMENTAL=1` every updated plan is compared with a full one that MSBuild makes anew. `scripts/test-plans.sh` uses this to check random file operations on a pinned open solution.
 
-## Что общее
+## What is shared
 
-| Что | Где | Ключ |
+| What | Where | Key |
 |---|---|---|
-| планы MSBuild | диск | проектные файлы, список файлов относительно корня и содержимое входов кодогенерации. Проекты внутри плана лежат по содержимому, поэтому похожие планы почти не занимают места |
-| результаты проектов и ссылочные сборки | диск | все входы компиляции и версия компилятора |
-| метаданные фреймворка и пакетов | память воркера | содержимое DLL |
-| синтаксические деревья | память воркера | содержимое файла и настройки разбора |
-| корни — проверенные проекты целиком | память воркера | проект, а среди его корней ближайший по отличиям |
+| MSBuild plans | disk | project files, the list of files relative to the root and the content of code generation inputs. Projects inside a plan are stored by content, so similar plans take almost no space |
+| project results and reference assemblies | disk | all inputs of the compilation and the compiler version |
+| framework and package metadata | worker memory | content of the DLL |
+| syntax trees | worker memory | content of the file and parse options |
+| roots: projects checked in full | worker memory | the project, and among its roots the one with the fewest differences |
 
-Корень worktree в ключах заменяется меткой, поэтому одинаковые файлы в двух worktree дают один ключ. Нетронутый проект в новом worktree берётся с диска без компиляции. На диск попадают только зелёные результаты.
+In keys the worktree root is replaced with a mark, so identical files in two worktrees give one key. An untouched project in a new worktree is taken from disk without compiling. Only green results go to disk.
 
-## Корень и отличия
+## Root and differences
 
-Корень — проект после полной проверки: компиляция Roslyn, диагностики до фильтрации и список того, что искали тела методов каждого файла (его записывает патч Roslyn). Worktree описывается как корень плюс отличия, всегда относительно корня, а не другого worktree. Как устроено наложение и что им нельзя разделить — в `docs/reuse.md`.
+A root is a project after a full check: the Roslyn compilation, the diagnostics before filtering, and a list of what the method bodies of each file looked up (recorded by a Roslyn patch). A worktree is described as the root plus differences, always relative to the root and not to another worktree. How the overlay works and what it cannot share is described in `docs/reuse.md`.
 
-Когда у проекта нет готового результата, воркер сравнивает хеши его файлов, ссылки и настройки с корнями этого проекта и берёт ближайший. Конфигурация, символы, `NoWarn` и версии зависимостей выбору не мешают. Имя сборки, ключ подписи, базовая библиотека, версия языка, nullable и проверка переполнения должны совпадать, иначе общего почти не останется. Проверка идёт в путях корня: аргументы и конфигурация анализаторов переводятся в них, исходники читаются из worktree, ответ переводится обратно. После ответа от worktree в памяти ничего не остаётся, кроме деревьев в общем кэше, поэтому следующая правка снова считается от корня.
+When a project has no ready result, the worker compares the hashes of its files, its references and options with the roots of this project and takes the closest one. Configuration, preprocessor symbols, `NoWarn` and dependency versions do not prevent a match. The assembly name, signing key, base library, language version, nullable and overflow checking must be equal, otherwise almost nothing would be shared. The check runs in the paths of the root: arguments and analyzer configuration are translated into them, sources are read from the worktree, and the answer is translated back. After the answer nothing of the worktree stays in memory except trees in the shared cache, so the next edit is again computed from the root.
 
-Первый worktree создаёт корень, остальные в это время ждут. Новый корень появляется, когда до прежнего слишком далеко (больше половины файлов) или когда повторная работа из-за накопленных отличий обошлась дороже полной проверки. Каждый worktree обслуживает один корень. Корень исчезает, когда не осталось папок, которые им пользуются. Папку, где он был проверен, он пережить может. При нехватке памяти первыми уходят корни с наименьшим числом worktree.
+The first worktree creates the root while the others wait. A new root appears when the previous one is too far away (more than half of the files) or when repeated work caused by accumulated differences has cost more than a full check. Each worktree is served by one root. A root disappears when no folder uses it any more. It can outlive the folder in which it was checked. When memory is short, the roots with the fewest worktrees go first.
 
-Если отличия к корню не приложить, проект проверяется целиком. Пользователь видит только время, а причину показывает `sfah status`. Обычные причины: ошибки в объявлениях корня, изменились общие using или атрибуты сборки, отличия затронули больше половины файлов.
+If the differences cannot be applied to the root, the project is checked in full. The user sees only the time; `sfah status` shows the reason. Common reasons: errors in the declarations of the root, changed global usings or assembly attributes, differences that affect more than half of the files.
 
-## Что стоит правка
+## What an edit costs
 
-Меняются тела — заново связываются изменённые файлы и остальные части их `partial`-типов. Ссылочная сборка та же, поэтому зависимые проекты берутся из кэша. Меняются члены, типы, константы, набор файлов или версия зависимости — вдобавок связываются файлы, где встречаются изменившиеся имена, и наследники. Тогда ссылочную сборку строит временная компиляция, и зависимые проекты получают новый ключ. `NoWarn` и уровни предупреждений связывания не требуют.
+When bodies change, the changed files and the other parts of their `partial` types are bound again. The reference assembly is the same, so dependent projects come from the cache. When members, types, constants, the set of files or a dependency version change, files that mention the changed names and derived types are bound as well. In that case a temporary compilation builds the reference assembly, and dependent projects get a new key. `NoWarn` and warning levels require no binding.
 
-Генераторы запускаются на каждой проверке, и изменившиеся у них файлы тоже входят в отличия. Генераторы и подавители видят деревья с параметрами разбора своего worktree. Файл с перехватчиками и файл, вызов в котором он подменяет, проверяются вместе. Если какой-то анализатор не загрузился, корень это помнит, и сообщение получает каждый worktree со своими путями. Генератор, который сам читает диск по пути исходника, увидит файлы корня.
+Generators run on every check, and the files they changed are part of the differences too. Generators and suppressors see trees with the parse options of their own worktree. A file with interceptors and the file whose call it intercepts are checked together. If an analyzer failed to load, the root remembers it, and every worktree gets the message with its own paths. A generator that reads the disk by itself through the path of a source sees the files of the root.
 
-## Красный результат
+## Red result
 
-Ложная ошибка хуже пропущенной: агент пойдёт чинить правильный код. Поэтому полная проверка, нашедшая ошибки с общим кэшем, повторяется без него. Если без кэша ошибок нет, возвращается зелёный результат, кэши в памяти сбрасываются, а расхождение считается в `sfah status`. Проект с ошибками только в телах методов после подтверждения может быть корнем. Красные результаты на диск не пишутся.
+A false error is worse than a missed one: the agent will go and repair correct code. Therefore a full check that found errors with the shared cache is repeated without it. If there are no errors without the cache, the green result is returned, the in-memory caches are dropped and the mismatch is counted in `sfah status`. A project with errors only in method bodies can become a root after confirmation. Red results are not written to disk.
 
-Ответ по корню подчиняется тому же правилу. Зелёный отдаётся сразу. Красный подтверждается полной проверкой этого проекта без кэша, поэтому правка с ошибкой стоит дороже правки без неё. Если ответы разошлись, возвращается полный, а кэши в памяти сбрасываются. Когда файлы изменились прямо во время проверки, разница расхождением не считается.
+An answer from a root follows the same rule. A green one is returned at once. A red one is confirmed by a full check of that project without the cache, so an edit with an error costs more than one without. If the answers differ, the full one is returned and the in-memory caches are dropped. When files changed during the check itself, a difference does not count as a mismatch.
 
-Иногда компилятор отказывает, не называя причины (CS7038). Один процесс обслуживает тысячи компиляций, и такая ошибка бывает следом испорченного состояния Roslyn или генератора, а не кода. Демон один раз повторяет запрос в новом воркере. Если ошибка осталась, она верна, и до следующего зелёного ответа воркеры в этом worktree из-за неё не заменяются.
+Sometimes the compiler refuses without naming a reason (CS7038). One process serves thousands of compilations, and such an error can be the trace of a corrupted state of Roslyn or a generator rather than of the code. The daemon repeats the request once in a new worker. If the error remains, it is genuine, and workers are not replaced because of it in this worktree until the next green answer.
 
-Зависимые от проекта с ошибками не проверяются, если у него нет ссылочной сборки: в выводе они помечены «пропущен».
+Projects that depend on a project with errors are not checked if it has no reference assembly: the output marks them as skipped.
 
-## Очередь, память и отмена
+## Queue, memory and cancellation
 
-Работу ограничивают двое. Демон решает, чей запрос начнётся: сборкам он даёт `SFAH_PARALLEL` мест (по умолчанию треть ядер, не меньше двух), проверкам вчетверо больше, потому что проверка почти всё время ждёт своих проектов. Пока идёт проверка, сборки уступают ей одно место, если их больше одного. Воркер решает, сколько проектов компилируется одновременно: не больше того же `SFAH_PARALLEL` на все запросы вместе, и места тоже делятся поровну между worktree: проверка одного файла не ждёт сотню проектов соседа. Место в воркере занимает только сама компиляция. Ждать другого проекта или MSBuild с занятым местом нельзя, поэтому два ограничения не блокируют друг друга.
+Two parties limit the work. The daemon decides whose request starts: builds get `SFAH_PARALLEL` slots (by default a third of the cores, at least two), checks get four times as many, because a check spends almost all its time waiting for its projects. While a check is running, builds give up one slot to it if there is more than one. The worker decides how many projects are compiled at once: no more than the same `SFAH_PARALLEL` for all requests together, and these slots are also divided evenly between worktrees: a check of one file does not wait for a hundred projects of a neighbour. Only the compilation itself occupies a slot in the worker. Waiting for another project or for MSBuild while holding a slot is not allowed, so the two limits do not block each other.
 
-Память всех воркеров демон держит в бюджете: вытесняет кэши, затем останавливает свободный воркер, а если и этого мало, пускает запросы по одному. MSBuild и стоковый `csc` в бюджет не входят, и воркер запускает их по одному. `sfah status` и `sfah doctor` очереди не ждут.
+The daemon keeps the memory of all workers within the budget: it evicts caches, then stops an idle worker, and if that is not enough, admits requests one at a time. MSBuild and the stock `csc` are not part of the budget, and the worker runs them one at a time. `sfah status` and `sfah doctor` do not wait in the queue.
 
-Когда клиент ушёл, демон сразу освобождает место и просит воркер прервать запрос. Прерванная компиляция не попадает ни в кэш на диске, ни в корни, а уже готовые проекты того же запроса остаются. `sfah stop` завершает воркеры вместе с их MSBuild: проверка отвечает, что демон остановлен (код 2), а начатая сборка продолжается со стоковым `csc`.
+When a client has gone, the daemon frees its slot at once and asks the worker to abort the request. An aborted compilation enters neither the disk cache nor the roots, while projects of the same request that are already finished stay. `sfah stop` ends the workers together with their MSBuild: a check answers that the daemon has been stopped (code 2), and a build in progress continues with the stock `csc`.
 
-После обновления программы новые запросы идут новому демону. Старый доделывает начатое и выходит. Кэш на диске у них общий, а бюджет памяти в это время у каждого свой.
+After the program is updated, new requests go to the new daemon. The old one finishes what it started and exits. They share the disk cache, but each has its own memory budget during that time.
 
-## Обычная сборка
+## Ordinary build
 
-После `sfah link` MSBuild вместо `csc` запускает `sfah`. Компиляция идёт в том же воркере с теми же деревьями, метаданными и кэшем результатов, но без корней. Если демон не может выполнить запрос, запускается стоковый `csc`.
+After `sfah link` MSBuild runs `sfah` instead of `csc`. The compilation happens in the same worker with the same trees, metadata and result cache, but without roots. If the daemon cannot serve the request, the stock `csc` runs.
 
-Roslyn хранит связанные тела методов до конца компиляции, если к ней подключён хоть один анализатор. SDK всегда подключает подавители, а готовые тела им не нужны, поэтому патч `0004` их в этом случае не хранит. На сборке `Microsoft.CodeAnalysis.CSharp` пик воркера упал с 1256–1289 до 882–890 МБ, время и байты сборки те же. На `sfah check` патч не влияет: проверка подключает подавители после связывания тел, и только если им есть что подавлять.
+Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. When building `Microsoft.CodeAnalysis.CSharp` the worker's peak fell from 1256–1289 to 882–890 MB, with the same time and the same bytes of the assembly. The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.

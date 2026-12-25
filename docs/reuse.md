@@ -1,88 +1,88 @@
-# Что worktree берёт у корневой компиляции
+# What a worktree takes from the root compilation
 
-Корень — проверенная компиляция проекта. Worktree описан как корень плюс отличия, всегда относительно корня, а не другого worktree. Изменённые файлы он объявляет и связывает сам. Остальные типы для него — тонкие обёртки над символами корня, тот же механизм Roslyn, который подставляет другую версию сборки. Обёртка создаётся, только когда к типу обратились.
+A root is a checked compilation of a project. A worktree is described as the root plus differences, always relative to the root and not to another worktree. It declares and binds the changed files itself. All other types are thin wrappers over the symbols of the root, the same Roslyn mechanism that substitutes another version of an assembly. A wrapper is created only when its type is accessed.
 
-Так проверяет воркер: библиотека лежит в `worker/src/Reuse/`, выбор корня — в `worker/src/Roots.cs`, порядок проверки описан в `docs/architecture.md`. В `reuse/` остались измеритель и сверка, они собирают ту же библиотеку.
+This is how the worker checks: the library is in `worker/src/Reuse/`, the choice of the root in `worker/src/Roots.cs`, and the order of a check is described in `docs/architecture.md`. `reuse/` still holds the meter and the comparison, which build the same library.
 
-В таблице — собственная память второй компиляции и доля объектов, взятых у корня. Измерено снимком кучи: своё — то, что достижимо только из второй компиляции. Newtonsoft.Json — 244 файла, корень 40 МБ; компилятор C# — 1171 файл, корень 289 МБ. «Было» — вторая компиляция, построенная обычным способом на общих деревьях и метаданных: так воркер держал worktree раньше. Сейчас вторая компиляция живёт только во время проверки. Доля включает метаданные и синтаксис, поэтому важнее мегабайты. Числа для Polly и ядра Roslyn лежат в `reuse/numbers/`.
+The table shows the memory of its own that the second compilation needs and the share of objects taken from the root. Measured with a heap snapshot: own is what is reachable only from the second compilation. Newtonsoft.Json has 244 files and a root of 40 MB; the C# compiler has 1171 files and a root of 289 MB. "Before" is a second compilation built the ordinary way on shared trees and metadata: this is how the worker used to keep a worktree. Now the second compilation lives only during the check. The share includes metadata and syntax, so the megabytes matter more. Numbers for Polly and the Roslyn core are in `reuse/numbers/`.
 
-| Что изменилось | Цель | Newtonsoft.Json, было | стало | Компилятор C#, было | стало |
+| What changed | Target | Newtonsoft.Json, before | after | C# compiler, before | after |
 |---|---|---|---|---|---|
-| Правка тела метода | ≥99% | 6,5 МБ, 83,3% | 0,3 МБ, 99,1% | 68,2 МБ, 76,1% | 8,1 МБ, 97,1% |
-| Правка API одного типа | ≥95% | 6,5 МБ, 83,3% | 0,3 МБ, 99,1% | 68,3 МБ, 76,1% | 8,1 МБ, 97,1% |
-| `NoWarn`, уровни предупреждений | всё | 10,5 МБ, 72,9% | 0,0 МБ, 99,9% | 118,2 МБ, 58,7% | 0,0 МБ, 99,9% |
-| Optimize, отладка, выходной файл | всё | 10,5 МБ, 72,9% | 0,0 МБ, 99,9% | 118,2 МБ, 58,6% | 0,0 МБ, 99,9% |
-| Символ, который никто не спрашивает | всё | 23,3 МБ, 39,6% | 0,0 МБ, 99,9% | 208,9 МБ, 27,3% | 0,0 МБ, 99,9% |
-| Символ, который спрашивают | кроме файлов с `#if` и зависимых | 23,5 МБ, 39,2% | 4,6 МБ, 89,3% | 211,4 МБ, 26,8% | 116,0 МБ, 55,2% |
-| Другая версия одной зависимости | всё, кроме неё и зависимых | 11,0 МБ, 71,6% | 1,7 МБ, 95,6% | 127,0 МБ, 55,6% | 2,3 МБ, 99,1% |
-| Версия языка | часть синтаксиса, метаданные | 23,6 МБ, 39,1% | 9,8 МБ, 74,5% | 210,9 МБ, 26,7% | 110,6 МБ, 60,2% |
-| Nullable | деревья, метаданные, объявления | 10,5 МБ, 72,9% | 5,8 МБ, 85,0% | 117,6 МБ, 58,8% | 59,7 МБ, 78,5% |
-| Проверка переполнения | деревья, метаданные, объявления | 10,5 МБ, 72,9% | 5,8 МБ, 85,0% | 118,1 МБ, 58,7% | 60,3 МБ, 78,3% |
-| `unsafe` | деревья, метаданные, объявления | 10,4 МБ, 73,0% | 0,1 МБ, 99,6% | 118,3 МБ, 58,6% | 2,5 МБ, 99,1% |
-| Другой целевой фреймворк | синтаксис без `#if`, пакеты | 33,9 МБ, 16,9% | 16,1 МБ, 59,8% | 244,9 МБ, 18,8% | 93,3 МБ, 68,0% |
+| Edit of a method body | ≥99% | 6.5 MB, 83.3% | 0.3 MB, 99.1% | 68.2 MB, 76.1% | 8.1 MB, 97.1% |
+| Edit of one type's API | ≥95% | 6.5 MB, 83.3% | 0.3 MB, 99.1% | 68.3 MB, 76.1% | 8.1 MB, 97.1% |
+| `NoWarn`, warning levels | everything | 10.5 MB, 72.9% | 0.0 MB, 99.9% | 118.2 MB, 58.7% | 0.0 MB, 99.9% |
+| Optimize, debug, output file | everything | 10.5 MB, 72.9% | 0.0 MB, 99.9% | 118.2 MB, 58.6% | 0.0 MB, 99.9% |
+| A preprocessor symbol nobody asks about | everything | 23.3 MB, 39.6% | 0.0 MB, 99.9% | 208.9 MB, 27.3% | 0.0 MB, 99.9% |
+| A preprocessor symbol that is asked about | except files with `#if` and dependents | 23.5 MB, 39.2% | 4.6 MB, 89.3% | 211.4 MB, 26.8% | 116.0 MB, 55.2% |
+| Another version of one dependency | everything except it and its dependents | 11.0 MB, 71.6% | 1.7 MB, 95.6% | 127.0 MB, 55.6% | 2.3 MB, 99.1% |
+| Language version | part of the syntax, metadata | 23.6 MB, 39.1% | 9.8 MB, 74.5% | 210.9 MB, 26.7% | 110.6 MB, 60.2% |
+| Nullable | trees, metadata, declarations | 10.5 MB, 72.9% | 5.8 MB, 85.0% | 117.6 MB, 58.8% | 59.7 MB, 78.5% |
+| Overflow checking | trees, metadata, declarations | 10.5 MB, 72.9% | 5.8 MB, 85.0% | 118.1 MB, 58.7% | 60.3 MB, 78.3% |
+| `unsafe` | trees, metadata, declarations | 10.4 MB, 73.0% | 0.1 MB, 99.6% | 118.3 MB, 58.6% | 2.5 MB, 99.1% |
+| Another target framework | syntax without `#if`, packages | 33.9 MB, 16.9% | 16.1 MB, 59.8% | 244.9 MB, 18.8% | 93.3 MB, 68.0% |
 
-Цель по телу достигнута на обычном файле: 99,1% и 99,4% (`OverloadResolutionResult.cs`). В таблице для компилятора C# стоит файл partial-класса из 39 частей: они делят члены и повторяются вместе. На маленьком Polly выходит 98,4%, это 0,2 МБ. Цель по API достигнута в таблице, но не всегда: зависимые файлы ищутся по имени члена, и новая перегрузка метода с частым именем в компиляторе C# повторила 296 файлов, доля упала до 87%.
+The target for bodies is met on an ordinary file: 99.1% and 99.4% (`OverloadResolutionResult.cs`). For the C# compiler the table shows a file of a partial class with 39 parts: they share members and are repeated together. The small Polly comes to 98.4%, which is 0.2 MB. The target for API is met in the table, but not always: dependent files are found by member name, and a new overload of a method with a common name in the C# compiler repeated 296 files, and the share fell to 87%.
 
-## Что получилось в воркере
+## What came out in the worker
 
-`src/Quartz` из Quartz.NET, 673 файла, SDK 11.0.100, 4 ядра, до двух целевых фреймворков в каждой проверке. Worktree отличаются от первого одной правкой: тело, член, `NoWarn`, символ или новый файл. Живая куча воркера после сборки мусора:
+`src/Quartz` from Quartz.NET, 673 files, SDK 11.0.100, 4 cores, up to two target frameworks per check. Worktrees differ from the first by one edit: a body, a member, `NoWarn`, a preprocessor symbol or a new file. Live heap of the worker after a garbage collection:
 
-| Worktree | Было | Стало |
+| Worktrees | Before | After |
 |---|---|---|
-| 1 | 173 МБ | 322 МБ |
-| 8 | 307 МБ | 327 МБ |
-| 30 | 659 МБ | 334 МБ |
+| 1 | 173 MB | 322 MB |
+| 8 | 307 MB | 327 MB |
+| 30 | 659 MB | 334 MB |
 
-Первый корень дороже: он хранит связанные символы обоих фреймворков. Каждый следующий worktree стоит 0,4 МБ вместо 17. Время `sfah check` после одного отличия во втором worktree, по одному замеру:
+The first root is more expensive: it keeps bound symbols of both frameworks. Each further worktree costs 0.4 MB instead of 17. Time of `sfah check` after one difference in the second worktree, one measurement each:
 
-| Отличие | Было, с | Стало, с |
+| Difference | Before, s | After, s |
 |---|---|---|
-| тело метода | 14,3 | 3,6 |
-| новый член | 11,3 | 6,6 |
-| ошибка в теле | 20,0 | 12,4 |
-| `NoWarn` | 11,3 | 4,4 |
-| optimize | 11,9 | 4,0 |
-| символ, который никто не спрашивает | 12,2 | 4,3 |
-| `unsafe` | 9,9 | 7,2 |
-| версия языка | 12,4 | 10,0 |
-| nullable | 10,2 | 8,1 |
-| проверка переполнения | 10,5 | 10,2 |
+| method body | 14.3 | 3.6 |
+| new member | 11.3 | 6.6 |
+| error in a body | 20.0 | 12.4 |
+| `NoWarn` | 11.3 | 4.4 |
+| optimize | 11.9 | 4.0 |
+| a preprocessor symbol nobody asks about | 12.2 | 4.3 |
+| `unsafe` | 9.9 | 7.2 |
+| language version | 12.4 | 10.0 |
+| nullable | 10.2 | 8.1 |
+| overflow checking | 10.5 | 10.2 |
 
-Последние три проверяются целиком. Следующая правка тела в том же worktree занимает 1,3 с вместо 8,3. В проекте есть перехватчики, старый воркер такие правки не ускорял.
+The last three are checked in full. The next body edit in the same worktree takes 1.3 s instead of 8.3. The project has interceptors, and the old worker did not speed up such edits.
 
-## Как решается, что повторять
+## How it is decided what to repeat
 
-- Объявления изменённых файлов сравниваются со старыми. Повторяются файлы, где встречается изменившееся имя, и наследники, и так до тех пор, пока набор не перестанет расти.
-- Дерево годится при другом наборе символов, если его `#if` и `[Conditional]` про отличия не спрашивают. Иначе файл разбирается заново, и при том же результате внутренние узлы остаются общими.
-- Диагностики хранятся до фильтрации, поэтому `NoWarn` и уровни предупреждений работы не требуют.
-- У зависимости сравниваются две версии: повторяются файлы, которые называют отличия.
-- Перехватчик привязан к тексту другого файла, поэтому файл с ним и файл с вызовом всегда повторяются оба.
-- Если отличия затронули больше половины файлов, общие using, атрибуты сборки или тип, известный компилятору, проект проверяется целиком. Деревья и метаданные при этом остаются общими.
+- The declarations of changed files are compared with the old ones. Files that mention a changed name and derived types are repeated, and so on until the set stops growing.
+- A tree is valid under another set of preprocessor symbols if its `#if` and `[Conditional]` do not ask about the differences. Otherwise the file is parsed again, and if the result is the same the internal nodes stay shared.
+- Diagnostics are stored before filtering, so `NoWarn` and warning levels require no work.
+- Two versions of a dependency are compared: files that name the differences are repeated.
+- An interceptor is tied to the text of another file, so the file with it and the file with the call are always both repeated.
+- If the differences affect more than half of the files, global usings, assembly attributes or a type known to the compiler, the project is checked in full. Trees and metadata still stay shared.
 
-## Что нельзя разделить
+## What cannot be shared
 
-- Версия языка записана в каждом дереве и видна связыванию и анализаторам. Внутренние узлы общие, обёртки деревьев и символы свои.
-- Nullable и проверка переполнения меняют связывание каждого тела. Тело связывается только на символах своей компиляции, а у корня другие настройки, поэтому символы объявляются заново. Цель «объявления общие» здесь не достигнута: нужны два владельца у одного символа, это уже не маленький патч.
-- Другой фреймворк меняет базовую библиотеку, а с ней `object`, `string` и все типы, которые на них ссылаются.
-- Символ, от которого зависит тип, нужный всем, затрагивает почти весь проект: в компиляторе C# 766 файлов из 1171, в ядре Roslyn 1032 из 1055.
-- Обёртки не годятся для выпуска сборки. Если поверхность проекта изменилась, ссылочную сборку делает временная компиляция, после выпуска её никто не держит.
+- The language version is stored in every tree and is visible to binding and analyzers. The internal nodes are shared; the tree wrappers and symbols are not.
+- Nullable and overflow checking change the binding of every body. A body is bound only on symbols of its own compilation, and the root has other options, so symbols are declared again. The target "declarations are shared" is not met here: it needs two owners of one symbol, which is no longer a small patch.
+- Another framework changes the base library, and with it `object`, `string` and every type that refers to them.
+- A preprocessor symbol on which a type needed by everyone depends affects almost the whole project: 766 of 1171 files in the C# compiler, 1032 of 1055 in the Roslyn core.
+- Wrappers are not fit for emitting an assembly. If the surface of a project has changed, a temporary compilation makes the reference assembly, and nobody keeps it after the emit.
 
-## Почему наложение
+## Why an overlay
 
-Рассматривались три способа. Оценки второго и третьего — по чтению кода, прототипа у них нет.
+Three ways were considered. The estimates of the second and third come from reading the code; they have no prototype.
 
-| Способ | Память | Патч | Риск |
+| Way | Memory | Patch | Risk |
 |---|---|---|---|
-| Обёртки над символами корня | своё только у отличий | 24 файла, 260 новых строк, 186 из них в отдельном файле | проверки, которые узнают символ по классу; их ищет сверка |
-| Корень как сборка с закрытыми членами | похоже, плюс символы метаданных | меньше | теряются места в коде, partial, nullable-анализ и тексты ошибок |
-| Состояние по содержимому под тонкой оболочкой | лучше всех, в том числе для nullable | переписать символы исходников | очень высокий, каждый новый SDK заново |
+| Wrappers over the symbols of the root | own memory only for differences | 24 files, 260 new lines, 186 of them in a separate file | checks that recognise a symbol by its class; the comparison looks for them |
+| The root as an assembly with private members | similar, plus metadata symbols | smaller | source locations, partial, nullable analysis and error texts are lost |
+| Content-addressed state under a thin shell | the best, for nullable too | rewrite source symbols | very high, all over again for every new SDK |
 
-Первый прототип подошёл, второй не понадобился.
+The first prototype was good enough, and a second was not needed.
 
-## Чем проверено
+## How it was verified
 
-Случайные правки сверялись с чистой проверкой: диагностики и ссылочная сборка. До переноса в воркер 36 500 правок маленького проекта `reuse/probe`, собранного из опасных конструкций, и 1185 правок четырёх настоящих проектов на SDK 10.0.404 и 11.0.100 расхождений не дали. Раньше сверка нашла ошибки, они исправлены. После переноса повторены 600 правок `reuse/probe` и по 60 на разницу в настройках, расхождений нет. Смена версии зависимости проверена на Polly, Newtonsoft.Json и на `reuse/probe` с изменённой `System.Console`. Собственные тесты Roslyn с патчем прошли на 10.0.404: 13 885 тестов символов и 1132 теста record, partial и обязательных членов. На 11.0.100 они не запускались. Правки искусственные, поэтому нужна ещё сверка на истории коммитов.
+Random edits were compared with a clean check: diagnostics and the reference assembly. Before the move into the worker, 36,500 edits of the small project `reuse/probe`, made of dangerous constructs, and 1185 edits of four real projects on SDK 10.0.404 and 11.0.100 gave no mismatches. Earlier the comparison had found bugs, which are fixed. After the move, 600 edits of `reuse/probe` and 60 for each difference in options were repeated without mismatches. A changed dependency version was checked on Polly, Newtonsoft.Json and `reuse/probe` with a modified `System.Console`. Roslyn's own tests passed with the patch on 10.0.404: 13,885 symbol tests and 1132 tests of records, partial and required members. They were not run on 11.0.100. The edits are artificial, so a comparison on commit history is still needed.
 
-Корень не держит умерший worktree, а после смерти последнего worktree освобождается сам. Повторить: `reuse/build.sh`, затем `reuse/fuzz.sh`.
+A root does not keep a dead worktree alive, and it is released itself after the last worktree dies. To repeat: `reuse/build.sh`, then `reuse/fuzz.sh`.
 
-Общее дерево хранит символы препроцессора корня. Отличаются только те, о которых файл не спрашивает, но анализатор может прочитать их через `tree.Options`. Поэтому в воркере генераторы и подавители получают деревья с параметрами своего worktree. Внутренние узлы у таких деревьев общие.
+A shared tree carries the preprocessor symbols of the root. Only those differ that the file does not ask about, but an analyzer can read them through `tree.Options`. Therefore generators and suppressors in the worker get trees with the options of their own worktree. The internal nodes of such trees are shared.

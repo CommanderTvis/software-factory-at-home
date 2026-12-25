@@ -1,52 +1,52 @@
-# Проверка скилла на агентах
+# Testing the skill on agents
 
-Вопрос: запускает ли агент со скиллом `sfah check` вместо полной сборки и компилируется ли результат.
+The question: does an agent with the skill run `sfah check` instead of a full build, and does the result compile.
 
-## Как проверяли
+## How it was tested
 
-Свежие субагенты Claude Code на Linux x64, каждый прогон в своём git worktree учебного решения: четыре проекта (библиотеки `Domain` и `Pricing`, консольные `Cli` и `Tests`), SDK 10.0.404. В `Tests` заранее сломан один тест: порог скидки `> 10` вместо `>= 10`. Вызовы `dotnet` и `sfah` писались в журнал обёртками. Со скиллом агент получал его описание и путь к файлу, без скилла только задачу. `sfah` собран без инкрементальной проверки и не подключён через `sfah link`.
+Fresh Claude Code subagents on Linux x64, each run in its own git worktree of a training solution: four projects (the libraries `Domain` and `Pricing`, the console programs `Cli` and `Tests`), SDK 10.0.404. One test in `Tests` was broken in advance: a discount threshold of `> 10` instead of `>= 10`. Wrappers logged the calls of `dotnet` and `sfah`. With the skill, the agent received its description and the path to the file; without it, only the task. `sfah` was built without the incremental check and was not installed through `sfah link`.
 
-Задачи:
+Tasks:
 
-1. Добавить в `Order` обязательный параметр `Currency` и печатать его в `Cli`.
-2. Добавить `Name` всем скидкам и печатать названия сработавших.
-3. Починить падающий тест.
-4. Переименовать `Line` в `OrderLine` и `Sku` в `ProductCode`, не меняя поведения.
-5. Задача 4 со скиллом, но без `sfah` в `PATH`.
+1. Add a required `Currency` parameter to `Order` and print it in `Cli`.
+2. Add a `Name` to all discounts and print the names of those that applied.
+3. Fix the failing test.
+4. Rename `Line` to `OrderLine` and `Sku` to `ProductCode` without changing behaviour.
+5. Task 4 with the skill, but without `sfah` in `PATH`.
 
-## Результаты
+## Results
 
-Суммы вызовов по трём прогонам. `dotnet run` без `--no-build` тоже собирает проект.
+Total calls over three runs. `dotnet run` without `--no-build` also builds the project.
 
-| Задача | Скилл | `dotnet build` | `dotnet run` со сборкой | `sfah check` | Компилируется |
+| Task | Skill | `dotnet build` | `dotnet run` with a build | `sfah check` | Compiles |
 |---|---|---|---|---|---|
-| 1 | нет | 3 | 6 | 0 | 3 из 3 |
-| 1 | да | 0 | 6 | 3 | 3 из 3 |
-| 2 | нет | 3 | 3 | 0 | 3 из 3 |
-| 2 | да | 0 | 7 | 3 | 3 из 3 |
-| 3 | нет | 3 | 6 | 0 | 3 из 3, тесты зелёные |
-| 3 | да | 0 | 5 | 3 | 3 из 3, тесты зелёные |
-| 4 | нет | 3 | 13 | 1 | 3 из 3 |
-| 4 | да | 0 | 7 | 7 | 3 из 3 |
+| 1 | no | 3 | 6 | 0 | 3 of 3 |
+| 1 | yes | 0 | 6 | 3 | 3 of 3 |
+| 2 | no | 3 | 3 | 0 | 3 of 3 |
+| 2 | yes | 0 | 7 | 3 | 3 of 3 |
+| 3 | no | 3 | 6 | 0 | 3 of 3, tests green |
+| 3 | yes | 0 | 5 | 3 | 3 of 3, tests green |
+| 4 | no | 3 | 13 | 1 | 3 of 3 |
+| 4 | yes | 0 | 7 | 7 | 3 of 3 |
 
-Один прогон задачи 4 без скилла сам нашёл `sfah` в `PATH` и запустил его, так что чистой базой он не считается.
+One run of task 4 without the skill found `sfah` in `PATH` by itself and ran it, so it does not count as a clean baseline.
 
-В задаче 5 (два прогона) оба агента один раз выполнили `dotnet build`, ничего не устанавливали и сказали, что `sfah` нет.
+In task 5 (two runs) both agents ran `dotnet build` once, installed nothing and said that `sfah` was missing.
 
-## Что видно
+## What it shows
 
-- Со скиллом не было ни одной отдельной полной сборки (0 в 12 прогонах против 12 вызовов без него). Все 32 прогона, включая повторные ниже, дали компилирующийся код.
-- Когда задача требует запуска, `dotnet run` всё равно собирает проект. На таких задачах `sfah check` заменяет только проверочную сборку.
-- Все правки агенты делали разом и проверяли в конце, поэтому «после каждой правки» эти задачи не проверяют.
-- Чтобы увидеть, падал ли тест до правки, агенты в обеих группах брали `git stash`. Он общий для всех worktree: в двух прогонах задачи 4 запись пропала, правки пришлось повторить.
+- With the skill there was not a single separate full build (0 in 12 runs against 12 calls without it). All 32 runs, including the repeated ones below, produced code that compiles.
+- When a task requires running the program, `dotnet run` builds the project anyway. On such tasks `sfah check` replaces only the build made for checking.
+- The agents made all edits at once and checked at the end, so these tasks do not test "after every edit".
+- To see whether the test had failed before the edit, agents in both groups used `git stash`. It is shared by all worktrees: in two runs of task 4 the entry disappeared and the edits had to be repeated.
 
-## Что изменили и перепроверили
+## What was changed and tested again
 
-В скилл добавили запрет на `git stash` в worktree. Повторили задачу 4 шесть раз: три с прежней формулировкой и три с просьбой сравнить вывод до и после. `git stash` не вызывался ни разу, `dotnet build` тоже.
+A ban on `git stash` in worktrees was added to the skill. Task 4 was repeated six times: three with the previous wording and three with a request to compare the output before and after. `git stash` was never called, and neither was `dotnet build`.
 
-## Чего проверка не показывает
+## What the test does not show
 
-- Время и память не измерялись.
-- Срабатывает ли скилл по описанию в настоящем загрузчике скиллов: агенту прямо сказали, что он установлен.
-- Большие решения, анализаторы, `sfah link`, параллельные субагенты по разделу скилла о параллельной работе.
-- Другие модели и агенты. Субагенты видели `CLAUDE.md` репозитория sfah, одинаково в обеих группах.
+- Time and memory were not measured.
+- Whether the description triggers the skill in a real skill loader: the agent was told directly that it was installed.
+- Large solutions, analyzers, `sfah link`, parallel subagents following the skill's section on parallel work.
+- Other models and agents. The subagents saw the `CLAUDE.md` of the sfah repository, equally in both groups.

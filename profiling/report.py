@@ -14,30 +14,30 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-TITLE = "Память компилятора C#: сток и демон sfah"
+TITLE = "C# compiler memory: stock and the sfah daemon"
 # Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
 AREAS = {
-    "runtime": "Код, JIT и память вне кучи",
-    "text": "Тексты и зелёные узлы",
-    "trees": "Синтаксические деревья",
-    "metadata": "Метаданные ссылок",
-    "symbols": "Символы исходников",
-    "bodies": "Тела методов: связывание и анализ",
-    "emit": "IL, PDB и буферы записи",
-    "live": "Живые объекты, состав ещё не измерен",
-    "other": "Остальные живые объекты",
-    "garbage": "Мусор и пустая куча",
+    "runtime": "Code, JIT and memory outside the heap",
+    "text": "Source texts and green nodes",
+    "trees": "Syntax trees",
+    "metadata": "Reference metadata",
+    "symbols": "Source symbols",
+    "bodies": "Method bodies: binding and analysis",
+    "emit": "IL, PDB and write buffers",
+    "live": "Live objects, not broken down yet",
+    "other": "Other live objects",
+    "garbage": "Garbage and empty heap",
 }
-STOCK = ("Сток, корень", ["stock-root"])
-SHARED = ("Сток, worktree, сервер компилятора общий с корнем", ["stock-worktree"])
+STOCK = ("Stock, root", ["stock-root"])
+SHARED = ("Stock, worktree, compiler server shared with the root", ["stock-worktree"])
 FIGURES = [
-    ("Проверка правки", "sfah check не пишет DLL и не запускает анализаторы, сток делает и то и другое.",
-     [STOCK, SHARED], ("Демон sfah, проверка", ["sfah-root", "sfah-worktree"])),
-    ("Равная работа: сток без анализаторов и записи DLL", "",
-     [("Сток, корень", ["stock-root-noemit"]), ("Сток, worktree", ["stock-worktree-noemit"])],
-     ("Демон sfah, проверка", ["sfah-root", "sfah-worktree"])),
-    ("Сборка DLL", "Обе стороны пишут DLL и запускают анализаторы.",
-     [STOCK, SHARED], ("Демон sfah, сборка", ["sfah-build-root", "sfah-build-worktree"])),
+    ("Checking an edit", "sfah check writes no DLL and runs no analyzers; stock does both.",
+     [STOCK, SHARED], ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
+    ("Equal work: stock without analyzers and without writing a DLL", "",
+     [("Stock, root", ["stock-root-noemit"]), ("Stock, worktree", ["stock-worktree-noemit"])],
+     ("sfah daemon, check", ["sfah-root", "sfah-worktree"])),
+    ("Building a DLL", "Both sides write a DLL and run analyzers.",
+     [STOCK, SHARED], ("sfah daemon, build", ["sfah-build-root", "sfah-build-worktree"])),
 ]
 PAD, AXIS, GAP, WIDTH, PLOT = 16, 44, 56, 1180, 230
 
@@ -73,11 +73,11 @@ def total(moment):
 
 
 def number(value, digits=0):
-    return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",").replace("-", "−")
+    return f"{value:,.{digits}f}".replace("-", "−")
 
 
 def seconds(value):
-    return number(value, 0 if value >= 100 else 1 if value >= 1 else 2) + " с"
+    return number(value, 0 if value >= 100 else 1 if value >= 1 else 2) + " s"
 
 
 def ticks(top):
@@ -102,10 +102,10 @@ def panel(data, names, left, top, sx, sy, height, limit):
     for mb in ticks(limit):
         y = base - mb * sy
         parts += [line("grid", left, y, left + max(width, 150), y), text(left - 6, y + 4, number(mb), "tick", "end")]
-    parts.append(text(left - 6, top - 10, "МБ", "tick", "end"))
+    parts.append(text(left - 6, top - 10, "MB", "tick", "end"))
     if not known:
         parts.append(f'<rect class="missing" x="{left}" y="{top}" width="150" height="{height}"/>')
-        parts.append(text(left + 75, top + height / 2, "ещё не измерено", "label", "middle"))
+        parts.append(text(left + 75, top + height / 2, "not measured yet", "label", "middle"))
         return parts, []
     zones, x0 = [], left
     for name in known:
@@ -134,7 +134,7 @@ def panel(data, names, left, top, sx, sy, height, limit):
         parts.append(f'<circle class="peak" cx="{px:.1f}" cy="{py:.1f}" r="3"/>')
         # Подпись пика не выходит за свой сценарий, если он достаточно широк.
         half = 34
-        parts.append(text(min(max(px, x0 + half), max(x1 - half, x0 + half)), py - 8, number(total(peak)) + " МБ", "value", "middle"))
+        parts.append(text(min(max(px, x0 + half), max(x1 - half, x0 + half)), py - 8, number(total(peak)) + " MB", "value", "middle"))
         # Выносная линия с временем.
         dim = base + 14
         parts += [line("extension", edge, base + 2, edge, dim + 4) for edge in (x0, x1)]
@@ -143,7 +143,7 @@ def panel(data, names, left, top, sx, sy, height, limit):
         middle = (x0 + x1) / 2
         parts.append(text(middle, dim + 17, seconds(scenario["seconds"]), "value", "middle"))
         if len(names) > 1:
-            parts.append(text(middle, dim + 32, "корень" if name.endswith("root") else "worktree", "label", "middle"))
+            parts.append(text(middle, dim + 32, "root" if name.endswith("root") else "worktree", "label", "middle"))
         zones.append({"x0": x0, "x1": x1, "top": top, "base": base, "moments": [
             [round(x, 1), round(at, 2), m["phase"], {a: round(v, 1) for a, v in m["mb"].items()}] for x, (at, m) in zip(xs, moments)]})
         x0 = x1
@@ -153,7 +153,7 @@ def panel(data, names, left, top, sx, sy, height, limit):
 
 def breakdown(data, columns, left, top):
     """Легенда и числа на пике каждого сценария: видно, какая область дала разницу."""
-    parts = [text(left, top, "На пике, МБ", "th")]
+    parts = [text(left, top, "At the peak, MB", "th")]
     right = [left + 292 + i * 76 for i in range(len(columns))]
     for x, (label, _) in zip(right, columns):
         for i, word in enumerate(label.split("|")):
@@ -165,12 +165,12 @@ def breakdown(data, columns, left, top):
                   text(left + 18, y + 16, AREAS[area], "legend")]
         parts += [text(x, y + 16, number(data[n]["peak"][1]["mb"].get(area, 0)) if n in data else "—", "cell", "end") for x, (_, n) in zip(right, columns)]
         y += 23
-    parts += [line("axis", left, y, right[-1], y), text(left, y + 17, "Всего", "name")]
+    parts += [line("axis", left, y, right[-1], y), text(left, y + 17, "Total", "name")]
     parts += [text(x, y + 17, number(total(data[n]["peak"][1])) if n in data else "—", "name", "end") for x, (_, n) in zip(right, columns)]
     if any(any(m["shared"].values()) for s in data.values() for _, m in s["moments"]):
         parts += [f'<rect x="{left}" y="{y + 32}" width="11" height="11" style="fill:var(--text)"/>',
                   f'<rect class="swatch" x="{left}" y="{y + 32}" width="11" height="11" style="fill:url(#shared)"/>',
-                  text(left + 18, y + 42, "штриховка: уже занято корнем, worktree это только читает", "legend")]
+                  text(left + 18, y + 42, "hatched: already held by the root, the worktree only reads it", "legend")]
     return parts, y + 50
 
 
@@ -194,12 +194,12 @@ def figure(data, lefts, right):
     parts.append(text(other, 34, right[0], "name"))
     drawn, found = panel(data, right[1], other, 58, sx, sy, PLOT, limit)
     parts, zones = parts + drawn, zones + found
-    columns = [("Сток|корень", stock[0]), ("Сток|worktree", stock[1]), ("sfah|корень", right[1][0]), ("sfah|worktree", right[1][1])]
+    columns = [("Stock|root", stock[0]), ("Stock|worktree", stock[1]), ("sfah|root", right[1][0]), ("sfah|worktree", right[1][1])]
     drawn, bottom = breakdown(data, columns, other - AXIS + 8, 58 + PLOT + 96)
     height = max(y - 20, bottom)
     width = max(WIDTH, other - AXIS + 8 + 292 + 3 * 76 + PAD)
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" class="bench" viewBox="0 0 {width:.0f} {height:.0f}" width="100%" role="img" '
-            f'aria-label="Области памяти компилятора по времени"><defs>'
+            f'aria-label="Compiler memory areas over time"><defs>'
             '<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
             '<path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>'
             '<pattern id="shared" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
@@ -209,7 +209,7 @@ def figure(data, lefts, right):
 
 
 def table(data):
-    head = ("Сценарий", "Время", "Размах", "Пик, МБ", "Остаётся после, МБ", "Процессор", "Запусков")
+    head = ("Scenario", "Time", "Range", "Peak, MB", "Held afterwards, MB", "CPU", "Runs")
     rows = ""
     for name, scenario in data.items():
         s = scenario["summary"]
@@ -247,10 +247,10 @@ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inv
 const z=ZONES[i].find(z=>p.x>=z.x0&&p.x<=z.x1&&p.y>=z.top-20&&p.y<=z.base);if(!z)return hide();
 const m=z.moments.reduce((a,b)=>Math.abs(b[0]-p.x)<Math.abs(a[0]-p.x)?b:a);
 for(const [k,v] of Object.entries({x1:m[0],x2:m[0],y1:z.top,y2:z.base,visibility:'visible'}))cursor.setAttribute(k,v);
-const f=v=>Math.round(v).toLocaleString('ru');const sum=Object.values(m[3]).reduce((a,b)=>a+b,0);tip.replaceChildren();
+const f=v=>Math.round(v).toLocaleString('en');const sum=Object.values(m[3]).reduce((a,b)=>a+b,0);tip.replaceChildren();
 const row=(name,value,color)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('b');
 if(color){const c=document.createElement('i');c.style.background='var(--'+color+')';s.append(c)}s.append(name);b.textContent=value;d.append(s,b);tip.append(d)};
-row(m[1].toLocaleString('ru')+' с, '+m[2],f(sum)+' МБ');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
+row(m[1].toLocaleString('en')+' s, '+m[2],f(sum)+' MB');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
 tip.style.display='block';const r=tip.getBoundingClientRect();
 tip.style.left=Math.min(e.clientX+14,innerWidth-r.width-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-r.height-8)+'px'})});"""
 
@@ -277,7 +277,7 @@ def main():
     notes = "".join(f'<p class="note">{html.escape(n)}</p>' for n in options.note)
     embedded = json.dumps(zones, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     options.out.write_text(
-        f'<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>{TITLE}</title><style>{STYLE}</style></head><body><h1>{TITLE}</h1>{notes}{body}'
+        f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{TITLE}</title><style>{STYLE}</style></head><body><h1>{TITLE}</h1>{notes}{body}'
         f'<div id="tip"></div><script>const AREAS={json.dumps(AREAS, ensure_ascii=False)},ZONES={embedded};{SCRIPT}</script></body></html>\n')
     print(options.out)
 

@@ -93,8 +93,8 @@ once() {
 
 chart() {
   "${tool[@]}" chart docs/memory-profile.svg \
-    "Стоковый компилятор: Microsoft.CodeAnalysis.CSharp" "$results/roslyn-stock-timeline.tsv" "$results/roslyn-stock-live.tsv" \
-    "С патчами 01–06" "$results/roslyn-patched-timeline.tsv" "$results/roslyn-patched-live.tsv"
+    "Stock compiler: Microsoft.CodeAnalysis.CSharp" "$results/roslyn-stock-timeline.tsv" "$results/roslyn-stock-live.tsv" \
+    "With patches 01–06" "$results/roslyn-patched-timeline.tsv" "$results/roslyn-patched-live.tsv"
 }
 
 profiling/build-tool.sh

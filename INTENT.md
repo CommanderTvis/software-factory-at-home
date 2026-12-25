@@ -1,131 +1,131 @@
-# Интент
+# Intent
 
-Записано 2026-12-24 по разговору с Claude. Кода пока нет. Идеи, если не сказано иное, принадлежат Рику и пересказаны своими словами. Полный лог, переписка с людьми и список покупателей лежат в `private/`, в git они не попадают.
+Written down on 2026-12-24 from a conversation with Claude. There is no code yet. Unless stated otherwise, the ideas belong to Rick and are retold in other words. The full log, correspondence with people and the list of buyers are in `private/` and never enter git.
 
-## Что это
+## What it is
 
-Один компилирующий демон на всю машину для жирных компиляторов: kotlinc, Roslyn, rustc, возможно Swift. Кэш у него общий для всех git worktree. К нему прилагается короткий скилл, который загружает любой агент. Команда называется `sfah`.
+One compile daemon per machine for the fat compilers: kotlinc, Roslyn, rustc, possibly Swift. Its cache is shared by all git worktrees. It comes with a short skill that any agent loads. The command is called `sfah`.
 
-Идея: жирные компиляторы (rustc, kotlinc, Roslyn) можно за пару дней работы сделать лёгкими, научить переиспользовать кэш между worktree и посадить на общий демон.
+The idea: in a couple of days of work, the fat compilers (rustc, kotlinc, Roslyn) can be made light, taught to reuse a cache between worktrees and put on a common daemon.
 
-Продуктовый слой подменяет бинарник компилятора собственным интерфейсом к этому демону.
+The product layer replaces the compiler binary with its own interface to this daemon.
 
-## Откуда боль
+## Where it hurts
 
-С worktree стало неудобно работать: двадцать компиляторов либо изнашивают SSD свопом, либо встают в очередь, и разработка неоправданно замедляется. В итоге приходится уводить всё в облако и поднимать 30 VM, чтобы 30 раз скомпилировать один и тот же файл.
+Working with worktrees has become awkward: twenty compilers either wear out the SSD with swap or queue up, and development slows down for no good reason. In the end everything has to move to the cloud, with 30 VMs started to compile the same file 30 times.
 
-В облако уходят именно там, где нет современного компилирующего демона.
+People move to the cloud exactly where there is no modern compile daemon.
 
-Демоны Gradle лёгкие, тяжёлые здесь Roslyn и kotlinc.
+Gradle daemons are light; the heavy ones here are Roslyn and kotlinc.
 
-## Тезис
+## Thesis
 
-Облачная фабрика агентов нужна потому, что компиляторы делают одну и ту же работу много раз. Почините компилятор, и хватит ноутбука.
+A cloud agent factory is needed because compilers do the same work many times. Fix the compiler and a laptop is enough.
 
-Тезис для публики: за облако платить не обязательно, это проблема инструментов, и двадцать агентов могут работать на своей машине, а не на арендованной по 20 долларов в час.
+The thesis for the public: you do not have to pay for the cloud, this is a tooling problem, and twenty agents can work on your own machine instead of a rented one at 20 dollars an hour.
 
-Это ехидный и громкий контрнарратив к мейнстриму: все уходят в облачные фабрики и оплачивают счета AWS там, где хватило бы обычного макбука на 30 агентов.
+It is a snarky and loud counter-narrative to the mainstream: everyone moves to cloud factories and pays AWS bills where an ordinary MacBook would do for 30 agents.
 
-Фабрика больше чем на одну VM — следствие недоработок в инструментах разработки.
+A factory larger than one VM is a consequence of shortcomings in developer tools.
 
-## Почему это будет важнее, а не наоборот
+## Why this will matter more, not less
 
-Когда начнут урезать R&D, основными расходами окажутся GPU на инференс и CPU на верификацию.
+When R&D gets cut, the main costs will be GPUs for inference and CPUs for verification.
 
-Токены дешевеют, кода становится больше, и каждую строку надо проверить. Сегодня CPU в деньгах почти незаметен рядом с инференсом, поэтому сейчас продаётся время: агент думает секунды, а сборку ждёт минуты.
+Tokens get cheaper, there is more code, and every line has to be checked. Today the CPU is almost invisible in money next to inference, so what sells now is time: the agent thinks for seconds and waits for the build for minutes.
 
-Рано или поздно код всё равно придётся компилировать, а если отложить это до деплоя, цикл обратной связи для агента растянется примерно до часа.
+Sooner or later the code has to be compiled anyway, and if that is put off until deployment, the agent's feedback loop stretches to about an hour.
 
-Агент уже достаточно хорошо пишет код без запуска, вероятно лучше человека. Можно было бы оставить компиляцию только на CI, но такая мысль возникает лишь потому, что компиляция дорогая. Для TypeScript это решено, для Kotlin, C# и Rust нет.
+An agent already writes code without running it well enough, probably better than a human. Compilation could be left to CI alone, but the thought only arises because compilation is expensive. For TypeScript this is solved; for Kotlin, C# and Rust it is not.
 
-От скорости зависит, как часто агент проверяет себя. Если проверка идёт секунду, её запускают после каждой правки, и ошибка всегда в том, что только что написано.
+Speed decides how often an agent checks itself. If a check takes a second, it runs after every edit, and the error is always in what was just written.
 
-## Проверка типов прежде всего
+## Type checking first
 
-AI-агенту часто достаточно одного фронтенда, но у многих компиляторов нет способа запустить только его. У TypeScript такой есть: `tsc --noEmit`.
+An AI agent often needs only the front end, but many compilers have no way to run just that. TypeScript has one: `tsc --noEmit`.
 
-Отсюда главный вход в продукт: `tsc --noEmit` для Kotlin и C#. Он полезен с первого агента, а не с тридцатого. Ошибка в такой проверке не попадает в продакшен, потому что финальную сборку делает обычная генерация кода.
+Hence the main way into the product: `tsc --noEmit` for Kotlin and C#. It is useful from the first agent, not the thirtieth. A mistake in such a check does not reach production, because the final build is done by ordinary code generation.
 
-У Rust кнопка есть, `cargo check`. Там претензия другая: каждый worktree заново проверяет тот же код.
+Rust has the button, `cargo check`. The complaint there is different: every worktree checks the same code again.
 
-## Почему не LSP
+## Why not LSP
 
-На собственном эвале Рика LSP ничего не дал. Выигрыш, если он есть, виден разве что на закрытых мегапроектах, которых не было в обучающих данных, а проекты бывают не только такими.
+In Rick's own eval LSP gave nothing. The gain, if there is one, shows at most on closed mega-projects that were not in the training data, and projects are not only like that.
 
-Если отобрать у агента тайпчекер, для нескольких популярных языков он напишет свой прямо в `/tmp`.
+Take the type checker away from an agent, and for several popular languages it will write its own right in `/tmp`.
 
-LSP помогает искать, а искать модель умеет грепом. Проверку ей заменить нечем: без неё она пишет свою, плохую. Здесь отвечает тот же самый компилятор, просто быстро.
+LSP helps to search, and a model can search with grep. It has nothing to replace checking with: without it, it writes its own, a bad one. Here the very same compiler answers, just quickly.
 
-## Решено
+## Decided
 
-- Хирургия, а не переписывание. Код проверок, ловерингов и пассов не меняется, поэтому плагины компиляторов работают без изменений.
-- Все языки делаются одновременно.
-- Подменяется компилятор, а не система сборки. Gradle и MSBuild запускаются как обычно.
-- Поддерживаются только latest и/или LTS.
-- Затронутые тесты определяет сам агент, отдельной команды для этого нет.
-- Своего агента и оркестратора нет, есть только скилл. Его описание работает как триггер.
-- Очередь есть, но это предохранитель. Без общего кэша она меняет своп на ожидание.
+- Surgery, not a rewrite. The code of checks, lowerings and passes does not change, so compiler plugins work unmodified.
+- All languages are done at the same time.
+- The compiler is replaced, not the build system. Gradle and MSBuild run as usual.
+- Only latest and/or LTS are supported.
+- The agent itself decides which tests are affected; there is no separate command for that.
+- There is no agent or orchestrator of our own, only a skill. Its description works as the trigger.
+- There is a queue, but it is a safety fuse. Without a shared cache it trades swap for waiting.
 
-Дерево для всех ловерингов ведёт себя как прежде, но внутри хранит ссылку на корень и дифф.
+To all lowerings a tree behaves as before, but inside it holds a reference to the root and a diff.
 
-Сами проверки, ловеринги и пассы менять незачем: в целевом сценарии это почти не сэкономит RAM. Дорогая часть работы — прогонять тесты компиляторов после изменений.
+There is no reason to change the checks, lowerings and passes themselves: in the target scenario that saves almost no RAM. The expensive part of the work is running the compilers' tests after the changes.
 
-Во многих языках всё для инкрементальной сборки и кэшей уже есть (адресация, сериализация кэшей и деревьев), не хватает только переиспользования между worktree.
+Many languages already have everything for incremental builds and caches (addressing, serialisation of caches and trees); only reuse between worktrees is missing.
 
-Выбирать один язык первым не нужно, всё делается одновременно.
+There is no need to pick one language first; everything is done at the same time.
 
-Быстрые замены выпускаются не для всех версий компиляторов, а только для latest и/или LTS.
+Fast replacements are not released for every compiler version, only for latest and/or LTS.
 
-Контрибутить в сами компиляторы незачем: проще сделать свои версии и доказать совместимость на 99,9%.
+There is no point in contributing to the compilers themselves: it is easier to make our own versions and prove 99.9% compatibility.
 
-## Доверие
+## Trust
 
-Формально доказать, что поведение всего компилятора сохранено, не получится. Остаются хирургичность изменений и регрессионные тесты, которыми наращивается число девяток.
+It is impossible to prove formally that the behaviour of a whole compiler is preserved. What remains is keeping the changes surgical and regression tests that add nines.
 
-Если проверки не тронуты, доказывать надо одно свойство: результат с кэшем равен результату без кэша. Ломают его забытая зависимость в ключе кэша, изменяемое состояние, утёкшее между worktree, и гонки.
+If the checks are untouched, one property has to be proven: a result with the cache equals the result without it. What breaks it is a forgotten dependency in the cache key, mutable state leaking between worktrees, and races.
 
-Чем проверять:
+What to test with:
 
-- собственные тесты компиляторов (в Kotlin, по словам Рика, порядка 100K кейсов);
-- каждый коммит из истории больших открытых проектов: стоковый компилятор против демона;
-- случайные последовательности правок и откатов сразу из многих worktree, со сравнением после каждого шага.
+- the compilers' own tests (in Kotlin, according to Rick, on the order of 100K cases);
+- every commit from the history of large open projects: the stock compiler against the daemon;
+- random sequences of edits and reverts from many worktrees at once, compared after every step.
 
-Ноль расхождений на N независимых прогонах даёт с 95% уверенностью частоту ошибок ниже 3/N: для 99,9% нужно около 3 тысяч прогонов, для 99,99% около 30 тысяч. Это верно только для кода, похожего на тестовый, поэтому проекты нужны разные.
+Zero mismatches in N independent runs give, with 95% confidence, an error rate below 3/N: 99.9% takes about 3 thousand runs, 99.99% about 30 thousand. This holds only for code similar to the tested code, so the projects have to be diverse.
 
-## Предложил Claude, Рик не подтверждал
+## Suggested by Claude, not confirmed by Rick
 
-- Зелёный результат отдавать сразу, а красный, полученный с участием кэша, перепроверять без него. Ложная ошибка опаснее пропущенной: агент пойдёт чинить правильный код.
-- Первым делом делить стандартную библиотеку и зависимости. Они одинаковы во всех worktree и не меняются от правок, так что это самый безопасный кусок.
-- В Kotlin начинать с Analysis API, а не с пакетного kotlinc.
-- Команды `sfah doctor`, `link`, `check`, `verify`, `install-skill`. Все придуманы, ни одной нет.
+- Return a green result at once, and check a red one obtained with the cache again without it. A false error is more dangerous than a missed one: the agent will go and repair correct code.
+- Share the standard library and dependencies first. They are the same in all worktrees and do not change with edits, so this is the safest piece.
+- In Kotlin, start with the Analysis API rather than batch kotlinc.
+- The commands `sfah doctor`, `link`, `check`, `verify`, `install-skill`. All are invented, none exists.
 
-## Языки за бортом
+## Languages left out
 
-TypeScript: `tsgo` и другие чекеры настолько лёгкие, что им не нужны ни хорошая инкрементальность, ни переиспользование объектов.
+TypeScript: `tsgo` and other checkers are so light that they need neither good incrementality nor object reuse.
 
-Есть языки, для которых идея безнадёжна: с макросами вроде Perl и Lisp.
+There are languages for which the idea is hopeless: those with macros, such as Perl and Lisp.
 
-Возможное продолжение — сделать то же самое для ставших модными языков с формальной верификацией: Lean, Dafny, Verus и прочих.
+A possible continuation is to do the same for the now fashionable languages with formal verification: Lean, Dafny, Verus and others.
 
-## Возражения, которые уже прозвучали
+## Objections already raised
 
-Непонятно, зачем это: уже с двумя-тремя агентами трудно управляться, а тридцать worktree пока есть у немногих. Сейчас такой уровень параллелизма есть только у тех, кто очень мало ревьюит, включая самого Рика. Но через год это может стать нормой для большинства проектов.
+It is unclear what this is for: two or three agents are already hard to manage, and few people have thirty worktrees so far. Today only those who review very little work with that much parallelism, Rick included. But in a year it may become the norm for most projects.
 
-Поэтому в питче первой идёт быстрая проверка типов, а тридцать агентов остаются видео и мемом.
+That is why the pitch leads with fast type checking, and thirty agents remain the video and the meme.
 
-В системах типов тьма краевых случаев, и они тьюринг-полные. Демон не решает типы сам, он запускает тот же чекер и запоминает результат.
+Type systems have a great many edge cases, and they are Turing complete. The daemon does not decide types itself; it runs the same checker and remembers the result.
 
-Поддержка и бэкпорты могут замучить. Только latest и LTS, и объём хирургии маленький.
+Maintenance and backports can wear you out. Only latest and LTS, and the amount of surgery is small.
 
-Остаются тесты. Их демон не ускоряет. Он отсекает сломанный код до тестов, а скилл велит гонять только затронутые.
+Tests remain. The daemon does not speed them up. It filters out broken code before the tests, and the skill says to run only the affected ones.
 
-## Чем тяжёл каждый компилятор (по памяти Claude, надо проверить)
+## What makes each compiler heavy (from Claude's memory, to be verified)
 
-- kotlinc: прогрев JVM и куча. Дерево K2 изменяемое и дорешивается по фазам, просто поделить его нельзя. Плагин Gradle уже отдаёт работу отдельному демону.
-- Roslyn: в основном куча. Синтаксические деревья неизменяемые, сервер компиляции уже есть, MSBuild позволяет указать свой путь к `csc`, для путей есть `PathMap`.
-- rustc: LLVM и мономорфизация. Выигрыш от демона здесь, скорее всего, наименьший. Процедурные макросы могут читать файлы и окружение, такие результаты кэшировать нельзя.
+- kotlinc: JVM warm-up and the heap. The K2 tree is mutable and is resolved in phases, so it cannot simply be shared. The Gradle plugin already hands work to a separate daemon.
+- Roslyn: mostly the heap. Syntax trees are immutable, a compile server already exists, MSBuild lets you set your own path to `csc`, and there is `PathMap` for paths.
+- rustc: LLVM and monomorphisation. The gain from a daemon is probably the smallest here. Procedural macros can read files and the environment, and such results must not be cached.
 
-## Строки для поста
+## Lines for a post
 
 - TypeScript got its 10x compiler. Kotlin, C# and Rust are still waiting.
 - You don't need a cloud agent factory. You need a compiler that isn't stupid.
@@ -136,10 +136,10 @@ TypeScript: `tsgo` и другие чекеры настолько лёгкие,
 - LSP tries to make the agent smarter. I just stop it from waiting.
 - We rented a datacenter to avoid fixing a compiler.
 
-Видео: обычный макбук, 30 агентов, ровный график памяти, рядом счётчик стоимости тридцати облачных машин. Агенты на видео гоняют и тесты.
+Video: an ordinary MacBook, 30 agents, a flat memory graph, next to it a cost counter for thirty cloud machines. The agents in the video run tests too.
 
-## Имя
+## Name
 
-Рику нравится название software-factory-at-home: длинное, зато мемное.
+Rick likes the name software-factory-at-home: long, but a good meme.
 
-На 2026-12-24 на GitHub нет репозиториев с таким именем, а оно и `sfah` свободны в Homebrew, npm и crates.io. Ничего не зарезервировано. `skill-issue` занято.
+As of 2026-12-24 GitHub has no repositories with this name, and both it and `sfah` are free in Homebrew, npm and crates.io. Nothing has been reserved. `skill-issue` is taken.

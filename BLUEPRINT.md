@@ -2,147 +2,147 @@
 id: sfah-daemon-cli-roslyn
 type: goal-and-requirements
 status: draft
-title: "sfah: демон компиляции, CLI и Roslyn"
+title: "sfah: compile daemon, CLI and Roslyn"
 tags: [product, architecture, roslyn]
 ---
-# sfah: демон компиляции, CLI и Roslyn
+# sfah: compile daemon, CLI and Roslyn
 
 ## Goal
 
-Один демон компиляции на всю машину и CLI `sfah`, через который с ним работают агенты и сборка. Пользователь держит много агентов в git worktree одного репозитория на ноутбуке. Ему нужны быстрая проверка типов после каждой правки и память, которая почти не растёт с числом worktree.
+One compile daemon for the whole machine and the `sfah` CLI, through which agents and builds talk to it. The user keeps many agents in git worktrees of one repository on a laptop. They need a fast type check after every edit and memory that barely grows with the number of worktrees.
 
-Продукт закрывает два пробела. У C# нет аналога `tsc --noEmit`, хотя агенту после правки часто достаточно фронтенда: `sfah check` даёт эту кнопку и полезен с первого агента. Существующее переиспользование не учитывает worktree: MSBuild пропускает только проект, у которого не изменилось ничего, и каждый worktree платит за всё заново. Общий между worktree кэш нужен начиная со второго агента.
+The product closes two gaps. C# has no counterpart to `tsc --noEmit`, although after an edit the front end is often all an agent needs: `sfah check` provides that button and is useful from the first agent. Existing reuse knows nothing about worktrees: MSBuild skips a project only if nothing in it has changed, and every worktree pays for everything again. A cache shared between worktrees is needed from the second agent on.
 
-Первый адаптированный компилятор — Roslyn (C#). Демон и CLI устроены так, чтобы Kotlin и Rust подключались новыми воркерами.
+The first adapted compiler is Roslyn (C#). The daemon and the CLI are built so that Kotlin and Rust can be added as new workers.
 
-## Форма системы
+## System shape
 
 ```mermaid
 flowchart LR
-    agent["Агент: sfah check"] --> daemon
-    msbuild["MSBuild: задача Csc"] --> shim["sfah csc"] --> daemon
-    daemon["Демон: маршрутизация, очередь, бюджет памяти"]
-    daemon --> w10["Воркер Roslyn, SDK 10"]
-    daemon --> w11["Воркер Roslyn, SDK 11"]
-    w10 --> c10[("Общий кэш воркера")]
-    w11 --> c11[("Общий кэш воркера")]
+    agent["Agent: sfah check"] --> daemon
+    msbuild["MSBuild: Csc task"] --> shim["sfah csc"] --> daemon
+    daemon["Daemon: routing, queue, memory budget"]
+    daemon --> w10["Roslyn worker, SDK 10"]
+    daemon --> w11["Roslyn worker, SDK 11"]
+    w10 --> c10[("Shared worker cache")]
+    w11 --> c11[("Shared worker cache")]
 ```
 
-Демон владеет жизнью процессов и общим бюджетом памяти. Воркер владеет компилятором и кэшем объектов. Всё, что знает про C#, находится в воркере.
+The daemon owns process lifetimes and the common memory budget. A worker owns the compiler and the object cache. Everything that knows about C# lives in the worker.
 
-## Демон и CLI
+## Daemon and CLI
 
-Воркер — отдельный процесс на каждую версию компилятора. Версии не смешиваются в одном процессе, а падение анализатора или генератора не роняет демон.
+A worker is a separate process per compiler version. Versions do not mix in one process, and a crash of an analyzer or generator does not bring the daemon down.
 
 !control select daemon-topology
-= Демон-супервизор и воркеры по версиям компилятора — один интерфейс для всех языков и изоляция сбоев
-- Один процесс .NET с Roslyn внутри — меньше всего кода, пока компилятор один
-- Отдельный сервер на каждый компилятор без общего демона — языки развиваются независимо
+= Supervisor daemon with a worker per compiler version — one interface for all languages and isolated failures
+- One .NET process with Roslyn inside — the least code while there is a single compiler
+- A separate server per compiler without a common daemon — languages evolve independently
 
-CLI запускается на каждую правку и каждую компиляцию, поэтому стартует мгновенно. Демон поднимается сам при первом обращении. CLI, демон и воркеры общаются через Unix-сокет на macOS и Linux и через именованный канал на Windows.
+The CLI runs on every edit and every compilation, so it starts instantly. The daemon starts by itself on first use. The CLI, the daemon and the workers talk over a Unix socket on macOS and Linux and over a named pipe on Windows.
 
 !control select core-language
-= Rust, один бинарник для CLI и демона — мгновенный старт и малая память в простое
-- C# с NativeAOT — один язык с воркером Roslyn
-- Go — проще всего писать супервизор процессов
+= Rust, one binary for the CLI and the daemon — instant start and little memory when idle
+- C# with NativeAOT — one language shared with the Roslyn worker
+- Go — the simplest way to write a process supervisor
 
 !control multi entry-points
-[x] `sfah check` — проверка типов без генерации кода, полезна с первого агента
-[x] Подмена `csc` в обычной сборке — `dotnet build` и тесты пользуются тем же демоном
-[x] `sfah verify` — сравнение со стоковым компилятором, основа доверия
-[ ] MCP-сервер — добавить, если агенты без терминала станут заметной долей
+[x] `sfah check` — type check without code generation, useful from the first agent
+[x] Replacing `csc` in the ordinary build — `dotnet build` and tests use the same daemon
+[x] `sfah verify` — comparison with the stock compiler, the basis of trust
+[ ] MCP server — add it if agents without a terminal become a noticeable share
 
 ## Roslyn
 
-`sfah` поставляет свою версию Roslyn: релизный тег и небольшой набор патчей. Патчи меняют то, как хранятся и переиспользуются данные компиляции. Код проверок, ловерингов и пассов остаётся стоковым, и публичный API не меняется, поэтому анализаторы и генераторы загружаются без изменений. Дерево для всех потребителей ведёт себя как прежде, а внутри хранит ссылку на общий корень и дифф worktree.
+`sfah` ships its own build of Roslyn: a release tag and a small set of patches. The patches change how compilation data is stored and reused. The code of checks, lowerings and passes stays stock and the public API does not change, so analyzers and generators load unmodified. To every consumer a tree behaves as before, while inside it holds a reference to the shared root and the worktree's diff.
 
 !control select roslyn-integration
-= Свои сборки Roslyn с точечными патчами поверх релизных тегов — позволяют делить между worktree то, что публичный API не делит
-- Стоковые сборки из SDK через публичный API — совпадение с `csc` и нулевая стоимость бэкпортов
-- Вклад в апстрим Roslyn — не нужно поддерживать патчи, если их примут
-- Доработка `VBCSCompiler` — готовый сервер компиляции и протокол MSBuild
+= Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot
+- Stock assemblies from the SDK through the public API — identical to `csc` and no cost of backports
+- Contributing to upstream Roslyn — no patches to maintain if they are accepted
+- Extending `VBCSCompiler` — an existing compile server and MSBuild protocol
 
-Цена этого выбора — перенос патчей на каждый новый релиз SDK. Набор остаётся маленьким, а поддерживаются только latest и LTS. Воркер обслуживает проект, когда его сборка соответствует версии Roslyn в SDK проекта, в остальных случаях работает стоковый `csc`.
+The price of this choice is carrying the patches over to every new SDK release. The set stays small, and only latest and LTS are supported. A worker serves a project when its build matches the Roslyn version in the project's SDK; in all other cases the stock `csc` runs.
 
 > [!IMPORTANT]
-> Синтаксические деревья Roslyn уже неизменяемы и делят узлы. Память на копию worktree уходит в основном на символы и связывание, а символы исходников привязаны к своей компиляции. Замер на 30 worktree определяет, что именно патчить, и делается раньше патчей.
+> Roslyn syntax trees are already immutable and share nodes. The memory per worktree copy goes mostly into symbols and binding, and source symbols are tied to their compilation. A measurement with 30 worktrees decides what exactly to patch and is done before the patches.
 
-Аргументы компиляции берутся у самого MSBuild: `sfah check` один раз выполняет design-time сборку, запоминает командную строку `csc` и повторяет запрос только после изменения проектных файлов или набора исходников.
+Compilation arguments come from MSBuild itself: `sfah check` runs a design-time build once, remembers the `csc` command line and asks again only after project files or the set of sources change.
 
 !control select project-inputs
-= Design-time сборка MSBuild — точные аргументы `csc` без компиляции
-- Binlog последней полной сборки — не требует отдельного прохода MSBuild
-- `MSBuildWorkspace` — готовая модель решения и проектов
+= MSBuild design-time build — exact `csc` arguments without compiling
+- Binlog of the last full build — needs no separate MSBuild pass
+- `MSBuildWorkspace` — a ready model of the solution and its projects
 
-`sfah link` подключает подмену на уровне пользователя, поэтому репозитории остаются без изменений.
+`sfah link` installs the replacement at user level, so repositories stay unchanged.
 
 !control select build-substitution
-= Пользовательский импорт MSBuild, задающий путь к `csc` — штатный механизм, действует на все проекты
-- `Directory.Build.props` в репозитории — настройка видна всей команде и CI
-- Замена `csc.dll` внутри SDK — перехватывает и сборки, игнорирующие свойства MSBuild
+= User-level MSBuild import that sets the path to `csc` — a standard mechanism that applies to all projects
+- `Directory.Build.props` in the repository — the setting is visible to the whole team and CI
+- Replacing `csc.dll` inside the SDK — also catches builds that ignore MSBuild properties
 
 !control multi check-scope
-[x] Диагностики объявлений и тел методов — это и есть ошибки типов
-[x] Генераторы исходников — без них сгенерированные типы дают ложные ошибки
-[x] Настройки проекта: nullable, `NoWarn`, warnings as errors — тот же вердикт, что у сборки
-[ ] Анализаторы — включить, если агенты регулярно падают на них в CI
+[x] Diagnostics of declarations and method bodies — these are the type errors
+[x] Source generators — without them generated types cause false errors
+[x] Project settings: nullable, `NoWarn`, warnings as errors — the same verdict as the build
+[ ] Analyzers — enable them if agents regularly fail on them in CI
 
-## Общий кэш
+## Shared cache
 
-Кэш адресуется содержимым, а пути нормализуются относительно корня worktree. Разделители и регистр путей приводятся к правилам файловой системы, поэтому ключ устроен одинаково на всех платформах. Одинаковый файл в тридцати worktree — одна запись. Проект с одинаковыми входами компилируется один раз.
+The cache is content-addressed, and paths are normalised relative to the worktree root. Separators and the case of paths follow the rules of the file system, so the key works the same way on all platforms. The same file in thirty worktrees is one entry. A project with the same inputs is compiled once.
 
 !control select cache-key
-= Хеш содержимого и относительный путь — совпадает между worktree
-- Абсолютный путь, размер и время изменения — дешевле считать, годится для одного worktree
-- Идентификаторы объектов git — бесплатны для неизменённых отслеживаемых файлов
+= Content hash and relative path — identical between worktrees
+- Absolute path, size and modification time — cheaper to compute, fine for a single worktree
+- Git object ids — free for unchanged tracked files
 
 !control multi shared-cache
-[x] Метаданные ссылок на сборки — фреймворк и NuGet одинаковы во всех worktree
-[x] Синтаксические деревья — общий корень и дифф на каждый worktree
-[x] Символы и связывание неизменённого кода — основной расход памяти, доступен только через патчи
-[x] Результаты целой компиляции — нетронутый проект в новом worktree бесплатен
-[x] Всё, на что не влияет смена параметров проекта — версия языка, зависимости и опции меняются в одном worktree, а остальное остаётся общим
-[ ] Выходы генераторов по отдельности — добавить, если генераторы займут заметную долю времени проверки
+[x] Metadata of referenced assemblies — the framework and NuGet are the same in all worktrees
+[x] Syntax trees — a shared root and a diff per worktree
+[x] Symbols and binding of unchanged code — the main memory cost, reachable only through patches
+[x] Results of a whole compilation — an untouched project in a new worktree is free
+[x] Everything that a change of project settings does not affect — language version, dependencies and options change in one worktree, the rest stays shared
+[ ] Generator outputs on their own — add them if generators take a noticeable share of check time
 
-Генератор может читать файлы и окружение мимо объявленных входов, и тогда результат из кэша устаревает. Ложная ошибка опаснее всего: агент начинает чинить правильный код.
+A generator can read files and the environment beyond its declared inputs, and then a cached result goes stale. A false error is the most dangerous outcome: the agent starts repairing correct code.
 
 !control select cached-failure-policy
-= Красный результат из кэша перепроверяется без кэша — агент не получает ложных ошибок
-- Все результаты отдаются сразу — минимальная задержка
-- Проекты с генераторами не кэшируют результаты — проще рассуждать о корректности
+= A red result from the cache is checked again without the cache — the agent gets no false errors
+- All results are returned at once — minimal latency
+- Projects with generators do not cache results — correctness is easier to reason about
 
-## Сборка и запуск
+## Build and launch
 
-Репозиторий один: крейт Rust для CLI и демона, проект C# для воркера. Пользователь ставит `sfah` через Homebrew на macOS и Linux и через winget на Windows, .NET SDK использует свой.
+There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The user installs `sfah` through Homebrew on macOS and Linux and through winget on Windows, and uses their own .NET SDK.
 
 ```shell
-sfah link      # подключить подмену csc
-sfah check     # проверить типы
-sfah verify    # сравнить со стоковым csc
+sfah link      # install the csc replacement
+sfah check     # check types
+sfah verify    # compare with the stock csc
 ```
 
 !control multi dotnet-versions
-[x] .NET 10 — текущий LTS
-[x] .NET 11 — последний релиз
-[ ] .NET 8 — добавить, если целевые пользователи остаются на нём после окончания поддержки
+[x] .NET 10 — the current LTS
+[x] .NET 11 — the latest release
+[ ] .NET 8 — add it if target users stay on it after its end of support
 
 !control multi platforms
-[x] macOS arm64 — ноутбук, ради которого всё делается
-[x] Linux x64 и arm64 — CI и удалённые машины
-[x] Windows — основная аудитория .NET на настольных машинах
+[x] macOS arm64 — the laptop all this is for
+[x] Linux x64 and arm64 — CI and remote machines
+[x] Windows — the main .NET audience on desktops
 
-Совместимость доказывается тестами самого Roslyn на патченой сборке и дифференциально: стоковый `csc` против демона на коммитах больших открытых проектов и на случайных правках из многих worktree одновременно. Сравниваются диагностики и выходные сборки при включённой детерминированной компиляции, на каждой поддерживаемой платформе. Цель — не меньше 99,9%: это около 3 тысяч независимых прогонов без расхождений.
+Compatibility is proven by Roslyn's own tests on the patched build and differentially: the stock `csc` against the daemon, on commits of large open projects and on random edits from many worktrees at once. Diagnostics and output assemblies are compared with deterministic compilation enabled, on every supported platform. The target is at least 99.9%: about 3 thousand independent runs without a mismatch.
 
 ## Decisions
 
-Архитектура держится на трёх выборах. Свой Roslyn с точечными патчами даёт общую память между worktree, а нетронутые проверки — те же ошибки. Демон с воркерами по версиям даёт место для Kotlin и Rust. Кэш по содержимому делает новый worktree дешёвым. Остальные решения записаны в блоках выше вместе с альтернативами.
+The architecture rests on three choices. An own Roslyn with targeted patches gives memory shared between worktrees, and its untouched checks give the same errors. A daemon with a worker per version leaves room for Kotlin and Rust. A content-addressed cache makes a new worktree cheap. The other decisions are recorded in the blocks above together with their alternatives.
 
 ## Invariants
 
-- Результат с кэшем равен результату без кэша и результату стокового `csc`.
-- Ключ кэша включает все объявленные входы и версию компилятора.
-- Патчи не меняют проверки, ловеринги, пассы и публичный API компилятора.
-- Изменяемое состояние компиляции принадлежит одному worktree.
-- Воркер не блокирует файлы worktree: анализаторы и генераторы загружаются из теневой копии, поэтому сборка и удаление worktree проходят и на Windows.
-- При недоступном демоне подменённый `csc` запускает стоковый, и сборка проходит.
-- Память всех воркеров укладывается в общий бюджет: сначала вытесняется кэш, затем запросы встают в очередь.
+- A result with the cache equals the result without it and the result of the stock `csc`.
+- The cache key includes all declared inputs and the compiler version.
+- The patches do not change the compiler's checks, lowerings, passes or public API.
+- Mutable compilation state belongs to one worktree.
+- A worker does not lock worktree files: analyzers and generators are loaded from a shadow copy, so building and deleting a worktree works on Windows too.
+- When the daemon is unavailable, the replaced `csc` runs the stock one and the build succeeds.
+- The memory of all workers fits a common budget: first the cache is evicted, then requests queue.
