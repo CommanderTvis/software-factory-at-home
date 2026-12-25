@@ -6,53 +6,188 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use interprocess::local_socket::traits::ListenerExt as _;
+use interprocess::local_socket::traits::{ListenerExt as _, Stream as _};
 use interprocess::local_socket::{ListenerOptions, Stream};
 
-use crate::protocol::{self, DaemonStatus, Request, Response, Stats, WorkerSpec, WorkerStatus};
+use crate::protocol::{
+    self, DaemonStatus, Request, Response, Stage, Stats, WorkerSpec, WorkerStatus, WorktreeStatus,
+};
+use crate::queue::{Kind, Queue};
 use crate::{client, paths};
 
-const WORKER_START: Duration = Duration::from_secs(20);
-const WORKER_IDLE: Duration = Duration::from_secs(15 * 60);
-const DAEMON_IDLE: Duration = Duration::from_secs(60 * 60);
-const MONITOR_PERIOD: Duration = Duration::from_secs(3);
+/// Как часто клиент слышит, что демон жив, а демон проверяет, что жив клиент.
+const BEAT: Duration = Duration::from_millis(250);
+const READ_REQUEST: Duration = Duration::from_secs(10);
+const WRITE_RESPONSE: Duration = Duration::from_secs(30);
+const PROBE: Duration = Duration::from_secs(1);
+const TRIM: Duration = Duration::from_secs(10);
+/// Вытеснение кэша останавливает воркер на сборку мусора, поэтому повторяется не чаще этого.
+const TRIM_PAUSE: Duration = Duration::from_secs(10);
+/// После неудачного запуска воркера компиляции сразу уходят стоковому csc.
+const START_PAUSE: Duration = Duration::from_secs(30);
+const MAX_CONNECTIONS: usize = 1024;
+const MAX_WORKTREES: usize = 256;
+const LOG_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+const TEMP_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+struct Limits {
+    tick: Duration,
+    daemon_idle: Duration,
+    worker_idle: Duration,
+    worker_start: Duration,
+    /// Воркер, который столько не отвечает на служебные запросы, завис.
+    worker_silence: Duration,
+    /// Столько отменённый запрос может доделываться, потом воркер заменяется новым.
+    abandoned: Duration,
+    /// Если столько времени ничего не завершалось, очередь не движется, и ждать её бесполезно.
+    stall: Duration,
+    log_bytes: u64,
+}
+
+impl Limits {
+    fn read() -> Self {
+        let time = paths::time_limit;
+        Self {
+            tick: time("tick", Duration::from_millis(500)),
+            daemon_idle: time("daemon-idle", Duration::from_secs(60 * 60)),
+            worker_idle: time("worker-idle", Duration::from_secs(15 * 60)),
+            worker_start: time("worker-start", Duration::from_secs(20)),
+            worker_silence: time("worker-silence", Duration::from_secs(120)),
+            abandoned: time("abandoned", Duration::from_secs(120)),
+            stall: time("stall", Duration::from_secs(5 * 60)),
+            log_bytes: paths::limit("log-bytes", 5 * 1024 * 1024),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Starting,
+    Ready,
+    /// Новых запросов не получает и завершается, когда ответит на начатые.
+    Retired,
+}
+
+struct WorkerState {
+    phase: Phase,
+    /// Запросы в воркере. Для отменённых указано время отмены.
+    requests: HashMap<u64, Option<Instant>>,
+    last_used: Instant,
+    /// Последний ответ на служебный запрос.
+    answered: Instant,
+    trimmed: Option<Instant>,
+    stats: Stats,
+}
+
+impl WorkerState {
+    /// Запросы, ответа на которые кто-то ждёт.
+    fn live(&self) -> usize {
+        self.requests.values().filter(|at| at.is_none()).count()
+    }
+}
 
 struct Worker {
     id: String,
+    pid: u32,
     endpoint: String,
+    log: PathBuf,
     child: Mutex<Child>,
-    active: AtomicUsize,
-    last_used: Mutex<Instant>,
+    state: Mutex<WorkerState>,
+}
+
+impl Worker {
+    fn exited(&self) -> bool {
+        !matches!(lock(&self.child).try_wait(), Ok(None))
+    }
+
+    /// Завершает воркер вместе с процессами, которые он запустил.
+    fn kill(&self) {
+        let mut child = lock(&self.child);
+        #[cfg(unix)]
+        if let Ok(group) = libc::pid_t::try_from(self.pid) {
+            // SAFETY: обычный системный вызов. Воркер запущен в собственной группе с этим номером.
+            unsafe { libc::killpg(group, libc::SIGKILL) };
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        if cfg!(unix) {
+            let _ = fs::remove_file(&self.endpoint);
+        }
+    }
+}
+
+struct Life {
+    /// Запросы на компиляцию и проверку, на которые ещё нет ответа.
+    serving: usize,
+    connections: usize,
+    last_used: Instant,
+    stopping: bool,
+}
+
+#[derive(Default)]
+struct Tree {
+    requests: u64,
+    projects: u64,
+    cached: u64,
+    last_used: u64,
 }
 
 struct Daemon {
     home: PathBuf,
+    endpoint: String,
+    /// Номер файла сокета: по этому адресу уже мог появиться сокет другого демона.
+    socket: Option<u64>,
+    /// Заблокирован, пока демон работает.
+    guard: File,
+    build: paths::Build,
     budget: u64,
-    workers: Mutex<HashMap<String, Arc<Worker>>>,
+    slots: usize,
+    limits: Limits,
+    started: Instant,
+    log: Mutex<()>,
+    numbers: AtomicU64,
     /// Память всех воркеров по последнему замеру.
     used: AtomicU64,
-    active: Mutex<usize>,
-    finished: Condvar,
-    last_used: Mutex<Instant>,
+    queue: Queue,
+    life: Mutex<Life>,
+    /// Новый воркер появляется и исчезает только под этой блокировкой.
+    workers: Mutex<Vec<Arc<Worker>>>,
+    workers_changed: Condvar,
+    failures: Mutex<HashMap<String, (Instant, String)>>,
+    trees: Mutex<HashMap<String, Tree>>,
+}
+
+/// Почему запрос остался без ответа воркера.
+enum Failure {
+    /// Клиент ушёл, отвечать некому.
+    Cancelled,
+    /// Воркер завершился, не ответив. Запрос можно повторить на новом.
+    Lost(io::Error),
+    Refused(String),
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn positive(name: &str) -> Option<u64> {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|value| *value > 0)
+}
+
 /// Бюджет памяти всех воркеров: `SFAH_MEMORY_MB` или четверть памяти машины,
 /// но не больше половины свободной сейчас.
 fn memory_budget() -> u64 {
-    if let Some(megabytes) = std::env::var("SFAH_MEMORY_MB")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-    {
-        return megabytes * 1024 * 1024;
+    if let Some(megabytes) = positive("SFAH_MEMORY_MB") {
+        return megabytes.saturating_mul(1024 * 1024);
     }
     let mut system = sysinfo::System::new();
     system.refresh_memory();
@@ -63,70 +198,166 @@ fn memory_budget() -> u64 {
 
 /// Одновременных компиляций: `SFAH_PARALLEL` или треть ядер. Каждая компиляция сама использует несколько потоков.
 fn parallelism() -> usize {
-    std::env::var("SFAH_PARALLEL")
-        .ok()
-        .and_then(|v| v.parse().ok())
+    positive("SFAH_PARALLEL")
+        .and_then(|value| usize::try_from(value).ok())
         .unwrap_or_else(|| {
             let cores = thread::available_parallelism().map_or(4, std::num::NonZero::get);
             (cores / 3).max(2)
         })
 }
 
+/// Демона запускает чей-то терминал или сборка. Унаследованные дескрипторы держали бы открытыми их каналы,
+/// и сборка ждала бы конца вывода, пока жив демон.
+fn close_inherited() {
+    #[cfg(unix)]
+    for descriptor in 3..1024 {
+        // SAFETY: вызывается первым, когда в процессе ещё нет ни своих файлов, ни других потоков.
+        unsafe { libc::close(descriptor) };
+    }
+}
+
+/// На macOS по умолчанию доступно 256 дескрипторов, а тридцати сборкам нужно больше.
+fn raise_descriptor_limit() {
+    #[cfg(unix)]
+    {
+        const WANTED: libc::rlim_t = 8192;
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: обе функции получают указатель на живую структуру.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) == 0 && limit.rlim_cur < WANTED
+            {
+                limit.rlim_cur = WANTED.min(limit.rlim_max);
+                libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn socket_number(endpoint: &str) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    fs::metadata(endpoint).ok().map(|metadata| metadata.ino())
+}
+
+#[cfg(not(unix))]
+fn socket_number(_: &str) -> Option<u64> {
+    None
+}
+
+/// Удаляет из папки всё, что подходит под условие и не менялось дольше `age`.
+fn remove_old(directory: &Path, age: Duration, matches: impl Fn(&Path) -> bool) {
+    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|elapsed| elapsed > age);
+        let path = entry.path();
+        if old && matches(&path) {
+            let _ = if path.is_dir() {
+                fs::remove_dir_all(path)
+            } else {
+                fs::remove_file(path)
+            };
+        }
+    }
+}
+
+fn is_dead_socket(path: &Path) -> bool {
+    #[cfg(unix)]
+    return path.extension() == Some("sock".as_ref())
+        && std::os::unix::net::UnixStream::connect(path)
+            .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused);
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 pub fn run() -> io::Result<()> {
+    close_inherited();
+    raise_descriptor_limit();
+    let build = paths::Build::current()?;
     let home = paths::home()?;
-    paths::private_dir(&home)?;
-    fs::create_dir_all(home.join("logs"))?;
-    let endpoint = paths::daemon_endpoint(&home)?;
+    for name in ["run", "logs", "cache", "tmp"] {
+        paths::private_dir(&home.join(name))?;
+    }
+    let name = build.daemon_name(&home);
+    let endpoint = paths::endpoint(&home, &name)?;
 
     // Блокировка живёт, пока жив процесс, поэтому сокет, оставшийся после сбоя, можно спокойно удалить.
-    let name = Path::new(&endpoint)
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    paths::private_dir(&home.join("run"))?;
-    let guard = File::create(home.join("run").join(format!("{name}.lock")))?;
+    let mut guard = File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(home.join("run").join(format!("{name}.lock")))?;
     if guard.try_lock().is_err() {
         return Ok(());
     }
+    let _ = guard.set_len(0);
+    let _ = write!(guard, "{}", std::process::id());
     if cfg!(unix) {
         let _ = fs::remove_file(&endpoint);
     }
     let listener = ListenerOptions::new()
         .name(paths::socket_name(&endpoint)?)
         .create_sync()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o600))?;
+    }
+    let _ = fs::remove_file(client::failure_mark(&endpoint));
 
+    let slots = parallelism();
     let daemon = Arc::new(Daemon {
+        socket: socket_number(&endpoint),
+        endpoint,
+        guard,
+        build,
         budget: memory_budget(),
         home,
-        workers: Mutex::default(),
+        slots,
+        limits: Limits::read(),
+        started: Instant::now(),
+        log: Mutex::default(),
+        numbers: AtomicU64::new(0),
         used: AtomicU64::new(0),
-        active: Mutex::new(0),
-        finished: Condvar::new(),
-        last_used: Mutex::new(Instant::now()),
+        queue: Queue::new(slots),
+        life: Mutex::new(Life {
+            serving: 0,
+            connections: 0,
+            last_used: Instant::now(),
+            stopping: false,
+        }),
+        workers: Mutex::default(),
+        workers_changed: Condvar::new(),
+        failures: Mutex::default(),
+        trees: Mutex::default(),
     });
-    daemon.log("запущен");
+    daemon.log(&format!(
+        "запущен, бюджет {} МБ, мест {slots}",
+        daemon.budget >> 20
+    ));
 
     let monitor = Arc::clone(&daemon);
-    let monitored = endpoint.clone();
-    thread::spawn(move || {
-        loop {
-            thread::sleep(MONITOR_PERIOD);
-            monitor.balance();
-            if *lock(&monitor.active) == 0 && lock(&monitor.last_used).elapsed() > DAEMON_IDLE {
-                monitor.exit(&monitored);
-            }
-        }
-    });
+    thread::Builder::new()
+        .name("monitor".into())
+        .spawn(move || monitor.watch())?;
 
     for connection in listener.incoming() {
         match connection {
-            Ok(stream) => {
-                let daemon = Arc::clone(&daemon);
-                let endpoint = endpoint.clone();
-                thread::spawn(move || daemon.serve(stream, &endpoint));
+            Ok(stream) => daemon.accept(stream),
+            Err(error) => {
+                daemon.log(&format!("соединение не принято: {error}"));
+                // Обычная причина — кончились дескрипторы. Без паузы цикл занял бы ядро и заполнил журнал.
+                thread::sleep(Duration::from_millis(100));
             }
-            Err(error) => daemon.log(&format!("соединение не принято: {error}")),
         }
     }
     Ok(())
@@ -134,121 +365,363 @@ pub fn run() -> io::Result<()> {
 
 impl Daemon {
     fn log(&self, message: &str) {
+        let _guard = lock(&self.log);
         let path = self.home.join("logs/daemon.log");
+        if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > self.limits.log_bytes) {
+            let _ = fs::rename(&path, self.home.join("logs/daemon.log.1"));
+        }
         if let Ok(mut file) = File::options().create(true).append(true).open(path) {
-            let seconds = std::time::SystemTime::now()
+            let seconds = SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs();
+            // Одна строка на событие, что бы ни пришло в сообщении.
+            let message = message.replace('\n', " ");
             let _ = writeln!(file, "{seconds} [{}] {message}", std::process::id());
         }
     }
 
-    fn serve(&self, mut stream: Stream, endpoint: &str) {
-        let Ok(request) = protocol::read::<Request>(&mut stream) else {
-            return;
+    /// Журнал воркера открыт самим воркером, поэтому он копируется и обрезается на месте.
+    fn rotate(&self, path: &Path) {
+        if fs::metadata(path).is_ok_and(|metadata| metadata.len() > self.limits.log_bytes) {
+            let mut old = path.as_os_str().to_owned();
+            old.push(".1");
+            let _ = fs::copy(path, old);
+            if let Ok(file) = File::options().write(true).open(path) {
+                let _ = file.set_len(0);
+            }
+        }
+    }
+
+    // Соединения
+
+    fn accept(self: &Arc<Self>, stream: Stream) {
+        {
+            let mut life = lock(&self.life);
+            if life.stopping || life.connections >= MAX_CONNECTIONS {
+                return;
+            }
+            life.connections += 1;
+        }
+        let daemon = Arc::clone(self);
+        let spawned = thread::Builder::new()
+            .name("request".into())
+            .spawn(move || {
+                daemon.serve(stream);
+                lock(&daemon.life).connections -= 1;
+            });
+        if let Err(error) = spawned {
+            lock(&self.life).connections -= 1;
+            self.log(&format!("нет потока для соединения: {error}"));
+        }
+    }
+
+    fn serve(self: &Arc<Self>, mut stream: Stream) {
+        let _ = stream.set_recv_timeout(Some(READ_REQUEST));
+        let _ = stream.set_send_timeout(Some(WRITE_RESPONSE));
+        let request = match protocol::read_limited::<Request>(&mut stream, protocol::MAX_REQUEST) {
+            Ok(request) => request,
+            // Клиент закрыл соединение, ничего не отправив: так проверяют, что демон запущен.
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return,
+            Err(error) => {
+                self.log(&format!("запрос не прочитан: {error}"));
+                let failure = Response::failure(format!("запрос не прочитан: {error}"));
+                let _ = protocol::write(&mut stream, &failure);
+                return;
+            }
         };
-        *lock(&self.last_used) = Instant::now();
         let response = match request.op.as_str() {
             "status" => Response {
                 daemon: Some(self.status()),
                 ..Response::default()
             },
             "stop" => {
+                self.log("получена команда остановки");
+                self.shut_down();
                 let _ = protocol::write(&mut stream, &Response::default());
-                self.exit(endpoint);
+                self.exit()
             }
-            _ => self.forward(&request),
+            "check" | "compile" | "verify" => {
+                {
+                    let mut life = lock(&self.life);
+                    life.serving += 1;
+                    life.last_used = Instant::now();
+                }
+                let response = self.perform(&request, &mut stream);
+                let delivered = response
+                    .as_ref()
+                    .map(|response| protocol::write(&mut stream, response));
+                if let Some(Err(error)) = delivered {
+                    self.log(&format!("ответ не доставлен: {error}"));
+                }
+                let mut life = lock(&self.life);
+                life.serving -= 1;
+                life.last_used = Instant::now();
+                return;
+            }
+            op => Response::failure(format!("неизвестная операция {op}")),
         };
         if let Err(error) = protocol::write(&mut stream, &response) {
             self.log(&format!("ответ не доставлен: {error}"));
         }
-        *lock(&self.last_used) = Instant::now();
     }
 
-    fn exit(&self, endpoint: &str) -> ! {
-        for worker in lock(&self.workers).values() {
-            let _ = lock(&worker.child).kill();
-        }
-        if cfg!(unix) {
-            let _ = fs::remove_file(endpoint);
-        }
-        self.log("остановлен");
-        std::process::exit(0)
-    }
+    // Запросы
 
-    fn forward(&self, request: &Request) -> Response {
+    /// Проводит запрос через очередь и воркер. None: клиент ушёл, не дождавшись.
+    fn perform(self: &Arc<Self>, request: &Request, stream: &mut Stream) -> Option<Response> {
         let Some(spec) = &request.worker else {
-            return Response::failure("запрос без воркера");
+            return Some(Response::failure("запрос без воркера"));
         };
-        self.enter();
-        // Воркер мог завершиться между запросами: одна новая попытка с новым процессом.
-        let mut result = self.attempt(spec, request);
-        if result.is_err() {
-            result = self.attempt(spec, request);
+        // Идентификатор становится именем файла журнала.
+        let plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+        if spec.id.is_empty() || spec.id.len() > 128 || !spec.id.chars().all(plain) {
+            return Some(Response::failure("недопустимый идентификатор воркера"));
         }
-        self.leave();
-        result.unwrap_or_else(|error| {
-            self.log(&format!("{}: {error}", spec.id));
-            Response::failure(format!("воркер {}: {error}", spec.id))
-        })
-    }
-
-    /// Пока память выше бюджета, новый запрос ждёт завершения начатых. Последний запрос не ждёт никого.
-    fn enter(&self) {
-        let mut active = lock(&self.active);
-        while *active > 0 && self.used.load(Ordering::Relaxed) > self.budget {
-            active = self
-                .finished
-                .wait_timeout(active, MONITOR_PERIOD)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
+        let began = Instant::now();
+        let mut waited = Duration::ZERO;
+        let result = self.run(request, spec, stream, began, &mut waited);
+        let outcome = match &result {
+            Ok(response) => {
+                self.remember(request, response);
+                match &response.error {
+                    Some(error) => format!("ошибка: {error}"),
+                    None => format!("код {}", response.exit_code),
+                }
+            }
+            Err(Failure::Cancelled) => "отменён клиентом".into(),
+            Err(Failure::Lost(error)) => format!("воркер не ответил: {error}"),
+            Err(Failure::Refused(error)) => format!("отказ: {error}"),
+        };
+        self.log(&format!(
+            "{} {}: {outcome}, {} мс, из них в очереди {}",
+            request.op,
+            request.root,
+            began.elapsed().as_millis(),
+            waited.as_millis()
+        ));
+        match result {
+            Ok(response) => Some(response),
+            Err(Failure::Cancelled) => None,
+            Err(Failure::Lost(error)) => Some(Response::failure(if self.is_stopping() {
+                "демон остановлен".into()
+            } else {
+                format!("воркер {}: {error}", spec.id)
+            })),
+            Err(Failure::Refused(error)) => Some(Response::failure(error)),
         }
-        *active += 1;
     }
 
-    fn leave(&self) {
-        *lock(&self.active) -= 1;
-        self.finished.notify_all();
+    fn run(
+        self: &Arc<Self>,
+        request: &Request,
+        spec: &WorkerSpec,
+        stream: &mut Stream,
+        began: Instant,
+        waited: &mut Duration,
+    ) -> Result<Response, Failure> {
+        let kind = if request.op == "check" {
+            Kind::Check
+        } else {
+            Kind::Background
+        };
+        // Первый кадр уходит сразу: клиент узнаёт, что демон принял запрос.
+        self.beat(stream, Stage::Queued)?;
+        let ticket = self.queue.enter(&request.root, kind);
+        while !ticket.wait(BEAT) {
+            self.beat(stream, Stage::Queued)?;
+            let stall = self.limits.stall;
+            if began.elapsed() > stall && self.queue.stalled() > stall {
+                return Err(Failure::Refused("очередь не движется".into()));
+            }
+        }
+        *waited = began.elapsed();
+
+        // Воркер мог завершиться между запросами или во время этого: одна новая попытка с новым процессом.
+        match self.attempt(request, spec, stream, began) {
+            Err(Failure::Lost(error)) if !self.is_stopping() => {
+                self.log(&format!("{}: {error}, повтор на новом воркере", spec.id));
+                self.attempt(request, spec, stream, began)
+            }
+            result => result,
+        }
     }
 
-    fn attempt(&self, spec: &WorkerSpec, request: &Request) -> io::Result<Response> {
-        let worker = self.worker(spec)?;
-        worker.active.fetch_add(1, Ordering::SeqCst);
+    /// Говорит клиенту, что запрос ещё в работе. Неудачная запись означает, что клиента больше нет.
+    fn beat(&self, stream: &mut Stream, stage: Stage) -> Result<(), Failure> {
+        if self.is_stopping() {
+            return Err(Failure::Refused("демон остановлен".into()));
+        }
+        let frame = Response {
+            stage: Some(stage),
+            ..Response::default()
+        };
+        protocol::write(stream, &frame).map_err(|_| Failure::Cancelled)
+    }
+
+    fn attempt(
+        self: &Arc<Self>,
+        request: &Request,
+        spec: &WorkerSpec,
+        stream: &mut Stream,
+        began: Instant,
+    ) -> Result<Response, Failure> {
+        let number = self.numbers.fetch_add(1, Ordering::Relaxed);
+        // Проверку повторяют после исправления, а сборка из ста проектов не должна ждать неисправный воркер сто раз.
+        let patience = if request.op == "compile" {
+            START_PAUSE
+        } else {
+            Duration::ZERO
+        };
+        let worker = loop {
+            match self.acquire(spec, number, began, patience)? {
+                Some(worker) => break worker,
+                None => self.beat(stream, Stage::Starting)?,
+            }
+        };
+        // Клиент мог уйти, пока запрос ждал: тогда компиляция не должна даже начаться.
+        if let Err(failure) = self.beat(stream, Stage::Running) {
+            self.release(&worker, number);
+            return Err(failure);
+        }
+
         let forwarded = Request {
             worker: None,
+            id: number.to_string(),
             ..request.clone()
         };
-        let result = client::send(&worker.endpoint, &forwarded);
-        worker.active.fetch_sub(1, Ordering::SeqCst);
-        *lock(&worker.last_used) = Instant::now();
-        if result.is_err() {
-            self.discard(&worker);
+        let (sender, receiver) = mpsc::channel();
+        let (daemon, target) = (Arc::clone(self), Arc::clone(&worker));
+        let spawned = thread::Builder::new().name("worker".into()).spawn(move || {
+            let result = client::send(&target.endpoint, &forwarded);
+            daemon.release(&target, number);
+            let _ = sender.send(result);
+        });
+        if let Err(error) = spawned {
+            self.release(&worker, number);
+            return Err(Failure::Refused(format!("нет потока: {error}")));
         }
-        result
+        loop {
+            match receiver.recv_timeout(BEAT) {
+                Ok(Ok(response)) => return Ok(response),
+                Ok(Err(error)) => {
+                    self.lost(&worker);
+                    return Err(Failure::Lost(error));
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(Failure::Refused("поток запроса завершился".into()));
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Err(failure) = self.beat(stream, Stage::Running) {
+                        self.abandon(&worker, number);
+                        return Err(failure);
+                    }
+                }
+            }
+        }
     }
 
-    fn worker(&self, spec: &WorkerSpec) -> io::Result<Arc<Worker>> {
-        // Запуск под блокировкой: одновременные запросы не должны поднять два одинаковых воркера.
+    fn remember(&self, request: &Request, response: &Response) {
+        let mut trees = lock(&self.trees);
+        if trees.len() >= MAX_WORKTREES
+            && !trees.contains_key(&request.root)
+            && let Some(oldest) = trees
+                .iter()
+                .min_by_key(|(_, tree)| tree.last_used)
+                .map(|(root, _)| root.clone())
+        {
+            trees.remove(&oldest);
+        }
+        let tree = trees.entry(request.root.clone()).or_default();
+        tree.last_used = self.numbers.fetch_add(1, Ordering::Relaxed);
+        tree.requests += 1;
+        if request.op == "compile" {
+            tree.projects += 1;
+            tree.cached += u64::from(response.from_cache);
+        } else {
+            tree.projects += u64::from(response.projects);
+            tree.cached += u64::from(response.cached_projects);
+        }
+    }
+
+    // Воркеры
+
+    /// Воркер, готовый принять запрос. None: он запускается, спросить надо ещё раз.
+    fn acquire(
+        self: &Arc<Self>,
+        spec: &WorkerSpec,
+        number: u64,
+        began: Instant,
+        patience: Duration,
+    ) -> Result<Option<Arc<Worker>>, Failure> {
         let mut workers = lock(&self.workers);
-        if let Some(worker) = workers.get(&spec.id) {
-            if lock(&worker.child).try_wait()?.is_none() {
-                return Ok(Arc::clone(worker));
+        // Проверяется под блокировкой: после остановки новый воркер запустить уже некому.
+        if self.is_stopping() {
+            return Err(Failure::Refused("демон остановлен".into()));
+        }
+        let current = workers
+            .iter()
+            .find(|worker| worker.id == spec.id && lock(&worker.state).phase != Phase::Retired)
+            .cloned();
+        if let Some(worker) = current {
+            let mut state = lock(&worker.state);
+            if state.phase == Phase::Starting {
+                drop(state);
+                drop(
+                    self.workers_changed
+                        .wait_timeout(workers, BEAT)
+                        .unwrap_or_else(PoisonError::into_inner),
+                );
+                return Ok(None);
             }
-            workers.remove(&spec.id);
+            if !worker.exited() {
+                state.requests.insert(number, None);
+                state.last_used = Instant::now();
+                drop(state);
+                return Ok(Some(worker));
+            }
+            state.phase = Phase::Retired;
+            drop(state);
+            self.sweep(&mut workers);
+        }
+        if let Some((at, error)) = lock(&self.failures).get(&spec.id)
+            && (*at >= began || at.elapsed() < patience)
+        {
+            return Err(Failure::Refused(error.clone()));
         }
 
+        // Запуск под блокировкой: одновременные запросы не должны поднять два одинаковых воркера.
+        let worker = self
+            .spawn(spec)
+            .map_err(|error| Failure::Refused(format!("воркер {}: {error}", spec.id)))?;
+        workers.push(Arc::clone(&worker));
+        drop(workers);
+        let daemon = Arc::clone(self);
+        let starting = Arc::clone(&worker);
+        let spawned = thread::Builder::new()
+            .name("start".into())
+            .spawn(move || daemon.await_start(&starting));
+        if let Err(error) = spawned {
+            self.retire(&worker);
+            return Err(Failure::Refused(format!("нет потока: {error}")));
+        }
+        Ok(None)
+    }
+
+    fn spawn(&self, spec: &WorkerSpec) -> io::Result<Arc<Worker>> {
+        let number = self.numbers.fetch_add(1, Ordering::Relaxed);
         let name = paths::digest(&[
             &spec.id,
             &std::process::id().to_string(),
-            &format!("{:?}", Instant::now()),
+            &number.to_string(),
+            &format!("{:?}", SystemTime::now()),
         ]);
-        let endpoint = paths::endpoint(&self.home, &name)?;
-        let log = File::options()
-            .create(true)
-            .append(true)
-            .open(self.home.join("logs").join(format!("{}.log", spec.id)))?;
-        let mut child = Command::new(&spec.program)
+        let endpoint = paths::endpoint(&self.home, &format!("w{name}"))?;
+        let log_path = self.home.join("logs").join(format!("{}.log", spec.id));
+        self.rotate(&log_path);
+        let log = File::options().create(true).append(true).open(&log_path)?;
+        let mut command = Command::new(&spec.program);
+        command
             .args(&spec.args)
             .args([
                 "--pipe",
@@ -256,141 +729,400 @@ impl Daemon {
                 "--memory",
                 &self.budget.to_string(),
                 "--parallel",
-                &parallelism().to_string(),
+                &self.slots.to_string(),
             ])
             .arg("--cache")
             .arg(self.home.join("cache"))
-            .current_dir(&self.home)
-            // Настоящий потолок кучи: замеры раз в несколько секунд за всплеском не успевают.
+            .current_dir(&self.home);
+        // Демона могла запустить сборка. Её переменные не должны влиять на MSBuild, который запускает воркер.
+        for (name, _) in std::env::vars_os() {
+            let upper = name.to_string_lossy().to_uppercase();
+            if upper.starts_with("MSBUILD")
+                || upper == "SFAH_SDK_DIR"
+                || upper == "DOTNET_HOST_PATH"
+            {
+                command.env_remove(&name);
+            }
+        }
+        command
             .env_remove(client::DAEMON_MARK)
+            // Настоящий потолок кучи: замеры раз в полсекунды за всплеском не успевают.
             .env("DOTNET_GCHeapHardLimit", format!("{:x}", self.budget))
             // Воркер завершается, когда этот канал закрыт, поэтому не переживает и убитого демона.
             .stdin(Stdio::piped())
             .stdout(log.try_clone()?)
-            .stderr(log)
-            .spawn()?;
+            .stderr(log);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // Временная папка первого клиента может исчезнуть раньше воркера.
+            command
+                .env("TMPDIR", self.home.join("tmp"))
+                .process_group(0);
+        }
+        let child = command.spawn()?;
+        let now = Instant::now();
+        Ok(Arc::new(Worker {
+            id: spec.id.clone(),
+            pid: child.id(),
+            endpoint,
+            log: log_path,
+            child: Mutex::new(child),
+            state: Mutex::new(WorkerState {
+                phase: Phase::Starting,
+                requests: HashMap::new(),
+                last_used: now,
+                answered: now,
+                trimmed: None,
+                stats: Stats::default(),
+            }),
+        }))
+    }
 
+    fn await_start(&self, worker: &Arc<Worker>) {
         let started = Instant::now();
-        let probe = Request {
-            op: "stats".into(),
-            ..Request::default()
-        };
-        while client::send(&endpoint, &probe).is_err() {
-            if let Some(status) = child.try_wait()? {
-                return Err(io::Error::other(format!(
-                    "завершился при запуске ({status}), журнал: logs/{}.log",
-                    spec.id
-                )));
+        let error = loop {
+            if client::ask(&worker.endpoint, "stats", "", PROBE).is_ok() {
+                break None;
             }
-            if started.elapsed() > WORKER_START {
-                let _ = child.kill();
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "не ответил после запуска",
-                ));
+            if lock(&worker.state).phase == Phase::Retired {
+                return;
+            }
+            if worker.exited() {
+                break Some("завершился при запуске");
+            }
+            if started.elapsed() > self.limits.worker_start {
+                break Some("не ответил после запуска");
             }
             thread::sleep(Duration::from_millis(10));
-        }
-        self.log(&format!("воркер {} запущен, pid {}", spec.id, child.id()));
-
-        let worker = Arc::new(Worker {
-            id: spec.id.clone(),
-            endpoint,
-            child: Mutex::new(child),
-            active: AtomicUsize::new(0),
-            last_used: Mutex::new(Instant::now()),
-        });
-        workers.insert(spec.id.clone(), Arc::clone(&worker));
-        Ok(worker)
-    }
-
-    fn discard(&self, worker: &Arc<Worker>) {
-        let mut workers = lock(&self.workers);
-        if workers
-            .get(&worker.id)
-            .is_some_and(|current| Arc::ptr_eq(current, worker))
-        {
-            workers.remove(&worker.id);
-        }
-        drop(workers);
-        let mut child = lock(&worker.child);
-        let _ = child.kill();
-        let _ = child.wait();
-        if cfg!(unix) {
-            let _ = fs::remove_file(&worker.endpoint);
-        }
-        self.log(&format!("воркер {} остановлен", worker.id));
-    }
-
-    fn stats(worker: &Worker) -> Stats {
-        let request = Request {
-            op: "stats".into(),
-            ..Request::default()
         };
-        client::send(&worker.endpoint, &request)
-            .ok()
-            .and_then(|r| r.stats)
-            .unwrap_or_default()
+        if let Some(error) = error {
+            let message = format!("воркер {} {error}, журнал: logs/{0}.log", worker.id);
+            self.log(&message);
+            lock(&self.failures).insert(worker.id.clone(), (Instant::now(), message));
+            self.retire(worker);
+            return;
+        }
+        {
+            let _workers = lock(&self.workers);
+            let mut state = lock(&worker.state);
+            if state.phase == Phase::Starting {
+                state.phase = Phase::Ready;
+                state.answered = Instant::now();
+                state.last_used = Instant::now();
+            }
+        }
+        lock(&self.failures).remove(&worker.id);
+        self.workers_changed.notify_all();
+        self.log(&format!(
+            "воркер {} запущен за {} мс, pid {}",
+            worker.id,
+            started.elapsed().as_millis(),
+            worker.pid
+        ));
+    }
+
+    fn release(&self, worker: &Worker, number: u64) {
+        let mut state = lock(&worker.state);
+        state.requests.remove(&number);
+        state.last_used = Instant::now();
+    }
+
+    /// Клиент ушёл. Место в очереди свободно сразу, а воркер получает просьбу прекратить работу.
+    fn abandon(&self, worker: &Arc<Worker>, number: u64) {
+        if let Some(cancelled) = lock(&worker.state).requests.get_mut(&number) {
+            *cancelled = Some(Instant::now());
+        }
+        let endpoint = worker.endpoint.clone();
+        let _ = thread::Builder::new()
+            .name("cancel".into())
+            .spawn(move || client::ask(&endpoint, "cancel", &number.to_string(), PROBE));
+    }
+
+    /// Воркер оборвал соединение. Обычно он упал, но мог и остаться: тогда он дорабатывает начатое и заменяется.
+    fn lost(&self, worker: &Arc<Worker>) {
+        let started = Instant::now();
+        while !worker.exited() && started.elapsed() < Duration::from_millis(500) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.retire(worker);
+    }
+
+    fn retire(&self, worker: &Worker) {
+        let mut workers = lock(&self.workers);
+        lock(&worker.state).phase = Phase::Retired;
+        self.sweep(&mut workers);
+        drop(workers);
+        self.workers_changed.notify_all();
+    }
+
+    /// Завершает снятые воркеры, ответа которых больше никто не ждёт.
+    fn sweep(&self, workers: &mut Vec<Arc<Worker>>) {
+        workers.retain(|worker| {
+            let done = {
+                let state = lock(&worker.state);
+                state.phase == Phase::Retired && (state.live() == 0 || worker.exited())
+            };
+            if done {
+                worker.kill();
+                self.log(&format!(
+                    "воркер {} остановлен, pid {}",
+                    worker.id, worker.pid
+                ));
+            }
+            !done
+        });
+    }
+
+    // Надзор
+
+    fn watch(self: &Arc<Self>) {
+        let mut cleaned: Option<Instant> = None;
+        loop {
+            thread::sleep(self.limits.tick);
+            if cleaned.is_none_or(|at| at.elapsed() > TEMP_AGE) {
+                self.clean();
+                cleaned = Some(Instant::now());
+            }
+            self.replace_unhealthy();
+            self.balance();
+            if self.should_exit() {
+                self.shut_down();
+                self.exit();
+            }
+        }
+    }
+
+    /// Убирает то, что осталось после сбоев и старых версий.
+    fn clean(&self) {
+        // Свежий сокет может принадлежать воркеру, который ещё не начал слушать.
+        remove_old(&self.home.join("run"), Duration::from_secs(60), |path| {
+            is_dead_socket(path)
+        });
+        remove_old(&self.home.join("logs"), LOG_AGE, |_| true);
+        remove_old(&self.home.join("tmp"), TEMP_AGE, |_| true);
+    }
+
+    fn should_exit(&self) -> bool {
+        let gone = self.socket.is_some() && socket_number(&self.endpoint) != self.socket;
+        let mut life = lock(&self.life);
+        if life.stopping || life.connections > 0 {
+            return false;
+        }
+        let reason = if gone {
+            "сокет удалён"
+        } else if self.build.is_replaced() {
+            "программа обновлена"
+        } else if life.last_used.elapsed() > self.limits.daemon_idle {
+            "простой"
+        } else {
+            return false;
+        };
+        // Под той же блокировкой: новое соединение уже не примется, и клиент обратится к новому демону.
+        life.stopping = true;
+        drop(life);
+        self.log(&format!("завершение: {reason}"));
+        true
+    }
+
+    fn is_stopping(&self) -> bool {
+        lock(&self.life).stopping
+    }
+
+    /// Отвечает всем, кто ждёт, и завершает воркеры.
+    fn shut_down(&self) {
+        lock(&self.life).stopping = true;
+        if cfg!(unix) && socket_number(&self.endpoint) == self.socket {
+            let _ = fs::remove_file(&self.endpoint);
+        }
+        for worker in lock(&self.workers).drain(..) {
+            lock(&worker.state).phase = Phase::Retired;
+            worker.kill();
+        }
+        self.workers_changed.notify_all();
+        let started = Instant::now();
+        while lock(&self.life).serving > 0 && started.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Явно, а не вместе с процессом: система закрывает его файлы в произвольном порядке, и новый демон,
+        // запущенный сразу после `sfah stop`, мог бы застать блокировку.
+        let _ = self.guard.unlock();
+    }
+
+    fn exit(&self) -> ! {
+        self.log("остановлен");
+        std::process::exit(0)
     }
 
     fn snapshot(&self) -> Vec<Arc<Worker>> {
-        let mut workers: Vec<_> = lock(&self.workers).values().cloned().collect();
-        workers.sort_by_key(|worker| *lock(&worker.last_used));
+        let mut workers = lock(&self.workers).clone();
+        workers.sort_by_key(|worker| lock(&worker.state).last_used);
         workers
     }
 
-    /// Останавливает простаивающие воркеры. Если память выше бюджета, вытесняет кэши, начиная с давно не нужных.
-    fn balance(&self) {
-        let mut sizes = Vec::new();
+    /// Обновляет показатели воркера. Если он не ответил, остаются прежние.
+    fn measure(worker: &Worker) {
+        let ready = lock(&worker.state).phase == Phase::Ready;
+        if ready && let Ok(response) = client::ask(&worker.endpoint, "stats", "", PROBE) {
+            let mut state = lock(&worker.state);
+            state.answered = Instant::now();
+            state.stats = response.stats.unwrap_or_default();
+        }
+    }
+
+    /// Снимает с работы воркеры, которые простаивают, зависли или не отдают отменённые запросы.
+    fn replace_unhealthy(&self) {
         for worker in self.snapshot() {
-            let idle = worker.active.load(Ordering::SeqCst) == 0;
-            if idle && lock(&worker.last_used).elapsed() > WORKER_IDLE {
-                self.discard(&worker);
-            } else {
-                let size = Self::stats(&worker).working_set_bytes;
-                sizes.push((worker, size));
-            }
+            self.rotate(&worker.log);
+            Self::measure(&worker);
         }
 
-        let mut total: u64 = sizes.iter().map(|(_, size)| size).sum();
-        for (worker, size) in &sizes {
-            if total <= self.budget {
+        let mut workers = lock(&self.workers);
+        for worker in workers.iter() {
+            let mut state = lock(&worker.state);
+            if state.phase != Phase::Ready {
+                continue;
+            }
+            let hung = state.answered.elapsed() > self.limits.worker_silence;
+            let stuck = state
+                .requests
+                .values()
+                .flatten()
+                .any(|cancelled| cancelled.elapsed() > self.limits.abandoned);
+            let idle =
+                state.requests.is_empty() && state.last_used.elapsed() > self.limits.worker_idle;
+            let reason = if worker.exited() {
+                "завершился сам"
+            } else if hung {
+                "не отвечает"
+            } else if stuck {
+                "не прекращает отменённый запрос"
+            } else if idle {
+                "простаивает"
+            } else {
+                continue;
+            };
+            state.phase = Phase::Retired;
+            drop(state);
+            self.log(&format!("воркер {} {reason}", worker.id));
+            if hung {
+                worker.kill();
+            }
+        }
+        self.sweep(&mut workers);
+    }
+
+    /// Держит память всех воркеров в бюджете: сначала вытесняет кэши, начиная с давно не нужных,
+    /// затем останавливает свободные воркеры, а если не помогло и это, новые запросы ждут.
+    fn balance(&self) {
+        let workers = self.snapshot();
+        let size = |worker: &Worker| lock(&worker.state).stats.working_set_bytes;
+        let total = || workers.iter().map(|worker| size(worker)).sum::<u64>();
+
+        if total() > self.budget {
+            // Пока кэш вытесняется, новая работа не начинается.
+            self.queue.set_over_budget(true);
+        }
+        for worker in &workers {
+            if total() <= self.budget {
                 break;
             }
-            let request = Request {
-                op: "trim".into(),
-                ..Request::default()
-            };
-            let trimmed = client::send(&worker.endpoint, &request)
-                .ok()
-                .and_then(|r| r.stats)
-                .map_or(*size, |s| s.working_set_bytes);
+            {
+                let mut state = lock(&worker.state);
+                if state.phase != Phase::Ready
+                    || state.trimmed.is_some_and(|at| at.elapsed() < TRIM_PAUSE)
+                {
+                    continue;
+                }
+                state.trimmed = Some(Instant::now());
+            }
+            let before = size(worker);
+            if let Ok(Response {
+                stats: Some(stats), ..
+            }) = client::ask(&worker.endpoint, "trim", "", TRIM)
+            {
+                lock(&worker.state).stats = stats;
+            }
             self.log(&format!(
                 "воркер {}: кэш вытеснен, {} → {} МБ",
                 worker.id,
-                size >> 20,
-                trimmed >> 20
+                before >> 20,
+                size(worker) >> 20
             ));
-            total = total - size + trimmed;
         }
+
+        for worker in &workers {
+            if total() <= self.budget {
+                break;
+            }
+            let mut all = lock(&self.workers);
+            let mut state = lock(&worker.state);
+            if state.phase == Phase::Ready && state.requests.is_empty() {
+                state.phase = Phase::Retired;
+                state.stats = Stats::default();
+                drop(state);
+                self.log(&format!("воркер {} освобождает память", worker.id));
+                self.sweep(&mut all);
+            }
+        }
+
+        let total = total();
         self.used.store(total, Ordering::Relaxed);
-        self.finished.notify_all();
+        self.queue.set_over_budget(total > self.budget);
     }
 
     fn status(&self) -> DaemonStatus {
+        let load = self.queue.load();
+        let mut worktrees: Vec<_> = lock(&self.trees)
+            .iter()
+            .map(|(root, tree)| WorktreeStatus {
+                root: root.clone(),
+                requests: tree.requests,
+                projects: tree.projects,
+                cached_projects: tree.cached,
+                ..WorktreeStatus::default()
+            })
+            .collect();
+        for (root, (running, queued)) in load.roots {
+            let index = worktrees
+                .iter()
+                .position(|tree| tree.root == root)
+                .unwrap_or_else(|| {
+                    worktrees.push(WorktreeStatus {
+                        root,
+                        ..WorktreeStatus::default()
+                    });
+                    worktrees.len() - 1
+                });
+            worktrees[index].running = running;
+            worktrees[index].queued = queued;
+        }
+        worktrees.sort_by(|a, b| a.root.cmp(&b.root));
         DaemonStatus {
             pid: std::process::id(),
+            uptime_seconds: self.started.elapsed().as_secs(),
             memory_budget: self.budget,
+            memory_used: self.used.load(Ordering::Relaxed),
+            over_budget: load.over_budget,
+            slots: self.slots,
+            running: load.running,
+            queued: load.queued,
+            queued_checks: load.queued_checks,
             workers: self
                 .snapshot()
                 .iter()
-                .map(|worker| WorkerStatus {
-                    id: worker.id.clone(),
-                    pid: lock(&worker.child).id(),
-                    active: worker.active.load(Ordering::SeqCst),
-                    stats: Self::stats(worker),
+                .map(|worker| {
+                    Self::measure(worker);
+                    let state = lock(&worker.state);
+                    WorkerStatus {
+                        id: worker.id.clone(),
+                        pid: worker.pid,
+                        active: state.requests.len(),
+                        stats: state.stats.clone(),
+                    }
                 })
                 .collect(),
+            worktrees,
         }
     }
 }

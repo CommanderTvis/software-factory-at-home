@@ -6,6 +6,7 @@ mod daemon;
 mod link;
 mod paths;
 mod protocol;
+mod queue;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -205,7 +206,7 @@ fn compile_in_daemon(replaced: &Replaced, args: &[OsString]) -> Option<Response>
         lib_dir: env::var("LIB").ok(),
         ..Request::default()
     };
-    client::request(&request)
+    client::compile(&request)
         .ok()
         .filter(|response| response.error.is_none())
 }
@@ -272,9 +273,20 @@ fn status() -> io::Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     println!(
-        "демон: pid {}, бюджет памяти {} МБ",
+        "демон: pid {}, работает {} мин, память воркеров {} из {} МБ{}",
         daemon.pid,
-        daemon.memory_budget >> 20
+        daemon.uptime_seconds / 60,
+        daemon.memory_used >> 20,
+        daemon.memory_budget >> 20,
+        if daemon.over_budget {
+            ", выше бюджета: новые запросы ждут"
+        } else {
+            ""
+        }
+    );
+    println!(
+        "очередь: выполняется {}, ждёт {} (из них проверок {}), мест для сборок {}",
+        daemon.running, daemon.queued, daemon.queued_checks, daemon.slots
     );
     for worker in daemon.workers {
         let stats = worker.stats;
@@ -292,6 +304,17 @@ fn status() -> io::Result<ExitCode> {
             ratio(stats.tree_hits, stats.tree_misses),
             ratio(stats.metadata_hits, stats.metadata_misses),
             stats.mismatches
+        );
+    }
+    for tree in daemon.worktrees {
+        println!(
+            "{}: запросов {}, проектов из кэша {} из {}, выполняется {}, ждёт {}",
+            tree.root,
+            tree.requests,
+            tree.cached_projects,
+            tree.projects,
+            tree.running,
+            tree.queued
         );
     }
     Ok(ExitCode::SUCCESS)

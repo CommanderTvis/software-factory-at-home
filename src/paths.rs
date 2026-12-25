@@ -1,6 +1,7 @@
 //! Где sfah хранит своё состояние и где лежат воркеры.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::{env, fs, io};
 
 use interprocess::local_socket::Name;
@@ -11,23 +12,56 @@ use interprocess::local_socket::{GenericNamespaced, ToNsName};
 use sha2::{Digest, Sha256};
 
 /// `~/.sfah` или `SFAH_HOME`. Не временная папка: у разных агентов `TMPDIR` бывает разным, а демон один.
+/// Папка доступна только пользователю, поэтому закрыто и всё, что лежит внутри: сокеты, кэш, журналы.
 pub fn home() -> io::Result<PathBuf> {
-    if let Some(path) = env::var_os("SFAH_HOME") {
-        return Ok(path.into());
-    }
-    env::home_dir()
-        .map(|home| home.join(".sfah"))
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "не найдена домашняя папка"))
+    let path = match env::var_os("SFAH_HOME").filter(|path| !path.is_empty()) {
+        // Демон работает в другой папке, и относительный путь означал бы для него другое место.
+        Some(path) => std::path::absolute(path)?,
+        None => env::home_dir()
+            .map(|home| home.join(".sfah"))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "не найдена домашняя папка"))?,
+    };
+    private_dir(&path)?;
+    Ok(path)
 }
 
 pub fn private_dir(path: &Path) -> io::Result<()> {
-    fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        if let Ok(metadata) = fs::metadata(path)
+            && metadata.is_dir()
+            && metadata.permissions().mode() & 0o777 == 0o700
+        {
+            return Ok(());
+        }
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)?;
+        // Папка могла существовать и раньше. Чужую папку закрыть не получится, и это ошибка.
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
     }
-    Ok(())
+    #[cfg(not(unix))]
+    fs::create_dir_all(path)
+}
+
+/// Предел из `SFAH_LIMITS` (`имя=число` через запятую) или значение по умолчанию. Нужен тестам: время в миллисекундах.
+pub fn limit(name: &str, default: u64) -> u64 {
+    env::var("SFAH_LIMITS")
+        .ok()
+        .and_then(|limits| {
+            limits.split(',').find_map(|limit| {
+                let (key, value) = limit.split_once('=')?;
+                (key == name).then(|| value.parse().ok())?
+            })
+        })
+        .unwrap_or(default)
+}
+
+pub fn time_limit(name: &str, default: Duration) -> Duration {
+    let default = u64::try_from(default.as_millis()).unwrap_or(u64::MAX);
+    Duration::from_millis(limit(name, default))
 }
 
 pub fn digest(parts: &[&str]) -> String {
@@ -43,19 +77,49 @@ pub fn digest(parts: &[&str]) -> String {
         .collect()
 }
 
-/// Отличает сборки sfah друг от друга: новый CLI не должен попасть к демону старой версии.
-fn build_id(home: &Path) -> io::Result<String> {
-    let exe = fs::canonicalize(env::current_exe()?)?;
-    let modified = fs::metadata(&exe)?.modified()?;
-    let stamp = modified
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    Ok(digest(&[
-        &home.to_string_lossy(),
-        &exe.to_string_lossy(),
-        &stamp.to_string(),
-    ]))
+/// Сборка sfah на диске: новый CLI не должен попасть к демону старой версии.
+pub struct Build {
+    exe: PathBuf,
+    stamp: String,
+}
+
+impl Build {
+    pub fn current() -> io::Result<Self> {
+        let exe = fs::canonicalize(env::current_exe()?)?;
+        let stamp = Self::stamp(&exe)?;
+        Ok(Self { exe, stamp })
+    }
+
+    fn stamp(exe: &Path) -> io::Result<String> {
+        let metadata = fs::metadata(exe)?;
+        let modified = metadata
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        // На Windows подмена csc — копия программы: путь у неё другой, а размер и время те же.
+        let path = if cfg!(windows) {
+            "".into()
+        } else {
+            exe.to_string_lossy()
+        };
+        Ok(digest(&[
+            &path,
+            env!("CARGO_PKG_VERSION"),
+            &metadata.len().to_string(),
+            &modified.to_string(),
+        ]))
+    }
+
+    /// Программу обновили или удалили, и новые клиенты придут уже к другому демону.
+    pub fn is_replaced(&self) -> bool {
+        Self::stamp(&self.exe).map_or(true, |stamp| stamp != self.stamp)
+    }
+
+    /// Имя, под которым живут сокет и блокировка демона этой сборки.
+    pub fn daemon_name(&self, home: &Path) -> String {
+        format!("d{}", digest(&[&home.to_string_lossy(), &self.stamp]))
+    }
 }
 
 /// Адрес сокета на macOS и Linux или имя канала на Windows.
@@ -72,7 +136,7 @@ pub fn endpoint(home: &Path, name: &str) -> io::Result<String> {
 }
 
 pub fn daemon_endpoint(home: &Path) -> io::Result<String> {
-    endpoint(home, &build_id(home)?)
+    endpoint(home, &Build::current()?.daemon_name(home))
 }
 
 pub fn socket_name(endpoint: &str) -> io::Result<Name<'_>> {

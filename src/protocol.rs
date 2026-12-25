@@ -4,7 +4,10 @@ use std::io::{self, Read, Write};
 
 use serde::{Deserialize, Serialize};
 
-const MAX_LENGTH: usize = 256 * 1024 * 1024;
+const MAX_LENGTH: u64 = 256 * 1024 * 1024;
+
+/// Предел для запроса. Аргументы csc почти всегда приходят файлом ответов, а длинную команду не пропустит и сама ОС.
+pub const MAX_REQUEST: u64 = 16 * 1024 * 1024;
 
 /// Воркер, который должен выполнить запрос. Команду знает адаптер языка в CLI, демон только запускает её.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -21,6 +24,9 @@ pub struct WorkerSpec {
 #[serde(rename_all = "camelCase", default)]
 pub struct Request {
     pub op: String,
+    /// Номер, по которому демон отменяет начатый запрос: `op: "cancel"` с тем же номером.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worker: Option<WorkerSpec>,
     pub args: Vec<String>,
@@ -34,9 +40,22 @@ pub struct Request {
     pub configuration: String,
 }
 
+/// Чего ждёт запрос. Демон повторяет это, пока ответа нет: клиент видит, что демон жив,
+/// а демон по неудачной записи узнаёт, что клиента больше нет.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stage {
+    Queued,
+    Starting,
+    Running,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Response {
+    /// Задано у промежуточных кадров. Ответ — первый кадр без этого поля.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Stage>,
     pub exit_code: i32,
     pub output: String,
     /// Запрос не выполнен. Подмена компилятора в этом случае запускает стоковый.
@@ -80,8 +99,31 @@ pub struct Stats {
 #[serde(rename_all = "camelCase", default)]
 pub struct DaemonStatus {
     pub pid: u32,
+    pub uptime_seconds: u64,
     pub memory_budget: u64,
+    /// Память всех воркеров по последнему замеру.
+    pub memory_used: u64,
+    /// Память выше бюджета: новые запросы ждут завершения начатых.
+    pub over_budget: bool,
+    /// Сколько фоновых компиляций идёт одновременно.
+    pub slots: usize,
+    pub running: usize,
+    pub queued: usize,
+    pub queued_checks: usize,
     pub workers: Vec<WorkerStatus>,
+    pub worktrees: Vec<WorktreeStatus>,
+}
+
+/// Работа одного worktree с момента запуска демона.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorktreeStatus {
+    pub root: String,
+    pub running: usize,
+    pub queued: usize,
+    pub requests: u64,
+    pub projects: u64,
+    pub cached_projects: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -105,18 +147,29 @@ pub fn write<T: Serialize>(stream: &mut impl Write, message: &T) -> io::Result<(
 }
 
 pub fn read<T: for<'a> Deserialize<'a>>(stream: &mut impl Read) -> io::Result<T> {
+    read_limited(stream, MAX_LENGTH)
+}
+
+pub fn read_limited<T: for<'a> Deserialize<'a>>(
+    stream: &mut impl Read,
+    limit: u64,
+) -> io::Result<T> {
     let mut header = [0; 4];
     stream.read_exact(&mut header)?;
-    let length = u32::from_le_bytes(header) as usize;
-    if length > MAX_LENGTH {
+    let length = u64::from(u32::from_le_bytes(header));
+    if length > limit {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!("длина кадра {length}"),
         ));
     }
-    let mut body = vec![0; length];
-    stream.read_exact(&mut body)?;
-    Ok(serde_json::from_slice(&body)?)
+    // Память выделяется по мере чтения: одному заголовку с большой длиной верить нельзя.
+    let mut body = Vec::new();
+    if stream.take(length).read_to_end(&mut body)? as u64 != length {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    // Свой вид ошибки: serde сообщает о неполном JSON так же, как система об оборванном соединении.
+    serde_json::from_slice(&body).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 #[cfg(test)]
@@ -140,5 +193,8 @@ mod tests {
     fn rejects_oversized_and_truncated_frames() {
         assert!(read::<Request>(&mut u32::MAX.to_le_bytes().as_slice()).is_err());
         assert!(read::<Request>(&mut [5, 0, 0, 0, b'{'].as_slice()).is_err());
+        let request = [&2_u32.to_le_bytes()[..], b"{}"].concat();
+        assert!(read_limited::<Request>(&mut request.as_slice(), 2).is_ok());
+        assert!(read_limited::<Request>(&mut request.as_slice(), 1).is_err());
     }
 }
