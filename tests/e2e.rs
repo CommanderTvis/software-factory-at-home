@@ -186,8 +186,9 @@ fn errors_name_files_of_their_own_worktree_and_disappear_after_fix() {
         replace(&broken.join("Core/Core.cs"), "Hello", "Hallo");
         let (ok, output) = bench.check(&broken);
         assert!(!ok && output.contains("error CS0117"), "{output}");
+        // Путь от текущей папки, то есть внутри этого worktree.
         assert!(
-            output.contains(&*broken.join("App/Program.cs").to_string_lossy()),
+            output.contains("App/Program.cs(") && !output.contains(&*broken.to_string_lossy()),
             "{output}"
         );
         assert!(bench.check(&clean).0, "ошибка из соседнего worktree");

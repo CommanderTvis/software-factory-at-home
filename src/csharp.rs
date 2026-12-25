@@ -109,9 +109,9 @@ impl Sdk {
             if output.status.success() {
                 Ok(String::from_utf8_lossy(&output.stdout).into_owned())
             } else {
-                Err(io::Error::other(
-                    String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-                ))
+                Err(io::Error::other(resolution_failure(
+                    &String::from_utf8_lossy(&output.stderr),
+                )))
             }
         };
         let version = run("--version")?.trim().to_owned();
@@ -131,6 +131,170 @@ impl Sdk {
     }
 }
 
+/// Что проверять по пути от пользователя.
+#[derive(Debug, PartialEq)]
+pub struct Selection {
+    /// Решение или проект.
+    pub target: PathBuf,
+    /// Диагностики показываются только для этого файла или папки.
+    pub only: Option<PathBuf>,
+}
+
+/// Выбирает решение или проект для абсолютного пути.
+///
+/// Решение или проект берётся как есть. Для папки это файл в ней или выше, а если там нет, то единственный
+/// ниже. Для исходника это его проект. Выше корня worktree поиск не идёт.
+pub fn select(path: &Path) -> Result<Selection, String> {
+    let whole = |target| Selection { target, only: None };
+    if path.is_file() {
+        if matches!(extension(path), "sln" | "slnx" | "slnf" | "csproj") {
+            return Ok(whole(path.to_path_buf()));
+        }
+        let directory = path.parent().unwrap_or(path);
+        let target = match above(directory, &["csproj"])? {
+            Some(found) => found,
+            None => above(directory, &["slnx", "sln"])?
+                .ok_or_else(|| format!("нет проекта C# для {}", path.display()))?,
+        };
+        return Ok(Selection {
+            target,
+            only: Some(path.to_path_buf()),
+        });
+    }
+    if !path.is_dir() {
+        return Err(format!("нет такого файла или папки: {}", path.display()));
+    }
+    if let Some(target) = above(path, &["slnx", "sln", "csproj"])? {
+        // Своя папка решения или проекта проверяется целиком, вложенная сужает показ.
+        let only = (target.parent() != Some(path)).then(|| path.to_path_buf());
+        return Ok(Selection { target, only });
+    }
+    let mut level = vec![path.to_path_buf()];
+    for _ in 0..4 {
+        level = level.iter().flat_map(|d| subdirectories(d)).collect();
+        for extensions in [&["slnx", "sln"][..], &["csproj"]] {
+            let mut found: Vec<_> = level.iter().flat_map(|d| files(d, extensions)).collect();
+            found.sort();
+            match found.len() {
+                0 => {}
+                1 => return Ok(whole(found.remove(0))),
+                _ => return Err(ambiguous(&found)),
+            }
+        }
+    }
+    Err(format!(
+        "не найдено решение или проект C# для {}",
+        path.display()
+    ))
+}
+
+fn above(start: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, String> {
+    let root = paths::worktree_root(start);
+    for directory in start.ancestors() {
+        for extension in extensions {
+            let mut found = files(directory, &[extension]);
+            match found.len() {
+                0 => {}
+                1 => return Ok(found.pop()),
+                _ => return Err(ambiguous(&found)),
+            }
+        }
+        if directory == root && root.join(".git").exists() {
+            break;
+        }
+    }
+    Ok(None)
+}
+
+fn ambiguous(found: &[PathBuf]) -> String {
+    let names: Vec<_> = found.iter().map(|p| p.display().to_string()).collect();
+    format!(
+        "подходит несколько файлов, укажите нужный: sfah check <файл>\n  {}",
+        names.join("\n  ")
+    )
+}
+
+fn extension(path: &Path) -> &str {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("")
+}
+
+fn files(directory: &Path, extensions: &[&str]) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| extensions.contains(&extension(path)) && path.is_file())
+        .collect();
+    found.sort();
+    found
+}
+
+fn subdirectories(directory: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            !name.starts_with('.')
+                && !matches!(name.as_ref(), "bin" | "obj" | "node_modules" | "artifacts")
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// Корень, внутри которого живут пути проекта: worktree, а вне git папка ближайшего сверху решения.
+pub fn root(target: &Path) -> PathBuf {
+    let directory = target.parent().unwrap_or(target);
+    let worktree = paths::worktree_root(directory);
+    if worktree.join(".git").exists() {
+        return worktree;
+    }
+    directory
+        .ancestors()
+        .find(|d| !files(d, &["slnx", "sln"]).is_empty())
+        .unwrap_or(directory)
+        .to_path_buf()
+}
+
+/// Проекты C# решения или сам проект.
+pub fn projects(target: &Path) -> Vec<PathBuf> {
+    if extension(target) == "csproj" {
+        return vec![target.to_path_buf()];
+    }
+    let directory = target.parent().unwrap_or(target);
+    // В `.sln`, `.slnx` и `.slnf` пути проектов стоят в кавычках.
+    fs::read_to_string(target)
+        .unwrap_or_default()
+        .split('"')
+        .filter(|part| part.ends_with(".csproj"))
+        .map(|part| {
+            let part = part.replace("\\\\", "/").replace('\\', "/");
+            directory.join(part)
+        })
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+/// Из многострочного отказа `dotnet` выбрать SDK получает одну строку.
+fn resolution_failure(errors: &str) -> String {
+    let field = |name: &str| errors.lines().find_map(|line| line.strip_prefix(name));
+    match (
+        field("Requested SDK version: "),
+        field("global.json file: "),
+    ) {
+        (Some(version), Some(file)) => {
+            format!("не установлен .NET SDK {version}, который требует {file}")
+        }
+        _ => errors.trim().to_owned(),
+    }
+}
+
 /// Из строки `11.0.100 [/usr/share/dotnet/sdk]` получает `/usr/share/dotnet`.
 fn sdk_root(installed: &str, version: &str) -> Option<PathBuf> {
     installed.lines().find_map(|line| {
@@ -140,7 +304,7 @@ fn sdk_root(installed: &str, version: &str) -> Option<PathBuf> {
     })
 }
 
-fn which(name: &str) -> Option<PathBuf> {
+pub fn which(name: &str) -> Option<PathBuf> {
     let file = if cfg!(windows) {
         format!("{name}.exe")
     } else {
@@ -191,5 +355,44 @@ mod tests {
         assert_eq!(sdk_root(list, "10.0.404"), Some("/opt/dot net".into()));
         assert_eq!(sdk_root(list, "11.0.100"), Some("/usr/share/dotnet".into()));
         assert_eq!(sdk_root(list, "11.0.1"), None);
+    }
+
+    #[test]
+    fn selection_follows_solution_project_and_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("tree");
+        for path in ["app/sub/A.cs", "app/App.csproj", "all.slnx", "other/x.txt"] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "<Project Path=\"app/App.csproj\" />").unwrap();
+        }
+        fs::create_dir(root.join(".git")).unwrap();
+        let pick = |path: &str| {
+            let selection = select(&root.join(path)).unwrap();
+            (selection.target, selection.only)
+        };
+        let (solution, project) = (root.join("all.slnx"), root.join("app/App.csproj"));
+        assert_eq!(pick(""), (solution.clone(), None));
+        assert_eq!(pick("app"), (project.clone(), None));
+        assert_eq!(
+            pick("app/sub"),
+            (project.clone(), Some(root.join("app/sub")))
+        );
+        assert_eq!(
+            pick("app/sub/A.cs"),
+            (project.clone(), Some(root.join("app/sub/A.cs")))
+        );
+        assert_eq!(pick("other"), (solution.clone(), Some(root.join("other"))));
+        assert_eq!(projects(&solution), vec![project]);
+        assert!(select(&root.join("missing")).is_err());
+
+        fs::remove_file(&solution).unwrap();
+        assert_eq!(pick("").0, root.join("app/App.csproj"));
+        fs::write(root.join("app/Second.csproj"), "").unwrap();
+        assert!(
+            select(&root.join("app"))
+                .unwrap_err()
+                .contains("Second.csproj")
+        );
     }
 }

@@ -7,6 +7,7 @@ mod link;
 mod paths;
 mod protocol;
 mod queue;
+mod report;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,39 +15,72 @@ use std::process::ExitCode;
 use std::{env, io};
 
 use clap::{Args, Parser, Subcommand};
+use serde_json::json;
 
 use csharp::{Replaced, Sdk};
-use protocol::{Request, Response};
+use protocol::{DaemonStatus, Request, Response};
+use report::Report;
 
-/// Запрос не выполнен: нет воркера для этого SDK, демон не запустился и тому подобное.
-const EXIT_UNAVAILABLE: u8 = 3;
+/// В коде есть ошибки, `verify` нашёл расхождение или `doctor` нашёл проблему.
+const EXIT_ERRORS: u8 = 1;
+/// Сам sfah не смог выполнить команду: про код ничего не известно.
+const EXIT_FAILED: u8 = 2;
+
+const TEMPLATE: &str = "{about}\n\nИспользование: {usage}\n\n{all-args}{after-help}";
 
 #[derive(Parser)]
 #[command(
     name = "sfah",
     version,
-    about = "Один демон компиляции на всю машину с кэшем, общим для всех git worktree"
+    about = "Один демон компиляции на всю машину с кэшем, общим для всех git worktree",
+    help_template = TEMPLATE,
+    subcommand_help_heading = "Команды",
+    subcommand_value_name = "КОМАНДА",
+    disable_help_subcommand = true,
+    disable_help_flag = true,
+    disable_version_flag = true,
+    after_help = "Примеры:\n  sfah check                  проверить после правки\n  sfah check src/App/A.cs     проверить проект этого файла\n  sfah doctor                 почему dotnet build не через sfah\n\nКоды выхода: 0 чисто, 1 ошибки в коде (или проблема у doctor, расхождение у verify),\n2 не выполнил сам sfah: про код ничего не известно."
 )]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
+    /// Показать справку
+    #[arg(short, long, global = true, action = clap::ArgAction::Help, help_heading = "Параметры")]
+    help: Option<bool>,
+    /// Показать версию
+    #[arg(short = 'V', long, action = clap::ArgAction::Version, help_heading = "Параметры")]
+    version: Option<bool>,
 }
 
 #[derive(Subcommand)]
 enum Commands {
     /// Проверить типы, не генерируя код
-    Check(Target),
+    #[command(
+        help_template = TEMPLATE,
+        override_usage = "sfah check [ПАРАМЕТРЫ] [ПУТЬ]...",
+        after_help = "Без путей проверяется решение или проект текущей папки.\nФайл или вложенная папка сужают проверку до их проекта и показывают только их диагностики;\nзависящие от этого проекта не проверяются.\n\nПримеры:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n\nКоды выхода: 0 чисто, 1 ошибки в коде, 2 проверить не удалось."
+    )]
+    Check(CheckArgs),
     /// Собрать стоковым csc и через sfah и сравнить результаты
-    Verify(Target),
+    #[command(help_template = TEMPLATE, override_usage = "sfah verify [ПАРАМЕТРЫ] [ПУТЬ]", after_help = "Пример: sfah verify -c Release\n\nКоды выхода: 0 совпало, 1 расхождение, 2 сравнить не удалось.")]
+    Verify(VerifyArgs),
     /// Подключить sfah вместо csc в сборках dotnet этого пользователя
+    #[command(help_template = TEMPLATE, after_help = "Добавляет один файл импорта MSBuild и называет его. Отменить: sfah unlink")]
     Link,
     /// Вернуть стоковый csc
+    #[command(help_template = TEMPLATE)]
     Unlink,
-    /// Показать, готов ли sfah работать с проектом в текущей папке
-    Doctor,
+    /// Найти причины, по которым сборка не пойдёт через sfah
+    #[command(help_template = TEMPLATE, override_usage = "sfah doctor [ПАРАМЕТРЫ]", after_help = "Пример: sfah doctor --json\n\nКоды выхода: 0 всё в порядке, 1 есть проблемы, 2 проверить не удалось.")]
+    Doctor(Format),
+    /// Положить скилл sfah туда, где его ищут Claude Code и Codex
+    #[command(help_template = TEMPLATE)]
+    InstallSkill,
     /// Показать воркеры, память и попадания в кэш
-    Status,
+    #[command(help_template = TEMPLATE, override_usage = "sfah status [ПАРАМЕТРЫ]", after_help = "Пример: sfah status --json")]
+    Status(Format),
     /// Остановить демон и воркеры
+    #[command(help_template = TEMPLATE)]
     Stop,
     /// Скомпилировать вместо csc (вызывается из MSBuild)
     #[command(hide = true)]
@@ -59,18 +93,53 @@ enum Commands {
 }
 
 #[derive(Args)]
-struct Target {
-    /// Решение, проект или папка. По умолчанию ближайшее решение или проект от текущей папки вверх
-    path: Option<PathBuf>,
-    /// Конфигурация сборки
-    #[arg(short, long, default_value = "Debug")]
+struct Build {
+    /// Конфигурация сборки, по умолчанию Debug
+    #[arg(
+        short,
+        long,
+        default_value = "Debug",
+        hide_default_value = true,
+        value_name = "ИМЯ",
+        help_heading = "Параметры"
+    )]
     configuration: String,
     /// Посчитать всё заново, минуя кэш
-    #[arg(long)]
+    #[arg(long, help_heading = "Параметры")]
     no_cache: bool,
     /// Показать время каждого проекта
-    #[arg(short, long)]
+    #[arg(short, long, help_heading = "Параметры")]
     verbose: bool,
+}
+
+#[derive(Args)]
+struct CheckArgs {
+    /// Файлы, папки, проекты или решения
+    #[arg(value_name = "ПУТЬ", help_heading = "Аргументы")]
+    paths: Vec<PathBuf>,
+    #[command(flatten)]
+    build: Build,
+    #[command(flatten)]
+    format: Format,
+    /// Сколько диагностик показать, 0 без предела [по умолчанию 30, с --json 0]
+    #[arg(long, value_name = "N", help_heading = "Параметры")]
+    limit: Option<usize>,
+}
+
+#[derive(Args)]
+struct VerifyArgs {
+    /// Решение, проект или папка
+    #[arg(value_name = "ПУТЬ", help_heading = "Аргументы")]
+    path: Option<PathBuf>,
+    #[command(flatten)]
+    build: Build,
+}
+
+#[derive(Args, Clone, Copy)]
+struct Format {
+    /// Ответ в JSON
+    #[arg(long, help_heading = "Параметры")]
+    json: bool,
 }
 
 fn main() -> ExitCode {
@@ -83,34 +152,60 @@ fn main() -> ExitCode {
         return compile(&args.collect::<Vec<_>>());
     }
 
-    let result = match Cli::parse().command {
-        Commands::Check(target) => solution("check", &target),
-        Commands::Verify(target) => solution("verify", &target),
+    let command = Cli::parse().command;
+    let json = match &command {
+        Commands::Check(check) => check.format.json,
+        Commands::Doctor(format) | Commands::Status(format) => format.json,
+        _ => false,
+    };
+    let result = match command {
+        Commands::Check(args) => check(&args),
+        Commands::Verify(args) => verify(&args),
         Commands::Link => connect(),
         Commands::Unlink => disconnect(),
-        Commands::Doctor => doctor(),
-        Commands::Status => status(),
+        Commands::Doctor(format) => doctor(format),
+        Commands::InstallSkill => install_skill(),
+        Commands::Status(format) => status(format),
         Commands::Stop => stop(),
         Commands::Csc { args } => return compile(&args),
         Commands::Daemon => daemon::run().map(|()| ExitCode::SUCCESS),
     };
     result.unwrap_or_else(|error| {
-        eprintln!("sfah: {error}");
-        ExitCode::from(EXIT_UNAVAILABLE)
+        if json {
+            println!(
+                "{}",
+                json!({ "exitCode": EXIT_FAILED, "error": error.to_string() })
+            );
+        } else {
+            eprintln!("sfah: {error}");
+        }
+        ExitCode::from(EXIT_FAILED)
     })
 }
 
-fn solution(op: &str, target: &Target) -> io::Result<ExitCode> {
-    let cwd = env::current_dir()?;
-    let path = target
-        .path
-        .as_ref()
-        .map_or_else(|| cwd.clone(), |path| cwd.join(path));
-    let directory = if path.is_file() {
-        path.parent().unwrap_or(&cwd)
+/// Настоящий путь от пользователя: демон и MSBuild видят пути без символических ссылок.
+fn selection(cwd: &Path, path: Option<&Path>) -> io::Result<csharp::Selection> {
+    let path = path.map_or_else(|| cwd.to_path_buf(), |path| cwd.join(path));
+    let real = path
+        .canonicalize()
+        .map_err(|_| io::Error::other(format!("нет такого файла или папки: {}", path.display())))?;
+    // На Windows canonicalize добавляет префикс \\?\, который не понимает MSBuild.
+    let real = if cfg!(windows) {
+        std::path::absolute(&path)?
     } else {
-        &path
+        real
     };
+    let mut selection = csharp::select(&real).map_err(io::Error::other)?;
+    // Пока пользователь не назвал путь, папка, из которой он спрашивает, ничего не сужает.
+    if path == cwd {
+        selection.only = None;
+    }
+    Ok(selection)
+}
+
+/// Выполняет `check` или `verify` одного решения или проекта.
+fn run(op: &str, target: &Path, build: &Build) -> io::Result<Response> {
+    let directory = target.parent().unwrap_or(target);
     let sdk = Sdk::find(directory)?;
     let worker = sdk
         .worker()
@@ -119,42 +214,166 @@ fn solution(op: &str, target: &Target) -> io::Result<ExitCode> {
         op: op.into(),
         worker: Some(worker),
         cwd: directory.to_string_lossy().into_owned(),
-        root: paths::worktree_root(directory)
-            .to_string_lossy()
-            .into_owned(),
-        no_cache: target.no_cache,
-        verbose: target.verbose,
+        root: csharp::root(target).to_string_lossy().into_owned(),
+        no_cache: build.no_cache,
+        verbose: build.verbose,
         temp_dir: env::temp_dir().to_string_lossy().into_owned(),
-        target: path.to_string_lossy().into_owned(),
-        configuration: target.configuration.clone(),
+        target: target.to_string_lossy().into_owned(),
+        configuration: build.configuration.clone(),
         ..Request::default()
     })?;
     if let Some(error) = response.error {
         return Err(io::Error::other(error));
-    }
-
-    print!("{}", response.output);
-    let outcome = match (op, response.exit_code) {
-        ("check", 0) => "ошибок нет",
-        ("check", 1) => "есть ошибки",
-        ("verify", 0) => "расхождений со стоковым csc нет",
-        ("verify", 1) => "есть расхождения со стоковым csc",
-        _ => "не выполнено",
-    };
-    if response.projects > 0 {
-        eprintln!(
-            "{outcome}: проектов {}, из кэша {}, {:.1} с",
-            response.projects,
-            response.cached_projects,
-            response.milliseconds / 1000.0
-        );
     }
     if response.cache_mismatch {
         eprintln!(
             "sfah: результат из кэша не подтвердился и заменён посчитанным заново, кэш воркера сброшен"
         );
     }
-    Ok(exit_code(response.exit_code))
+    Ok(response)
+}
+
+fn check(args: &CheckArgs) -> io::Result<ExitCode> {
+    let cwd = env::current_dir()?;
+    // Несколько путей одного проекта проверяются один раз.
+    let mut targets: Vec<(PathBuf, Option<Vec<PathBuf>>)> = Vec::new();
+    let paths: Vec<Option<&Path>> = if args.paths.is_empty() {
+        vec![None]
+    } else {
+        args.paths.iter().map(|path| Some(path.as_path())).collect()
+    };
+    for path in paths {
+        let found = selection(&cwd, path)?;
+        let index = targets
+            .iter()
+            .position(|(target, _)| *target == found.target)
+            .unwrap_or_else(|| {
+                targets.push((found.target.clone(), Some(Vec::new())));
+                targets.len() - 1
+            });
+        match (found.only, &mut targets[index].1) {
+            (Some(path), Some(only)) => only.push(path),
+            (None, only) => *only = None,
+            _ => {}
+        }
+    }
+
+    let mut report = Report::default();
+    let (mut projects, mut cached, mut milliseconds) = (0, 0, 0.0);
+    let mut failed = false;
+    let mut checked = Vec::new();
+    let mut narrowed = Vec::new();
+    for (target, only) in &targets {
+        let response = run("check", target, &args.build)?;
+        let only = only.as_deref().unwrap_or_default();
+        report.add(&response.output, only, &cwd, &csharp::root(target));
+        failed |= response.exit_code != 0;
+        projects += response.projects;
+        cached += response.cached_projects;
+        milliseconds += response.milliseconds;
+        let name =
+            |path: &Path| report::relative(&path.to_string_lossy(), &cwd, &csharp::root(target));
+        checked.push(name(target));
+        narrowed.extend(only.iter().map(|path| name(path)));
+    }
+    report.sort();
+
+    let (errors, warnings) = report.counts();
+    // Отказ без ошибок в коде значит, что проверка не состоялась, а не что код чист или неверен.
+    // Ноль проверенных проектов тоже не «чисто».
+    let code = if report.has_code_errors() {
+        EXIT_ERRORS
+    } else if failed || errors > 0 || projects == 0 {
+        EXIT_FAILED
+    } else {
+        0
+    };
+    let hint = report.not_restored().then(|| {
+        let restore: Vec<_> = checked
+            .iter()
+            .map(|t| format!("dotnet restore {}", quoted(t)))
+            .collect();
+        format!(
+            "пакеты NuGet не восстановлены, выполните: {} && sfah check --no-cache",
+            restore.join(" && ")
+        )
+    });
+
+    if args.format.json {
+        let (diagnostics, omitted) = report.first(args.limit.unwrap_or(0));
+        println!(
+            "{}",
+            json!({
+                "exitCode": code,
+                "checked": checked,
+                "only": narrowed,
+                "errors": errors,
+                "warnings": warnings,
+                "diagnostics": diagnostics,
+                "omitted": omitted,
+                "outside": { "errors": report.outside.0, "warnings": report.outside.1 },
+                "notes": report.notes,
+                "hint": hint,
+                "projects": projects,
+                "cachedProjects": cached,
+                "milliseconds": milliseconds,
+            })
+        );
+        return Ok(ExitCode::from(code));
+    }
+
+    print!("{}", report.text(args.limit.unwrap_or(report::LIMIT)));
+    if let Some(hint) = hint {
+        println!("{hint}");
+    }
+    let mut summary = String::from(match code {
+        0 => "ошибок нет",
+        EXIT_ERRORS => "есть ошибки",
+        _ => "не проверено",
+    });
+    if errors + warnings > 0 {
+        summary.push_str(&format!(": ошибок {errors}, предупреждений {warnings}"));
+    }
+    summary.push_str(&format!("; проверено {}", checked.join(", ")));
+    if !narrowed.is_empty() {
+        summary.push_str(&format!(" (показано только {})", narrowed.join(", ")));
+    }
+    if projects > 0 {
+        summary.push_str(&format!(
+            "; проектов {projects}, из кэша {cached}, {:.1} с",
+            milliseconds / 1000.0
+        ));
+    }
+    println!("{summary}");
+    Ok(ExitCode::from(code))
+}
+
+fn quoted(path: &str) -> String {
+    if path.contains(' ') {
+        format!("\"{path}\"")
+    } else {
+        path.to_owned()
+    }
+}
+
+fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
+    let cwd = env::current_dir()?;
+    let target = selection(&cwd, args.path.as_deref())?.target;
+    let response = run("verify", &target, &args.build)?;
+    let root = csharp::root(&target);
+    print!("{}", report::relative(&response.output, &cwd, &root));
+    let (code, outcome) = match response.exit_code {
+        0 => (0, "расхождений со стоковым csc нет"),
+        1 if response.projects > 0 => (EXIT_ERRORS, "есть расхождения со стоковым csc"),
+        _ => (EXIT_FAILED, "не выполнено"),
+    };
+    println!(
+        "{outcome}; проверено {}; проектов {}, {:.1} с",
+        report::relative(&target.to_string_lossy(), &cwd, &root),
+        response.projects,
+        response.milliseconds / 1000.0
+    );
+    Ok(ExitCode::from(code))
 }
 
 fn exit_code(code: i32) -> ExitCode {
@@ -174,7 +393,7 @@ fn compile(args: &[OsString]) -> ExitCode {
         eprintln!(
             "sfah: не задана SFAH_SDK_DIR, подмена вызывается только из MSBuild после sfah link"
         );
-        return ExitCode::from(EXIT_UNAVAILABLE);
+        return ExitCode::from(EXIT_FAILED);
     };
     match compile_in_daemon(&replaced, args) {
         Some(response) => {
@@ -213,115 +432,194 @@ fn compile_in_daemon(replaced: &Replaced, args: &[OsString]) -> Option<Response>
 
 fn connect() -> io::Result<ExitCode> {
     let sdk = Sdk::find(&env::current_dir()?)?;
-    let targets = link::link(&sdk)?;
+    let change = link::link(&sdk)?;
     println!(
-        "dotnet build теперь компилирует C# через sfah: {}",
-        targets.display()
+        "{}\nфайл импорта: {}\nподмена csc: {}\nотменить: sfah unlink",
+        if change.changed {
+            "dotnet build теперь компилирует C# через sfah"
+        } else {
+            "sfah уже подключён, ничего не изменено"
+        },
+        change.targets.display(),
+        change.shim.display()
     );
+    if sdk.worker().is_none() {
+        println!("внимание: {}; подробности: sfah doctor", unsupported(&sdk));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
 fn disconnect() -> io::Result<ExitCode> {
     let sdk = Sdk::find(&env::current_dir()?)?;
-    println!(
-        "{}",
-        if link::unlink(&sdk)? {
-            "dotnet build снова использует стоковый csc"
-        } else {
-            "sfah не был подключён"
-        }
-    );
+    let change = link::unlink(&sdk)?;
+    if change.changed {
+        println!(
+            "dotnet build снова использует стоковый csc\nудалены {} и {}",
+            change.targets.display(),
+            change.shim.display()
+        );
+    } else {
+        println!(
+            "sfah не был подключён, файла нет: {}",
+            change.targets.display()
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn doctor() -> io::Result<ExitCode> {
-    let sdk = Sdk::find(&env::current_dir()?)?;
-    let supported = sdk.worker().is_some();
-    let linked = link::is_linked(&sdk)?;
-    println!(
-        ".NET SDK {}: {}",
-        sdk.version,
-        if supported {
-            "поддерживается"
-        } else {
-            "нет воркера, работает стоковый csc"
-        }
-    );
-    println!(
-        "dotnet build: {}",
-        if linked {
-            "компилирует через sfah"
-        } else {
-            "стоковый csc, подключить: sfah link"
-        }
-    );
-    Ok(if supported && linked {
-        ExitCode::SUCCESS
+fn doctor(format: Format) -> io::Result<ExitCode> {
+    let findings = link::doctor(&env::current_dir()?)?;
+    let problems = findings.iter().filter(|f| !f.ok).count();
+    let code = if problems > 0 { EXIT_ERRORS } else { 0 };
+    if format.json {
+        println!("{}", json!({ "exitCode": code, "findings": findings }));
     } else {
-        ExitCode::FAILURE
-    })
+        for finding in &findings {
+            let mark = if finding.ok {
+                "ок"
+            } else {
+                "проблема"
+            };
+            println!("{mark}: {}", finding.text);
+            if let Some(fix) = &finding.fix {
+                println!("  исправить: {fix}");
+            }
+        }
+        if problems > 0 {
+            println!("проблем: {problems}");
+        } else {
+            println!("dotnet build компилирует через sfah");
+        }
+    }
+    Ok(ExitCode::from(code))
 }
 
-fn status() -> io::Result<ExitCode> {
+fn install_skill() -> io::Result<ExitCode> {
+    for skill in link::install_skill()? {
+        let state = if skill.changed {
+            "записан"
+        } else {
+            "уже на месте"
+        };
+        println!("{state}: {}", skill.path.display());
+        if let Some(backup) = skill.backup {
+            println!("  прежний файл сохранён: {}", backup.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn status(format: Format) -> io::Result<ExitCode> {
     let request = Request {
         op: "status".into(),
         ..Request::default()
     };
-    let Some(daemon) = client::request_running(&request)?.and_then(|response| response.daemon)
-    else {
-        println!("демон не запущен");
-        return Ok(ExitCode::SUCCESS);
-    };
-    println!(
-        "демон: pid {}, работает {} мин, память воркеров {} из {} МБ{}",
-        daemon.pid,
-        daemon.uptime_seconds / 60,
-        daemon.memory_used >> 20,
-        daemon.memory_budget >> 20,
-        if daemon.over_budget {
-            ", выше бюджета: новые запросы ждут"
-        } else {
-            ""
+    let response = client::request_running(&request)?;
+    let running = response.is_some();
+    let daemon = response.and_then(|response| response.daemon);
+    if format.json {
+        println!("{}", json!({ "running": running, "daemon": daemon }));
+    } else {
+        match daemon {
+            Some(daemon) => print!("{}", describe(&daemon)),
+            None if running => println!("демон работает, но не сообщил своё состояние"),
+            None => println!("демон не запущен: он поднимется сам при sfah check или сборке"),
         }
-    );
-    println!(
-        "очередь: выполняется {}, ждёт {} (из них проверок {}), мест для сборок {}",
-        daemon.running, daemon.queued, daemon.queued_checks, daemon.slots
-    );
-    for worker in daemon.workers {
-        let stats = worker.stats;
-        println!(
-            "{}: pid {}, запросов {}, память {} МБ (управляемая {} МБ)",
-            worker.id,
-            worker.pid,
-            worker.active,
-            stats.working_set_bytes >> 20,
-            stats.managed_bytes >> 20
-        );
-        println!(
-            "  попаданий в кэш: результаты {}, деревья {}, метаданные {}; расхождений {}",
-            ratio(stats.result_hits, stats.result_misses),
-            ratio(stats.tree_hits, stats.tree_misses),
-            ratio(stats.metadata_hits, stats.metadata_misses),
-            stats.mismatches
-        );
-    }
-    for tree in daemon.worktrees {
-        println!(
-            "{}: запросов {}, проектов из кэша {} из {}, выполняется {}, ждёт {}",
-            tree.root,
-            tree.requests,
-            tree.cached_projects,
-            tree.projects,
-            tree.running,
-            tree.queued
-        );
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn ratio(hits: u64, misses: u64) -> String {
-    format!("{hits} из {}", hits + misses)
+/// Состояние одним взглядом. Чего демон или воркер не сообщил, то не показывается.
+fn describe(daemon: &DaemonStatus) -> String {
+    let megabytes = |bytes: u64| bytes >> 20;
+    let used: u64 = daemon
+        .workers
+        .iter()
+        .map(|w| w.stats.working_set_bytes)
+        .sum();
+    let mut text = String::from("демон работает");
+    if daemon.pid > 0 {
+        text.push_str(&format!(", pid {}", daemon.pid));
+    }
+    if used > 0 && daemon.memory_budget > 0 {
+        text.push_str(&format!(
+            "; память {} из {} МБ ({}%)",
+            megabytes(used),
+            megabytes(daemon.memory_budget),
+            used * 100 / daemon.memory_budget
+        ));
+    } else if daemon.memory_budget > 0 {
+        text.push_str(&format!(
+            "; бюджет памяти {} МБ",
+            megabytes(daemon.memory_budget)
+        ));
+    }
+    text.push('\n');
+    if daemon.over_budget {
+        text.push_str("память выше бюджета: новые запросы ждут\n");
+    }
+    if daemon.running + daemon.queued > 0 {
+        text.push_str(&format!(
+            "очередь: выполняется {}, ждёт {} (из них проверок {})\n",
+            daemon.running, daemon.queued, daemon.queued_checks
+        ));
+    }
+    if daemon.workers.is_empty() {
+        text.push_str("воркеров нет: запустятся при первой проверке\n");
+    }
+    for worker in &daemon.workers {
+        let stats = &worker.stats;
+        let state = match worker.active {
+            0 => "свободен".to_owned(),
+            n => format!("запросов в работе: {n}"),
+        };
+        text.push_str(&format!("{}: pid {}, {state}", worker.id, worker.pid));
+        if stats.working_set_bytes > 0 {
+            text.push_str(&format!(", {} МБ", megabytes(stats.working_set_bytes)));
+        }
+        text.push('\n');
+        let caches: Vec<_> = [
+            ("результаты", stats.result_hits, stats.result_misses),
+            ("деревья", stats.tree_hits, stats.tree_misses),
+            ("метаданные", stats.metadata_hits, stats.metadata_misses),
+        ]
+        .into_iter()
+        .filter(|(_, hits, misses)| hits + misses > 0)
+        .map(|(name, hits, misses)| {
+            format!(
+                "{name} {}% из {}",
+                hits * 100 / (hits + misses),
+                hits + misses
+            )
+        })
+        .collect();
+        if !caches.is_empty() {
+            text.push_str(&format!("  из кэша: {}\n", caches.join(", ")));
+        }
+        if stats.mismatches > 0 {
+            text.push_str(&format!(
+                "  ВНИМАНИЕ: расхождений с кэшем {}, проверьте: sfah verify\n",
+                stats.mismatches
+            ));
+        }
+    }
+    for tree in &daemon.worktrees {
+        text.push_str(&format!("{}: запросов {}", tree.root, tree.requests));
+        if tree.projects > 0 {
+            text.push_str(&format!(
+                ", проектов из кэша {} из {}",
+                tree.cached_projects, tree.projects
+            ));
+        }
+        if tree.running + tree.queued > 0 {
+            text.push_str(&format!(
+                ", выполняется {}, ждёт {}",
+                tree.running, tree.queued
+            ));
+        }
+        text.push('\n');
+    }
+    text
 }
 
 fn stop() -> io::Result<ExitCode> {
