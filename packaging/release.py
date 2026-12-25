@@ -26,6 +26,8 @@ from pathlib import Path
 import manifests
 
 ROOT = Path(__file__).resolve().parent.parent
+# Сборки Roslyn с нашими изменениями. Воркер грузит их вместо сборок из SDK.
+PATCHED = ["Microsoft.CodeAnalysis.CSharp.dll", "Microsoft.CodeAnalysis.dll"]
 PLATFORMS = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64"]
 # Linux статически с musl: один бинарник на любой дистрибутив.
 ZIG = {
@@ -168,8 +170,7 @@ def roslyn_licenses(modified):
             notice.append(f"  SDK {sdk}: коммит {commit}")
             for patch in sorted((ROOT / "roslyn/patches" / sdk).glob("*.patch")):
                 files[f"patches/{sdk}/{patch.name}"] = patch.read_bytes()
-    notice += ["", "Изменённые сборки: " + ", ".join(modified) if modified else
-               "В этом архиве сборок Roslyn нет: воркер использует Roslyn из установленного .NET SDK.", ""]
+    notice += ["", "Изменённые сборки: " + ", ".join(modified), ""]
     files["NOTICE.txt"] = "\n".join(notice).encode()
     return files
 
@@ -187,7 +188,9 @@ def contents(name, target, binary, dist, version, epoch):
     workers = [path for path in files if path.endswith("/sfah-worker-roslyn.dll")]
     if not workers:
         sys.exit(f"в {libexec} нет воркеров")
-    modified = sorted(p for p in files if Path(p).name.startswith("Microsoft.CodeAnalysis") and p.endswith(".dll"))
+    modified = sorted(f"{Path(worker).parent.as_posix()}/{name}" for worker in workers for name in PATCHED)
+    if missing := [path for path in modified if path not in files]:
+        sys.exit(f"нет изменённых сборок Roslyn: {', '.join(missing)}")
     files |= {f"licenses/roslyn/{path}": data for path, data in roslyn_licenses(modified).items()}
     files |= {f"licenses/{path}": data for path, data in runtime_licenses(target).items()}
     files["licenses/rust-crates.txt"] = crate_licenses(target).encode()

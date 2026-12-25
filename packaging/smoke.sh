@@ -57,15 +57,31 @@ worktree() {
   cd "$root"
 }
 
+notice="$package/licenses/roslyn/NOTICE.txt"
+
 "$sfah" --version
+mkdir "$work/empty"
+cd "$work/empty"
+expect 2 "не найдено решение" "$sfah" check
+cd "$work"
 tested=0
 for worker in "$package"/libexec/sfah/workers/roslyn-*; do
   sdk=${worker##*/roslyn-}
-  if ! grep -q "^$sdk " <<<"$(dotnet --list-sdks)"; then
+  for name in Microsoft.CodeAnalysis.dll Microsoft.CodeAnalysis.CSharp.dll; do
+    [[ -s $worker/$name ]] || fail "в архиве нет изменённой сборки roslyn-$sdk/$name"
+    grep -q "workers/roslyn-$sdk/${name//./\\.}" "$notice" || fail "NOTICE.txt не называет roslyn-$sdk/$name"
+  done
+  installed=$(dotnet --list-sdks | tr -d '\r' | sed -n "s/^${sdk//./\\.} \[\(.*\)\]$/\1/p")
+  if [[ -z $installed ]]; then
     echo "SDK $sdk не установлен, пропущен"
     continue
   fi
   tested=$((tested + 1))
+  for name in Microsoft.CodeAnalysis.dll Microsoft.CodeAnalysis.CSharp.dll; do
+    stock="$installed/$sdk/Roslyn/bincore/$name"
+    [[ -s $stock ]] || fail "нет стоковой сборки $stock"
+    ! cmp -s "$worker/$name" "$stock" || fail "roslyn-$sdk/$name не изменена: совпадает с файлом из SDK"
+  done
   rm -rf "$work/first" "$work/second" "$SFAH_HOME/cache"
 
   worktree first
@@ -81,13 +97,17 @@ for worker in "$package"/libexec/sfah/workers/roslyn-*; do
   expect 0 "sfah" "$sfah" link
   expect 0 "компилирует через sfah" "$sfah" doctor
   "$sfah" stop >/dev/null
+  rm -f "$SFAH_HOME/logs/daemon.log"
   # Демон стартует из самой сборки, а её вывод читается из канала.
   expect 0 "Build succeeded" bash -c 'DOTNET_CLI_UI_LANGUAGE=en dotnet build -m:1 -nodeReuse:false | tail -n 8'
   expect 0 "roslyn-$sdk" "$sfah" status
+  # Если подмена не справится, проект молча соберёт стоковый csc. Поэтому считаем ответы демона.
+  compiled=$(grep -c ' compile .*: код 0, ' "$SFAH_HOME/logs/daemon.log" || true)
+  [[ $compiled == 3 ]] || fail "демон собрал проектов: $compiled из 3, остальные собрал стоковый csc"
   expect 0 "расхождений со стоковым csc нет" "$sfah" verify
-  expect 0 "" "$sfah" unlink
+  expect 0 "снова использует стоковый csc" "$sfah" unlink
   "$sfah" stop >/dev/null
   cd "$work"
-  echo "SDK $sdk: check, кэш между worktree, ошибки, dotnet build через демон, verify — прошли"
+  echo "SDK $sdk: изменённые сборки Roslyn, check, кэш между worktree, ошибки, dotnet build через демон, verify — прошли"
 done
 [[ $tested -gt 0 ]] || fail "нет ни одного SDK из архива"
