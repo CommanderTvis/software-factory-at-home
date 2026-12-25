@@ -18,17 +18,10 @@
       { "name": "MacBook Pro", "gb": 128 }
     ],
     "reserved_gb": 8,
-    "aws": [
-      { "name": "r8g.medium", "gb": 8, "hour": 0.05891 },
-      { "name": "r8g.large", "gb": 16, "hour": 0.11782 },
-      { "name": "r8g.xlarge", "gb": 32, "hour": 0.23564 },
-      { "name": "r8g.2xlarge", "gb": 64, "hour": 0.47128 },
-      { "name": "r8g.4xlarge", "gb": 128, "hour": 0.94256 },
-      { "name": "r8g.8xlarge", "gb": 256, "hour": 1.88512 }
-    ],
+    "aws": { "name": "r8g.xlarge", "cores": 4, "hour": 0.23564 },
     "aws_region": "US East",
     "aws_date": "2026-12-24",
-    "hours_per_month": 176,
+    "compilations_per_task": 10,
     "sources": [
       "https://support.apple.com/en-mk/126318",
       "https://support.apple.com/en-al/126321",
