@@ -80,6 +80,7 @@ internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
     private const string Subtitle = "What fills memory while C# compiles, compared with the standard compiler";
+    private const string Thesis = "People dream of software factories in the cloud for a banal reason: compilers are not good enough.";
     private const string Intro = "<p>Compilers grew up with one developer and one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
@@ -146,7 +147,7 @@ internal static class Page
                 zones.Add(found);
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
                 entries += $"<li><a href=\"#{place}\">{Escape(figure.Title)}</a></li>";
-                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>";
+                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Together(data, figure, (double)Subject.Number(passport["sessions"]![0]!["machine"]!["cores"]!.ToString()))}";
             }
             entries += $"<li><a href=\"#{id}-runs\">All runs</a></li>";
             body += $"<h3 id=\"{id}-runs\">All runs</h3>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
@@ -165,12 +166,25 @@ internal static class Page
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{notes}</main>"
+            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{notes}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
     private static string Files(JsonObject passport) =>
         passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has {Number(Subject.Number(files.ToString()))} source files." : "";
+
+    /// <summary>Нагрузка, если оба агента компилируют одновременно. Для стока это расчёт: два прогона рядом.</summary>
+    private static string Together(Dictionary<string, Scenario> data, Figure figure, double cores)
+    {
+        string[] needed = [figure.Root.Scenario, .. figure.Daemon.Scenarios];
+        if (!needed.All(name => data.TryGetValue(name, out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }))
+            return "";
+        var (stock, second) = (data[figure.Root.Scenario], data[figure.Daemon.Scenarios[^1]]);
+        string Cores(Scenario scenario) => Number(Subject.Number(scenario.Summary["cpu_s"]) / scenario.Seconds, 1);
+        return $"<p class=\"together\"><b>If both agents compile at the same moment, the standard compiler needs about {Number(2 * stock.Peak.Total / 1000, 1)} GB.</b> "
+            + $"This is calculated: two runs of {Number(stock.Peak.Total)} MB side by side. One run already keeps {Cores(stock)} of the {Number(cores)} processor cores busy, so both agents would also wait longer. "
+            + $"With Software Factory at Home the second agent brings the total to {Number(second.Peak.Total / 1000, 1)} GB and uses {Cores(second)} cores for {Seconds(second.Seconds)}. That was measured with the second agent starting after the first.</p>";
+    }
 
     /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
     private static string Fonts() => string.Concat(new[] { ("Regular", 400), ("Bold", 700) }.Select(font =>
@@ -407,6 +421,7 @@ internal static class Page
         h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem;margin:32px 0 8px}h3{font-size:1rem;margin:28px 0 0}h2,h3{scroll-margin-top:16px}
         hr{border:none;border-top:1px solid var(--line);margin:24px 0}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
         section>p,section>ul,details p{max-width:75ch}ul{padding-left:20px}li{margin-bottom:6px}
+        .thesis{font-size:2rem;font-weight:700;line-height:1.25;max-width:32ch;margin:32px 0 40px}.together{margin:16px 0 0}
         .subtitle{color:var(--muted);font-size:.9375rem;margin-top:0}.note{color:var(--muted);font-size:.875rem;margin:4px 0}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .skip-link{position:absolute;top:8px;left:20px;padding:8px 12px;background:var(--bg);transform:translateY(-200%)}.skip-link:focus{transform:none}
@@ -416,7 +431,7 @@ internal static class Page
         .outline{position:fixed;top:40px;left:calc(max(0px,50% - 676px) + 1152px);box-sizing:border-box;width:200px;max-height:calc(100vh - 56px);margin:0;padding:4px;overflow-y:auto;line-height:1.4}
         .outline ul,.outline li ul{display:block}.outline li ul{padding-left:12px}.outline a,.outline a:visited{color:var(--muted);text-decoration:none}.outline a:hover{text-decoration:underline}
         .outline a[aria-current]{color:var(--fg)}}
-        @media(max-width:480px){body{margin-block:24px;padding-inline:16px}}
+        @media(max-width:480px){body{margin-block:24px;padding-inline:16px}.thesis{font-size:1.5rem}}
         .chart{overflow-x:auto}.bench{min-width:860px}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:12px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
         .bench .name{font-size:13px;font-weight:600}.bench .value{font-size:13px;font-weight:600}.bench .label,.bench .legend{fill:var(--muted)}
