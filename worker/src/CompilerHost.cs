@@ -176,12 +176,12 @@ internal sealed partial class CompilerHost
         }
     }
 
-    private ProjectInputs? ReadInputs(Request request, CSharpCommandLineArguments parsed)
+    private CheckInputs? ReadInputs(Request request, CSharpCommandLineArguments parsed)
     {
         try
         {
             var analyzers = parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, request.Cwd));
-            return ProjectInputs.Read(request, parsed, _hashes, _analyzers.GetIdentity(analyzers));
+            return CheckInputs.Read(request, parsed, _hashes, _analyzers.GetIdentity(analyzers));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -190,7 +190,7 @@ internal sealed partial class CompilerHost
     }
 
     private Response CompileNow(
-        Request request, string[] args, CSharpCommandLineArguments parsed, string? key, ProjectInputs? inputs, string[]? outputs, CancellationToken requested)
+        Request request, string[] args, CSharpCommandLineArguments parsed, string? key, CheckInputs? inputs, string[]? outputs, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
         // поэтому у каждой токен свой.
@@ -253,7 +253,7 @@ internal sealed partial class CompilerHost
     /// Проверка по корню. Она ускоряет, но не обязана получиться: при любом отказе и сбое проект проверяется целиком,
     /// а причина видна в <c>sfah status</c>.
     /// </summary>
-    private Response? CheckByRoot(Request request, string[] args, ProjectInputs inputs, CancellationToken cancellationToken)
+    private Response? CheckByRoot(Request request, string[] args, CheckInputs inputs, CancellationToken cancellationToken)
     {
         var refusal = Roots.Failure;
         try
@@ -270,7 +270,7 @@ internal sealed partial class CompilerHost
         return null;
     }
 
-    private Response? RunByRoot(Request request, string[] args, ProjectInputs inputs, Root root, out string refusal, CancellationToken cancellationToken)
+    private Response? RunByRoot(Request request, string[] args, CheckInputs inputs, Root root, out string refusal, CancellationToken cancellationToken)
     {
         refusal = "пути проекта не переносятся";
         var files = new WorktreeFiles(request.Root, root.Worktree);
@@ -342,7 +342,7 @@ internal sealed partial class CompilerHost
 
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
     private Response Run(
-        Request request, string[] args, CSharpCommandLineArguments parsed, ProjectInputs? inputs, bool shared, out Root? root, CancellationToken cancellationToken)
+        Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, out Root? root, CancellationToken cancellationToken)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.

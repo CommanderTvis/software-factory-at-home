@@ -12,7 +12,7 @@ namespace Sfah.Worker;
 /// <param name="Identity">То, что у проверки и её корня должно совпадать.</param>
 /// <param name="Analyzers">Набор анализаторов и генераторов по содержимому.</param>
 /// <param name="Files">Хеши исходников и дополнительных файлов.</param>
-internal sealed record ProjectInputs(
+internal sealed record CheckInputs(
     string Family, string Variant, string Directory, string Identity, string Analyzers, CSharpParseOptions Parse, CSharpCompilationOptions Options,
     ImmutableHashSet<string> References, IReadOnlyDictionary<string, string> Files)
 {
@@ -30,7 +30,7 @@ internal sealed record ProjectInputs(
     public string Portable(string path) => WorktreeFiles.Move(path, Worktree, RootMark);
 
     /// <exception cref="IOException">Файл не читается.</exception>
-    public static ProjectInputs Read(Request request, CSharpCommandLineArguments parsed, FileHashes hashes, string analyzers)
+    public static CheckInputs Read(Request request, CSharpCommandLineArguments parsed, FileHashes hashes, string analyzers)
     {
         string Portable(string? path) => WorktreeFiles.Move(path ?? "", request.Root, RootMark);
 
@@ -51,7 +51,7 @@ internal sealed record ProjectInputs(
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in parsed.SourceFiles.Concat(parsed.AdditionalFiles))
             files[Portable(file.Path)] = hashes.Get(file.Path).Hash;
-        return new ProjectInputs(
+        return new CheckInputs(
             Portable(request.Cwd) + "\n" + parsed.OutputFileName, Portable(parsed.OutputDirectory), request.Cwd, identity,
             // Папка вывода видна генераторам в путях созданных файлов.
             string.Join('\n', analyzers, parsed.SkipAnalyzers, Portable(parsed.OutputDirectory), Portable(parsed.GeneratedFilesOutputDirectory)),
@@ -63,7 +63,7 @@ internal sealed record ProjectInputs(
     /// Сколько файлов, ссылок и символов отличается. null, если общих символов у проектов не будет. Отличия в символах
     /// препроцессора касаются только файлов, которые про них спрашивают, а версия языка — всех.
     /// </summary>
-    public int? DistanceTo(ProjectInputs root)
+    public int? DistanceTo(CheckInputs root)
     {
         if (Identity != root.Identity || !Parse.WithPreprocessorSymbols(root.Parse.PreprocessorSymbols).Equals(root.Parse)
             || OptionsImpact.Compare(root.Options, Options) == Impact.Everything)
@@ -80,7 +80,7 @@ internal sealed record ProjectInputs(
 /// <param name="HasLoadFailures">Не все анализаторы загрузились. Сообщения об этом у каждого worktree свои.</param>
 /// <param name="Reference">Ссылочная сборка в хранилище.</param>
 internal sealed record Root(
-    string Worktree, ProjectInputs Inputs, RootCheck Check, CSharpCompilation Input, GeneratorDriver? Driver,
+    string Worktree, CheckInputs Inputs, RootCheck Check, CSharpCompilation Input, GeneratorDriver? Driver,
     ImmutableArray<DiagnosticAnalyzer> Analyzers, ImmutableArray<ISourceGenerator> Generators, bool HasLoadFailures,
     ImmutableArray<AdditionalTextFile> Texts, string? Reference)
 {
@@ -127,7 +127,7 @@ internal sealed class Roots(long capacityChars)
     /// Ближайший подходящий корень. Если до него слишком далеко или повторная работа уже обошлась дороже полной проверки,
     /// его нет: полная проверка создаст новый корень рядом.
     /// </summary>
-    public Root? Find(ProjectInputs inputs, out string refusal)
+    public Root? Find(CheckInputs inputs, out string refusal)
     {
         List<Entry> entries;
         lock (_guard)
@@ -161,7 +161,7 @@ internal sealed class Roots(long capacityChars)
     /// Пока первый корень строится, остальные проверки того же проекта ждут его: восемь worktree, открытых разом, иначе построили бы восемь.
     /// </summary>
     /// <returns>null, если пришлось ждать и корень стоит поискать снова. Иначе полученное нужно освободить после проверки.</returns>
-    public IDisposable? Build(ProjectInputs inputs, CancellationToken cancellationToken)
+    public IDisposable? Build(CheckInputs inputs, CancellationToken cancellationToken)
     {
         Task? other;
         lock (_guard)
@@ -207,14 +207,14 @@ internal sealed class Roots(long capacityChars)
     }
 
     /// <summary>Проект корнем не станет, ждать его незачем.</summary>
-    public void Reject(ProjectInputs inputs, string reason)
+    public void Reject(CheckInputs inputs, string reason)
     {
         lock (_guard)
             _unfit[inputs.Gate] = reason;
     }
 
     /// <param name="repeated">Сколько файлов пришлось связать заново.</param>
-    public void Serve(Root root, ProjectInputs inputs, int repeated)
+    public void Serve(Root root, CheckInputs inputs, int repeated)
     {
         lock (_guard)
         {
@@ -232,7 +232,7 @@ internal sealed class Roots(long capacityChars)
     }
 
     /// <summary>Каждого обслуживает один корень. Прежний, если больше никому не нужен, уходит.</summary>
-    private void Assign(List<Entry> family, Entry entry, ProjectInputs inputs, int repeated)
+    private void Assign(List<Entry> family, Entry entry, CheckInputs inputs, int repeated)
     {
         var user = (inputs.Directory, inputs.Variant);
         entry.Users[user] = entry.Users.GetValueOrDefault(user) + repeated;

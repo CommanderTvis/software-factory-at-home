@@ -56,7 +56,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     public Root? Base { get; init; }
 
     /// <summary>Заданы, если проверка идёт по корню или может стать им.</summary>
-    public ProjectInputs? Inputs { get; init; }
+    public CheckInputs? Inputs { get; init; }
 
     public bool WantReference { get; init; }
 
