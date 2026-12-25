@@ -1,0 +1,520 @@
+//! Стыки: настоящий CLI, настоящий демон, настоящий воркер и MSBuild вместе. Нужен собранный `artifacts/dist`.
+//! Компиляцию останавливает в нужном месте генератор из самого решения: пока есть файл `hold`, он ждёт.
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use tempfile::TempDir;
+
+const SDKS: [(&str, &str); 2] = [("10.0.404", "net10.0"), ("11.0.100", "net11.0")];
+const PATIENCE: Duration = Duration::from_secs(90);
+
+fn repository() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name == "obj" || name == "bin" {
+            continue;
+        }
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to.join(name));
+        } else {
+            fs::copy(entry.path(), to.join(name)).unwrap();
+        }
+    }
+}
+
+fn text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr)
+}
+
+fn finish(child: Child) -> (Option<i32>, String) {
+    let output = child.wait_with_output().unwrap();
+    (output.status.code(), text(&output))
+}
+
+fn until(what: &str, mut condition: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(started.elapsed() < PATIENCE, "не дождались: {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn alive(pid: u64) -> bool {
+    // Процесс, который уже завершился, но ещё не прибран родителем, живым не считается.
+    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| !stat.contains(") Z "))
+}
+
+fn replace(path: &Path, from: &str, to: &str) {
+    let content = fs::read_to_string(path).unwrap();
+    assert!(content.contains(from), "{from} нет в {}", path.display());
+    fs::write(path, content.replace(from, to)).unwrap();
+}
+
+/// Worktree, чей генератор умеет ждать.
+struct Tree {
+    root: PathBuf,
+    hold: PathBuf,
+    reached: PathBuf,
+}
+
+impl Tree {
+    /// Следующая компиляция Core остановится внутри воркера.
+    fn hold(&self) {
+        let _ = fs::remove_file(&self.reached);
+        fs::write(&self.hold, "").unwrap();
+    }
+
+    fn wait_held(&self) {
+        until("компиляция дошла до генератора", || self.reached.exists());
+    }
+
+    fn release(&self) {
+        fs::remove_file(&self.hold).unwrap();
+    }
+}
+
+struct Bench {
+    temp: TempDir,
+    parallel: &'static str,
+    memory: &'static str,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = self.sfah(self.temp.path(), &["stop"]).output();
+    }
+}
+
+impl Bench {
+    fn new(parallel: &'static str, memory: &'static str) -> Self {
+        let bench = Self {
+            temp: tempfile::tempdir().unwrap(),
+            parallel,
+            memory,
+        };
+        let bin = bench.temp.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        // Своя копия программы: её можно обновить, не трогая dist.
+        fs::copy(
+            repository().join("artifacts/dist/bin/sfah"),
+            bin.join("sfah"),
+        )
+        .expect("сначала mise run build");
+        symlink(bin.join("sfah"), bin.join("sfah-csc")).unwrap();
+        bench
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.temp.path().canonicalize().unwrap().join(name)
+    }
+
+    fn tree(&self, name: &str, (sdk, framework): (&str, &str)) -> Tree {
+        let root = self.path(name);
+        copy(&repository().join("tests/sample"), &root);
+        fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
+        fs::write(
+            root.join("global.json"),
+            format!(r#"{{"sdk":{{"version":"{sdk}"}}}}"#),
+        )
+        .unwrap();
+        fs::write(
+            root.join("Directory.Build.props"),
+            format!("<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>"),
+        )
+        .unwrap();
+        let (hold, reached) = (
+            self.path(&format!("{name}.hold")),
+            self.path(&format!("{name}.reached")),
+        );
+        let wait = format!(
+            r#"{{
+        context.RegisterSourceOutput(context.CompilationProvider, static (output, _) =>
+        {{
+            while (System.IO.File.Exists("{}"))
+            {{
+                System.IO.File.WriteAllText("{}", "");
+                System.Threading.Thread.Sleep(20);
+                output.CancellationToken.ThrowIfCancellationRequested();
+            }}
+        }});
+        context.RegisterPostInitializationOutput"#,
+            hold.display(),
+            reached.display()
+        );
+        let generator = root.join("Gen/Gen.cs");
+        replace(
+            &generator,
+            "=>\n        context.RegisterPostInitializationOutput",
+            &wait,
+        );
+        replace(&generator, "{ } }\"));", "{ } }\"));\n    }");
+        Tree {
+            root,
+            hold,
+            reached,
+        }
+    }
+
+    fn environment<'a>(&self, command: &'a mut Command, cwd: &Path) -> &'a mut Command {
+        command
+            .current_dir(cwd)
+            .env("SFAH_HOME", self.path("home"))
+            .env(
+                "SFAH_WORKERS",
+                repository().join("artifacts/dist/libexec/sfah/workers"),
+            )
+            .env("SFAH_MEMORY_MB", self.memory)
+            .env("SFAH_PARALLEL", self.parallel)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+    }
+
+    fn sfah(&self, cwd: &Path, args: &[&str]) -> Command {
+        let mut command = Command::new(self.temp.path().join("bin/sfah"));
+        self.environment(command.args(args), cwd);
+        command
+    }
+
+    fn start_check(&self, tree: &Tree) -> Child {
+        self.sfah(&tree.root, &["check"]).spawn().unwrap()
+    }
+
+    fn check(&self, tree: &Tree) -> (Option<i32>, String) {
+        finish(self.start_check(tree))
+    }
+
+    /// `dotnet build` с подменой csc, подключённой параметром: настройки пользователя не меняются.
+    fn start_build(&self, tree: &Tree) -> Child {
+        let targets = self.path("bin/sfah.targets");
+        let content = include_str!("../src/sfah.targets")
+            .replace("{directory}", &self.path("bin").to_string_lossy())
+            .replace("{shim}", "sfah-csc");
+        fs::write(&targets, content).unwrap();
+        let mut command = Command::new("dotnet");
+        command.args(["build", "-m:2", "-nodeReuse:false"]);
+        command.arg(format!(
+            "-p:CustomAfterMicrosoftCommonTargets={}",
+            targets.display()
+        ));
+        self.environment(&mut command, &tree.root).spawn().unwrap()
+    }
+
+    fn status(&self) -> Value {
+        let output = self
+            .sfah(self.temp.path(), &["status", "--json"])
+            .output()
+            .unwrap();
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["daemon"].clone()
+    }
+
+    fn active(&self) -> u64 {
+        self.status()["workers"].as_array().map_or(0, |workers| {
+            workers.iter().map(|w| w["active"].as_u64().unwrap()).sum()
+        })
+    }
+
+    fn log(&self) -> String {
+        fs::read_to_string(self.path("home/logs/daemon.log")).unwrap_or_default()
+    }
+
+    /// Процессы, которые знают об этой папке: демон, воркеры, их MSBuild.
+    fn processes(&self) -> Vec<String> {
+        let home = self.path("home").to_string_lossy().into_owned();
+        fs::read_dir("/proc")
+            .unwrap()
+            .flatten()
+            .filter_map(|entry| {
+                let command = fs::read_to_string(entry.path().join("cmdline")).ok()?;
+                command.contains(&home).then(|| command.replace('\0', " "))
+            })
+            .collect()
+    }
+}
+
+fn each(parallel: &'static str, test: impl Fn(&Bench, (&str, &str))) {
+    for sdk in SDKS {
+        test(&Bench::new(parallel, "1024"), sdk);
+    }
+}
+
+#[test]
+fn killed_client_stops_the_worker_and_leaves_no_result() {
+    each("1", |bench, sdk| {
+        let tree = bench.tree("tree", sdk);
+        tree.hold();
+        let mut client = bench.start_check(&tree);
+        tree.wait_held();
+        let worker = bench.status()["workers"][0]["pid"].clone();
+        client.kill().unwrap();
+        client.wait().unwrap();
+        // Файл hold на месте: генератор прервала отмена, а не конец ожидания.
+        until("отмена в воркере", || bench.active() == 0);
+        tree.release();
+
+        // Готов был только Gen, Core и App считаются заново. Воркер тот же, место свободно.
+        let (code, output) = bench.check(&tree);
+        assert_eq!(code, Some(0), "{output}");
+        assert!(output.contains("проектов 3, из кэша 1"), "{output}");
+        assert_eq!(bench.status()["workers"][0]["pid"], worker);
+
+        // Отменённая проверка правки с ошибкой не остаётся ни базой, ни результатом.
+        replace(
+            &tree.root.join("Core/Text.cs"),
+            "value?.Length ?? 0",
+            "\"0\"",
+        );
+        tree.hold();
+        let mut client = bench.start_check(&tree);
+        tree.wait_held();
+        client.kill().unwrap();
+        client.wait().unwrap();
+        until("отмена в воркере", || bench.active() == 0);
+        tree.release();
+        let (code, output) = bench.check(&tree);
+        assert!(code == Some(1) && output.contains("CS0029"), "{output}");
+        replace(
+            &tree.root.join("Core/Text.cs"),
+            "\"0\"",
+            "value?.Length ?? 0",
+        );
+        let (code, output) = bench.check(&tree);
+        assert_eq!(code, Some(0), "{output}");
+        assert_eq!(bench.status()["workers"][0]["stats"]["mismatches"], 0);
+    });
+}
+
+/// Второй worktree ждёт, пока MSBuild первого подготовит общий план. Его отмена не ждёт чужого MSBuild.
+#[test]
+fn cancelled_check_does_not_wait_for_msbuild_of_another() {
+    each("1", |bench, sdk| {
+        let (first, second) = (bench.tree("first", sdk), bench.tree("second", sdk));
+        let (hold, reached) = (bench.path("msbuild.hold"), bench.path("msbuild.reached"));
+        // Генератор в них разный, но план от содержимого исходников не зависит и у обоих один.
+        for tree in [&first, &second] {
+            fs::write(
+                tree.root.join("Directory.Build.targets"),
+                format!(
+                    "<Project><Target Name=\"Hold\" BeforeTargets=\"SfahCapture\"><Exec Command=\"touch {}; while [ -e {} ]; do sleep 0.05; done\" /></Target></Project>",
+                    reached.display(),
+                    hold.display()
+                ),
+            )
+            .unwrap();
+        }
+        fs::write(&hold, "").unwrap();
+        let mut running = bench.start_check(&first);
+        until("MSBuild запущен", || reached.exists());
+        let mut waiting = bench.start_check(&second);
+        until("второй запрос в воркере", || {
+            bench.active() == 2
+        });
+        waiting.kill().unwrap();
+        waiting.wait().unwrap();
+        until("отмена ожидания", || bench.active() == 1);
+        running.kill().unwrap();
+        running.wait().unwrap();
+        until("отмена MSBuild", || bench.active() == 0);
+        until("завершение MSBuild", || {
+            !bench
+                .processes()
+                .iter()
+                .any(|command| command.contains("SfahCapture"))
+        });
+        assert!(!bench.path("home/cache/plans").exists());
+
+        fs::remove_file(&hold).unwrap();
+        let (code, output) = bench.check(&second);
+        assert_eq!(code, Some(0), "{output}");
+    });
+}
+
+#[test]
+fn stop_ends_the_check_and_lets_the_build_finish_with_stock_csc() {
+    each("2", |bench, sdk| {
+        let (checked, built) = (bench.tree("checked", sdk), bench.tree("built", sdk));
+        checked.hold();
+        built.hold();
+        let build = bench.start_build(&built);
+        built.wait_held();
+        let check = bench.start_check(&checked);
+        checked.wait_held();
+        let status = bench.status();
+        let pids = [&status["pid"], &status["workers"][0]["pid"]].map(|pid| pid.as_u64().unwrap());
+
+        let output = text(&bench.sfah(&checked.root, &["stop"]).output().unwrap());
+        assert!(output.contains("демон остановлен"), "{output}");
+        assert!(!pids.iter().any(|pid| alive(*pid)), "процессы остались");
+        let (code, output) = finish(check);
+        assert!(
+            code == Some(2) && output.contains("демон остановлен"),
+            "{output}"
+        );
+        built.release();
+        checked.release();
+        let (code, output) = finish(build);
+        assert_eq!(code, Some(0), "{output}");
+        assert!(
+            built.root.join("App/bin/Debug").is_dir(),
+            "сборка не дошла до App"
+        );
+
+        let (code, output) = bench.check(&checked);
+        assert_eq!(code, Some(0), "{output}");
+        assert!(output.contains("проектов 3, из кэша 1"), "{output}");
+    });
+}
+
+/// Пока большая сборка стоит, проверка соседнего worktree проходит, `doctor` отвечает, а `status` всё это показывает.
+#[test]
+fn check_doctor_and_status_during_a_build() {
+    each("2", |bench, sdk| {
+        let (built, checked) = (bench.tree("built", sdk), bench.tree("checked", sdk));
+        built.hold();
+        let build = bench.start_build(&built);
+        built.wait_held();
+
+        let (code, output) = bench.check(&checked);
+        assert_eq!(code, Some(0), "{output}");
+        let doctor = text(
+            &bench
+                .sfah(&checked.root, &["doctor", "--json"])
+                .output()
+                .unwrap(),
+        );
+        assert!(doctor.contains("демон и воркер запускаются"), "{doctor}");
+
+        // Сборка держит место, проверка в работе: ещё одна сборка ждёт в очереди.
+        replace(
+            &checked.root.join("Core/Core.cs"),
+            "hi {who}",
+            "hello {who}",
+        );
+        checked.hold();
+        let check = bench.start_check(&checked);
+        checked.wait_held();
+        let third = bench.tree("third", sdk);
+        let queued = bench.start_build(&third);
+        until("очередь", || bench.status()["queued"] == 1);
+        let status = text(&bench.sfah(&third.root, &["status"]).output().unwrap());
+        for line in [
+            "очередь: выполняется 2, ждёт 1 (из них проверок 0)".to_owned(),
+            "запросов в работе: 2".to_owned(),
+            format!("{}: запросов 1, проектов из кэша", built.root.display()),
+            format!(
+                "{}: запросов 1, проектов из кэша 0 из 3, выполняется 1, ждёт 0",
+                checked.root.display()
+            ),
+            format!(
+                "{}: запросов 0, выполняется 0, ждёт 1",
+                third.root.display()
+            ),
+        ] {
+            assert!(status.contains(&line), "нет «{line}»\n{status}");
+        }
+        checked.release();
+        built.release();
+        for child in [check, build, queued] {
+            let (code, output) = finish(child);
+            assert_eq!(code, Some(0), "{output}");
+        }
+        let status = bench.status();
+        assert_eq!(
+            (&status["running"], &status["queued"]),
+            (&0.into(), &0.into())
+        );
+    });
+}
+
+/// Одно место на всё: проверки и сборки многих worktree сразу не блокируют друг друга ни в демоне, ни в воркере.
+#[test]
+fn one_slot_serves_checks_and_builds_together() {
+    each("1", |bench, sdk| {
+        let trees: Vec<_> = (0..4)
+            .map(|index| bench.tree(&format!("tree{index}"), sdk))
+            .collect();
+        let builds: Vec<_> = trees.iter().map(|tree| bench.start_build(tree)).collect();
+        let checks: Vec<_> = trees.iter().map(|tree| bench.start_check(tree)).collect();
+        for child in checks.into_iter().chain(builds) {
+            let (code, output) = finish(child);
+            assert_eq!(code, Some(0), "{output}");
+        }
+        assert!(!bench.log().contains("отказ"), "{}", bench.log());
+        assert_eq!(bench.active(), 0);
+    });
+}
+
+/// Каждый воркер по отдельности помещается в бюджет, а вдвоём они выше: демон вытесняет кэш или останавливает свободный.
+#[test]
+fn two_workers_fit_one_budget() {
+    let bench = Bench::new("1", "260");
+    let trees = SDKS.map(|sdk| bench.tree(sdk.1, sdk));
+    for step in 0..3 {
+        thread::scope(|scope| {
+            for tree in &trees {
+                replace(
+                    &tree.root.join("Core/Core.cs"),
+                    "hi {who}",
+                    &format!("{step} hi {{who}}"),
+                );
+                let bench = &bench;
+                scope.spawn(move || {
+                    let (code, output) = bench.check(tree);
+                    assert_eq!(code, Some(0), "{output}\n{}", bench.log());
+                });
+            }
+        });
+    }
+    until("память в бюджете", || {
+        let status = bench.status();
+        status["overBudget"] == false
+            && status["memoryUsed"].as_u64() <= status["memoryBudget"].as_u64()
+    });
+    let log = bench.log();
+    assert!(
+        log.contains("кэш вытеснен") || log.contains("освобождает память"),
+        "{log}"
+    );
+}
+
+/// Программу обновили посреди проверки: старый демон доводит её до конца, новый в это время работает с тем же кэшем.
+#[test]
+fn upgrade_during_a_check() {
+    each("1", |bench, sdk| {
+        let (old_tree, new_tree) = (bench.tree("old", sdk), bench.tree("new", sdk));
+        old_tree.hold();
+        let check = bench.start_check(&old_tree);
+        old_tree.wait_held();
+        let old = bench.status()["pid"].as_u64().unwrap();
+
+        let fresh = bench.path("bin/fresh");
+        fs::copy(bench.path("bin/sfah"), &fresh).unwrap();
+        fs::rename(&fresh, bench.path("bin/sfah")).unwrap();
+        let (code, output) = bench.check(&new_tree);
+        assert_eq!(code, Some(0), "{output}");
+        assert_ne!(bench.status()["pid"].as_u64().unwrap(), old);
+        assert!(alive(old), "старый демон бросил проверку");
+
+        old_tree.release();
+        let (code, output) = finish(check);
+        assert_eq!(code, Some(0), "{output}");
+        until("выход старого демона", || !alive(old));
+        let (code, output) = bench.check(&old_tree);
+        assert!(
+            code == Some(0) && output.contains("из кэша 3"),
+            "результат старого демона не виден новому\n{output}"
+        );
+    });
+}
