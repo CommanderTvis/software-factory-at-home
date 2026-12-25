@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -17,7 +17,7 @@ use crate::machine::{self, Pressure};
 use crate::protocol::{
     self, DaemonStatus, Request, Response, Stage, Stats, WorkerSpec, WorkerStatus, WorktreeStatus,
 };
-use crate::queue::{Kind, Queue};
+use crate::queue::{Kind, Queue, shares};
 use crate::relief::{self, Relief};
 use crate::{client, paths};
 
@@ -105,6 +105,8 @@ struct Worker {
     log: PathBuf,
     child: Mutex<Child>,
     state: Mutex<WorkerState>,
+    /// Через этот канал воркер узнаёт свою долю ядер. Закрытый канал его завершает.
+    share: Mutex<(ChildStdin, u8)>,
 }
 
 impl Worker {
@@ -156,6 +158,10 @@ struct Daemon {
     build: paths::Build,
     /// Пересчитывается, когда запускается первый воркер: свободной памяти к этому времени могло стать больше или меньше.
     budget: AtomicU64,
+    /// Ядра машины. Их делят воркеры, у которых есть работа.
+    cores: usize,
+    /// Предел одновременных компиляций, если его задали.
+    parallel: Option<usize>,
     slots: usize,
     limits: Limits,
     started: Instant,
@@ -187,6 +193,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn byte(cores: usize) -> u8 {
+    u8::try_from(cores).unwrap_or(u8::MAX)
+}
+
 fn positive(name: &str) -> Option<u64> {
     std::env::var(name)
         .ok()
@@ -205,14 +215,9 @@ fn memory_budget() -> u64 {
         .max(1 << 30)
 }
 
-/// Одновременных компиляций: `SFAH_PARALLEL` или треть ядер. Каждая компиляция сама использует несколько потоков.
-fn parallelism() -> usize {
-    positive("SFAH_PARALLEL")
-        .and_then(|value| usize::try_from(value).ok())
-        .unwrap_or_else(|| {
-            let cores = thread::available_parallelism().map_or(4, std::num::NonZero::get);
-            (cores / 3).max(2)
-        })
+/// Предел одновременных компиляций из `SFAH_PARALLEL`. Без него их число выбирает воркер по свободным ядрам и памяти.
+fn parallelism() -> Option<usize> {
+    positive("SFAH_PARALLEL").and_then(|value| usize::try_from(value).ok())
 }
 
 /// Демона запускает чей-то терминал или сборка. Унаследованные дескрипторы держали бы открытыми их каналы,
@@ -351,7 +356,10 @@ pub fn run() -> io::Result<()> {
     let mut listener = Listener::bind(&endpoint)?;
     let _ = fs::remove_file(client::failure_mark(&endpoint));
 
-    let slots = parallelism();
+    let cores = thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let parallel = parallelism();
+    // Без предела очередь пропускает столько сборок, чтобы воркеру было из чего занять все ядра.
+    let slots = parallel.unwrap_or(cores.max(2));
     let daemon = Arc::new(Daemon {
         socket: socket_number(&endpoint),
         endpoint,
@@ -359,6 +367,8 @@ pub fn run() -> io::Result<()> {
         build,
         budget: AtomicU64::new(memory_budget()),
         home,
+        cores,
+        parallel,
         slots,
         limits: Limits::read(),
         started: Instant::now(),
@@ -754,6 +764,7 @@ impl Daemon {
                 state.last_used = Instant::now();
                 state.relieved = Relief::None;
                 drop(state);
+                self.divide(&workers);
                 return Ok(Some(worker));
             }
             state.phase = Phase::Retired;
@@ -807,8 +818,10 @@ impl Daemon {
                 &endpoint,
                 "--memory",
                 &self.budget().to_string(),
+                "--cores",
+                &self.cores.to_string(),
                 "--parallel",
-                &self.slots.to_string(),
+                &self.parallel.unwrap_or(0).to_string(),
             ])
             .arg("--cache")
             .arg(self.home.join("cache"))
@@ -845,7 +858,8 @@ impl Daemon {
                 .env("TMPDIR", self.home.join("tmp"))
                 .process_group(0);
         }
-        let child = command.spawn()?;
+        let mut child = command.spawn()?;
+        let input = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let now = Instant::now();
         Ok(Arc::new(Worker {
             id: spec.id.clone(),
@@ -862,6 +876,8 @@ impl Daemon {
                 relieved: Relief::None,
                 stats: Stats::default(),
             }),
+            // Воркер запущен с этой долей.
+            share: Mutex::new((input, byte(self.cores))),
         }))
     }
 
@@ -960,6 +976,30 @@ impl Daemon {
         });
     }
 
+    /// Делит ядра между воркерами, у которых есть работа. Кто не ждёт ядер, отдаёт лишние остальным.
+    fn divide(&self, workers: &[Arc<Worker>]) {
+        let busy: Vec<_> = workers
+            .iter()
+            .filter_map(|worker| {
+                let state = lock(&worker.state);
+                (state.phase != Phase::Starting && !state.requests.is_empty()).then(|| {
+                    // Показатели обновляет надзор. Пока их нет, воркер считается голодным.
+                    let sated = state.stats.waiting_projects == 0 && state.stats.busy_cores > 0.0;
+                    (worker, sated.then_some(state.stats.busy_cores))
+                })
+            })
+            .collect();
+        let demands: Vec<_> = busy.iter().map(|(_, demand)| *demand).collect();
+        for ((worker, _), share) in busy.iter().zip(shares(self.cores, &demands)) {
+            let mut pipe = lock(&worker.share);
+            if pipe.1 != byte(share) {
+                // Неудачная запись означает, что воркер завершился, это заметит надзор.
+                let _ = pipe.0.write_all(&[byte(share)]);
+                pipe.1 = byte(share);
+            }
+        }
+    }
+
     // Надзор
 
     fn watch(self: &Arc<Self>) {
@@ -972,6 +1012,7 @@ impl Daemon {
                 cleaned = Some(Instant::now());
             }
             self.replace_unhealthy();
+            self.divide(&lock(&self.workers));
             self.balance();
             if self.should_exit() {
                 self.shut_down();

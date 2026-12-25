@@ -71,7 +71,7 @@ internal sealed partial class PlanJson : JsonSerializerContext;
 /// проектные файлы или набор файлов, и подходит любому worktree с тем же содержимым. Когда они изменились,
 /// из ближайшего известного плана обновляются только затронутые проекты, смотрите <see cref="PlanUpdate"/>.
 /// </summary>
-internal sealed partial class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, int parallelism)
+internal sealed partial class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, Slots slots)
 {
     private const string Format = "7";
     public const string RootMark = "{sfah-root}";
@@ -322,18 +322,20 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     {
         // Память процессов MSBuild в бюджет воркера не входит, поэтому разные решения ждут друг друга.
         _msbuild.Wait(cancellationToken);
+        var nodes = slots.Lend();
         try
         {
-            return CaptureNow(target, root, configuration, files, whole, cancellationToken);
+            return CaptureNow(target, root, configuration, files, whole, nodes, cancellationToken);
         }
         finally
         {
+            slots.Return(nodes);
             _msbuild.Release();
         }
     }
 
     private (PlanState? State, string Error) CaptureNow(
-        string target, string root, string configuration, PlanFiles files, string? whole, CancellationToken cancellationToken)
+        string target, string root, string configuration, PlanFiles files, string? whole, int nodes, CancellationToken cancellationToken)
     {
         var output = Directory.CreateTempSubdirectory("sfah-capture-").FullName;
         try
@@ -342,7 +344,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             var start = CompilerHost.Tool(dotnet, Path.GetDirectoryName(whole ?? target)!);
             foreach (var argument in new[]
                      {
-                         "msbuild", target, "-restore", "-target:SfahCapture", "-maxCpuCount:" + parallelism, "-nodeReuse:false", "-nologo", "-verbosity:quiet",
+                         "msbuild", target, "-restore", "-target:SfahCapture", "-maxCpuCount:" + nodes, "-nodeReuse:false", "-nologo", "-verbosity:quiet",
                          "-property:Configuration=" + configuration,
                          "-property:SfahCaptureDir=" + output,
                          "-property:SfahDisabled=true",

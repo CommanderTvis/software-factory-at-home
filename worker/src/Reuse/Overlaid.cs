@@ -12,7 +12,8 @@ namespace Sfah.Reuse;
 /// над символами корня. Набор повторяемых файлов растёт, пока их объявления меняют что-то видимое другим файлам.
 /// Возвращает null, если влияние отличий не определить или оно слишком велико; причина — в <see cref="Refusal"/>.
 /// </summary>
-internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpParseOptions parse, Impact impact, CancellationToken cancellationToken)
+internal sealed class Overlaid(
+    RootCheck root, CSharpCompilation next, CSharpParseOptions parse, Impact impact, Action<ProjectCheck>? declared, CancellationToken cancellationToken)
 {
     private readonly HashSet<SyntaxTree> _rootTrees = [.. root.Compilation.SyntaxTrees];
     private readonly HashSet<SyntaxTree> _shared = [.. root.Compilation.SyntaxTrees.Intersect(next.SyntaxTrees)];
@@ -287,11 +288,12 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpPar
         var trace = new CheckTrace { IsPartial = true };
         compilation.CheckTrace = trace;
         var fresh = ProjectCheck.Collect(compilation, CompilationStage.Declare, cancellationToken);
-        if (Join(compilation, root.Raw.Declared, fresh) is not { } declared)
+        if (Join(compilation, root.Raw.Declared, fresh) is not { } found)
             return null;
         var repeated = compilation.SyntaxTrees.Count(tree => !_shared.Contains(tree));
-        if (declared.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return Finish(RawDiagnostics.Empty with { Parsed = parsed, Declared = declared }, hasReference: false);
+        if (found.Any(d => d.Severity == DiagnosticSeverity.Error))
+            return Finish(RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, hasReference: false);
+        declared?.Invoke(new ProjectCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, repeated, isSame && impact == Impact.Report));
 
         var bag = ProjectCheck.NewBag();
         if (compilation.Options.OutputKind.IsApplication())
@@ -317,7 +319,7 @@ internal sealed class Overlaid(RootCheck root, CSharpCompilation next, CSharpPar
         // Использование using в нетронутых файлах эта компиляция не видит, там решает корень.
         var imports = root.Raw.Imports.WhereAsArray(IsShared)
             .AddRange(ProjectCheck.CollectImports(compilation, cancellationToken).WhereAsArray(d => !IsShared(d)));
-        return Finish(new RawDiagnostics(parsed, declared, bodies, imports, documentation), hasReference: true);
+        return Finish(new RawDiagnostics(parsed, found, bodies, imports, documentation), hasReference: true);
 
         ProjectCheck Finish(RawDiagnostics raw, bool hasReference)
         {

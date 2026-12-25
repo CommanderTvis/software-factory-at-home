@@ -20,7 +20,7 @@ namespace Sfah.Worker
     /// <summary>
     /// Воркер Roslyn. Один процесс на версию компилятора:
     /// <c>dotnet sfah-worker-roslyn.dll --roslyn папка --sdk версия --dotnet путь
-    /// --pipe имя --cache папка --parallel число --memory байты</c>.
+    /// --pipe имя --cache папка --cores число --parallel число --memory байты</c>. <c>--parallel 0</c>: число компиляций не ограничено.
     /// </summary>
     internal static class Program
     {
@@ -29,8 +29,8 @@ namespace Sfah.Worker
             string Option(string name)
             {
                 var index = Array.IndexOf(args, name);
-                return index >= 0 && index + 1 < args.Length
-                    ? args[index + 1]
+                return index >= 0 && index + 1 < args.Length ? args[index + 1]
+                    : name == "--cores" ? Environment.ProcessorCount.ToString()
                     : throw new ArgumentException($"не задан {name}");
             }
 
@@ -50,20 +50,19 @@ namespace Sfah.Worker
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Serve(string roslyn, Func<string, string> option)
         {
-            // Канал ввода держит открытым демон. Когда он закрылся, демона нет, и воркер не должен оставаться в памяти.
-            new Thread(static () =>
+            var host = new CompilerHost(
+                roslyn, option("--cache"), option("--dotnet"), option("--sdk"),
+                int.Parse(option("--cores")), int.Parse(option("--parallel")), long.Parse(option("--memory")));
+            // Каждый байт — новая доля ядер машины. Канал ввода держит открытым демон. Когда он закрылся, демона нет,
+            // и воркер не должен оставаться в памяти.
+            new Thread(() =>
             {
                 using var input = Console.OpenStandardInput();
-                while (input.ReadByte() >= 0)
-                {
-                }
+                while (input.ReadByte() is >= 0 and var cores)
+                    host.SetCores(cores);
                 Environment.Exit(0);
             }) { IsBackground = true, Name = "parent" }.Start();
-            return new Server(
-                new CompilerHost(
-                    roslyn, option("--cache"), option("--dotnet"), option("--sdk"),
-                    int.Parse(option("--parallel")), long.Parse(option("--memory"))),
-                option("--pipe")).Run();
+            return new Server(host, option("--pipe")).Run();
         }
     }
 }

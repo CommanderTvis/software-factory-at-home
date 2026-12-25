@@ -19,24 +19,27 @@ internal sealed record RootCheck(
     private ImmutableArray<SyntaxTree> _unshared;
 
     /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
-    public static RootCheck Run(CSharpCompilation compilation, bool isRoot = true, CancellationToken cancellationToken = default)
+    /// <param name="declared">Вызывается, когда объявления проверены и в них нет ошибок, до проверки тел.</param>
+    public static RootCheck Run(
+        CSharpCompilation compilation, bool isRoot = true, Action<ProjectCheck>? declared = null, CancellationToken cancellationToken = default)
     {
         var trace = isRoot ? new CheckTrace() : null;
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
-        var declared = Collect(compilation, CompilationStage.Declare, cancellationToken);
-        if (HasErrors(parsed) || HasErrors(declared))
+        var found = Collect(compilation, CompilationStage.Declare, cancellationToken);
+        if (HasErrors(parsed) || HasErrors(found))
         {
             // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
             compilation.CheckTrace = null;
             return new RootCheck(
-                compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = declared }, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, new FileTrace());
+                compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, new FileTrace());
         }
+        declared?.Invoke(new ProjectCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, Repeated: 0, SameReference: false));
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
         // Дальше хватает имён, а запись держит символы. Обращения из документации к телам не относятся.
         compilation.CheckTrace = null;
-        var raw = new RawDiagnostics(parsed, declared, Free(bodies), default, default);
+        var raw = new RawDiagnostics(parsed, found, Free(bodies), default, default);
         var declarations = new FileTrace();
         if (trace is null)
             return new RootCheck(compilation, raw, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, declarations);
@@ -77,17 +80,19 @@ internal sealed record RootCheck(
     /// <param name="next">Компиляция worktree: нетронутые файлы представлены деревьями корня.</param>
     public ProjectCheck Check(CSharpCompilation next, CSharpParseOptions parse, CancellationToken cancellationToken = default)
     {
-        if (TryReuse(next, parse, out var refusal, cancellationToken) is { } result)
+        if (TryReuse(next, parse, declared: null, out var refusal, cancellationToken) is { } result)
             return result;
         // Дерево с чужими параметрами разбора годится, только пока его не связывают.
         var whole = Run(RootTrees.Derive(next, [.. next.SyntaxTrees.Select(tree => RootTrees.Exact(tree, parse))], next.ExternalReferences, next.Options).Clone(),
-            isRoot: false, cancellationToken);
+            isRoot: false, declared: null, cancellationToken);
         return new ProjectCheck(whole.Compilation, whole.Raw, whole.Repeated, SameReference: false) { Refusal = refusal };
     }
 
     /// <param name="parse">Параметры разбора worktree. У общих деревьев они могут отличаться тем, что файлу безразлично.</param>
+    /// <param name="declared">Вызывается до проверки тел. Ответ может ещё смениться: тогда вызов повторится или проверка не удастся.</param>
     /// <param name="refusal">Почему проект придётся проверить целиком.</param>
-    public ProjectCheck? TryReuse(CSharpCompilation next, CSharpParseOptions parse, out string? refusal, CancellationToken cancellationToken = default)
+    public ProjectCheck? TryReuse(
+        CSharpCompilation next, CSharpParseOptions parse, Action<ProjectCheck>? declared, out string? refusal, CancellationToken cancellationToken = default)
     {
         refusal = Unfit;
         if (refusal != "")
@@ -98,7 +103,7 @@ internal sealed record RootCheck(
             return null;
         if (impact <= Impact.Reference && next.SyntaxTrees.AsSpan().SequenceEqual(Compilation.SyntaxTrees.AsSpan()) && SameReferences(next))
             return new ProjectCheck(next, Raw, Repeated: 0, SameReference: impact == Impact.Report);
-        var overlaid = new Overlaid(this, next, parse, impact, cancellationToken);
+        var overlaid = new Overlaid(this, next, parse, impact, declared, cancellationToken);
         var result = overlaid.Run();
         refusal = overlaid.Refusal;
         return result;

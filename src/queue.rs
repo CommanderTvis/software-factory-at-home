@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-/// Проверка держит место всё время обхода решения, а процессор занимает только внутри воркера, у которого
-/// своё ограничение. Поэтому мест для проверок больше, чем для сборок.
+/// Проверка держит место всё время обхода решения, а процессор занимает только внутри воркера, который сам
+/// раздаёт работу по свободным ядрам. Поэтому мест для проверок больше, чем для сборок.
 const CHECKS_PER_SLOT: usize = 4;
 
 /// Сколько worktree помнит очередь, чтобы делить места по справедливости.
@@ -18,6 +18,27 @@ pub enum Kind {
     Check,
     /// Компиляция из сборки или сравнение со стоковым компилятором.
     Background,
+}
+
+/// Делит ядра между воркерами. У каждого указано, сколько ядер он занимает, или None, если занял бы и больше.
+/// Сытый получает своё и одно ядро про запас, остальное поровну у голодных. Меньше одного ядра не бывает ни у кого.
+pub fn shares(cores: usize, demands: &[Option<f64>]) -> Vec<usize> {
+    let mut left = cores;
+    let mut result = vec![0; demands.len()];
+    let mut order: Vec<_> = (0..demands.len()).collect();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let want = |index: usize| demands[index].map_or(usize::MAX, |busy| busy.ceil() as usize + 1);
+    order.sort_by_key(|index| want(*index));
+    for (place, index) in order.iter().enumerate() {
+        let fair = left.div_ceil(demands.len() - place);
+        result[*index] = want(*index).min(fair).max(1);
+        left = left.saturating_sub(result[*index]);
+    }
+    // Голодных нет: свободные ядра пригодятся тому, у кого работа прибавится до следующего замера.
+    if let Some(last) = order.last() {
+        result[*last] += left;
+    }
+    result
 }
 
 struct Waiting {
@@ -263,6 +284,17 @@ mod tests {
 
     fn granted(ticket: &Ticket) -> bool {
         ticket.wait(Duration::ZERO)
+    }
+
+    #[test]
+    fn hungry_worker_gets_the_cores_another_does_not_use() {
+        assert_eq!(shares(12, &[None]), [12]);
+        assert_eq!(shares(12, &[None, None]), [6, 6]);
+        assert_eq!(shares(12, &[Some(1.2), None]), [3, 9]);
+        assert_eq!(shares(12, &[None, Some(20.0)]), [6, 6]);
+        assert_eq!(shares(12, &[Some(1.0), Some(2.0)]), [2, 10]);
+        assert_eq!(shares(1, &[None, None]), [1, 1]);
+        assert!(shares(8, &[]).is_empty());
     }
 
     #[test]

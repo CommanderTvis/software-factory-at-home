@@ -87,6 +87,10 @@ impl Response {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Stats {
+    /// Занятые ядра вместе с MSBuild и стоковым `csc`.
+    pub busy_cores: f64,
+    /// Сколько проектов ждёт ядер.
+    pub waiting_projects: u64,
     pub managed_bytes: u64,
     pub working_set_bytes: u64,
     pub tree_hits: u64,

@@ -60,6 +60,16 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public bool WantReference { get; init; }
 
+    public StageTrace? Trace { get; init; }
+
+    /// <summary>
+    /// Получает ссылочную сборку сразу после объявлений, до проверки тел, или null, если подходит сборка корня. Может быть вызвано
+    /// ещё раз. Не задано, если сборки никто не ждёт.
+    /// </summary>
+    public Action<byte[]?>? Publish { get; init; }
+
+    private bool _hasReference;
+
     /// <summary>То же, что напечатал бы csc.</summary>
     public string Output => _checkOutput ?? _console.ToString();
 
@@ -238,6 +248,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (!_check)
             return null;
 
+        Trace?.Mark("read");
         using var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
@@ -294,6 +305,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             generated = [.. final.SyntaxTrees.Skip(input.SyntaxTrees.Length)];
         }
 
+        Trace?.Mark("generate");
         ProjectCheck result;
         if (isStopped)
         {
@@ -302,7 +314,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         }
         else if (Base is null)
         {
-            var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, cancellationToken);
+            var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, Declared, cancellationToken);
             Refusal ??= root.Unfit is "" ? null : root.Unfit;
             result = root;
         }
@@ -315,7 +327,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         {
             var next = RootTrees.Derive(
                 Base.Check.Compilation, _shared.AddRange(generated.Select(Shared)), final.ExternalReferences, final.Options);
-            var reused = Base.Check.TryReuse(next, parse, out var refusal, cancellationToken);
+            var reused = Base.Check.TryReuse(next, parse, Declared, out var refusal, cancellationToken);
             Refusal = refusal;
             if (reused is null)
                 return false;
@@ -323,6 +335,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             result = reused;
         }
         Repeated = result.Repeated;
+        Trace?.Mark("bodies");
 
         var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor);
         var suppressable = suppressors.Cast<DiagnosticSuppressor>().SelectMany(s => s.SupportedSuppressions)
@@ -337,13 +350,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
             failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation: null);
         _checkOutput = output.ToString();
 
+        Trace?.Mark("rest");
         // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.
-        if (WantReference && result.CanEmitReference(cancellationToken))
-        {
-            SameReference = result.SameReference && Base?.Reference is not null;
-            if (!SameReference)
-                ReferenceImage = result.EmitReference(cancellationToken);
-        }
+        TakeReference(result, cancellationToken);
+        Trace?.Mark("reference");
         if (result is RootCheck { Unfit: "" } fit && _isPlain && Inputs is not null)
         {
             Checked = new Root(
@@ -351,6 +361,19 @@ internal sealed class RoslynCompiler : CSharpCompiler
                 generators.IsEmpty ? [] : ReadTexts(additionalTexts), Reference: null);
         }
         return !failed;
+
+        // Зависимым проектам тела не нужны: они начинаются, пока эти тела проверяются.
+        void Declared(ProjectCheck check)
+        {
+            Trace?.Mark("declare");
+            if (Publish is null)
+                return;
+            TakeReference(check, cancellationToken);
+            Trace?.Mark("reference");
+            if (SameReference || ReferenceImage is not null)
+                Publish(ReferenceImage);
+            Trace?.Mark("wait");
+        }
 
         SyntaxTree Shared(SyntaxTree tree) =>
             Base!.Trees.TryGetValue(tree.FilePath, out var old) && (old == tree || old.GetText(cancellationToken).ContentEquals(tree.GetText(cancellationToken)))
@@ -380,6 +403,21 @@ internal sealed class RoslynCompiler : CSharpCompiler
             }
             _suppression.ApplyProgrammaticSuppressions(bag, suppressed, cancellationToken);
         }
+    }
+
+    /// <summary>Сборка, взятая до проверки тел, остаётся, если проверка не изменила мнения о том, та же ли она, что у корня.</summary>
+    private void TakeReference(ProjectCheck check, CancellationToken cancellationToken)
+    {
+        if (!WantReference || !check.CanEmitReference(cancellationToken))
+        {
+            (_hasReference, SameReference, ReferenceImage) = (false, false, null);
+            return;
+        }
+        var same = check.SameReference && Base?.Reference is not null;
+        if (_hasReference && same == SameReference)
+            return;
+        (_hasReference, SameReference) = (true, same);
+        ReferenceImage = same ? null : check.EmitReference(cancellationToken);
     }
 
     private GeneratorDriver RunGenerators(

@@ -14,17 +14,21 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     private readonly SemaphoreSlim _stock = new(1);
 
     /// <param name="Stated">Аргументы, как их назвал MSBuild. В <paramref name="Args"/> часть путей уже ведёт в общий кэш.</param>
-    private sealed record Node(PlannedProject Project, string Directory, string[] Args, string[] Stated, int[] Dependencies, bool IsAnalyzer);
+    private sealed record Node(PlannedProject Project, string Directory, string[] Args, string[] Stated, int[] Dependencies, bool IsAnalyzer)
+    {
+        /// <summary>Сколько файлов на самом длинном пути от этого проекта до конца проверки.</summary>
+        public long Path { get; set; }
+    }
 
     /// <summary>Что подставлять вместо выхода проекта: ссылочную сборку или, для анализаторов, настоящую.</summary>
     private sealed record Built(string? Reference, string? Assembly);
 
-    public Response Check(Request request, CancellationToken cancellationToken) => Run(request, (node, args) =>
+    public Response Check(Request request, CancellationToken cancellationToken) => Run(request, (node, args, publish) =>
     {
         var response = host.Compile(request with
         {
-            Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true,
-        }, cancellationToken);
+            Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true, Path = node.Path,
+        }, cancellationToken, node.IsAnalyzer ? null : publish);
         string? assembly = null;
         if (node.IsAnalyzer && response is { ExitCode: 0, Error: null })
         {
@@ -36,7 +40,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return (response, new Built(response.Reference, assembly));
     }, cancellationToken);
 
-    public Response Verify(Request request, CancellationToken cancellationToken) => Run(request, (node, args) =>
+    public Response Verify(Request request, CancellationToken cancellationToken) => Run(request, (node, args, _) =>
     {
         var directory = Directory.CreateTempSubdirectory("sfah-verify-").FullName;
         try
@@ -96,7 +100,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         }
     }, cancellationToken);
 
-    private Response Run(Request request, Func<Node, string[], (Response Response, Built Built)> step, CancellationToken cancellationToken)
+    /// <param name="step">Проверяет один проект. Ссылочную сборку может отдать зависимым раньше, чем ответит сам.</param>
+    private Response Run(Request request, Func<Node, string[], Action<string>?, (Response Response, Built Built)> step, CancellationToken cancellationToken)
     {
         if (FindTarget(request, out var problem) is not { } target)
             return new Response { ExitCode = 2, Output = problem + "\n" };
@@ -107,37 +112,69 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 
         var planned = watch.Elapsed;
         var nodes = Prepare(plan, request.Root);
+        if (StageTrace.IsOn)
+        {
+            string Output(Node node) => node.Args.FirstOrDefault(a => a.StartsWith("/out:", StringComparison.OrdinalIgnoreCase)) is { } arg ? Path.GetFullPath(arg[5..].Trim('"'), node.Directory) : node.Directory;
+            StageTrace.Note("begin", request.Root);
+            foreach (var node in nodes)
+                StageTrace.Note("node", Output(node), node.IsAnalyzer ? "analyzer" : "", string.Join('|', node.Dependencies.Select(d => Output(nodes[d]))));
+        }
+        var order = Order(nodes).ToArray();
+        MeasurePaths(nodes, order);
+        // Ссылочная сборка каждого проекта. Она появляется раньше ответа, и до его конца зависимые считают её предварительной.
+        var published = nodes.Select(_ => new TaskCompletionSource<Built?>(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var awaited = nodes.SelectMany(node => node.Dependencies).ToHashSet();
         var steps = new Task<(Response Response, Built? Built)>[nodes.Length];
-        foreach (var index in Order(nodes))
+        foreach (var index in order)
+            steps[index] = CheckNode(index);
+
+        async Task<(Response Response, Built? Built)> CheckNode(int index)
         {
             var node = nodes[index];
-            var dependencies = node.Dependencies.Select(d => steps[d]).ToArray();
-            steps[index] = Task.WhenAll(dependencies).ContinueWith(_ =>
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var replacements = new Dictionary<string, Built>(StringComparer.Ordinal);
-                foreach (var dependency in node.Dependencies)
-                {
-                    // Генератор с ошибкой в теле даёт ссылочную сборку, но запускать нечего: в bin лежала бы старая.
-                    if (steps[dependency].Result.Built is not { Reference: not null } built || nodes[dependency].IsAnalyzer && built.Assembly is null)
-                        return (new Response
-                        {
-                            ExitCode = 1,
-                            Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
-                        }, null);
-                    foreach (var output in nodes[dependency].Project.Outputs)
-                        replacements[ProjectPlans.Expand(output, request.Root)] = built;
-                }
-                var args = node.Args.Select(arg => Substitute(arg, node.Directory, replacements)).ToArray();
-                return host.OnCompilerThread<(Response, Built?)>(() =>
-                {
-                    var (response, built) = step(node, args);
-                    return (response with { Output = RestoreAnalyzers(response.Output, node, args, request.Root) }, built);
-                });
-            }, TaskContinuationOptions.LongRunning);
+                var used = await Task.WhenAll(node.Dependencies.Select(d => published[d].Task));
+                var result = await Task.Factory.StartNew(() => Step(node, used, awaited.Contains(index) ? built => published[index].TrySetResult(built) : null), TaskCreationOptions.LongRunning);
+                // Место в очереди уже свободно. Подтверждающая проверка зависимости могла дать другую сборку, тогда ответ по прежней не годится.
+                var final = (await Task.WhenAll(node.Dependencies.Select(d => steps[d]))).Select(step => step.Built).ToArray();
+                if (!final.SequenceEqual(used))
+                    result = await Task.Factory.StartNew(() => Step(node, final, publish: null), TaskCreationOptions.LongRunning);
+                published[index].TrySetResult(result.Built);
+                return result;
+            }
+            catch (Exception e)
+            {
+                published[index].TrySetException(e);
+                throw;
+            }
+        }
+
+        (Response Response, Built? Built) Step(Node node, Built?[] dependencies, Action<Built>? publish)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var replacements = new Dictionary<string, Built>(StringComparer.Ordinal);
+            foreach (var (dependency, found) in node.Dependencies.Zip(dependencies))
+            {
+                // Генератор с ошибкой в теле даёт ссылочную сборку, но запускать нечего: в bin лежала бы старая.
+                if (found is not { Reference: not null } built || nodes[dependency].IsAnalyzer && built.Assembly is null)
+                    return (new Response
+                    {
+                        ExitCode = 1,
+                        Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
+                    }, null);
+                foreach (var output in nodes[dependency].Project.Outputs)
+                    replacements[ProjectPlans.Expand(output, request.Root)] = built;
+            }
+            var args = node.Args.Select(arg => Substitute(arg, node.Directory, replacements)).ToArray();
+            return host.OnCompilerThread<(Response, Built?)>(() =>
+            {
+                var (response, built) = step(node, args, publish is null ? null : reference => publish(new Built(reference, null)));
+                return (response with { Output = RestoreAnalyzers(response.Output, node, args, request.Root) }, built);
+            });
         }
 
         Task.WaitAll(steps);
+        StageTrace.Note("end", request.Root);
         var responses = steps.Select(s => s.Result.Response).ToList();
         if (plan.Errors.Length > 0)
         {
@@ -290,6 +327,21 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return order;
     }
 
+    /// <summary>Зависимым нужны только объявления, это примерно половина работы проекта, а его тела идут рядом с ними.</summary>
+    private static void MeasurePaths(Node[] nodes, int[] order)
+    {
+        // Ссылки читает и проект без единого файла.
+        const int Empty = 20;
+        foreach (var index in order.Reverse())
+        {
+            var node = nodes[index];
+            var own = Empty + node.Args.Count(arg => !arg.StartsWith('/') || arg.EndsWith(".cs", StringComparison.Ordinal));
+            node.Path = own / 2 + Math.Max(own / 2, node.Path);
+            foreach (var dependency in node.Dependencies)
+                nodes[dependency].Path = Math.Max(nodes[dependency].Path, node.Path);
+        }
+    }
+
     private static string Substitute(string arg, string directory, Dictionary<string, Built> replacements)
     {
         var analyzer = ProjectPlans.IsAnalyzer(arg);
@@ -369,7 +421,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         _stock.Wait(cancellationToken);
         try
         {
-            return host.InQueue(root, Start, cancellationToken);
+            return host.InQueue(new Turn(root, IsCheck: false, Path: 0, Files: 0), Start, cancellationToken);
         }
         finally
         {

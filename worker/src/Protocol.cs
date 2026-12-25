@@ -46,6 +46,10 @@ internal sealed record Request
     [JsonIgnore]
     public CheckedFiles? Files { get; init; }
 
+    /// <summary>Сколько работы на самом длинном пути от этого проекта до конца запроса.</summary>
+    [JsonIgnore]
+    public long Path { get; init; }
+
     public string? LibDir { get; init; }
 }
 
@@ -86,6 +90,11 @@ internal sealed record Response
 
 internal sealed record Stats
 {
+    /// <summary>Занятые ядра вместе с MSBuild и стоковым csc и сколько проектов ждёт ядер.</summary>
+    public double BusyCores { get; init; }
+
+    public int WaitingProjects { get; init; }
+
     public long ManagedBytes { get; init; }
     /// <summary>Память процесса по версии системы: footprint на macOS, резидентный размер на остальных.</summary>
     public long WorkingSetBytes { get; init; }
