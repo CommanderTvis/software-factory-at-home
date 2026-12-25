@@ -38,10 +38,10 @@ internal static class Host
     /// <summary>Путь для свойства MSBuild: прямые черты понимают все системы, и в конце они не экранируют кавычку.</summary>
     public static string Slashes(string path) => path.Replace('\\', '/');
 
-    /// <summary>Запускает программу в корне репозитория, вывод идёт на экран. Ненулевой код — отказ.</summary>
-    public static void Run(string program, IEnumerable<string> arguments, IEnumerable<(string Name, string Value)>? environment = null)
+    /// <summary>Запускает программу, без <paramref name="directory"/> в корне репозитория. Вывод идёт на экран, ненулевой код — отказ.</summary>
+    public static void Run(string program, IEnumerable<string> arguments, IEnumerable<(string Name, string Value)>? environment = null, string? directory = null)
     {
-        using var process = Start(program, arguments, environment, redirect: false);
+        using var process = Start(program, arguments, environment, redirect: false, directory);
         process.WaitForExit();
         if (process.ExitCode != 0)
             throw new Refusal($"{program} {string.Join(' ', arguments)}: код {process.ExitCode}");
@@ -56,9 +56,9 @@ internal static class Host
         return process.ExitCode == 0 ? text : throw new Refusal($"{program} {string.Join(' ', arguments)}: код {process.ExitCode}");
     }
 
-    private static Process Start(string program, IEnumerable<string> arguments, IEnumerable<(string Name, string Value)>? environment, bool redirect)
+    private static Process Start(string program, IEnumerable<string> arguments, IEnumerable<(string Name, string Value)>? environment, bool redirect, string? directory = null)
     {
-        var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = Root, RedirectStandardOutput = redirect };
+        var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = directory ?? Root, RedirectStandardOutput = redirect };
         if (redirect)
             start.StandardOutputEncoding = new UTF8Encoding(false);
         foreach (var (name, value) in environment ?? [])
@@ -91,6 +91,22 @@ internal static class Host
 
     public static IEnumerable<string> Files(string directory) =>
         Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories) : [];
+
+    /// <summary>Копирует папку без вложенных папок и файлов с названными именами. Время файлов и ссылки сохраняются.</summary>
+    public static void Copy(string source, string target, params string[] except)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos().Where(entry => !except.Contains(entry.Name)))
+        {
+            var copy = Path.Combine(target, entry.Name);
+            if (entry.LinkTarget is { } link)
+                _ = entry is DirectoryInfo ? Directory.CreateSymbolicLink(copy, link) : File.CreateSymbolicLink(copy, link);
+            else if (entry is DirectoryInfo)
+                Copy(entry.FullName, copy, except);
+            else
+                File.Copy(entry.FullName, copy);
+        }
+    }
 
     /// <summary>Удаляет папку целиком, вместе с занятыми и доступными только для чтения файлами: такие git держит в .git/objects.</summary>
     public static void Delete(string directory)

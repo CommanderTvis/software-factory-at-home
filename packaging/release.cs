@@ -1,0 +1,242 @@
+#!/usr/bin/env dotnet
+// Собирает релизные архивы sfah в artifacts/release: mise run release. Zig и cargo-zigbuild задача берёт из mise.
+//
+// В архиве бинарник, воркеры под каждый SDK и лицензии. Повторная сборка того же коммита тем же инструментом
+// на той же системе даёт те же байты.
+#:include lib/Archive.cs
+#:include lib/Manifests.cs
+#:include ../scripts/lib/Build.cs
+#:include ../scripts/lib/Options.cs
+
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+return Host.Script(() =>
+{
+    var options = new Options(args, $"""
+        mise run release -- [ПАРАМЕТРЫ]
+
+          --platform ИМЯ   {string.Join(", ", Platform.Names)}; можно повторить, по умолчанию все, что собираются здесь
+          --dist ПАПКА     готовый artifacts/dist: воркеры не собираются заново
+          --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
+          --out ПАПКА      куда положить, по умолчанию artifacts/release
+        """, ["--platform", "--dist", "--label", "--out"]);
+    var chosen = options.All("--platform");
+    if (chosen.FirstOrDefault(name => !Platform.Names.Contains(name)) is { } unknown)
+        throw new Refusal($"неизвестная платформа {unknown}, есть {string.Join(", ", Platform.Names)}");
+    // Для macOS нужны системные фреймворки из Apple SDK, они есть только на macOS.
+    string[] requested = chosen.Length > 0 ? chosen : Platform.Names;
+    string[] skipped = OperatingSystem.IsMacOS() ? [] : [.. requested.Where(name => name.StartsWith("macos-", StringComparison.Ordinal))];
+    if (chosen.Length > 0 && skipped.Length > 0)
+        throw new Refusal($"на этой системе не собрать: {string.Join(", ", skipped)} (нужна macOS)");
+
+    var label = options["--label"] ?? Manifests.Version;
+    var seconds = Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH") is { Length: > 0 } given ? given : Host.Output("git", "log", "-1", "--format=%ct");
+    var time = DateTimeOffset.FromUnixTimeSeconds(long.Parse(seconds, CultureInfo.InvariantCulture));
+    var dist = options["--dist"] is { } ready ? Path.GetFullPath(ready) : Build.Dist(release: true);
+    var target = Path.GetFullPath(options["--out"] ?? Host.At("artifacts/release"));
+    Host.Delete(target);
+    Directory.CreateDirectory(target);
+
+    var sums = new SortedDictionary<string, string>(StringComparer.Ordinal);
+    foreach (var name in requested.Except(skipped))
+    {
+        var platform = new Platform(name);
+        var archive = Path.Combine(target, Manifests.ArchiveName(label, name));
+        var files = Contents.Of(platform, platform.Compile(), dist, time);
+        if (platform.Windows)
+            Archive.Zip(archive, $"sfah-{label}-{name}", files, time);
+        else
+            Archive.TarGz(archive, $"sfah-{label}-{name}", files, time);
+        sums[Path.GetFileName(archive)] = Manifests.Hash(archive);
+    }
+    File.WriteAllText(Path.Combine(target, "SHA256SUMS"), string.Concat(sums.Select(s => $"{s.Value}  {s.Key}\n")));
+    Manifests.Generate(target, Path.Combine(target, "manifests"), label, address: null);
+
+    Console.WriteLine($"архивы: {target}");
+    if (skipped.Length > 0)
+        Console.WriteLine($"не собраны на этой системе: {string.Join(", ", skipped)} (нужна macOS)");
+});
+
+/// <summary>Платформа архива и то, чем её бинарник собирается на этой системе.</summary>
+internal sealed class Platform
+{
+    public static readonly string[] Names = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64"];
+
+    public string Name { get; }
+    public bool Windows => Name.StartsWith("windows-", StringComparison.Ordinal);
+
+    /// <summary>Цель Rust. Linux собирается статически с musl: один бинарник на любой дистрибутив.</summary>
+    public string Target { get; }
+
+    /// <summary>Собирается через Zig: он приносит системные библиотеки чужой платформы.</summary>
+    public bool Zig { get; }
+
+    public Platform(string name)
+    {
+        Name = name;
+        var processor = name.EndsWith("x64", StringComparison.Ordinal) ? "x86_64" : "aarch64";
+        (Target, Zig) = name switch
+        {
+            "macos-arm64" => ("aarch64-apple-darwin", false),
+            _ when !Windows => ($"{processor}-unknown-linux-musl", true),
+            _ when OperatingSystem.IsWindows() => ($"{processor}-pc-windows-msvc", false),
+            "windows-x64" => ("x86_64-pc-windows-gnu", true),
+            _ => ("aarch64-pc-windows-gnullvm", true),
+        };
+    }
+
+    /// <summary>Собирает бинарник без путей этой машины и возвращает его файл.</summary>
+    public string Compile()
+    {
+        Run("rustup", ["target", "add", Target]);
+        var user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = Environment.GetEnvironmentVariable("CARGO_HOME") is { Length: > 0 } custom ? custom : Path.Combine(user, ".cargo");
+        List<string> flags = [$"--remap-path-prefix={Host.Root}=/sfah", $"--remap-path-prefix={home}=/cargo"];
+        if (Target.EndsWith("msvc", StringComparison.Ordinal))
+            flags.Add("-Ctarget-feature=+crt-static"); // иначе нужен Visual C++ Redistributable
+        var directory = Host.At("artifacts/release-target");
+        string[] build = ["--release", "--locked", "--target", Target];
+        (string, string)[] environment = [("CARGO_ENCODED_RUSTFLAGS", string.Join('\x1f', flags)), ("CARGO_TARGET_DIR", directory)];
+        if (Zig)
+            Run("cargo-zigbuild", ["zigbuild", .. build], environment);
+        else
+            Run("cargo", ["build", .. build], environment);
+        return Path.Combine(directory, Target, "release", Windows ? "sfah.exe" : "sfah");
+    }
+
+    private static void Run(string program, string[] arguments, (string, string)[]? environment = null)
+    {
+        Console.WriteLine($"+ {program} {string.Join(' ', arguments)}");
+        Host.Run(program, arguments, environment);
+    }
+}
+
+/// <summary>Файлы архива: путь внутри него и содержимое.</summary>
+internal static class Contents
+{
+    /// <summary>Сборки Roslyn с нашими изменениями. Воркер грузит их вместо сборок из SDK.</summary>
+    private static readonly string[] Patched = ["Microsoft.CodeAnalysis.CSharp.dll", "Microsoft.CodeAnalysis.dll"];
+
+    public static Dictionary<string, byte[]> Of(Platform platform, string binary, string dist, DateTimeOffset time)
+    {
+        var executable = File.ReadAllBytes(binary);
+        if (platform.Windows)
+            SetLinkTime(executable, time);
+        var files = new Dictionary<string, byte[]> { [$"bin/{Path.GetFileName(binary)}"] = executable };
+        var libexec = Path.Combine(dist, "libexec");
+        foreach (var file in Host.Files(libexec).Where(file => Path.GetExtension(file) != ".pdb"))
+            files[Host.Slashes(Path.GetRelativePath(dist, file))] = File.ReadAllBytes(file);
+        string[] workers = [.. files.Keys.Where(name => name.EndsWith("/sfah-worker-roslyn.dll", StringComparison.Ordinal)).Select(name => name[..name.LastIndexOf('/')])];
+        if (workers.Length == 0)
+            throw new Refusal($"в {libexec} нет воркеров");
+        string[] modified = [.. workers.SelectMany(worker => Patched.Select(name => $"{worker}/{name}")).Order(StringComparer.Ordinal)];
+        if (modified.Where(name => !files.ContainsKey(name)).ToList() is { Count: > 0 } missing)
+            throw new Refusal($"нет изменённых сборок Roslyn: {string.Join(", ", missing)}");
+        AddRoslynLicenses(files, modified);
+        AddRuntimeLicenses(files, platform);
+        files["licenses/rust-crates.txt"] = Encoding.UTF8.GetBytes(CrateLicenses(platform.Target));
+        // Лицензии самого sfah в репозитории пока нет. Появится файл LICENSE*, и он попадёт в архив.
+        foreach (var file in Directory.GetFiles(Host.Root, "LICENSE*"))
+            files[Path.GetFileName(file)] = File.ReadAllBytes(file);
+        var sdks = workers.Select(worker => worker[(worker.LastIndexOf("roslyn-", StringComparison.Ordinal) + 7)..]).Order(StringComparer.Ordinal);
+        files["README.txt"] = Encoding.UTF8.GetBytes(
+            $"sfah {Manifests.Version}, {platform.Name}\n\n"
+            + $"Нужен .NET SDK {string.Join(" или ", sdks)}.\n"
+            + "Папки bin и libexec должны лежать рядом, как здесь. Дальше: bin/sfah doctor, bin/sfah link.\n"
+            + "Перед обновлением остановите демон: sfah stop.\n");
+        return files;
+    }
+
+    /// <summary>Время компоновки в заголовке PE — единственное, чем отличаются две сборки для Windows.</summary>
+    private static void SetLinkTime(byte[] executable, DateTimeOffset time)
+    {
+        var header = BinaryPrimitives.ReadInt32LittleEndian(executable.AsSpan(0x3C));
+        if (!executable.AsSpan(header, 4).SequenceEqual("PE\0\0"u8))
+            throw new Refusal("бинарник для Windows не похож на PE");
+        BinaryPrimitives.WriteUInt32LittleEndian(executable.AsSpan(header + 8), (uint)time.ToUnixTimeSeconds());
+    }
+
+    /// <summary>Лицензия Roslyn, пометка об изменениях и сами изменения.</summary>
+    private static void AddRoslynLicenses(Dictionary<string, byte[]> files, string[] modified)
+    {
+        var notice = new StringBuilder(
+            "Roslyn (компилятор C#), https://github.com/dotnet/roslyn, лицензия MIT: LICENSE.txt.\n\n"
+            + "sfah изменяет Roslyn. Изменения лежат в patches/<версия SDK>/ и накладываются на исходники коммитов\n"
+            + "github.com/dotnet/dotnet, из которых собраны эти SDK:\n\n");
+        files["licenses/roslyn/LICENSE.txt"] = File.ReadAllBytes(Host.At("packaging/roslyn/LICENSE.txt"));
+        foreach (var (sdk, commit) in Build.Versions())
+        {
+            notice.Append($"  SDK {sdk}: коммит {commit}\n");
+            foreach (var patch in Build.Patches(sdk))
+                files[$"licenses/roslyn/patches/{sdk}/{Path.GetFileName(patch)}"] = File.ReadAllBytes(patch);
+        }
+        notice.Append($"\nИзменённые сборки: {string.Join(", ", modified)}\n");
+        files["licenses/roslyn/NOTICE.txt"] = Encoding.UTF8.GetBytes(notice.ToString());
+    }
+
+    /// <summary>Стандартная библиотека Rust и то, что вместе с ней статически попадает в бинарник.</summary>
+    private static void AddRuntimeLicenses(Dictionary<string, byte[]> files, Platform platform)
+    {
+        var rust = RustDocuments();
+        Add("rust-std/COPYRIGHT-library.html", Path.Combine(rust, "COPYRIGHT-library.html"));
+        Add("rust-std/LICENSE-MIT.txt", Path.Combine(rust, "licenses", "MIT.txt"));
+        Add("rust-std/LICENSE-APACHE.txt", Path.Combine(rust, "licenses", "Apache-2.0.txt"));
+        if (!platform.Zig)
+            return;
+        // Строка вида: .lib_dir = "/путь/lib",
+        var library = Regex.Match(Host.Output("zig", "env"), "\\.lib_dir = \"(.*)\"").Groups[1].Value.Replace(@"\\", @"\");
+        Add("zig/LICENSE.txt", Path.Combine(library, "..", "LICENSE")); // compiler-rt
+        if (platform.Windows)
+            Add("mingw-w64/COPYING.txt", Path.Combine(library, "libc", "mingw", "COPYING"));
+        else
+            Add("musl/COPYRIGHT.txt", Path.Combine(library, "libc", "musl", "COPYRIGHT"));
+        if (platform.Target.EndsWith("gnullvm", StringComparison.Ordinal))
+            Add("llvm-libunwind/LICENSE.txt", Path.Combine(library, "libunwind", "LICENSE.TXT"));
+
+        void Add(string name, string file) => files[$"licenses/{name}"] = File.ReadAllBytes(file);
+    }
+
+    private static string RustDocuments() => Path.Combine(Host.Output("rustc", "--print", "sysroot").Trim(), "share", "doc", "rust");
+
+    /// <summary>Список и тексты лицензий крейтов, чей код попадает в бинарник этой платформы.</summary>
+    private static string CrateLicenses(string target)
+    {
+        var linked = Host.Output("cargo", "tree", "--locked", "--target", target, "-e", "normal,no-proc-macro", "--prefix", "none", "-f", "{p}")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(' ')).Select(parts => $"{parts[0]} {parts[1].Trim()}").ToHashSet();
+        using var metadata = JsonDocument.Parse(Host.Output("cargo", "metadata", "--locked", "--format-version", "1"));
+        var summary = new StringBuilder();
+        var texts = new StringBuilder();
+        var packages = metadata.RootElement.GetProperty("packages").EnumerateArray()
+            .Select(p => (Name: p.GetProperty("name").GetString()!, Version: p.GetProperty("version").GetString()!, Package: p))
+            .Where(p => p.Name != "sfah" && linked.Contains($"{p.Name} v{p.Version}"))
+            .OrderBy(p => p.Name, StringComparer.Ordinal).ThenBy(p => p.Version, StringComparer.Ordinal);
+        foreach (var (name, version, package) in packages)
+        {
+            var expression = package.GetProperty("license").GetString() is { Length: > 0 } license ? license : "см. файл лицензии";
+            string[] prefixes = ["license", "licence", "copying", "notice", "unlicense"];
+            string[] files = [.. Directory.GetFiles(Path.GetDirectoryName(package.GetProperty("manifest_path").GetString()!)!)
+                .Where(file => prefixes.Any(prefix => Path.GetFileName(file).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).Order(StringComparer.Ordinal)];
+            summary.Append($"{name} {version}: {expression}");
+            if (files.Length == 0)
+            {
+                if (!expression.Contains("Apache-2.0", StringComparison.Ordinal))
+                    throw new Refusal($"у крейта {name} {version} нет файла лицензии ({expression})");
+                summary.Append(" (файла лицензии в пакете нет, используется по Apache-2.0)");
+                files = [Path.Combine(RustDocuments(), "licenses", "Apache-2.0.txt")];
+            }
+            summary.Append('\n');
+            var line = new string('=', 80);
+            foreach (var file in files)
+                texts.Append($"\n{line}\n{name} {version}: {Path.GetFileName(file)}\n{line}\n\n{Text(file)}");
+        }
+        return $"Крейты Rust, код которых входит в бинарник sfah, и их лицензии.\n\n{summary}{texts}";
+    }
+
+    /// <summary>Текст с LF. ReplaceLineEndings не годится: заменил бы и другие разделители строк Unicode.</summary>
+    private static string Text(string file) => Encoding.UTF8.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n").Replace('\r', '\n');
+}
