@@ -111,8 +111,8 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
         // Генератор мог прочитать любой файл своего проекта.
         if (below && project.CodegenInputs.Count > 0 && !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
             return true;
-        if (inputs.Watched.Any(watched => watched.Equals(path, StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith(watched + "/", StringComparison.OrdinalIgnoreCase) && old.Files.Under(watched).Any() != files.Under(watched).Any()))
+        if (inputs.Watched.Any(watched => Names.Same(watched, path)
+                || Names.Compose(path).StartsWith(Names.Compose(watched) + "/", StringComparison.OrdinalIgnoreCase) && old.Files.Under(watched).Any() != files.Under(watched).Any()))
             return true;
         if (model.TargetGlobs.Any(glob => glob.Unrooted ? glob.MayFit(path) : glob.Test(path) != FileMatch.No))
             return true;
@@ -135,7 +135,8 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
         {
             var ticks = File.GetLastWriteTimeUtc(file).Ticks;
             if (!Texts.TryGetValue(file, out var known) || known.Ticks != ticks)
-                Texts[file] = known = (ticks, Comment().Replace(File.ReadAllText(file), ""));
+                Texts[file] = known = (ticks, Names.Compose(Comment().Replace(File.ReadAllText(file), "")));
+            name = Names.Compose(name);
             for (var at = 0; (at = known.Text.IndexOf(name, at, StringComparison.OrdinalIgnoreCase)) >= 0; at++)
             {
                 // «Item.cs» внутри «OrderItem.cs» — другой файл.
@@ -155,11 +156,14 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
     [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
     private static partial Regex Comment();
 
-    /// <summary>Все, кто ссылается на эти проекты, в том числе через другие: ссылки проекта NuGet передаёт дальше.</summary>
+    /// <summary>
+    /// Все, кто ссылается на эти проекты, в том числе через другие: ссылки проекта NuGet передаёт дальше.
+    /// Регистр не учитывается: на macOS ссылка с другим регистром работает.
+    /// </summary>
     private static HashSet<string> Dependents(PlanState state, HashSet<string> projects)
     {
         var users = state.Projects.Zip(state.Inputs).SelectMany(p => p.Second.ProjectReferences.Select(reference => (reference, user: Name(p.First))))
-            .ToLookup(p => p.reference, p => p.user, StringComparer.Ordinal);
+            .ToLookup(p => p.reference, p => p.user, StringComparer.OrdinalIgnoreCase);
         var result = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Queue<string>(projects);
         while (pending.TryDequeue(out var current))

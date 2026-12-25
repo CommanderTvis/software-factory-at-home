@@ -333,6 +333,33 @@ fn msbuild_is_asked_only_about_affected_projects() {
     });
 }
 
+/// macOS не различает составную и разложенную запись буквы: файл `й` из git или Finder может называться иначе, чем в проекте.
+/// Подходит ли он, решает MSBuild, и спросить его надо. На Linux это разные файлы, поэтому ответ зависит от системы.
+#[test]
+fn decomposed_file_name_is_shown_to_msbuild() {
+    let (composed, decomposed) = ("\u{439}.flag", "\u{438}\u{306}.flag");
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let condition = format!(
+            "<PropertyGroup Condition=\"Exists('{composed}')\"><DefineConstants>$(DefineConstants);FLAG</DefineConstants></PropertyGroup></Project>"
+        );
+        replace(&root.join("App/App.csproj"), "</Project>", &condition);
+        fs::write(
+            root.join("App/Flag.cs"),
+            "#if FLAG\nclass Flag : Missing { }\n#endif",
+        )
+        .unwrap();
+        let runs = count_msbuild(&root, "", "");
+        assert!(bench.check(&root).0);
+        let start = runs();
+        fs::write(root.join("App").join(decomposed), "").unwrap();
+        let same = root.join("App").join(composed).exists();
+        let (ok, output) = bench.check(&root);
+        assert_eq!(ok, !same, "{output}");
+        assert_eq!(runs(), start + 1);
+    });
+}
+
 /// Файл настроек в новой папке компилятор получает, только если рядом есть исходник.
 #[test]
 fn new_folder_brings_its_analyzer_config() {

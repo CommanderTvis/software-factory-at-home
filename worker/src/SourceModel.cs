@@ -1,4 +1,25 @@
+using System.Text;
+
 namespace Sfah.Worker;
+
+/// <summary>Сравнение имён так, как это делают файловые системы, которые хранят регистр и форму Unicode, но не различают их.</summary>
+internal static class Names
+{
+    public static string Compose(string text)
+    {
+        try
+        {
+            return Ascii.IsValid(text) ? text : text.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Имя с испорченной кодировкой сравнивается как есть.
+            return text;
+        }
+    }
+
+    public static bool Same(string a, string b) => Compose(a).Equals(Compose(b), StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>Ответ о файле. <see cref="Maybe"/> — точно знает только MSBuild.</summary>
 internal enum FileMatch
@@ -16,6 +37,8 @@ internal sealed class FilePattern
     // Что известно о маске с метаданными: лежит ли она вне worktree и какой текст точно есть в пути.
     private readonly bool _outside;
     private readonly string _known = "";
+    private readonly string _text, _directory;
+    private FilePattern? _composed;
 
     /// <summary>Папка, ниже которой лежат все подходящие файлы. Для пути без маски — он сам.</summary>
     public string Fixed { get; }
@@ -33,6 +56,7 @@ internal sealed class FilePattern
 
     public FilePattern(string text, string directory)
     {
+        (_text, _directory) = (text, directory);
         text = text.Replace('\\', '/');
         var segments = text.Split('/');
         var wild = Array.FindIndex(segments, IsWild);
@@ -80,7 +104,19 @@ internal sealed class FilePattern
         return string.Join('/', result);
     }
 
+    /// <summary>
+    /// macOS не различает составную и разложенную запись буквы: файл называется одним способом, а проект другим.
+    /// Совпадает ли такое имя с маской, решает MSBuild.
+    /// </summary>
     public FileMatch Test(string path)
+    {
+        var match = TestWritten(path);
+        return match == FileMatch.No && !Ascii.IsValid(path) && Composed.TestWritten(Names.Compose(path)) != FileMatch.No ? FileMatch.Maybe : match;
+    }
+
+    private FilePattern Composed => _composed ??= new FilePattern(Names.Compose(_text), Names.Compose(_directory));
+
+    private FileMatch TestWritten(string path)
     {
         if (IsLiteral)
             return path == Fixed ? FileMatch.Yes : path.Equals(Fixed, StringComparison.OrdinalIgnoreCase) ? FileMatch.Maybe : FileMatch.No;
