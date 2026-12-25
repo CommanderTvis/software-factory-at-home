@@ -1,0 +1,52 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/SyntaxTreeSemanticModel.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/SyntaxTreeSemanticModel.cs
+index e5b52066..c8f99a92 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/SyntaxTreeSemanticModel.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/SyntaxTreeSemanticModel.cs
+@@ -1059,6 +1059,11 @@ private MemberSemanticModel GetOrAddModel(CSharpSyntaxNode node)
+             return GetOrAddModel(node, createMemberModelFunction);
+         }
+ 
++        internal override void ReleaseBoundBody(SyntaxNode declaration)
++        {
++            ImmutableInterlocked.TryRemove(ref _memberModels, (CSharpSyntaxNode)declaration, out _);
++        }
++
+         internal MemberSemanticModel GetOrAddModel(CSharpSyntaxNode node, Func<CSharpSyntaxNode, MemberSemanticModel> createMemberModelFunction)
+         {
+             return ImmutableInterlocked.GetOrAdd(ref _memberModels, node, createMemberModelFunction);
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Compilation/SemanticModel.cs b/src/roslyn/src/Compilers/Core/Portable/Compilation/SemanticModel.cs
+index c5b7638e..edebef20 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Compilation/SemanticModel.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Compilation/SemanticModel.cs
+@@ -36,6 +36,11 @@ namespace Microsoft.CodeAnalysis
+     /// </remarks>
+     public abstract class SemanticModel
+     {
++        /// <summary>Forgets the bound body of a declaration that is not expected to be asked for again. It is bound anew on demand.</summary>
++        internal virtual void ReleaseBoundBody(SyntaxNode declaration)
++        {
++        }
++
+         /// <summary>
+         /// Gets the source language ("C#" or "Visual Basic").
+         /// </summary>
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+index 9abb1128..7a5ca4f7 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+@@ -1681,6 +1681,15 @@ private async Task OnEventProcessedCoreAsync(CompilationEvent compilationEvent,
+                         }
+                     }
+ 
++                    // All actions on the code of this declaration are over.
++                    if (symbolDeclaredEvent.SemanticModelWithCachedBoundNodes is { } semanticModel)
++                    {
++                        foreach (var reference in symbolDeclaredEvent.DeclaringSyntaxReferences)
++                        {
++                            semanticModel.ReleaseBoundBody(reference.GetSyntax(cancellationToken));
++                        }
++                    }
++
+                     break;
+ 
+                 case CompilationUnitCompletedEvent compilationUnitCompletedEvent when !compilationUnitCompletedEvent.FilterSpan.HasValue:

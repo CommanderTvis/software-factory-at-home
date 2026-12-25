@@ -1,0 +1,38 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+index 86855e8e..53140b13 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+@@ -1973,6 +1973,7 @@ private static MethodSymbol GetSymbolForEmittedBody(MethodSymbol methodSymbol)
+                                 // but we should still provide nullability information through the semantic model.
+                                 isSufficientLangVersion ? diagnostics.DiagnosticBag : new DiagnosticBag(),
+                                 createSnapshots: true,
++                                rewrite: compilation.SemanticModelProvider is CachingSemanticModelProvider { KeepsBoundBodies: true },
+                                 out snapshotManager,
+                                 ref remappedSymbols);
+                         }
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
+index 52f5cd47..0c898b9e 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
+@@ -1658,9 +1658,21 @@ private void EnforceDoesNotReturn(SyntaxNode? syntaxOpt)
+             VariableState? initialState,
+             DiagnosticBag diagnostics,
+             bool createSnapshots,
++            bool rewrite,
+             out SnapshotManager? snapshotManager,
+             ref ImmutableDictionary<Symbol, Symbol>? remappedSymbols)
+         {
++            if (!rewrite)
++            {
++                // The rewritten tree and the snapshots are read only through a semantic model. The analysis itself is the same.
++                Analyze(compilation, symbol, node, binder, binder.Conversions, diagnostics, useConstructorExitWarnings: true,
++                    getterNullResilienceData: null, useDelegateInvokeParameterTypes: false, useDelegateInvokeReturnType: false,
++                    delegateInvokeMethodOpt: null, initialState, baseOrThisInitializer: null, analyzedNullabilityMapOpt: null,
++                    snapshotBuilderOpt: null, returnTypesOpt: null, getFinalNullableState: false, out _, requiresAnalysis: true);
++                snapshotManager = null;
++                return node;
++            }
++
+             ImmutableDictionary<BoundExpression, (NullabilityInfo, TypeSymbol?)> analyzedNullabilitiesMap;
+             (snapshotManager, analyzedNullabilitiesMap) = AnalyzeWithSemanticInfo(compilation, symbol, node, binder, initialState, diagnostics, createSnapshots, requiresAnalysis: true);
+             return Rewrite(analyzedNullabilitiesMap, snapshotManager, node, ref remappedSymbols);

@@ -1,0 +1,13 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+index 8e8ab1b0..6a1623fd 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+@@ -207,7 +207,7 @@ internal string GetCultureName()
+             return (path, properties) =>
+             {
+                 var peStream = FileSystem.OpenFileWithNormalizedException(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+-                return MetadataReference.CreateFromFile(peStream, path, PEStreamOptions.PrefetchEntireImage, properties, documentation: null);
++                return MetadataReference.CreateFromFile(peStream, path, PEStreamOptions.Default, properties, documentation: null);
+             };
+         }
+ 

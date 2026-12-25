@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Инструмент профиля памяти. PublicizedDir — сборки компилятора с открытыми internal-членами, их готовит worker/publicize. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>memprofile</AssemblyName>
+    <RootNamespace>MemProfile</RootNamespace>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <NoWarn>$(NoWarn);CS8002;CS8500;NU1701</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="4.0.722401" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
+  </ItemGroup>
+</Project>

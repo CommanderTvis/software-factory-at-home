@@ -1,0 +1,144 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
+index b60a9362..a2ca135b 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
+@@ -209,6 +209,8 @@ protected CSharpCompiler(CSharpCommandLineParser parser, string? responseFile, s
+                 file.IsScript ? scriptParseOptions : parseOptions,
+                 file.Path);
+ 
++            ((CSharpSyntaxTree)tree).CompactText();
++
+             // prepopulate line tables.
+             // we will need line tables anyways and it is better to not wait until we are in emit
+             // where things run sequentially.
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
+index ba1b2d9c..d6471b62 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
+@@ -69,6 +69,14 @@ public override SourceText GetText(CancellationToken cancellationToken)
+                 return _lazyText;
+             }
+ 
++            internal override void CompactText()
++            {
++                if (_lazyText != null)
++                {
++                    _lazyText = Text.CompactText.Create(_lazyText);
++                }
++            }
++
+             public override bool TryGetText([NotNullWhen(true)] out SourceText? text)
+             {
+                 text = _lazyText;
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.cs
+index d208b7c8..a03d0a68 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.cs
+@@ -50,6 +50,11 @@ internal CSharpSyntaxTree(InternalSyntax.DirectiveStack directives)
+             _lazyDirectives = directives;
+         }
+ 
++        /// <summary>Replaces the parsed text with a representation of half the size, if there is one.</summary>
++        internal virtual void CompactText()
++        {
++        }
++
+         /// <summary>
+         /// The options used by the parser to produce the syntax tree.
+         /// </summary>
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Text/CompactText.cs b/src/roslyn/src/Compilers/Core/Portable/Text/CompactText.cs
+new file mode 100644
+index 00000000..50e93090
+--- /dev/null
++++ b/src/roslyn/src/Compilers/Core/Portable/Text/CompactText.cs
+@@ -0,0 +1,71 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++// See the LICENSE file in the project root for more information.
++
++using System;
++using System.Text;
++
++namespace Microsoft.CodeAnalysis.Text
++{
++    /// <summary>
++    /// Text of a parsed file whose characters all fit into one byte. After parsing the text is read only for line positions,
++    /// checksums and messages, so it does not have to stay in memory as UTF-16.
++    /// </summary>
++    internal sealed class CompactText : SourceText
++    {
++        private readonly byte[] _source;
++
++        private CompactText(SourceText original, byte[] source)
++            : base(original)
++        {
++            _source = source;
++            Encoding = original.Encoding;
++        }
++
++        /// <summary>Returns the same text if it has wider characters.</summary>
++        public static SourceText Create(SourceText text)
++        {
++            if (text is not (StringText or LargeText))
++            {
++                return text;
++            }
++
++            const int BlockSize = 4096;
++            var source = new byte[text.Length];
++            var buffer = new char[Math.Min(BlockSize, text.Length)];
++            for (int start = 0; start < source.Length; start += BlockSize)
++            {
++                int count = Math.Min(BlockSize, source.Length - start);
++                text.CopyTo(start, buffer, 0, count);
++                for (int i = 0; i < count; i++)
++                {
++                    char c = buffer[i];
++                    if (c > byte.MaxValue)
++                    {
++                        return text;
++                    }
++
++                    source[start + i] = (byte)c;
++                }
++            }
++
++            return new CompactText(text, source);
++        }
++
++        public override Encoding? Encoding { get; }
++
++        public override int Length => _source.Length;
++
++        public override char this[int position] => (char)_source[position];
++
++        public override void CopyTo(int sourceIndex, char[] destination, int destinationIndex, int count)
++        {
++            var source = _source.AsSpan(sourceIndex, count);
++            var target = destination.AsSpan(destinationIndex, count);
++            for (int i = 0; i < source.Length; i++)
++            {
++                target[i] = (char)source[i];
++            }
++        }
++    }
++}
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Text/SourceText.cs b/src/roslyn/src/Compilers/Core/Portable/Text/SourceText.cs
+index 40357cb9..6e5a7099 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Text/SourceText.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Text/SourceText.cs
+@@ -63,6 +63,14 @@ protected SourceText(ImmutableArray<byte> checksum = default, SourceHashAlgorith
+             _lazyContainer = container;
+         }
+ 
++        /// <summary>The same text in another representation.</summary>
++        private protected SourceText(SourceText other)
++        {
++            _checksumAlgorithm = other._checksumAlgorithm;
++            _lazyChecksum = other._lazyChecksum;
++            _precomputedEmbeddedTextBlob = other._precomputedEmbeddedTextBlob;
++        }
++
+         internal SourceText(ImmutableArray<byte> checksum, SourceHashAlgorithm checksumAlgorithm, ImmutableArray<byte> embeddedTextBlob)
+             : this(checksum, checksumAlgorithm, container: null)
+         {

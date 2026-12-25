@@ -1,0 +1,56 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+index 86855e8e..ce820d33 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+@@ -1764,6 +1764,11 @@ private static MethodSymbol GetSymbolForEmittedBody(MethodSymbol methodSymbol)
+                 // We will only save the IL builders when running tests.
+                 moduleBuilder.TestData?.SetMethodILBuilder(methodBodyParentSymbol, builder.GetSnapshot());
+ 
++                foreach (var local in localVariables)
++                {
++                    (local as LocalDefinition)?.ReleaseSymbol();
++                }
++
+                 return new MethodBody(
+                     builder.RealizedIL,
+                     builder.MaxStack,
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CodeGen/LocalDefinition.cs b/src/roslyn/src/Compilers/Core/Portable/CodeGen/LocalDefinition.cs
+index b17ebbf9..10de1944 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CodeGen/LocalDefinition.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CodeGen/LocalDefinition.cs
+@@ -18,7 +18,8 @@ internal sealed class LocalDefinition : Cci.ILocalDefinition
+         // it may be better if local does not have a name as will restrict reuse of locals when we do it.
+ 
+         //Local symbol, currently used by edit and continue and for the location.
+-        private readonly ILocalSymbolInternal? _symbolOpt;
++        private ILocalSymbolInternal? _symbolOpt;
++        private Location? _lazyLocation;
+ 
+         private readonly string? _nameOpt;
+ 
+@@ -86,10 +87,25 @@ internal string GetDebuggerDisplay()
+ 
+         public ILocalSymbolInternal? SymbolOpt => _symbolOpt;
+ 
++        /// <summary>
++        /// Called once code generation of the method is over. The symbol keeps the binders and the syntax of the whole method body
++        /// alive until the module is written, but only the location is needed by then.
++        /// </summary>
++        internal void ReleaseSymbol()
++        {
++            _lazyLocation = Location;
++            _symbolOpt = null;
++        }
++
+         public Location Location
+         {
+             get
+             {
++                if (_lazyLocation != null)
++                {
++                    return _lazyLocation;
++                }
++
+                 if (_symbolOpt != null)
+                 {
+                     ImmutableArray<Location> locations = _symbolOpt.Locations;

@@ -1,0 +1,357 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Initializers.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Initializers.cs
+index a29aa644..792af959 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Initializers.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Initializers.cs
+@@ -29,6 +29,7 @@ internal struct ProcessedFieldInitializers
+             BindingDiagnosticBag diagnostics,
+             ref ProcessedFieldInitializers processedInitializers)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Bind);
+             var diagsForInstanceInitializers = BindingDiagnosticBag.GetInstance(withDiagnostics: true, diagnostics.AccumulatesDependencies);
+             ImportChain? firstImportChain;
+             processedInitializers.BoundInitializers = BindFieldInitializers(compilation, scriptInitializerOpt, fieldInitializers, diagsForInstanceInitializers, out firstImportChain);
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/RefSafetyAnalysis.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/RefSafetyAnalysis.cs
+index 4bbeb2da..3dc7a264 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/RefSafetyAnalysis.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/RefSafetyAnalysis.cs
+@@ -18,6 +18,7 @@ internal sealed partial class RefSafetyAnalysis : BoundTreeWalkerWithStackGuardW
+     {
+         internal static void Analyze(CSharpCompilation compilation, MethodSymbol symbol, BoundNode node, BindingDiagnosticBag diagnostics)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Flow);
+             var visitor = new RefSafetyAnalysis(
+                 compilation,
+                 symbol,
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
+index b60a9362..409ff3c4 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/CommandLine/CSharpCompiler.cs
+@@ -44,6 +44,7 @@ protected CSharpCompiler(CSharpCommandLineParser parser, string? responseFile, s
+         {
+             var parseOptions = Arguments.ParseOptions;
+ 
++            PhaseTrace.Switch("parse");
+             // We compute script parse options once so we don't have to do it repeatedly in
+             // case there are many script files.
+             var scriptParseOptions = parseOptions.WithKind(SourceCodeKind.Script);
+@@ -144,6 +145,7 @@ protected CSharpCompiler(CSharpCommandLineParser parser, string? responseFile, s
+                 }
+             }
+ 
++            PhaseTrace.Switch("references");
+             var xmlFileResolver = new LoggingXmlFileResolver(Arguments.BaseDirectory, touchedFilesLogger);
+             var sourceFileResolver = new LoggingSourceFileResolver(ImmutableArray<string>.Empty, Arguments.BaseDirectory, Arguments.PathMap, touchedFilesLogger);
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+index 86855e8e..ce73fe49 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+@@ -454,6 +454,7 @@ private Task CompileNamedTypeAsync(NamedTypeSymbol symbol)
+ 
+         private void CompileNamedType(NamedTypeSymbol containingType)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Type);
+             var compilationState = new TypeCompilationState(containingType, _compilation, _moduleBeingBuiltOpt);
+ 
+             _cancellationToken.ThrowIfCancellationRequested();
+@@ -1496,6 +1497,7 @@ private static MethodSymbol GetSymbolForEmittedBody(MethodSymbol methodSymbol)
+             ArrayBuilder<StateMachineStateDebugInfo> stateMachineStateDebugInfoBuilder,
+             out StateMachineTypeSymbol stateMachineTypeOpt)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Lower);
+             Debug.Assert(compilationState.ModuleBuilderOpt != null);
+             stateMachineTypeOpt = null;
+ 
+@@ -1651,6 +1653,7 @@ private static MethodSymbol GetSymbolForEmittedBody(MethodSymbol methodSymbol)
+             ImmutableArray<SourceSpan> codeCoverageSpans,
+             SynthesizedEntryPointSymbol.AsyncForwardEntryPoint entryPointOpt)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.CodeGen);
+             // Note: don't call diagnostics.HasAnyErrors() in release; could be expensive if compilation has many warnings.
+             Debug.Assert(!diagnostics.HasAnyErrors(), "Running code generator when errors exist might be dangerous; code generator not expecting errors");
+ 
+@@ -1897,6 +1900,7 @@ private static MethodSymbol GetSymbolForEmittedBody(MethodSymbol methodSymbol)
+             out bool prependedDefaultValueTypeConstructorInitializer,
+             out MethodBodySemanticModel.InitialState forSemanticModel)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Bind);
+             originalBodyNested = false;
+             prependedDefaultValueTypeConstructorInitializer = false;
+             importChain = null;
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/DefiniteAssignment.cs b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/DefiniteAssignment.cs
+index 8c2cff1d..bc59069d 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/DefiniteAssignment.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/DefiniteAssignment.cs
+@@ -506,6 +506,7 @@ protected virtual void ReportUnassignedOutParameter(ParameterSymbol parameter, S
+             out ImmutableArray<FieldSymbol> implicitlyInitializedFieldsOpt,
+             bool requireOutParamsAssigned)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Flow);
+             Debug.Assert(diagnostics != null);
+ 
+             // Run the strongest version of analysis
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/FlowAnalysisPass.cs b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/FlowAnalysisPass.cs
+index dbc6f1ae..13412f87 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/FlowAnalysisPass.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/FlowAnalysisPass.cs
+@@ -36,6 +36,7 @@ internal class FlowAnalysisPass
+             bool hasTrailingExpression,
+             bool originalBodyNested)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Flow);
+ #if DEBUG
+             // We should only see a trailingExpression if we're in a Script initializer.
+             Debug.Assert(!hasTrailingExpression || method.IsScriptInitializer);
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
+index 52f5cd47..bb6f1ddc 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/FlowAnalysis/NullableWalker.cs
+@@ -1508,6 +1508,7 @@ private void EnforceDoesNotReturn(SyntaxNode? syntaxOpt)
+             MethodSymbol? baseOrThisInitializer,
+             out VariableState? finalNullableState)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Nullable);
+             if (!HasRequiredLanguageVersion(compilation) || !compilation.IsNullableAnalysisEnabledIn(method))
+             {
+                 if (compilation.IsNullableAnalysisEnabledAlways)
+@@ -1813,6 +1814,7 @@ internal static bool NeedsAnalysis(CSharpCompilation compilation, SyntaxNode syn
+             DiagnosticBag diagnostics,
+             (SourcePropertyAccessorSymbol symbol, GetterNullResilienceData getterNullResilienceData)? symbolAndGetterNullResilienceData = null)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Nullable);
+             bool requiresAnalysis = true;
+             var compilation = binder.Compilation;
+             if (!HasRequiredLanguageVersion(compilation) || !compilation.IsNullableAnalysisEnabledIn(syntax))
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Lowering/DiagnosticsPass_ExpressionTrees.cs b/src/roslyn/src/Compilers/CSharp/Portable/Lowering/DiagnosticsPass_ExpressionTrees.cs
+index f71a1a1d..42b45981 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Lowering/DiagnosticsPass_ExpressionTrees.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Lowering/DiagnosticsPass_ExpressionTrees.cs
+@@ -30,6 +30,7 @@ internal sealed partial class DiagnosticsPass
+ 
+         public static void IssueDiagnostics(CSharpCompilation compilation, BoundNode node, BindingDiagnosticBag diagnostics, MethodSymbol containingSymbol)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Flow);
+             Debug.Assert(node != null);
+             Debug.Assert((object)containingSymbol != null);
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/ReferenceManager.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/ReferenceManager.cs
+index b6830067..20acbfe8 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/ReferenceManager.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/ReferenceManager.cs
+@@ -166,6 +166,7 @@ protected override bool IsLinked(AssemblySymbol candidateAssembly)
+ 
+             public void CreateSourceAssemblyForCompilation(CSharpCompilation compilation)
+             {
++                using var phase = PhaseTrace.Phase("references");
+                 // We are reading the Reference Manager state outside of a lock by accessing 
+                 // IsBound and HasCircularReference properties.
+                 // Once isBound flag is flipped the state of the manager is available and doesn't change.
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
+index 846bb69d..84a6df36 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
+@@ -572,6 +572,7 @@ internal sealed override bool HasComplete(CompletionPart part)
+ 
+         internal override void ForceComplete(SourceLocation? locationOpt, Predicate<Symbol>? filter, CancellationToken cancellationToken)
+         {
++            using var phaseStep = PhaseTrace.Enter(PhaseTrace.Step.Symbols);
+             if (filter?.Invoke(this) == false)
+             {
+                 return;
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+index 8e8ab1b0..3edba279 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+@@ -944,6 +944,7 @@ int compileAndReport()
+                     return Failed;
+                 }
+ 
++                PhaseTrace.Switch("analyzers");
+                 var diagnosticInfos = new List<DiagnosticInfo>();
+                 ResolveAnalyzersFromArguments(diagnosticInfos, MessageProvider, compilation.Options, Arguments.SkipAnalyzers, out var analyzers, out var generators);
+                 var additionalTextFiles = ResolveAdditionalFilesFromArguments(diagnosticInfos, MessageProvider, touchedFilesLogger);
+@@ -1159,6 +1160,7 @@ int compileAndReport()
+ 
+                 if (!generators.IsEmpty)
+                 {
++                    PhaseTrace.Switch("generators");
+                     // At this point we have a compilation with nothing yet computed.
+                     // We pass it to the generators, which will realize any symbols they require.
+                     var explicitGeneratedOutDir = Arguments.GeneratedFilesOutputDirectory;
+@@ -1235,6 +1237,7 @@ int compileAndReport()
+                 }
+             }
+ 
++            PhaseTrace.Switch("declarations");
+             compilation.GetDiagnostics(CompilationStage.Declare, includeEarlierStages: false, diagnostics, cancellationToken);
+ 
+             // If there are unsuppressable declaration errors, we want to exit early from this method.
+@@ -1337,6 +1340,7 @@ int compileAndReport()
+ 
+                     try
+                     {
++                        PhaseTrace.Switch("methods");
+                         success = compilation.CompileMethods(
+                             moduleBeingBuilt,
+                             emitPdb,
+@@ -1344,6 +1348,7 @@ int compileAndReport()
+                             filterOpt: null,
+                             cancellationToken: cancellationToken);
+ 
++                        PhaseTrace.Switch("docs+usings");
+                         // Prior to generating the xml documentation file,
+                         // we apply programmatic suppressions for compiler warnings from diagnostic suppressors.
+                         // If there are still any unsuppressed errors or warnings escalated to errors
+@@ -1457,6 +1462,7 @@ int compileAndReport()
+ 
+                     if (success)
+                     {
++                        PhaseTrace.Switch("emit");
+                         var peStreamProvider = new CompilerEmitStreamProvider(this, finalPeFilePath);
+                         var pdbStreamProviderOpt = emitPdb && Arguments.EmitPdbFile ? new CompilerEmitStreamProvider(this, finalPdbFilePath) : null;
+ 
+@@ -1485,6 +1491,7 @@ int compileAndReport()
+                             privateKeyOpt: privateKeyOpt,
+                             cancellationToken: cancellationToken);
+ 
++                        PhaseTrace.Switch("finish");
+                         peStreamProvider.Close(diagnostics);
+                         refPeStreamProviderOpt?.Close(diagnostics);
+                         pdbStreamProviderOpt?.Close(diagnostics);
+diff --git a/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs b/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
+index 12105923..a83e3caa 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
+@@ -1861,6 +1861,7 @@ public void WriteMetadataAndIL(PdbWriter? nativePdbWriterOpt, Stream metadataStr
+             // in EnC delta the FieldRVA data is stored to IL stream following all the method bodies:
+             int mappedFieldDataStartOffset = IsFullMetadata ? 0 : ilBuilder.Count;
+ 
++            PhaseTrace.Switch(PhaseTrace.Current.Replace("metadata+il", "tables"));
+             PopulateTypeSystemTables(methodBodyOffsets, mappedFieldDataStartOffset, out mappedFieldDataBuilder, out managedResourceDataBuilder, dynamicAnalysisData, out mvidFixup);
+             dynamicAnalysisData?.Free();
+         }
+diff --git a/src/roslyn/src/Compilers/Core/Portable/PEWriter/PeWriter.cs b/src/roslyn/src/Compilers/Core/Portable/PEWriter/PeWriter.cs
+index 02a850db..7c44ea64 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/PEWriter/PeWriter.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/PEWriter/PeWriter.cs
+@@ -93,6 +93,7 @@ internal void Free()
+             // If PDB writer is given, we have to have PDB path.
+             Debug.Assert(nativePdbWriterOpt == null || pdbPathOpt != null);
+ 
++            var output = metadataOnly ? "ref:" : ""; PhaseTrace.Switch(output + "metadata+il");
+             var mdWriter = FullMetadataWriter.Create(context, messageProvider, metadataOnly, isDeterministic,
+                 emitTestCoverageData, getPortablePdbStreamOpt != null, cancellationToken);
+ 
+@@ -208,6 +209,7 @@ internal void Free()
+                         new Func<IEnumerable<Blob>, BlobContentId>(content => BlobContentId.FromHash(portablePdbContentHash = CryptographicHashProvider.ComputeHash(context.Module.PdbChecksumAlgorithm, content))) :
+                         null;
+ 
++                    PhaseTrace.Switch("pdb");
+                     emitBuilders.PortablePdbBlobBuilder = PooledBlobBuilder.GetInstance(zero: true);
+                     var portablePdbBuilder = mdWriter.GetPortablePdbBuilder(metadataRootBuilder.Sizes.RowCounts, debugEntryPointHandle, portablePdbIdProvider);
+                     pdbContentId = portablePdbBuilder.Serialize(emitBuilders.PortablePdbBlobBuilder);
+@@ -236,6 +238,7 @@ internal void Free()
+                     }
+                 }
+ 
++                PhaseTrace.Switch(output + "pe image");
+                 DebugDirectoryBuilder? debugDirectoryBuilder;
+                 if (pdbPathOpt != null || isDeterministic || portablePdbToEmbed != null)
+                 {
+@@ -303,6 +306,7 @@ internal void Free()
+ 
+                 try
+                 {
++                    PhaseTrace.Switch(output + "write");
+                     emitBuilders.PortableExecutableBlobBuilder.WriteContentTo(peStream);
+                 }
+                 catch (Exception e) when (!(e is OperationCanceledException))
+diff --git a/src/roslyn/src/Compilers/Core/Portable/PhaseTrace.cs b/src/roslyn/src/Compilers/Core/Portable/PhaseTrace.cs
+new file mode 100644
+index 00000000..fb725145
+--- /dev/null
++++ b/src/roslyn/src/Compilers/Core/Portable/PhaseTrace.cs
+@@ -0,0 +1,83 @@
++#nullable disable
++using System;
++using System.Diagnostics;
++using System.Threading;
++
++namespace Microsoft.CodeAnalysis
++{
++    /// <summary>
++    /// Метки фаз для профиля памяти. Фазы идут одна за другой, шаги тел методов перемешаны по потокам,
++    /// поэтому для шагов копятся собственное время и выделенные байты каждого потока.
++    /// </summary>
++    internal static class PhaseTrace
++    {
++        internal enum Step { Symbols, Type, Bind, Nullable, Flow, Lower, CodeGen, Count }
++
++        /// <summary>Вызывается на границе фаз: имя закончившейся и имя начавшейся.</summary>
++        internal static Action<string, string> Boundary;
++        internal static bool Steps;
++        internal static readonly long[] Bytes = new long[(int)Step.Count];
++        internal static readonly long[] Ticks = new long[(int)Step.Count];
++
++        private static string s_phase = "options";
++        [ThreadStatic] private static int t_step;
++        [ThreadStatic] private static long t_bytes, t_ticks;
++
++        internal static string Current => s_phase;
++
++        internal static PhaseScope Phase(string name)
++        {
++            var previous = s_phase;
++            Switch(name);
++            return new PhaseScope(previous);
++        }
++
++        internal static void Switch(string name)
++        {
++            var previous = s_phase;
++            if (previous == name)
++                return;
++            Boundary?.Invoke(previous, name);
++            s_phase = name;
++        }
++
++        internal static StepScope Enter(Step step)
++        {
++            if (!Steps)
++                return default;
++            var previous = t_step;
++            Charge();
++            t_step = (int)step + 1;
++            return new StepScope(previous, true);
++        }
++
++        private static void Charge()
++        {
++            var bytes = GC.GetAllocatedBytesForCurrentThread();
++            var ticks = Stopwatch.GetTimestamp();
++            if (t_step > 0)
++            {
++                Interlocked.Add(ref Bytes[t_step - 1], bytes - t_bytes);
++                Interlocked.Add(ref Ticks[t_step - 1], ticks - t_ticks);
++            }
++            t_bytes = bytes;
++            t_ticks = ticks;
++        }
++
++        internal readonly struct PhaseScope(string previous) : IDisposable
++        {
++            public void Dispose() => Switch(previous);
++        }
++
++        internal readonly struct StepScope(int previous, bool active) : IDisposable
++        {
++            public void Dispose()
++            {
++                if (!active)
++                    return;
++                Charge();
++                t_step = previous;
++            }
++        }
++    }
++}

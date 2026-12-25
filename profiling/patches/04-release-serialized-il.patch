@@ -1,0 +1,50 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+index 8e8ab1b0..8b598737 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+@@ -1473,6 +1473,7 @@ int compileAndReport()
+                         // so the compilation can be recreated.
+                         emitOptions = emitOptions.WithFallbackSourceFileEncoding(GetFallbackEncoding());
+ 
++                        moduleBeingBuilt.ReleaseSerializedMethodBodies = true;
+                         success = compilation.SerializeToPeStream(
+                             moduleBeingBuilt,
+                             peStreamProvider,
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Emit/CommonPEModuleBuilder.cs b/src/roslyn/src/Compilers/Core/Portable/Emit/CommonPEModuleBuilder.cs
+index dfd586d9..7fc3dbbc 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Emit/CommonPEModuleBuilder.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Emit/CommonPEModuleBuilder.cs
+@@ -437,6 +437,17 @@ public void SetMethodBody(IMethodSymbolInternal methodSymbol, Cci.IMethodBody bo
+             _methodBodyMap.Add(methodSymbol, body);
+         }
+ 
++        /// <summary>Set by the command line compiler: nothing reads a method body again once it is serialized to the primary output.</summary>
++        internal bool ReleaseSerializedMethodBodies { get; set; }
++
++        internal void ReleaseMethodBody(Cci.IMethodBody body)
++        {
++            if (ReleaseSerializedMethodBodies && body.MethodDefinition?.GetInternalSymbol() is IMethodSymbolInternal method)
++            {
++                _methodBodyMap.TryRemove(method, out _);
++            }
++        }
++
+         internal void SetPEEntryPoint(IMethodSymbolInternal method, DiagnosticBag diagnostics)
+         {
+             Debug.Assert(method == null || IsSourceDefinition(method));
+diff --git a/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs b/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
+index 12105923..2f60ba31 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/PEWriter/MetadataWriter.cs
+@@ -3039,6 +3039,11 @@ private int[] SerializeMethodBodies(BlobBuilder ilBuilder, PdbWriter nativePdbWr
+ 
+                 bodyOffsets[methodRid - 1] = bodyOffset;
+ 
++                if (body != null)
++                {
++                    Module.ReleaseMethodBody(body);
++                }
++
+                 methodRid++;
+             }
+ 
