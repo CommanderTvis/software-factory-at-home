@@ -270,6 +270,11 @@ impl Report {
 mod tests {
     use super::*;
 
+    /// Разделители путей такие, как у этой системы.
+    fn native(text: &str) -> String {
+        text.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     #[test]
     fn parses_compiler_and_msbuild_lines() {
         let csc = Diagnostic::parse("/a (b)/P.cs(1,32): error CS0117: нет error X: тут").unwrap();
@@ -293,21 +298,27 @@ mod tests {
 
     #[test]
     fn paths_are_relative_to_the_current_directory() {
-        let (cwd, root) = (Path::new("/w/tree/src/app"), Path::new("/w/tree"));
-        let text =
-            "/w/tree/src/app/A.cs /w/tree/src/B.cs '/w/tree/C.cs' /w/other/D.cs /x/w/tree/E.cs";
-        assert_eq!(
-            relative(text, cwd, root),
-            "A.cs ../B.cs '../../C.cs' /w/other/D.cs /x/w/tree/E.cs"
+        let (cwd, root) = (native("/w/tree/src/app"), native("/w/tree"));
+        let (cwd, root) = (Path::new(&cwd), Path::new(&root));
+        let text = native(
+            "/w/tree/src/app/A.cs /w/tree/src/B.cs '/w/tree/C.cs' /w/other/D.cs /x/w/tree/E.cs",
         );
-        assert_eq!(relative("/w/tree/src/A.cs", root, root), "src/A.cs");
+        assert_eq!(
+            relative(&text, cwd, root),
+            "A.cs ../B.cs '../../C.cs' ".to_owned() + &native("/w/other/D.cs /x/w/tree/E.cs")
+        );
+        assert_eq!(
+            relative(&native("/w/tree/src/A.cs"), root, root),
+            native("src/A.cs")
+        );
     }
 
     #[test]
     fn errors_come_first_and_the_rest_is_counted() {
         let mut report = Report::default();
         let output = "/r/a.cs(1,1): warning CS1: w\n/r/b.cs(2,1): error CS2: e\n/r/b.cs(2,1): error CS2: e\n/r/a.cs(3,1): error CS3: e\n";
-        report.add(output, &[], Path::new("/r"), Path::new("/r"));
+        let root = native("/r");
+        report.add(&native(output), &[], Path::new(&root), Path::new(&root));
         report.sort();
         assert_eq!(report.counts(), (2, 1));
         assert_eq!(

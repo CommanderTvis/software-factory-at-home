@@ -12,9 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use interprocess::local_socket::traits::{ListenerExt as _, Stream as _};
-use interprocess::local_socket::{ListenerOptions, Stream};
-
+use crate::channel::{Listener, Stream};
 use crate::protocol::{
     self, DaemonStatus, Request, Response, Stage, Stats, WorkerSpec, WorkerStatus, WorktreeStatus,
 };
@@ -218,6 +216,26 @@ fn close_inherited() {
     }
 }
 
+/// На Windows демон не наследует ничего, а в стандартных потоках у него номера дескрипторов родителя:
+/// под таким номером позже оказался бы его собственный файл.
+#[cfg(windows)]
+fn open_streams(home: &Path) -> io::Result<()> {
+    use std::os::windows::io::IntoRawHandle;
+    use std::ptr::null_mut;
+    use windows_sys::Win32::System::Console::{
+        STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+    };
+
+    let log = client::stderr_log(home)?.into_raw_handle();
+    // SAFETY: журнал остаётся открытым до конца процесса, пустой дескриптор означает, что потока нет.
+    unsafe {
+        SetStdHandle(STD_INPUT_HANDLE, null_mut());
+        SetStdHandle(STD_OUTPUT_HANDLE, null_mut());
+        SetStdHandle(STD_ERROR_HANDLE, log);
+    }
+    Ok(())
+}
+
 /// На macOS по умолчанию доступно 256 дескрипторов, а тридцати сборкам нужно больше.
 fn raise_descriptor_limit() {
     #[cfg(unix)]
@@ -284,8 +302,10 @@ fn is_dead_socket(path: &Path) -> bool {
 pub fn run() -> io::Result<()> {
     close_inherited();
     raise_descriptor_limit();
-    let build = paths::Build::current()?;
     let home = paths::home()?;
+    #[cfg(windows)]
+    open_streams(&home)?;
+    let build = paths::Build::current()?;
     for name in ["run", "logs", "cache", "tmp"] {
         paths::private_dir(&home.join(name))?;
     }
@@ -306,14 +326,7 @@ pub fn run() -> io::Result<()> {
     if cfg!(unix) {
         let _ = fs::remove_file(&endpoint);
     }
-    let listener = ListenerOptions::new()
-        .name(paths::socket_name(&endpoint)?)
-        .create_sync()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o600))?;
-    }
+    let mut listener = Listener::bind(&endpoint)?;
     let _ = fs::remove_file(client::failure_mark(&endpoint));
 
     let slots = parallelism();
@@ -352,8 +365,8 @@ pub fn run() -> io::Result<()> {
         .name("monitor".into())
         .spawn(move || monitor.watch())?;
 
-    for connection in listener.incoming() {
-        match connection {
+    loop {
+        match listener.accept() {
             Ok(stream) => daemon.accept(stream),
             Err(error) => {
                 daemon.log(&format!("соединение не принято: {error}"));
@@ -362,7 +375,6 @@ pub fn run() -> io::Result<()> {
             }
         }
     }
-    Ok(())
 }
 
 impl Daemon {
@@ -419,8 +431,8 @@ impl Daemon {
     }
 
     fn serve(self: &Arc<Self>, mut stream: Stream) {
-        let _ = stream.set_recv_timeout(Some(READ_REQUEST));
-        let _ = stream.set_send_timeout(Some(WRITE_RESPONSE));
+        stream.limit_reads(READ_REQUEST);
+        stream.limit_writes(WRITE_RESPONSE);
         let request = match protocol::read_limited::<Request>(&mut stream, protocol::MAX_REQUEST) {
             Ok(request) => request,
             // Клиент закрыл соединение, ничего не отправив: так проверяют, что демон запущен.

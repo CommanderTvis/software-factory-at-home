@@ -1,16 +1,13 @@
 //! Соединение CLI с демоном. Демон запускается сам при первом обращении.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use interprocess::ConnectWaitMode;
-use interprocess::local_socket::traits::Stream as _;
-use interprocess::local_socket::{ConnectOptions, Stream};
-
+use crate::channel::{self, Stream};
 use crate::paths;
 use crate::protocol::{self, Request, Response, Stage};
 
@@ -35,15 +32,18 @@ struct Patience {
 }
 
 fn open(endpoint: &str) -> io::Result<Stream> {
-    ConnectOptions::new()
-        .name(paths::socket_name(endpoint)?)
-        .wait_mode(ConnectWaitMode::Timeout(CONNECT))
-        .connect_sync()
+    channel::connect(endpoint, CONNECT)
 }
 
-/// Именованные каналы Windows таймаутов не поддерживают, там ожидание остаётся без предела.
-fn limit_reads(stream: &Stream, timeout: Duration) {
-    let _ = stream.set_recv_timeout(Some(timeout));
+/// Соединяется с демоном, а если его нет, запускает.
+fn reach(endpoint: &str, timeout: Duration) -> io::Result<Stream> {
+    match open(endpoint) {
+        // Канал есть, но он чужой или закрыт для нас. Новый демон под тем же именем не появится, ждать его незачем.
+        Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
+            Err(error)
+        }
+        result => result.or_else(|_| start(endpoint, timeout)),
+    }
 }
 
 fn silent(error: io::Error, who: &str) -> io::Error {
@@ -65,8 +65,8 @@ pub fn send(endpoint: &str, request: &Request) -> io::Result<Response> {
 /// Короткий служебный запрос с ограниченным ожиданием.
 pub fn ask(endpoint: &str, op: &str, id: &str, timeout: Duration) -> io::Result<Response> {
     let mut stream = open(endpoint)?;
-    limit_reads(&stream, timeout);
-    let _ = stream.set_send_timeout(Some(timeout));
+    stream.limit_reads(timeout);
+    stream.limit_writes(timeout);
     let request = Request {
         op: op.into(),
         id: id.into(),
@@ -83,8 +83,8 @@ fn converse(
     patience: &Patience,
     heard: &mut bool,
 ) -> io::Result<Response> {
-    let _ = stream.set_send_timeout(Some(patience.answer));
-    limit_reads(&stream, patience.answer);
+    stream.limit_writes(patience.answer);
+    stream.limit_reads(patience.answer);
     protocol::write(&mut stream, request).map_err(|error| silent(error, "демон"))?;
     let mut starting: Option<Instant> = None;
     loop {
@@ -95,7 +95,7 @@ fn converse(
         };
         if !*heard {
             *heard = true;
-            limit_reads(&stream, paths::time_limit("silence", SILENCE));
+            stream.limit_reads(paths::time_limit("silence", SILENCE));
         }
         if stage != Stage::Starting {
             starting = None;
@@ -121,7 +121,7 @@ pub fn request(request: &Request) -> io::Result<Response> {
     let mut repeated = false;
     loop {
         let mut heard = false;
-        let stream = open(&endpoint).or_else(|_| start(&endpoint, patience.daemon))?;
+        let stream = reach(&endpoint, patience.daemon)?;
         match converse(stream, request, &patience, &mut heard) {
             // Демон упал посреди работы. Запрос повторяем, и новый демон начинает его сначала, но только один раз.
             Err(error) if is_lost(&error) && heard && !repeated => repeated = true,
@@ -154,8 +154,7 @@ pub fn compile(request: &Request) -> io::Result<Response> {
     if failed_recently(&mark) {
         return Err(io::Error::other("демон недавно был недоступен"));
     }
-    let result = open(&endpoint)
-        .or_else(|_| start(&endpoint, patience.daemon))
+    let result = reach(&endpoint, patience.daemon)
         .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))
         .and_then(|stream| converse(stream, request, &patience, &mut false));
     if let Err(error) = &result
@@ -191,7 +190,7 @@ pub fn request_running(request: &Request) -> io::Result<Option<Response>> {
     let Ok(mut stream) = open(&endpoint) else {
         return Ok(None);
     };
-    limit_reads(&stream, Duration::from_secs(10));
+    stream.limit_reads(Duration::from_secs(10));
     let stopping = request.op == "stop";
     let answer = protocol::write(&mut stream, request).and_then(|()| protocol::read(&mut stream));
     match answer {
@@ -208,25 +207,44 @@ pub fn request_running(request: &Request) -> io::Result<Option<Response>> {
     }
 }
 
+/// Журнал для того, что демон не успел или не смог записать в свой: паники и ошибки запуска.
+pub fn stderr_log(home: &Path) -> io::Result<fs::File> {
+    let logs = home.join("logs");
+    paths::private_dir(&logs)?;
+    fs::File::options()
+        .create(true)
+        .append(true)
+        .open(logs.join("daemon-stderr.log"))
+}
+
 fn spawn() -> io::Result<Child> {
+    let home = paths::home()?;
     // Настоящий путь вместо имени подмены: демон не должен даже выглядеть как csc.
-    let exe = fs::canonicalize(std::env::current_exe()?)?;
-    let mut command = Command::new(exe);
+    let mut command = Command::new(paths::program()?);
     command
         .arg("daemon")
         .env(DAEMON_MARK, "1")
-        .current_dir(paths::home()?)
+        .current_dir(&home)
         .stdin(Stdio::null())
         .stdout(Stdio::null());
-    let log = paths::home()?.join("logs");
-    paths::private_dir(&log)?;
-    command.stderr(
-        File::options()
-            .create(true)
-            .append(true)
-            .open(log.join("daemon-stderr.log"))?,
-    );
-    detach(&mut command);
+    // Демон переживает терминал, из которого запущен, и не получает его сигналов.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.stderr(stderr_log(&home)?).process_group(0);
+    }
+    // Обычный запуск передал бы демону все наследуемые дескрипторы, в том числе чужие каналы, полученные от MSBuild
+    // или терминала. Читающий такой канал не дождался бы его конца. Поэтому не передаётся ни один, а журнал демон
+    // открывает сам. Консоль у него скрытая, а не отсутствует: иначе каждый запущенный им dotnet открыл бы своё окно.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW};
+        command
+            .stderr(Stdio::null())
+            .inherit_handles(false)
+            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+    }
     command.spawn()
 }
 
@@ -263,21 +281,5 @@ fn start(endpoint: &str, timeout: Duration) -> io::Result<Stream> {
             spawned = Instant::now();
         }
         sleep(Duration::from_millis(10));
-    }
-}
-
-/// Демон переживает терминал, из которого запущен, и не получает его сигналов.
-fn detach(command: &mut Command) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x8;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
-        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     }
 }

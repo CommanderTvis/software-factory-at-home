@@ -4,11 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{env, fs, io};
 
-use interprocess::local_socket::Name;
-#[cfg(unix)]
-use interprocess::local_socket::{GenericFilePath, ToFsName};
-#[cfg(windows)]
-use interprocess::local_socket::{GenericNamespaced, ToNsName};
 use sha2::{Digest, Sha256};
 
 /// `~/.sfah` или `SFAH_HOME`. Не временная папка: у разных агентов `TMPDIR` бывает разным, а демон один.
@@ -77,6 +72,44 @@ pub fn digest(parts: &[&str]) -> String {
         .collect()
 }
 
+/// Расширение файла рядом с копией программы, где записано, откуда она скопирована. Пишет `sfah link` на Windows.
+pub const ORIGIN: &str = "origin";
+
+/// Настоящий путь программы. Подмена csc на Windows — копия, а воркеры лежат рядом с оригиналом, и демон запускается им.
+pub fn program() -> io::Result<PathBuf> {
+    let exe = env::current_exe()?;
+    let origin = cfg!(windows)
+        .then(|| fs::read_to_string(exe.with_extension(ORIGIN)).ok())
+        .flatten()
+        .map(PathBuf::from)
+        .filter(|path| path.is_file());
+    Ok(plain(fs::canonicalize(origin.unwrap_or(exe))?))
+}
+
+/// Оригинал, если с тех пор, как с него сняли эту копию, его обновили.
+pub fn newer_program() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let program = program().ok()?;
+    let copied = Build::stamp(&env::current_exe().ok()?).ok()?;
+    (Build::stamp(&program).ok()? != copied).then_some(program)
+}
+
+/// `canonicalize` на Windows отдаёт путь с `\\?\`, а его понимают не все программы, которым он передаётся.
+fn plain(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path;
+    };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{share}").into()
+    } else if let Some(local) = text.strip_prefix(r"\\?\") {
+        local.into()
+    } else {
+        path
+    }
+}
+
 /// Сборка sfah на диске: новый CLI не должен попасть к демону старой версии.
 pub struct Build {
     exe: PathBuf,
@@ -85,7 +118,7 @@ pub struct Build {
 
 impl Build {
     pub fn current() -> io::Result<Self> {
-        let exe = fs::canonicalize(env::current_exe()?)?;
+        let exe = program()?;
         let stamp = Self::stamp(&exe)?;
         Ok(Self { exe, stamp })
     }
@@ -139,19 +172,12 @@ pub fn daemon_endpoint(home: &Path) -> io::Result<String> {
     endpoint(home, &Build::current()?.daemon_name(home))
 }
 
-pub fn socket_name(endpoint: &str) -> io::Result<Name<'_>> {
-    #[cfg(unix)]
-    return endpoint.to_fs_name::<GenericFilePath>();
-    #[cfg(windows)]
-    return endpoint.to_ns_name::<GenericNamespaced>();
-}
-
 /// Папка с воркерами: `SFAH_WORKERS`, рядом с программой или в `libexec` установленного пакета.
 pub fn workers() -> Option<PathBuf> {
     if let Some(path) = env::var_os("SFAH_WORKERS") {
         return Some(path.into());
     }
-    let exe = fs::canonicalize(env::current_exe().ok()?).ok()?;
+    let exe = program().ok()?;
     let directory = exe.parent()?;
     [
         directory.join("workers"),
@@ -180,6 +206,14 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         fs::write(temp.path().join("tree/.git"), "gitdir: elsewhere").unwrap();
         assert_eq!(worktree_root(&nested), temp.path().join("tree"));
+    }
+
+    #[test]
+    fn plain_drops_the_verbatim_prefix() {
+        let of = |path: &str| plain(path.into());
+        assert_eq!(of(r"\\?\C:\sfah\sfah.exe"), Path::new(r"C:\sfah\sfah.exe"));
+        assert_eq!(of(r"\\?\UNC\host\share"), Path::new(r"\\host\share"));
+        assert_eq!(of("/usr/bin/sfah"), Path::new("/usr/bin/sfah"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! sfah: один демон компиляции на всю машину с кэшем, общим для всех git worktree.
 
+mod channel;
 mod client;
 mod csharp;
 mod daemon;
@@ -11,7 +12,7 @@ mod report;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::{env, io};
 
 use clap::{Args, Parser, Subcommand};
@@ -389,6 +390,12 @@ fn unsupported(sdk: &Sdk) -> String {
 
 /// Подмена csc. Если демон не может выполнить запрос, запускается стоковый компилятор и сборка проходит.
 fn compile(args: &[OsString]) -> ExitCode {
+    // На Windows подмена — копия, и после обновления sfah она осталась прежней версии. Работу делает новая.
+    if let Some(program) = paths::newer_program()
+        && let Ok(status) = Command::new(program).arg("csc").args(args).status()
+    {
+        return exit_code(status.code().unwrap_or(1));
+    }
     let Some(replaced) = Replaced::from_env() else {
         eprintln!(
             "sfah: не задана SFAH_SDK_DIR, подмена вызывается только из MSBuild после sfah link"

@@ -161,10 +161,12 @@ pub fn link(sdk: &Sdk) -> io::Result<Change> {
 
 fn shim_points_to(shim: &Path, exe: &Path) -> bool {
     if cfg!(windows) {
-        // Здесь это копия: сравниваются сами файлы.
-        return fs::read(shim)
-            .ok()
-            .is_some_and(|copy| fs::read(exe).ok() == Some(copy));
+        // Здесь это копия: сравниваются сами файлы и записанный рядом путь оригинала.
+        return fs::read_to_string(shim.with_extension(paths::ORIGIN))
+            .is_ok_and(|origin| Path::new(&origin) == exe)
+            && fs::read(shim)
+                .ok()
+                .is_some_and(|copy| fs::read(exe).ok() == Some(copy));
     }
     fs::read_link(shim).is_ok_and(|target| target == exe)
 }
@@ -179,7 +181,12 @@ fn install_shim(shim: &Path, exe: &Path) -> io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::symlink(exe, &partial)?;
     #[cfg(windows)]
-    fs::copy(exe, &partial)?;
+    {
+        // Копия не знает, где лежат воркеры. Путь оригинала появляется раньше неё: прежняя копия с ним тоже работает.
+        fs::write(&partial, exe.to_string_lossy().as_bytes())?;
+        fs::rename(&partial, shim.with_extension(paths::ORIGIN))?;
+        fs::copy(exe, &partial)?;
+    }
     fs::rename(&partial, shim)
 }
 
@@ -213,6 +220,7 @@ pub fn unlink(sdk: &Sdk) -> io::Result<Change> {
         Err(error) => return Err(error),
     };
     let _ = fs::remove_file(&shim);
+    let _ = fs::remove_file(shim.with_extension(paths::ORIGIN));
     Ok(Change {
         targets,
         shim,

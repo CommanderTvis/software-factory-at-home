@@ -378,6 +378,7 @@ dependencies = [
  "sha2",
  "sysinfo",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
