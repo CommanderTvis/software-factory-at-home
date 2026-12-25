@@ -25,6 +25,9 @@ internal static class CompileHost
         var temporary = Directory.CreateTempSubdirectory("memprofile-").FullName;
         var loader = AnalyzerAssemblyLoader.CreateNonLockingLoader(Path.Combine(temporary, "analyzers"));
         var failed = 0;
+        // Для трассы выделений: пока сборок нет, адреса объектов в трассе и в дампе совпадают.
+        if (options.Get("--no-gc") is { } megabytes && !GC.TryStartNoGCRegion(long.Parse(megabytes) << 20))
+            throw new InvalidOperationException("не удалось запретить сборку мусора");
         var watch = Stopwatch.StartNew();
         Parallel.ForEach(options.Rest, new ParallelOptions { MaxDegreeOfParallelism = options.Int("--parallel", 1) }, project =>
         {

@@ -68,3 +68,7 @@ run = "uv run --no-project --python '>=3.11' bench/bench.py"
 [tasks."bench:report"]
 description = "Напечатать таблицы по bench/results"
 run = "uv run --no-project --python '>=3.11' bench/report.py"
+
+[tasks."profile:memory"]
+description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure chart)"
+run = "profiling/run.sh"

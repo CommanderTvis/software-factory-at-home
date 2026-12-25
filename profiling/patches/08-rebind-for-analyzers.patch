@@ -1,0 +1,13 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+index 55f7313f..b71fd53c 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+@@ -854,7 +854,7 @@ private void ExecuteAdditionalFileActions(AnalysisScope analysisScope, Cancellat
+         {
+             AnalyzerDriver analyzerDriver = compilation.CreateAnalyzerDriver(analyzers, analyzerManager, severityFilter);
+             newCompilation = compilation
+-                .WithSemanticModelProvider(analyzers.All(static a => a is DiagnosticSuppressor) ? CachingSemanticModelProvider.InstanceWithoutBoundBodies : CachingSemanticModelProvider.Instance)
++                .WithSemanticModelProvider(CachingSemanticModelProvider.InstanceWithoutBoundBodies)
+                 .WithEventQueue(new AsyncQueue<CompilationEvent>());
+ 
+             var categorizeDiagnostics = false;

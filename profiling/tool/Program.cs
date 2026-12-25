@@ -21,7 +21,7 @@ namespace MemProfile
         private const string Usage = """
             memprofile prepare <папка capture> <папка cases> <папка результатов компиляции>
             memprofile compile --roslyn <папка> [--parallel N] [--timeline файл] [--live файл] [--dump фаза,..] [--dump-inside фаза=мс] [--dump-dir папка]
-                               [--touch фаза --touch-out файл] [--keep] <папка case>...
+                               [--touch фаза --touch-out файл] [--no-gc МБ] <папка case>...
             memprofile measure --label <имя> --runs <N> --out <файл> [--env K=V]... [--check <папка> --sums <файл>] -- <команда>
             memprofile heap <дамп> [--touched файл] [--top N]
             memprofile chart <файл.svg> (<заголовок> <timeline.tsv> <live.tsv>)...
@@ -57,7 +57,7 @@ namespace MemProfile
     /// <summary>Разбор аргументов: именованные со значением, флаги без него, остальное по порядку, после <c>--</c> — команда.</summary>
     internal sealed class Options
     {
-        private static readonly HashSet<string> Flags = ["--keep"];
+        private static readonly HashSet<string> Flags = [];
         private readonly List<(string Name, string Value)> _named = [];
 
         public List<string> Rest { get; } = [];
