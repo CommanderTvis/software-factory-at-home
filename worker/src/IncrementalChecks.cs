@@ -110,9 +110,6 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
     private const long Capacity = 40_000_000;
     private const int BasesPerProject = 4;
 
-    // Предупреждения о точке входа сообщает только полная компиляция.
-    private static readonly HashSet<string> WholeProgram = ["CS0028", "CS0402", "CS7022", "CS8892"];
-
     private readonly Lock _guard = new();
     private readonly LinkedList<(string Key, CheckedProject Project)> _bases = new();
 
@@ -143,12 +140,16 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
     {
         ImmutableArray<Diagnostic> found = [.. project.Parsed, .. project.Generated, .. project.Declared, .. project.Bodies, .. project.Documentation];
         return !found.Any(d => project.Suppressable.Contains(d.Id))
-            && !project.Bodies.Any(d => WholeProgram.Contains(d.Id))
+            && !HasEntryPointProblems(project.Final)
             // Такую ошибку не к чему привязать, чтобы найти её заново.
             && !project.Parsed.Concat(project.Bodies).Concat(project.Documentation).Any(d => IsError(d) && d.Location.SourceTree is null)
             && !project.Final.HasInterceptions
             && !ReportsUnusedImports(project.Final);
     }
+
+    /// <summary>О точке входа сообщает только полная компиляция: среди диагностик тел есть и эти.</summary>
+    private static bool HasEntryPointProblems(CSharpCompilation compilation) =>
+        !compilation.GetEntryPointAndDiagnostics(default).Diagnostics.Diagnostics.IsDefaultOrEmpty;
 
     // Лишние using видны только после связывания всего файла. Обычно о них не сообщается, и проверять их незачем.
     private static bool ReportsUnusedImports(CSharpCompilation compilation)
@@ -320,7 +321,7 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
             declarations.Add(trace.Declarations);
             if (!declaresAgain)
                 declarations.Add(known.Declarations.Fields.Select(pair => (pair.Key, pair.Value)));
-            if (!AddUnusedFields(compilation, affected, replaced, traces, declarations, bag))
+            if (!sameSignatures && HasEntryPointProblems(compilation) || !AddUnusedFields(compilation, affected, replaced, traces, declarations, bag))
             {
                 bag.Free();
                 return null;
