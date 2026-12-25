@@ -94,7 +94,7 @@ Two parties limit the work. The daemon decides whose request starts: builds get 
 
 The daemon keeps the memory of all workers within the budget: it evicts caches, then stops an idle worker, and if that is not enough, admits requests one at a time. MSBuild and the stock `csc` are not part of the budget, and the worker runs them one at a time. `sfah status` and `sfah doctor` do not wait in the queue.
 
-An idle worker does not hold on to memory. After 30 seconds without requests it collects garbage and returns free pages to the system; the caches stay. When the system reports memory pressure, an idle worker drops its caches after 5 seconds. Under critical pressure it exits, and requests run one at a time. Memory is counted the way the system counts it: footprint on macOS, resident pages on Linux. While there are no requests, the daemon wakes up once every 10 seconds.
+An idle worker does not hold on to memory. After 30 seconds without requests it collects garbage and returns free pages to the system; the caches stay. When the system reports memory pressure, an idle worker drops its caches and half of its roots after 5 seconds. Under critical pressure it exits, and requests run one at a time. Memory is counted the way the system counts it: footprint on macOS, resident pages on Linux. While there are no requests, the daemon wakes up once every 10 seconds.
 
 If the path to `SFAH_HOME` is too long for a socket (104 bytes on macOS, 108 on Linux), the sockets live in `/tmp/sfah-<hash of the path>`, accessible only to the owner. macOS specifics and the check to run on a Mac are in `docs/macos.md`.
 

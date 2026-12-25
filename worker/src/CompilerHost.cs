@@ -515,13 +515,15 @@ internal sealed class CompilerHost
     /// Сначала уходит то, что восстановит чтение файлов и запуск генераторов, затем половина корней, начиная с тех, что служат немногим.
     /// Все корни уходят, только если и этого мало.
     /// </summary>
-    public Response Trim()
+    /// <param name="idle">Память просят у свободного воркера: он отдаёт половину корней, даже если сам укладывается в бюджет.</param>
+    public Response Trim(bool idle = false)
     {
         _trees.Clear();
         _metadata.Clear();
         _roots.ForgetGenerated();
-        SystemMemory.Release();
-        if (IsTight())
+        if (!idle)
+            SystemMemory.Release();
+        if (idle || IsTight())
         {
             _roots.Shrink();
             SystemMemory.Release();

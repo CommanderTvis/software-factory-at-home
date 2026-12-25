@@ -546,7 +546,7 @@ fn cancelled_check_leaves_no_trace() {
     }
 }
 
-/// При нехватке памяти корни отдают прошлые результаты генераторов, но сами остаются: правка по-прежнему отвечает по корню.
+/// При нехватке памяти у работающего воркера корни отдают прошлые результаты генераторов, но сами остаются: правка по-прежнему отвечает по корню.
 #[test]
 fn trimmed_roots_still_answer() {
     for (sdk, framework) in SDKS {
@@ -581,6 +581,14 @@ fn trimmed_roots_still_answer() {
             "{last}"
         );
         assert_eq!(after["fullChecks"], last["fullChecks"], "{last}");
+
+        // Свободный воркер по просьбе системы отдаёт и половину корней.
+        let shed = worker.send(&json!({"op": "shed"}))["stats"].clone();
+        assert!(
+            shed["roots"].as_u64() < last["roots"].as_u64() && shed["roots"] != 0,
+            "{shed}"
+        );
+        green(&worker.check(4));
         worker.stop();
     }
 }

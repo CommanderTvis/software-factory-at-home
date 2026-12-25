@@ -152,8 +152,8 @@ fn fake_response(directory: &Path, cancelled: &Mutex<Vec<String>>, request: &Val
             }
             return stats();
         }
-        "trim" => {
-            append(&events, "trim");
+        op @ ("trim" | "shed") => {
+            append(&events, op);
             if let Some(memory) = read("memory-trimmed") {
                 fs::write(directory.join("memory"), memory).unwrap();
             }
@@ -728,7 +728,11 @@ fn idle_worker_returns_free_memory_once() {
     bench.wait_event("collect");
     thread::sleep(Duration::from_millis(300));
     assert_eq!(bench.count("collect"), 1);
-    assert_eq!(bench.count("trim"), 0, "без давления кэши остаются");
+    assert_eq!(
+        bench.count("trim") + bench.count("shed"),
+        0,
+        "без давления кэши остаются"
+    );
     assert_eq!(bench.compile("ok"), "compiled ok\n");
     until("вторая сборка мусора", || {
         bench.count("collect") == 2
@@ -743,12 +747,12 @@ fn memory_pressure_empties_the_idle_worker_but_not_the_busy_one() {
     bench.wait_event("begin main gate:open");
     assert_eq!(bench.status()["memoryPressure"], "warning");
     thread::sleep(Duration::from_millis(300));
-    assert_eq!(bench.count("trim"), 0, "занятый воркер не трогают");
+    assert_eq!(bench.count("shed"), 0, "занятый воркер не трогают");
     bench.write("open", "");
     assert_eq!(finish(busy), "compiled gate:open\n");
-    bench.wait_event("trim");
+    bench.wait_event("shed");
     thread::sleep(Duration::from_millis(300));
-    assert_eq!(bench.count("trim"), 1);
+    assert_eq!(bench.count("shed"), 1);
 }
 
 #[test]

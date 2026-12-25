@@ -1280,7 +1280,7 @@ impl Daemon {
                 is_idle
             };
             if is_idle {
-                self.shrink(worker, "trim", "работа кончилась, кэш вытеснен");
+                self.shrink(worker, "shed", "работа кончилась, кэш вытеснен");
                 if total() <= budget {
                     break;
                 }
@@ -1338,7 +1338,7 @@ impl Daemon {
         match wanted {
             Relief::None => {}
             Relief::Garbage => self.shrink(worker, "collect", "мусор собран"),
-            Relief::Caches => self.shrink(worker, "trim", "система просит память, кэш вытеснен"),
+            Relief::Caches => self.shrink(worker, "shed", "система просит память, кэш вытеснен"),
             Relief::Process => {
                 let mut workers = lock(&self.workers);
                 let mut state = lock(&worker.state);

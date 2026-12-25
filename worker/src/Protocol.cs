@@ -7,7 +7,7 @@ namespace Sfah.Worker;
 /// <summary>Запрос демона. Кадр: длина (4 байта, little-endian) и JSON в UTF-8.</summary>
 internal sealed record Request
 {
-    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c>, <c>collect</c> или <c>shutdown</c>.</summary>
+    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c>, <c>shed</c>, <c>collect</c> или <c>shutdown</c>.</summary>
     public required string Op { get; init; }
 
     /// <summary>Номер запроса. В <c>cancel</c> — номер того, который нужно прервать.</summary>
