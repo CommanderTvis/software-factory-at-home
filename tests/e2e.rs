@@ -242,17 +242,9 @@ fn new_file_and_project_change_update_the_plan() {
 fn msbuild_is_asked_only_about_affected_projects() {
     Bench::each(|bench| {
         let root = bench.worktree("tree");
-        let (app, core) = (
-            count_msbuild(&root, "App", ""),
-            count_msbuild(&root, "Core", ""),
-        );
-        // Второй вызов переписал файл, поэтому считаются оба проекта сразу.
-        let _ = app;
-        let targets = root.join("Directory.Build.targets");
-        replace(&targets, "'$(MSBuildProjectName)' == 'Core'", "true");
-        replace(&targets, "Lines=\"run\"", "Lines=\"$(MSBuildProjectName)\"");
+        let runs = count_msbuild(&root, "", "");
         assert!(bench.check(&root).0);
-        let start = core();
+        let start = runs();
 
         // Исходник: новая папка, переезд, удаление, привязка из соседней папки.
         let file = root.join("Core/New/Deep/Extra.cs");
@@ -275,9 +267,8 @@ fn msbuild_is_asked_only_about_affected_projects() {
         assert!(!ok && output.contains("CS0234"), "{output}");
         fs::remove_file(root.join("App/UseExtra.cs")).unwrap();
         assert!(bench.check(&root).0);
-        assert_eq!(core(), start, "MSBuild запускался из-за исходника");
+        assert_eq!(runs(), start, "MSBuild запускался из-за исходника");
 
-        // Такой же новый файл в другом worktree берёт готовый план.
         // Проектный файл: MSBuild планирует только его, а Core и Gen остаются из старого плана.
         replace(
             &root.join("App/App.csproj"),
@@ -291,7 +282,7 @@ fn msbuild_is_asked_only_about_affected_projects() {
         .unwrap();
         let (ok, output) = bench.check(&root);
         assert!(!ok && output.contains("CS0246"), "{output}");
-        assert_eq!(core(), start + 1);
+        assert_eq!(runs(), start + 1);
     });
 }
 
@@ -354,19 +345,30 @@ fn assembly_made_by_msbuild_reaches_every_worktree() {
             assert!(ok, "{output}");
         }
         // Второму worktree MSBuild не понадобился, и сборки в его obj нет.
-        assert!(!trees[1].join("Core/obj").join("Debug").join(bench.framework).join("made").exists());
+        assert!(
+            !trees[1]
+                .join("Core/obj")
+                .join("Debug")
+                .join(bench.framework)
+                .join("made")
+                .exists()
+        );
         fs::remove_dir_all(trees[0].join("Core/obj")).unwrap();
-        fs::write(trees[0].join("Core/Another.cs"), "class Another : Made.Thing { }").unwrap();
+        fs::write(
+            trees[0].join("Core/Another.cs"),
+            "class Another : Made.Thing { }",
+        )
+        .unwrap();
         let (ok, output) = bench.check(&trees[0]);
         assert!(ok, "{output}");
     });
 }
 
-/// Каждый запуск MSBuild дописывает строку в общий журнал рядом с worktree. Возвращает способ узнать число запусков.
+/// Каждый запуск MSBuild для проекта (пустое имя — для любого) дописывает строку в общий журнал рядом с worktree. Возвращает способ узнать число запусков.
 fn count_msbuild(root: &Path, project: &str, extra: &str) -> impl Fn() -> usize {
     let targets = format!(
         r#"<Project>
-  <Target Name="Count" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == '{project}'">
+  <Target Name="Count" BeforeTargets="CoreCompile" Condition="'{project}' == '' or '$(MSBuildProjectName)' == '{project}'">
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)../msbuild.log" Lines="run" />
   </Target>
   {extra}
