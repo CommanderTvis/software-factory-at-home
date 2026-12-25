@@ -142,6 +142,9 @@ internal sealed partial class Phases(Options options)
             throw new InvalidOperationException("createdump: " + process.StandardError.ReadToEnd());
     }
 
+    [LibraryImport("libc", EntryPoint = "malloc_trim")]
+    private static partial int MallocTrim(nint pad);
+
     [LibraryImport("touch", EntryPoint = "touch_start")]
     private static partial int TouchStart(nint address);
 
@@ -174,6 +177,12 @@ internal sealed partial class Phases(Options options)
             Live("после компиляции");
             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             Row("после Aggressive");
+            // glibc не возвращает ОС освобождённое в аренах потоков, пока не попросить.
+            if (OperatingSystem.IsLinux())
+            {
+                MallocTrim(0);
+                Row("после malloc_trim");
+            }
             File.WriteAllText(options.Get("--live")!, _live.ToString());
         }
         if (options.Get("--dump")?.Split(',').Contains("end") == true)

@@ -54,6 +54,8 @@ profile() {
     --dump end --dump-dir "$dumps" "$case_roslyn" "$case_roslyn" "$case_roslyn"
   "${tool[@]}" heap "$dumps/end.dmp" --top 25 > "$results/roslyn-stock-heap-end.txt"
   rm -rf "$dumps"
+  # Решение целиком в одном процессе: что остаётся после работы и сколько из этого возвращается ОС.
+  DOTNET_gcServer=1 "${tool[@]}" compile --roslyn "$work/roslyn/stock" --parallel 4 --live "$results/orchard-stock-end-live.tsv" "$work"/cases/orchard/*
   env DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_EnableEventPipe=1 DOTNET_EventPipeOutputPath="$work/tmp/run.nettrace" \
     DOTNET_EventPipeOutputStreaming=1 DOTNET_EventPipeConfig='Microsoft-Windows-DotNETRuntime:0x19:5' \
     "${tool[@]}" compile --roslyn "$work/roslyn/trace-stock" "$case_roslyn" \

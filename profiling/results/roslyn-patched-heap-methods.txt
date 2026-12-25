@@ -1,0 +1,150 @@
+# methods.dmp: живых объектов 5299424, 351.3 МБ
+
+## Категории
+категория	объектов	МБ	не читано, МБ
+зелёные узлы	1639042	86.6	38.0
+красные узлы	1230313	67.4	15.9
+символы исходников	845057	52.0	3.0
+тексты файлов	7106	29.8	1.6
+тела методов и модуль на выходе	278069	24.4	1.7
+прочее	222262	22.5	6.3
+символы подставленные и синтезированные	216617	18.8	2.1
+Roslyn, прочее	387819	13.7	0.7
+символы из ссылок	133404	11.5	2.0
+метаданные и IL на выходе	87387	7.8	0.0
+биндеры	80810	5.5	2.1
+анализаторы и семантические модели	72137	4.3	2.0
+диагностики	40247	2.9	0.4
+метаданные ссылок	14042	1.3	0.6
+таблица объявлений	23534	1.3	0.2
+связанные деревья	17266	0.8	0.0
+чтение и запись метаданных (SRM)	1324	0.5	0.0
+деревья: сами объекты	2988	0.2	0.0
+
+## Типы по собственному размеру
+тип	объектов	МБ	удерживают, МБ	не читано, МБ
+System.Byte[]	48553	26.5	26.5	0.1
+System.String	200031	19.1	19.1	4.8
+Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	309967	14.2	14.2	4.3
+Microsoft.CodeAnalysis.CodeGen.MethodBody	43498	7.6	22.9	0.0
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	47845	7.3	24.8	0.7
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	80289	6.8	43.1	3.0
+Microsoft.CodeAnalysis.SourceLocation	182075	5.6	5.6	0.0
+Microsoft.CodeAnalysis.CSharp.Symbol[]	131696	5.5	13.9	0.6
+Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	90897	5.3	5.3	0.3
+Microsoft.Cci.SequencePoint[]	42109	5.1	5.1	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	78408	4.8	14.0	1.8
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	101412	4.6	6.7	2.5
+Microsoft.CodeAnalysis.CSharp.Symbols.SourceSimpleParameterSymbol	55295	4.6	6.3	0.0
+Microsoft.CodeAnalysis.CSharp.Symbols.SubstitutedMethodSymbol	38872	4.4	12.5	0.8
+Microsoft.CodeAnalysis.SmallDictionary<Microsoft.CodeAnalysis.CSharp.Symbols.TypeParameterSymbol, Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations>+AvlNode	64783	4.4	4.4	0.4
+Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple	23665	4.3	18.6	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax	60012	4.1	8.6	0.0
+System.Int32[]	48094	4.0	4.0	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax	63870	3.9	10.1	1.6
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	126413	3.9	8.7	2.1
+System.Char[]	107	3.8	3.8	1.7
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax	83223	3.8	7.0	2.1
+Microsoft.CodeAnalysis.CodeGen.LocalDefinition	43783	3.7	4.8	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ParameterSyntax	60101	3.7	3.7	1.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentListSyntax	67454	3.1	9.5	1.7
+
+## Типы по удерживаемому
+тип	объектов	МБ	удерживают, МБ
+Microsoft.CodeAnalysis.CSharp.Emit.PEAssemblyBuilder	1	0.0	81.3
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	80289	6.8	43.1
+Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithManyChildren	62857	1.9	33.0
+Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree+ParsedSyntaxTree	1172	0.2	30.1
+System.Byte[]	48553	26.5	26.5
+Microsoft.CodeAnalysis.Text.CompactText	1156	0.1	25.9
+System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>	1	0.0	25.5
+System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Tables	1	0.0	25.5
+System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+VolatileNode[]	1	0.6	25.5
+Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax	24926	2.7	25.3
+System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Node	43498	2.0	24.9
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	47845	7.3	24.8
+Microsoft.CodeAnalysis.CodeGen.MethodBody	43498	7.6	22.9
+Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithLotsOfChildren	17420	0.7	19.7
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.SyntaxNode>[]	24340	1.8	19.6
+System.String	200031	19.1	19.1
+Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple	23665	4.3	18.6
+System.Object[]	1153	0.8	18.1
+Microsoft.CodeAnalysis.CSharp.BlockBinder	10292	1.1	17.6
+Microsoft.CodeAnalysis.Syntax.SyntaxList+SeparatedWithManyChildren	19037	1.0	17.4
+Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax	35866	2.2	17.3
+Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentListSyntax	42833	2.3	16.9
+Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax	32301	2.0	15.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IfStatementSyntax	25520	1.9	15.2
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.BlockSyntax	54829	2.9	14.4
+
+## Кто держит крупные типы
+тип	владелец по дереву доминаторов	МБ
+System.Byte[]	Microsoft.CodeAnalysis.Text.CompactText < Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree+ParsedSyntaxTree < (корень)	22.9
+System.Byte[]	Microsoft.CodeAnalysis.CodeGen.MethodBody < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Node < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+VolatileNode[]	3.3
+System.Byte[]	Microsoft.Cci.PooledBlobBuilder < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.Cci.PooledBlobBuilder>+Element[] < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.Cci.PooledBlobBuilder>	0.1
+System.String	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[] < Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithLotsOfChildren	5.2
+System.String	(корень)	4.9
+System.String	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[] < Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithManyChildren	3.6
+Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.SyntaxNode>[] < Microsoft.CodeAnalysis.Syntax.SyntaxList+SeparatedWithManyChildren	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.SyntaxNode>[] < Microsoft.CodeAnalysis.Syntax.SyntaxList+SeparatedWithManyChildren	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.SyntaxNode>[]	0.8
+Microsoft.CodeAnalysis.CodeGen.MethodBody	System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Node < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+VolatileNode[] < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Tables	7.6
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	Microsoft.CodeAnalysis.CSharp.Symbols.NamedTypeSymbol[] < Microsoft.CodeAnalysis.CSharp.Symbols.TypeSymbol+InterfaceInfo < Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	0.9
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	(корень)	0.9
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple < (корень)	0.6
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithManyChildren < (корень)	2.0
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithLotsOfChildren < (корень)	1.3
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithManyChildren < Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentListSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax	0.6
+Microsoft.CodeAnalysis.SourceLocation	Microsoft.CodeAnalysis.CSharp.Symbols.SourceSimpleParameterSymbol < Microsoft.CodeAnalysis.CSharp.Symbols.SourceParameterSymbol[] < Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple	1.1
+Microsoft.CodeAnalysis.SourceLocation	Microsoft.CodeAnalysis.CodeGen.LocalDefinition < Microsoft.CodeAnalysis.CodeGen.MethodBody < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Node	1.0
+Microsoft.CodeAnalysis.SourceLocation	Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple < (корень)	0.7
+Microsoft.CodeAnalysis.CSharp.Symbol[]	System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>+Entry[] < System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>> < Microsoft.CodeAnalysis.CSharp.Symbols.SourceNamedTypeSymbol	1.9
+Microsoft.CodeAnalysis.CSharp.Symbol[]	System.Collections.Generic.Dictionary<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>+Entry[] < System.Collections.Generic.Dictionary<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>> < Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE.PENamedTypeSymbol+PENamedTypeSymbolNonGeneric	0.7
+Microsoft.CodeAnalysis.CSharp.Symbol[]	Microsoft.CodeAnalysis.ConcurrentCache<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>+Entry < Microsoft.CodeAnalysis.ConcurrentCache<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>+Entry[] < Microsoft.CodeAnalysis.ConcurrentCache<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>	0.6
+Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	Microsoft.CodeAnalysis.CSharp.Symbols.ParameterSignature < Microsoft.CodeAnalysis.CSharp.Symbols.SourceOrdinaryMethodSymbol+SourceOrdinaryMethodSymbolSimple < (корень)	1.5
+Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol < Microsoft.CodeAnalysis.CSharp.Symbols.NamedTypeSymbol[] < Microsoft.CodeAnalysis.CSharp.Symbols.TypeSymbol+InterfaceInfo	0.4
+Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	Microsoft.CodeAnalysis.CSharp.Symbols.ParameterSignature < Microsoft.CodeAnalysis.CSharp.Symbols.SourceConstructorSymbol < (корень)	0.3
+Microsoft.Cci.SequencePoint[]	Microsoft.CodeAnalysis.CodeGen.MethodBody < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+Node < System.Collections.Concurrent.ConcurrentDictionary<Microsoft.CodeAnalysis.Symbols.IMethodSymbolInternal, Microsoft.Cci.IMethodBody>+VolatileNode[]	5.1
+Microsoft.Cci.SequencePoint[]	System.Collections.Immutable.ImmutableArray<Microsoft.Cci.SequencePoint>+Builder < Microsoft.CodeAnalysis.PooledObjects.ArrayBuilder<Microsoft.Cci.SequencePoint> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.ArrayBuilder<Microsoft.Cci.SequencePoint>>	0.0
+Microsoft.Cci.SequencePoint[]	System.Collections.Immutable.ImmutableArray<Microsoft.Cci.SequencePoint>+Builder < Microsoft.CodeAnalysis.PooledObjects.ArrayBuilder<Microsoft.Cci.SequencePoint> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.ArrayBuilder<Microsoft.Cci.SequencePoint>>+Element[]	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.SyntaxNode>[] < Microsoft.CodeAnalysis.Syntax.SyntaxList+SeparatedWithManyChildren < Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentListSyntax	2.7
+Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	Microsoft.CodeAnalysis.Syntax.SyntaxList+WithThreeChildren < Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentListSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax	0.6
+Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentListSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.ArrowExpressionClauseSyntax	0.4
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	(корень)	2.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax < Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[] < Microsoft.CodeAnalysis.Syntax.InternalSyntax.SyntaxList+WithManyChildren	0.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentListSyntax < Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax	0.1
+
+## Повторы и пустоты
+строк 200031, 19.1 МБ, из них повторы 3.8 МБ
+  0.2 МБ	4174 раз	/// </summary>
+  0.2 МБ	4170 раз	/// <summary>
+  0.2 МБ	1163 раз	// The .NET Foundation licenses this file to you under the M…
+  0.2 МБ	1163 раз	// See the LICENSE file in the project root for more informa…
+  0.2 МБ	1163 раз	// Licensed to the .NET Foundation under one or more agreeme…
+  0.0 МБ	250 раз	/// <para>This node is associated with the following syntax …
+  0.0 МБ	685 раз	/// </remarks>
+  0.0 МБ	684 раз	/// <remarks>
+  0.0 МБ	270 раз	/// <list type="bullet">
+  0.0 МБ	337 раз	                
+словари и множества: 6394, ячейки 3.8 МБ, из них пусто 0.7 МБ
+  System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>	2213	2.3 МБ	пусто 0.3 МБ
+  System.Collections.Generic.Dictionary<System.String, System.ValueTuple<System.Int32, System.Int32>>	80	0.3 МБ	пусто 0.1 МБ
+  System.Collections.Generic.Dictionary<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>	1337	0.7 МБ	пусто 0.1 МБ
+  System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE.PENamedTypeSymbol>>	515	0.2 МБ	пусто 0.0 МБ
+  System.Collections.Generic.HashSet<Microsoft.CodeAnalysis.CSharp.Symbols.AssemblySymbol>	1112	0.1 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE.PENestedNamespaceSymbol>	526	0.1 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.CSharp.Symbols.LabelSymbol>	318	0.1 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbols.NamedTypeSymbol>>	163	0.1 МБ	пусто 0.0 МБ
+массивы ссылок от 64 байт: 5.4 МБ, пустых ячеек 1.3 МБ
+  Microsoft.CodeAnalysis.ConcurrentCache<System.String, System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.CSharp.Symbol>>+Entry[]	11223	0.9 МБ	пусто 0.6 МБ
+  Microsoft.CodeAnalysis.Diagnostics.CompilationEvent[]	1	0.3 МБ	пусто 0.2 МБ
+  System.Object[]	110	0.7 МБ	пусто 0.2 МБ
+  System.String[]	47	0.1 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.Symbols.AssemblySymbol[]	38	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.ControlFlowPass+LocalState, Microsoft.CodeAnalysis.CSharp.ControlFlowPass+LocalFunctionState>+PendingBranch[]	116	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass+LocalState, Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass+LocalFunctionState>+PendingBranch[]	121	0.0 МБ	пусто 0.0 МБ
+  System.Lazy<Microsoft.CodeAnalysis.CSharp.RootSingleNamespaceDeclaration>[]	1	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.ClosureConversion+Analysis+Scope[]	124	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalState, Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalFunctionState>+PendingBranch[]	122	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE.PENamedTypeSymbol[]	182	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.BoundStatement[]	38	0.0 МБ	пусто 0.0 МБ
