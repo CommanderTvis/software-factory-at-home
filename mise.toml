@@ -93,3 +93,7 @@ run = "profiling/run.sh"
 [tasks.compat]
 description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
 run = "compat/run.sh"
+
+[tasks."bench:roi"]
+description = "Обновить таблицы в docs/ROI.md, с -- --measure сначала домерить недостающее"
+run = "uv run --no-project --python '>=3.11' bench/roi.py"

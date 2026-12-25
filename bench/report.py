@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Сводит bench/results/*.tsv в таблицы Markdown: медиана и размах, стоковый компилятор рядом с sfah.
 
-Числа с разных машин в одну таблицу не попадают: машину называет первая строка файла.
+Числа с разных машин в одну таблицу не попадают: машину называет первая строка файла, версию sfah вторая.
 """
 
 import argparse
@@ -23,8 +23,13 @@ def load(directory):
     for path in sorted(directory.glob("*.tsv")):
         lines = path.read_text().splitlines()
         machine = re.match(r"# (.*?), ядер (\d+)", lines[0])
+        version = re.search(r"версия sfah (\S+)", lines[1])
         for row in csv.DictReader((line for line in lines if not line.startswith("#")), delimiter="\t"):
-            rows.append(row | {"machine": f"{machine[1]}, ядер {machine[2]}" if machine else path.name})
+            rows.append(row | {
+                "machine": f"{machine[1]}, ядер {machine[2]}" if machine else path.name,
+                "version": version[1] if version and row["compiler"] == "sfah" else "",
+                "file": path.name,
+            })
     return rows
 
 
@@ -46,7 +51,7 @@ def main():
         own = [row for row in rows if (row["repo"], row["machine"]) == (repo, machine)]
         groups = defaultdict(list)
         for row in own:
-            groups[int(row["n"]), row["step"], row["compiler"] != "stock", row["compiler"], row["variant"]].append(row)
+            groups[int(row["n"]), row["step"], row["compiler"] != "stock", f"{row['compiler']} {row['version']}".strip(), row["variant"]].append(row)
         print(f"## {repo}, {machine}\n")
         print("Время ожидания одного агента в секундах: медиана и размах. Память и CPU: медиана на шаг, все worktree вместе.\n")
         print("| N | шаг | вариант | время, с | CPU, с | пик памяти, МБ | после шага, МБ | замеров |")

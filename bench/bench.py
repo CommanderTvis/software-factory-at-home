@@ -477,16 +477,29 @@ def warm_up(options, cgroup, repo):
     return session.disk
 
 
-def header(options):
-    def value(command):
-        return subprocess.run(command, capture_output=True, text=True).stdout.strip()
+def value(command):
+    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
 
+
+def machine():
+    """Начало первой строки файла результатов. По нему отличаются числа разных машин."""
     model = re.search(r"model name\s*: (.*)", Path("/proc/cpuinfo").read_text())[1]
+    return f"{model}, ядер {os.cpu_count()}"
+
+
+def sfah_version():
+    """Последний коммит, который менял сам sfah: коммиты стенда и документов числам не мешают."""
+    git, code = ["git", "-C", str(HERE.parent)], ["--", "src", "worker", "roslyn", "Cargo.lock"]
+    dirty = value([*git, "status", "--porcelain", *code])
+    return value([*git, "log", "-1", "--format=%h", *code]) + ("-dirty" if dirty else "")
+
+
+def header(options):
     ram = int(re.search(r"MemTotal: +(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
     return (
-        f"# {model}, ядер {os.cpu_count()}, ОЗУ {ram} МБ, предел cgroup {options.cap} МБ, "
+        f"# {machine()}, ОЗУ {ram} МБ, предел cgroup {options.cap} МБ, "
         f"{os.uname().sysname} {os.uname().release}, SDK {', '.join(l.split()[0] for l in value(['dotnet', '--list-sdks']).splitlines())}\n"
-        f"# предел шага {options.limit} с, коммит sfah {value(['git', '-C', str(HERE), 'rev-parse', '--short', 'HEAD'])}\n"
+        f"# предел шага {options.limit} с, версия sfah {sfah_version()}\n"
         + "\t".join(COLUMNS) + "\n"
     )
 
@@ -503,7 +516,7 @@ def main():
     parser.add_argument("--cap", type=int, default=13312, help="предел памяти стенда, МБ")
     parser.add_argument("--limit", type=float, default=900, help="предел шага, с: дольше считается бесполезно медленным")
     parser.add_argument("--work", type=Path, default=Path(os.environ.get("BENCH_WORK", Path.home() / ".cache/sfah-bench")))
-    parser.add_argument("--out", type=Path, help="по умолчанию bench/results/<компилятор>.tsv, строки дописываются")
+    parser.add_argument("--out", type=Path, help="по умолчанию bench/results/stock.tsv или sfah-<версия>.tsv, строки дописываются")
     options = parser.parse_args()
     options.variants = options.variants.split(",") if options.variants else VARIANTS[options.compiler]
     if unknown := set(options.variants) - set(VARIANTS[options.compiler]):
@@ -511,15 +524,19 @@ def main():
     if options.compiler == "sfah" and not Path(options.sfah).is_file():
         parser.error(f"нет {options.sfah}, соберите: mise run build")
     options.work.mkdir(parents=True, exist_ok=True)
-    out = options.out or HERE / "results" / f"{options.compiler}.tsv"
+    out = options.out or HERE / "results" / ("stock.tsv" if options.compiler == "stock" else f"sfah-{sfah_version()}.tsv")
     counts = [int(n) for n in options.n.split(",")]
 
     cgroup = Cgroup(options.cap)
     try:
         if not out.exists():
             out.write_text(header(options))
-        elif "\t".join(COLUMNS) not in out.read_text().splitlines():
+        elif "\t".join(COLUMNS) not in (lines := out.read_text().splitlines()):
             sys.exit(f"в {out} другие столбцы, укажите новый файл: --out")
+        elif not lines[0].startswith(f"# {machine()},"):
+            sys.exit(f"{out} записан на другой машине, укажите новый файл: --out")
+        elif options.compiler == "sfah" and not lines[1].endswith(f"версия sfah {sfah_version()}"):
+            sys.exit(f"{out} записан другой версией sfah, укажите новый файл: --out")
         for name in options.repos.split(","):
             repo = Repo(name, options.work)
             repo.prepare(max(counts))
