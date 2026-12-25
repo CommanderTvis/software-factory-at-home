@@ -323,13 +323,14 @@ fn each_codegen_input_keeps_its_own_plan() {
 }
 
 /// Проект может положить в атрибуты сборки полный путь. Длинную строку SDK разрезает, иногда посреди пути.
+/// Режет он только строки короче 256 символов, поэтому добивка небольшая: путь к временной папке бывает длинным.
 /// Результат всё равно общий, а файл в obj у каждого worktree свой.
 #[test]
 fn paths_in_assembly_attributes_stay_in_their_worktree() {
     let attributes = r#"<ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>Paths</_Parameter1>
-      <_Parameter2>$([System.String]::new('$(MSBuildProjectDirectory)/').PadRight(150, 'x'))$(MSBuildProjectDirectory)$([System.String]::new('/').PadRight(40, 'y'))$(MSBuildProjectDirectory)</_Parameter2>
+      <_Parameter2>$([System.String]::new('$(MSBuildProjectDirectory)/').PadRight(70, 'x'))$(MSBuildProjectDirectory)$([System.String]::new('/').PadRight(10, 'y'))$(MSBuildProjectDirectory)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>"#;
     Bench::each(|bench| {
