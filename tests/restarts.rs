@@ -233,7 +233,8 @@ fn files_change_right_after_the_answer() {
 
 #[test]
 fn a_damaged_record_means_a_full_check() {
-    let damages: [(&str, fn(&mut Vec<u8>)); 4] = [
+    type Damage = fn(&mut Vec<u8>);
+    let damages: [(&str, Damage); 4] = [
         ("байт в начале", |bytes| bytes[40] ^= 1),
         ("байт в конце", |bytes| {
             let last = bytes.len() - 1;

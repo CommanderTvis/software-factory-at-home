@@ -12,6 +12,7 @@ internal sealed class Later(Action<Action> run)
 
     private readonly Lock _guard = new();
     private readonly Queue<(Action Work, long Added)> _pending = new();
+    private readonly Dictionary<string, Lazy<bool>> _named = new(StringComparer.Ordinal);
     private int _active;
     private bool _isRunning;
     private Timer? _timer;
@@ -36,12 +37,60 @@ internal sealed class Later(Action<Action> run)
         }
     }
 
-    public void Add(Action work)
+    /// <param name="name">Под этим именем работу может потребовать <see cref="Finish"/>.</param>
+    public void Add(Action work, string? name = null)
     {
         lock (_guard)
         {
+            if (name is not null)
+            {
+                var action = work;
+                var once = new Lazy<bool>(() =>
+                {
+                    run(action);
+                    return true;
+                });
+                _named[name] = once;
+                work = () => Complete(name, once);
+            }
             _pending.Enqueue((work, Environment.TickCount64));
             Start();
+        }
+    }
+
+    /// <summary>Работа понадобилась раньше, чем до неё дошла очередь: доделывает её сейчас. false, если такой нет.</summary>
+    public bool Finish(string name)
+    {
+        Lazy<bool>? once;
+        lock (_guard)
+        {
+            if (!_named.TryGetValue(name, out once))
+                return false;
+        }
+        try
+        {
+            Complete(name, once);
+            return true;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    private void Complete(string name, Lazy<bool> once)
+    {
+        try
+        {
+            _ = once.Value;
+        }
+        finally
+        {
+            lock (_guard)
+            {
+                if (_named.TryGetValue(name, out var current) && current == once)
+                    _named.Remove(name);
+            }
         }
     }
 
@@ -49,7 +98,10 @@ internal sealed class Later(Action<Action> run)
     public void Clear()
     {
         lock (_guard)
+        {
             _pending.Clear();
+            _named.Clear();
+        }
     }
 
     private void Start()

@@ -35,6 +35,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         // Переносимый ключ зависит ещё и от того, что воркер уже знает о сборках-ссылках, а входы при этом те же.
         public bool Equals(Key? other) => other is not null && Value == other.Value && Times == other.Times;
 
+        /// <summary>Под чем лежит результат: зависящий от корня виден только своему worktree.</summary>
+        public string EntryFor(bool dependsOnRoot) => dependsOnRoot && Local is not null ? Local : Value;
+
         public override int GetHashCode() => Value.GetHashCode(StringComparison.Ordinal);
     }
 
@@ -246,7 +249,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             }
             var output = response.Output;
             var portable = request.Root.Length > 0 ? output.Replace(request.Root, RootMark, StringComparison.Ordinal) : output;
-            Publish(EntryPath(dependsOnRoot && key.Local is not null ? key.Local : key.Value), partial =>
+            Publish(EntryPath(key.EntryFor(dependsOnRoot)), partial =>
                 File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(new Entry(portable, files, Path.GetFileName(response.Reference)), CacheJson.Default.Entry)));
             return files;
         }

@@ -201,6 +201,9 @@ internal sealed class CompilerHost
         {
             var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
             var ready = key is null ? null : _results.TryRestore(key, request, outputs!);
+            // Ответ уже дан другому worktree, но на диск ещё не попал.
+            if (ready is null && key is not null && (_later.Finish(key.Value) || key.Local is not null && _later.Finish(key.Local)))
+                ready = _results.TryRestore(key, request, outputs!);
             trace?.Mark(ready is null ? "key" : request.Check ? "cached" : "copied");
             if (ready is { } restored)
                 return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
@@ -380,7 +383,7 @@ internal sealed class CompilerHost
             {
                 if (late.Value is { } reference)
                     _results.Store(key!, dependsOnRoot, request, ready with { Reference = reference }, outputs!);
-            });
+            }, key!.EntryFor(dependsOnRoot));
             return null;
         }
 
