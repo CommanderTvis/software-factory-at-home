@@ -152,7 +152,7 @@ internal static class Page
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
             if (cloud == "")
-                cloud = Cloud(data, passport);
+                cloud = Cloud();
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
             var numbers = "";
@@ -268,17 +268,12 @@ internal static class Page
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
     }
 
-    /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
-    private static string Cloud(Dictionary<string, Scenario> data, JsonObject passport)
+    /// <summary>Возражение: чем плоха фабрика в облаке.</summary>
+    private static string Cloud()
     {
-        if (!Complete(data, Figures[0]))
-            return "";
-        var processor = Colored(Seconds, [.. Figures[0].Ways.Select(way => Processor(data, way.Step("second")))]);
-        var machine = passport["sessions"]![0]!["machine"]!;
         return "<section><h2 id=\"cloud\">What is wrong with a cloud software factory?</h2>"
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
-            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b> "
-            + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {processor[0]} of processor time with a full build, {processor[1]} with a script and {processor[2]} with Software Factory at Home.</p>"
+            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b></p>"
             + "<p>How many more features depends on how the agents work. We calculated it for another project, eShop, also with an earlier version. Agents that check often gain the most. For agents that check only ten times an hour we could not show a gain. If one check in ten is a full build, for example to run tests, most of the gain is lost.</p></section>";
     }
 
