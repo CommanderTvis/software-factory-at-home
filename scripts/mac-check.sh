@@ -48,7 +48,7 @@ skip() { skipped=$((skipped + 1)); say "  пропущено   $1"; }
 bad() {
   failed=$((failed + 1))
   say "  НЕ ПРОШЛО   $1"
-  [[ -z ${2:-} ]] || printf '%s\n' "$2" | head -8 | sed 's/^/              /'
+  [[ -z ${2:-} ]] || printf '%s\n' "$2" | head -5 | cut -c1-200 | sed 's/^/              /'
 }
 stopped() { [[ -s $work/stop ]]; }
 
@@ -107,7 +107,7 @@ say "  беру $sdk_root"
 work=$(mktemp -d "$place/sfah-mac.XXXXXX") && work=$(cd "$work" && pwd -P) || exit 2
 package_copy=$work/package
 sfah=$package_copy/bin/sfah
-watchdog="" main=$$
+watchdog="" main=$$ long=""
 
 # Процессы проверки узнаются по временной папке в командной строке, MSBuild и csc — по родителю.
 ours() {
@@ -129,17 +129,24 @@ kill_ours() {
   [[ -z $pids ]] || kill "$1" $pids 2>/dev/null
 }
 
+short_dirs() { find /tmp/. -maxdepth 1 -type d -name 'sfah-*' ! -name 'sfah-mac.*' 2>/dev/null | sort; }
+
 finish() {
   local status=$?
   trap - EXIT INT TERM
   [[ -z $watchdog ]] || { kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; }
   cd /
-  [[ ! -x $sfah ]] || "$sfah" stop >/dev/null 2>&1
+  if [[ -x $sfah ]]; then
+    "$sfah" stop >/dev/null 2>&1
+    [[ -z $long || ! -d $long ]] || env SFAH_HOME="$long" "$sfah" stop >/dev/null 2>&1
+  fi
   kill_ours -TERM
   sleep 1
   kill_ours -KILL
   # Короткая папка сокетов живёт вне SFAH_HOME. После остановки демона она пуста, непустую rmdir не тронет.
-  [[ ! -s $work/short-run ]] || rmdir "$(cat "$work/short-run")" 2>/dev/null
+  if [[ -f $work/sockets-before ]]; then
+    short_dirs | comm -13 "$work/sockets-before" - | while IFS= read -r directory; do rmdir "$directory" 2>/dev/null; done
+  fi
   chmod -R u+w "$work" 2>/dev/null
   rm -rf "$work"
   exit "$status"
@@ -157,7 +164,6 @@ else
 fi
 [[ -x $sfah ]] || { say "в $package нет bin/sfah"; exit 2; }
 
-original_path=$PATH
 unset DOTNET_ROOT DOTNET_ROOT_ARM64 DOTNET_HOST_PATH SFAH_LIMITS SFAH_DAEMON SFAH_WORKERS SFAH_PARALLEL MSBuildSDKsPath
 export HOME=$work/user DOTNET_CLI_HOME=$work/user NUGET_PACKAGES=$work/packages TMPDIR=$work/tmp
 export XDG_CONFIG_HOME=$work/user/.config XDG_DATA_HOME=$work/user/.local/share GIT_CONFIG_GLOBAL=/dev/null
@@ -205,10 +211,12 @@ run() {
 }
 
 # expect ЧТО КОД ТЕКСТ КОМАНДА…
+# После остановки сторожем проверки молчат: причина одна, и она в итоге.
 expect() {
   local what=$1 want=$2 part=$3
   shift 3
   run "$@"
+  stopped && return
   if [[ $code == "$want" && $text == *"$part"* ]]; then ok "$what"; else bad "$what" "код $code, ждали $want и «$part»
 $text"; fi
 }
@@ -298,17 +306,16 @@ expect "папка через символьную ссылку" 0 "из кэш�
 before=$(daemon_pids | head -1)
 ln -s "$work/home" "$work/home-link"
 run env SFAH_HOME="$work/home-link" "$sfah" status
-if [[ $text == *"pid $before"* ]]; then ok "SFAH_HOME через ссылку — тот же демон"; else bad "SFAH_HOME через ссылку поднял бы второй демон" "$text"; fi
+if stopped; then :; elif [[ $text == *"pid $before"* ]]; then ok "SFAH_HOME через ссылку — тот же демон"; else bad "SFAH_HOME через ссылку поднял бы второй демон" "$text"; fi
 case $work in
   /private/*) expect "та же папка без /private" 0 "из кэша 3" in_dir "${first#/private}" "$sfah" check ;;
   *) skip "временная папка не в /private" ;;
 esac
 
 long=$work/$(printf 'x%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40)/$(printf 'y%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40)
-ls -d /tmp/sfah-* 2>/dev/null | sort >"$work/sockets-before"
+short_dirs >"$work/sockets-before"
 expect "SFAH_HOME длиннее предела для сокета (${#long} знаков)" 0 "ошибок нет" in_dir "$first" env SFAH_HOME="$long" "$sfah" check
 env SFAH_HOME="$long" "$sfah" stop >/dev/null 2>&1
-ls -d /tmp/sfah-* 2>/dev/null | sort | comm -13 "$work/sockets-before" - | head -1 >"$work/short-run"
 
 title "Поиск dotnet"
 mkdir -p "$work/bin"
@@ -325,7 +332,7 @@ expect "в PATH ссылка на dotnet" 0 "ошибок нет" in_dir "$first
 expect "в PATH скрипт, как у Homebrew" 0 "ошибок нет" in_dir "$first" env PATH="$work/bin:$bare" "$sfah" check
 "$sfah" stop >/dev/null 2>&1
 run in_dir "$first" env PATH=$bare "$sfah" check
-case $code in
+stopped || case $code in
   0) ok "без PATH найден установленный dotnet" ;;
   2) ok "без PATH понятный отказ: $(printf '%s' "$text" | head -1)" ;;
   *) bad "без PATH" "$text" ;;
@@ -348,7 +355,7 @@ crowd() ( # В скобках: предел остаётся внутри
 expect "8 проверок сразу при пределе в 256 открытых файлов" 0 "ошибок нет" crowd
 "$sfah" stop >/dev/null 2>&1
 
-if [[ $system == Darwin ]]; then
+if stopped; then :; elif [[ $system == Darwin ]]; then
   run in_dir "$first" taskpolicy -b "$sfah" check --no-cache
   # shellcheck disable=SC2046
   set -- $(daemon_pids)
@@ -387,6 +394,7 @@ measure() {
   # shellcheck disable=SC2086
   [[ -z $pids ]] || fast0=$(value fast_ms $pids)
   run "$@"
+  stopped && return 1
   if [[ $code != "$want" ]]; then
     bad "$name: код $code, ждали $want" "$text"
     return 1
@@ -424,6 +432,7 @@ project() {
   for i in 1 2 3; do insert "$leaf" "$leaf_at" "${leaf_line//@/$i}" && measure "тело метода в листе, $i" 0 "$sfah" check "$solution"; done
   for i in 1 2 3; do insert "$root" "$root_at" "${root_line//@/$i}" && measure "тело метода в корне, $i" 0 "$sfah" check "$solution"; done
   insert "$root" "$api_at" "${api_line//@/1}" && measure "новый публичный член в корне" 0 "$sfah" check "$solution"
+  stopped && { cd "$work"; return; }
   cp "$root" "$work/saved"
   insert "$root" "$root_at" "int sfahWrong = \"\";" && measure "ошибка в корне" 1 "$sfah" check "$solution"
   cat "$work/saved" >"$root"
@@ -463,11 +472,11 @@ if [[ -z $quick ]]; then
   project GuardClauses https://github.com/ardalis/GuardClauses 7a5cbc075fe80066682359b2d086ad3b86864c44 GuardClauses.slnx \
     test/GuardClauses.UnitTests/GuardAgainstNull.cs "Assert." "        _ = @;" \
     src/GuardClauses/GuardAgainstNullExtensions.cs "if (input is null)" "        _ = @;" \
-    "    /// <summary>" "    public static int SfahAdded@ => 1;"
+    "    /// <summary>" "    /// <summary>sfah</summary>\n    public static int SfahAdded@ => 1;"
   project Quartz https://github.com/quartznet/quartznet 12c8a2598aa9c7862061d31b4658cba970853526 Quartz.slnx \
     src/Quartz.Tests.Unit/CronFieldTest.cs "field.Add(CronExpressionConstants.AllSpec);" "        _ = @;" \
     src/Quartz/JobKey.cs "return base.CompareTo(other);" "        _ = @;" \
-    "    /// <summary>" "    public static int SfahAdded@ => 1;"
+    "    /// <summary>" "    /// <summary>sfah</summary>\n    public static int SfahAdded@ => 1;"
   idle
 fi
 
