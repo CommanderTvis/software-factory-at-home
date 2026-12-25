@@ -1,0 +1,246 @@
+{
+  "seed": "software-factory-at-home-2026-12-25",
+  "window": "2026-09-25T00:00:00Z .. 2026-12-25T23:59:59Z",
+  "tasks": [
+    {
+      "id": "pilot01",
+      "role": "pilot",
+      "repo": "quartznet/quartznet",
+      "commit": "36636e15630829324750a89ba2467bdc8bfea466",
+      "parent": "8655d7468af325fae0520c31054a0c4cc51bb723",
+      "link": "https://github.com/quartznet/quartznet/commit/36636e15630829324750a89ba2467bdc8bfea466"
+    },
+    {
+      "id": "pilot02",
+      "role": "pilot",
+      "repo": "jellyfin/jellyfin",
+      "commit": "abb7a18434f27d1e0b271315b5dae6fdb82bd589",
+      "parent": "0ca7042ed7220a792651032b8dcee3e16042cbbb",
+      "link": "https://github.com/jellyfin/jellyfin/commit/abb7a18434f27d1e0b271315b5dae6fdb82bd589"
+    },
+    {
+      "id": "cs01",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "3731b180c9a00a377644eb9a5e10ecd7e438063c",
+      "parent": "e5a326702c1178d034203d2bfc3a416efec16c71",
+      "link": "https://github.com/quartznet/quartznet/commit/3731b180c9a00a377644eb9a5e10ecd7e438063c"
+    },
+    {
+      "id": "cs02",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "b810b45a3acba27ec64a9f0c78568cdb362f52be",
+      "parent": "ddb9fb275e946b53dd9faac9d65002b47833821b",
+      "link": "https://github.com/jellyfin/jellyfin/commit/b810b45a3acba27ec64a9f0c78568cdb362f52be"
+    },
+    {
+      "id": "cs03",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "8146ef5515ceea2d7bf5c5b027dd1ab6aba8f0ec",
+      "parent": "ae3cf034bd5d52c785ca3ac4f70a333b8a851caf",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/8146ef5515ceea2d7bf5c5b027dd1ab6aba8f0ec"
+    },
+    {
+      "id": "cs04",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "1e7e39a7b9acfa02eeaee575ef4395b157a4e894",
+      "parent": "3e0d289e2ec1152761368ab0044310864d42dbf2",
+      "link": "https://github.com/quartznet/quartznet/commit/1e7e39a7b9acfa02eeaee575ef4395b157a4e894"
+    },
+    {
+      "id": "cs05",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "ed76cb36e5df4b5e5608f5e9d311edf145126679",
+      "parent": "13f690ef058a3426f66c82c2b60a6100b70588af",
+      "link": "https://github.com/jellyfin/jellyfin/commit/ed76cb36e5df4b5e5608f5e9d311edf145126679"
+    },
+    {
+      "id": "cs06",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "924f172a1c6949bb0b3438f3bf24f225e23f01db",
+      "parent": "57ed1590679120bd832116f94dfe16b839e6dc73",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/924f172a1c6949bb0b3438f3bf24f225e23f01db"
+    },
+    {
+      "id": "cs07",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "440dcd4d2ce27ac185e8876a1160c974c7c586db",
+      "parent": "89ee0e23a65105211764f7b22d32dadedf8308b6",
+      "link": "https://github.com/quartznet/quartznet/commit/440dcd4d2ce27ac185e8876a1160c974c7c586db"
+    },
+    {
+      "id": "cs08",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "3142fcd12fc063ea4b4a181c2af7384e6f2c1683",
+      "parent": "8bce631afa58e553183435b9568e5bac293c1353",
+      "link": "https://github.com/jellyfin/jellyfin/commit/3142fcd12fc063ea4b4a181c2af7384e6f2c1683"
+    },
+    {
+      "id": "cs09",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "04b5dac6398dce0838c48cc3a3b6d1cc8a7f1747",
+      "parent": "cf61d30bdfa8d7ea161231cf3f325777dda87fa0",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/04b5dac6398dce0838c48cc3a3b6d1cc8a7f1747"
+    },
+    {
+      "id": "cs10",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "49f7eebc9ec40f64c44eaa26a79f9e7e8228a4ef",
+      "parent": "50a0768a401fd8473af2a7ceb35aaf6f87593d8c",
+      "link": "https://github.com/quartznet/quartznet/commit/49f7eebc9ec40f64c44eaa26a79f9e7e8228a4ef"
+    },
+    {
+      "id": "cs11",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "0ca7042ed7220a792651032b8dcee3e16042cbbb",
+      "parent": "8a93a627c4ad9bba99f607bed6a3e40e619481fc",
+      "link": "https://github.com/jellyfin/jellyfin/commit/0ca7042ed7220a792651032b8dcee3e16042cbbb"
+    },
+    {
+      "id": "cs12",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "1462d26f8f05fb5703998fd04693b26eefac3b37",
+      "parent": "ae009db655e45fde291a872cc095056aeeda48fa",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/1462d26f8f05fb5703998fd04693b26eefac3b37"
+    },
+    {
+      "id": "cs13",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "0a9b11d6ab2df392d028fcb4cca0a37743c401e5",
+      "parent": "47aa6f0694fe9f74daf53f8691365c0686aad008",
+      "link": "https://github.com/quartznet/quartznet/commit/0a9b11d6ab2df392d028fcb4cca0a37743c401e5"
+    },
+    {
+      "id": "cs14",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "586a81af64a18fd443d85a80a52c4e894b186f26",
+      "parent": "ed211765c2ebbb3f5093f67596c267058c6a4124",
+      "link": "https://github.com/jellyfin/jellyfin/commit/586a81af64a18fd443d85a80a52c4e894b186f26"
+    },
+    {
+      "id": "cs15",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "ec182077e90ddf43a97a6006763790bda3071191",
+      "parent": "12652defeda6db486068fe3732d4de96a2875e35",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/ec182077e90ddf43a97a6006763790bda3071191"
+    },
+    {
+      "id": "cs16",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "74f09a517b15750d84a2ca47d0f6b33093aa241c",
+      "parent": "5d5393e405d3a69612a17ee7f65228e147100bc2",
+      "link": "https://github.com/quartznet/quartznet/commit/74f09a517b15750d84a2ca47d0f6b33093aa241c"
+    },
+    {
+      "id": "cs17",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "f89279fc4bd33d47623284ad337d3bc5aa6dd282",
+      "parent": "35cee77a983c8448cdae0e26e530699820e2f022",
+      "link": "https://github.com/jellyfin/jellyfin/commit/f89279fc4bd33d47623284ad337d3bc5aa6dd282"
+    },
+    {
+      "id": "cs18",
+      "role": "counted",
+      "repo": "spectreconsole/spectre.console",
+      "commit": "3c14c813e12226710fc15acd7be317a14fb020a3",
+      "parent": "3bf01e6380dad966c61a56b5a38821e412262e0e",
+      "link": "https://github.com/spectreconsole/spectre.console/commit/3c14c813e12226710fc15acd7be317a14fb020a3"
+    },
+    {
+      "id": "cs19",
+      "role": "counted",
+      "repo": "quartznet/quartznet",
+      "commit": "bd1e0b00a8632c709f9040c783f48a01c1aea880",
+      "parent": "4db4ba9df3ba24d9bf6d585cad166ed2d10b8137",
+      "link": "https://github.com/quartznet/quartznet/commit/bd1e0b00a8632c709f9040c783f48a01c1aea880"
+    },
+    {
+      "id": "cs20",
+      "role": "counted",
+      "repo": "jellyfin/jellyfin",
+      "commit": "ce2884c0efbe3e973d757504a418900fc83671b5",
+      "parent": "51a3e2d462f9417ab9302b07e220b3eceb503143",
+      "link": "https://github.com/jellyfin/jellyfin/commit/ce2884c0efbe3e973d757504a418900fc83671b5"
+    },
+    {
+      "id": "ts01",
+      "role": "control",
+      "repo": "honojs/hono",
+      "commit": "846e95259bd452fd07286898658897d0fef436dd",
+      "parent": "f98dcc9cc613b3e2b76326604a9338c79187f929",
+      "link": "https://github.com/honojs/hono/commit/846e95259bd452fd07286898658897d0fef436dd"
+    },
+    {
+      "id": "ts02",
+      "role": "control",
+      "repo": "trpc/trpc",
+      "commit": "d8caf50471b533d7342cff4dce7a9a3f01b8594e",
+      "parent": "6c402cd342de7a7a62a5dfaf7ce424fcaafd8361",
+      "link": "https://github.com/trpc/trpc/commit/d8caf50471b533d7342cff4dce7a9a3f01b8594e"
+    },
+    {
+      "id": "ts03",
+      "role": "control",
+      "repo": "honojs/hono",
+      "commit": "8a103aa59bcfbffd5396b1548a0dff3688777c36",
+      "parent": "15bbd96ad1b62a0b189db4fd8dc7bf8ef280c513",
+      "link": "https://github.com/honojs/hono/commit/8a103aa59bcfbffd5396b1548a0dff3688777c36"
+    },
+    {
+      "id": "ts04",
+      "role": "control",
+      "repo": "trpc/trpc",
+      "commit": "36733f389243de4288ddb4046b1ae94df3d6999a",
+      "parent": "819f65419e0ae2dd82b5cfe682a0d6f6ccc65b00",
+      "link": "https://github.com/trpc/trpc/commit/36733f389243de4288ddb4046b1ae94df3d6999a"
+    },
+    {
+      "id": "ts05",
+      "role": "control",
+      "repo": "honojs/hono",
+      "commit": "b3f127207b49a98be52d626c026f61054286e5c6",
+      "parent": "2b3f65a7a73ec6f38323823ad09f9be90019e287",
+      "link": "https://github.com/honojs/hono/commit/b3f127207b49a98be52d626c026f61054286e5c6"
+    },
+    {
+      "id": "ts06",
+      "role": "control",
+      "repo": "trpc/trpc",
+      "commit": "243cd99af7c43d3cef26d813122150441d6187db",
+      "parent": "69f898f0b20e5c5b7b50f385f50eb3796a380a11",
+      "link": "https://github.com/trpc/trpc/commit/243cd99af7c43d3cef26d813122150441d6187db"
+    },
+    {
+      "id": "ts07",
+      "role": "control",
+      "repo": "honojs/hono",
+      "commit": "08807ce12aa3aa27c8c5adf63e677bbab6bceda9",
+      "parent": "e77c7c8eb9fea50a496ba10010063998b55d7a6b",
+      "link": "https://github.com/honojs/hono/commit/08807ce12aa3aa27c8c5adf63e677bbab6bceda9"
+    },
+    {
+      "id": "ts08",
+      "role": "control",
+      "repo": "trpc/trpc",
+      "commit": "4f209ecb5cd436668b6ce1674a072fe2bfa8cfab",
+      "parent": "51920af2f4144ec50e436c600ee0a0660be19d12",
+      "link": "https://github.com/trpc/trpc/commit/4f209ecb5cd436668b6ce1674a072fe2bfa8cfab"
+    }
+  ]
+}

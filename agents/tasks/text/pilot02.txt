@@ -1,0 +1,1 @@
+Compare person names without regard to case in the letter range filters

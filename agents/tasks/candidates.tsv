@@ -1,0 +1,693 @@
+repo	order	commit	date	files	product_files	message_length	title
+quartznet/quartznet	1	36636e15630829324750a89ba2467bdc8bfea466	2026-11-24	13	1	789	The trigger editors stack the data map on a phone, say a taken name on the name field, keep focus, and list fires in the trigger's own zone
+quartznet/quartznet	2	3731b180c9a00a377644eb9a5e10ecd7e438063c	2026-11-24	7	4	141	The dashboard host serves the MCP endpoint for its fleet when Quartz:Dashboard:Mcp:Enabled asks, read-only by default, to bearer callers only
+quartznet/quartznet	3	1e7e39a7b9acfa02eeaee575ef4395b157a4e894	2026-09-29	14	7	801	The key-set pause routes take a reason beside the keys
+quartznet/quartznet	4	440dcd4d2ce27ac185e8876a1160c974c7c586db	2026-12-02	5	3	1212	Deleting a non-durable job announces JobDeleted once: whoever removes the job announces it, the scheduler for a job its delete removed and the store for an orphan
+quartznet/quartznet	5	49f7eebc9ec40f64c44eaa26a79f9e7e8228a4ef	2026-09-28	5	3	1346	A released reservation of an executing serial job stays BLOCKED, and acquisition reads past the rows it skips
+quartznet/quartznet	6	0a9b11d6ab2df392d028fcb4cca0a37743c401e5	2026-09-29	9	1	470	The dashboard's action log says why a pause was made
+quartznet/quartznet	7	74f09a517b15750d84a2ca47d0f6b33093aa241c	2026-11-16	10	4	88	The Timeline axis sticks while the page scrolls, and last-row actions menus open upward.
+quartznet/quartznet	8	bd1e0b00a8632c709f9040c783f48a01c1aea880	2026-11-13	8	4	877	Asking a firing for its origin creates no data map on a trigger that has none, and the start delay's misfire and recovery cases are pinned
+quartznet/quartznet	9	327268d61e84d3f0405759b9287b786c321e65d8	2026-11-28	11	7	1134	With TraceRootStoreOperations off, the ADO.NET store's misfire scan and cluster check-in run each pass under the unrecorded stand-in
+quartznet/quartznet	10	804af83991aa76080fbc97e7a534718d5aa6d1e5	2026-11-03	9	3	210	NativeJob passes its parameters to the shell on Linux, kills the process tree when cancelled, and reads output without foreground threads
+quartznet/quartznet	11	27de7690f8b8d2717283e07d812ae25be3c50f2a	2026-09-27	9	4	1719	A firing that may run beside itself completes without the store's lock
+quartznet/quartznet	12	1f004e3d2e526849499dcae1e7f2d884e0e033fb	2026-11-30	3	1	182	The held deletion's remarks say where its two ways differ, and the MySQL race fixture waits on its sessions rather than a fixed 1.5 s (#4473)
+quartznet/quartznet	13	37cb3da74fdef42b5106d0c52bba37a4e8f8b1b1	2026-10-18	11	7	910	A clustered scheduler generates its instance id unless one was chosen
+quartznet/quartznet	14	4e2eba67d174ff5cd297313e3ed13a8e53637a0a	2026-11-03	1	1	182	The dashboard host's sign-in page asks the browser for no icon, so no request of it is refused before sign-in
+quartznet/quartznet	15	4bdfa8f33b85403ef259905ba6875f9a7b31dc54	2026-11-23	7	3	646	The Oracle and Firebird notes cover the owner a prefix names, the update rule, bytes and the drivers' group
+quartznet/quartznet	16	3d606ea5e79401a849836b62980664fde715f9f0	2026-10-18	9	4	936	A lock-free round leaves a trigger moved to a group the node does not serve
+quartznet/quartznet	17	988fbdf719c2402c8eaf03b6905bba6f5d12b61c	2026-09-28	10	7	1305	HttpScheduler sends every call through a transport, built from the catalogue's routes
+quartznet/quartznet	18	bc55b22d79f3d9402080704088f6cd0966286ea8	2026-09-28	5	1	675	A decorator over HttpScheduler backfills in one request
+quartznet/quartznet	19	316b1383bc257db4ff392fc1def4e1d8596789c4	2026-12-02	4	2	894	RAMJobStore's Clear announces no job, as the persistent store's does: the scheduler announces the clearing once; IJobStore says the store announces none of the jobs DeleteJobs or Clear removes (#4534)
+quartznet/quartznet	20	6a00950768acc57821c09f8a418a2cb97d084ad9	2026-12-02	3	1	204	A refused trigger selection's toast says why - the reason the application's audit gave or the role the operation needs - and the dashboard page says what the audit warning names and how long warnings stay (#4505)
+quartznet/quartznet	21	738378e1c407c779a965917a5c727d2d77c8fc8d	2026-10-05	5	2	667	A node's start replaces its own unfired startup run, and a job named twice runs once
+quartznet/quartznet	22	398c3945277496af24e2b34c8be969f6bf91caff	2026-11-03	3	1	752	The hub rule covers every hub the dashboard declares, the stand-in's remark says when it binds as the build does, and the dashboard page names the .NET 11 circuit issue
+quartznet/quartznet	23	27d5aa939d8d64b4a4c154a8908e95bff3c1407c	2026-11-03	5	3	777	A refused start ends the dashboard host with exit code 1, and the host's tests cover every setting, provider and refusal
+quartznet/quartznet	24	7ec865ddcfc1233646dff93ab095bb039019364f	2026-11-03	3	2	1046	The dashboard's hub methods carry no attribute, so ASP.NET Core 11 does not hold them to a fail-closed FallbackPolicy
+quartznet/quartznet	25	bcd2947fc7c31de4154be0c3246e58b3ac589849	2026-11-02	3	2	1006	The dashboard agent stops its connection only after the hub has answered its goodbye
+quartznet/quartznet	26	279df93e79809d608f77629a41ad864aca7922c2	2026-10-26	6	2	1584	A job-data value of a declared type reads back as it was written
+quartznet/quartznet	27	eb99944c407c9f385c5ad8a34362c732fc749b03	2026-12-02	4	2	191	An OpenAPI document of the HTTP API generates with reflection-based JSON off, because the OpenAPI shadow types and the trigger listing's state filter have generated metadata behind reflection (#4528)
+quartznet/quartznet	28	f335963b1e0cd1bf48c24063e852ded402c4fa77	2026-09-29	8	2	731	The dashboard pauses a selection with a reason in one call
+quartznet/quartznet	29	cd65f0835969a85cef1b8bd0f83fc1c35697bf95	2026-11-28	4	2	855	A recovery trigger sets its previous fire time only for a retry (#4272)
+quartznet/quartznet	30	e24b3eedefa11c7684ee6216f8f313ddb7a21c2f	2026-10-17	3	2	1592	Job data coercion answers the conversions it sees in practice without TypeDescriptor, exactly as TypeDescriptor did
+quartznet/quartznet	31	4ccc82a1e74052756a97020e5a2b0ac93dd36f22	2026-10-05	2	1	530	A round's batched fire writes leave the pause columns alone, and never claim a trigger stored paused
+quartznet/quartznet	32	b5b1c3c15b67a061d40d58240443d3e9982852c5	2026-11-24	9	3	116	A store window named by its bare name is asked about with its store's target, by one rule the HTTP API and MCP share
+quartznet/quartznet	33	60bfc005b789fdefc3b4e8e1b7bddc5c570a5cae	2026-12-02	4	1	227	The documented auditor completes an audit entry only while it is open and belongs to the action, since a refused action reaches Record with the requester as asked, and the docs say so and that an agent's host is not asked again (#4505)
+quartznet/quartznet	34	3ca0ff4393f1310f572e35e5f87a543f3a78a76e	2026-11-16	10	1	361	A polling Dashboard page stops reading while its tab is hidden and reads once when the tab is shown again
+quartznet/quartznet	35	4b890dfaef051af9d798ef120ed010a84ab764c2	2026-11-03	2	2	179	The Wire canary serves its API under an operation policy and refuses a viewer a change, trimmed and native
+quartznet/quartznet	36	a542977eef096a90906f7acbc59299ee335e86a6	2026-09-28	3	2	1088	A window whose offset table fails verification declines only its own instants
+quartznet/quartznet	37	bb432e30852df864c1fd96cdcb5d68bdd0128c22	2026-10-08	9	5	1060	A firing ending wakes its scheduler when the slot it frees is one a limit held a due trigger back for
+quartznet/quartznet	38	c4e50ddedfc3edf4d900cc0e5c8d0be5f84ac1b4	2026-11-24	10	7	482	A trigger's run status is folded by the rule a job's is, and a history store may keep one per trigger
+quartznet/quartznet	39	08504a0154f80498e18fbfccef9ecc4438f490d0	2026-11-28	4	2	122	The migration guide lists the four history column constants and links sections that exist, and two doc comments read right
+quartznet/quartznet	40	98a70ba68c25b11b1da752e7d69354fab1528425	2026-11-24	3	1	150	The host holds every ModelContextProtocol category at Information, a longer configured one included, and refuses a token in the MCP endpoint's address
+quartznet/quartznet	41	dac8da0aa94286a3c3766c937d0768c8deb46015	2026-11-02	1	1	405	TriggerJob<TInput>'s remarks name AddJsonTypeInfoResolver as the way to declare a trimmed app's input type
+quartznet/quartznet	42	0dcaf893c785048d9da58f944332790f059b72a5	2026-09-26	13	2	1211	A cron schedule can be assembled where the trigger is, and an interval counted on the clock
+quartznet/quartznet	43	594b875e9e21c823a6e9b4724166d6e9568c11e5	2026-11-21	6	1	3155	The history plugin resolves its store while the scheduler is built, so a container disposal shuts the scheduler down before it disposes the store
+quartznet/quartznet	44	0905a4aead6b30cdce68d83bb374babead585a9e	2026-10-05	9	4	768	A replace that ends a trigger's pause forgets its reason
+quartznet/quartznet	45	12c8a2598aa9c7862061d31b4658cba970853526	2026-12-25	13	6	740	A scheduler call in an enlisted SQLite transaction does not wait for the operations that wait for it (#4665)
+quartznet/quartznet	46	6d16724a3ae67674f400e3a5274d4b85bdaa601b	2026-11-30	1	1	807	Quartz.Weasel.Oracle reads the schema again and retries an apply that loses a race with ORA-04020
+quartznet/quartznet	47	4bcdd2a907b704c7fde5bc456bd90165ced5da8c	2026-11-21	11	4	1674	Disposing a container shuts down every scheduler it built, however the scheduler was asked for, before it disposes the scheduler's parts
+quartznet/quartznet	48	9d01da7bb3a6f7dbe3aac0fefef3557de644cb0f	2026-11-03	4	2	1455	A delegate job beside AddDeclaredJobs() is intercepted in a net11.0 build, and one chained onto it is intercepted everywhere
+quartznet/quartznet	49	03a4ec4332ea59f7d74b80ff7747f494b71b3ce0	2026-09-26	1	1	428	The delegate job twins inherit their summary, not their parameters
+quartznet/quartznet	50	052ca88aaf966d96fb9ede688c5562ca4b417378	2026-10-26	10	4	1686	Small 4.7 fixes: a cron trigger clone's data map, a daily trigger's end-after-count zone, recovery markers, and the options table
+quartznet/quartznet	51	d71784e0b339c15c0355915c0fef9b827838a8f3	2026-12-02	3	2	143	The wire canary exports a JSON schema for every type the HTTP API's endpoints describe, through the API explorer, under trimming and native AOT (#4528)
+quartznet/quartznet	52	6a6c6415412a97e3c58f17bd60247e056dc82b43	2026-11-17	5	3	440	Capitalise a property name's first letter with the invariant culture
+quartznet/quartznet	53	508ecd8fd363ce764cfcfcbbb0e0a4e1f66b87ed	2026-11-21	12	4	1449	Disposing the IScheduler a container injects logs a failed shutdown as event 4033 rather than throwing, so the container goes on disposing its other services
+quartznet/quartznet	54	de033c60c828f0f3c8232bbbda206eb2a9c19124	2026-10-06	13	7	1346	A held trigger is looked for every five seconds at most, by a cluster's node through a shipped delegate alone
+quartznet/quartznet	55	73dbd1d924ecb9669d60949f1c2b5e875ad87535	2026-11-24	2	1	451	A shutdown that throws still fails the waits for firings it leaves open (#4414)
+quartznet/quartznet	56	3c9081e181d5a1e3587ee66033a4e7992395d7b3	2026-10-18	5	2	1254	Names in IConfiguration keep their case, and an execution-limit key keeps its colon
+quartznet/quartznet	57	8369169e92882c63c23423c197ff70843e59b436	2026-10-20	5	1	536	TriggerJob(jobKey, token) fires the job with no data instead of binding the token as an input
+quartznet/quartznet	58	01705c301866f34b612f48d6c9157c4f0a530fe5	2026-10-20	14	5	618	TriggerJob<TInput> runs a typed job now with its input, and returns the manual trigger's key
+quartznet/quartznet	59	280286c38dafeb3331bb880962d8d1db1d60f461	2026-10-05	3	2	725	A calendar replacement that throws leaves the in-memory store as it was
+quartznet/quartznet	60	6825ba7fc5e23bb0a4f7d89edaaf6e067ee46184	2026-09-27	1	1	342	The internal scheduler listeners are read from their list, not the notifications' snapshot
+quartznet/quartznet	61	0b220df5bf7fe5deb5bd095b3bd6b26fdbe72646	2026-09-27	5	1	460	The canary, the samples and the benchmarks compile their delegate jobs as a consumer does
+quartznet/quartznet	62	b5e04da0e04dc31782f88ee4d1c8aebb13be66ad	2026-09-27	4	1	1561	A job that takes nothing from the container is built without a scope
+quartznet/quartznet	63	3542d091ebca6a01859af24d2b86b66463edf150	2026-11-23	3	1	425	The Firebird name limit is said as Firebird counts it, and the option's docs say "at 31" and "at 63"
+quartznet/quartznet	64	2a6252051b443c5f5c725b9b681822171610816e	2026-12-23	8	2	450	A SQLite disk I/O error is retried as a transient failure, and the log names it (#4655)
+quartznet/quartznet	65	ff65e0b53addc80457e292f51258b1fd46569aaf	2026-11-28	1	1	202	MissingTables keeps its summary and remarks (#4272)
+quartznet/quartznet	66	0004980de6da17be1bef1fa6b11594bc5338a247	2026-10-05	9	6	533	The Weasel lock comments say Weasel releases a lock after a failed apply too
+quartznet/quartznet	67	15d90a9c2681cd9e273dcd3901c0fbbdbdc5fe90	2026-09-30	4	2	342	The HTTP API's JobExecuted event carries the message the job threw, as its history row does
+quartznet/quartznet	68	91137f1e9586b7eaaab3756cc3255bd9b984fca7	2026-12-23	15	7	1376	A clustered node fires nothing until its first check-in succeeds (#4638)
+quartznet/quartznet	69	af011de20426ed2bd14ed19fbbf04b28154c034a	2026-10-05	4	1	383	RetryPolicyAttribute keeps its policy in one place: MaxAttempts is gone and Jitter reads from the policy
+quartznet/quartznet	70	cfefc8f70e20e89f4aeb196289da331f80c9cb63	2026-11-24	14	4	792	Trigger Detail says why a trigger is not firing, with a verdict per check
+quartznet/quartznet	71	b3e3612c060c155f56b27dcbf583a6f7ed061919	2026-12-24	6	2	324	A history write keeps the commit's failure when the disposals after it fail (#4659)
+quartznet/quartznet	72	3bf74393237b776ea44d7622cf8047398165904b	2026-11-03	3	1	486	The host holds request logging at Warning for every logging provider, not only the unnamed ones
+quartznet/quartznet	73	c65552357e727c709dd66f5faa296c33fe925239	2026-11-24	11	3	301	The event lookup by scheduler key is core's SchedulerEventLookup, beside the history lookup, so the HTTP API can ask it
+quartznet/quartznet	74	00109b263255031e1f0d39e040ccef12e4c10f83	2026-11-09	5	2	1106	A released fire whose commit landed lets go of its serial job's other triggers
+quartznet/quartznet	75	00f77cd8f2a023c6c9d603d073fa978ece55d21d	2026-11-23	14	12	704	CA1873 is on again: a log argument that calls a method is evaluated only when its level is enabled
+quartznet/quartznet	76	f95fa982763542c3b9794b36d03cf4de62a672b6	2026-11-24	3	1	504	HttpScheduler waits for a firing by polling the host's history and trigger routes (#4414)
+quartznet/quartznet	77	b2ef0d75d89dfd3d0fc127f62cc4601394a68ff6	2026-09-28	10	5	803	The HTTP API backfills a trigger through the operation catalogue
+quartznet/quartznet	78	1080f877298b848441ff8464a31987006efed16c	2026-09-29	1	1	284	AdoJobStoreOptions.ExecutionHistory says the history has three tables and names every optional script
+quartznet/quartznet	79	fd535b9f629482ea68aaf0f1b3863b7120eed085	2026-12-11	7	3	760	Review of #4567: the Edit details field is the one place the form shows a trigger's job timeout, a negative one is refused saying so, and the stored-budget test can fail
+quartznet/quartznet	80	344ceb0264028319d98eb677947d86fe97b7de41	2026-10-18	6	3	1189	A round of one that takes the lock is fired as in 4.5
+quartznet/quartznet	81	3b3d7784a888c823d707abd9ebd4a394fedef941	2026-09-29	2	1	578	The scheduler releases what it acquired when a store fails the batch with anything but a SchedulerException
+quartznet/quartznet	82	ccb3f9384ab483857bf6d2e90126a8cb53732ef9	2026-11-30	6	2	192	A trigger's misfires with its backfills read its own rows and its slots' as two branches of a UNION ALL, as its executions are, so a page and its count seek the misfire history's trigger index
+quartznet/quartznet	83	61cd28723741b68536d452aa5076abc6057ff4e4	2026-11-16	8	3	1483	A dashboard hub pump whose stream ends subscribes again while its scheduler is listed, leaves when it is not, and a join for a name the dashboard does not list starts none
+quartznet/quartznet	84	f247fcdc6ba45a400ae2536a9649652e9d4b9dbf	2026-10-08	3	1	908	A node looking again early for a held trigger acquires nothing due after its next look
+quartznet/quartznet	85	465d3d41c6b13b49a77112e3d0fe46a8b6d0f51d	2026-12-02	8	4	420	The jobs/health listing answers only the jobs that need attention, and HttpScheduler reads every job's health a page of the job listing at a time (#4502)
+quartznet/quartznet	86	5e872a049fc531948abe10a50031e92b04bc94b6	2026-11-24	4	1	746	The diagnosis says a refused group never runs on a store that is not clustered, and says when a page of paused groups or firings holds less than there is
+quartznet/quartznet	87	78bea41cef8e359ea9a674a9fae1c790ff0b5be3	2026-12-02	8	3	725	The health check never waits for the first reading of the declared windows, judging the configured ones until it has finished, and the reading starts outside its caller's execution context (#4502)
+quartznet/quartznet	88	77d0927e6bf031e0a78255ac3187bec1abbf22cc	2026-09-27	5	2	519	A delegate job's handler can arrive with the binding generated for it
+quartznet/quartznet	89	58cc1a0d77cd669bb2a25a49b5094969bdc0f37e	2026-12-02	3	1	1032	DeleteJob goes on when a trigger of the job finishes or is removed while the job is being deleted, rather than throwing "Unable to unschedule trigger" (#322)
+quartznet/quartznet	90	2aeb8f10fa2dfc23a31554d0066afb071684c907	2026-11-23	4	1	796	A table prefix holds only what an unquoted identifier can, and the release tests follow the migration folders
+quartznet/quartznet	91	6b4e0803e8fc0da526cdabc09b359ca3dc9115df	2026-09-29	2	1	624	QuartzJsonOptionsSetup adds the problem-details resolver without guarding branches it cannot reach
+quartznet/quartznet	92	0f52aa428fc9e731ae76f2f5b7b137aad8076fcf	2026-11-30	5	2	142	MySQL reads a page of one trigger's history off the time index, and its count and run statistics through the trigger index, by optimizer hints
+quartznet/quartznet	93	8770934c75e7ba18f78100735150560c75e6ef67	2026-11-03	1	1	459	Enforcement asks the operation policy afresh, and only rendering reads the circuit's kept answers.
+quartznet/quartznet	94	5fd2477971cdbc297c787dac6ece722a76b38fbd	2026-11-24	10	5	959	The Action Log's Via badges pass AA in every theme, an API entry says what the dashboard's button would have said, and the table scrolls inside its card
+quartznet/quartznet	95	9180f9904359129dfc4d970483176c347b7c7706	2026-11-24	7	1	705	Calendar Detail shows each calendar type's dates, days and ranges instead of reflected type names
+quartznet/quartznet	96	aeb99fe12fd2a3a6aee1e7a23bf56dc803261522	2026-09-29	3	2	315	A job listener hearing of a veto reads ExecutionOutcome.Vetoed from the context
+quartznet/quartznet	97	549e8dd71b7cdc76c5c6e3e6b1255017a0385e60	2026-09-28	15	7	1042	HttpScheduler backfills in one request to the host's backfill route
+quartznet/quartznet	98	e0ee5b5819ccbd9cf46bffdef59fc42f8c385170	2026-10-27	15	4	1248	The dashboard shows a fixed-delay trigger's next run as provisional, and the cron preview only while editing
+quartznet/quartznet	99	6f7610d21954d7cd0a2f990b8554629c4d73c01a	2026-10-20	2	2	188	The application-types canary names its keys once and waits on the scheduler's clock
+quartznet/quartznet	100	dc85bf286a51cbc0bc246b8f7a560dd253784912	2026-11-28	12	9	676	Recovery serves the occurrence of a retry or a misfire catch-up (#4272)
+quartznet/quartznet	101	f0f99c3ca9ca9d59d905b506a57c159953162db7	2026-11-03	2	1	307	NativeJob runs the system directory's cmd.exe, never one PATH or the working directory finds first
+quartznet/quartznet	102	d76f8d6f2fc8f1a74ffafe9fec0f0d699c818d58	2026-09-29	8	6	829	The health check degrades when a required job has not succeeded within its window
+quartznet/quartznet	103	3d3d386408cc64cee4dfe925fab86f1fce3ad440	2026-12-14	7	3	496	A job run report's items that cannot be read are said in the log, as dropped metrics are (#4596)
+quartznet/quartznet	104	78f6fe044e4587cd44fce89d52f091cb7893e5dc	2026-12-02	2	1	183	A dashboard warning or error toast stays ten seconds and a success or a note four, on the container's clock, so a refusal's reason or a missing audit record can be read before it goes (#4505)
+quartznet/quartznet	105	1f89fc31146da185b4704b5ed602e3e1fd0f5bb0	2026-11-28	7	2	165	History wraps a key at its words instead of cutting it, keeps an exception type whole and links it to its exact filter, and scrolls in its card below the keys' floor
+quartznet/quartznet	106	1db4ff3bf81caa8cedebf32e5645d496b672ad0a	2026-10-05	2	1	745	A round the store has answered is dispatched and released whatever its instruments do
+quartznet/quartznet	107	a406a2b22cfed84408e7ff73ac37e2933bb8c29c	2026-11-24	5	2	155	An agenda asked for the most fires is answered by a host or agent whose MaxPageSize is lower, cut at its cap, and a take under 1 is refused naming that cap
+quartznet/quartznet	108	7434e66bf5c4f7002b5e2eb75b706fdc0173dd3d	2026-10-05	8	3	801	The dashboard's Run again passes a failed run's recorded input back to TriggerJob
+quartznet/quartznet	109	0c0c687deabd3c7458d49bf9813d1544939b89fb	2026-12-08	12	3	1119	Review of #4554: the moved script keeps its lines, a failed import is caught where a helper is called, and the mirror tests cover a signed-in visitor
+quartznet/quartznet	110	a16bf913b10d40feb83b540d9b597f67657e9fcf	2026-10-20	2	2	539	The trim canary stores an application type as job data and as a typed input, declared once
+quartznet/quartznet	111	98149abd4a9837e3385f8bfffc1bf373f4c892af	2026-11-05	10	6	1553	A persistent store takes part in the application's transaction without each scheduler call enlisting it
+quartznet/quartznet	112	fcf30b7d3478db6783c49e7a5960589c4c12e08d	2026-11-24	6	4	152	A caller's refused changes count against its minute, so a loop of them stops filling the Action Log and the log, and the limit is logged once per window
+quartznet/quartznet	113	8fefda59f4ec5ec6857975c0baea52b3cd98310f	2026-12-24	9	2	371	A job completion the store cannot save is reported from its first failure (#4657)
+quartznet/quartznet	114	bce79e369640329f3ced4be5ef6a90a6864a21d1	2026-11-28	10	5	1000	A batch reads in full only the first candidate of a serial job, and refuses its later ones on the job the candidate read names
+quartznet/quartznet	115	1bdd147ca15e30890cdf02a646e0bf9a1fe5c081	2026-11-03	8	5	844	The HTTP API names every problem's type and title from the contract's table, so a 500 keeps ASP.NET Core 10's title on 11
+quartznet/quartznet	116	96155ae7d9fa2916c57bad3b0a938de00b68af86	2026-12-14	11	3	414	A stored trigger answers its firing origin and requester through public ITrigger extensions (#4590)
+quartznet/quartznet	117	8be1ae4cea01e1f061812b4f80635f2433895626	2026-11-24	2	1	122	The Triggers listing's bulk pause, resume and unschedule run through TriggerSelectionActions, which another page can share
+quartznet/quartznet	118	e105eb081dc3e360ea73e4e2ccb26c228ac799d5	2026-11-28	7	5	692	A recovered retry or misfire catch-up is late from when that attempt was due, correcting #4272's recovered delay
+quartznet/quartznet	119	6530e73a15a53f5d016360af40c2deb387f7423e	2026-11-19	7	6	599	A calendar with no base calendar no longer equals the same calendar over one
+quartznet/quartznet	120	aa0e2848742c42022af8b9ef5353fd755a170ab2	2026-09-30	5	3	345	One helper reads what a job threw out of the run shell's wrappers
+quartznet/quartznet	121	0ef8e3ba5b84f28a1938592118f4cda066b1c18a	2026-12-14	15	6	790	A process that only reads the database execution history applies only the retention it stated, and its store refuses writes (#4593)
+quartznet/quartznet	122	e4cab8ff71dfbc940c0c479ce55626c1019a8a83	2026-11-03	2	1	920	AttachedStoreDiscovery.StopAsync is safe to call twice at once, and a timer made after a stop has begun is disposed
+quartznet/quartznet	123	4f514f1e501acd20398b89f7c83ee6f4b6c6563a	2026-09-29	8	2	1257	Quartz.Weasel.SQLite rebuilds a table carrying an application's own objects instead of refusing
+quartznet/quartznet	124	8ccacfbd0588f60e1fb1aff1bc1c0f9e244f29e3	2026-10-06	6	1	648	Run again on a job no longer stored says so, in words about the job
+quartznet/quartznet	125	ec9016c64c206cd11423224647e0e2e49d75b9a3	2026-10-20	3	3	293	The typed run's retry loop states its stop condition, and the manual trigger names its literal arguments
+quartznet/quartznet	126	47de97b37609b47f90399c7dcf0a9e9b9cf19d17	2026-11-24	12	2	1118	The Agenda's selection bar stays on screen and a tick costs under a kilobyte, a preset is kept in the address, and the page refuses in the header's zone a window it cannot show
+quartznet/quartznet	127	6ae152bc7c09248fe0b8b0d9e14e3cfbe2f3510a	2026-09-28	4	2	1747	Every window a cron expression can name gets its offset table, whatever was asked about first
+quartznet/quartznet	128	5afd2fc3ba9e88445221fd9700c1c3b80ef92d0b	2026-11-30	5	2	172	A trigger's history with its backfills reads its own rows and its slots' as two branches of a UNION ALL, so a page and its count no longer sort or walk every trigger's rows
+quartznet/quartznet	129	ab870bd516b99b9d0340dc1e61c9306c90c68023	2026-12-01	3	1	786	The chain-link tests prove a link never fired without a delay, a test pins that a reported failure exhausts no policy of a trigger that decides its own completions, and the docs say a 4.9 waiter still reads a reported failure as Succeeded
+quartznet/quartznet	130	951bcb6b01c4887ff056a8ebf548a9d0753e60a4	2026-11-24	11	9	580	HttpScheduler reaches a scheduler behind a host's target, naming it as ?target= and refusing a success the host does not echo
+quartznet/quartznet	131	be8533164e3b8d7a0e1ddae8bbe7809e5971ccab	2026-11-03	6	3	1054	On .NET 11, a job-data double or float read as a decimal comes back as the number that was written
+quartznet/quartznet	132	14e7633ffbaae2006fa0b5d0f6101b616a0beae9	2026-11-24	12	4	912	Target faults log at a fixed level each, a gateway target may name a merged cluster, and the docs say what the origin guard and the echo check do not stop
+quartznet/quartznet	133	ffba472d282aa6257697efa2dc5bb17f2db177c8	2026-11-16	9	4	707	The scheduler factory builds its own scheduler beside a proxy bound under the same name
+quartznet/quartznet	134	7128c04d2e2c1c7efd3ee4c5899a6069b229e6ec	2026-09-28	1	1	170	The acquisition loop's comment says what a raced row is
+quartznet/quartznet	135	4da74d022a0940e6e7b1064911bfb398b7e42208	2026-09-27	3	1	741	A shutdown that does not wait for its jobs gives them their window in wall time, whatever clock the scheduler keeps
+quartznet/quartznet	136	37a564578bd64584659ae67de19ffb50605ac7cf	2026-11-30	4	3	173	No history read issues a trigger and its slots ORed in one predicate, so SqlHistoryTriggerWithBackfillsPredicate, HistoryTriggerMatch.WithBackfills and TriggerMatch are gone
+quartznet/quartznet	137	59a243d0061131707708d24e62e1ed6d68ea3282	2026-12-02	2	1	194	A runtime tenant configured by flat keys or a flattened section reads the connection string quartz.dataSource.<name>.connectionStringName names from the application's configuration after its own (#4518)
+quartznet/quartznet	138	d0f5006f9febd09285806a0492a9607eaf9e94f7	2026-11-24	3	3	122	A target states its ceiling in core, as SchedulerTarget.MaxAccess, and the dashboard reads an agent's MaxAccess through it
+quartznet/quartznet	139	65f5364b7726828856546e18e85f5d07d5a606e0	2026-10-18	4	4	585	A write-behind flush's retry loops state their bound, and its retry pause says why shutdown does not cancel it
+quartznet/quartznet	140	5ee68e4eb0419f0fd98a00cdf751ba6cc708380a	2026-11-16	5	2	368	A read that carries on after its page has gone passes on the token taken when it began, rather than reading the page's disposed source again
+quartznet/quartznet	141	0aaa695cc7c9e262633aea64ec9b58a1e7804ed9	2026-11-21	4	1	567	Event 4033 says the shutdown failed while the scheduler was being disposed, and the migration guide names the injected IScheduler as what the undisposed services preceded
+quartznet/quartznet	142	5bed50e8efaf2e1068bf03c04ef920fb969ce93e	2026-11-16	7	2	1060	IQuartzApiClient pauses and resumes a job group or a trigger group itself
+quartznet/quartznet	143	68fa3c3dcb1b59199e283e8870c13eb7134cb78f	2026-11-16	14	3	737	The Action Log stops listening when left, paging clears the Triggers selection, run times keep their days, and recent actions are filtered by scheduler before they are counted
+quartznet/quartznet	144	ff9a9e481bd92847593357aaa327171fabbeb448	2026-09-29	7	3	670	The database history narrows the misfire feed to the reasons a query names, a 4.2 row's missing reason as Missed
+quartznet/quartznet	145	db84da3b6f74d878a028764d128c50251d9d0729	2026-10-05	2	1	848	A round's job read that the database itself refuses fails the round
+quartznet/quartznet	146	3f61c9155644d240df9e4445a655d4826b5373ca	2026-11-30	4	1	155	MySQL leaves a trigger's execution page unhinted, and the docs say a misfire page without the 4.9 index reads slower than 4.8's for a trigger misfiring now
+quartznet/quartznet	147	51f98f1d85425b984c1b0f6cc8dc664f9635ea6e	2026-12-23	4	1	636	A dashboard beside the host's own Blazor app leaves the framework's endpoints to the host (#4646)
+quartznet/quartznet	148	177bdd2ef8c1e05d14610d798d4ae03612b442b8	2026-12-02	10	1	438	A detail page's tab names the job, trigger, calendar or execution's job first, then what kind of page it is (#4506)
+quartznet/quartznet	149	0e5fe5321292ae4b2e327f88705e8f7d963ae5ed	2026-09-28	7	5	977	A trigger's schedule can be backfilled over a past range
+quartznet/quartznet	150	4f1e795a6ff46b4ba43ca8439fe2034dad89b5cd	2026-10-18	5	1	109	A plugin's name from IConfiguration stays camel-cased, so the XML plugin's stored file-scan job keeps its key
+quartznet/quartznet	151	3f54d61e4fd8fa374f8382a89ce9389dfd639ead	2026-10-05	13	4	840	A job can be registered to run once each time its scheduler starts
+quartznet/quartznet	152	e55ab506ed01afd58f82795a9ae6813fd026f1aa	2026-12-02	6	3	570	ApplicationPath refuses whitespace and control characters, and IsHistoryInProcessMemory has its own doc comment (#4506)
+quartznet/quartznet	153	2acbcb71b5c413a1410352b4e5328f4c51d663c8	2026-10-26	7	3	1192	A serial job's completion reads only the triggers that misfired, not its whole backlog
+quartznet/quartznet	154	7852b97410afad0511c166dcb054b535c7cb39f4	2026-11-05	12	4	882	An enlistment source is handed a context object, so a later datum is a property and not a new delegate type
+quartznet/quartznet	155	3ac2bb43478f70bfe270a923c23542444892a620	2026-11-03	3	1	441	Unsecured mode refuses to start when Roles:Operations lowers an Administer operation to Operate
+quartznet/quartznet	156	21b7a4e914c99a280d1f26405b715b2f17dde9cc	2026-11-13	2	1	554	The net11.0 consumer smoke finds the SDK's hot-reload initializer under its 11.0.100 name
+quartznet/quartznet	157	8880376e9b06751678794ff2d46ee081215fc2c0	2026-12-02	2	1	204	The OpenAPI schema test and the wire canary ask for a Stream or PipeReader body's schema and for every type an endpoint's accepts metadata names, as the OpenAPI package and a metadata-reading generator do (#4528)
+quartznet/quartznet	158	f02667c4c3a4d5bcfe02b617228852fc157935a1	2026-11-16	8	6	493	global.json selects the .NET 11 SDK, and the trim canary waits for a job's signal with Task.WaitAsync, so no minute-long timer outlives it
+quartznet/quartznet	159	f0a9dc59fa433b85d9ac2a6ab37852d03ff659ad	2026-11-16	4	2	368	The health check still reports on a proxy when the name holds no scheduler of this process
+quartznet/quartznet	160	d4620eeae6b17280d2831aa07c5abc1e5aca0a92	2026-11-05	2	1	1109	The enlistment source's docs say when the caller's thread is guaranteed, why the interrupts are exempt, and that Start belongs outside the unit of work
+quartznet/quartznet	161	d8a2beb90abb44c8813577aa3a6857e471175159	2026-11-24	3	2	94	The wire canary previews a reschedule and confirms it with its Data Protection token, natively
+quartznet/quartznet	162	96ffa587c5d9fb498559753ef4f33f5cd49b637a	2026-11-03	13	1	499	The HTTP API, dashboard and agent pages document operator roles, held to the route table by a test, and SECURITY.md no longer says there are no per-operation permissions
+quartznet/quartznet	163	06c40eb8d6eea67c11838718bcdc3bcfd72f1c1d	2026-10-06	4	1	382	Run again's message on a job no longer stored makes no claim about the job's durability
+quartznet/quartznet	164	6a29a188fa29ecd8c7243309e8e948911135d360	2026-11-03	2	1	549	A return address holding a control character is never followed after sign-in
+quartznet/quartznet	165	1fc3cff4946090242d09105f3aba158e15601a54	2026-09-28	3	2	443	A job that overruns its timeout is logged where the application's logging goes
+quartznet/quartznet	166	96383d659ca6c6492338cde8c597ccb4ee8d4ca9	2026-12-11	6	3	1416	A recovered firing is retried under its trigger's own retry policy, where the replay answered to the job type's or the scheduler's
+quartznet/quartznet	167	4669cecd03f6ec4e77aeaa5c8ca3f639d25f2cbd	2026-11-24	9	6	856	The prune keeps a declared trigger's job and pending one-offs, and prunes nothing when a scheduling file goes unread
+quartznet/quartznet	168	813efb3a1fb25ebf5aa7829e0ad1659d479d5c9d	2026-10-20	14	10	1232	An application's own job-data and input types register once, on the scheduler's builder
+quartznet/quartznet	169	e54c53cb1c4789e9b9c27a93825f3e0383653311	2026-11-28	7	6	966	A lock-free completion takes the trigger's row first and deletes only the row it read
+quartznet/quartznet	170	7840b81c12afa6b7aac2fa9158eee4dd8b4fb389	2026-11-24	3	3	141	The HTTP API's scheduler policy is asked through a principal overload, and its history rule through one a carrier calls with what it resolved
+quartznet/quartznet	171	03121c4846e76fb22850f070a81126f74c5d8277	2026-10-15	10	5	2386	A trimmed or native SQLite store retries a busy database, and TransientErrorDetector leaves the trim baseline
+quartznet/quartznet	172	ce17930cf77ce5eac10e0e42298757a68b126f45	2026-10-05	5	2	287	SendMailJob and NativeJob are never retried under a default policy, because a retry would send the mail or run the command again
+quartznet/quartznet	173	15140338e9b5533d96b79f572221583e3171183a	2026-11-24	12	1	946	The Triggers listing captions a last run under the state, names each failing badge for what it opens, reads a sub-millisecond run as under one, and keeps the key as wide as before the column
+quartznet/quartznet	174	99f68c6ec335c2f75ce4d34bf29a56e165c91fca	2026-11-16	13	5	793	Quartz ships a net11.0 asset compiled with runtime async, which the .NET 11 leg's unit tests load
+quartznet/quartznet	175	68cbd63c95d140fb9914f72e447592381e02c58d	2026-12-25	7	2	381	FileScanJob waits until a change is MinimumUpdateAge old before it reports it (#4667)
+quartznet/quartznet	176	32c91e10bdd3b018494888a291b85d593acd32e6	2026-11-23	2	1	610	Sonar leaves the Verify SQL snapshots out of analysis, and each dialect row sets its properties by name
+quartznet/quartznet	177	fc6aca80e07e098cae5b3f10499c15cb16042bbd	2026-12-25	5	2	471	A trigger derived from RecurrenceTriggerImpl keeps its extra properties (#4670)
+quartznet/quartznet	178	6ac535eb9fa92e9cb36dc0d4462e96b061f6a73d	2026-09-29	2	2	596	DashboardHistoryEntry and JobRunStatusDto no longer copy the records they mirror line for line
+quartznet/quartznet	179	af63cba2e3919200230ce9196bb1225ed5de6e18	2026-10-18	5	5	669	The canary's store checks share one schedule, fire and read-back, and its Half check compares bits
+quartznet/quartznet	180	9f01d87ac86404e08d1f8c8ec4f10578fa8179fc	2026-12-02	12	1	878	The Jobs list stacks the failing badge over the status chip so neither runs into Succeeds within, every page writes a success window as a duration, and Job Detail's Health panel sits above Runs (#4502)
+quartznet/quartznet	181	a8913aa598dc7b509b4747d403f4e42f64ed6a06	2026-10-18	7	4	1018	QZ0007 warns of a trigger's cron schedule whose * seconds fire every second of a restricted minute or hour
+quartznet/quartznet	182	e61c63ea08be8b149db84462fd26fbdee15ad9b4	2026-10-05	3	1	597	A type-table write that fails after a round's batch says whose fire it was
+quartznet/quartznet	183	914ca4bd025490de85a39af4814a2f251baa2598	2026-11-23	13	2	1170	The move off AppAny rebuilds no table, and its migration's Down is empty
+quartznet/quartznet	184	80bda9829169f23fe57b5078d8d0f12de42b8d9c	2026-09-27	5	2	1177	A store's shutdown gives up on its loop in wall time, whatever clock it keeps
+quartznet/quartznet	185	6f25dba36aa156d202c660365e1b7bbb3da8767a	2026-11-24	5	3	583	The in-memory history keeps a status per trigger, which the recorder tells it a finalized firing leaves out
+quartznet/quartznet	186	3a95c65de10b5efe11b1da9138bb3f6968e31398	2026-12-02	2	1	82	MCP's refusal event 9501 says it covers a refusal by the application's auditor too (#4505)
+quartznet/quartznet	187	fb8544c080ac1a74f2f65e1e37194f2142e2299f	2026-10-05	15	6	864	A job listener hears a running job's progress as the store is written, and its last report before JobWasExecuted
+quartznet/quartznet	188	56b92c821e23c8aff6de2498db605c301c606fe9	2026-09-26	11	4	996	Acquisition asks a job's stored row whether it may run concurrently
+quartznet/quartznet	189	645230ac72960c1033ef397adf8b0c05731a0ee4	2026-10-05	3	1	620	A candidate another node fired meanwhile is a race lost, not a trigger without a schedule
+quartznet/quartznet	190	934c55e161f01bde85db3d7be06a3afe4bf675db	2026-10-18	7	3	1146	The scheduler canary runs a store on a schema Quartz.Weasel.SQLite made, and one over a registered DbDataSource
+quartznet/quartznet	191	860a510c20f3eabe433d35f9e40c9a8ed1bace4e	2026-12-02	4	2	275	The dashboard's warning that the application's audit could not record a change says how the change ended - done, changed nothing, failed or refused - and names the trigger, job, selection, group, calendar or firing it was done to, so it never contradicts the page's own toast (#4505)
+quartznet/quartznet	192	a086d11195efc7e3a7d00fff26d9db39416b1bf9	2026-09-29	2	2	537	The wire canary runs under one deadline and passes its clock where an overload takes one
+quartznet/quartznet	193	b43f72703e34d36ac713b2fe94373e5c86ad2f90	2026-11-24	11	2	620	The Overview lists what needs attention: failing jobs, overdue triggers and the day's runs
+quartznet/quartznet	194	4ae82aa2bcf0d9b9449f79b7245e5d5e3e9c6b7d	2026-10-19	13	3	1038	Every dashboard trigger page shows the trigger's upcoming fires, read through the data source
+quartznet/quartznet	195	e678c71c9be13f90838179deae6cb982ee3df20c	2026-10-05	3	3	428	The wire canary reads a listing from a host newer than its client
+quartznet/quartznet	196	16c93b4686864d82026332c2b510254c1fb11365	2026-10-05	2	1	688	An unexpected throw firing one trigger in the in-memory round fails that trigger alone
+quartznet/quartznet	197	1b7a363fb477125c6988671e11dcda08e15152b3	2026-09-29	10	4	471	A metric that throws while it is written costs the run its metrics, not its history row
+quartznet/quartznet	198	c2eac4c7a34c53273607bbbce2ff97a51dcaef90	2026-12-23	7	2	1017	The health check reports a clustered node with no check-in row (#4641)
+quartznet/quartznet	199	a467cef107c13fe63e82ee5bb539e777c8cebcda	2026-12-02	3	1	946	AddQuartzDashboard adds its hub payload format with AddSignalRCore, so a host's WebSocket keep-alive stands beside its Blazor Server (#4521)
+quartznet/quartznet	200	a0ec822220c7a6f8deda00534e737479939fdbcc	2026-10-05	8	5	1226	An occurrence is reported as out of retries only under the policy its trigger applied, and an inherited policy with no room settles quietly
+quartznet/quartznet	201	ecf0d01038deccf4614c736223f1274ea01294e7	2026-11-24	2	1	294	HttpScheduler reads the Quartz-Target echo percent-encoded, as the host writes it
+quartznet/quartznet	202	6777aae22eed25ba469f7b3297430a2fe2ef7c70	2026-09-28	11	10	851	The cron parser reaches nothing outside its own files but TriggerConstants
+quartznet/quartznet	203	9147aedf40414537ea71e58fb5ad99c768a6c19e	2026-11-24	4	1	534	The dashboard documentation describes the 4.9 triage panels, and "Nothing is firing" points at them
+quartznet/quartznet	204	41d4f9e3a05da40a8a8ad5700bcbc2657f1f4f99	2026-11-30	9	2	522	The dashboard paints its first frame in the stored theme, time zone and sidebar, and its circuit starts from the same ones
+quartznet/quartznet	205	5c527cdd28622ea393565ae1425cff5c997692a7	2026-11-30	6	2	167	A subclass of a shipped delegate deletes a spent trigger only while it is the row the completion read (#4454)
+quartznet/quartznet	206	85bd32074acf6988e3ae7f6f95588bbd6ad5dc01	2026-09-27	15	2	1911	Advancing a TimeProvider wakes the scheduler loop, and a job context can be built in one line
+quartznet/quartznet	207	e91e013fd3af9f21c971a6e2779ebdb19728a90f	2026-11-13	4	1	877	Cluster and hand-back recovery build the recovery trigger as startup recovery does: from the original's scheduled time, and never as a misfire
+quartznet/quartznet	208	69051bc20f84f8550d14bcf3b675974e3f32e23a	2026-12-02	6	3	262	The cluster observer is documented as shipping in 4.9.2, its how-to says an interrupt from an admin process under an external election throws naming the node, and the start-up it refuses is described as a clustered store runs it, recovering at its first check-in (#4519)
+quartznet/quartznet	209	23a28919a738542f07f8217a515203fc08b48aef	2026-11-30	2	1	115	A completion that deletes a spent trigger through a delegate not derived from StdAdoDelegate takes the trigger lock
+quartznet/quartznet	210	dafa4293ee9e38b474626672bb0486050b26d135	2026-12-07	13	8	2161	A stored trigger that can no longer be read back into a trigger is stored ERROR, where it stopped the whole scheduler
+quartznet/quartznet	211	5de01019f5620c88bb0e4deff66190052211b0b0	2026-09-26	11	3	1173	Every log line of a firing can say which firing it is, for an application that asks
+quartznet/quartznet	212	92842df8d6c64c3e293647d98c07a25b46448d06	2026-11-24	12	9	1064	A policy is asked about the target a request reaches, in its own spelling, and the host refuses a token in the API's address
+quartznet/quartznet	213	5e8269c9f2e86bedee3d354c83aeaae4f1c4003c	2026-12-07	5	1	475	A cron month or day name written out in full, and anything after a month name, a name range or a step, is refused, where the parser dropped it
+quartznet/quartznet	214	6f9e43ca9313dd0ac3d9c7ec23b5a1fc3bef76d1	2026-11-28	2	1	89	The dashboard agent applies the origin and exception-type filters a History page asks for
+quartznet/quartznet	215	179a4d20e4920ec51cb52dc87101005fb2519155	2026-09-29	11	3	948	A second native canary runs the HTTP API's wire path on every pull request
+quartznet/quartznet	216	26160d4745344027590d8495217fc15822b9c507	2026-10-17	7	3	1371	A coercion the TypeConverter switch refuses is logged as a warning even when property mismatches are ignored
+quartznet/quartznet	217	924ebaff304b2da46811cb7f78e7720b506a3200	2026-12-14	13	7	801	IJobRunReport carries Items, and JobExecutionException.FromReport builds the exception a reported failure is handed over as (#4589)
+quartznet/quartznet	218	6e63f48657e894295038a16ca4b9ce613355f9c8	2026-11-10	8	4	955	The commit check waits for a commit still in flight before it reads whether the fire landed
+quartznet/quartznet	219	ec25aabfa730340a902ed1ec6766a6b81714ab0a	2026-12-24	7	3	472	A misfired trigger rescheduled to a near time reports that time, not the missed one (#4661)
+quartznet/quartznet	220	3d4136f6d7bd2d8e6b4da80396650da71889f783	2026-10-18	8	2	847	A trigger re-applied at startup keeps its previous fire time
+quartznet/quartznet	221	1ae775ae351d94cbb628bcf5fbd944b797d36c73	2026-09-26	4	2	778	An acquisition statement without IS_NONCONCURRENT still acquires
+quartznet/quartznet	222	2b0a38e2fc586907def8429206452400413b3543	2026-10-05	10	4	715	The job duration histogram carries the run's result, as the execution history classifies it
+quartznet/quartznet	223	30a80e840d90d18762c6898e9e441292d9e06093	2026-11-24	2	1	72	tools/list offers list_schedulers alone to a request it cannot ask about
+quartznet/quartznet	224	6ebf45b6e6c9655d670548adb893ce4f8a70ad65	2026-12-02	5	3	275	Both history stores count a row's items when the row comes without its counts, and keep its list to the 16 KB a row holds, through one rule, ExecutionItemsWriter.AsStored, so a row built outside the recorder shows its items on the run page and answers the failed-items filter (#4520)
+quartznet/quartznet	225	a5b16dcc43aeee085a01ede274d718b2f95259f0	2026-10-05	14	10	1260	The HTTP client reads a name it does not know, in a listing or a live event
+quartznet/quartznet	226	5166793cf2b568a1cd2517e3b353e21bee12b7c6	2026-10-18	7	4	982	A node that loses every row it reached for to another node looks again soon
+quartznet/quartznet	227	e79405b3d6fb31a2ccfc380702825e43c3064c5b	2026-11-30	12	8	103	A trigger's history query can include the slots backfilled for it, matched on their keys in both stores
+quartznet/quartznet	228	367332a918074baa6e006285eca6c194585f276a	2026-11-24	9	1	1038	The Triggers listing shows each trigger's last run and how many of its occurrences in a row failed
+quartznet/quartznet	229	a489446f371136f8588877ec1d3053ecfc88b52e	2026-11-30	3	2	205	SQL Server compiles a trigger's run statistics for the trigger it reads, so a plan cached for another trigger no longer reads a busy trigger's history in close to a second or a rare one's in a tenth of one
+quartznet/quartznet	230	3f04eaed0eba44dc26439d987f910a9106ecfc28	2026-10-15	10	5	688	A recovered trigger keeps the execution group of the firing it replays
+quartznet/quartznet	231	90e4812a54d61629b7645f82d50aef78ad2741dc	2026-10-18	5	2	924	The scheduler logs event 5112 when it stores a cron trigger whose * seconds fire every second of a restricted minute or hour
+quartznet/quartznet	232	274148a10da3e978003c4e98d3aa6d1753f3d086	2026-10-18	8	5	873	Job data converts DateOnly, TimeOnly, Half, Int128 and UInt128 from strings without a TypeConverter
+quartznet/quartznet	233	f9758e0ffecc92f0d6e09e33240591451ad4e7b7	2026-11-24	7	1	634	The chart keeps a readable time label at every width, the Cluster table scrolls in its card, and the search's listing rows take the shared link colour
+quartznet/quartznet	234	9c838f48277909a46e90be754454565c16fddd42	2026-09-28	3	1	581	Each rejection the cron parser words for itself is asserted, and the splitter keeps the overload it is called through
+quartznet/quartznet	235	921c9f8931091c7e0c424110bf99d5267df17447	2026-11-24	8	3	762	QuartzHttpApiOptions.AllowedOrigins refuses a browser request from an unlisted origin, so a cross-site form cannot reach a bodiless mutating route
+quartznet/quartznet	236	a0d6f37479076cd3bbcadaf711d8f3b0f0e8bf3a	2026-11-24	15	2	1568	The calendar pages fix the browser check's findings: dialogs fit a phone, the annual grid is one tab stop, and each editor says what it will save
+quartznet/quartznet	237	65dfa3a0b239bc1e8baddaf767479dd357e30272	2026-12-23	2	1	337	A schema check the database did not answer gives no advice about the schema (#4653)
+quartznet/quartznet	238	bcd52173253635144681a3bb8310ad73e07de11d	2026-10-26	7	4	1742	TimeZones.FindById resolves the tzdata legacy names, and the Windows ids CLDR maps to them, on a system without tzdata-legacy
+quartznet/quartznet	239	4e9be8101265d019d147e601bdb39d7581b2a5f0	2026-11-24	11	6	937	The dashboard host serves the scheduler HTTP API for its fleet when asked, to bearer callers only, behind the origin guard
+quartznet/quartznet	240	a99ed71a7911ded4da4d820853b16d8016ea0b93	2026-11-03	10	2	903	An operator is not offered Run again of a run that carried input, and is told it needs Administer rather than refused
+quartznet/quartznet	241	a251a9f0107b75b131ecb2e6ee89e9b98099f87d	2026-11-16	4	1	252	Restore the Timeline content scrollbar and keep the card corners rounded.
+quartznet/quartznet	242	bfdc22f407509dc209a8ce205c1e6fe13b750af4	2026-11-24	7	4	529	The dashboard's Action Log enters what the HTTP API of its process changed or refused, and says which surface each entry came through
+quartznet/quartznet	243	316c16ef14912cb60eac98cf2f67ae5db1440a92	2026-11-24	3	1	686	A wrapped key breaks between its words, never inside one
+quartznet/quartznet	244	00e9afdab0e3a321ddcb893f6dcf5b7996c995d8	2026-10-19	8	5	684	A re-applied trigger that names no time zone keeps its run state under a default zone
+quartznet/quartznet	245	7f7c23e37463406348a4d7b9f0e8f8271cd557b4	2026-10-19	1	1	100	An unresolvable default time zone id throws where it is refused, with no unreachable return after it
+quartznet/quartznet	246	fdbe719a266a1aef3e96b91957997872977a92d4	2026-11-12	5	1	734	The run chart keeps its height at any width, so a wide monitor widens its time axis instead of enlarging it
+quartznet/quartznet	247	6bbefc498fc322653315c210e39d64ae09b7127c	2026-11-16	4	2	896	A cron field that reaches one value reads as that value, an overnight hour range under a day filter shows as written, and a trigger whose description throws leaves only its own listing row undescribed
+quartznet/quartznet	248	aab2ec873eeaf92bc9967ba5194fd1929dab6237	2026-09-27	14	4	2230	One schedule costs less: no wake for a later trigger, listener snapshots built on change
+quartznet/quartznet	249	1730edda9d43ac4fb992fca29be7c6e28d38b52b	2026-11-16	4	2	82	Measure Timeline menu space in JS and decide the flip in C# before the menu opens.
+quartznet/quartznet	250	3594592873b12adf69a77d791a8862facf4d8d2d	2026-09-28	3	1	410	The ambient logger factory's readers no longer include TimeZones
+quartznet/quartznet	251	9f2a1ef0d0e0be629a45d50f50bf20a4ab5b2356	2026-09-28	10	4	1278	HttpScheduler escapes every value it puts in a path or a matcher query, and refuses one no escaping brings back
+quartznet/quartznet	252	71bea36480ac7c94cea21fc45040099dd8e4e0ee	2026-09-28	1	1	87	Throw forwards what the cron parser also throws to CronThrow, so the helpers exist once
+quartznet/quartznet	253	a23043ac7959d76e58d330235fcd3a60131d950b	2026-12-02	3	1	172	AddQuartzDashboard registers Blazor Server only when the application has not, so a host's circuit hub options and circuit options stand whichever of the two registers first (#4521)
+quartznet/quartznet	254	b4169307cb6c0ec4395526711b3577e1e44dbcdd	2026-11-16	12	4	1019	A round that fires apart fires only what this node's reservations still hold, and a start that keeps losing a trigger to its firing leaves it as stored and goes on
+quartznet/quartznet	255	a824171dff95926c8f1a6e421f1340517fd66278	2026-11-28	3	2	85	AdoJobStore: release an acquired trigger only while its stored next fire time matches
+quartznet/quartznet	256	d7ad04da4f5b998af20cff6ef49135eb57e4b4ad	2026-11-28	7	1	138	A row with no delay calls its time Due, and Late is written as the dashboard's other durations are, 4 min 12 s, wrapping between its parts
+quartznet/quartznet	257	a40f8bc73ad4585655096031868c39bfce6de49c	2026-09-29	2	1	328	A history filter reads a result or reason by its number too, as every enum on the wire is read
+quartznet/quartznet	258	b20bbc7525bca75ee06cd951bbf96b0bead65f27	2026-11-30	8	2	233	History reads a trigger without its backfills only for a host too old for them, its label follows the Origin filter and says what a row from before 4.9 hides, and the Triggers failing badge says what it counts and what its link lists
+quartznet/quartznet	259	ddc2afff2df25c062c40698e2f8a787a5744b050	2026-11-22	6	5	558	A calendar in one time zone no longer equals the same calendar in another
+quartznet/quartznet	260	229ec4b7fe041e42103ff66432448045774daeb1	2026-11-23	11	6	820	A continuation whose chain of parents leads back to it is refused at the call
+quartznet/quartznet	261	045742449e399b5055505faf2565f51ab5b89a59	2026-09-27	7	2	639	The store logs the lock handler it was handed, not only the one it built
+quartznet/quartznet	262	7dcef7c9ea6e42f543c92684ab561680fdcb3c4a	2026-11-16	4	2	918	The Timeline code-behind names ComponentBase, so docfx documents Quartz.Dashboard on the .NET 11 SDK
+quartznet/quartznet	263	12f96122bb1a851e8f9dbb04f1ab8194eb8333a7	2026-12-01	14	2	1517	The Agenda opens under a custom dashboard path, since every navigation to a dashboard location is an absolute URI built from the dashboard root
+quartznet/quartznet	264	9c3a9b955d367af180cd05c2c2c64d5750214050	2026-11-21	9	3	626	A scheduler can turn off the store spans of calls made outside any activity, so an idle scheduler stops exporting a trace every poll (#4343)
+quartznet/quartznet	265	76901cf16d2eb8d30af258aebd6c8a7fa08c6a52	2026-11-14	2	1	79	Keep the reflection fallback when the agent hub configures SignalR JSON options
+quartznet/quartznet	266	3b137429c857556a455913a420df911127abe084	2026-12-02	9	3	1029	The health check reads declared windows off the probe's token and answers from the last reading while the next is made, QuartzHealthCheckOptions.ReadDeclaredWindows turns that reading off, and with no history the jobs are read once per process (#4502)
+quartznet/quartznet	267	091a45b8b30e988e0e4986c470c55eb16e341199	2026-11-09	9	4	639	A transaction its driver has disposed counts as ended, so a failed commit on Npgsql is reported as itself rather than as ObjectDisposedException
+quartznet/quartznet	268	7fff1936b2a2eb0facacf6fc54687f62cf9f9074	2026-12-25	5	2	282	The MCP pause tools take a reason no longer than a store keeps (#4668)
+quartznet/quartznet	269	d89f4c0a6a82a89b70e74348595433d7a0709a56	2026-09-27	11	3	822	A delegate job written as a lambda or a method group is bound when it is compiled
+quartznet/quartznet	270	953ff2f6041f1ce76c04f60cb9a5bd449d301b88	2026-12-02	11	4	160	The dashboard records its visitor as who asked for a Run now, a Run again or a backfill, and shows the requester on the History badge and under the run's origin (#4504)
+quartznet/quartznet	271	c40fa7b922d7e66d1f353a105b27b08ed46fc102	2026-11-28	4	2	122	The run shell reads the clock once for a firing's start delay, and the histogram and the history row keep that one reading
+quartznet/quartznet	272	f83b9287dcdfc012527698f8c7193bf0d9f19718	2026-11-24	7	1	650	A reschedule computes its first fire when it is confirmed, and a typed QRTZ_ key never overwrites Quartz's own entry
+quartznet/quartznet	273	dcaca803593f759e9d99bdc6d4ff1740f8ac366b	2026-11-23	4	1	688	A trigger replaced in memory by one of another key settles what waited for the old key, as a deletion does
+quartznet/quartznet	274	d9a5649d1eb9799faeea69b974b678a3e4d99f2e	2026-09-28	7	4	541	QuartzEnvironment is gone, with the two log events only it raised
+quartznet/quartznet	275	a9ff240c91fa643234132fc431d0031ed6ac7483	2026-10-16	3	3	83	The two routing lists share one validator for the rule that only one of them is set
+quartznet/quartznet	276	8f2de9b2ca29573b58869b81051a5b7651ff72b4	2026-11-16	13	1	541	Jobs, Triggers, the job and trigger pages, Calendars, a calendar and Schedulers have a Refresh button, and the header's status is read with it
+quartznet/quartznet	277	1c9e1ee47b0b4d96445486dba74a1cc4c8fc246a	2026-11-16	5	1	108	The Timeline's busy bars keep a clickable gap including the last run, and narrow column heads stay readable.
+quartznet/quartznet	278	221c35548be577cda71eeb7156eab8f6e0c45b60	2026-11-30	5	2	182	A trigger's run statistics with its backfills read its own rows and its slots' as the two branches its history page reads, so the chart no longer walks every trigger's rows on SQLite
+quartznet/quartznet	279	73b26c9541b74952860c92971002dd134615e94b	2026-09-28	10	4	1141	A node acquiring one trigger at a time reads past an execution group at its limit
+quartznet/quartznet	280	d770203eeccd9fc047a8101f5f41e95cfd370c90	2026-10-18	15	10	1014	The database execution history can write behind, folding each job's runs into one status update per flush
+quartznet/quartznet	281	6ef7156e2bf446fe371e3943cecac014890e7a99	2026-12-02	12	6	202	An attached store's probe and windows, and a runtime tenant, take a data source or a named connection string from the application's container after their own, and never dispose what they took from there (#4518)
+quartznet/quartznet	282	7f01fb39f8db82b8539736a44110b517dd1f772c	2026-11-03	2	1	1066	A dashboard at a custom path serves the whole _framework tree under its path, so the .NET 11 SDK's hot-reload initializer loads in a Debug build
+quartznet/quartznet	283	219f6d30b35c207d1b7581c2d5fa8c829227766b	2026-10-05	13	5	1120	The History and Job Detail pages chart runs over time, stacked by result, with the duration percentiles beneath
+quartznet/quartznet	284	b3081258478781d1771c65fd5172847a972d798e	2026-11-28	10	3	852	The history routes that read rows answer 501 when the store cannot read them, as the status and statistics routes do, and the HTTP client raises it as NotSupportedException
+quartznet/quartznet	285	ebbfbb7a1517531177a2243cf0f44b361a0637a5	2026-11-16	3	1	95	Address #4325 review: keep sticky/menus, only cap a floor last bar, and size heads to the card.
+quartznet/quartznet	286	ebed8e5413a2ce99cdfff3497417d6415b98b0d3	2026-10-19	10	4	728	A clustered node with a generated instance id warns about triggers pinned to a fixed node
+quartznet/quartznet	287	a0e8709e2131bfddd60c977d192b4fd23e954e79	2026-12-02	8	1	187	Who asked for a firing takes no part in FiringOccurrence's equality, so backfills of one slot by two people stay one occurrence, and the HTTP API docs say requestedBy is the caller's word (#4504)
+quartznet/quartznet	288	1e072e13687cf4dab9bde84981b5e51bc72eacdf	2026-09-28	14	3	1518	A trigger whose fire fails is rolled back alone, and the rest of the batch fires again without it
+quartznet/quartznet	289	49f953554d8a81a9a9e598b22e830c7805bd036e	2026-12-20	4	2	914	A NameValueCollection either object serializer read is written back as the object it holds (#4622)
+quartznet/quartznet	290	ce7d1a48ac966ecf577a92ae150df5c9bddeee84	2026-11-28	7	2	120	An execution's origin travels over the HTTP API as its name, and the HTTP client reads one it does not know as no origin
+quartznet/quartznet	291	466f1898b5562bec4b4b68cb8df7aaead134cc96	2026-12-21	8	4	3669	Schema validation reads no row, and provisioning takes only the database's word for a missing column (#4629)
+quartznet/quartznet	292	a8fe0c9672f0c90224d18c8ddd0f5f04b43077eb	2026-11-21	5	2	1604	The IScheduler a container injects is disposable synchronously too, so ServiceProvider.Dispose() shuts the scheduler down rather than throwing
+quartznet/quartznet	293	98c6958ca6e8b21685425a1727a75df4e8858a94	2026-11-03	7	4	601	UseDashboardAgent reads Quartz:DashboardAgent, and the Wire canary dials its agent from configuration
+quartznet/quartznet	294	39d082121583346c6a2bcbc6df68f349c0086a2e	2026-11-09	2	1	68	fix: honor CPU-count fallback in QueuedTaskScheduler worker creation
+quartznet/quartznet	295	e35b37cc105af11282493539fa1d8eb1abc94d30	2026-09-27	5	2	1447	RAMJobStore advances a cron trigger's copy with the stored trigger's computation
+quartznet/quartznet	296	e9fed78f5da3921217a68231696063512cefb623	2026-11-16	5	2	782	Pausing a group that is already paused on RAMJobStore pauses every member of it again and names the group in its answer, as the ADO.NET store does
+quartznet/quartznet	297	1bfa3e3804d7f77add7e10317fd22888fe980fc3	2026-10-20	3	3	353	The JSON schedule is read in a method of its own, and AddConfiguredTrigger sits after the AddTrigger overloads
+quartznet/quartznet	298	de5dcc6c771e5a81cb77ca04c774b631289bffc5	2026-10-18	15	7	525	The HTTP API, its client, the agent and the dashboard carry the trigger and firing lookups
+quartznet/quartznet	299	560d69480db9b1f48606a2426096696dd077d91f	2026-10-19	13	7	1091	A recovered firing of an ungrouped trigger counts against its trigger group's execution limit, not RECOVERING_JOBS
+quartznet/quartznet	300	4fc316faa93cc08514337d4e0c922c73287ec87e	2026-10-16	13	10	2390	A clustered firing round takes one read per concern, and a one-off completes in one read and one write
+quartznet/quartznet	301	437f35b882a0bdb47e50c7419a88d49867759738	2026-11-03	2	2	451	Unsecured mode reads the route table to find an Administer operation, rather than probing the role policy
+quartznet/quartznet	302	43e2e7e9ababe0be7c61a544936bd75f1df90699	2026-11-09	3	2	161	The enlisted-transaction refusal names a disposed transaction too, and the helper's remark lists every driver that detaches and the one Npgsql case it cannot see
+quartznet/quartznet	303	74b72a76d0a1b274c57f21037fd07a5ad181c406	2026-11-28	4	2	787	With TraceRootStoreOperations off, the interrupt-request read after each cluster check-in runs under the unrecorded stand-in
+quartznet/quartznet	304	8655d7468af325fae0520c31054a0c4cc51bb723	2026-11-24	9	2	842	Job Detail adds a trigger of any kind to a stored job, and Trigger Detail duplicates one through the same form
+quartznet/quartznet	305	fde0fa8635513ceb26e10505988a511e0c218f88	2026-10-05	15	7	1783	A delegate of somebody's own keeps every override called when a round fires on acquisition
+quartznet/quartznet	306	6ecb807f5c33fa18c3b0e73e94e927d4ae464d04	2026-10-18	10	6	776	SQL Server keeps 4.5's firing rounds in 4.6
+quartznet/quartznet	307	002e3998ef69c7ce95109f66f70337351122001c	2026-09-28	12	8	1032	A scheduler with a job factory of its own registers none of its job types in the container
+quartznet/quartznet	308	2e3dc5c3fc9d04ce663ea615f9ab06dcf52d0004	2026-09-28	2	1	580	The cron builder names its interval fields itself, and a test compiles the parser's files alone
+quartznet/quartznet	309	21513dce3e648c45ac4bfa31557067790345cefd	2026-11-23	5	3	383	An idle cluster node does not read its interrupt requests after a check-in
+quartznet/quartznet	310	074ab56e31087abc19794a79f156bd2d08afc2a4	2026-12-21	4	2	198	Improve schema validation error message for database timeouts (#4610)
+quartznet/quartznet	311	bfb47b2a93aabb0237e9b1e6dc91779104feb0ad	2026-10-05	12	2	1666	The Quartz.Weasel packages need Weasel 9.39.0, and Quartz.Weasel.Oracle drops its fetch-size builder
+quartznet/quartznet	312	88d3497baf583b1b51c20571b89b5dbca57c66bc	2026-11-24	8	1	886	Every built-in calendar type can be created and edited, and Calendar Detail says which triggers use it
+quartznet/quartznet	313	4a29e014ef1e61227140e96264c49cf64cd3183d	2026-09-26	12	5	1740	A captured log reaches its column whole on Oracle and SQL Server
+quartznet/quartznet	314	061051772092831472f926f488a2a9f12d3a24f1	2026-12-02	7	5	209	A data source factory in an attached store's probe or window, or in a runtime tenant, reads an options type from whichever container configured it, by the one rule a runtime scheduler's components already used (#4518)
+quartznet/quartznet	315	8b0f9e4dac9dec04899532fe1f9ac98e59a80b30	2026-11-24	7	1	777	Trigger Detail reads once per trigger, folds a clean diagnosis to one line, and the mixed-version banner claims only what holds on every database
+quartznet/quartznet	316	ed7be5a74d41768a78ce9e4440f1b36d3d7a42a0	2026-10-18	10	4	538	Execution history is looked up by exact trigger key and by fire instance id
+quartznet/quartznet	317	b0d4dd0b7b62f4d4ee9bbac6bfb4df32ee1af5f3	2026-09-28	9	2	1049	The dashboard backfills a trigger from its detail page
+quartznet/quartznet	318	8d74ee0dd9b55865e6b4390c237735f750657f36	2026-10-18	10	5	1366	A manual or startup firing carries its job's execution group
+quartznet/quartznet	319	737e8d37dcfbd671933b98107139c11a27d56eea	2026-10-05	14	4	1886	A lock-free Weasel apply retries only a lost race, and fails as a SchedulerException
+quartznet/quartznet	320	d3a7183a321f61e5bb3893285c07b3cc2179a22f	2026-09-30	9	1	809	ProvisionSchema() on SQL Server creates no BLOB_TRIGGERS foreign key, as tables_sqlServer.sql never has
+quartznet/quartznet	321	dcb9ee640a0eaa8ec414a9584181424f4424c471	2026-12-23	5	2	951	Why isn't it firing? says when the node has not checked in to its cluster (#4644)
+quartznet/quartznet	322	5ee577574a202b024c924b81d5b006a63a0d6f06	2026-12-02	8	1	341	History's item chip reads "1 failed" whole at every width, and the run page's items scroll in a bounded box under their count line and note, with a fixed result column, the count line close under its heading, the chip beside the result without a separator, and a shorter note: "Showing 464 of 2,000 items; every failed item is listed first." (#4520)
+quartznet/quartznet	323	d2f5664da1c291d9046eae6779638a631e28a8d4	2026-11-10	3	1	907	A completion that arrives after the ADO.NET store has shut down is refused, so its fired-trigger row stays for recovery
+quartznet/quartznet	324	847ee2fc81befe81256063b1f834f2edca8ff6c3	2026-12-23	5	1	786	A scheduler shut down inside its inline start does not keep the others from starting (#4643)
+quartznet/quartznet	325	9a57caecf72eef5c69a983a04deb7ffb10508d9d	2026-10-18	9	4	1357	JobExecutionContextBuilder sets recovery, retry, refire, calendar, cancellation and its clock, and JobRunTime counts on the scheduler's TimeProvider
+quartznet/quartznet	326	7ecf17e197743b84646f914c637b5337bcf762e4	2026-11-24	13	1	1331	Trigger Detail names the running firing that holds a serial job's executing trigger, and the triage pages settle on narrow screens
+quartznet/quartznet	327	23ab8e04b8ee73322747e134970bc688f0224c1d	2026-11-30	9	2	180	The dashboard's history of one trigger lists the slots backfilled for it, falls back to the trigger alone against a host older than 4.9, and a slot's execution links to its trigger
+quartznet/quartznet	328	2ddeb469928b5356def41be336751aa38f5c242d	2026-11-30	10	7	157	The HTTP API, its history client, the dashboard agent and the MCP history tool carry includeBackfills, and the client refuses it before a host older than 4.9
+quartznet/quartznet	329	b17958a3abee6ace19e0f3422ca455fcaa6df68f	2026-12-01	10	2	917	Adding the dashboard leaves the application's execution history bounds as it set them, and the overview's misfire tile counts over the history's own misfire window (#4499)
+quartznet/quartznet	330	f8ca12f87ee6567770067fb522abc53dcba13125	2026-12-07	5	1	932	A step after a month name is read, so JAN/2 is 1/2 and JAN-JUN/2 is 1-6/2, where the step was dropped
+quartznet/quartznet	331	c2c5a8f01534c07e8c5aca47d6ab5401dd11eab1	2026-09-27	5	3	990	A row-lock handler stops retrying inside a transaction the database has ended
+quartznet/quartznet	332	d4af07a5c7dfcd67db22524fc0393580d3305449	2026-10-18	12	6	1081	A job or trigger registered without an identity warns when a persistent store keeps it
+quartznet/quartznet	333	a94922ad3b1c2efa6d2613916fa2f386aede6681	2026-10-18	1	1	520	ValueConverter reads a string through two parsers, one per family of target, under the complexity limit
+quartznet/quartznet	334	4e08e9100cb2d85f631008b4a1f9eecef3155db7	2026-10-06	13	9	1668	A firing handed back keeps what awaits it, its job's data and its original markers, and a wrapped store hands back too
+quartznet/quartznet	335	f407c1194f45e90d335a95567488532f2531879a	2026-11-24	3	2	560	A target is answered not reachable only when nothing was sent, and a change that may have run says so
+quartznet/quartznet	336	523c9b98528c5530764f8de6e1f5a9adea42dc2a	2026-09-27	15	5	1446	The misfire pass settles a continuation whose parent no longer exists
+quartznet/quartznet	337	aa0d3828086a0f19c247213607f9376564dbb50b	2026-12-25	7	5	601	Resuming a paused group that holds nothing reports the group (#4674)
+quartznet/quartznet	338	dc5c8d5df766999563889496e6edbf31dd1eb162	2026-10-05	6	2	396	QZ0006 reports a [RetryPolicy] delay that is not a TimeSpan, or is negative, at build time
+quartznet/quartznet	339	c04068991a64ff6e5e3241ed7183f9459d9c95dc	2026-10-05	2	1	123	A [RetryPolicy] read that fails wrapped in TargetInvocationException stays inside the job type's information
+quartznet/quartznet	340	54a13b1b462d31fa14f27f34d40b209863add16d	2026-11-24	9	3	146	Show log gives focus back to its button after the page has read again, and a scheduler that cannot read a running log answers 501 in its own words
+quartznet/quartznet	341	9764d521d525bd0697085de7a8846bec0afa25ab	2026-11-30	3	1	132	A transition hold the script could not release is taken off by a render, and the circuit opens on the scheduler the prerender showed
+quartznet/quartznet	342	39aca045d51049cef56f2838e86764f2cf472cce	2026-10-18	1	1	107	ValueConverter's fast-path summary says the five string-only targets take no route through an enum's number
+quartznet/quartznet	343	07dce4502a459dafa77d1028323be3e1ce1a00cc	2026-09-30	7	3	423	The execution history records the message the job threw, and the job's status repeats it
+quartznet/quartznet	344	5fd5e868e3fe40263539b2a0d5438280bd22c9e9	2026-11-24	8	1	1215	The ticked-days group carries its error, the calendar listing fits a phone, and a new row is shown clear of its toast
+quartznet/quartznet	345	9ec15091fcee8aac88b7ece088ca8e3d63d08f14	2026-11-21	5	1	238	TraceRootStoreOperations: the docs say it binds from configuration, name IdleWaitTime as the poll, and what a non-parent-based sampler and the ADO.NET store's own loops still export; tests pin the stand-in's properties and the failed call
+quartznet/quartznet	346	63373e07c1b73017432db60de1c567df6e9addff	2026-11-28	3	1	613	A release lets go of the BufferOne hold its own committed fire stored, and leaves a peer's hold at a later fire time alone
+quartznet/quartznet	347	c78674ab31743d2b876577e7dae79fc9caa12490	2026-11-23	11	5	921	QuartzTablesOptions.MaxIdentifierLength lets Quartz.EntityFrameworkCore name tables past 31 bytes on Firebird 4 and 5
+quartznet/quartznet	348	1d976d704db0c5ede16ebd74dea1b64beff262bb	2026-11-16	5	1	887	Both Quartz assets carry the GetTypeInfo<T> backfill, and the .NET 11 leg refuses a net10.0 test build
+quartznet/quartznet	349	161bce6b5ef57ae7791c81555e91d8f5ba27bc14	2026-11-03	1	1	633	A failed store check shuts its scheduler down, so a canary that fails exits rather than hanging
+quartznet/quartznet	350	7fdb41fea7baa8519585161745938fe994d6582f	2026-12-24	5	2	272	A RetryableActionErrorLogThreshold below 1 is refused at start-up (#4660)
+quartznet/quartznet	351	fa4ef466aa071fe9af40a1a3f7e1a25b9311c66b	2026-11-16	10	3	651	TriggerHeaderDto.ScheduleSummary holds what it held before 4.8, a simple trigger's summary included, and the dashboard reads the expression beside a schedule's words from an internal member
+quartznet/quartznet	352	abdc89ef804191880e459c41712ab60218bdc93c	2026-11-13	2	1	894	The history routes bind their result and reason lists from the query, so a GET without a Content-Type reaches them in every host
+quartznet/quartznet	353	b76b2d314054cdb64b795659305caa2ec9d2160c	2026-11-23	13	1	865	The Aspire example runs on Aspire 17: a Microsoft.NET.Sdk AppHost that adds its worker with AddDotnetProject
+quartznet/quartznet	354	17063cf0529cb666a4a69f5b2df6c1ec12b6d2de	2026-12-02	3	2	408	A job's properties are not set from Quartz's own QRTZ_ keys, so PropertyMismatchBehavior.Throw no longer fails every firing that carries a job input, a manual run's mark or a declared success window (#4502)
+quartznet/quartznet	355	a441b0fd532e96cb219877d36c4de927ee0d8dd2	2026-09-27	7	1	602	The delegate-job tests also run through the bindings the generator writes
+quartznet/quartznet	356	605a8cd2d4acadab5e6568943467ffc7dff66561	2026-10-05	14	7	872	Every page and doc comment says null inherits a retry policy and none refuses it, and where an inherited policy stays quiet
+quartznet/quartznet	357	cee5d05411348669a06c3b46a440773c5e184389	2026-10-15	7	4	1571	StdAdoDelegate leaves the trim baseline, and JsonSchedulingHelper keeps only the type loader it reads by name
+quartznet/quartznet	358	0b6722044e1b78e52b7948edbe8f485e9448e928	2026-10-19	6	1	435	CronExpressionBuilder leaves an unset seconds field at 0, not *
+quartznet/quartznet	359	ab0c87e59ed33bec115ccf78fe0d909ae2efa782	2026-12-14	4	1	987	The timeout-cause test waits for the JobInterrupted it asserts, and the docs say that notification is not ordered against the firing's completion (#4600)
+quartznet/quartznet	360	deb22de2afea9620f9ac3b421313c7d82f168d3d	2026-12-02	2	1	205	A JobRunReport's text, which the history-logging plugins log as a run's result, says how many items the run had and how many failed, Items = 20 (1 failed), rather than the type of the array that holds them (#4520)
+quartznet/quartznet	361	0d02fb1eae46ea1c6bbce4d1654e673f75458bfe	2026-12-14	9	3	1819	A trigger whose type row is missing is deleted with its job, and a read of it names the trigger, its type and the table (#4603) (#4606)
+quartznet/quartznet	362	e598c6b7b379f435c495a613f0740960318ac927	2026-11-24	15	6	759	The Weasel tests expect QRTZ_TRIGGER_STATUS on every dialect, and only a dialect's own "no such table" reads as a database without it
+quartznet/quartznet	363	48b75359f24c10ded990dcb29e1a64cb690f5f32	2026-09-29	4	2	777	The HTTP API answers its errors as problem details in a trimmed or native AOT host
+quartznet/quartznet	364	68f356f7a19f4f5d36d2c9269bf2b583f4f0398f	2026-09-27	3	3	933	Each IJobStore pause member sits beside the one it extends, and the pause docs say it once
+quartznet/quartznet	365	7e5452b13633719fb11157d86834fee133e74be3	2026-09-30	10	10	874	The Weasel dialects share the lock-free apply and the naming they have in common
+jellyfin/jellyfin	1	abb7a18434f27d1e0b271315b5dae6fdb82bd589	2026-10-05	2	1	128	Backport pull request #18265 from jellyfin/release-12.z
+jellyfin/jellyfin	2	b810b45a3acba27ec64a9f0c78568cdb362f52be	2026-11-20	1	1	97	Backport pull request #18568 from jellyfin/release-12.z
+jellyfin/jellyfin	3	ed76cb36e5df4b5e5608f5e9d311edf145126679	2026-11-19	3	3	101	Merge pull request #18305 from heyhippari/fix/do-not-log-secrets
+jellyfin/jellyfin	4	3142fcd12fc063ea4b4a181c2af7384e6f2c1683	2026-09-27	2	1	129	Backport pull request #18195 from jellyfin/release-12.z
+jellyfin/jellyfin	5	0ca7042ed7220a792651032b8dcee3e16042cbbb	2026-10-05	4	1	123	Backport pull request #18264 from jellyfin/release-12.z
+jellyfin/jellyfin	6	586a81af64a18fd443d85a80a52c4e894b186f26	2026-10-26	4	1	114	Backport pull request #18267 from jellyfin/release-12.z
+jellyfin/jellyfin	7	f89279fc4bd33d47623284ad337d3bc5aa6dd282	2026-10-05	4	2	108	Backport pull request #18283 from jellyfin/release-12.z
+jellyfin/jellyfin	8	ce2884c0efbe3e973d757504a418900fc83671b5	2026-11-29	3	2	262	Fix superseded plugins being reactivated during catalog refresh (#18773)
+jellyfin/jellyfin	9	e31699cd3eee6d90d12f6308bdb85aecba2a1eaf	2026-09-27	4	2	118	Backport pull request #18148 from jellyfin/release-12.z
+jellyfin/jellyfin	10	3182f7bf057f242709c831155dd8848a4324b9e4	2026-12-20	2	1	133	Always open log files with FileShare.ReadWrite (#18798)
+jellyfin/jellyfin	11	4a9f8697d5b3ac4a294a93f871c355ff6f0b87fe	2026-10-26	1	1	131	Backport pull request #18325 from jellyfin/release-12.z
+jellyfin/jellyfin	12	ddb9fb275e946b53dd9faac9d65002b47833821b	2026-11-20	12	7	117	Backport pull request #18258 from jellyfin/release-12.z
+jellyfin/jellyfin	13	faef2fa6582f358392756d4d4e13ac6121eba9bc	2026-09-27	3	1	110	Backport pull request #18061 from jellyfin/release-12.z
+jellyfin/jellyfin	14	cb7ee5c70e921e2f61361165a082cd216af1c1b4	2026-12-20	13	8	250	deprecate remaining startup wizard endpoints (#18677)
+jellyfin/jellyfin	15	054706333d0c76b2fe676c91fbdf19b39d3d7b8b	2026-10-13	5	1	101	Backport pull request #18243 from jellyfin/release-12.z
+jellyfin/jellyfin	16	6bbcf9ccf89d1f123047ed582a76cd46625271df	2026-12-20	2	1	110	Backport pull request #18579 from jellyfin/release-12.z
+jellyfin/jellyfin	17	4902205dd4c9d4db882db20606a7596cf5334e68	2026-09-27	2	1	124	Backport pull request #18161 from jellyfin/release-12.z
+jellyfin/jellyfin	18	23c4db871f3ff4f263dd79ae0be3d6549b0ed484	2026-09-27	1	1	102	Backport pull request #18073 from jellyfin/release-12.z
+jellyfin/jellyfin	19	a2bd48c1d235b929b20047d124382f83d9830668	2026-10-05	3	2	110	Backport pull request #18278 from jellyfin/release-12.z
+jellyfin/jellyfin	20	3f087eb4a54c7088e381d9e466a2978b6fb30e30	2026-10-05	3	1	110	Backport pull request #18223 from jellyfin/release-12.z
+jellyfin/jellyfin	21	017f9ba4652f5d5e5b747661324e56b1454e7f3e	2026-09-27	1	1	100	Backport pull request #18107 from jellyfin/release-12.z
+jellyfin/jellyfin	22	3114520c87579eb5cf150e4d764f59fd32f39412	2026-10-05	2	1	118	Backport pull request #18279 from jellyfin/release-12.z
+jellyfin/jellyfin	23	c5f5377e00b64058b5c04ca82cefd6cb646a3638	2026-09-27	4	3	126	Backport pull request #18196 from jellyfin/release-12.z
+jellyfin/jellyfin	24	f32b8d3b843fab86c011dc9bc44ebc63c142e1a8	2026-09-27	2	1	110	Backport pull request #17964 from jellyfin/release-12.z
+jellyfin/jellyfin	25	018406ac75f3b6d43669dedfd71324cd9dc3fc30	2026-10-05	2	1	111	Backport pull request #18268 from jellyfin/release-12.z
+jellyfin/jellyfin	26	d624b7c57ae586dcaba61b45b6695031ebfba371	2026-10-05	4	3	101	Backport pull request #18236 from jellyfin/release-12.z
+jellyfin/jellyfin	27	536ed7d02f10c604a5bd3277ce6faddf54bdd922	2026-12-23	14	13	945	Music logic rework and skip metadata (#16969)
+jellyfin/jellyfin	28	8bce631afa58e553183435b9568e5bac293c1353	2026-09-27	2	1	114	Backport pull request #18168 from jellyfin/release-12.z
+jellyfin/jellyfin	29	a6cc1c196c08a0009898a14adcb38390ec948825	2026-10-05	2	1	113	Backport pull request #18269 from jellyfin/release-12.z
+jellyfin/jellyfin	30	eaa16a5383da4ac9653ac9c3b7404976c5d799a1	2026-12-08	5	5	179	use NamingOptions for books and improve InternalComicInfoProvider (#17577)
+jellyfin/jellyfin	31	8a93a627c4ad9bba99f607bed6a3e40e619481fc	2026-10-05	1	1	114	Backport pull request #18261 from jellyfin/release-12.z
+jellyfin/jellyfin	32	51a3e2d462f9417ab9302b07e220b3eceb503143	2026-11-26	1	1	123	Merge pull request #18761 from albarago/probe-cancel
+jellyfin/jellyfin	33	0ce7acdb614cb0d402fb5ff53878e3f9da664bb4	2026-10-05	1	1	90	Backport pull request #18192 from jellyfin/release-12.z
+jellyfin/jellyfin	34	6042f4809ecebbc28c5cf8e90bed4aa2c845381c	2026-11-20	2	1	109	Backport pull request #18578 from jellyfin/release-12.z
+jellyfin/jellyfin	35	50d3dff33232615668088dbedf8321fa4d08b9b6	2026-12-21	2	1	176	Fail the backup on an unreadable table, not on a failed optimization (#18335)
+jellyfin/jellyfin	36	ed38b70f18f6522f328c9e389f3d1e679e7b1b92	2026-11-12	2	1	136	Merge pull request #18409 from LadyBluenotes/investigate/hls-request-blocking
+jellyfin/jellyfin	37	ed1147b2492bf0e1d0f9ca544669b182350400b2	2026-09-27	4	3	109	Backport pull request #18090 from jellyfin/release-12.z
+jellyfin/jellyfin	38	764d5df15ed0a9dd643772407cf9f6b602d43ade	2026-09-27	2	1	103	Backport pull request #18132 from jellyfin/release-12.z
+jellyfin/jellyfin	39	e53a6d3e6ae29cb05c55c7b8edf2d237a1f75c16	2026-10-13	5	2	106	Merge pull request #17299 from Speenah/fix/hls-subtitle-timing
+jellyfin/jellyfin	40	af2d33355a6dd24e4eea3fe01858df5f55902ef3	2026-09-27	10	3	80	Backport pull request #18057 from jellyfin/release-12.z
+jellyfin/jellyfin	41	3d52637ce320aaa592008f4a05cfc3613e0d36fe	2026-10-05	7	5	149	Backport pull request #18093 from jellyfin/release-12.z
+jellyfin/jellyfin	42	6983363761b34d7efaef8d9074e874cae481cb1e	2026-10-05	2	1	116	Backport pull request #18202 from jellyfin/release-12.z
+jellyfin/jellyfin	43	c3e16fae486d7cf573b15c3030dc5252fd8300e0	2026-12-21	1	1	433	Fix 3D chapter image extraction by quoting the -vf argument (#18324)
+jellyfin/jellyfin	44	6c753e8d71c21d20c7967a5583f139171c94c845	2026-10-05	1	1	113	Backport pull request #18063 from jellyfin/release-12.z
+jellyfin/jellyfin	45	35cee77a983c8448cdae0e26e530699820e2f022	2026-10-05	2	1	115	Backport pull request #18280 from jellyfin/release-12.z
+jellyfin/jellyfin	46	fac3865549908e5aa5ef5fddfda12bb541e7474e	2026-12-25	3	1	187	Fix plugin folders being deleted when the data path contains an underscore (#18988)
+jellyfin/jellyfin	47	64befbcdaa2718468fc015cc8224c8d71ddd001c	2026-09-27	4	3	102	Backport pull request #18005 from jellyfin/release-12.z
+jellyfin/jellyfin	48	a62c35315c1e95f95d4ec41848cab19898c33347	2026-09-27	3	2	130	Backport pull request #18150 from jellyfin/release-12.z
+jellyfin/jellyfin	49	ebbd61a88c1828e5bc2f4c2c111a550e9602a46c	2026-10-05	3	1	110	Backport pull request #18255 from jellyfin/release-12.z
+jellyfin/jellyfin	50	7dc6544d3441187f73393dac54dc358b3ceb98ed	2026-10-05	5	3	130	Backport pull request #18186 from jellyfin/release-12.z
+jellyfin/jellyfin	51	284997ebe28678ebca971f9f64fcfe02976ed937	2026-10-07	1	1	92	Merge pull request #17565 from twsouthwick/use-datasource
+jellyfin/jellyfin	52	3abb7dbab6d16e023c7ffca1769ae933667b8433	2026-10-05	3	1	115	Backport pull request #18266 from jellyfin/release-12.z
+jellyfin/jellyfin	53	bd3543f85929bed07a56cd7020c9f1a1608ebda6	2026-12-23	2	1	101	Backport pull request #18708 from jellyfin/release-12.z
+jellyfin/jellyfin	54	e7764cbbd9db5e20ce764121d550b732405100e3	2026-10-05	6	3	99	Backport pull request #18001 from jellyfin/release-12.z
+jellyfin/jellyfin	55	34768404f7df0bd881ec853c8e5eb4489891688d	2026-10-13	2	1	112	Backport pull request #18343 from jellyfin/release-12.z
+jellyfin/jellyfin	56	0503e92bfc894c88c2b23974ef5cd2c700cd25fa	2026-11-20	2	1	130	Backport pull request #18645 from jellyfin/release-12.z
+jellyfin/jellyfin	57	bda7ffaae83ab4942f5dcb2aab628d91180f375f	2026-10-07	5	4	142	Return the created API key from POST /Auth/Keys (#17155)
+jellyfin/jellyfin	58	c8c4e36006d7452a2eaddc613657fd780152dce7	2026-10-05	2	1	90	Backport pull request #18259 from jellyfin/release-12.z
+jellyfin/jellyfin	59	0b907a9790f86960d7ee9712b9422e2a859eaabb	2026-09-27	2	1	109	Backport pull request #18138 from jellyfin/release-12.z
+jellyfin/jellyfin	60	2e5e042f22f30fa7f49339f6a7f51cbec32383c5	2026-10-05	3	2	101	Backport pull request #17892 from jellyfin/release-12.z
+jellyfin/jellyfin	61	4c16e068c9d1f108d68a74253f759048ffa932eb	2026-11-20	2	1	108	Backport pull request #18580 from jellyfin/release-12.z
+jellyfin/jellyfin	62	0d1483e2ddb43faf7904ef09fb022a4100397260	2026-09-27	2	1	116	Backport pull request #18139 from jellyfin/release-12.z
+jellyfin/jellyfin	63	dbd42958531101aac4afaa03d456fc373f048b86	2026-10-07	10	9	122	Merge pull request #16052 from AliveDevil/feature/11274-tmdb-episode-group-id
+jellyfin/jellyfin	64	791ec9f8dc2bccac58a09d17ec5cda512c38bed3	2026-11-20	2	1	110	Backport pull request #18577 from jellyfin/release-12.z
+jellyfin/jellyfin	65	9c28aab413756ae7b61e6b9ad8e6d89d14e55a38	2026-10-05	4	4	145	Backport pull request #18276 from jellyfin/release-12.z
+jellyfin/jellyfin	66	2e9b519437303482ee36538052fb4227294e463f	2026-12-21	1	1	93	Backport pull request #18570 from jellyfin/release-12.z
+jellyfin/jellyfin	67	c431334b9986eef24ac6b4413fdcf79c217f8e42	2026-12-20	5	4	200	Fix several issues with unsafe code use (#18285)
+jellyfin/jellyfin	68	b1787cbc36d44d7feccd7e9adfadf739a56cc190	2026-09-27	4	3	107	Backport pull request #18095 from jellyfin/release-12.z
+jellyfin/jellyfin	69	4e73688f7dbefa3e8e9170e8477fbdd6d036101e	2026-09-27	4	2	128	Backport pull request #18059 from jellyfin/release-12.z
+jellyfin/jellyfin	70	7ea2828de337a4a6be1afe8bc62e7bf15aa2aec0	2026-12-08	1	1	731	Prevent full library scan when real-time monitoring detects movie folder changes (#16228)
+jellyfin/jellyfin	71	f624cb4cc54826d4fc5c56dc2de9120a0ea632ce	2026-10-13	3	1	111	Backport pull request #18309 from jellyfin/release-12.z
+jellyfin/jellyfin	72	69e131eaa5bbe6ff01175332b58c5b262863a5a3	2026-10-05	2	1	115	Backport pull request #18102 from jellyfin/release-12.z
+jellyfin/jellyfin	73	dcc7b6dde98fb3015ded1f725c91080314d4037e	2026-09-27	4	3	95	Backport pull request #18096 from jellyfin/release-12.z
+jellyfin/jellyfin	74	f9613056ceed70d8c8d8c98f90cde5ac75097cb6	2026-10-05	1	1	113	Backport pull request #18253 from jellyfin/release-12.z
+jellyfin/jellyfin	75	bfb7af28971c890d4108902ef1d2134de6e5a35b	2026-09-27	1	1	95	Backport pull request #18164 from jellyfin/release-12.z
+jellyfin/jellyfin	76	19f8f6c3b5c78c01a21077b1db60d5c66d687264	2026-12-01	2	1	72	Fix alternate episode version being dropped from the StartItemId listing (#18751)
+jellyfin/jellyfin	77	7693488122ee612faa15a02891ae85f792d36374	2026-09-27	1	1	75	Backport pull request #18104 from jellyfin/release-12.z
+jellyfin/jellyfin	78	32efb47601d3ce4174f61a66181d9e4665288c92	2026-10-05	2	1	92	Backport pull request #18300 from jellyfin/release-12.z
+spectreconsole/spectre.console	1	8146ef5515ceea2d7bf5c5b027dd1ab6aba8f0ec	2026-09-28	2	1	66	Validate max value in ProgressTask to ensure it is zero or greater (#2170)
+spectreconsole/spectre.console	2	924f172a1c6949bb0b3438f3bf24f225e23f01db	2026-11-18	3	1	61	Add Profile.ResetSize to restore automatic console dimensions (#2231)
+spectreconsole/spectre.console	3	04b5dac6398dce0838c48cc3a3b6d1cc8a7f1747	2026-11-22	6	4	196	Fix zero-width table columns and a NativeAOT crash on .NET 8/9 (#2260)
+spectreconsole/spectre.console	4	1462d26f8f05fb5703998fd04693b26eefac3b37	2026-11-21	2	1	61	Do not render bar when all items have zero value (#2256)
+spectreconsole/spectre.console	5	ec182077e90ddf43a97a6006763790bda3071191	2026-11-21	2	1	81	Erase whitespace-only input in TextPrompt when empty is not allowed (#2254)
+spectreconsole/spectre.console	6	3c14c813e12226710fc15acd7be317a14fb020a3	2026-11-17	3	1	87	Fix hang when Overflow.Fold encounters a wide cluster narrower than the available width (#2219)
+spectreconsole/spectre.console	7	cf61d30bdfa8d7ea161231cf3f325777dda87fa0	2026-11-21	5	2	190	Fix hangs and exceptions when content gets a width of zero or less (#2258)
+spectreconsole/spectre.console	8	b8b18d58adfda0cb7890a4e17437385d2296e8af	2026-09-28	2	1	64	Don't produce characters for navigation keys in TestConsoleInput
+spectreconsole/spectre.console	9	ae009db655e45fde291a872cc095056aeeda48fa	2026-11-21	3	1	70	Skip Console.ResetColor in the legacy backend when colors are disabled (#2255)
+spectreconsole/spectre.console	10	b80b8d83234c65de22b4030f7c1800fb6670970f	2026-11-18	1	1	80	Skip legacy cursor operations when output is redirected (#2252)
+honojs/hono	1	846e95259bd452fd07286898658897d0fef436dd	2026-11-04	2	1	146	fix(utils/url): do not match a query key across separators (#5607)
+honojs/hono	2	8a103aa59bcfbffd5396b1548a0dff3688777c36	2026-11-01	8	4	741	Merge commit from fork
+honojs/hono	3	b3f127207b49a98be52d626c026f61054286e5c6	2026-11-04	2	1	239	fix(etag): preserve commas within quoted entity tags (#5353)
+honojs/hono	4	08807ce12aa3aa27c8c5adf63e677bbab6bceda9	2026-10-16	5	1	68	fix(trie-router): keep first value for duplicate path params (#5422) (#5423)
+honojs/hono	5	d54720da80134a180f5fe2dd98a7676cfc8f08b4	2026-10-16	2	1	78	fix(serve-static): respect q-values in Accept-Encoding for precompressed files (#5436)
+honojs/hono	6	b982c0292eefe44e1c898acc3952ec5bb80a30f4	2026-11-11	8	4	1925	Merge commit from fork
+honojs/hono	7	6d73a74f9757ed65d6103c0e8375097fa20873c4	2026-10-01	1	1	77	docs(request): fix jsdoc comments for some getters (#5445)
+honojs/hono	8	43379d93e23abaaa54ff85f2ce64a149f50d4295	2026-10-16	2	1	215	fix(jsx): preserve self-closing void elements in cloneElement (#5314)
+honojs/hono	9	2198388011e5ea75bebba2843b4cb81ea060b7ac	2026-11-16	4	4	81	docs: fix JSDoc parameter types and missing annotations in middleware and helpers (#5409)
+honojs/hono	10	f98dcc9cc613b3e2b76326604a9338c79187f929	2026-11-04	2	1	174	fix(cookie): match the __Secure- and __Host- prefixes case-insensitively (#5608)
+honojs/hono	11	265f36be629379967d90ccd6f6d5f121a3c6901c	2026-11-16	2	1	917	fix(combine): continue the chain when a Condition returns true in every() (#5392)
+honojs/hono	12	e1dd58856eea8c3e91494ca6a12578325b01cf46	2026-11-01	2	1	90	fix(jwt): reject a signature segment outside the base64url alphabet and a header with crit (#5597)
+honojs/hono	13	6cbe361b7ad2947fd672f23ed689eef81c2f0615	2026-11-05	6	3	3024	fix(jsx): escape element and object attribute values (#5512)
+honojs/hono	14	eb78ecaabe26baa8addc053cf8a94b5b7603c001	2026-10-25	3	1	293	fix(utils/url): preserve encoded duplicate query order (#5495)
+honojs/hono	15	1c6e060d1309195d2feacf29b4a7b5bd7eb3eccb	2026-09-28	10	1	125	feat(adapters/deno): publish to JSR (#5465)
+honojs/hono	16	8b7f9e97d661dbc8e933cf81dc36fec8d35b9146	2026-11-04	4	2	441	fix(aws-lambda): sanitize non-ASCII header values in API Gateway v2 events (#5483)
+honojs/hono	17	456fe46354ca06bd3c403e6a4b1c249bf1275d2c	2026-11-04	2	1	249	fix(cookie): match the __Secure- and __Host- prefixes case-insensitively in CookieConstraint (#5611)
+honojs/hono	18	5ca49b0720755c585c9a9835f0a479ceea36fb52	2026-10-17	2	1	168	fix(css): Fix multiline CSS handling in style replacement (#5405)
+honojs/hono	19	bcfd02bb50fb015587aac7fe1745b5b2b61361ec	2026-11-04	2	1	663	fix(jsx): add the CSP nonce to all scripts generated by ErrorBoundary (#5430)
+honojs/hono	20	28e7498e88cc3d0dad2bc22ffece685dfb16eff7	2026-11-04	2	1	322	fix(timing): escape double quotes and backslashes in Server-Timing descriptions (#5478)
+honojs/hono	21	2013fed5b21719bb1e6f44ce7f49757660946856	2026-10-16	2	1	480	fix(css): keep "//" inside an unquoted url() when minifying (#5450)
+honojs/hono	22	e5bb2062a3ddd645e3a16d1300bd76d6c9af33a5	2026-09-30	2	1	65	fix(jsx): add px to numeric gridGap, gridRowGap and gridColumnGap (#5487)
+honojs/hono	23	c3053ccf14f1c4c70a0c2888eed6121b9f6c8f95	2026-09-30	2	1	199	fix(etag): correctly match mixed-case header name in retainedHeader option (#5475)
+honojs/hono	24	7852e0a1e07f1d686f78f91589c7f9b573ca8bae	2026-11-04	2	1	678	fix(ssg): do not reuse created directories across toSSG runs (#5381)
+honojs/hono	25	be1f7498fed269544a3c544db0a5a727048462a8	2026-09-30	11	10	106	fix(build): keep internal types private in bundled d.ts and avoid a self-referencing JSX.IntrinsicElements (#5485)
+honojs/hono	26	ae401f080004872678100e890fd3398d3df09e67	2026-10-16	2	1	440	fix(css): keep the descendant combinator before a pseudo-class when minifying (#5451)
+honojs/hono	27	ae595de8ae05ea548560da93140ee1d53e5a8202	2026-10-04	5	2	191	feat(mount): introduce Mount Middleware and deprecate `app.mount` (#5221)
+honojs/hono	28	a512ba4feeca157090dfd894dbaf1380f214ccf4	2026-11-04	4	2	144	fix(etag,pretty-json): cancel the discarded response body (#5606)
+honojs/hono	29	fb48e2b295dd434a67a050c453f4d5d815b2972c	2026-11-16	4	2	192	fix(bun): pass errors thrown in WebSocket handlers to onError (#5620)
+honojs/hono	30	98b35afc0e8d70dc07bf59c3b796c9cbfdd4c7a7	2026-11-04	2	1	70	fix(accepts): preserve exact media type quality over subtype wildcards (#5427)
+honojs/hono	31	afb2068c1c53a530528ac5f237e245793dd03c07	2026-09-30	2	1	882	fix(combine): return a Response from a short-circuiting middleware in some() (#5391)
+honojs/hono	32	34f90432a1794b28e52802670efcd01963f716d6	2026-11-01	7	4	220	Merge commit from fork
+honojs/hono	33	06a45bc3a639c1f9eea28e16370bc03447f0d7cb	2026-10-25	2	1	455	feat(bearer-auth): allow MessageFunction to return a Response (#5269)
+honojs/hono	34	17ad0e21f5a91c939eeafa3df05793a8ea60f016	2026-10-30	2	1	68	fix(context): allow `c.header()` after the response body is consumed (#5587)
+honojs/hono	35	1534ffa3e9c576dc3b13d8d514c85c6e2e28c1a4	2026-11-07	2	1	61	fix(factory): keep independent return types for nine handlers (#5618)
+honojs/hono	36	8b05c774ef1555c70f5ba5e2991b7e77cc3635cc	2026-09-29	2	1	312	Merge commit from fork
+honojs/hono	37	c0fd46eb6f9f3330f0763913b0b74548a966718d	2026-11-04	2	1	74	fix(client): detect the JSON media type with whitespace before a parameter (#5609)
+honojs/hono	38	15bbd96ad1b62a0b189db4fd8dc7bf8ef280c513	2026-11-01	2	1	268	Merge commit from fork
+honojs/hono	39	6e8fbe186665d48a59c9aafc5e065925a168a37b	2026-11-16	5	2	218	fix(jsx): render an async component that returns null, a boolean, or a  number (#5594)
+honojs/hono	40	edae2bf701e37e49f4603e9ce62d7466624e3ed4	2026-11-04	2	1	347	fix(timing): honor an explicit precision of 0 in setMetric (#5363)
+honojs/hono	41	e77c7c8eb9fea50a496ba10010063998b55d7a6b	2026-10-16	2	1	78	fix(helper/route): match regex params in basePath() the same way as the router (#5498)
+trpc/trpc	1	d8caf50471b533d7342cff4dce7a9a3f01b8594e	2026-10-19	5	3	7880	fix(server): stop untracked SSE events inheriting the previous tracked id (#7691)
+trpc/trpc	2	36733f389243de4288ddb4046b1ae94df3d6999a	2026-11-18	8	2	1576	chore(ci): lint direct `vi.useFakeTimers()` and use `fakeTimersResource()` (#8132)
+trpc/trpc	3	243cd99af7c43d3cef26d813122150441d6187db	2026-10-19	2	1	1839	fix(server): clear the sse maxDurationMs timer when the subscription ends (#7666)
+trpc/trpc	4	4f209ecb5cd436668b6ce1674a072fe2bfa8cfab	2026-11-23	3	1	3700	fix(server): send early error responses as json (#7768)
+trpc/trpc	5	83ace1ae4de76179266b1b1169b09f4472972080	2026-11-04	2	1	6707	fix(client): give each wsLink attempt its own wire id so a late stopped frame can't end the retry (#7892)
+trpc/trpc	6	5708c6f422afeaaf0f5b9d0ae9fa56be1568e58b	2026-11-24	2	1	2658	fix(client): keep wsLink's lastEventId at an event without an id (#8199)
+trpc/trpc	7	8edb20ac75abcc4186200176ad1a3cc812e6cf5a	2026-11-23	2	1	2331	fix(server): encode `undefined` subscription values in SSE stream (#8146)
+trpc/trpc	8	3c0b92730b7b120d9ac7833019a0df729563d514	2026-11-23	3	1	816	Merge commit from fork
+trpc/trpc	9	84adfefcd47cbc9c6cfb9ec1eaa75dc3d60ad82d	2026-11-23	3	1	787	Merge commit from fork
+trpc/trpc	10	e79055e10feef414816e77f34c90443ba2e66202	2026-11-30	6	3	3684	feat(client): type call options from what the links declare (#8222)
+trpc/trpc	11	11f79856c41d012fcb430f0f34f4307c700a6528	2026-11-23	2	1	459	Merge commit from fork
+trpc/trpc	12	8f56fce33db8baab9990f3a0efcb6601dac85d8f	2026-11-26	2	1	2632	fix(client): run observable subscriptions in localLink (#8206)
+trpc/trpc	13	d19cb09d633920f1d83aeb969723e650efb74951	2026-11-03	3	2	4509	fix(server): respect maxBodySize in the Fastify adapter (#7856)
+trpc/trpc	14	bc21c79bd21b78bbc1852ed821c7b301280bd6ca	2026-11-30	3	2	2767	feat(tanstack-react-query): `createTRPCContext({ router: routerType<AppRouter>() })` (#8238)
+trpc/trpc	15	c9e8150ec711e5301a49f5f6af03d948ad1cc407	2026-11-03	3	1	3572	fix(client): reject batch validation errors without stalling requests (#7723)
+trpc/trpc	16	296b6e473ab070534f14434cfd3164e658ac482d	2026-11-04	4	2	3878	fix(client): keep a wsLink socket working when a handler throws (#7926)
+trpc/trpc	17	424e878cfc56c03a26a56fc18b02fe5725cade1b	2026-11-10	2	1	2372	fix(client): respect abort signals in ordinary localLink calls (#8026)
+trpc/trpc	18	970c820600e3aa9be682079056e57c1d6342f2a8	2026-11-26	2	1	2058	fix(client): back off in lazy mode when the server rejects a websocket connection (#8193)
+trpc/trpc	19	95544c15153d78bf8f8d16d39bba8f7fb15fb003	2026-11-23	3	1	3580	fix(server): report an SSE body that fails after its headers with its call (#7935)
+trpc/trpc	20	78ac2eb56696ef68c6ee447be2430b57f5eeefbb	2026-10-19	2	1	2021	fix(server): only abort node-http requests when the connection closes early (#7664)
+trpc/trpc	21	2feb6c3e6127552df293ef234f764b12263f540c	2026-11-17	3	1	2785	fix(server): pass a Buffer req.body through as bytes in the node-http adapter (#8061)
+trpc/trpc	22	105263508dabd54aad84c344d45e7b77772ab63f	2026-11-14	2	1	837	fix(server): pass the submitted input to onError in nextAppDirCaller (#8051)
+trpc/trpc	23	9353f4f10378a6b6fcbdee9e0456d88d876a2801	2026-10-19	2	1	2797	fix(server): resolve record values lazily in Serialize (#7660)
+trpc/trpc	24	d54ef7283f0d849175a37917c38543a8258f8f5f	2026-11-21	2	1	2900	fix(server): treat an empty pre-parsed body as no input in the node-http adapter (#8139)
+trpc/trpc	25	02769648bfa3c00388737ebf430aed80ced03bb3	2026-11-03	2	1	4290	fix(server): don't leak unhandled rejections from unread jsonl promise chunks (#7854)
+trpc/trpc	26	1283c63af31aab98bda30fb6168e753480c7d455	2026-11-14	12	6	4656	feat(monorepo): release automatically when what the packages publish changes (#7837)
+trpc/trpc	27	58b9a074ae87232064fdc86c3bd6b6acaba66d71	2026-11-03	2	1	2644	fix(server): reject line breaks and null characters in tracked() ids (#7732)
+trpc/trpc	28	b11b5f88c1dfceb343d8d3a26eb883b7e4f89a4c	2026-12-05	2	1	1896	fix(server): read the procedure from a trailing path parameter in the AWS Lambda adapter (#8266)
+trpc/trpc	29	04cf0abc3b060fb4e29c558c83192eb65aeb2fa9	2026-12-04	2	1	1772	fix(client): leave out headers whose value is undefined (#8262)
+trpc/trpc	30	18333d150c953b9cfc1049db4ffaaba3b55435ab	2026-11-27	3	2	2907	fix(server): keep the Vary header a middleware set (#8216)
+trpc/trpc	31	f2aa8b0721a58cdd83211e4d9e8b4dfd8912b82a	2026-10-19	2	1	2758	fix(client): clean up subscriptions after synchronous retries (#7607)
+trpc/trpc	32	ec55feffab83a022b904af172f9bcfa5b8146d5a	2026-11-18	3	1	2786	fix(openapi): document template literal outputs as strings (#8128)
+trpc/trpc	33	fb22efc0a9be45465c063435ddbeb86d4d3239bb	2026-11-04	3	2	5731	fix(client): send a wsLink request that retryLink retries with the same id (#7889)
+trpc/trpc	34	b6497780354f85d52d517f1dbfcb90472ed066c4	2026-11-17	5	4	3210	fix(react-query): give a streamed query's chunks as an array from every hook and helper (#8063)
+trpc/trpc	35	3a401dfb2327a093088a63cd38bc7db184d78aca	2026-11-03	2	1	3085	perf(server): try the sync parser first for zod-like schemas (#7627)
+trpc/trpc	36	f322de5ace4d3f42a08c9919b71bfb83d8d5ec89	2026-11-30	2	1	2836	perf(server): count open jsonl controllers instead of rescanning (#8234)
+trpc/trpc	37	263b6d1bd574ecfd468b7121f1d4d8d32d08ff78	2026-11-02	5	5	4144	docs(openapi, upgrade): document the public API with JSDoc and docs links (#7811)
+trpc/trpc	38	af290163458abfe9892bd8c91fac4292fd09b2b3	2026-11-03	3	2	4441	fix(server): map errors to their http status when the error data is not an object (#7740)
+trpc/trpc	39	89dd36d76054a8544ff5379badbe3da4f003f3f6	2026-11-02	8	3	8874	chore(examples): make examples standalone at subtree publish time (tooling/subtree) (#7786)
+trpc/trpc	40	38d3bea691ed5152ff63de463eb98ba3377fedac	2026-10-19	2	1	1605	fix(server): match content-type header case-insensitively (#7614)
+trpc/trpc	41	c6a7e7d57d9fbb497f17b1d8ca20718094926e76	2026-11-03	5	1	7686	docs: read unawaited RSC prefetches with `useSuspenseQuery` (#7838)
+trpc/trpc	42	89c7140cb556f3781aba0dcb7f6aa6fbab54c875	2026-11-03	2	1	7669	fix(server): settle pending next() on abort and ignore teardown emissions in observableToAsyncIterable (#7867)
+trpc/trpc	43	9464658b429b22e259b41f2e98991d14ede4d0cc	2026-10-19	2	1	2400	fix(react-query): honor skipToken in utils queryOptions and infiniteQueryOptions (#7594)
+trpc/trpc	44	63d5b48297b080c245b63258157c0c753b470feb	2026-11-08	2	1	1180	fix(server): guard subscriptions on closing websockets (#7976)
+trpc/trpc	45	501cc44c91fb69e6978d3191d90c493e804a3adb	2026-12-17	3	1	2694	feat(server): infer input and output types for typed parser functions (#8228)
+trpc/trpc	46	58d95db9886acc8be38f34e2d4205e5b72015124	2026-11-03	3	1	2364	fix(client): preserve late JSONL reads and reject missing nested chunks (#7728)
+trpc/trpc	47	524856b27a3c30fa5cd7379f1535094bc4fcb94c	2026-11-09	4	2	2867	feat(tanstack-react-query): skip a `loadHandles` entry with `skipToken` (#8003)
+trpc/trpc	48	d267a4d8aadde0ad210ea94d4f416405785bd096	2026-12-10	10	1	2478	fix(openapi): describe what toJSON() returns for output types (#8269)
+trpc/trpc	49	2071fb5793e7dee0567910ac0b1b2527b4af9870	2026-11-24	4	1	2555	feat(server): add `broadcastReconnectNotification` to the fastify adapter (#7608)
+trpc/trpc	50	c18e61c29dc7e735535626a5f10078045d9bef47	2026-11-01	2	1	3175	fix(client): let a caller's Content-Type header replace the default (#7780)
+trpc/trpc	51	036bb10ae6d17f0f7dcc5447baac755cc5f22d93	2026-12-09	2	1	1195	fix(server): keep a Vary: * a middleware set (#8277)
+trpc/trpc	52	33ee2ba5880d7db5115bcea400e9749c417610e8	2026-11-04	3	1	4450	fix(server): keep a throwing onError, errorFormatter or encoder from crashing the ws server (#7915)
+trpc/trpc	53	b1efc09694dc112396a1b99b05a148ce00bea4e0	2026-10-19	2	1	3764	refactor(server): start the sse maxDurationMs timer alongside the stream it ends (#7699)
+trpc/trpc	54	da87a306a755b3a331fc32c53acdba3c8b02dc42	2026-11-23	2	1	3956	fix(client): treat an undecodable wsLink frame as a lost connection (#7927)
+trpc/trpc	55	819f65419e0ae2dd82b5cfe682a0d6f6ccc65b00	2026-11-18	4	2	1657	chore(ci): ban Testing Library's `waitFor` with a plugin rule no override can drop (#8131)
+trpc/trpc	56	17184e7f8f4030e8ed07ef7ba1233137fcf475fc	2026-12-11	2	1	2931	perf(server): split only the new chunk when reading jsonl lines (#8285)
+trpc/trpc	57	4441b92df1db25ad4ed248d796a6e1fdaf904021	2026-11-27	2	1	2790	fix(server): keep Set-Cookie headers set before responseMeta (#8217)
+trpc/trpc	58	1fcfe039b71a068f6d7bbd44effd0210dd5af36a	2026-11-02	13	2	10241	fix(monorepo): keep pnpm-lock.yaml out of release commits and typecheck before pushing (#7834)
+trpc/trpc	59	411501f77061bf19f9ec1aaa2222963f7b702793	2026-11-08	2	1	1148	fix(server): accept an empty POST body as undefined input (#7964)
+trpc/trpc	60	72a41fc8f328d21e4a63575ca07100486000cdb4	2026-12-12	11	1	1921	fix(openapi): leave any/unknown output properties optional (#8250)
+trpc/trpc	61	9a7da6c9f8b3deb9ea5eb7c983889cb49b936f19	2026-11-30	2	1	2406	fix(server): accept a trailing slash in the express adapter (#8240)
+trpc/trpc	62	a6707371ec0af1262ee01ded54181f6619b0528d	2026-11-17	2	1	3765	fix(server): let mergeAsyncIterables release the last buffered value (#7932)
+trpc/trpc	63	a8e7dcc5e7daef5bdd8b3a0bd065f4932f40e4a6	2026-10-20	2	1	5128	fix(server): preserve stack and name of cross-realm error causes (#7707)
+trpc/trpc	64	f53944505c2462e324a495b4f07f3c5740c50458	2026-12-17	2	1	2347	fix(server): stop pending SSE connections on abort (#8296)
+trpc/trpc	65	4dd1d2acbf96bb5510c1d6c067c489d2957c76d3	2026-11-21	3	1	2000	fix(openapi): let optional tuple elements stay optional (#8141)
+trpc/trpc	66	7e95bbcbefb4260acbcbabb2569597bc88ac3c49	2026-10-19	2	1	3940	fix(server): register keepalive once per websocket connection (#7529)
+trpc/trpc	67	baab7aa23dd47a6e3364ec63feb66a4da2fb068e	2026-12-17	2	1	2124	fix(server): handle empty and delimiter-only keys in formDataToObject (#8307)
+trpc/trpc	68	db2605f3980ff0d324e0ab0d7c5c16f1fd3e7b21	2026-10-19	3	1	2612	fix(server): keep inferred types portable without baseUrl (#7662)
+trpc/trpc	69	8aa4487f90198d6fc5e89ceebe1b7f2220cb546a	2026-11-04	3	2	4613	fix(client): don't flush a later WebSocket request onto a connecting socket (#7911)
+trpc/trpc	70	e959386d8a5b11aacd71b608987bdb1640792a68	2026-11-23	3	1	2876	fix(openapi): describe tuple rest elements as repeated items (#8152)
+trpc/trpc	71	1ca5dc806a0a050a2c078eb6628901e4501ccc7b	2026-11-02	8	8	4746	docs(next): document the public API and deprecate it in favor of @trpc/tanstack-react-query (#7812)
+trpc/trpc	72	f4b56ecfa2d0c7039b742949ac24195b5baadfdb	2026-12-11	2	1	2963	fix(next): serialize experimental_nextCacheLink results with the output transformer (#8282)
+trpc/trpc	73	f685c49c84cb156e0aac73c9b0eebc2db7a1c449	2026-11-10	5	3	1826	feat(client): pass the abort signal to localLink createContext (#8027)
+trpc/trpc	74	29452ef1146dceed5f86c07b8e49017ae5f8c332	2026-11-10	7	5	3027	fix(react-query,tanstack-react-query): keep an older stream from writing to a refetched query (#7954)
+trpc/trpc	75	210b68080641a0e140624b5a1a57b50b5980c559	2026-10-19	2	1	1188	fix(react-query): support select() in useSuspenseInfiniteQuery (#7388)
+trpc/trpc	76	d3cd94bddefd974b0e1f9ae8298f9764c44bf410	2026-11-02	2	1	4190	fix(client): keep the connection state idle after wsClient.close() (#7733)
+trpc/trpc	77	b9321728b5ce18f45ec92782a085a10c765e3466	2026-11-01	2	1	3244	fix(server): accept a standalone basePath without a trailing slash (#7781)
+trpc/trpc	78	70e1d688c790feb40d8d1cad976fb87ab1f796e6	2026-11-03	2	1	5107	fix(tanstack-react-query): omit `input` from handles when it is undefined (#7848)
+trpc/trpc	79	10e2ef98f7842b94eb3026e4f9bcfe62cc39b088	2026-10-11	5	4	2167	docs: fix broken trpc.io links in JSDoc and concepts chart (#7658)
+trpc/trpc	80	0048d55a3d313519071352fc2e701fa33c022952	2026-11-14	2	1	2768	fix(client): keep array input intact when resuming a subscription (#8036)
+trpc/trpc	81	36dfdb251bd8e4cba240cb543e684eeffa68ef88	2026-11-17	5	1	3279	fix(tanstack-react-query): rethrow Next.js digest errors from loadHandles (#8100)
+trpc/trpc	82	ebd5e96488d0a390fcd3e91569c96c99054fefcd	2026-11-03	3	1	3657	fix(client): surface SSE decoding errors and close subscriptions (#7724)
+trpc/trpc	83	a0b8e1f64a2021fc4c80e6298447832e3bd7d1da	2026-11-21	2	1	2520	fix(react-query): keep a null subscription input on the wire (#8145)
+trpc/trpc	84	8ae35bcb179100c698e988deabff0611cbabceb0	2026-11-23	3	1	3289	fix(openapi): list null in the enum of a nullable literal union (#8153)
+trpc/trpc	85	61b27e687ca5fa4d9d1ca3c35c268ced6bea10db	2026-11-03	3	1	6563	fix(server): enforce maxBatchSize for WebSocket batches (#7858)
+trpc/trpc	86	1c82a086d8781a871679efb3e5dd9121a9635016	2026-12-17	2	1	2789	fix(next): resolve the action hook's mutateAsync with the output (#8302)
+trpc/trpc	87	37a42473bcb95540971fe1e375592e930e33e885	2026-11-03	7	3	5677	feat(server): default maxBatchSize to 100 (#7857)
+trpc/trpc	88	f2e5b844e1662cd35ddc08a94f8fc462f66fec80	2026-12-17	2	1	2840	fix(client): don't format an aborted localLink call as a procedure error (#8284)
+trpc/trpc	89	8b1010f6a8426183cd3fa8f83a5494b52d8ba373	2026-12-06	2	1	2860	fix(server): report lazy router load errors to createCaller's onError (#8270)
+trpc/trpc	90	69703b6a4f3f95a4989dd17e19aa7b51bd8231fe	2026-11-14	2	1	1166	fix(react-query): abort infinite queries when createTRPCReact sets abortOnUnmount (#8053)
+trpc/trpc	91	bc52d4b818595ed96c93a4f08668d0940fbfb5e6	2026-12-17	2	1	2074	fix(server): close the quote in the unsupported content-type error (#8283)
+trpc/trpc	92	b135fde43aee7569f72ac9817e9a43c0a1105b4d	2026-11-04	3	1	16547	fix(server): keep websocket subscriptions owned through setup and cleanup (#7704)
+trpc/trpc	93	e01c092c338047e622d2f8de119ab6abc7410b52	2026-11-23	3	1	3235	feat(server): type the ws adapter's server and clients structurally (#8058)
+trpc/trpc	94	722649bcdbca838d6be7b946c9d884d3e18439b7	2026-11-17	2	1	1217	fix(monorepo): credit everyone who pushed to a pull request in release notes (#8066)
+trpc/trpc	95	9987bc4f1998bce5edb45d6e6c07f4f5d3d9719c	2026-11-26	3	2	3161	fix(server): accept binary inputs in the Fastify plugin (#8203)
+trpc/trpc	96	65cfaadc7694abb5da5adbd9d4a182bcd087508d	2026-12-11	2	1	2526	fix(server): skip cancelled SSE reconnects after async setup (#8291)
+trpc/trpc	97	f11900e2d6f1d5e6b28bbed8826e84c7be74b905	2026-11-04	2	1	8426	fix(client): surface wsClient reconnect errors, and keep reconnecting when onClose or onError throws (#7891)
+trpc/trpc	98	efc675136a90628d79d53222f86f8b13d124ad67	2026-11-06	2	1	4312	fix(monorepo): list a pull request in release notes under the packages its scope names (#7955)
+trpc/trpc	99	ab2e3f000e4cdcb46d621364e292228cc6f9bd65	2026-12-17	2	1	3227	fix(tanstack-react-query): let reset() win in useSubscription callbacks (#8301)
+trpc/trpc	100	06528e2d60c0c0ff980b0909c380c2dc518bc54f	2026-11-04	2	1	6250	fix(client): keep wsClient reconnecting when onConnectionStateChange throws (#7896)
+trpc/trpc	101	cc66c81b6934603a978518ddf00e53792ed2c62d	2026-10-11	2	2	1951	fix(server): avoid `using` under a switch case to unbreak Bun e2e (#7659)
+trpc/trpc	102	585ff5107da6bc6b207a5e900f888fc8c54e80e3	2026-11-23	8	5	4944	fix(tanstack-react-query): make createTRPCOptionsProxy importable from react-server environments (#7708)
+trpc/trpc	103	b640e3690393e24f6e3ba4bdca9fa33915a5c471	2026-12-09	2	1	2816	fix(react-query): pass the cursor to RSC prefetchInfinite (#8278)
+trpc/trpc	104	ea96ec538fd7710ee79930bdd6fc16a2a702afaf	2026-11-01	2	1	2946	fix(server): set the allow header on 405 responses (#7769)
+trpc/trpc	105	a9466001f65e9154e442526abf60ec0d2ebdfaff	2026-11-30	4	3	3183	feat(client): take the router type as `router: routerType<AppRouter>()` (#8221)
+trpc/trpc	106	50b3e08931d7d1c7ca340c8ea8524fecb11f0185	2026-11-02	11	11	4803	docs(react-query): document the public API and deprecate it in favor of @trpc/tanstack-react-query (#7813)
+trpc/trpc	107	64679c08917f7730fa579017d9cd1de4fb3f8d10	2026-11-23	2	1	2664	fix(server): route FormData normalization errors through onError in nextAppDirCaller (#8126)
+trpc/trpc	108	8ec0609ed36471d9613cb182dd165f5202397057	2026-11-30	13	10	3467	feat(client): declare the `context` the built-in links read (#8235)
+trpc/trpc	109	8eff9ff0ddf4be4a682bf205fb66b00a26901075	2026-11-10	2	1	1264	fix(monorepo): list maintenance pull requests once in release notes, not under every package (#8035)
+trpc/trpc	110	488c2833253fb3ae83ddbd1e885d2a6b08da051c	2026-11-30	12	7	4438	feat(tanstack-react-query): type `trpc.context` from the client's links (#8226)
+trpc/trpc	111	73c019281ef834b75085f46a63a5f8d4fbe746f3	2026-11-10	7	2	3993	feat(tanstack-react-query): ⚠️ slightly breaking: stream queries with TanStack Query's streamedQuery (#8033)
+trpc/trpc	112	c43bc7c4a985bcc68ab08340eef6eccf3855a93c	2026-11-17	6	3	2775	chore(monorepo): drop canaries, cancel stale release builds, sync examples after releases (#8067)
+trpc/trpc	113	82d2ece53155d63040d4ae6dbbfc76ad1b492165	2026-12-17	2	1	2447	fix(client): abort HTTP requests while waiting for headers (#8297)
+trpc/trpc	114	b847a53c47fb5e0a23d35ff96cac22e5f29c6f99	2026-11-18	14	1	3265	fix(upgrade): call the `createTRPCNext` config once per mount (#8108)
+trpc/trpc	115	55b228d7326bcf99610634a126030b3b713029a5	2026-10-20	3	1	5500	fix(server): don't hang when the node request body was already consumed (#7706)
+trpc/trpc	116	48c2c185096da59e60b5824925c4e71b9259773b	2026-11-02	7	3	7066	fix(tanstack-react-query): query handles carry no data (#7822)
+trpc/trpc	117	ae3beada331dad3fe4db4c8945c20c9b5a0856dc	2026-11-02	3	1	1330	fix(tanstack-react-query): reset useSubscription to idle when the server stops (#7620)
+trpc/trpc	118	da385fe73753c9222750d6974192b5c5e760fd21	2026-12-17	2	1	2582	fix(server): handle missing data.httpStatus in node-http exception handler (#8308)
+trpc/trpc	119	c81f73a27a8c5592c4c81ea5555dd3b42b4deb42	2026-11-02	4	1	5261	feat(client): rename `unstable_localLink` to `localLink` (#7777)
+trpc/trpc	120	4dd5bc7a7374ed5b9009b9dc31bbe62ffd92bbeb	2026-11-23	3	2	4477	fix(server): fail only its own call when a streamed JSONL value can't be serialized (#7937)
+trpc/trpc	121	64a8b427a12a3724ca3490116c007b499b7682cf	2026-10-19	5	2	3312	fix(server): make batch stream content-type configurable (#7345)
+trpc/trpc	122	1c9bf51ea572fd46fa52fb725999b8d0c6950386	2026-10-20	5	4	5892	fix(server): accept generic node-http handler options without casting (#7709)
+trpc/trpc	123	d5ce2dada232bfa3b7f5dd39b3fa7cf75b174b0b	2026-12-18	3	1	2654	chore(deps): update typescript to 7.1.2 (#8323)
+trpc/trpc	124	3b6387ec4681b898ab545eb51c8475ac4f35378b	2026-11-24	2	1	2788	fix(client): stop a finished query from holding a streamed batch open (#8194)
+trpc/trpc	125	05a5812a19ba130a5e994df0eee014a5bbe4b9cb	2026-11-30	3	2	3018	feat(next): declare the `revalidate` context the Next.js links read (#8223)
+trpc/trpc	126	b910b450f394b8ba19c0bd86ce84fa5de07b1d9b	2026-11-04	15	5	4205	feat(client): make subscribe() without callbacks return an async iterable (#7865)
+trpc/trpc	127	bae1bd15194989e2e71766bec3bf8dff67c80112	2026-11-18	7	1	2156	chore(ci): drive fake timers through `fakeTimersResource()`, not `vi` (#8135)
+trpc/trpc	128	016a60fd5aa5fd0fbdd7d1ca53b048f71a621778	2026-11-02	3	1	6321	chore(examples): build next-minimal-starter on Vercel from the monorepo (#7793)
+trpc/trpc	129	ecac9d9319d3c2a6e6183b9929a4a5421d81e96e	2026-10-19	2	1	1297	fix(server): cancel backpressured responses on disconnect (#7661)
+trpc/trpc	130	47e10d981ddebbeaa73a6de150ba06a942306c42	2026-11-27	3	1	2745	fix(openapi): don't require an input that accepts void (#8219)
+trpc/trpc	131	7aa2e4b140592bdec6fb14a8c61dc18d839ae7bb	2026-11-04	3	1	10026	fix(server): deliver to every behaviorSubject subscriber when one throws (#7900)
+trpc/trpc	132	a7696598d2d01cef8bf55b0ebfb8d1ca0e07c30b	2026-12-05	7	1	2724	refactor(openapi): pass the procedure to the success envelope helper (#8232)
+trpc/trpc	133	268f5ba78c62d09a436ca4ae4be5e70789e4e201	2026-11-26	3	1	2892	fix(openapi): don't require an object property whose type includes undefined (#8208)
+trpc/trpc	134	22220b3e7bb2abd36e197d52c9bff82c447e67b6	2026-10-19	3	2	770	feat(react-query): pass `trpc.context` to links in `useSubscription` (#7655)
+trpc/trpc	135	bd514613a3b4be6a46e7b885b1f515d079eb45d0	2026-12-11	4	1	2875	fix(openapi): document FormData and octet inputs by content type (#8288)
+trpc/trpc	136	95f0b5c65333c802a63e83eb30f62f70517fd7d4	2026-11-17	2	1	1934	fix(client): release httpBatchStreamLink abort listeners when the response ends (#8056)
+trpc/trpc	137	b84c927ef848d19d7255773d87b3abf853afeec0	2026-11-03	6	5	3521	feat(next): include hierarchical subpaths in App Router cache tags (#7746)
+trpc/trpc	138	5e4f5a3ad784204bdee32a8c695bc5f2d7e7b2df	2026-11-14	4	2	2674	chore(monorepo): simplify automatic releases (#8054)
+trpc/trpc	139	886a5ab63ff68abbc13b217c68e8accdeb3d9320	2026-11-27	8	1	2854	fix(openapi): don't require the data of a response that may be undefined (#8220)
+trpc/trpc	140	ea879a7acfa46564e80d6b181e1614ed18d1eed4	2026-10-19	2	1	2031	fix(server): preserve lazy routes when composing routers (#7667)
+trpc/trpc	141	5d35203eca1247656a5514c022f2f89fca53c53f	2026-12-03	2	1	1452	fix(server): accept a trailing slash in the AWS Lambda adapter (#8255)
+trpc/trpc	142	87e8b38377c359ccf9007c14e4ed0c3e15719db0	2026-10-31	3	1	6019	chore(monorepo): derive PR preview links from the branch name (#7763)
+trpc/trpc	143	1341462e1bffedf74600a678bfe1d36fca111afa	2026-11-09	6	2	2274	fix(server,next): support Next 16's types (#7998)
+trpc/trpc	144	52f3a2ece0009ee06e9d9bf6d048938b126fd939	2026-10-31	6	3	6351	feat(react-query,tanstack-react-query): support @tanstack/react-query 5.105 types (#7760)
+trpc/trpc	145	238821d4ee57675e5ec6bee73b9f3d4da30523ac	2026-11-03	5	3	3609	fix(client): release completed HTTP request abort listeners (#7606)
+trpc/trpc	146	43b7afab8af3c202694d38a19f4a64131990c351	2026-10-19	1	1	736	fix: remove duplicate words in code comments (#7399)
+trpc/trpc	147	c01346ec806b650af0bff74d3c13cdadb7887c8d	2026-10-31	2	1	1543	fix(react-query): usable proxy type for createTRPCReact<AnyTRPCRouter> (#7428)
+trpc/trpc	148	c4e063d486f18aa67aee889d92fee7fffffbc063	2026-11-17	3	1	3107	fix(server): stop the node-http request body hanging when the client disconnects (#8062)
+trpc/trpc	149	f9f9084a33be9e5fb7d671a3433594aebf933cf5	2026-11-23	4	2	4630	fix(client): reconnect right away when a wsLink keepAlive pong times out (#7914)
+trpc/trpc	150	908e90a214f5430a28fedaa76c28ae0e1639c6f0	2026-11-23	2	1	1454	fix(server): retry a lazy router load after it rejects (#8150)
+trpc/trpc	151	11101cde9b261b11a9069b7572c1c37634e34bed	2026-11-23	2	1	1956	fix(server): keep a streamed batch alive when errorFormatter throws (#7936)
+trpc/trpc	152	8a0997add7ad974cb1982981abd69d335962aaad	2026-11-02	9	9	4222	docs(tanstack-react-query): document the public API with JSDoc and docs links (#7815)
+trpc/trpc	153	d7f0ddb53b0eca19d0fb36c45a80cac947b39649	2026-11-05	6	3	5393	fix(client): isolate retired WebSocket close and error events (#7727)
+trpc/trpc	154	9282601f6e9c2edfc285cac72aff816f0d5ed4f7	2026-10-26	2	1	5077	fix(server): notify all active shared observable subscribers (#7729)
+trpc/trpc	155	6b2fa563aef2e3a18d80e16532bb7a012176e235	2026-11-04	4	3	7653	chore(monorepo): group GitHub release notes by package, and preview them with `pnpm release notes` (#7903)
+trpc/trpc	156	43f23d711f5d9bdb951c7bb90726cb56a7e625c4	2026-11-18	4	2	3705	fix(client): stop the lazy wsClient inactivity timer polling while requests are pending (#8119)
+trpc/trpc	157	80333c98a6bd55ad8cb9e9ec0bc1105d20b5cffd	2026-12-09	2	1	2892	fix(server): keep the status a procedure sets on the Fastify reply (#8280)
+trpc/trpc	158	c7d18f0e1828eea696f202e3c8d0e7de39b9d2fb	2026-11-03	2	1	4288	fix(server): notify every behaviorSubject observer when one unsubscribes inside next (#7742)
+trpc/trpc	159	1a66e0de355b1a39e2647bf22c99808fd54b76f3	2026-11-23	4	1	2650	docs(next): say that experimental_nextCacheLink shares results across requests (#8155)
+trpc/trpc	160	4d80fe331e90d53959257d64fb9142c44b2fbb06	2026-11-27	2	1	2492	fix(client): don't serialize a POST-overridden query's input in the URL (#8213)
+trpc/trpc	161	90aba02dea96be9a15baa42453c07cfd968cc276	2026-10-19	3	1	2241	fix(server): stream the request body when express 5 body-parser leaves req.body undefined (#7447)
+trpc/trpc	162	0fa5a1a27b5b7711f4bbebdc10b7e03274de9d76	2026-11-05	2	1	3942	fix(server): keep the Node adapters running when a streamed body fails or errorFormatter throws (#7931)
+trpc/trpc	163	4a387e5f7c2c994bc1c5a9e3e69406fccf391adf	2026-11-17	2	1	1926	fix(server): keep the first router's root options in mergeRouters (#8068)
+trpc/trpc	164	7fbfd216a653c7f1bb095a4f1727df9d6b6f3e5a	2026-11-27	2	1	2877	fix(server): report createContext errors to onError and rethrow Next.js ones in nextAppDirCaller (#8209)
+trpc/trpc	165	0682527cf001a3471f69454b3e36afc505df55d1	2026-11-03	4	2	4514	fix(react-query): allow useQueries callbacks that return a union of tuple lengths (#7616)
+trpc/trpc	166	71420eae6ea25128b1f7b1e5dceb21366634154d	2026-11-26	6	5	3192	fix(client,server): keep a non-plain-object input intact when resuming a subscription (#8202)
+trpc/trpc	167	811de989c45b15922f315815ed211dba33e415c6	2026-11-23	2	1	505	Merge commit from fork
+trpc/trpc	168	65e989608a8b7faf8935b547c18743afe235290e	2026-11-27	10	6	3341	feat(tanstack-react-query): `useLoadHandles()` loads handles on a page without a loader (#8212)
+trpc/trpc	169	e537c60fc62a95ca4b25b7eb292348da2a852b93	2026-12-17	2	1	2778	fix(react-query): run the procedure lazily in RSC prefetch (#8298)
+trpc/trpc	170	8a57a7cf6a4a073613d0a9889c2a4d1afc67c7c5	2026-11-30	6	2	3122	feat(client): take a per-call retry function in `context.retry` (#8236)
+trpc/trpc	171	9645cc7c69f38be1069b85d1ce72202456f33f5c	2026-11-09	8	8	1589	fix(server,react-query,next): keep implicitly exported helper types public (#7997)
+trpc/trpc	172	507382d73fde2e52b31bd108a79a1d092ed2f5e9	2026-11-02	3	1	3546	fix(react-query): pass the cursor to procedures in createServerSideHelpers infinite helpers (#7721)
+trpc/trpc	173	6c402cd342de7a7a62a5dfaf7ce424fcaafd8361	2026-10-19	2	1	3314	fix(server): return 400 for malformed url-encoding in the request path (#7555)
+trpc/trpc	174	32cc48d6ed6aa0fd791273082347fcf1865d51d1	2026-12-05	2	1	2975	fix(server): keep success headers off an error from serializing the response (#8265)
+trpc/trpc	175	e237729d3ca2f4bb34e6084424e62d12f70380d3	2026-10-27	2	1	10863	fix(server): share() teardown ordering and synchronous source leaks (#7731)
+trpc/trpc	176	8ff8793e9dec89f870ccc01d994b31c11289e8be	2026-11-04	3	1	6297	fix(server): don't crash when a subscription's teardown throws on abort (#7884)
+trpc/trpc	177	50372ac2acf7cf1701fb8237a284536df8688e69	2026-11-04	4	3	6891	fix(client): start the wsLink subscription when onConnectionStateChange throws on the first state (#7899)
+trpc/trpc	178	9d24cc8916f98ed1ed7aedaa6b9ccf7ee19d3f48	2026-10-19	2	1	5964	fix(server): cancelling a streamed response aborts its calls' signals (#7683)
+trpc/trpc	179	93c893b90dd8cb23f28fa8733f49332b6704b5de	2026-11-24	4	2	3059	fix(client): release a streamed batch once a call's deferred values settle (#8195)
+trpc/trpc	180	be943d5c97571fe01311353538cb27e3302ce889	2026-12-07	2	1	2545	fix(server): settle nodeHTTPRequestHandler when the client disconnects (#8274)
+trpc/trpc	181	fe6b2414c090b32aca7438ae09cbde7c8f1d99ec	2026-11-03	2	1	5784	fix(client): back off when the server rejects a websocket connection (#7833)
+trpc/trpc	182	d10c84f7cdbbb0b731fc971cf0dd97d713f3e9bf	2026-11-23	2	1	2859	fix(client): release the SSE consumer's abort listener when its stream reconnects (#8147)
+trpc/trpc	183	83391b53288250e14311e9c9d34949c9365556ac	2026-11-04	2	1	7120	fix(server): report a ws subscription's cleanup error after the client stops it (#7888)
+trpc/trpc	184	d45d552763723bb5557a0da0eb6c197ff7d3458c	2026-12-01	2	1	2909	fix(client): report subscription errors to onError with their original code in localLink (#8244)
+trpc/trpc	185	7f4b7d556dd29e82e0e21491ae9579773e9cec6b	2026-12-11	2	1	2338	fix(openapi): keep the JSON content type on bodyless hey-api POSTs (#8290)
+trpc/trpc	186	1cfd02b77e3e4788b0377458d806c712c724fd2b	2026-12-02	4	2	3025	feat(server): allow per-subscription SSE options (#8245)
+trpc/trpc	187	6388402d82c4b6f33aef3096f1c349ce6de4b2ac	2026-10-19	5	2	2688	fix(react-query,tanstack-react-query): keep falsy inputs in query keys (#7623)
+trpc/trpc	188	9023b4bbdc508cf1df914d8b02ef9dc4a986d754	2026-12-08	2	1	1550	fix(react-query): pass reset()'s options to resetQueries (#8276)
+trpc/trpc	189	847952a170500f9a4381722d9a7d254104ad9973	2026-11-23	3	1	3436	fix(openapi): drop union members a bare sibling type already covers (#8154)
+trpc/trpc	190	6ceab49a24fd7b1ce2230bb807014d261d6c79b1	2026-11-26	7	1	3211	fix(openapi): don't require the input of a procedure that accepts undefined (#8205)
+trpc/trpc	191	861d2328b6bf891d6f59aaf67b25b8cd8eeefc10	2026-11-04	2	1	4373	fix(client): stop counting a rejection once the socket gets a result (#7860)
+trpc/trpc	192	7a3f50a24fa338010c3dd0b8af89ce4455b30f58	2026-11-14	3	2	879	fix(react-query): honour abortOnUnmount in useQueries (#8049)
+trpc/trpc	193	2a1241ed6ec8359255347658d7e40aae8bb2bff1	2026-12-13	2	1	2824	fix(tanstack-react-query): reset useSubscription to idle when it is disabled (#8292)
+trpc/trpc	194	33320079c8a6da717fc61f6551edf6eaf2c4f777	2026-11-30	5	2	3073	feat(client): declare `splitLink`'s context with defaults (#8237)
+trpc/trpc	195	5a966dea7cc4bc7b76c9c84d4061aa1f5256232a	2026-11-23	2	1	3270	fix(server): give onError the call of an error streamed over httpBatchStreamLink (#7938)
+trpc/trpc	196	6ea3d9873854564198c077df20a1db2f01bc2ae3	2026-11-05	2	1	4296	refactor(client): drop subscribe() runtime guards the types already rule out (#7946)
+trpc/trpc	197	472e6ba09e70771ffccd596a009f6dde88c8b797	2026-11-04	4	2	4612	fix(client): reject WebSocket batches when sending fails (#7725)
+trpc/trpc	198	9959a177b324249335d224bca5ec5ef549636199	2026-10-31	4	2	2463	fix(react-query): always inject cursor field in infinite queries (#7361)

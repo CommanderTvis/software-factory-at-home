@@ -1,0 +1,9 @@
+The trigger editors stack the data map on a phone, say a taken name on the name field, keep focus, and list fires in the trigger's own zone
+
+The data-map editor stacks each entry below 600 px and names every control; its read-only table scrolls in
+its card. A taken key is said on the Name field, which is flagged only once left or on save, and the form
+puts the caret in Name, then gives focus to the new trigger's link or back to the opener. Previews list each
+fire in the trigger's zone with its offset, and show from the start; Starts is read in that zone. The
+reschedule dialog says only the line that applies to the trigger, and that a pause set again is dated now.
+A duplicate starts now and leaves Quartz's own QRTZ_ entries out. A filled button's focus ring takes the
+text colour.

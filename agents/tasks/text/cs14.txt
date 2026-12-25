@@ -1,0 +1,1 @@
+Do not store ratings or gains that are not finite numbers

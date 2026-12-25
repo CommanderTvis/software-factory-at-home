@@ -1,0 +1,1 @@
+fix(trie-router): keep first value for duplicate path params

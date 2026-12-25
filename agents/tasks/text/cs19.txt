@@ -1,0 +1,1 @@
+Asking a firing for its origin creates no data map on a trigger that has none

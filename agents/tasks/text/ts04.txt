@@ -1,0 +1,14 @@
+lint direct `vi.useFakeTimers()` and use `fakeTimersResource()`
+
+- If a test throws before `vi.useRealTimers()`, its fake timers leak
+into the next test. `using _timers = fakeTimersResource()` restores real
+timers when the scope ends, but some tests still call
+`vi.useFakeTimers()` directly.
+
+- Add `trpc/no-direct-fake-timers`. It flags `vi.useFakeTimers()` and
+`vi.useRealTimers()`, including the `vi['…']()` bracket form, and points
+to `using _timers = fakeTimersResource()`. It's on for `packages/**`;
+- It's off in `www/**`: those tests set the clock with `useFakeTimers({
+now })`, which the resource doesn't take.
+- Move `retryLink.test.ts`, the websockets keep-alive tests and the
+`httpSubscriptionLink` timeout tests to the resource

@@ -1,0 +1,10 @@
+fix(server): stop untracked SSE events inheriting the previous tracked id
+
+When an SSE subscription yields `tracked(id, data)` and then a
+plain value, `httpSubscriptionLink` hands the plain value to `onData` as
+`{ id, data }` with the previous id.
+
+EventSource keeps the last `id:` it received. An event without an `id:`
+field still gets `MessageEvent.lastEventId` set to the previous id.
+`sseStreamConsumer` can only see `lastEventId`, so it can't tell an
+inherited id from a real one.

@@ -4,7 +4,7 @@ Committed before the first counted session. Later changes are listed at the end 
 
 ## Claim under test
 
-When a C# agent only wants to know whether the types are right, it has no everyday command for that, so it runs a full build whose output nobody uses. In TypeScript `tsc --noEmit` answers that question. The main number is the class "only checking". The data may refute the claim.
+When a C# agent only wants to know whether the types are right, it has no everyday command for that, so it runs a full build whose output nobody uses. In TypeScript `tsc --noEmit` answers that question. Two parts are tested: (1) agents like to build, (2) a fast type check would have helped them. For (1) the main number is the class "only checking": builds per task by class, and what the agent wanted from each. For (2) it is the share of those builds where a type check gives the same answer, and the time and CPU that saves. The data may refute either part.
 
 ## Tasks
 
@@ -15,7 +15,7 @@ TypeScript repositories: walk this list in order: `colinhacks/zod`, `honojs/hono
 Candidates: commits on the first-parent line of the default branch, 2026-09-25 to 2026-12-25 UTC, not merges, not by a bot, title not starting with `Bump`, `Revert` or `Update dependenc`, that
 
 - change 1 to 15 files in total,
-- change at least one `.cs` file (`.ts` or `.tsx` for TypeScript) of the product: not in a path or project named test, benchmark, example, sample, docs, build or tools,
+- change at least one `.cs` file (`.ts` or `.tsx` for TypeScript) of the product: not in a path or project named test, benchmark, example, sample, docs, build or tools (nor `www`, the documentation site of trpc),
 - have a message of at least 60 characters without the pull request number, trailers and separators.
 
 All candidates go to `agents/tasks/candidates.tsv`. The draw: candidates sorted by commit hash, shuffled per repository with a fixed seed. For C# the first task of Quartz.NET and of Jellyfin are the two pilots. The counted order takes the repositories in turn (Quartz.NET, Jellyfin, Spectre.Console, again) until 20. For TypeScript 4 and 4, in turn.
@@ -69,10 +69,22 @@ Every `dotnet` call: time, arguments, folder, exit code, wall time, CPU time of 
 
 Waiting: the time during which a build ran and the agent was waiting for that command. Shares are given of the whole session, and of the session without the time spent waiting for the language model.
 
-Cost of a check on the same code: for each "only checking" and "repeated" build, in the order of the session, in a clean clone with restored packages, nothing else running, 2 cores: (a) the command the agent ran, (b) the cheapest stock check, (c) `sfah check` of the same project or solution. First and later checks apart. For (b) two candidates are measured, `--no-restore -p:RunAnalyzers=false` and the same with `-t:Compile` added, and the cheaper by total CPU is reported. It is also recorded whether the answers (compiles or not) agree.
+Would a check have done: every "only checking" and "repeated" build is replayed in the order of the session, in a clean clone with restored packages, nothing else running, 2 cores: first the command the agent ran, then, in another clone, `sfah check` of the same project or solution. The errors are compared as a set of (code, file, line). Outcomes:
+
+- same answer: both succeed, or both fail with the same set of errors;
+- same next step: both fail, the check shows at least one of the same errors and none that the build does not have, but not all;
+- not enough: anything else, with the reason: errors of analyzers or code style, errors of a custom build step or generated files, warnings the agent acted on, a check that could not run (exit 2), a false error of the check. A doubtful build that a later test run picked up is counted separately as "a check would not have replaced it".
+
+A build that replays with another result than in the session is listed and not counted as agreement.
+
+Cost: wall and CPU of both on those states, first and later checks apart. Secondary, one table: the cheapest stock check, tried in two forms, `--no-restore -p:RunAnalyzers=false` and the same with `-t:Compile` added, the cheaper by total CPU reported. The first state of each session is also checked in a second worktree, a second clean clone while the caches and servers of the first are alive, for the build, the stock check and `sfah check`.
 
 Solved: the test files of the real commit are copied over the final state and the test classes they touch are run. Outcomes: passed, failed, does not compile, no tests in the commit. It is used to compare the sessions with and without the skill, not to grade the agent: a hidden test may expect a name the task never gave.
 
 ## Report
 
 Counts per session and in total, median and spread, main number first. Cost as CPU hours per 100 tasks. Money only as an example with a dated public price and its link.
+
+## Changes
+
+- 2026-12-25, before the pilots: `www` added to the excluded paths; the owner set the priority on the two parts of the claim, so the replay compares the diagnostics and the search for stock flags became one table. No counted session had run.

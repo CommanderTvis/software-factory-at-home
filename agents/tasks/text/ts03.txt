@@ -1,0 +1,3 @@
+fix(reg-exp-router): handle line terminators in v4 routes
+
+Match line terminators in wildcards and route literals without changing custom pattern flags. Reject empty parameter patterns that collide with handler markers.

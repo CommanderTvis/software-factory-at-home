@@ -1,0 +1,13 @@
+fix(server): send early error responses as json
+
+- When an error is thrown before a procedure runs, the JSON error body
+goes out as `content-type: text/plain;charset=UTF-8`, the `Response`
+default for a string body.
+- Seen with an unsupported content-type (415) and a batch that mixes
+queries and mutations (400). Any other error that reaches the last
+`catch` in `resolveResponse`, such as `createContext` throwing, does the
+same.
+
+- A `content-type` set through `responseMeta` with a `Headers` object
+was appended to the default, giving `application/json, application/json;
+charset=utf-8`. This already happened on normal responses.

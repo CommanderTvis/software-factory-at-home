@@ -1,0 +1,1 @@
+Validate max value in ProgressTask to ensure it is zero or greater

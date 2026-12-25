@@ -1,0 +1,11 @@
+The key-set pause routes take a reason beside the keys
+
+POST .../triggers/keys/pause and .../jobs/keys/pause bind a superset of the
+4.3 body: the keys, and optionally reason and requestedBy. A body that names
+neither is the reasonless pause even from an authenticated caller, because it
+is the body every 4.3 client sends. With either text, a
+missing requestedBy is the authenticated user.
+
+HttpScheduler sends the superset body only when the details say something,
+so a pause that says nothing is the 4.3 request byte for byte. A host older
+than 4.4 binds the keys and ignores the rest, and pauses without the reason.

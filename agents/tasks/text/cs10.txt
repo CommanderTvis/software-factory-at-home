@@ -1,0 +1,10 @@
+A released reservation of an executing serial job stays BLOCKED, and acquisition reads past the rows it skips
+
+Two nodes, one [DisallowConcurrentExecution] job: node A reserves one of its
+triggers and node B another, A fires - which moves B's reservation to BLOCKED
+along with every other trigger of the job - and B's fire finds the row no
+longer its own. B's release then put the row back to WAITING, undoing the
+block. First in the fire-time order and skipped by every node's acquisition as
+executing, it hid what was due behind it from a node reading one trigger at a
+time, which read it three times over and idled for its whole idle wait; and
+nothing unblocked it at completion, because nothing considered it blocked.

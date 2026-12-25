@@ -1,0 +1,1 @@
+Fix superseded plugins being reactivated during catalog refresh

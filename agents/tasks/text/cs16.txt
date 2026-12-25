@@ -1,0 +1,1 @@
+The Timeline axis sticks while the page scrolls, and last-row actions menus open upward.

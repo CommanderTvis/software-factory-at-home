@@ -1,0 +1,8 @@
+Deleting a non-durable job announces JobDeleted once: whoever removes the job announces it, the scheduler for a job its delete removed and the store for an orphan
+
+DeleteJob unschedules the job's triggers first. The last one leaves a non-durable job an orphan, which the store
+removes and announces (RAMJobStore's pending signal, the ADO store's signaler call), and the scheduler then announced
+the job again, so listeners heard JobDeleted twice.
+
+RAMJobStore's own job delete removed the job's triggers as triggers that orphan it, so it too removed and announced
+the job before deleting it, and its bulk DeleteJobs announced each non-durable job twice.

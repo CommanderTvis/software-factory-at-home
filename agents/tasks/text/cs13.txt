@@ -1,0 +1,8 @@
+The dashboard's action log says why a pause was made
+
+A pause given a reason was logged with its user and nothing else, so the
+Action Log answered who paused a trigger but not why. Every pause the
+dashboard makes with a reason - a trigger, a job, a group, a selection and
+pause-all - now carries "reason: ..." in the entry's message, after the
+selection's "one of N selected" or the group's count and before any failure.
+A pause without one adds nothing.

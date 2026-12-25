@@ -1,0 +1,1 @@
+Fix zero-width table columns and a NativeAOT crash on .NET 8/9

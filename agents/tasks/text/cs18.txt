@@ -1,0 +1,1 @@
+Fix hang when Overflow.Fold encounters a wide cluster narrower than the available width

@@ -1,0 +1,14 @@
+fix(server): clear the sse maxDurationMs timer when the subscription ends
+
+With `sse.maxDurationMs` set, `resolveResponse` starts a timer for each
+subscription and only clears it when the request signal aborts. If the
+signal never aborts, the timer stays pending for the full
+`maxDurationMs` and keeps its closure and the event loop alive. That
+happens when:
+
+- the generator returns
+- the procedure throws before streaming (e.g. in a middleware)
+- the response body is cancelled
+- `responseMeta` throws while the SSE response is being built
+- the SSE stream errors (e.g. `onError` throws while an error is being
+formatted)

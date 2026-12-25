@@ -1,0 +1,1 @@
+Erase whitespace-only input in TextPrompt when empty is not allowed

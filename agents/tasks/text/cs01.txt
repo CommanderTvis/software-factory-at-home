@@ -1,0 +1,1 @@
+The dashboard host serves the MCP endpoint for its fleet when Quartz:Dashboard:Mcp:Enabled asks, read-only by default, to bearer callers only
