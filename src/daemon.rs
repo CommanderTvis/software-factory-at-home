@@ -359,7 +359,9 @@ pub fn run() -> io::Result<()> {
     let mut listener = Listener::bind(&endpoint)?;
     let _ = fs::remove_file(client::failure_mark(&endpoint));
 
+    // `SFAH_LIMITS=cores=12` показывает на маленькой машине, сколько памяти воркер займёт на большой.
     let cores = thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let cores = usize::try_from(paths::limit("cores", cores as u64)).unwrap_or(cores);
     let parallel = parallelism();
     // Без предела очередь пропускает столько сборок, чтобы воркеру было из чего занять все ядра.
     let slots = parallel.unwrap_or(cores.max(2));
