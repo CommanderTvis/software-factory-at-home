@@ -140,7 +140,8 @@ internal static partial class Classes
         var text = call.Text + " ; " + call.Nested;
         var kinds = new List<string>();
         // tsconfig.spec.json в hono и scripts typecheck в trpc пишут noEmit сами.
-        if (Regex.IsMatch(text, @"\btypecheck\b|\btsgo\b|\bvp check\b|\btsc\b[^;]*(--noEmit|tsconfig\.spec\.json)"))
+        // Считается только проверка, которая запустилась: «npx tsc» без установленных пакетов до tsc не доходит.
+        if (Regex.IsMatch(call.Nested, @"/tsgo\b|\bvp check\b|/tsc\b[^;]*(--noEmit|tsconfig\.spec\.json)"))
             kinds.Add("check");
         if (Regex.IsMatch(text, @"\btsdown\b|\bvp pack\b|\bturbo\b[^;]*\bbuild\b|\b(pnpm|npm|yarn|bun)( run| -r| -w|( --filter|-F)[ =]\S+)* build\b|\btsc\b[^;]*( -b\b|--build|--outDir|--emitDeclarationOnly)"))
             kinds.Add("build");
