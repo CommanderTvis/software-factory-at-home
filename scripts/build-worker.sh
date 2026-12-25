@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Собирает воркер Roslyn под каждый поддерживаемый SDK: artifacts/workers/roslyn-<версия SDK>.
 # Рядом с воркером кладутся сборки Roslyn с патчами из artifacts/roslyn/<версия SDK>, их готовит scripts/build-roslyn.sh.
-# Всё это компилируется в машинный код этой машины. Те же сборки без него остаются в artifacts/il: из них
-# packaging/release.py делает воркеры для других платформ.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +15,6 @@ dotnet build "${frugal[@]}" -v q -c Release worker/publicize -o artifacts/public
 for sdk in "${sdks[@]}"; do
   roslyn="$PWD/artifacts/roslyn/$sdk"
   public="$PWD/artifacts/publicized/$sdk"
-  il="artifacts/il/roslyn-$sdk"
   target="artifacts/workers/roslyn-$sdk"
   scripts/build-roslyn.sh "$sdk"
   dotnet artifacts/publicize/publicize.dll "$public" \
@@ -25,8 +22,7 @@ for sdk in "${sdks[@]}"; do
   dotnet build "${frugal[@]}" -v q -c Release worker/Sfah.Worker.Roslyn.csproj \
     -p:WorkerFramework="net${sdk%%.*}.0" -p:PublicizedDir="$public" \
     -p:BaseIntermediateOutputPath="$PWD/artifacts/obj/$sdk/" \
-    -o "$il"
-  cp "$roslyn/Microsoft.CodeAnalysis.dll" "$roslyn/Microsoft.CodeAnalysis.CSharp.dll" "$il/"
-  roslyn/build/crossgen/precompile.sh "$sdk" "$il" "$target"
+    -o "$target"
+  cp "$roslyn/Microsoft.CodeAnalysis.dll" "$roslyn/Microsoft.CodeAnalysis.CSharp.dll" "$target/"
   echo "воркер для SDK $sdk: $target"
 done

@@ -66,26 +66,16 @@ def source_epoch():
 
 
 def build_payload():
-    """Воркеры собирает scripts/build.sh, из artifacts/il берутся сборки без машинного кода: он у каждой платформы свой."""
+    """Воркеры собирает scripts/build.sh, из artifacts/dist берётся всё, кроме бинарника этой системы."""
     artifacts = ROOT / "artifacts"
-    stale = [artifacts / "dist", artifacts / "workers", artifacts / "il", artifacts / "publicized"]
+    stale = [artifacts / "dist", artifacts / "workers", artifacts / "publicized"]
     stale += artifacts.glob("obj/[0-9]*")
     for path in stale:
         shutil.rmtree(path, ignore_errors=True)
     # MSBuild читает переменные окружения как свойства: так пути сборки не попадают в DLL.
     env = os.environ | {"DebugType": "none", "DebugSymbols": "false", "PathMap": f"{ROOT}/=/sfah/"}
     run(["bash", "scripts/build.sh"], env=env)
-    return artifacts / "il"
-
-
-def precompile(name, il):
-    """Воркеры с машинным кодом платформы. Собираются на любой системе."""
-    out = ROOT / "artifacts/release-workers" / name
-    shutil.rmtree(out, ignore_errors=True)
-    for worker in sorted(il.glob("roslyn-*")):
-        sdk = worker.name.removeprefix("roslyn-")
-        run(["bash", "roslyn/build/crossgen/precompile.sh", sdk, worker.as_posix(), (out / worker.name).as_posix(), name])
-    return out
+    return artifacts / "dist"
 
 
 def set_link_time(executable, epoch):
@@ -185,18 +175,19 @@ def roslyn_licenses(modified):
     return files
 
 
-def contents(name, target, binary, precompiled, version, epoch):
+def contents(name, target, binary, dist, version, epoch):
     """Файлы архива: путь внутри него и содержимое."""
     executable = binary.read_bytes()
     if binary.suffix == ".exe":
         executable = set_link_time(executable, epoch)
     files = {f"bin/{binary.name}": executable}
-    for path in precompiled.rglob("*"):
+    libexec = dist / "libexec"
+    for path in libexec.rglob("*"):
         if path.is_file() and path.suffix != ".pdb":
-            files[f"libexec/sfah/workers/{path.relative_to(precompiled).as_posix()}"] = path.read_bytes()
+            files[path.relative_to(dist).as_posix()] = path.read_bytes()
     workers = [path for path in files if path.endswith("/sfah-worker-roslyn.dll")]
     if not workers:
-        sys.exit(f"в {precompiled} нет воркеров")
+        sys.exit(f"в {libexec} нет воркеров")
     modified = sorted(f"{Path(worker).parent.as_posix()}/{name}" for worker in workers for name in PATCHED)
     if missing := [path for path in modified if path not in files]:
         sys.exit(f"нет изменённых сборок Roslyn: {', '.join(missing)}")
@@ -237,7 +228,7 @@ def write_archive(path, prefix, files, epoch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", action="append", choices=PLATFORMS, help="по умолчанию все, что собираются здесь")
-    parser.add_argument("--il", type=Path, help="готовый artifacts/il: воркеры не собираются заново")
+    parser.add_argument("--dist", type=Path, help="готовый artifacts/dist: воркеры не собираются заново")
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts/release")
     args = parser.parse_args()
 
@@ -248,7 +239,7 @@ def main():
 
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     epoch = source_epoch()
-    il = args.il.resolve() if args.il else build_payload()
+    dist = args.dist.resolve() if args.dist else build_payload()
     out = args.out.resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -261,7 +252,7 @@ def main():
         binary = build_binary(name, target, command)
         prefix = f"sfah-{version}-{name}"
         archive = out / (prefix + (".zip" if name.startswith("windows-") else ".tar.gz"))
-        write_archive(archive, prefix, contents(name, target, binary, precompile(name, il), version, epoch), epoch)
+        write_archive(archive, prefix, contents(name, target, binary, dist, version, epoch), epoch)
         sums.append(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
     (out / "SHA256SUMS").write_text("".join(sorted(sums, key=lambda line: line.split()[1])), newline="\n")
     manifests.generate(out, out / "manifests", version, url_base=None)
