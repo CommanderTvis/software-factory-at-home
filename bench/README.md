@@ -36,6 +36,7 @@ mise run build && mise run bench -- --compiler sfah     # колонка sfah
 | компилятор | вариант | команда |
 |---|---|---|
 | stock | `shared` | `dotnet build <решение>`: один сервер компилятора на все worktree, так по умолчанию |
+| stock | `no-analyzers` | то же, что `shared`, с `-p:RunAnalyzers=false`: `sfah check` анализаторы не запускает, и этот вариант отделяет их цену от выигрыша sfah |
 | stock | `per-worktree` | то же с `-p:SharedCompilationId=<свой>`: сервер у каждого worktree |
 | stock | `no-server` | то же с `-p:UseSharedCompilation=false` |
 | stock | `project` | `dotnet build <изменённый проект>`: зависящие от него проекты не проверяются |

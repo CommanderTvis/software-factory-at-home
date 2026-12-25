@@ -30,7 +30,7 @@ LATE_STEPS = ["leaf-file", "root-file", "leaf-red"]
 # После этих шагов в каждом worktree есть вход, которого компилятор не видел: ответ целиком из кэша был бы неверным.
 UNSEEN = {"leaf-body", "root-body", "root-api", "leaf-file", "root-file", "leaf-red"}
 VARIANTS = {
-    "stock": ["shared", "per-worktree", "no-server", "project"],
+    "stock": ["shared", "no-analyzers", "per-worktree", "no-server", "project"],
     "sfah": ["check", "build", "project"],
 }
 COLUMNS = (
@@ -251,6 +251,7 @@ class Session:
             return command
         return command + {
             "shared": ["-p:SharedCompilationId=sfah-bench"],
+            "no-analyzers": ["-p:SharedCompilationId=sfah-bench", "-p:RunAnalyzers=false"],
             "project": ["-p:SharedCompilationId=sfah-bench"],
             "per-worktree": [f"-p:SharedCompilationId=sfah-bench-{number}"],
             "no-server": ["-p:UseSharedCompilation=false"],
