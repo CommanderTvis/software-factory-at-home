@@ -1,17 +1,24 @@
 //! Проверки демона с поддельным воркером: без .NET, поэтому быстро. Запуск: `cargo test --test daemon`.
 //! Воркером служит сама эта программа, а `dotnet` подменяет скрипт. Порядок событий задают файлы-ворота, а не паузы.
-#![cfg(unix)]
+//! На Windows вместо скрипта копия этой программы с именем `dotnet.exe`.
 
+#[path = "../src/channel.rs"]
+mod channel;
+mod common;
+
+use std::env::consts::EXE_SUFFIX;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{PermissionsExt, symlink};
-use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
+use channel::{Listener, Stream};
+use common::{alive, install, kill};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -32,14 +39,14 @@ fn until(what: &str, mut condition: impl FnMut() -> bool) {
     wait_for(what, || condition().then_some(()));
 }
 
-fn send(stream: &mut UnixStream, message: &Value) -> io::Result<()> {
+fn send(stream: &mut Stream, message: &Value) -> io::Result<()> {
     let body = message.to_string();
     let mut frame = u32::try_from(body.len()).unwrap().to_le_bytes().to_vec();
     frame.extend_from_slice(body.as_bytes());
     stream.write_all(&frame)
 }
 
-fn receive(stream: &mut UnixStream) -> io::Result<Value> {
+fn receive(stream: &mut Stream) -> io::Result<Value> {
     let mut header = [0; 4];
     stream.read_exact(&mut header)?;
     let mut body = vec![0; u32::from_le_bytes(header) as usize];
@@ -56,51 +63,52 @@ fn append(path: &Path, line: &str) {
     file.write_all(format!("{line}\n").as_bytes()).unwrap();
 }
 
-fn alive(pid: u32) -> bool {
-    // Завершённый процесс, которого ещё не забрал родитель, живым не считается.
-    let output = Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .output()
-        .unwrap();
-    let state = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    !state.is_empty() && !state.starts_with('Z')
-}
-
-/// Копирует программу отдельным процессом. Если писать файл самим, соседний тест, запуская в этот момент процесс,
-/// унаследует открытый дескриптор, и система откажется выполнять файл.
-fn install(from: impl AsRef<Path>, to: &Path) {
-    let status = Command::new("cp")
-        .args([from.as_ref(), to])
-        .status()
-        .unwrap();
-    assert!(status.success());
-    fs::set_permissions(to, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-fn kill(pid: u32) {
-    let status = Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
 /// Поддельный воркер. Что делать с запросом, говорит первый аргумент компиляции или файл `directive` в worktree:
 /// `ok`, `gate:имя` (ждать файл), `crash`, `crash-once:имя`, `unexplained`, `unexplained-once:имя` (ошибка без причины),
 /// `spawn` (запустить долгий процесс и ждать ворот `never`).
+#[cfg(unix)]
 #[test]
 #[ignore = "запускается демоном"]
 fn fake_worker() {
     let Ok(arguments) = env::var("FAKE_ARGS") else {
         return;
     };
-    let directory = PathBuf::from(env::var("FAKE_DIR").unwrap());
+    let arguments: Vec<_> = arguments.split(' ').map(str::to_owned).collect();
+    work(&PathBuf::from(env::var("FAKE_DIR").unwrap()), &arguments);
+}
+
+/// На Windows скрипт программой не запустить. Поэтому копия этого файла с именем `dotnet.exe` делает то же, что скрипт,
+/// ещё до `main`: дальше обработчик тестов не понял бы её аргументов.
+#[cfg(windows)]
+#[used]
+#[unsafe(link_section = ".CRT$XCU")]
+static FAKE_DOTNET: extern "C" fn() = {
+    extern "C" fn start() {
+        let program = env::current_exe().unwrap();
+        if program.file_name() != Some("dotnet.exe".as_ref()) {
+            return;
+        }
+        let directory = program.parent().unwrap().parent().unwrap();
+        let arguments: Vec<_> = env::args().skip(1).collect();
+        match arguments.first().map(String::as_str) {
+            Some("--version") => println!("9.9.9"),
+            Some("--list-sdks") => println!("9.9.9 [{}]", directory.join("dotnet/sdk").display()),
+            _ if arguments[1].ends_with("csc.dll") => {
+                println!("stock {}", arguments[2..].join(" "))
+            }
+            _ => work(directory, &arguments),
+        }
+        std::process::exit(0);
+    }
+    start
+};
+
+fn work(directory: &Path, arguments: &[String]) {
     let pipe = arguments
-        .split(' ')
+        .iter()
         .skip_while(|argument| *argument != "--pipe")
         .nth(1)
-        .unwrap()
-        .to_owned();
+        .unwrap();
     let events = directory.join("events");
     append(&events, &format!("worker {}", std::process::id()));
     if directory.join("bad-start").exists() {
@@ -114,10 +122,11 @@ fn fake_worker() {
         thread::sleep(Duration::from_millis(5));
     }
     let cancelled = Arc::new(Mutex::new(Vec::<String>::new()));
-    for stream in UnixListener::bind(pipe).unwrap().incoming() {
-        let (directory, cancelled) = (directory.clone(), Arc::clone(&cancelled));
+    let mut listener = Listener::bind(pipe).unwrap();
+    loop {
+        let mut stream = listener.accept().unwrap();
+        let (directory, cancelled) = (directory.to_owned(), Arc::clone(&cancelled));
         thread::spawn(move || {
-            let mut stream = stream.unwrap();
             if let Ok(request) = receive(&mut stream) {
                 let response = fake_response(&directory, &cancelled, &request);
                 let _ = send(&mut stream, &response);
@@ -176,8 +185,13 @@ fn fake_response(directory: &Path, cancelled: &Mutex<Vec<String>>, request: &Val
             std::process::abort();
         }
         ("spawn", _) => {
-            let child = Command::new("sleep").arg("600").spawn().unwrap();
-            append(&events, &format!("child {}", child.id()));
+            // На Windows демон завершает только сам воркер, поэтому потомком здесь считается он.
+            let child = if cfg!(windows) {
+                std::process::id()
+            } else {
+                Command::new("sleep").arg("600").spawn().unwrap().id()
+            };
+            append(&events, &format!("child {child}"));
             gate("never");
         }
         _ => {}
@@ -230,9 +244,16 @@ impl Bench {
             fs::create_dir_all(bench.path(path)).unwrap();
         }
         bench.tree("main");
-        install(env!("CARGO_BIN_EXE_sfah"), &bench.path("bin/sfah"));
-        symlink(bench.path("bin/sfah"), bench.path("bin/sfah-csc")).unwrap();
+        install(Path::new(env!("CARGO_BIN_EXE_sfah")), &bench.program());
+        common::install_shim(&bench.program(), &bench.path("bin").join(common::shim()));
         bench.write("workers/roslyn-9.9.9/sfah-worker-roslyn.dll", "");
+        if cfg!(windows) {
+            install(
+                &env::current_exe().unwrap(),
+                &bench.path("dotnet/dotnet.exe"),
+            );
+            return bench;
+        }
         let script = format!(
             r#"#!/bin/sh
 case "$1 $2" in
@@ -246,12 +267,16 @@ esac
             program = env::current_exe().unwrap().display(),
         );
         bench.write("script", &script);
-        install(bench.path("script"), &bench.path("dotnet/dotnet"));
+        install(&bench.path("script"), &bench.path("dotnet/dotnet"));
         bench
     }
 
     fn path(&self, name: &str) -> PathBuf {
         self.temp.path().join(name)
+    }
+
+    fn program(&self) -> PathBuf {
+        self.path("bin").join(format!("sfah{EXE_SUFFIX}"))
     }
 
     fn write(&self, name: &str, text: &str) {
@@ -273,12 +298,11 @@ esac
     }
 
     fn command(&self, program: &str, args: &[&str]) -> Command {
-        let mut command = Command::new(self.path("bin").join(program));
-        let path = format!(
-            "{}:{}",
-            self.path("dotnet").display(),
-            env::var("PATH").unwrap()
-        );
+        let program = self.path("bin").join(format!("{program}{EXE_SUFFIX}"));
+        let mut command = Command::new(program);
+        let inherited = env::var_os("PATH").unwrap();
+        let path = std::iter::once(self.path("dotnet")).chain(env::split_paths(&inherited));
+        let path = env::join_paths(path).unwrap();
         command
             .args(args)
             .current_dir(self.path("trees/main"))
@@ -358,19 +382,41 @@ esac
             .map(|entry| entry.unwrap().path())
             .filter(|path| {
                 path.extension() == Some(extension.as_ref())
-                    && path.file_name().unwrap().to_string_lossy().starts_with('d')
+                    && path
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .trim_start_matches("sfah-")
+                        .starts_with('d')
             })
             .collect();
         files.sort();
         files
     }
 
-    fn connect(&self) -> UnixStream {
+    /// Адреса работающих демонов. Имя канала Windows повторяет имя файла блокировки, а сам канал исчезает с демоном.
+    fn endpoints(&self) -> Vec<String> {
+        if cfg!(windows) {
+            return self
+                .files("lock")
+                .iter()
+                .map(|path| format!("sfah-{}", path.file_stem().unwrap().to_str().unwrap()))
+                .filter(|endpoint| channel::connect(endpoint, PATIENCE).is_ok())
+                .collect();
+        }
+        self.files("sock")
+            .iter()
+            .map(|path| path.to_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn connect(&self) -> Stream {
         // Файл сокета появляется чуть раньше, чем демон начинает слушать.
-        let stream = wait_for("сокет демона", || {
-            UnixStream::connect(self.files("sock").first()?).ok()
+        let mut stream = wait_for("сокет демона", || {
+            channel::connect(self.endpoints().first()?, PATIENCE).ok()
         });
-        stream.set_read_timeout(Some(PATIENCE)).unwrap();
+        stream.limit_reads(PATIENCE);
+        stream.limit_writes(PATIENCE);
         stream
     }
 
@@ -424,7 +470,7 @@ fn daemon_never_starts_itself_through_the_shim() {
         .spawn()
         .unwrap();
     until("демон с именем подмены", || {
-        !bench.files("sock").is_empty()
+        !bench.endpoints().is_empty()
     });
     assert_eq!(bench.daemon(), daemon.id());
     assert_eq!(bench.daemons_started(), 2);
@@ -446,7 +492,7 @@ fn daemon_never_starts_itself_through_the_shim() {
         assert!(!output.contains("compiled"), "{output}");
     }
     assert_eq!(bench.daemons_started(), 2);
-    assert!(bench.files("sock").is_empty());
+    assert!(bench.endpoints().is_empty());
 }
 
 #[test]
@@ -458,7 +504,7 @@ fn idle_daemon_and_worker_exit_and_come_back() {
     until("выход демона", || {
         bench.log().contains("завершение: простой")
     });
-    until("сокет убран", || bench.files("sock").is_empty());
+    until("сокет убран", || bench.endpoints().is_empty());
     assert_eq!(bench.compile("ok"), "compiled ok\n");
     assert_eq!(bench.daemons_started(), 2);
 }
@@ -468,11 +514,10 @@ fn upgraded_binary_gets_a_new_daemon_and_the_old_one_finishes_its_work() {
     let bench = Bench::new();
     let client = bench.csc("main", "gate:open").spawn().unwrap();
     bench.wait_event("begin main gate:open");
-    let (old, old_socket) = (bench.daemon(), bench.files("sock").remove(0));
+    let (old, old_socket) = (bench.daemon(), bench.endpoints().remove(0));
 
-    // Обновление заменяет файл, а не переписывает: старый процесс продолжает работать со своим.
-    install(env!("CARGO_BIN_EXE_sfah"), &bench.path("bin/new"));
-    fs::rename(bench.path("bin/new"), bench.path("bin/sfah")).unwrap();
+    // Подмену csc никто не обновлял: на Windows это по-прежнему копия старой программы.
+    common::upgrade(Path::new(env!("CARGO_BIN_EXE_sfah")), &bench.program());
     assert_eq!(bench.compile("ok"), "compiled ok\n");
     assert_eq!(bench.daemons_started(), 2);
     assert!(alive(old), "старый демон бросил начатый запрос");
@@ -480,7 +525,7 @@ fn upgraded_binary_gets_a_new_daemon_and_the_old_one_finishes_its_work() {
     bench.write("open", "");
     assert_eq!(finish(client), "compiled gate:open\n");
     until("выход старого демона", || !alive(old));
-    assert!(!old_socket.exists());
+    assert!(!bench.endpoints().contains(&old_socket));
 }
 
 #[test]
@@ -490,11 +535,14 @@ fn killed_daemon_leaves_no_orphans_and_its_socket_does_not_matter() {
     let worker = bench.pid_after("worker ");
     kill(bench.daemon());
     until("выход воркера", || !alive(worker));
-    assert_eq!(bench.files("sock").len(), 1, "сокет должен был остаться");
+    if cfg!(unix) {
+        assert_eq!(bench.files("sock").len(), 1, "сокет должен был остаться");
+    }
     assert_eq!(bench.compile("ok"), "compiled ok\n");
     assert_eq!(bench.daemons_started(), 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn deleted_socket_makes_the_daemon_exit() {
     let bench = Bench::new();
@@ -563,6 +611,8 @@ fn killed_client_frees_its_slot() {
 }
 
 /// Воркер, который не умеет отменять, не должен навсегда терять место под брошенный запрос.
+/// Только Unix: остановить чужой процесс на время в Windows нечем.
+#[cfg(unix)]
 #[test]
 fn worker_that_ignores_cancellation_is_replaced() {
     let bench = Bench::with("2", "abandoned=50");
@@ -758,6 +808,8 @@ fn doctor_request_does_not_wait_for_the_queue() {
 
 // Безопасность
 
+/// На Windows за то же отвечают права канала, их проверяет `src/channel/windows.rs`.
+#[cfg(unix)]
 #[test]
 fn state_is_accessible_only_to_the_user() {
     let bench = Bench::new();
@@ -822,16 +874,21 @@ fn build_passes_when_the_daemon_cannot_start() {
     fs::create_dir(bench.path("home")).unwrap();
     bench.write("home/run", "");
     assert_eq!(bench.compile("ok"), "stock ok\n");
+    // На Unix до запуска демона дело не доходит, а на Windows причину он записывает сам.
+    if cfg!(windows) {
+        let log = fs::read_to_string(bench.path("home/logs/daemon-stderr.log")).unwrap();
+        assert!(log.contains("sfah: "), "{log}");
+    }
 }
 
 #[test]
 fn hung_daemon_delays_only_the_first_compilation() {
     let bench = Bench::with("2", "shim-answer=1000");
     assert_eq!(bench.compile("ok"), "compiled ok\n");
-    let socket = bench.files("sock").remove(0);
+    let socket = bench.endpoints().remove(0);
     assert!(bench.sfah(&["stop"]).status().unwrap().success());
-    // Соединения принимает ядро, но на них никто не отвечает.
-    let _listener = UnixListener::bind(&socket).unwrap();
+    // Соединения принимает система, но на них никто не отвечает.
+    let _listener = Listener::bind(&socket).unwrap();
     let started = Instant::now();
     assert_eq!(bench.compile("first"), "stock first\n");
     let first = started.elapsed();
@@ -846,7 +903,7 @@ fn hung_daemon_delays_only_the_first_compilation() {
 #[test]
 fn daemon_that_is_slow_to_start_is_not_waited_for() {
     let bench = Bench::with("2", "shim-daemon=100");
-    assert_eq!(bench.compile("ok"), "compiled ok\n");
+    finish(bench.check("main"));
     let lock = bench.files("lock").remove(0);
     assert!(bench.sfah(&["stop"]).status().unwrap().success());
     // Чужая блокировка: демоны запускаются и сразу выходят, сокет не появляется.

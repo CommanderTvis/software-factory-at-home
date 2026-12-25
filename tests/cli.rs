@@ -1,5 +1,7 @@
 //! Проверки CLI. Первая часть идёт без .NET SDK. Остальным, как и `e2e.rs`, нужен `artifacts/dist` (`mise run build`).
 
+mod common;
+
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,11 +49,11 @@ impl Bench {
     }
 
     fn dist() -> Self {
-        Self::new(repository().join("artifacts/dist/bin/sfah"))
+        Self::new(common::dist_program())
     }
 
     fn path(&self) -> PathBuf {
-        self.temp.path().canonicalize().unwrap()
+        common::real(self.temp.path())
     }
 
     fn command(&self, program: impl AsRef<OsStr>, cwd: &Path) -> Command {
@@ -60,6 +62,7 @@ impl Bench {
         command
             .current_dir(cwd)
             .env("HOME", &home)
+            .env("USERPROFILE", &home)
             .env("XDG_DATA_HOME", home.join(".local/share"))
             .env_remove("CLAUDE_CONFIG_DIR")
             .env("SFAH_HOME", self.path().join("sfah"))
@@ -199,7 +202,10 @@ fn check_reports_errors_first_with_relative_paths_and_a_cap() {
     let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(answer["exitCode"], 1);
     assert_eq!(answer["errors"], 3);
-    assert_eq!(answer["diagnostics"][0]["file"], "Core/Many.cs");
+    assert_eq!(
+        answer["diagnostics"][0]["file"],
+        common::native("Core/Many.cs")
+    );
     assert_eq!(answer["diagnostics"][3]["severity"], "warning");
 
     // Ошибки вне названного пути не показываются, но чистой проверка не становится.

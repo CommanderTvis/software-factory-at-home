@@ -1,8 +1,10 @@
 //! Стыки: настоящий CLI, настоящий демон, настоящий воркер и MSBuild вместе. Нужен собранный `artifacts/dist`.
 //! Компиляцию останавливает в нужном месте генератор из самого решения: пока есть файл `hold`, он ждёт.
 
+mod common;
+
+use std::env::consts::EXE_SUFFIX;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
@@ -52,8 +54,7 @@ fn until(what: &str, mut condition: impl FnMut() -> bool) {
 }
 
 fn alive(pid: u64) -> bool {
-    // Процесс, который уже завершился, но ещё не прибран родителем, живым не считается.
-    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| !stat.contains(") Z "))
+    common::alive(u32::try_from(pid).unwrap())
 }
 
 fn replace(path: &Path, from: &str, to: &str) {
@@ -109,17 +110,14 @@ impl Bench {
         let bin = bench.temp.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         // Своя копия программы: её можно обновить, не трогая dist.
-        fs::copy(
-            repository().join("artifacts/dist/bin/sfah"),
-            bin.join("sfah"),
-        )
-        .expect("сначала mise run build");
-        symlink(bin.join("sfah"), bin.join("sfah-csc")).unwrap();
+        let program = bin.join(format!("sfah{EXE_SUFFIX}"));
+        fs::copy(common::dist_program(), &program).expect("сначала mise run build");
+        common::install_shim(&program, &bin.join(common::shim()));
         bench
     }
 
     fn path(&self, name: &str) -> PathBuf {
-        self.temp.path().canonicalize().unwrap().join(name)
+        common::real(self.temp.path()).join(name)
     }
 
     fn tree(&self, name: &str, (sdk, framework): (&str, &str)) -> Tree {
@@ -142,12 +140,12 @@ impl Bench {
             r#"{{
         context.RegisterSourceOutput(context.CompilationProvider, static (output, _) =>
         {{
-            while (System.IO.File.Exists("{}"))
+            while (System.IO.File.Exists(@"{}"))
             {{
-                System.IO.File.WriteAllText("{}", "");
-                if (System.IO.File.Exists("{}"))
+                System.IO.File.WriteAllText(@"{}", "");
+                if (System.IO.File.Exists(@"{}"))
                 {{
-                    System.IO.File.Delete("{}");
+                    System.IO.File.Delete(@"{}");
                     break;
                 }}
                 System.Threading.Thread.Sleep(20);
@@ -191,7 +189,7 @@ impl Bench {
     }
 
     fn sfah(&self, cwd: &Path, args: &[&str]) -> Command {
-        let mut command = Command::new(self.temp.path().join("bin/sfah"));
+        let mut command = Command::new(self.path(&format!("bin/sfah{EXE_SUFFIX}")));
         self.environment(command.args(args), cwd);
         command
     }
@@ -209,7 +207,7 @@ impl Bench {
         let targets = self.path("bin/sfah.targets");
         let content = include_str!("../src/sfah.targets")
             .replace("{directory}", &self.path("bin").to_string_lossy())
-            .replace("{shim}", "sfah-csc");
+            .replace("{shim}", &common::shim());
         fs::write(&targets, content).unwrap();
         let mut command = Command::new("dotnet");
         command.args(["build", "-m:2", "-nodeReuse:false"]);
@@ -241,23 +239,18 @@ impl Bench {
     /// Сервер MSBuild живёт отдельно от того, кто его запустил, и узнаётся по унаследованному SFAH_HOME.
     fn has_msbuild_server(&self) -> bool {
         let home = format!("SFAH_HOME={}", self.path("home").display());
-        fs::read_dir("/proc").unwrap().flatten().any(|entry| {
-            let read = |name: &str| fs::read(entry.path().join(name)).unwrap_or_default();
-            String::from_utf8_lossy(&read("cmdline")).contains("nodemode:8")
-                && String::from_utf8_lossy(&read("environ")).contains(&home)
+        common::processes().iter().any(|(command, environment)| {
+            command.contains("nodemode:8") && environment.contains(&home)
         })
     }
 
     /// Процессы, которые знают об этой папке: демон, воркеры, их MSBuild.
     fn processes(&self) -> Vec<String> {
         let home = self.path("home").to_string_lossy().into_owned();
-        fs::read_dir("/proc")
-            .unwrap()
-            .flatten()
-            .filter_map(|entry| {
-                let command = fs::read_to_string(entry.path().join("cmdline")).ok()?;
-                command.contains(&home).then(|| command.replace('\0', " "))
-            })
+        common::processes()
+            .into_iter()
+            .map(|(command, _)| command)
+            .filter(|command| command.contains(&home))
             .collect()
     }
 }
@@ -320,14 +313,21 @@ fn cancelled_check_does_not_wait_for_msbuild_of_another() {
     each("1", |bench, sdk| {
         let (first, second) = (bench.tree("first", sdk), bench.tree("second", sdk));
         let (hold, reached) = (bench.path("msbuild.hold"), bench.path("msbuild.reached"));
+        let (hold_path, reached_path) = (hold.display(), reached.display());
+        // Команда из нескольких строк выполняется как один файл .cmd, поэтому в ней работают метки.
+        let command = if cfg!(windows) {
+            format!(
+                "type nul &gt; {reached_path}&#xD;&#xA;:wait&#xD;&#xA;ping -n 2 127.0.0.1 &gt;nul&#xD;&#xA;if exist {hold_path} goto wait"
+            )
+        } else {
+            format!("touch {reached_path}; while [ -e {hold_path} ]; do sleep 0.05; done")
+        };
         // Генератор в них разный, но план от содержимого исходников не зависит и у обоих один.
         for tree in [&first, &second] {
             fs::write(
                 tree.root.join("Directory.Build.targets"),
                 format!(
-                    "<Project><Target Name=\"Hold\" BeforeTargets=\"SfahCapture\"><Exec Command=\"touch {}; while [ -e {} ]; do sleep 0.05; done\" /></Target></Project>",
-                    reached.display(),
-                    hold.display()
+                    "<Project><Target Name=\"Hold\" BeforeTargets=\"SfahCapture\"><Exec Command=\"{command}\" /></Target></Project>"
                 ),
             )
             .unwrap();
@@ -576,9 +576,10 @@ fn upgrade_during_a_check() {
         old_tree.wait_held();
         let old = bench.status()["pid"].as_u64().unwrap();
 
-        let fresh = bench.path("bin/fresh");
-        fs::copy(bench.path("bin/sfah"), &fresh).unwrap();
-        fs::rename(&fresh, bench.path("bin/sfah")).unwrap();
+        common::upgrade(
+            &common::dist_program(),
+            &bench.path(&format!("bin/sfah{EXE_SUFFIX}")),
+        );
         let (code, output) = bench.check(&new_tree);
         assert_eq!(code, Some(0), "{output}");
         assert_ne!(bench.status()["pid"].as_u64().unwrap(), old);

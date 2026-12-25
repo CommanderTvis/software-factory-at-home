@@ -1,6 +1,8 @@
 //! Сквозные проверки на настоящем .NET SDK. Нужен собранный `artifacts/dist` (`mise run build`), запуск: `mise run test`.
 //! Каждый тест проходит для всех поддерживаемых SDK и работает со своим демоном в отдельном SFAH_HOME.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -59,8 +61,7 @@ impl Bench {
 
     /// Новый worktree: только исходники, без obj и bin.
     fn worktree(&self, name: &str) -> PathBuf {
-        // Настоящий путь: на macOS временная папка доступна и через символическую ссылку.
-        let root = self.temp.path().canonicalize().unwrap().join(name);
+        let root = common::real(self.temp.path()).join(name);
         copy(&repository().join("tests/sample"), &root);
         fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
         fs::write(
@@ -87,8 +88,7 @@ impl Bench {
     }
 
     fn sfah(&self, cwd: &Path, args: &[&str]) -> Output {
-        let program = repository().join("artifacts/dist/bin/sfah");
-        self.command(program, cwd)
+        self.command(common::dist_program(), cwd)
             .args(args)
             .output()
             .expect("сначала mise run build")
@@ -103,15 +103,14 @@ impl Bench {
     fn build(&self, cwd: &Path, workers: Option<&str>) -> Output {
         let shim = self.temp.path().join("shim");
         fs::create_dir_all(&shim).unwrap();
-        let link = shim.join("sfah-csc");
+        let link = shim.join(common::shim());
         if !link.exists() {
-            std::os::unix::fs::symlink(repository().join("artifacts/dist/bin/sfah"), &link)
-                .unwrap();
+            common::install_shim(&common::dist_program(), &link);
         }
         let targets = shim.join("sfah.targets");
         let content = include_str!("../src/sfah.targets")
             .replace("{directory}", &shim.to_string_lossy())
-            .replace("{shim}", "sfah-csc");
+            .replace("{shim}", &common::shim());
         fs::write(&targets, content).unwrap();
         let mut command = self.command("dotnet", cwd);
         command.args([
@@ -189,7 +188,8 @@ fn errors_name_files_of_their_own_worktree_and_disappear_after_fix() {
         assert!(!ok && output.contains("error CS0117"), "{output}");
         // Путь от текущей папки, то есть внутри этого worktree.
         assert!(
-            output.contains("App/Program.cs(") && !output.contains(&*broken.to_string_lossy()),
+            output.contains(&common::native("App/Program.cs("))
+                && !output.contains(&*broken.to_string_lossy()),
             "{output}"
         );
         assert!(bench.check(&clean).0, "ошибка из соседнего worktree");
@@ -387,10 +387,7 @@ public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppres
                         fs::write(root.join("Core/Broken.cs"), format!("{broken}// {i}\n"))
                             .unwrap();
                         let output = bench
-                            .command(
-                                repository().join("artifacts/dist/bin/sfah"),
-                                &root.join("Core"),
-                            )
+                            .command(common::dist_program(), &root.join("Core"))
                             .env("SFAH_PARALLEL", "8")
                             .arg("check")
                             .output()
@@ -493,13 +490,7 @@ fn killed_worker_is_replaced() {
             .split(',')
             .next()
             .unwrap();
-        assert!(
-            Command::new("kill")
-                .args(["-9", pid])
-                .status()
-                .unwrap()
-                .success()
-        );
+        common::kill(pid.parse().unwrap());
         let (ok, output) = bench.check(&root);
         assert!(ok, "{output}");
     });
