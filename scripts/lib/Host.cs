@@ -31,7 +31,16 @@ internal static class Host
             Console.OutputEncoding = new UTF8Encoding(false);
         // Чтобы и запущенные отсюда сборки не оставили после себя сервер MSBuild.
         Environment.SetEnvironmentVariable("DOTNET_CLI_USE_MSBUILD_SERVER", "0");
-        return Provenance.Run(body);
+        try
+        {
+            return Provenance.Run(body);
+        }
+        // Непойманная ошибка завершила бы процесс, не выполнив finally, и временные папки с демоном остались бы.
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
     }
 
     /// <summary>Путь внутри репозитория.</summary>

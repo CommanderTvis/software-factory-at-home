@@ -431,6 +431,9 @@ internal sealed class MachineCheck : IDisposable
         }
         catch (Exception error) when (Windows && error is IOException or UnauthorizedAccessException)
         {
+        }
+        if (!File.Exists(At("link/Sample.slnx")))
+        {
             Skip("символьные ссылки: Windows не разрешает их этому пользователю");
             return;
         }
@@ -453,14 +456,14 @@ internal sealed class MachineCheck : IDisposable
         Title("Поиск dotnet");
         var bare = Windows ? Environment.SystemDirectory : "/usr/bin:/bin:/usr/sbin:/sbin";
         StopDaemon();
-        Expect("своя папка через DOTNET_ROOT, в PATH dotnet нет", 0, "ошибок нет", Sfah(first, "check", ("PATH", bare), ("DOTNET_ROOT", root)));
-        StopDaemon();
         if (OperatingSystem.IsWindows())
         {
-            Skip("ссылка и скрипт вместо dotnet в PATH: так его ставят только на macOS и Linux");
+            Skip("DOTNET_ROOT, ссылка и скрипт вместо dotnet: на Windows sfah берёт его только из PATH");
         }
         else
         {
+            Expect("своя папка через DOTNET_ROOT, в PATH dotnet нет", 0, "ошибок нет", Sfah(first, "check", ("PATH", bare), ("DOTNET_ROOT", root)));
+            StopDaemon();
             var links = Directory.CreateDirectory(At("links")).FullName;
             File.CreateSymbolicLink(Path.Combine(links, "dotnet"), Path.Combine(root, "dotnet"));
             Expect("в PATH ссылка на dotnet", 0, "ошибок нет", Sfah(first, "check", ("PATH", $"{links}:{bare}")));

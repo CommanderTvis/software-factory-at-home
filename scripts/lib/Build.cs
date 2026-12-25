@@ -168,8 +168,11 @@ internal static class Build
     }
 
     /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>
-    private static void Tool(string project) =>
-        Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At(project), "-o", Host.At($"artifacts/{Path.GetFileName(project)}")]);
+    private static void Tool(string directory)
+    {
+        var name = Path.GetFileName(directory);
+        Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At($"{directory}/{name}.csproj"), "-o", Host.At($"artifacts/{name}")]);
+    }
 
     /// <summary>
     /// Собирает папку, если изменились исходники или то, что в ней лежит. Отметка пишется последней и отдельно от результата,

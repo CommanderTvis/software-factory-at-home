@@ -75,7 +75,7 @@ internal sealed class Processes(string work, string sfah)
             using var process = Process.GetProcessById(id);
             return field switch
             {
-                "footprint_mb" => process.PrivateMemorySize64 >> 20,
+                "footprint_mb" => process.PagedMemorySize64 >> 20, // выделенная процессу память, вместе с ушедшей в файл подкачки
                 "cpu_ms" => (long)process.TotalProcessorTime.TotalMilliseconds,
                 _ => 0,
             };
