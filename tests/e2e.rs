@@ -236,6 +236,126 @@ fn new_file_and_project_change_update_the_plan() {
     });
 }
 
+/// Каждый запуск MSBuild дописывает строку в общий журнал рядом с worktree. Возвращает способ узнать число запусков.
+fn count_msbuild(root: &Path, project: &str, extra: &str) -> impl Fn() -> usize {
+    let targets = format!(
+        r#"<Project>
+  <Target Name="Count" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == '{project}'">
+    <WriteLinesToFile File="$(MSBuildThisFileDirectory)../msbuild.log" Lines="run" />
+  </Target>
+  {extra}
+</Project>"#
+    );
+    fs::write(root.join("Directory.Build.targets"), targets).unwrap();
+    let log = root.parent().unwrap().join("msbuild.log");
+    move || fs::read_to_string(&log).unwrap_or_default().lines().count()
+}
+
+/// Разметку читает генератор Razor внутри компилятора, поэтому MSBuild после её правки не нужен.
+#[test]
+fn razor_edit_does_not_need_msbuild() {
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        fs::write(
+            root.join("App/App.csproj"),
+            r#"<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup></Project>"#,
+        )
+        .unwrap();
+        let page = root.join("App/Views/Page.cshtml");
+        fs::create_dir_all(page.parent().unwrap()).unwrap();
+        fs::write(&page, "<p>@DateTime.Now</p>\n").unwrap();
+        let runs = count_msbuild(&root, "App", "");
+        let (ok, output) = bench.check(&root);
+        assert!(ok && runs() == 1, "{output}");
+
+        fs::write(&page, "<p>@Missing.Now</p>\n").unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(
+            !ok && output.contains("Page.cshtml") && output.contains("CS0103"),
+            "{output}"
+        );
+        fs::write(&page, "<p>@DateTime.UtcNow</p>\n").unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(ok, "{output}");
+        assert_eq!(runs(), 1);
+    });
+}
+
+/// Код из схемы создаёт MSBuild: новая схема требует нового плана, но план для прежней остаётся и соседу, и после отката.
+#[test]
+fn each_codegen_input_keeps_its_own_plan() {
+    let generate = r#"<Target Name="Generate" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'Core'">
+    <PropertyGroup><SchemaName>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/schema.txt').Trim())</SchemaName></PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Schema.g.cs" Lines="public static class $(SchemaName) { }" Overwrite="true" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Schema.g.cs" /></ItemGroup>
+  </Target>"#;
+    Bench::each(|bench| {
+        let trees = ["first", "second"].map(|name| bench.worktree(name));
+        let runs = trees.each_ref().map(|root| {
+            fs::write(root.join("Core/schema.txt"), "Before").unwrap();
+            fs::write(
+                root.join("App/Use.cs"),
+                "class Use { object X => typeof(Before); }",
+            )
+            .unwrap();
+            count_msbuild(root, "Core", generate)
+        });
+        for root in &trees {
+            let (ok, output) = bench.check(root);
+            assert!(ok, "{output}");
+        }
+        assert_eq!(runs[0](), 1);
+
+        fs::write(trees[1].join("Core/schema.txt"), "After").unwrap();
+        let (ok, output) = bench.check(&trees[1]);
+        assert!(!ok && output.contains("CS0246"), "{output}");
+        assert_eq!(runs[0](), 2);
+
+        // Соседу и откату MSBuild уже не нужен.
+        let (ok, output) = bench.check(&trees[0]);
+        assert!(ok, "{output}");
+        fs::write(trees[1].join("Core/schema.txt"), "Before").unwrap();
+        let (ok, output) = bench.check(&trees[1]);
+        assert!(ok, "{output}");
+        assert_eq!(runs[0](), 2);
+    });
+}
+
+/// Проект может положить в атрибуты сборки полный путь. Длинную строку SDK разрезает, иногда посреди пути.
+/// Результат всё равно общий, а файл в obj у каждого worktree свой.
+#[test]
+fn paths_in_assembly_attributes_stay_in_their_worktree() {
+    let attributes = r#"<ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Paths</_Parameter1>
+      <_Parameter2>$([System.String]::new('$(MSBuildProjectDirectory)/').PadRight(150, 'x'))$(MSBuildProjectDirectory)$([System.String]::new('/').PadRight(40, 'y'))$(MSBuildProjectDirectory)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>"#;
+    Bench::each(|bench| {
+        let trees = ["first", "second"].map(|name| bench.worktree(name));
+        for root in &trees {
+            let _ = count_msbuild(root, "Core", attributes);
+        }
+        let (ok, output) = bench.check(&trees[0]);
+        assert!(ok, "{output}");
+        let (ok, output) = bench.check(&trees[1]);
+        assert!(ok && output.contains("проектов 3, из кэша 3"), "{output}");
+
+        let build = bench.stock_build(&trees[1]);
+        assert!(build.status.success(), "{}", text(&build));
+        let file = trees[1].join(format!(
+            "Core/obj/Debug/{}/Core.AssemblyInfo.cs",
+            bench.framework
+        ));
+        let before = fs::read_to_string(&file).unwrap();
+        assert!(before.contains("\" +"), "SDK не разрезал строку: {before}");
+        assert!(before.contains("second") && !before.contains("first"));
+        let (ok, output) = bench.check(&trees[1]);
+        assert!(ok, "{output}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    });
+}
+
 #[test]
 fn single_project_is_checked_with_its_references() {
     Bench::each(|bench| {

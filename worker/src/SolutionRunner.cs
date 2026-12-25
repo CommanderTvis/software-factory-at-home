@@ -189,7 +189,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return null;
     }
 
-    private static Node[] Prepare(ProjectPlan plan, string root)
+    private Node[] Prepare(ProjectPlan plan, string root)
     {
         var owners = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < plan.Projects.Length; i++)
@@ -215,7 +215,13 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                     analyzers.Add(owner);
             }
             foreach (var (path, content) in project.Generated)
-                WriteGenerated(ProjectPlans.Expand(path, root), ProjectPlans.Expand(content, root));
+            {
+                var file = ProjectPlans.Expand(path, root);
+                if (ProjectPlans.IsAssemblyInfo(file))
+                    args = [.. args.Select(arg => arg.StartsWith('/') && arg != file || Path.GetFullPath(arg.Trim('"'), directory) != file ? arg : StoreAssemblyInfo(file, content))];
+                else
+                    WriteGenerated(file, ProjectPlans.Expand(content, root));
+            }
             nodes[i] = new Node(project, directory, args, [.. dependencies], false);
         }
         foreach (var analyzer in analyzers)
@@ -226,10 +232,27 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     /// <summary>Приводит файлы, которые создаёт MSBuild, к состоянию, соответствующему плану. Совпадающие не трогает.</summary>
     private static void WriteGenerated(string path, string content)
     {
-        if (File.Exists(path) && ResultCache.WithoutRevision(path, File.ReadAllText(path)) == ResultCache.WithoutRevision(path, content))
+        if (File.Exists(path) && File.ReadAllText(path) == content)
             return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
+    }
+
+    /// <summary>
+    /// Атрибуты сборки проверяются по общей для всех worktree копии в кэше. Файл в obj остаётся как есть:
+    /// в нём настоящие версия и пути, и следующая сборка должна взять их, а не копию.
+    /// </summary>
+    private string StoreAssemblyInfo(string file, string content)
+    {
+        var bytes = Encoding.UTF8.GetBytes(content);
+        var stored = Path.Combine(cacheDirectory, "generated", Convert.ToHexStringLower(SHA256.HashData(bytes))[..32], Path.GetFileName(file));
+        if (File.Exists(stored))
+            return stored;
+        Directory.CreateDirectory(Path.GetDirectoryName(stored)!);
+        var partial = $"{stored}.{Guid.NewGuid():N}";
+        File.WriteAllBytes(partial, bytes);
+        File.Move(partial, stored, overwrite: true);
+        return stored;
     }
 
     private static IEnumerable<int> Order(Node[] nodes)

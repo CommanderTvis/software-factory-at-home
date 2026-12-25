@@ -14,10 +14,9 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "5";
+    private const string Format = "6";
     private const string RootMark = "{sfah-root}";
     private const string ObjectMark = "{sfah-object}";
-    private const string AssemblyInfo = ".AssemblyInfo.cs";
 
     private long _hits, _misses;
 
@@ -84,11 +83,6 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 Add(Portable(path));
                 if (sources-- > 0)
                     continue;
-                if (request.Check && path.EndsWith(AssemblyInfo, StringComparison.Ordinal))
-                {
-                    Add(WithoutRevision(path, File.ReadAllText(path)));
-                    continue;
-                }
                 if (IsConfig(path))
                 {
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
@@ -113,17 +107,6 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         }
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
-
-    /// <summary>
-    /// SDK дописывает в версию сборки хеш коммита. На проверку типов он не влияет, а без него worktree
-    /// на разных коммитах получают один ключ.
-    /// </summary>
-    public static string WithoutRevision(string path, string content) =>
-        path.EndsWith(AssemblyInfo, StringComparison.Ordinal)
-            ? string.Join('\n', content.Split('\n').Where(line => !line.Contains("AssemblyInformationalVersion", StringComparison.Ordinal)))
-            : content;
-
-    public static bool IsAssemblyInfo(string path) => path.EndsWith(AssemblyInfo, StringComparison.Ordinal);
 
     private static bool IsPrefix(string prefix, string root) =>
         root.Length > 0 && (root + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);

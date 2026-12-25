@@ -2,6 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Sfah.Worker;
 
@@ -40,9 +44,9 @@ internal sealed partial class PlanJson : JsonSerializerContext;
 /// Аргументы csc для всех проектов решения. Их сообщает сам MSBuild. Ответ хранится, пока не изменились
 /// проектные файлы или набор файлов, и подходит любому worktree с тем же содержимым.
 /// </summary>
-internal sealed class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, int parallelism)
+internal sealed partial class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, int parallelism)
 {
-    private const string Format = "5";
+    private const string Format = "6";
     private const string RootMark = "{sfah-root}";
 
     private static readonly HashSet<string> SkippedDirectories =
@@ -85,9 +89,14 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
             if (plan is null)
                 return (null, error);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var partial = $"{path}.{Guid.NewGuid():N}";
-            File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(plan, PlanJson.Default.ProjectPlan));
-            File.Move(partial, path, overwrite: true);
+            var content = JsonSerializer.SerializeToUtf8Bytes(plan, PlanJson.Default.ProjectPlan);
+            var hasInputs = plan.Projects.Any(p => p.CodegenInputs.Count > 0);
+            foreach (var file in hasInputs ? [VariantPath(path, plan, root), path] : new[] { path })
+            {
+                var partial = $"{file}.{Guid.NewGuid():N}";
+                File.WriteAllBytes(partial, content);
+                File.Move(partial, file, overwrite: true);
+            }
             return (plan, "");
         }
         finally
@@ -105,14 +114,29 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
             if (!File.Exists(path))
                 return null;
             var plan = JsonSerializer.Deserialize(File.ReadAllBytes(path), PlanJson.Default.ProjectPlan)!;
-            var fresh = plan.Projects.SelectMany(p => p.CodegenInputs).All(input =>
-                Expand(input.Key, root) is var file && File.Exists(file) && hashes.Get(file).Hash == input.Value);
-            return fresh ? plan : null;
+            if (IsFresh(plan))
+                return plan;
+            // У соседнего worktree или до отката входы кодогенерации были такими же: план для них уже есть.
+            var variant = VariantPath(path, plan, root);
+            return File.Exists(variant) && JsonSerializer.Deserialize(File.ReadAllBytes(variant), PlanJson.Default.ProjectPlan) is { } other && IsFresh(other)
+                ? other
+                : null;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
             return null;
         }
+
+        bool IsFresh(ProjectPlan plan) => plan.Projects.SelectMany(p => p.CodegenInputs).All(input =>
+            Expand(input.Key, root) is var file && File.Exists(file) && hashes.Get(file).Hash == input.Value);
+    }
+
+    /// <summary>Набор входов кодогенерации у одного ключа один, а содержимое бывает разным: каждому своя запись.</summary>
+    private string VariantPath(string path, ProjectPlan plan, string root)
+    {
+        var inputs = plan.Projects.SelectMany(p => p.CodegenInputs.Keys).Distinct().Order(StringComparer.Ordinal)
+            .Select(input => Expand(input, root) is var file && File.Exists(file) ? hashes.Get(file).Hash : "");
+        return Path.ChangeExtension(path, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', inputs))))[..16] + ".json");
     }
 
     private string GetKey(string target, string root, string configuration)
@@ -229,7 +253,7 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
         {
             if (!path.StartsWith(intermediate, StringComparison.Ordinal) || !File.Exists(path))
                 continue;
-            generated[Portable(path)] = Portable(File.ReadAllText(path));
+            generated[Portable(path)] = IsAssemblyInfo(path) ? PortableAssemblyInfo(File.ReadAllText(path), root) : Portable(File.ReadAllText(path));
             custom |= path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !IsStandardGenerated(Path.GetFileName(path));
         }
 
@@ -249,7 +273,30 @@ internal sealed class ProjectPlans(string directory, string dotnet, string sdkVe
 
     private static bool IsStandardGenerated(string name) =>
         name.EndsWith(".AssemblyInfo.cs", StringComparison.Ordinal) || name.EndsWith(".AssemblyAttributes.cs", StringComparison.Ordinal)
-        || name.EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal) || name.EndsWith("ApplicationPartsAssemblyInfo.cs", StringComparison.Ordinal);
+        || name.EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal) || name.EndsWith("ApplicationPartsAssemblyInfo.cs", StringComparison.Ordinal)
+        || name.EndsWith(".RazorAssemblyInfo.cs", StringComparison.Ordinal)
+        // Создаёт платформа тестов по списку пакетов.
+        || name is "SelfRegisteredExtensions.cs" or "XunitAutoGeneratedEntryPoint.cs";
+
+    /// <summary>Файл с атрибутами сборки, который пишет SDK.</summary>
+    public static bool IsAssemblyInfo(string path) => path.EndsWith(".AssemblyInfo.cs", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Атрибуты сборки, одинаковые во всех worktree. SDK дописывает в версию хеш коммита, а некоторые проекты кладут
+    /// в атрибуты полные пути. На проверку типов эти строки не влияют, но попадают в ссылочную сборку.
+    /// </summary>
+    private static string PortableAssemblyInfo(string content, string root)
+    {
+        // Длинную строку MSBuild разбивает на части, и корень может оказаться разрезан.
+        content = SplitLiteral().Replace(content, "")
+            .Replace(root, RootMark, StringComparison.Ordinal).Replace(root.Replace("\\", "\\\\"), RootMark, StringComparison.Ordinal);
+        var unit = CSharpSyntaxTree.ParseText(content).GetCompilationUnitRoot();
+        var revisions = unit.AttributeLists.Where(list => list.Attributes.Any(a => a.Name.ToString().Contains("AssemblyInformationalVersion", StringComparison.Ordinal)));
+        return unit.RemoveNodes(revisions, SyntaxRemoveOptions.KeepNoTrivia)!.ToFullString();
+    }
+
+    [GeneratedRegex(@""" \+\r?\n\s*""")]
+    private static partial Regex SplitLiteral();
 
     public static bool IsReference(string arg) =>
         arg.StartsWith("/reference:", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("/link:", StringComparison.OrdinalIgnoreCase);

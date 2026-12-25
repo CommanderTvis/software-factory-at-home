@@ -235,10 +235,7 @@ internal sealed class IncrementalChecks(TreeCache trees, MetadataCache metadata,
                 continue;
             if (known.Compiler.ReadText(files[i]) is not { } text)
                 return null;
-            var before = old.GetText(cancellationToken);
-            if (before.ContentEquals(text)
-                || ResultCache.IsAssemblyInfo(files[i])
-                && ResultCache.WithoutRevision(files[i], before.ToString()) == ResultCache.WithoutRevision(files[i], text.ToString()))
+            if (old.GetText(cancellationToken).ContentEquals(text))
                 continue;
             changed.Add(trees.Get(text, (CSharpParseOptions)old.Options, old.FilePath), old);
         }
