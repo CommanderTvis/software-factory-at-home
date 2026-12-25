@@ -405,7 +405,7 @@ fn project_that_kills_the_worker_goes_to_the_stock_compiler() {
         let (ok, output) = bench.check(&copy);
         assert!(ok, "{output}");
         let (ok, output) = bench.check(&healthy);
-        assert!(ok && output.contains("из кэша 3"), "{output}");
+        assert!(ok && output.contains("from cache 3"), "{output}");
         assert_eq!(crashes(bench), known);
 
         // Ошибка видна и через csc: это новые входы, и один раз воркер на них ещё упадёт.
@@ -424,7 +424,7 @@ fn project_that_kills_the_worker_goes_to_the_stock_compiler() {
         );
         replace(&deadly.join("Core/Core.cs"), "hi {whom}", "hello {who}");
         let output = text(&bench.sfah(&deadly, &["check", "-v"]));
-        assert!(output.contains("ошибок нет"), "{output}");
+        assert!(output.contains("no errors"), "{output}");
         assert_eq!(crashes(bench), known + 1);
     });
 }
@@ -760,7 +760,7 @@ fn random_entry_point_does_not_change_the_plan() {
             "<Unused>1</Unused><Nullable>",
         );
         let (ok, output) = bench.check(&root);
-        assert!(ok && output.contains("из кэша 3"), "{output}");
+        assert!(ok && output.contains("from cache 3"), "{output}");
         assert_eq!(runs(), 2);
         let own = root
             .join("Core/obj/Debug")

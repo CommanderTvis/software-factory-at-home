@@ -860,7 +860,7 @@ public sealed class Using : IIncrementalGenerator
             .output()
             .unwrap();
         let output = String::from_utf8(output.stdout).unwrap();
-        assert!(output.contains("проектов 5, из кэша 5"), "{output}");
+        assert!(output.contains("projects 5, from cache 5"), "{output}");
     }
 }
 
