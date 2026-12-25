@@ -108,9 +108,11 @@ void Append(Action<Utf8JsonWriter> write)
         w.WriteEndObject();
     }
     buffer.WriteByte((byte)'\n');
-    // Одна запись одним вызовом write в режиме добавления: параллельные вызовы не перемешают строки.
-    using var file = new FileStream(log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite, 0);
-    file.Write(buffer.ToArray());
+    // Одна запись одним вызовом write с O_APPEND. FileMode.Append в .NET лишь переходит в конец файла, и одновременные вызовы затирали бы друг друга.
+    var line = buffer.ToArray();
+    var file = Native.open(log, 0x1 | 0x40 | 0x400 | 0x80000, 0x1A4);
+    Native.write(file, line, line.Length);
+    Native.close(file);
 }
 
 // Хеш всех файлов, которые git не пропускает, считает сам git по копии индекса: индекс агента не меняется.
@@ -151,4 +153,10 @@ internal static partial class Native
     public static partial int execv(string path, string?[] argv);
     [LibraryImport("libc", SetLastError = true)]
     public static partial int kill(int pid, int signal);
+    [LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int open(string path, int flags, int mode);
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial nint write(int file, byte[] data, nint size);
+    [LibraryImport("libc", SetLastError = true)]
+    public static partial int close(int file);
 }

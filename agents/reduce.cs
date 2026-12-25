@@ -123,7 +123,8 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
     var callLog = Path.Combine(raw, "calls.jsonl");
     if (File.Exists(callLog))
     {
-        var all = File.ReadLines(callLog).Select(l => JsonNode.Parse(l)!).ToArray();
+        // В первых сеансах на TypeScript обёртка теряла строки одновременных внутренних вызовов: испорченные пропускаются, см. RULES.md.
+        var all = File.ReadLines(callLog).Select(Parse).OfType<JsonNode>().ToArray();
         var ends = all.Where(c => (string)c["ev"]! == "end").ToDictionary(c => (string)c["id"]!);
         var nested = all.Where(c => (string)c["ev"]! == "nested").ToLookup(c => (string)c["outer"]!);
         var load = File.ReadLines(Path.Combine(raw, "cpu.tsv")).Select(l => l.Split('\t')).Select(c => (Time: Time(c[0]), Cpu: double.Parse(c[1], CultureInfo.InvariantCulture))).ToArray();
@@ -163,6 +164,12 @@ static void Reduce(string name, List<object?[]> sessions, List<object?[]> events
     sessions.Add([name, (string)meta["task"]!, (string)meta["repo"]!, (bool)meta["skill"]!, (string?)init?["model"], (string?)init?["claude_code_version"], Study.Effort, began.ToString("yyyy-MM-dd'T'HH:mm'Z'"), wall, wall - tools, tools,
         result?["num_turns"]?.ToString(), result?["usage"]?["output_tokens"]?.ToString(), (double)meta["cpu"]! - calls, (double)meta["cpu"]!, (bool)meta["timeout"]!, State((string)meta["first"]!) != State((string)meta["last"]!),
         result?["permission_denials"]?.AsArray().Count, string.Join(' ', init?["skills"]?.AsArray().Select(s => (string)s!) ?? [])]);
+}
+
+static JsonNode? Parse(string line)
+{
+    try { return JsonNode.Parse(line); }
+    catch (System.Text.Json.JsonException) { return null; }
 }
 
 static double Union(IEnumerable<(double From, double To)> spans)
