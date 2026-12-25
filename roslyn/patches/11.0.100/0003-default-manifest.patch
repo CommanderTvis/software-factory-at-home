@@ -1,0 +1,15 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
+index 679c0189..bcb66165 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
+@@ -1956,7 +1956,9 @@ public Stream CreateDefaultWin32Resources(bool versionResource, bool noManifest,
+                         // Applications use a default manifest if one is not specified.
+                         if (manifestContents == null)
+                         {
+-                            manifestContents = typeof(Compilation).GetTypeInfo().Assembly.GetManifestResourceStream("Microsoft.CodeAnalysis.Resources.default.win32manifest");
++                            // sfah: одна сборка идёт на все системы, а SDK для Windows хранит манифест с CRLF. Latin1 сохраняет BOM.
++                            using var reader = new StreamReader(typeof(Compilation).GetTypeInfo().Assembly.GetManifestResourceStream("Microsoft.CodeAnalysis.Resources.default.win32manifest")!, Encoding.Latin1, detectEncodingFromByteOrderMarks: false);
++                            manifestContents = new MemoryStream(Encoding.Latin1.GetBytes(reader.ReadToEnd().ReplaceLineEndings()));
+                         }
+                     }
+                     else
