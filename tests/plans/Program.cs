@@ -42,7 +42,9 @@ AssemblyLoadContext.Default.Resolving += (context, name) =>
     Path.Combine(workers, name.Name + ".dll") is var path && File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
 var worker = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(workers, "sfah-worker-roslyn.dll"));
 var hashes = Activator.CreateInstance(worker.GetType("Sfah.Worker.FileHashes")!, nonPublic: true)!;
-var plans = Activator.CreateInstance(worker.GetType("Sfah.Worker.ProjectPlans")!, Path.GetFullPath(Option("cache")), dotnet, Option("sdk"), hashes, Environment.ProcessorCount)!;
+// Компиляций здесь нет, поэтому памяти хватает всегда, а ядра целиком достаются узлам MSBuild.
+var slots = Activator.CreateInstance(worker.GetType("Sfah.Worker.Slots")!, Environment.ProcessorCount, 0, (Func<int, int, bool>)((_, _) => true))!;
+var plans = Activator.CreateInstance(worker.GetType("Sfah.Worker.ProjectPlans")!, Path.GetFullPath(Option("cache")), dotnet, Option("sdk"), hashes, slots)!;
 var get = plans.GetType().GetMethod("Get")!;
 
 (object? Plan, string Error, double Seconds) Get()
