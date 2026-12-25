@@ -36,11 +36,12 @@ internal sealed class StageTrace
         (_began, _cpu) = (now, cpu);
     }
 
-    /// <summary>Событие запроса: начало с графом проектов или конец. Последними идут паузы мусорщика и число полных сборок.</summary>
+    /// <summary>Событие запроса: начало с графом проектов или конец. Последними идут паузы мусорщика, число сборок мусора второго и нулевого поколения и работа JIT: миллисекунды и методы.</summary>
     public static void Note(string kind, params string[] values)
     {
         if (IsOn)
-            Write([kind, .. values, Number(Now), Number(Cpu), Number(GC.GetTotalPauseDuration().TotalMilliseconds), Number(GC.CollectionCount(2)), Number(GC.CollectionCount(0))]);
+            Write([kind, .. values, Number(Now), Number(Cpu), Number(GC.GetTotalPauseDuration().TotalMilliseconds), Number(GC.CollectionCount(2)), Number(GC.CollectionCount(0)),
+                Number(System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds), Number(System.Runtime.JitInfo.GetCompiledMethodCount())]);
     }
 
     private static string Number(double value) => value.ToString("0", CultureInfo.InvariantCulture);

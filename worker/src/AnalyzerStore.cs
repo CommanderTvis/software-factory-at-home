@@ -14,14 +14,18 @@ namespace Sfah.Worker;
 internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 {
     private readonly ConcurrentDictionary<string, Lazy<AnalyzerAssemblyLoader>> _loaders = new();
+    private readonly AnalyzerGroups _groups = new();
 
     /// <summary>Для компиляции, которой анализаторы не нужны.</summary>
-    public static StoredLoader Nothing => new(new AnalyzerAssemblyLoader(
-        pathResolvers: [], assemblyResolvers: [AnalyzerAssemblyLoader.DiskAnalyzerAssemblyResolver], compilerLoadContext: null), []);
+    public static StoredLoader Nothing => new([], []);
+
+    private static AnalyzerAssemblyLoader NewLoader() =>
+        new(pathResolvers: [], assemblyResolvers: [AnalyzerAssemblyLoader.DiskAnalyzerAssemblyResolver], compilerLoadContext: null);
 
     public StoredLoader GetLoader(IEnumerable<string> analyzerPaths)
     {
         var stored = new Dictionary<string, string>(StringComparer.Ordinal);
+        var folders = new Dictionary<string, string[]>(StringComparer.Ordinal);
         // Сборки из одной папки Roslyn загружает в один контекст, поэтому папка копируется как целое.
         foreach (var group in analyzerPaths.Where(File.Exists).Distinct(StringComparer.Ordinal).GroupBy(p => Path.GetDirectoryName(p)!))
         {
@@ -36,11 +40,19 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
                 if (Path.ChangeExtension(file, ".pdb") is var symbols && File.Exists(symbols))
                     CopyOnce(symbols, Path.ChangeExtension(stored[file], ".pdb"));
             }
+            folders[target] = [.. files.Select(file => stored[file])];
         }
 
-        var loader = _loaders.GetOrAdd(Digest(stored.Values.Order(StringComparer.Ordinal)), _ => new(() => new AnalyzerAssemblyLoader(
-            pathResolvers: [], assemblyResolvers: [AnalyzerAssemblyLoader.DiskAnalyzerAssemblyResolver], compilerLoadContext: null)));
-        return new StoredLoader(loader.Value, stored);
+        var ordered = folders.OrderBy(folder => folder.Key, StringComparer.Ordinal).Select(folder => (folder.Key, folder.Value)).ToArray();
+        var loaders = new Dictionary<string, AnalyzerAssemblyLoader>(StringComparer.Ordinal);
+        foreach (var group in ordered.Zip(_groups.Split(ordered), (folder, number) => (folder, number)).GroupBy(pair => pair.number, pair => pair.folder.Value))
+        {
+            string[] files = [.. group.SelectMany(files => files)];
+            var loader = _loaders.GetOrAdd(Digest(files), _ => new(NewLoader)).Value;
+            foreach (var file in files)
+                loaders[file] = loader;
+        }
+        return new StoredLoader(loaders, stored);
     }
 
     /// <summary>Набор анализаторов по содержимому и порядку.</summary>
@@ -99,8 +111,13 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
         static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     }
 
-    public sealed class StoredLoader(AnalyzerAssemblyLoader inner, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
+    /// <param name="loaders">Загрузчик каждой сборки из хранилища.</param>
+    /// <param name="stored">Копия каждой сборки из командной строки.</param>
+    public sealed class StoredLoader(Dictionary<string, AnalyzerAssemblyLoader> loaders, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
     {
+        // Файлов, которых нет на диске, нет и в хранилище. Об ошибке сообщит сам загрузчик.
+        private readonly AnalyzerAssemblyLoader _strays = NewLoader();
+
         /// <summary>Сообщение о загрузке с путём из командной строки: в тексте исключения стоит путь копии.</summary>
         public DiagnosticInfo Restore(DiagnosticInfo info, CommonMessageProvider provider, Func<string, string> relocate)
         {
@@ -112,8 +129,10 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 
         private string Resolve(string path) => stored.GetValueOrDefault(path, path);
 
-        public void AddDependencyLocation(string fullPath) => inner.AddDependencyLocation(Resolve(fullPath));
+        private AnalyzerAssemblyLoader LoaderOf(string path) => loaders.GetValueOrDefault(path, _strays);
 
-        public Assembly LoadFromPath(string fullPath) => inner.LoadFromPath(Resolve(fullPath));
+        public void AddDependencyLocation(string fullPath) => LoaderOf(Resolve(fullPath)).AddDependencyLocation(Resolve(fullPath));
+
+        public Assembly LoadFromPath(string fullPath) => LoaderOf(Resolve(fullPath)).LoadFromPath(Resolve(fullPath));
     }
 }
