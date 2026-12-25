@@ -61,7 +61,7 @@ worktree() {
 tested=0
 for worker in "$package"/libexec/sfah/workers/roslyn-*; do
   sdk=${worker##*/roslyn-}
-  if ! dotnet --list-sdks | grep -q "^$sdk "; then
+  if ! grep -q "^$sdk " <<<"$(dotnet --list-sdks)"; then
     echo "SDK $sdk не установлен, пропущен"
     continue
   fi
