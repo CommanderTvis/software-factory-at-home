@@ -135,7 +135,8 @@ internal static class Tables
         let found = rows.Where(r => r["config"] == config.Config && r["cores"] == cores && r["budget_mb"] == budget).ToList()
         where found.Count > 0
         select (config.Title, cores, budget, (Func<string, string, string, IEnumerable<double>>)((trees, stage, column) =>
-            found.Where(r => r["trees"] == trees && r["stage"] == stage).Select(r => Number(r, column))));
+            // Пик снимается каждые 50 мс, и замер сразу после ответа мог застать больше.
+            found.Where(r => r["trees"] == trees && r["stage"] == stage).Select(r => column == "peak_mb" ? Math.Max(Number(r, column), Number(r, "footprint_mb")) : Number(r, column))));
 
     private static string Median(IEnumerable<double> values, string format) => values.ToArray() is { Length: > 0 } all ? Bench.Median(all).ToString(format) : "";
 
