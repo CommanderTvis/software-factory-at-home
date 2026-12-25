@@ -25,7 +25,8 @@ return Provenance.Run(() =>
     var events = Table.Read(Path.Combine(Study.Folder, "results/events.tsv")).Select(r => new Event(r)).ToLookup(e => e.Session);
     foreach (var task in Study.Tasks().Where(t => t.Role == "counted" && (only is null || only.Contains(t.Id)) && rows.All(r => (string)r[0]! != t.Id) && events.Contains(t.Id)))
     {
-        var builds = Classes.Of([.. events[task.Id]], false).Where(b => b.Verb is "build" or "msbuild" && b.Call.Text.StartsWith("dotnet " + b.Verb) && b.Call.Tree != "" && b.Why != "outside the repository").ToArray();
+        // Сборки в копии, которую агент сделал сам (git worktree во временной папке), не повторяются: её состояние не записано.
+        var builds = Classes.Of([.. events[task.Id]], false).Where(b => b.Verb is "build" or "msbuild" && b.Call.Text.StartsWith("dotnet " + b.Verb) && b.Call.Tree != "" && !Path.IsPathRooted(b.Call.Folder)).ToArray();
         if (builds.Length == 0)
             continue;
         // Дешёвые команды SDK нужны только там, где агент проверял код: для остальных сборок сравнивается лишь ответ.
