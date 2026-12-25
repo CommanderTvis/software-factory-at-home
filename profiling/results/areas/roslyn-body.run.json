@@ -24,6 +24,7 @@
       },
       "sdk": "11.0.100",
       "runs": "5",
+      "files": "1173",
       "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;",
       "commit": "44cb34c",
       "notes": "stock-worktree-own is removed: its snapshots took a wrong range for the GC heap. In stock-worktree the last dumps failed because the disk was full, so the composition after the last snapshot, in the emit phase, is held constant."
