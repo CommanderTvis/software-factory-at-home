@@ -230,6 +230,16 @@ impl Bench {
         fs::read_to_string(self.path("home/logs/daemon.log")).unwrap_or_default()
     }
 
+    /// Сервер MSBuild живёт отдельно от того, кто его запустил, и узнаётся по унаследованному SFAH_HOME.
+    fn has_msbuild_server(&self) -> bool {
+        let home = format!("SFAH_HOME={}", self.path("home").display());
+        fs::read_dir("/proc").unwrap().flatten().any(|entry| {
+            let read = |name: &str| fs::read(entry.path().join(name)).unwrap_or_default();
+            String::from_utf8_lossy(&read("cmdline")).contains("nodemode:8")
+                && String::from_utf8_lossy(&read("environ")).contains(&home)
+        })
+    }
+
     /// Процессы, которые знают об этой папке: демон, воркеры, их MSBuild.
     fn processes(&self) -> Vec<String> {
         let home = self.path("home").to_string_lossy().into_owned();
@@ -395,6 +405,7 @@ fn check_doctor_and_status_during_a_build() {
                 .unwrap(),
         );
         assert!(doctor.contains("демон и воркер запускаются"), "{doctor}");
+        assert!(!bench.has_msbuild_server(), "doctor оставил сервер MSBuild");
 
         // Сборка держит место, проверка в работе: ещё одна сборка ждёт в очереди.
         replace(

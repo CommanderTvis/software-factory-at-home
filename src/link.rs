@@ -83,6 +83,8 @@ fn evaluate(sdk: &Sdk, project: &Path, arguments: &[&str]) -> io::Result<serde_j
         Command::new(&sdk.dotnet)
             .arg("msbuild")
             .arg(project)
+            // Иначе MSBuild 11 оставляет после себя в памяти сервер.
+            .arg("-nodeReuse:false")
             .args(arguments)
             .current_dir(project.parent().unwrap_or(Path::new(".")))
             .output()
