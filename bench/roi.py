@@ -13,8 +13,9 @@ import sys
 from pathlib import Path
 from statistics import median
 
-import bench
-import report
+sys.dont_write_bytecode = True  # Иначе рядом с результатами появится __pycache__.
+import bench  # noqa: E402
+import report  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
