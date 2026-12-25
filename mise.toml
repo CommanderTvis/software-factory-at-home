@@ -60,3 +60,11 @@ run = "fuzz/run.sh"
 [tasks."fuzz:prove"]
 description = "Внести в воркер известные ошибки и убедиться, что фаззер их находит и сжимает"
 run = "fuzz/prove.sh"
+
+[tasks.bench]
+description = "Замерить сборку открытых проектов в N worktree (Linux, root), параметры после --"
+run = "uv run --no-project --python '>=3.11' bench/bench.py"
+
+[tasks."bench:report"]
+description = "Напечатать таблицы по bench/results"
+run = "uv run --no-project --python '>=3.11' bench/report.py"

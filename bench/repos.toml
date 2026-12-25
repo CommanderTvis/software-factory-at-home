@@ -1,0 +1,61 @@
+# Проекты для замеров. Коммиты закреплены, чтобы числа разных запусков можно было сравнивать.
+# leaf: проект, от которого никто не зависит. root: проект, от которого зависит больше всего других.
+# before: строка, перед которой вставляется правка тела. Правка API вставляется перед api_before.
+
+[orchard]
+url = "https://github.com/OrchardCMS/OrchardCore"
+commit = "61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+solution = "OrchardCore.slnx"
+
+[orchard.leaf]
+project = "src/OrchardCore.Modules/OrchardCore.Demo/OrchardCore.Demo.csproj"
+file = "src/OrchardCore.Modules/OrchardCore.Demo/Controllers/HomeController.cs"
+before = "        _session = session;"
+
+[orchard.root]
+project = "src/OrchardCore/OrchardCore.Abstractions/OrchardCore.Abstractions.csproj"
+file = "src/OrchardCore/OrchardCore.Abstractions/IdGenerator.cs"
+before = "        Span<byte> guidBytes = stackalloc byte[16];"
+api_before = "    public static string GenerateId()"
+
+[quartz]
+url = "https://github.com/quartznet/quartznet"
+commit = "12c8a2598aa9c7862061d31b4658cba970853526"
+solution = "Quartz.slnx"
+
+[quartz.leaf]
+project = "src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj"
+file = "src/Quartz.Tests.Unit/CronFieldTest.cs"
+before = """
+        field.Add(CronExpressionConstants.AllSpec);
+        field.Contains(1).Should().BeTrue();
+        field.Contains(2023).Should().BeTrue();
+        field.Contains(CronExpressionConstants.AllSpec).Should().BeTrue();
+        field.Contains(CronExpressionConstants.NoSpec).Should().BeFalse();
+
+        field.Clear();"""
+
+# Больше всего зависимых у Quartz.Analyzers, но это анализатор, а не библиотека. Следующий по порядку Quartz.
+[quartz.root]
+project = "src/Quartz/Quartz.csproj"
+file = "src/Quartz/JobKey.cs"
+before = "        return base.CompareTo(other);"
+api_before = """
+    /// <inheritdoc />
+    public override int GetHashCode()"""
+
+[eshop]
+url = "https://github.com/dotnet/eShop"
+commit = "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
+solution = "eShop.Web.slnf"
+
+[eshop.leaf]
+project = "src/WebApp/WebApp.csproj"
+file = "src/WebApp/Services/BasketService.cs"
+before = "        var updatePayload = new UpdateBasketRequest();"
+
+[eshop.root]
+project = "src/EventBus/EventBus.csproj"
+file = "src/EventBus/Extensions/GenericTypeExtensions.cs"
+before = "        string typeName;"
+api_before = "    public static string GetGenericTypeName(this object @object)"
