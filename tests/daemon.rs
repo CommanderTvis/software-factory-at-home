@@ -826,6 +826,13 @@ fn long_home_works_through_short_sockets() {
     let bench = Bench::new();
     let home = bench.path(&"очень-длинная-папка".repeat(4));
     fs::create_dir(&home).unwrap();
+    let short = || -> Vec<PathBuf> {
+        let entries = fs::read_dir("/tmp").unwrap().map(|e| e.unwrap().path());
+        entries
+            .filter(|path| path.to_string_lossy().starts_with("/tmp/sfah-"))
+            .collect()
+    };
+    let before = short();
     let run = |args: &[&str]| text(bench.sfah(args).env("SFAH_HOME", &home).output().unwrap());
     let compiled = bench.csc("main", "ok").env("SFAH_HOME", &home).output();
     assert_eq!(text(compiled.unwrap()), "compiled ok\n");
@@ -838,7 +845,15 @@ fn long_home_works_through_short_sockets() {
             .unwrap()
             .any(|entry| { entry.unwrap().path().extension() == Some("sock".as_ref()) })
     );
+    let added: Vec<_> = short()
+        .into_iter()
+        .filter(|p| !before.contains(p))
+        .collect();
     assert!(run(&["stop"]).contains("демон остановлен"));
+    // Удаляется только пустая папка: сокетов после остановки не остаётся.
+    for path in added {
+        fs::remove_dir(path).unwrap();
+    }
 }
 
 /// Бюджет общий: каждый воркер в него укладывается, а вместе они выше. Свободный воркер отдаёт память занятому.
