@@ -204,10 +204,9 @@ internal sealed record ReferenceDiff(ImmutableHashSet<string> Names, ImmutableHa
             {
                 // Своя запись о параметре есть не всегда, а nullable действует и без неё.
                 var known = parameters.TryGetValue(i, out var parameter);
-                var attributes = known ? parameter.GetCustomAttributes() : default;
-                text.Append($" [{i}{Nullable(attributes, context, annotated)}");
+                text.Append($" [{i}{Nullable(known ? parameter.GetCustomAttributes() : null, context, annotated)}");
                 if (known)
-                    text.Append($" {parameter.Attributes} {Text(parameter.Name)} {Constant(parameter.GetDefaultValue())} {Attributes(attributes)}");
+                    text.Append($" {parameter.Attributes} {Text(parameter.Name)} {Constant(parameter.GetDefaultValue())} {Attributes(parameter.GetCustomAttributes())}");
                 text.Append(']');
             }
             if (method.Attributes.HasFlag(MethodAttributes.PinvokeImpl))
@@ -291,9 +290,9 @@ internal sealed record ReferenceDiff(ImmutableHashSet<string> Names, ImmutableHa
         /// Действующая аннотация. Компилятор выносит самую частую в контекст типа или метода, и от нового члена контекст
         /// может смениться у всех, хотя смысл остальных прежний.
         /// </summary>
-        private string Nullable(CustomAttributeHandleCollection handles, byte context, bool isRelevant)
+        private string Nullable(CustomAttributeHandleCollection? handles, byte context, bool isRelevant)
         {
-            foreach (var attribute in handles.Select(_reader.GetCustomAttribute))
+            foreach (var attribute in handles?.Select(_reader.GetCustomAttribute) ?? [])
             {
                 if (AttributeType(attribute) != Services + "NullableAttribute")
                     continue;

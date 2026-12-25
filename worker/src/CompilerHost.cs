@@ -141,7 +141,7 @@ internal sealed class CompilerHost
         var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
         string[] references = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
         if (project is not null
-            && _incremental.TryCheck(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request.Root, request.WantReference, CancellationToken.None) is { } quick)
+            && CheckEdit(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request) is { } quick)
         {
             if (VerifiesIncremental && Compare(quick, Run(request, args, parsed, shared: false, out _)) is { } difference)
                 return difference;
@@ -178,6 +178,20 @@ internal sealed class CompilerHost
                 _incremental.Add(project, known);
         }
         return response;
+    }
+
+    /// <summary>Проверка правки ускоряет, но не обязана получиться: при любом сбое в ней проект проверяется целиком.</summary>
+    private Response? CheckEdit(string project, string[] files, string[] references, Request request)
+    {
+        try
+        {
+            return _incremental.TryCheck(project, files, references, request.Root, request.WantReference, CancellationToken.None);
+        }
+        catch (Exception e) when (!VerifiesIncremental && e is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"правка проверена целиком из-за сбоя: {e}");
+            return null;
+        }
     }
 
     private static IEnumerable<string> Lines(Response response) => response.Output.Split('\n').Order(StringComparer.Ordinal);
