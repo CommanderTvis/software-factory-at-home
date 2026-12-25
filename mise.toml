@@ -90,6 +90,19 @@ run = "bench/tool.sh report"
 description = "HTML-отчёт docs/memory-areas.html по данным с паспортом замера, -- --check сверяет готовый с данными"
 run = "dotnet run --file profiling/report.cs --"
 
+[tasks."profile:startup"]
+description = "Замерить TieredPGO и машинный код на первых проверках и длинной серии правок (Linux), параметры после --"
+depends = ["build"]
+# Программа собирается заранее: сервер компилятора и узлы MSBuild от dotnet run мешали бы замеру.
+run = [
+  "MSBUILDDISABLENODEREUSE=1 dotnet build profiling/startup.cs -c Release -v q -o artifacts/tools/startup",
+  "dotnet exec artifacts/tools/startup/startup.dll",
+]
+
+[tasks."profile:startup:report"]
+description = "Построить docs/precompiled-roslyn.md по данным замера, с --check проверить соответствие"
+run = "dotnet run --file profiling/startup-report.cs --"
+
 [tasks."profile:memory"]
 description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure chart)"
 run = "profiling/run.sh"

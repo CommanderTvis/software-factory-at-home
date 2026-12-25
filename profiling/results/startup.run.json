@@ -1,0 +1,61 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T19:54Z",
+      "command": "mise run profile:startup -- --subjects eshop",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "b584acff1242a578de958cacd68ee34637d484e0",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/startup.cs": "8142486fc2ccaa47c00b9eaa9ab42168180728ec",
+        "scripts/lib/Provenance.cs": "740b43b987deffc247e374e0159b18930ba0978c"
+      },
+      "sources": {
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
+      },
+      "sdk": "11.0.100",
+      "gc": "server",
+      "steps": "160",
+      "edits_eshop": "81300309e8391d8254fd6cd608049108c0ff2964d0ff585e94c95c44724240a1",
+      "rounds_eshop_cold": "4",
+      "rounds_eshop_edit": "5",
+      "rounds_eshop_life": "4"
+    },
+    {
+      "date": "2026-12-25T23:33Z",
+      "command": "mise run profile:startup -- --subjects quartz --scenarios cold,edit,life --append",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "b584acff1242a578de958cacd68ee34637d484e0",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/startup.cs": "8142486fc2ccaa47c00b9eaa9ab42168180728ec",
+        "scripts/lib/Provenance.cs": "740b43b987deffc247e374e0159b18930ba0978c"
+      },
+      "sources": {
+        "quartz": "https://github.com/quartznet/quartznet@12c8a2598aa9c7862061d31b4658cba970853526"
+      },
+      "sdk": "11.0.100",
+      "gc": "server",
+      "steps": "160",
+      "edits_quartz": "3a683596a800bd6f122346b96912dde05ddd08730ef1ef35847ebab708744c25",
+      "rounds_quartz_cold": "4",
+      "rounds_quartz_edit": "5",
+      "rounds_quartz_life": "4"
+    }
+  ],
+  "files": {
+    "startup.tsv": "6c82b5ac23bf355a38c510c917a7532c2ba067e61668a84d00e3eb9bde259802"
+  }
+}

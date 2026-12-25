@@ -1,0 +1,26 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T19:23Z",
+      "command": "mise run profile:startup -- --subjects eshop",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "b584acff1242a578de958cacd68ee34637d484e0",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/startup.cs": "8142486fc2ccaa47c00b9eaa9ab42168180728ec",
+        "scripts/lib/Provenance.cs": "740b43b987deffc247e374e0159b18930ba0978c"
+      },
+      "sources": {},
+      "crossgen2": "10.0.15, 11.0.0"
+    }
+  ],
+  "files": {
+    "startup-sizes.tsv": "f58d98f1376c2c8847d8ede7995694226e8583dfaccd7fe4ba69058f4a1e3c63"
+  }
+}
