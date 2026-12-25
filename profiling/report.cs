@@ -178,7 +178,7 @@ internal static class Page
                 }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
-            body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}{Origin(passport)}</details></section>";
+            body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}{(contents["machines"] is { } used ? $"<h4>Price on AWS</h4><p class=\"note\">{used["aws"]!["name"]}, on demand in {used["aws_region"]}, ${used["aws"]!["hour"]} an hour on {used["aws_date"]}. We multiply it by the processor time of the compilations. Agents and tests are not included.</p>" : "")}{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
         outline += "<li><a href=\"#skill\">The skill</a></li>";
@@ -263,7 +263,11 @@ internal static class Page
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\">" + rows + "<div class=\"foot names\"><span>memory</span><span>compiling</span><span>on AWS</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
-            + $"<p class=\"note\">Each layer is one more worktree. This is a calculation: all tasks check the code at the same moment. A MacBook is full when only {machines["reserved_gb"]} GB are left for everything else. For the price we assume {machines["compilations_per_task"]} compilations per task and multiply their processor time by the price of an {machines["aws"]!["name"]} with {machines["aws"]!["cores"]} cores: ${machines["aws"]!["hour"]} an hour, on demand in {machines["aws_region"]}, {machines["aws_date"]}. Every edit is inside one method, our best case: an added file or a changed declaration takes us longer. Agents and tests are not included.</p>";
+            + "<p class=\"note\">Each layer is one more worktree. This is a calculation, and it assumes:</p><ul class=\"note\">"
+            + "<li>all tasks check the code at the same moment;</li>"
+            + $"<li>one task is {machines["compilations_per_task"]} compilations, each after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
+            + $"<li>{machines["reserved_gb"]} GB of a MacBook are left for everything else. The agents themselves are not counted;</li>"
+            + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
     }
 
     /// <summary>Возражение: чем плоха фабрика в облаке. Ответ опирается на процессорное время второго worktree.</summary>
@@ -552,7 +556,7 @@ internal static class Page
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
         header,.outline,hr,.thesis,section>:is(h2,h3,p,pre),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul{padding-left:20px}li{margin-bottom:6px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
-        .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}
+        .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 56 на шкалу, по 298 на способ, 150 на макбуки. */
