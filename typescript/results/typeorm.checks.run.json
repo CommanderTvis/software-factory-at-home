@@ -1,0 +1,37 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T22:28Z",
+      "command": "mise run typescript:measure -- --subject typeorm --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "typescript/measure.cs": "01d733e273bc358873411a4e4af3e4bd77b660da",
+        "typescript/lib": "a075ce2724a01a2bdc30105d6fcff112fd2a3b27",
+        "typescript/subjects.json": "8a5d7485058db4c0681728ccfb1bf958de965914",
+        "typescript/tools": "d7f1b09bbf84a4bbc0a3101a86f3b823681d4ba5"
+      },
+      "sources": {
+        "typeorm": "https://github.com/typeorm/typeorm@a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5"
+      },
+      "ts7": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg== tsc sha256:f76823e3c40a8aa7536129bb806afdc6d5c4ecde6d59cf5f275940ad5bc9176f",
+      "tsrs": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.0.tgz sha512-V7kG7ZCcySzxBL5pGMbUhJjCkKvWqWLsnLijMHaaXMxTRl233RS2uezDWQEQPfn+fBtPSXDMCDmifLVh9G0Tvg== tsrs sha256:1c410c255c06c56b49e20a14f24d97e55a00f26be7d8149966d22fab4a3e395a",
+      "tsrs-fast": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.0.tgz sha512-V7kG7ZCcySzxBL5pGMbUhJjCkKvWqWLsnLijMHaaXMxTRl233RS2uezDWQEQPfn+fBtPSXDMCDmifLVh9G0Tvg== tsrs sha256:1c410c255c06c56b49e20a14f24d97e55a00f26be7d8149966d22fab4a3e395a",
+      "bun": "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.5.0.tgz sha512-D42dKQKqEJGGJ7ECSHkF8BV2M/nTP6ZJPr1p1ph3LHo79R4WPicLRDewd9O7yLRnExExNmr033YebWE8INHAPg== bun sha256:323303f7f3d43ff465f76d452a6a3a4a95c1493f76a4441b3f819f9a4e197f63",
+      "ts6": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw== tsc.js sha256:2cffde0b8c6760dfb0b5b0382bbb7e00ba6a8b2d981b9205b256a700a481d983",
+      "node": "v24.24.0",
+      "runs": "5",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "typeorm.checks.tsv": "1006f520adc28c4b9ab6a97d056629755f793b8d1e4a7303232202aeea48b136",
+    "typeorm.kept.tsv": "488814fa761ee3bf6ec243aaa12d0432c845f1bfb9029e6d9038aa270e353f1b",
+    "typeorm.errors.tsv": "84d30719e1974459ffc906423e74108119d151379957e506172cc40acef225cc",
+    "typeorm.size.tsv": "f6d77e8808eea119ad9316fdb56d95d85188e1ae8b3a6b9a3247110af2271600"
+  }
+}

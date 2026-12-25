@@ -1,0 +1,5 @@
+tool	difference	error
+ts6	missing	src/hono.test.ts(3334,3) TS2578
+ts6	missing	src/hono.test.ts(3337,5) TS2769
+ts6	missing	src/hono.test.ts(3465,3) TS2578
+ts6	missing	src/hono.test.ts(3468,5) TS2769

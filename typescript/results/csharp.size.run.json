@@ -1,0 +1,27 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T21:29Z",
+      "command": "mise run typescript:measure -- --csharp",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "typescript/measure.cs": "01d733e273bc358873411a4e4af3e4bd77b660da",
+        "typescript/lib": "a075ce2724a01a2bdc30105d6fcff112fd2a3b27",
+        "typescript/subjects.json": "8a5d7485058db4c0681728ccfb1bf958de965914",
+        "typescript/tools": "d7f1b09bbf84a4bbc0a3101a86f3b823681d4ba5"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      },
+      "folder": "src/roslyn/src/Compilers/CSharp/Portable"
+    }
+  ],
+  "files": {
+    "csharp.size.tsv": "23685e513b7d7695fb42e5bc4e0f6fa5709a48be5d52369ddfc95d60ebd9c987"
+  }
+}
