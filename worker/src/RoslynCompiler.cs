@@ -21,6 +21,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     private readonly string? _tempDirectory;
     private readonly string _root;
     private ImmutableArray<AnalyzerConfigOptionsResult> _sourceOptions;
+    private AnalyzerDriver? _suppression;
 
     public RoslynCompiler(
         string[] args, BuildPaths paths, string? libDirectory, IAnalyzerAssemblyLoader loader,
@@ -147,7 +148,17 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
         var output = new StringWriter();
         var diagnostics = DiagnosticBag.GetInstance();
-        CheckFrontend(ref compilation, analyzers, generators, additionalTexts, diagnostics, cancellationToken);
+        using (var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            try
+            {
+                CheckFrontend(ref compilation, analyzers, generators, additionalTexts, diagnostics, background.Token, cancellationToken);
+            }
+            finally
+            {
+                StopSuppressors(background);
+            }
+        }
         var failed = ReportDiagnostics(diagnostics.ToReadOnlyAndFree(), output, errorLoggerOpt: null, compilation);
         foreach (var text in additionalTexts.OfType<AdditionalTextFile>())
             failed |= ReportDiagnostics(text.Diagnostics, output, errorLoggerOpt: null, compilation);
@@ -155,6 +166,19 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (wantReference)
             ReferenceImage = EmitReference(compilation, cancellationToken);
         return failed ? Failed : Succeeded;
+    }
+
+    /// <summary>
+    /// Вместе с подавителями Roslyn запускает фоновый обход всей компиляции. csc завершается и обрывает его, а воркер живёт дальше:
+    /// без остановки обход занимал бы ядра и читал бы метаданные, которые проверка уже освободила.
+    /// </summary>
+    private void StopSuppressors(CancellationTokenSource background)
+    {
+        if (_suppression is null)
+            return;
+        background.Cancel();
+        Task.WhenAny(_suppression.WhenCompletedTask).Wait();
+        _suppression = null;
     }
 
     /// <summary>Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.</summary>
@@ -172,10 +196,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// </summary>
     private void CheckFrontend(
         ref Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
-        ImmutableArray<AdditionalText> additionalTexts, DiagnosticBag diagnostics, CancellationToken cancellationToken)
+        ImmutableArray<AdditionalText> additionalTexts, DiagnosticBag diagnostics, CancellationToken background, CancellationToken cancellationToken)
     {
         var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor);
-        AnalyzerDriver? suppression = null;
 
         compilation.GetDiagnostics(CompilationStage.Parse, includeEarlierStages: false, diagnostics, cancellationToken);
 
@@ -284,19 +307,19 @@ internal sealed class RoslynCompiler : CSharpCompiler
         documentation.Free();
 
         void AttachSuppressors(ref Compilation target) =>
-            suppression = AnalyzerDriver.CreateAndAttachToCompilation(
+            _suppression = AnalyzerDriver.CreateAndAttachToCompilation(
                 target, suppressors, CreateAnalyzerOptions(additionalTexts, options), new AnalyzerManager(suppressors),
                 static _ => { }, reportAnalyzer: false, SeverityFilter.Hidden | SeverityFilter.Info,
-                trackSuppressedDiagnosticIds: false, out target, cancellationToken);
+                trackSuppressedDiagnosticIds: false, out target, background);
 
         // Подавители отключают предупреждения компилятора. Без них warnings as errors дали бы ложную ошибку.
         void Suppress(ref Compilation target)
         {
             if (suppressors.IsEmpty || !HasSuppressableWarningsOrErrors(diagnostics))
                 return;
-            if (suppression is null)
+            if (_suppression is null)
                 AttachSuppressors(ref target);
-            suppression!.ApplyProgrammaticSuppressions(diagnostics, target, cancellationToken);
+            _suppression!.ApplyProgrammaticSuppressions(diagnostics, target, cancellationToken);
         }
     }
 }

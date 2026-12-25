@@ -268,8 +268,8 @@ internal sealed partial class CompilerHost
     {
         var directory = request.Cwd;
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
-        // метаданные ещё могут читать потоки анализаторов, а проверка анализаторы не запускает.
-        using var own = request.Check && !shared ? new OwnMetadata() : null;
+        // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
+        var own = request.Check && !shared ? new OwnMetadata() : null;
         var loader = _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, directory)));
         var compiler = new RoslynCompiler(
             args, new BuildPaths(_roslyn, directory, _roslyn, request.TempDir), request.LibDir, loader,
@@ -277,7 +277,9 @@ internal sealed partial class CompilerHost
         var output = new StringWriter(CultureInfo.InvariantCulture);
         var exitCode = compiler.Run(output, cancellationToken);
         // Прерванный csc сообщает об ошибке, а не бросает исключение. Дальше такой результат идти не должен.
+        // После отмены и сбоя часть потоков Roslyn ещё работает, поэтому освобождать метаданные можно только здесь.
         cancellationToken.ThrowIfCancellationRequested();
+        own?.Dispose();
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
         known = compiler.Checked;
         if (known is not null)

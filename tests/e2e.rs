@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::thread;
 
 use tempfile::TempDir;
 
@@ -353,6 +354,58 @@ fn paths_in_assembly_attributes_stay_in_their_worktree() {
         let (ok, output) = bench.check(&trees[1]);
         assert!(ok, "{output}");
         assert_eq!(fs::read_to_string(&file).unwrap(), before);
+    });
+}
+
+/// Подавители предупреждений обходят компиляцию в фоне. Обход не должен пережить проверку: её метаданные уже освобождены,
+/// и воркер падал или отвечал ошибками, которых в коде нет. Гонка редкая, поэтому красных проверок много и сразу в четырёх worktree.
+#[test]
+fn suppressors_do_not_outlive_the_check() {
+    let suppressor = r#"
+[Microsoft.CodeAnalysis.Diagnostics.DiagnosticAnalyzer(Microsoft.CodeAnalysis.LanguageNames.CSharp)]
+public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppressor
+{
+    public override System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.SuppressionDescriptor> SupportedSuppressions { get; } =
+        System.Collections.Immutable.ImmutableArray.Create(new Microsoft.CodeAnalysis.SuppressionDescriptor("Q1", "CS0169", "тест"));
+    public override void ReportSuppressions(Microsoft.CodeAnalysis.Diagnostics.SuppressionAnalysisContext context) { }
+}
+"#;
+    let mut broken: String = (0..400)
+        .map(|i| format!("[assembly: System.Reflection.AssemblyMetadata(\"a{i}\", nameof(System.Xml.Linq.XElement))]\n"))
+        .collect();
+    broken += "class Broken { Missing _field; int _unused; }\n";
+    Bench::each(|bench| {
+        thread::scope(|scope| {
+            for name in ["a", "b", "c", "d"] {
+                let root = bench.worktree(name);
+                let source = root.join("Gen/Gen.cs");
+                let generator = fs::read_to_string(&source).unwrap() + suppressor;
+                fs::write(&source, generator).unwrap();
+                let broken = &broken;
+                scope.spawn(move || {
+                    for i in 0..60 {
+                        fs::write(root.join("Core/Broken.cs"), format!("{broken}// {i}\n"))
+                            .unwrap();
+                        let output = bench
+                            .command(
+                                repository().join("artifacts/dist/bin/sfah"),
+                                &root.join("Core"),
+                            )
+                            .env("SFAH_PARALLEL", "8")
+                            .arg("check")
+                            .output()
+                            .unwrap();
+                        let output = text(&output);
+                        assert!(
+                            output.contains("ошибок 1,") && output.contains("CS0246"),
+                            "{output}"
+                        );
+                    }
+                });
+            }
+        });
+        let log = fs::read_to_string(bench.temp.path().join("home/logs/daemon.log")).unwrap();
+        assert!(!log.contains("повтор на новом воркере"), "{log}");
     });
 }
 
