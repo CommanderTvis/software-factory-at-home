@@ -154,7 +154,7 @@ internal static class Page
                 cloud = Cloud(data, passport);
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
-            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport)))}</p>{Result(data)}";
+            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport)))}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -167,17 +167,11 @@ internal static class Page
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Price(data, figure)}";
             }
             entries += $"<li><a href=\"#{id}-runs\">All runs</a></li>";
-            body += $"<h3 id=\"{id}-runs\">All runs</h3>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
+            body += $"<h3 id=\"{id}-runs\">All runs</h3><p class=\"note\">Each row was run several times, and the middle result is shown. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
         if (cloud != "")
             outline += "<li><a href=\"#cloud\">And in the cloud?</a></li>";
-        var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<li>{Escape((string)note!)}</li>"));
-        if (notes != "")
-        {
-            outline += "<li><a href=\"#limits\">Keep in mind</a></li>";
-            notes = $"<section><h2 id=\"limits\">Keep in mind</h2><ul>{notes}</ul></section>";
-        }
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
@@ -185,7 +179,7 @@ internal static class Page
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}{notes}</main>"
+            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
