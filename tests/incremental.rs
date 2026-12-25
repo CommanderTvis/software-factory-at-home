@@ -510,3 +510,179 @@ fn cancelled_check_leaves_no_trace() {
         worker.wait().unwrap();
     }
 }
+
+/// Генератор, который перехватывает каждый вызов `Measure` и выбирает замену по параметрам разбора файла.
+const INTERCEPTING: &str = r#"
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+[Generator]
+public sealed class Intercepting : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var calls = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "Measure" } },
+            static (c, token) => (Location: c.SemanticModel.GetInterceptableLocation((InvocationExpressionSyntax)c.Node, token),
+                IsText: !c.Node.SyntaxTree.Options.PreprocessorSymbolNames.Contains("BROKEN"))).Collect();
+        context.RegisterSourceOutput(calls, static (output, found) =>
+        {
+            if (found.All(call => call.Location is null))
+                return;
+            var text = new StringBuilder("""
+                namespace System.Runtime.CompilerServices
+                {
+                    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
+                    file sealed class InterceptsLocationAttribute(int version, string data) : global::System.Attribute { }
+                }
+                namespace Made
+                {
+                    file static class Interceptors
+                    {
+
+                """);
+            foreach (var (call, index) in found.Select((call, index) => (call, index)).Where(pair => pair.call.Location is not null))
+                text.AppendLine($"{call.Location!.GetInterceptsLocationAttributeSyntax()} public static int M{index}({(call.IsText ? "string" : "long")} text) => {index};");
+            output.AddSource("Intercepted.g.cs", text.Append("}}").ToString());
+        });
+    }
+}
+"#;
+
+#[test]
+fn intercepted_calls_follow_the_edits() {
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("Gen/Gen.cs", INTERCEPTING);
+        write(
+            "Gen/Gen.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup></Project>"#,
+        );
+        write(
+            "Layers.slnx",
+            r#"<Solution><Project Path="Gen/Gen.csproj" /><Project Path="Root/Root.csproj" /><Project Path="Direct/Direct.csproj" /><Project Path="Far/Far.csproj" /></Solution>"#,
+        );
+        let project = |defines: &str| {
+            write(
+                "Root/Root.csproj",
+                &format!(
+                    r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><InterceptorsNamespaces>Made</InterceptorsNamespaces><DefineConstants>{defines}</DefineConstants></PropertyGroup><ItemGroup><ProjectReference Include="../Gen/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#
+                ),
+            );
+        };
+        project("FIRST");
+        // Новый воркер начинает с корня, где перехватчики уже есть.
+        assert!(bench.run(&["stop"]).0);
+        bench.check(true);
+
+        let (users, api, root) = ("Root/Users.cs", "Root/Api.cs", &["Root"][..]);
+        // Вызов сдвинулся, перехватчик привязан к новому тексту.
+        bench.edit(users, "=> Api.Measure", "=> 1 + Api.Measure", root, &[]);
+        // Правка в стороне, перехват прежний.
+        bench.edit(api, "=> 1;", "=> 2;", root, &[]);
+        // Перехватчик появился ещё в одном файле и исчез в первом.
+        bench.edit(api, "=> 2;", "=> Api.Measure(\"x\");", root, &[]);
+        bench.edit(users, "Api.Measure(\"text\")", "4", root, &[]);
+        // Подпись вызванного метода разошлась с перехватчиком, виноват сгенерированный файл.
+        bench.edit(
+            api,
+            "Measure(string text) => text.Length",
+            "Measure(object text) => 0",
+            &[],
+            &["CS9144"],
+        );
+        bench.edit(
+            api,
+            "Measure(object text) => 0",
+            "Measure(string text) => text.Length + 1",
+            root,
+            &[],
+        );
+        // Тексты не менялись, но генератор прочёл параметры разбора.
+        project("FIRST;BROKEN");
+        let output = bench.check(false);
+        assert!(output.contains("CS9144"), "{output}");
+        project("FIRST;OTHER");
+        let output = bench.check(true);
+        assert!(output.contains("тела  Root"), "{output}");
+    });
+}
+
+#[test]
+fn worktrees_differ_from_one_root() {
+    let bench = Bench::new(SDKS[1].0, SDKS[1].1);
+    bench.check(true);
+    let other = |name: &str, change: &dyn Fn(&Path)| {
+        let root = bench.temp.path().canonicalize().unwrap().join(name);
+        copy(&bench.root, &root);
+        change(&root);
+        let at = |args: &[&str]| {
+            let output = bench.command(args).current_dir(&root).output().unwrap();
+            let text = String::from_utf8_lossy(&output.stdout).into_owned()
+                + &String::from_utf8_lossy(&output.stderr);
+            assert!(!text.contains("разошлась"), "{name}: {text}");
+            (output.status.success(), text)
+        };
+        let quick = at(&["check", "-v"]);
+        assert!(quick.1.contains("тела  Root"), "{name}: {}", quick.1);
+        let full = at(&["check", "--no-cache"]);
+        assert_eq!(quick.0, full.0, "{name}");
+        assert_eq!(diagnostics(&quick.1), diagnostics(&full.1), "{name}");
+        quick.1
+    };
+    let property = |text: &'static str| {
+        move |root: &Path| {
+            let path = root.join("Root/Root.csproj");
+            let project = fs::read_to_string(&path).unwrap();
+            fs::write(
+                path,
+                project.replacen("</PropertyGroup>", &format!("{text}</PropertyGroup>"), 1),
+            )
+            .unwrap();
+        }
+    };
+    other(
+        "symbol",
+        &property("<DefineConstants>$(DefineConstants);UNUSED</DefineConstants>"),
+    );
+    other("silence", &property("<NoWarn>$(NoWarn);CS0649</NoWarn>"));
+    other("optimized", &property("<Optimize>true</Optimize>"));
+    other("added", &|root| {
+        fs::write(
+            root.join("Root/Added.cs"),
+            "namespace Root; public static class Added { public static int One() => Api.Spare(); }",
+        )
+        .unwrap();
+    });
+    let output = other("removed", &|root| {
+        fs::remove_file(root.join("Root/Parts.Second.cs")).unwrap();
+    });
+    assert!(output.contains("CS0649"), "{output}");
+    let output = other("broken", &|root| {
+        fs::remove_file(root.join("Root/Api.cs")).unwrap();
+    });
+    assert!(output.contains("CS0103"), "{output}");
+
+    let status = bench.run(&["status"]).1;
+    assert!(status.contains("корней 3,"), "{status}");
+    assert!(status.contains("проверок по корню "), "{status}");
+
+    // Корень живёт дольше worktree, в котором его проверили.
+    fs::rename(&bench.root, bench.temp.path().join("gone")).unwrap();
+    let path = bench.temp.path().canonicalize().unwrap();
+    fs::rename(path.join("gone"), path.join("elsewhere")).unwrap();
+    let output = bench
+        .command(&["check", "-v"])
+        .current_dir(path.join("elsewhere"))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    fs::rename(path.join("elsewhere"), &bench.root).unwrap();
+}
