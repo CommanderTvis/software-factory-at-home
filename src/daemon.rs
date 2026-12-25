@@ -31,6 +31,9 @@ const TRIM: Duration = Duration::from_secs(10);
 const TRIM_PAUSE: Duration = Duration::from_secs(10);
 /// После неудачного запуска воркера компиляции сразу уходят стоковому csc.
 const START_PAUSE: Duration = Duration::from_secs(30);
+/// Воркер, его MSBuild и csc уступают ядра редактору. Свободные ядра при этом не простаивают, как было бы с запасным ядром.
+#[cfg(unix)]
+const NICENESS: libc::c_int = 5;
 const MAX_CONNECTIONS: usize = 1024;
 const MAX_WORKTREES: usize = 256;
 const LOG_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -857,6 +860,19 @@ impl Daemon {
             command
                 .env("TMPDIR", self.home.join("tmp"))
                 .process_group(0);
+            // SAFETY: между fork и exec выполняется один системный вызов. Отказ не мешает работе.
+            unsafe {
+                command.pre_exec(|| {
+                    libc::setpriority(libc::PRIO_PROCESS, 0, NICENESS);
+                    Ok(())
+                });
+            }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command
+                .creation_flags(windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS);
         }
         let mut child = command.spawn()?;
         let input = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
