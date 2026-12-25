@@ -10,7 +10,7 @@ internal static class Case
 {
     private const string Deleted = "deleted.txt";
 
-    private sealed record StepInfo(int Round, int Tree, string Kind, string Note, bool Commit, int RaceMs, string Folder);
+    private sealed record StepInfo(int Round, int Tree, string Kind, string Note, bool Commit, int RaceMs, bool Build, string Folder);
 
     private sealed record Info(string? Sdk, string Target, int Seed, Difference Difference, StepInfo[] Steps);
 
@@ -26,7 +26,7 @@ internal static class Case
             foreach (var step in round)
             {
                 var folder = $"steps/{steps.Count + 1:00}-tree{step.Tree}";
-                steps.Add(new StepInfo(index, step.Tree, step.Kind, step.Note, step.Commit, step.RaceMs, folder));
+                steps.Add(new StepInfo(index, step.Tree, step.Kind, step.Note, step.Commit, step.RaceMs, step.Build, folder));
                 var target = Path.Combine(directory, folder);
                 Directory.CreateDirectory(target);
                 State.Write(target, step.Writes.Where(w => w.Value is not null));
@@ -57,7 +57,7 @@ internal static class Case
                 writes[path] = text;
             foreach (var path in written.Files.TryGetValue(Deleted, out var list) ? list.Split('\n', StringSplitOptions.RemoveEmptyEntries) : [])
                 writes[path] = null;
-            return new Step(step.Tree, step.Kind, step.Note, writes, step.Commit, step.RaceMs);
+            return new Step(step.Tree, step.Kind, step.Note, writes, step.Commit, step.RaceMs, step.Build);
         }).ToArray());
         return (new Scenario(start, [.. rounds]), binary, info.Sdk, info.Target, info.Difference);
     }
@@ -70,7 +70,7 @@ internal static class Case
         text.Append("Повторить без фаззера: `SFAH=путь/к/sfah ./repro.sh`. Код 1 означает, что расхождение есть.\n\n");
         text.Append("## Шаги\n\nНачальное состояние лежит в `start`, файлы каждого шага — в `steps`. После каждого шага идёт `sfah check`.\n\n");
         foreach (var (step, index) in steps.Select((s, i) => (s, i)))
-            text.Append($"{index + 1}. worktree {step.Tree}, {step.Kind}: {step.Note.ReplaceLineEndings(" ")}{(step.Commit ? ", затем коммит" : "")}{(step.RaceMs > 0 ? $", запись через {step.RaceMs} мс после начала другой проверки" : "")}\n");
+            text.Append($"{index + 1}. worktree {step.Tree}, {step.Kind}: {step.Note.ReplaceLineEndings(" ")}{(step.Commit ? ", затем коммит" : "")}{(step.Build ? ", затем dotnet build" : "")}{(step.RaceMs > 0 ? $", запись через {step.RaceMs} мс после начала другой проверки" : "")}\n");
         text.Append("\nОписание шага сделано при поиске. После сжатия в файлах шага могла остаться только часть этой правки.\n\n## Расхождение\n\n```\n");
         foreach (var line in difference.Missing)
             text.Append($"нет:     {line}\n");
@@ -105,6 +105,7 @@ internal static class Case
               fi
             }
             check() { (cd "$work/tree$1" && "$sfah" check "{{target}}" "${@:2}" 2> "$work/errors$1") > "$work/answer$1" && echo 0 > "$work/code$1" || echo $? > "$work/code$1"; }
+            build() { (cd "$work/tree$1" && dotnet {{string.Join(' ', StockBuild.Arguments(target).Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}} > /dev/null) || true; }
             answer() { sed "s|$work/tree$1|{root}|g" "$work/answer$1" | LC_ALL=C sort; echo "код $(cat "$work/code$1")"; }
 
 
@@ -115,7 +116,8 @@ internal static class Case
             foreach (var step in round)
             {
                 var put = $"put {step.Tree} {step.Folder}";
-                var body = step.RaceMs > 0 ? $"check {step.Tree} & sleep {step.RaceMs / 1000.0:0.000}; {put}; wait $!; check {step.Tree}" : $"{put}; check {step.Tree}";
+                var check = $"{(step.Build ? $"build {step.Tree}; " : "")}check {step.Tree}";
+                var body = step.RaceMs > 0 ? $"check {step.Tree} & sleep {step.RaceMs / 1000.0:0.000}; {put}; wait $!; {check}" : $"{put}; {check}";
                 text.Append($"tree {step.Tree}\n").Append(together ? $"({body}) &\n" : body + "\n");
             }
             if (together)

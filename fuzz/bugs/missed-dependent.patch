@@ -1,0 +1,31 @@
+diff --git a/worker/src/ResultCache.cs b/worker/src/ResultCache.cs
+index bdf0941..fb31b35 100644
+--- a/worker/src/ResultCache.cs
++++ b/worker/src/ResultCache.cs
+@@ -49,6 +49,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+             hash.AppendData(Encoding.UTF8.GetBytes(value));
+         }
+ 
++        bool IsStored(string value) => request.Check && value.Contains(Path.Combine(directory, "objects"), StringComparison.Ordinal);
++
+         Add(Format);
+         Add(request.WantReference ? "reference" : "");
+         Add(compilerVersion);
+@@ -61,7 +63,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+             // Без PDB место, куда пишется сборка, на её содержимое не влияет.
+             var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
+             // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
+-            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
++            Add(isOutput ? "/out:" + Path.GetFileName(arg) : IsStored(arg) ? "/reference" : Portable(arg));
+         }
+ 
+         try
+@@ -69,6 +71,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+             var sources = project ? parsed.SourceFiles.Length : 0;
+             foreach (var path in Inputs(parsed, request.LibDir))
+             {
++                if (IsStored(path))
++                    continue;
+                 Add(Portable(path));
+                 if (sources-- > 0)
+                     continue;

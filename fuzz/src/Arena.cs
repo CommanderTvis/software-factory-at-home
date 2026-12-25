@@ -6,9 +6,17 @@ internal sealed class Arena : IDisposable
     private readonly string directory;
     private readonly Sfah sfah;
     private readonly string[] roots;
+    private readonly string? plans;
+    private readonly string target;
 
-    public Arena(Settings settings, string directory, State start, IReadOnlyDictionary<string, byte[]> binary, IEnumerable<int> trees)
+    /// <param name="plans">
+    /// Папка с планами проектов от прошлых запусков. Sfah находит план по содержимому проектных файлов и списку файлов,
+    /// и готовый план избавляет от запуска MSBuild. Всё остальное в кэше начинается с пустого места.
+    /// </param>
+    public Arena(Settings settings, string directory, State start, IReadOnlyDictionary<string, byte[]> binary, IEnumerable<int> trees, string? plans = null)
     {
+        this.plans = plans;
+        target = settings.Target;
         this.directory = directory;
         Tool.Delete(directory);
         var origin = Path.Combine(directory, "origin");
@@ -21,7 +29,31 @@ internal sealed class Arena : IDisposable
         roots = [.. Enumerable.Range(0, used.Max() + 1).Select(tree => Path.Combine(directory, "tree" + tree))];
         foreach (var tree in used)
             Tool.Git(origin, "worktree", "add", "-q", "--detach", roots[tree]);
-        sfah = new Sfah(settings, Path.Combine(directory, "home"), parallel: 2);
+        if (plans is not null)
+            CopyPlans(plans, Home);
+        sfah = new Sfah(settings, Home, parallel: 2, shortLived: plans is not null);
+    }
+
+    private string Home => Path.Combine(directory, "home");
+
+    private static void CopyPlans(string from, string to)
+    {
+        foreach (var name in new[] { "cache/plans", "cache/sdk" })
+        {
+            if (!Directory.Exists(Path.Combine(from, name)))
+                continue;
+            Directory.CreateDirectory(Path.Combine(to, name));
+            foreach (var file in Directory.GetFiles(Path.Combine(from, name)))
+            {
+                var target = Path.Combine(to, name, Path.GetFileName(file));
+                if (File.Exists(target))
+                    continue;
+                // Рядом тем же заняты другие запуски: файл появляется сразу целиком.
+                var partial = $"{target}.{Guid.NewGuid():N}";
+                File.Copy(file, partial);
+                File.Move(partial, target, overwrite: true);
+            }
+        }
     }
 
     /// <summary>Выполняет шаги одновременно, каждый в своём worktree, и возвращает ответы sfah в том же порядке.</summary>
@@ -52,6 +84,9 @@ internal sealed class Arena : IDisposable
             Tool.Git(root, "add", "-A");
             Tool.Git(root, "commit", "-q", "--allow-empty", "-m", step.Kind);
         }
+        // Сборка идёт стоковым csc. Код с ошибками тоже собирается: агент узнаёт об ошибках и так.
+        if (step.Build)
+            Tool.Run("dotnet", root, StockBuild.Arguments(target), seconds: 300);
         return sfah.Check(root, full: false);
     }
 
@@ -65,6 +100,8 @@ internal sealed class Arena : IDisposable
     public void Dispose()
     {
         sfah.Dispose();
+        if (plans is not null)
+            CopyPlans(Home, plans);
         Tool.Delete(directory);
     }
 }

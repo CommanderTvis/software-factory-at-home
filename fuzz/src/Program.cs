@@ -17,6 +17,7 @@ const string Help = """
         --episodes <число>      сколько последовательностей, по умолчанию по одной на SDK
         --time <30s|20m|8h>     идти, пока не кончится время, вместо --episodes
         --stock-rate <0..1>     доля шагов, которые сверяются со стоковым csc, по умолчанию 0.05
+        --builds <0..1>         доля шагов с dotnet build в worktree, по умолчанию 0.02, в --short 0
         --shrink-time <время>   сколько сжимать одну находку, по умолчанию 5m
         --jobs <число>          проверок одновременно при сжатии, по умолчанию 3
         --memory <МБ>           бюджет каждого демона, по умолчанию 1024
@@ -38,7 +39,7 @@ for (var i = 0; i < args.Length; i++)
         words.Add(args[i]);
     else if (args[i] is "--short" or "--quiet" or "--help")
         options[args[i]] = "";
-    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--time" or "--stock-rate" or "--shrink-time" or "--jobs" or "--memory" or "--out" && i + 1 < args.Length)
+    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--time" or "--stock-rate" or "--builds" or "--shrink-time" or "--jobs" or "--memory" or "--out" && i + 1 < args.Length)
         options[args[i]] = args[++i];
     else
         return Fail($"непонятный параметр {args[i]}");
@@ -125,10 +126,10 @@ int Search()
             if (!oracles.TryGetValue(name, out var oracle))
             {
                 var folder = Path.Combine(temporary, "oracle" + oracles.Count);
-                oracles[name] = oracle = (new FullCheck(settings, Path.Combine(folder, "full"), Math.Min(trees, 4)), new StockBuild(settings, Path.Combine(folder, "stock")));
+                oracles[name] = oracle = (new FullCheck(settings, Path.Combine(folder, "full"), Math.Clamp(trees, 3, 4)), new StockBuild(settings, Path.Combine(folder, "stock")));
             }
             Console.WriteLine($"seed {seed}, SDK {settings.Sdk ?? "по умолчанию"}, worktree {trees}, шагов до {steps}");
-            var finding = new Episode(settings, start, binary, temporary, seed, trees, rate, totals, log).Run(steps, Expired, oracle.Full, oracle.Stock);
+            var finding = new Episode(settings, start, binary, temporary, seed, trees, rate, double.Parse(Option("--builds", brief ? "0" : "0.02")), totals, log).Run(steps, Expired, oracle.Full, oracle.Stock);
             totals.FullChecks = oracles.Values.Sum(o => o.Full.Runs);
             if (finding is not null)
                 Report(finding, oracle.Full, oracle.Stock);
@@ -253,7 +254,7 @@ int SelfTest()
 
     State End(int seed)
     {
-        var player = new Player(0, new Random(seed), start);
+        var player = new Player(0, new Random(seed), start, builds: 0.02);
         var branches = new SortedDictionary<string, State>(StringComparer.Ordinal) { ["main"] = start };
         for (var i = 0; i < 60; i++)
         {

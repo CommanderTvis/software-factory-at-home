@@ -4,7 +4,8 @@ namespace Sfah.Fuzz;
 /// Придумывает правки для одного worktree. Без присмотра случайные правки быстро ломают код навсегда, а в сломанном
 /// коде ошибки разбора скрывают всё остальное. Поэтому worktree знает ответ эталона и через несколько красных шагов чинится.
 /// </summary>
-internal sealed class Player(int tree, Random random, State start)
+/// <param name="builds">Доля шагов, на которых решение собирают командой dotnet build.</param>
+internal sealed class Player(int tree, Random random, State start, double builds)
 {
     private readonly List<State> history = [start];
     private int lastGreen;
@@ -25,6 +26,11 @@ internal sealed class Player(int tree, Random random, State start)
 
     public Step Next(IReadOnlyList<State> others, SortedDictionary<string, State> branches)
     {
+        if (random.NextDouble() < builds)
+        {
+            history.Add(State);
+            return new Step(tree, "сборка", "dotnet build", new(StringComparer.Ordinal), Build: true);
+        }
         var (next, kind, note, commit) = Choose(others, branches);
         var step = new Step(tree, kind, note, State.Difference(next), commit, random.NextDouble() < 0.08 ? random.Next(5, 400) : 0);
         history.Add(next);

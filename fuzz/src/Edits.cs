@@ -23,6 +23,7 @@ internal static partial class Edits
         new("член: другой тип", 5, ChangeType),
         new("член: модификатор", 5, ChangeModifier),
         new("член: параметр", 4, ChangeParameter),
+        new("только для зависимых", 16, BreakDependents),
         new("перегрузка", 9, AddOverload),
         new("константа", 6, ChangeConstant),
         new("перечисление", 5, ChangeEnum),
@@ -163,6 +164,53 @@ internal static partial class Edits
         }
         c.Note = $"{path}: {old} → {name} везде{(forgotten is null ? "" : ", кроме " + forgotten)}";
         return true;
+    }
+
+    /// <summary>
+    /// Меняет то, чем пользуются только зависимые проекты: свой проект остаётся целым, а ошибка или предупреждение
+    /// должны появиться у зависимых. Если сломать сам проект, до зависимых проверка не дойдёт вовсе.
+    /// </summary>
+    private static bool BreakDependents(EditContext c)
+    {
+        var projects = c.State.Projects;
+        var roots = projects.All.Where(p => projects.Dependents[p].Length > 0).ToList();
+        if (roots.Count == 0)
+            return false;
+        var project = c.Pick(roots);
+        // Половина правок достаётся тому, чем пользуются только транзитивные зависимые: их забыть легче всего.
+        var distant = projects.Dependents[project].Where(p => !projects.IsDirect(p, project)).ToList();
+        var transitive = distant.Count > 0 && c.Chance(0.5);
+        Dictionary<string, int> Names(Func<string?, bool> owner) =>
+            c.State.Sources.Where(p => owner(projects.Owner(p))).SelectMany(p => c.Tree(p).DescendantTokens()).Where(t => t.IsKind(SyntaxKind.IdentifierToken))
+                .GroupBy(t => t.ValueText).ToDictionary(g => g.Key, g => g.Count());
+        var own = Names(owner => owner == project);
+        var near = Names(owner => owner is not null && projects.Dependents[project].Contains(owner) && projects.IsDirect(owner, project));
+        var used = transitive ? Names(owner => owner is not null && distant.Contains(owner)) : near;
+        var targets = c.State.Sources.Where(p => projects.Owner(p) == project)
+            .SelectMany(p => c.Tree(p).DescendantNodes().OfType<MemberDeclarationSyntax>().Select(node => (Path: p, Node: node)))
+            .Where(m => IdentifierOf(m.Node).ValueText is { Length: > 0 } name && own[name] == 1 && used.ContainsKey(name) && !(transitive && near.ContainsKey(name))).ToList();
+        if (targets.Count == 0)
+            return false;
+        var (path, member) = c.Pick(targets);
+        var identifier = IdentifierOf(member);
+        switch (c.Random.Next(6))
+        {
+            case 0:
+                return c.Replace(path, member, "", $"удалён {Short(member)}");
+            case 1:
+                var name = c.Fresh("Renamed");
+                return c.Replace(path, identifier, name, $"{identifier} → {name} только в своём проекте");
+            case 2 when member.Modifiers.FirstOrDefault(m => m.IsKind(SyntaxKind.PublicKeyword)) is { Span.Length: > 0 } access:
+                return c.Replace(path, access, "internal", $"{Short(member)}: internal");
+            case 3 when member is MethodDeclarationSyntax { ParameterList: { CloseParenToken.IsMissing: false } list }:
+                var parameter = (list.Parameters.Count > 0 ? "int added, " : "int added");
+                return c.Replace(path, list.OpenParenToken.Span.End, 0, list.Parameters.FirstOrDefault()?.Modifiers.Any(SyntaxKind.ThisKeyword) == true ? "" : parameter, $"{Short(member)}: параметр added");
+            case 4 when member is MethodDeclarationSyntax { ReturnType: var type } && type.ToString() != "void":
+                return c.Replace(path, type, type is NullableTypeSyntax nullable ? nullable.ElementType.ToString() : type + "?", $"{Short(member)}: {type} с другим nullable");
+            default:
+                var attribute = c.Chance(0.5) ? "[Obsolete]" : "[Obsolete(\"нельзя\", true)]";
+                return c.Replace(path, member.SpanStart, 0, attribute + " ", $"{Short(member)}: {attribute}");
+        }
     }
 
     private static bool ChangeType(EditContext c)

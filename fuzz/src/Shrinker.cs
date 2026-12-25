@@ -18,7 +18,7 @@ internal sealed record Scenario(State Start, ImmutableList<Step[]> Rounds)
     /// <summary>Содержимое worktree последнего шага к моменту сравнения.</summary>
     public State Final => Steps.Where(s => s.Tree == Last.Tree).Aggregate(Start, (state, step) => state.With(step.Writes));
 
-    public string Hash => State.Digest([Start.Hash, .. Rounds.SelectMany(r => r.Select(s => $"{s.Tree} {s.Commit} {s.RaceMs} {string.Join('\0', s.Writes.Select(w => w.Key + "\0" + (w.Value ?? "\0")))}").Append("|"))]);
+    public string Hash => State.Digest([Start.Hash, .. Rounds.SelectMany(r => r.Select(s => $"{s.Tree} {s.Commit} {s.RaceMs} {s.Build} {string.Join('\0', s.Writes.Select(w => w.Key + "\0" + (w.Value ?? "\0")))}").Append("|"))]);
 }
 
 /// <summary>
@@ -30,6 +30,9 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     private readonly ConcurrentDictionary<string, Difference?> known = [];
     private readonly Stopwatch watch = Stopwatch.StartNew();
     private int trials, folder;
+    private readonly Sketch sketch = new(settings.Sdk);
+    private bool reusePlans = true;
+    private Func<Scenario, bool> probe = null!;
 
     public int Trials => trials;
 
@@ -39,7 +42,8 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
 
     public (Scenario Scenario, bool Reproduced) Shrink(Scenario scenario)
     {
-        // Гонка может не повториться с первого раза, поэтому попыток несколько.
+        // Гонка может не повториться с первого раза, поэтому попыток несколько. Они идут с пустым кэшем.
+        reusePlans = false;
         var reproduced = false;
         for (var attempt = 0; attempt < 3 && !reproduced; attempt++)
         {
@@ -49,28 +53,45 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
         if (!reproduced)
             return (scenario, false);
 
+        var original = scenario;
+        reusePlans = true;
+        scenario = Minimize(scenario);
+        // Итог проверяется честно. Если ошибка была в самих планах, сжатие повторяется без них.
+        reusePlans = false;
+        known.Clear();
+        if (!Fails(scenario))
+        {
+            scenario = Minimize(original);
+            Fails(scenario);
+        }
+        Result = known.GetValueOrDefault(scenario.Hash);
+        return Result is null ? (original, true) : (scenario, true);
+    }
+
+    private Scenario Minimize(Scenario scenario)
+    {
+        probe = Fails;
+
         // Без одновременности случай проще: шаги по одному в том порядке, в котором они записаны.
         Accept(ref scenario, scenario with { Rounds = [.. scenario.Steps.Select(s => new[] { s })] }, "шаги по одному");
         for (var before = ""; before != scenario.Hash && !TimedOut;)
         {
             before = scenario.Hash;
             scenario = ShrinkSteps(scenario);
+            Guess(ref scenario);
             scenario = ShrinkFiles(scenario);
             scenario = ShrinkCode(scenario);
         }
-        scenario = Renumber(scenario);
-        Fails(scenario);
-        if (known.GetValueOrDefault(scenario.Hash) is { } result)
-            Result = result;
-        return (scenario, true);
+        return Renumber(scenario);
     }
 
     private bool Accept(ref Scenario current, Scenario candidate, string what)
     {
-        if (candidate.Hash == current.Hash || !Fails(candidate))
+        if (candidate.Hash == current.Hash || !probe(candidate))
             return false;
         current = candidate;
-        log($"  {watch.Elapsed.TotalSeconds,4:0} с  {what}: шагов {current.Steps.Count()}, файлов {current.Start.Files.Count}, строк {current.Start.Files.Values.Sum(t => t.Count(ch => ch == '\n'))}");
+        if (probe == Fails)
+            log($"  {watch.Elapsed.TotalSeconds,4:0} с  {what}: шагов {current.Steps.Count()}, файлов {current.Start.Files.Count}, строк {current.Start.Files.Values.Sum(t => t.Count(ch => ch == '\n'))}");
         return true;
     }
 
@@ -88,13 +109,17 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
             }
             else
             {
+                // Эталон дешевле запуска с нуля. Если в нём пропала сама искомая ошибка, запускать нечего.
+                var expected = full.Check(scenario.Final, binary);
+                if (wanted.Missing.Length > 0 && wanted.Extra.Length == 0 && wanted.Ids.Length > 0 && !wanted.Ids.Any(id => expected.Lines.Any(line => line.Contains(id, StringComparison.Ordinal))))
+                    return null;
                 Outcome ours = null!;
-                using (var arena = new Arena(settings, Path.Combine(directory, "try" + Interlocked.Increment(ref folder)), scenario.Start, binary, scenario.Steps.Select(s => s.Tree)))
+                using (var arena = new Arena(settings, Path.Combine(directory, "try" + Interlocked.Increment(ref folder)), scenario.Start, binary, scenario.Steps.Select(s => s.Tree), reusePlans ? Path.Combine(directory, "plans") : null))
                 {
                     foreach (var round in scenario.Rounds)
                         ours = arena.Run(round)[^1];
                 }
-                difference = Difference.Between(ours, full.Check(scenario.Final, binary), Difference.FullCheck);
+                difference = Difference.Between(ours, expected, Difference.FullCheck);
             }
             return difference is not null && wanted.IsSame(difference) ? difference : null;
         }
@@ -113,7 +138,7 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     {
         var origin = scenario;
         var kept = items.ToList();
-        for (var size = Math.Max(1, kept.Count); size >= 1 && kept.Count > 0; size = size == 1 ? 0 : (size + 1) / 2)
+        for (var size = Math.Max(1, (kept.Count + 1) / 2); size >= 1 && kept.Count > 0; size = size == 1 ? 0 : (size + 1) / 2)
         {
             for (var start = 0; start < kept.Count && !TimedOut;)
             {
@@ -124,7 +149,7 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
                     candidates.Add((rest, build(origin, rest, items)));
                 }
                 var results = new bool[candidates.Count];
-                Arena.OnThreads(candidates.Count, i => results[i] = Fails(candidates[i].Scenario));
+                Arena.OnThreads(candidates.Count, i => results[i] = probe(candidates[i].Scenario));
                 var found = Array.IndexOf(results, true);
                 if (found < 0)
                 {
@@ -164,14 +189,21 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
                 writes[path] = text;
             var merged = scenario with
             {
-                Rounds = [.. scenario.Rounds.Select(r => r is [var only] && ReferenceEquals(only, following) ? [following with { Writes = writes }] : r).Where((_, i) => i != at)],
+                Rounds = [.. scenario.Rounds.Select(r => r is [var only] && ReferenceEquals(only, following) ? [following with { Writes = writes, Commit = following.Commit || step.Commit, Build = following.Build }] : r).Where((_, i) => i != at)],
             };
             if (!Accept(ref scenario, merged, "шаги слиты"))
                 at++;
         }
 
-        foreach (var step in scenario.Steps.Where(s => s.Commit || s.RaceMs > 0).ToList())
-            Accept(ref scenario, Map(scenario, s => ReferenceEquals(s, step) ? s with { Commit = false, RaceMs = 0 } : s), "обычная правка");
+        for (var i = 0; i < scenario.Steps.Count(); i++)
+        {
+            var step = scenario.Steps.ElementAt(i);
+            if (step.Commit || step.RaceMs > 0)
+                Accept(ref scenario, Map(scenario, s => ReferenceEquals(s, step) ? s with { Commit = false, RaceMs = 0 } : s), "обычная правка");
+            step = scenario.Steps.ElementAt(i);
+            if (step.Build)
+                Accept(ref scenario, Map(scenario, s => ReferenceEquals(s, step) ? s with { Build = false } : s), "без сборки");
+        }
 
         var writesOf = scenario.Steps.SelectMany((step, index) => step.Writes.Keys.Select(path => (index, path))).ToList();
         return Reduce(scenario, writesOf, (s, kept, all) =>
@@ -204,6 +236,59 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
         }, "без лишних файлов");
     }
 
+    /// <summary>
+    /// Сжимает код по черновой компиляции: сотни кандидатов вместо десятков запусков. Настоящий запуск нужен один,
+    /// для итога. Если итог не подтвердился, код сжимается обычным путём.
+    /// </summary>
+    private void Guess(ref Scenario scenario)
+    {
+        var initial = scenario;
+        var wantedViews = Views(scenario).ToArray();
+        probe = candidate =>
+        {
+            var views = Views(candidate).ToArray();
+            // Каждое состояние по-прежнему без новых ошибок, а искомые диагностики есть там же, где были.
+            for (var i = 0; i < views.Length; i++)
+            {
+                if (!views[i].Errors.IsSubsetOf(wantedViews[i].Errors) || wanted.Ids.Any(id => views[i].Ids.Contains(id) != wantedViews[i].Ids.Contains(id)))
+                    return false;
+            }
+            // Черновик не видит кода от генераторов: пока он нужен, генератор остаётся.
+            return views[0].Errors.Count == 0 || candidate.Start.Projects.All.Where(IsGenerator(candidate)).Count() == initial.Start.Projects.All.Where(IsGenerator(initial)).Count();
+        };
+        var guess = scenario;
+        for (var before = ""; before != guess.Hash && !TimedOut;)
+        {
+            before = guess.Hash;
+            guess = ShrinkFiles(ShrinkCode(guess));
+        }
+        probe = Fails;
+        Accept(ref scenario, guess, "по черновой компиляции");
+
+        static Func<string, bool> IsGenerator(Scenario scenario) => project =>
+            scenario.Start.Files.Any(f => f.Key.EndsWith(".csproj", StringComparison.Ordinal) && f.Value.Contains("OutputItemType=\"Analyzer\"", StringComparison.Ordinal)
+                && f.Value.Contains(Path.GetFileName(project), StringComparison.Ordinal));
+    }
+
+    /// <summary>Состояния worktree, в котором нашлось расхождение, после каждого его шага.</summary>
+    private IEnumerable<Sketch.View> Views(Scenario scenario)
+    {
+        var state = scenario.Start;
+        yield return sketch.Of(state);
+        foreach (var step in scenario.Steps.Where(s => s.Tree == scenario.Last.Tree))
+            yield return sketch.Of(state = state.With(step.Writes));
+    }
+
+    private static bool IsMember(SyntaxNode node) =>
+        node is MemberDeclarationSyntax and not (BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or EnumMemberDeclarationSyntax);
+
+    private static Scenario Without(Scenario scenario, HashSet<string> removed, Func<SyntaxNode, bool> matches, string replacement) =>
+        Texts(scenario, (path, text) => !State.IsSource(path) ? text
+            : Cut(text, [.. Nodes(path, text, matches).Where(n => removed.Contains(n.Key)).Select(n => replacement.Length > 0 ? (n.Node.SpanStart, n.Node.Span.End) : (n.Node.FullSpan.Start, n.Node.FullSpan.End))], replacement));
+
+    private static IEnumerable<(string Path, string Text)> AllTexts(Scenario scenario) =>
+        scenario.Start.Files.Select(f => (f.Key, f.Value)).Concat(scenario.Steps.SelectMany(s => s.Writes).Where(w => w.Value is not null).Select(w => (w.Key, w.Value!))).Where(f => State.IsSource(f.Key)).Distinct();
+
     /// <summary>Меняет все версии файлов сразу: и начальные, и записанные шагами. null убирает файл из истории.</summary>
     private static Scenario Texts(Scenario scenario, Func<string, string, string?> change)
     {
@@ -234,24 +319,17 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
 
     private Scenario ShrinkCode(Scenario scenario)
     {
-        scenario = ShrinkNodes(scenario, node => node is MemberDeclarationSyntax and not (BaseNamespaceDeclarationSyntax or GlobalStatementSyntax or EnumMemberDeclarationSyntax), "без лишних членов");
-        return ShrinkNodes(scenario, node => node is UsingDirectiveSyntax or AttributeListSyntax or GlobalStatementSyntax || node is StatementSyntax and not BlockSyntax && node.Parent is BlockSyntax, "без лишних строк");
+        scenario = ShrinkNodes(scenario, IsMember, "без лишних членов");
+        scenario = ShrinkNodes(scenario, node => node is UsingDirectiveSyntax or AttributeListSyntax or GlobalStatementSyntax || node is StatementSyntax and not BlockSyntax && node.Parent is BlockSyntax, "без лишних строк");
+        // Значение, от которого ничего не зависит, заменяется пустым: с ним уходит и всё, что в нём упомянуто.
+        return ShrinkNodes(scenario, node => node is ExpressionSyntax and not LiteralExpressionSyntax && node.ToString() != "default!"
+            && node.Parent is ReturnStatementSyntax or ArrowExpressionClauseSyntax or EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax }, "без лишних выражений", "default!");
     }
 
-    private Scenario ShrinkNodes(Scenario scenario, Func<SyntaxNode, bool> matches, string what)
+    private Scenario ShrinkNodes(Scenario scenario, Func<SyntaxNode, bool> matches, string what, string replacement = "")
     {
         var keys = AllTexts(scenario).SelectMany(f => Nodes(f.Path, f.Text, matches)).Select(n => n.Key).Distinct().ToList();
-        return Reduce(scenario, keys, (s, kept, all) =>
-        {
-            var removed = all.Except(kept).ToHashSet(StringComparer.Ordinal);
-            return Texts(s, (path, text) =>
-            {
-                return !State.IsSource(path) ? text : Cut(text, [.. Nodes(path, text, matches).Where(n => removed.Contains(n.Key)).Select(n => (n.Node.FullSpan.Start, n.Node.FullSpan.End))]);
-            });
-        }, what);
-
-        static IEnumerable<(string Path, string Text)> AllTexts(Scenario scenario) =>
-            scenario.Start.Files.Select(f => (f.Key, f.Value)).Concat(scenario.Steps.SelectMany(s => s.Writes).Where(w => w.Value is not null).Select(w => (w.Key, w.Value!))).Where(f => State.IsSource(f.Key)).Distinct();
+        return Reduce(scenario, keys, (s, kept, all) => Without(s, all.Except(kept).ToHashSet(StringComparer.Ordinal), matches, replacement), what);
     }
 
     /// <summary>Один и тот же член в разных версиях файла получает один ключ, даже если его тело изменилось.</summary>
@@ -269,15 +347,17 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
         }
     }
 
-    private static string Cut(string text, List<(int Start, int End)> spans)
+    private static string Cut(string text, List<(int Start, int End)> spans, string replacement)
     {
         var result = new System.Text.StringBuilder();
         var position = 0;
         foreach (var (start, end) in spans.Order())
         {
-            if (start > position)
-                result.Append(text, position, start - position);
-            position = Math.Max(position, end);
+            // Вложенный кусок уже ушёл вместе с внешним.
+            if (start < position)
+                continue;
+            result.Append(text, position, start - position).Append(replacement);
+            position = end;
         }
         return result.Append(text, position, text.Length - position).ToString();
     }

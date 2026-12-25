@@ -104,7 +104,7 @@ internal sealed class Sfah : IDisposable
         Console.CancelKeyPress += (_, _) => StopAll();
     }
 
-    public Sfah(Settings settings, string home, int parallel)
+    public Sfah(Settings settings, string home, int parallel, bool shortLived = false)
     {
         this.settings = settings;
         this.home = home;
@@ -113,6 +113,9 @@ internal sealed class Sfah : IDisposable
         {
             ["SFAH_HOME"] = home, ["SFAH_MEMORY_MB"] = settings.MemoryMb.ToString(), ["SFAH_PARALLEL"] = parallel.ToString(),
         };
+        // Эталон почти всё время проводит в MSBuild, который каждый раз стартует заново: профилирование там не окупается.
+        if (shortLived)
+            environment["DOTNET_TieredPGO"] = "0";
         Running[this] = true;
     }
 
@@ -193,7 +196,7 @@ internal abstract class Oracle(string directory, int copies) : IDisposable
 
 internal sealed class FullCheck(Settings settings, string directory, int copies) : Oracle(directory, copies)
 {
-    private readonly Sfah[] sfah = [.. Enumerable.Range(0, copies).Select(i => new Sfah(settings, Path.Combine(directory, "home" + i), parallel: 2))];
+    private readonly Sfah[] sfah = [.. Enumerable.Range(0, copies).Select(i => new Sfah(settings, Path.Combine(directory, "home" + i), parallel: 1, shortLived: true))];
 
     protected override Outcome Run(string root, int copy, State state) => sfah[copy].Check(root, full: true);
 
@@ -203,13 +206,12 @@ internal sealed class FullCheck(Settings settings, string directory, int copies)
 /// <summary>Обычная сборка MSBuild со стоковым csc, без демона и без сервера компиляции.</summary>
 internal sealed partial class StockBuild(Settings settings, string directory) : Oracle(directory, copies: 1)
 {
+    public static string[] Arguments(string target) =>
+        ["build", target, "-nologo", "-v:q", "-clp:NoSummary", "-nodeReuse:false", "-m:2", "-p:UseSharedCompilation=false", "-p:SfahDisabled=true"];
+
     protected override Outcome Run(string root, int copy, State state)
     {
-        var (code, output, errors) = Tool.Run("dotnet", root,
-        [
-            "build", settings.Target, "--no-incremental", "-nologo", "-v:q", "-clp:NoSummary", "-nodeReuse:false", "-m:2",
-            "-p:UseSharedCompilation=false", "-p:SfahDisabled=true",
-        ], seconds: 300);
+        var (code, output, errors) = Tool.Run("dotnet", root, [.. Arguments(settings.Target), "--no-incremental"], seconds: 300);
         if (code == -1)
             return new Outcome(code, [], "сбой: dotnet build не ответил в срок");
 

@@ -1,0 +1,13 @@
+diff --git a/worker/src/Caches.cs b/worker/src/Caches.cs
+index 4a1760a..3242a26 100644
+--- a/worker/src/Caches.cs
++++ b/worker/src/Caches.cs
+@@ -81,7 +81,7 @@ internal sealed class FileHashes
+     public FileContent Get(string path)
+     {
+         var info = new FileInfo(path);
+-        var stamp = new Stamp(info.Length, info.LastWriteTimeUtc.Ticks);
++        var stamp = new Stamp(info.Length, 0);
+         if (_known.TryGetValue(path, out var known) && known.Stamp == stamp)
+             return known.Content;
+ 

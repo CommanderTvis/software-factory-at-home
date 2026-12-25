@@ -13,13 +13,13 @@ internal sealed class Totals
 }
 
 /// <summary>Одна длинная последовательность: несколько worktree, один демон, после каждого шага сравнение с эталоном.</summary>
-internal sealed class Episode(Settings settings, State start, IReadOnlyDictionary<string, byte[]> binary, string directory, int seed, int trees, double stockRate, Totals totals, Action<string> log)
+internal sealed class Episode(Settings settings, State start, IReadOnlyDictionary<string, byte[]> binary, string directory, int seed, int trees, double stockRate, double builds, Totals totals, Action<string> log)
 {
     /// <summary>Идёт, пока не кончатся раунды или время, и останавливается на первом расхождении.</summary>
     public Finding? Run(int rounds, Func<bool> expired, Oracle full, StockBuild stock)
     {
         using var arena = new Arena(settings, Path.Combine(directory, "arena"), start, binary, Enumerable.Range(0, trees));
-        var players = Enumerable.Range(0, trees).Select(tree => new Player(tree, new Random(HashCode(seed, tree)), start)).ToArray();
+        var players = Enumerable.Range(0, trees).Select(tree => new Player(tree, new Random(HashCode(seed, tree)), start, builds)).ToArray();
         var stockChoice = new Random(HashCode(seed, -1));
         var branches = new SortedDictionary<string, State>(StringComparer.Ordinal) { ["main"] = start };
         var history = new List<Step[]>();
@@ -88,13 +88,13 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
         var (all, green, different) = totals.Kinds.GetValueOrDefault(step.Kind);
         totals.Kinds[step.Kind] = (all + 1, green + (expected.Green ? 1 : 0), different + (changed.Length > 0 ? 1 : 0));
 
-        // Дошла ли правка одного проекта до диагностик тех, кто от него зависит.
+        // Дошла ли правка одного проекта до диагностик тех, кто от него зависит. Строки «пропущен» не в счёт: кода там не проверяли.
         var projects = before.Projects;
         var edited = step.Writes.Keys.Select(projects.Owner).Distinct().ToArray();
         if (edited is not [{ } project] || projects.Dependents[project].Length == 0)
             return;
         totals.RootEdits++;
-        var reached = changed.Where(line => line.StartsWith(Outcome.Root, StringComparison.Ordinal)).Select(line => projects.Owner(line[(Outcome.Root.Length + 1)..]))
+        var reached = changed.Where(line => line.StartsWith(Outcome.Root, StringComparison.Ordinal) && line.Contains("): ", StringComparison.Ordinal)).Select(line => projects.Owner(line[(Outcome.Root.Length + 1)..]))
             .Where(owner => owner is not null && projects.Dependents[project].Contains(owner)).Distinct().ToArray();
         if (reached.Any(owner => projects.IsDirect(owner!, project)))
             totals.DirectChanged++;

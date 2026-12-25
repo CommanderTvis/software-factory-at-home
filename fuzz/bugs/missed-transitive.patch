@@ -1,0 +1,23 @@
+diff --git a/worker/src/SolutionRunner.cs b/worker/src/SolutionRunner.cs
+index 093d105..cd87b17 100644
+--- a/worker/src/SolutionRunner.cs
++++ b/worker/src/SolutionRunner.cs
+@@ -12,6 +12,7 @@ namespace Sfah.Worker;
+ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
+ {
+     private readonly Lock _stock = new();
++    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, string), Built> Remembered = [];
+ 
+     private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
+ 
+@@ -122,6 +123,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
+                             ExitCode = 1,
+                             Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
+                         }, null);
++                    var direct = File.ReadAllText(ProjectPlans.Expand(node.Project.Project, request.Root))
++                        .Contains(Path.GetFileName(nodes[dependency].Project.Project), StringComparison.Ordinal);
++                    if (!direct && !request.NoCache)
++                        built = Remembered.GetOrAdd((request.Root, node.Project.Project, nodes[dependency].Project.Project), built);
+                     foreach (var output in nodes[dependency].Project.Outputs)
+                         replacements[ProjectPlans.Expand(output, request.Root)] = built;
+                 }
