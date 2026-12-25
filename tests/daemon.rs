@@ -214,14 +214,10 @@ impl Bench {
             limits,
             parallel,
         };
-        for path in [
-            "bin",
-            "dotnet/sdk/9.9.9",
-            "workers/roslyn-9.9.9",
-            "trees/main/.git",
-        ] {
+        for path in ["bin", "dotnet/sdk/9.9.9", "workers/roslyn-9.9.9"] {
             fs::create_dir_all(bench.path(path)).unwrap();
         }
+        bench.tree("main");
         install(env!("CARGO_BIN_EXE_sfah"), &bench.path("bin/sfah"));
         symlink(bench.path("bin/sfah"), bench.path("bin/sfah-csc")).unwrap();
         bench.write("workers/roslyn-9.9.9/sfah-worker-roslyn.dll", "");
@@ -259,6 +255,8 @@ esac
     fn tree(&self, name: &str) -> PathBuf {
         let root = self.path("trees").join(name);
         fs::create_dir_all(root.join(".git")).unwrap();
+        // Без проекта CLI откажет сам и до демона не дойдёт.
+        fs::write(root.join("App.csproj"), "<Project />").unwrap();
         root
     }
 
