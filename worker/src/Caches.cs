@@ -178,3 +178,38 @@ internal sealed class MetadataCache(FileHashes hashes, long capacityBytes)
             new SharedReference(cache, FilePath!, properties);
     }
 }
+
+/// <summary>Метаданные одной проверки без общего кэша. Освобождаются вместе с ней.</summary>
+internal sealed class OwnMetadata : IDisposable
+{
+    private readonly Dictionary<(string Path, MetadataImageKind Kind), Metadata> _loaded = [];
+
+    public PortableExecutableReference GetReference(string path, MetadataReferenceProperties properties) => new OwnReference(this, path, properties);
+
+    private Metadata Load(string path, MetadataImageKind kind)
+    {
+        lock (_loaded)
+        {
+            if (!_loaded.TryGetValue((path, kind), out var metadata))
+                _loaded[(path, kind)] = metadata = kind == MetadataImageKind.Module ? ModuleMetadata.CreateFromFile(path) : AssemblyMetadata.CreateFromFile(path);
+            return metadata;
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var metadata in _loaded.Values)
+            metadata.Dispose();
+    }
+
+    private sealed class OwnReference(OwnMetadata owner, string path, MetadataReferenceProperties properties)
+        : PortableExecutableReference(properties, path)
+    {
+        protected override DocumentationProvider CreateDocumentationProvider() => DocumentationProvider.Default;
+
+        protected override Metadata GetMetadataImpl() => owner.Load(FilePath!, Properties.Kind);
+
+        protected override PortableExecutableReference WithPropertiesImpl(MetadataReferenceProperties properties) =>
+            new OwnReference(owner, FilePath!, properties);
+    }
+}

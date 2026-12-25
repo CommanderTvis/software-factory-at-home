@@ -62,7 +62,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 
             // Оба компилятора пишут в одни и те же пути: полный путь PDB входит в сборку.
             string[] redirected = [.. args.Select(arg => Redirect(arg, directory)).OfType<string>()];
-            var stockOutput = Timed("csc", () => RunStock(redirected, node.Directory, directory, cancellationToken));
+            var stockOutput = Timed("csc", () => RunStock(request.Root, redirected, node.Directory, directory, cancellationToken));
             var stockFiles = TakeFiles(directory);
 
             var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory };
@@ -310,7 +310,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         return string.Join('\n', lines);
     }
 
-    private (int ExitCode, string Output) RunStock(string[] args, string cwd, string directory, CancellationToken cancellationToken)
+    private (int ExitCode, string Output) RunStock(string root, string[] args, string cwd, string directory, CancellationToken cancellationToken)
     {
         var response = Path.Combine(directory, "args.rsp");
         File.WriteAllLines(response, args.Where(a => !a.Equals("/noconfig", StringComparison.OrdinalIgnoreCase)).Select(Quote));
@@ -318,7 +318,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         _stock.Wait(cancellationToken);
         try
         {
-            return host.InQueue(Start, cancellationToken);
+            return host.InQueue(root, Start, cancellationToken);
         }
         finally
         {

@@ -16,7 +16,7 @@ namespace Sfah.Worker;
 internal sealed class RoslynCompiler : CSharpCompiler
 {
     private readonly TreeCache? trees;
-    private readonly MetadataCache? metadata;
+    private readonly Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata;
     private readonly bool check, wantReference;
     private readonly string? _tempDirectory;
     private readonly string _root;
@@ -24,7 +24,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public RoslynCompiler(
         string[] args, BuildPaths paths, string? libDirectory, IAnalyzerAssemblyLoader loader,
-        TreeCache? trees, MetadataCache? metadata, bool check, bool wantReference, string root)
+        TreeCache? trees, Func<string, MetadataReferenceProperties, PortableExecutableReference>? metadata, bool check, bool wantReference, string root)
         : base(CSharpCommandLineParser.Default, responseFile: null, args, paths, libDirectory, loader)
     {
         this.trees = trees;
@@ -71,7 +71,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     }
 
     public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() =>
-        metadata is null ? base.GetMetadataProvider() : metadata.GetReference;
+        metadata ?? base.GetMetadataProvider();
 
     public override Compilation? CreateCompilation(
         TextWriter consoleOutput, TouchedFileLogger? touchedFilesLogger, ErrorLogger? errorLogger,

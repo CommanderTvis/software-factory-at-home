@@ -67,6 +67,8 @@ struct Tree {
     root: PathBuf,
     hold: PathBuf,
     reached: PathBuf,
+    /// Появление этого файла пропускает одну ждущую компиляцию.
+    pass: PathBuf,
 }
 
 impl Tree {
@@ -134,10 +136,8 @@ impl Bench {
             format!("<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>"),
         )
         .unwrap();
-        let (hold, reached) = (
-            self.path(&format!("{name}.hold")),
-            self.path(&format!("{name}.reached")),
-        );
+        let [hold, reached, pass] =
+            ["hold", "reached", "pass"].map(|kind| self.path(&format!("{name}.{kind}")));
         let wait = format!(
             r#"{{
         context.RegisterSourceOutput(context.CompilationProvider, static (output, _) =>
@@ -145,13 +145,20 @@ impl Bench {
             while (System.IO.File.Exists("{}"))
             {{
                 System.IO.File.WriteAllText("{}", "");
+                if (System.IO.File.Exists("{}"))
+                {{
+                    System.IO.File.Delete("{}");
+                    break;
+                }}
                 System.Threading.Thread.Sleep(20);
                 output.CancellationToken.ThrowIfCancellationRequested();
             }}
         }});
         context.RegisterPostInitializationOutput"#,
             hold.display(),
-            reached.display()
+            reached.display(),
+            pass.display(),
+            pass.display()
         );
         let generator = root.join("Gen/Gen.cs");
         replace(
@@ -164,6 +171,7 @@ impl Bench {
             root,
             hold,
             reached,
+            pass,
         }
     }
 
@@ -464,6 +472,50 @@ fn one_slot_serves_checks_and_builds_together() {
         }
         assert!(!bench.log().contains("отказ"), "{}", bench.log());
         assert_eq!(bench.active(), 0);
+    });
+}
+
+/// Соседний worktree поставил в очередь воркера много проектов сразу. Проверка одной правки не ждёт их всех.
+#[test]
+fn many_ready_projects_do_not_starve_a_neighbour() {
+    const PROJECTS: usize = 12;
+    each("1", |bench, sdk| {
+        let (small, big) = (bench.tree("small", sdk), bench.tree("big", sdk));
+        let (code, output) = bench.check(&small);
+        assert_eq!(code, Some(0), "{output}");
+        let mut solution = String::from("<Solution>");
+        for index in 0..PROJECTS {
+            let project = big.root.join(format!("Lib{index}/Lib{index}.csproj"));
+            fs::create_dir_all(project.parent().unwrap()).unwrap();
+            fs::copy(big.root.join("Core/Core.csproj"), &project).unwrap();
+            replace(&project, "<EmbeddedResource Include=\"message.txt\" />", "");
+            solution += &format!("<Project Path=\"Lib{index}/Lib{index}.csproj\" />");
+        }
+        solution += "<Project Path=\"Gen/Gen.csproj\" /></Solution>";
+        fs::write(big.root.join("Sample.slnx"), solution).unwrap();
+
+        big.hold();
+        let mut running = bench.start_check(&big);
+        big.wait_held();
+        replace(&small.root.join("Core/Core.cs"), "hi {who}", "hello {who}");
+        let mut quick = bench.start_check(&small);
+        let mut passed = 0;
+        while quick.try_wait().unwrap().is_none() {
+            assert!(passed < PROJECTS / 2, "проверка ждёт проекты соседа");
+            // Проверке нужно время, чтобы дойти до очереди воркера.
+            thread::sleep(Duration::from_secs(2));
+            fs::write(&big.pass, "").unwrap();
+            passed += 1;
+        }
+        assert!(
+            running.try_wait().unwrap().is_none(),
+            "соседняя проверка уже закончилась"
+        );
+        let (code, output) = finish(quick);
+        assert_eq!(code, Some(0), "{output}");
+        big.release();
+        let (code, output) = finish(running);
+        assert_eq!(code, Some(0), "{output}");
     });
 }
 

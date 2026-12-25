@@ -1,17 +1,19 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Sfah.Worker;
 
 /// <summary>Выполняет запросы на компиляцию и владеет общими кэшами воркера.</summary>
-internal sealed class CompilerHost
+internal sealed partial class CompilerHost
 {
     // Глубоко вложенные выражения компилируются рекурсивно. Стек как у главного потока csc, чтобы совпадали и отказы.
     private const int CompilerStackBytes = 8 * 1024 * 1024;
 
+    private const long TrimPauseMilliseconds = 10_000;
     private const long TreeCacheChars = 200_000_000;
     private const long MetadataCacheBytes = 1_000_000_000;
 
@@ -23,14 +25,15 @@ internal sealed class CompilerHost
     private readonly AnalyzerStore _analyzers;
     private readonly ResultCache _results;
     private readonly SolutionRunner _solutions;
-    private readonly SemaphoreSlim _slots;
+    private readonly Slots _slots;
     private readonly long _memoryLimit;
     private int _running;
+    private long _trimmed = long.MinValue / 2;
     private long _mismatches;
 
     public CompilerHost(string roslyn, string cacheDirectory, string dotnet, string sdkVersion, int parallelism, long memoryLimit)
     {
-        _slots = new SemaphoreSlim(parallelism);
+        _slots = new Slots(parallelism);
         // Жёсткий потолок кучи равен всему бюджету (его задаёт демон), поэтому вытеснение начинается заметно раньше.
         _memoryLimit = memoryLimit / 3 * 2;
         _solutions = new SolutionRunner(this, new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, parallelism), cacheDirectory, dotnet, roslyn);
@@ -78,12 +81,15 @@ internal sealed class CompilerHost
     /// Очередь на компиляцию. Когда память воркера подходит к пределу, сначала вытесняется кэш,
     /// а затем новые компиляции ждут, пока закончатся начатые.
     /// </summary>
-    private void Enter(CancellationToken cancellationToken)
+    private void Enter(string root, CancellationToken cancellationToken)
     {
-        _slots.Wait(cancellationToken);
+        _slots.Enter(root, cancellationToken);
         if (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit)
         {
-            Trim();
+            // Если память заняли сами компиляции, вытеснять нечего, а каждая такая попытка останавливает всех.
+            var last = Interlocked.Read(ref _trimmed);
+            if (Environment.TickCount64 - last > TrimPauseMilliseconds && Interlocked.CompareExchange(ref _trimmed, Environment.TickCount64, last) == last)
+                Trim();
             while (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit && Volatile.Read(ref _running) > 0 && !cancellationToken.IsCancellationRequested)
                 Thread.Sleep(50);
         }
@@ -122,9 +128,9 @@ internal sealed class CompilerHost
     }
 
     /// <summary>Работа вне воркера, которая занимает машину так же, как компиляция.</summary>
-    public T InQueue<T>(Func<T> work, CancellationToken cancellationToken)
+    public T InQueue<T>(string root, Func<T> work, CancellationToken cancellationToken)
     {
-        Enter(cancellationToken);
+        Enter(root, cancellationToken);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -132,14 +138,14 @@ internal sealed class CompilerHost
         }
         finally
         {
-            Leave();
+            Leave(root);
         }
     }
 
-    private void Leave()
+    private void Leave(string root)
     {
         Interlocked.Decrement(ref _running);
-        _slots.Release();
+        _slots.Leave(root);
     }
 
     /// <exception cref="OperationCanceledException">Запрос отменён. Ни в кэш, ни в базы для правок его результат не попал.</exception>
@@ -154,15 +160,19 @@ internal sealed class CompilerHost
         if (key is not null && _results.TryRestore(key, request, outputs!) is { } restored)
             return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
 
-        return InQueue(() =>
+        return InQueue(request.Root, () =>
         {
             watch.Restart();
             return CompileNow(request, args, parsed, key, outputs, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
         }, cancellationToken);
     }
 
-    private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs, CancellationToken cancellationToken)
+    private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs, CancellationToken requested)
     {
+        // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
+        // поэтому у каждой токен свой.
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(requested);
+        var cancellationToken = cancellation.Token;
         var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
         string[] references = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
         if (project is not null
@@ -257,10 +267,13 @@ internal sealed class CompilerHost
     private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known, CancellationToken cancellationToken)
     {
         var directory = request.Cwd;
+        // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
+        // метаданные ещё могут читать потоки анализаторов, а проверка анализаторы не запускает.
+        using var own = request.Check && !shared ? new OwnMetadata() : null;
         var loader = _analyzers.GetLoader(parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, directory)));
         var compiler = new RoslynCompiler(
             args, new BuildPaths(_roslyn, directory, _roslyn, request.TempDir), request.LibDir, loader,
-            shared ? _trees : null, shared ? _metadata : null, request.Check, request.WantReference, request.Root);
+            shared ? _trees : null, shared ? _metadata.GetReference : own is not null ? own.GetReference : null, request.Check, request.WantReference, request.Root);
         var output = new StringWriter(CultureInfo.InvariantCulture);
         var exitCode = compiler.Run(output, cancellationToken);
         // Прерванный csc сообщает об ошибке, а не бросает исключение. Дальше такой результат идти не должен.
@@ -336,6 +349,21 @@ internal sealed class CompilerHost
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                ReturnFreeMemory(0);
+            }
+            catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+            {
+                // В musl такой функции нет.
+            }
+        }
         return new Response { Stats = GetStats() };
     }
+
+    /// <summary>glibc сам не возвращает системе память, освобождённую внутри его арен.</summary>
+    [LibraryImport("libc", EntryPoint = "malloc_trim")]
+    private static partial int ReturnFreeMemory(nint keep);
 }

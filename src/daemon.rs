@@ -756,6 +756,12 @@ impl Daemon {
             .stdin(Stdio::piped())
             .stdout(log.try_clone()?)
             .stderr(log);
+        // glibc заводит арену почти на каждый поток и не возвращает её память, а потоков у компиляторов много.
+        // Заданный порог к тому же не растёт сам: большие куски берутся у системы и возвращаются ей сразу.
+        #[cfg(target_os = "linux")]
+        command
+            .env("MALLOC_ARENA_MAX", "2")
+            .env("MALLOC_MMAP_THRESHOLD_", "131072");
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
