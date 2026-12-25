@@ -14,6 +14,7 @@ mod queue;
 mod relief;
 mod report;
 mod repository;
+mod tiering;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

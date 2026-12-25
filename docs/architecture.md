@@ -34,7 +34,7 @@ Folders whose name starts with a dot are not in the file list, nor is `node_modu
 | builds of another worktree | disk | the same inputs with marks in place of the root and the commit hash |
 | framework and package metadata | worker memory | content of the DLL |
 | syntax trees | worker memory | content of the file and parse options |
-| roots: projects checked in full | worker memory | the project, and among its roots the one with the fewest differences |
+| roots: projects checked in full | worker memory, and a copy on disk for the next worker | the project, and among its roots the one with the fewest differences |
 
 In keys the worktree root is replaced with a mark, so identical files in two worktrees give one key. An untouched project in a new worktree is taken from disk without compiling. Only green results go to disk.
 
@@ -48,19 +48,25 @@ When a project has no ready result, the worker compares the hashes of its files,
 
 The first worktree creates the root while the others wait. A new root appears when the nearest one is too far away (more than half of the files differ) or when the work repeated because of accumulated differences has cost more than a full check. Each worktree is served by one root. A root disappears when no folder uses it any more; it may outlive the folder it was checked in. When memory runs short, roots first give up the earlier results of source generators: these take up to a third of their memory, and one generator run restores them. If that is not enough, half of the roots go, starting with those that serve the fewest worktrees and have not been needed for the longest time, and only then all of them.
 
+A new worker does not start from nothing. After the answer the worker writes each new root to `cache/roots`: the source texts, the arguments, the hashes of all references and everything the check learned about the files. The next worker parses the sources again, takes the diagnostics and the lists of lookups from the record, and binds only what has changed since. A record names the compiler, the worker, the runtime and the language of the messages in its key and carries a hash of its content. A damaged record, a missing reference or a doubt of any kind means a full check. The file appears by renaming, so a worker killed in the middle leaves the old record or none. `sfah check --no-cache` neither reads nor writes records. They are deleted after 30 days without use or when they take more than 2 GB.
+
 If the differences cannot be applied to the root, the project is checked in full. The user sees only the time; `sfah status` shows the reason. Common reasons: errors in the declarations of the root, changed global usings or assembly attributes, differences that affect more than half of the files.
 
 ## What an edit costs
 
 When bodies change, the changed files and the other parts of their `partial` types are bound again. The reference assembly is the same, so dependent projects come from the cache. When members, types, constants, the set of files or a dependency version change, files that mention the changed names and derived types are bound as well. In that case a temporary compilation builds the reference assembly, and dependent projects get a new key. `NoWarn` and warning levels require no binding.
 
+Work that only later checks need waits until the answer has been given: the reference assembly of a project nobody references, the result on disk and the record of the root. It runs on one thread while no check is active, or after 10 seconds at the latest. A check that needs a result still waiting there finishes it itself. `sfah stop` right after an answer can lose this work, and then the next check repeats it.
+
+Projects rarely have the same set of analyzers, but the sets consist of the same folders. A folder whose assemblies need nothing from the other folders gets one loader for all projects, so each generator is loaded and compiled by the JIT once per worker. Folders that take assemblies from each other stay together in one loader, which resolves names exactly as `csc` does.
+
 Generators run on every check, and the files they changed are part of the differences too. Generators and suppressors see trees with the parse options of their own worktree. A file with interceptors and the file whose call it intercepts are checked together. If an analyzer failed to load, the root remembers it, and every worktree gets the message with its own paths. A generator that reads the disk by itself through the path of a source sees the files of the root.
 
 ## Red result
 
-A false error is worse than a missed one: the agent will go and repair correct code. Therefore a full check that found errors with the shared cache is repeated without it. If there are no errors without the cache, the green result is returned, the in-memory caches are dropped and the mismatch is counted in `sfah status`. A project with errors only in method bodies can become a root after confirmation. Red results are not written to disk.
+A false error is worse than a missed one: the agent will go and repair correct code. Therefore every error found with the shared cache is confirmed without it: the types from the files with errors are bound again in a fresh compilation, and if exactly the same errors come out and no file has changed meanwhile, the answer is confirmed. Otherwise the whole project is checked again without the cache. If there are no errors without the cache, the green result is returned, the in-memory caches are dropped and the mismatch is counted in `sfah status`. A project with errors only in method bodies can become a root after confirmation. Red results are not written to disk.
 
-An answer given by a root follows the same rule. A green one is returned at once. A red one is confirmed by a full check of that project without the cache, so an edit with an error costs more than an edit without one. If the two answers differ, the full one is returned and the in-memory caches are dropped. When files changed during the check itself, the difference does not count as a mismatch, and the answer is remembered neither in the cache nor as a root, even if the earlier content has been put back by then.
+An answer given by a root follows the same rule. A green one is returned at once. A red one is confirmed in the same way. If the answers differ, the full one is returned and the in-memory caches are dropped. When files changed during the check itself, the difference does not count as a mismatch, and the answer is remembered neither in the cache nor as a root, even if the earlier content has been put back by then.
 
 Sometimes the compiler refuses without naming a reason (CS7038). One process serves thousands of compilations, and such an error can be the trace of a corrupted state of Roslyn or a generator rather than of the code. The daemon repeats the request once in a new worker. If the error remains, it is genuine, and workers are not replaced because of it in this worktree until the next green answer.
 

@@ -19,7 +19,7 @@ use crate::protocol::{
 };
 use crate::queue::{Kind, Queue, shares};
 use crate::relief::{self, Relief};
-use crate::{client, paths};
+use crate::{client, paths, tiering};
 
 /// Как часто клиент слышит, что демон жив, а демон проверяет, что жив клиент.
 const BEAT: Duration = Duration::from_millis(250);
@@ -880,6 +880,7 @@ impl Daemon {
             }
         }
         command
+            .envs(tiering::variables(&self.home.join("cache")).iter().copied())
             .env_remove(client::DAEMON_MARK)
             // Настоящий потолок кучи: замеры раз в полсекунды за всплеском не успевают.
             .env("DOTNET_GCHeapHardLimit", format!("{:x}", self.budget()))

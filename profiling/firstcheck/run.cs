@@ -121,6 +121,9 @@ internal static class Setup
         if (!Directory.Exists(tree))
             Run("git", Provenance.Root, "worktree", "add", "-q", "--detach", tree, Before);
         BuildWorker(tree, "before");
+        // Два вопроса, на которые переменной среды не ответить: стек потока и запись зависимостей для будущих корней.
+        BuildVariant("stack", "CompilerHost.cs", "CompilerStackBytes = 8 * 1024 * 1024", "CompilerStackBytes = 1536 * 1024");
+        BuildVariant("norecord", "RoslynCompiler.cs", "isRoot: _isPlain && Inputs is not null", "isRoot: false");
 
         var open = Path.Combine(Work, "public");
         Run("dotnet", Provenance.Root, "artifacts/publicize/publicize.dll", open, Path.Combine(Roslyn, "Microsoft.CodeAnalysis.dll"), Path.Combine(Roslyn, "Microsoft.CodeAnalysis.CSharp.dll"));
@@ -153,6 +156,22 @@ internal static class Setup
         Run("git", target, "apply", "-p2", Path.Combine(Provenance.Root, "profiling/firstcheck/roslyn.patch"));
         Run("git", target, "add", "-A", "-f", ".");
         Run("git", target, "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "subject");
+    }
+
+    /// <summary>Нынешний воркер с одной заменой в исходниках, в машинном коде.</summary>
+    private static void BuildVariant(string side, string file, string from, string to)
+    {
+        var tree = Path.Combine(Work, "variants", side);
+        if (Directory.Exists(tree))
+            Directory.Delete(tree, recursive: true);
+        Copy(Path.Combine(Provenance.Root, "worker"), Path.Combine(tree, "worker"));
+        var path = Path.Combine(tree, "worker/src", file);
+        var text = File.ReadAllText(path);
+        if (!text.Contains(from, StringComparison.Ordinal))
+            throw new Refusal($"{file}: нет «{from}»");
+        File.WriteAllText(path, text.Replace(from, to, StringComparison.Ordinal));
+        BuildWorker(tree, side);
+        Run("dotnet", Provenance.Root, "run", "--file", "scripts/precompile.cs", "--", Workers(side));
     }
 
     private static void BuildWorker(string tree, string side) =>
@@ -369,14 +388,15 @@ internal static class Bench
     [
         ("shipped", "now", "", null),
         ("IL instead of machine code", "il", "", null),
-        ("default tiering: 100 ms, 30 calls", "now", "DOTNET_TC_CallCountingDelayMs=64 DOTNET_TC_CallCountThreshold=1E", null),
-        ("no delay, 30 calls", "now", "DOTNET_TC_CallCountingDelayMs=0 DOTNET_TC_CallCountThreshold=1E", null),
-        ("no delay, 3000 calls", "now", "DOTNET_TC_CallCountingDelayMs=0 DOTNET_TC_CallCountThreshold=BB8", null),
+        ("early tiering: no delay, 30 calls", "now", "DOTNET_TC_CallCountingDelayMs=0", null),
+        ("early tiering: no delay, 3000 calls", "now", "DOTNET_TC_CallCountingDelayMs=0 DOTNET_TC_CallCountThreshold=BB8", null),
         ("dynamic PGO on", "now", "DOTNET_TieredPGO=1", null),
         ("tiered compilation off", "now", "DOTNET_TieredCompilation=0", null),
         ("quick JIT for loops off", "now", "DOTNET_TC_QuickJitForLoops=0", null),
         ("workstation GC", "now", "DOTNET_gcServer=0", null),
         ("non-concurrent GC", "now", "DOTNET_gcConcurrent=0", null),
+        ("thread stacks of 1.5 MB, not 8 MB", "stack", "", null),
+        ("nothing recorded for reuse", "norecord", "", null),
         ("2 cores", "now", "", "0,1"),
         ("1 core", "now", "", "0"),
     ];
