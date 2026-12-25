@@ -80,7 +80,7 @@ internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
     private const string Subtitle = "What fills memory while C# compiles, compared with the standard compiler";
-    private const string Thesis = "People dream of software factories in the cloud for a banal reason: compilers are not good enough.";
+    private const string Thesis = "People move to software factories in the cloud for a banal reason: compilers are not good enough.";
     private const string Intro = "<p>Compilers grew up with one developer and one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, and you pay with waiting and with the memory of your laptop.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
