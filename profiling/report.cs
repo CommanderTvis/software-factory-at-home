@@ -81,7 +81,7 @@ internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the stock compiler and Software Factory at Home";
     private const string Lead = "Each chart is one compilation of the same project, from start to finish. Height is the memory of the compiler process, colours show what it is made of, width is time. "
-        + "All charts share one scale, so a smaller shape means less memory or less time. On the left the stock compiler: the main checkout, below it a second worktree. On the right the same two compilations in the daemon of Software Factory at Home.";
+        + "Charts next to each other share one scale, so a smaller shape means less memory or less time. On the left the stock compiler: the main checkout, below it a second worktree. On the right the same two compilations in the daemon of Software Factory at Home.";
     private const double Pad = 16, Axis = 44, Gap = 96, Width = 1180, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -347,7 +347,7 @@ internal static class Page
             string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
             string[] cells =
             [
-                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Number(scenario.Peak.Total),
+                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Field("peak_mb", v => Number(v)),
                 Field("retained_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
             ];
             rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";

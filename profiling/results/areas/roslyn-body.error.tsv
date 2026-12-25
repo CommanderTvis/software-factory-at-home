@@ -1,0 +1,9 @@
+scenario	shots	over_mb	over_moments	garbage_median_diff	garbage_max_diff	shot_seconds
+stock-root	21	0.17	1	32.56	157.76	19.43
+stock-worktree	20	0.00	0	188.11	196.32	27.62
+stock-root-noemit	20	7.83	7	16.00	61.62	13.28
+stock-worktree-noemit	23	0.00	0	23.00	89.42	18.25
+sfah-root	24	0.00	0	51.44	119.51	23.80
+sfah-worktree	12	0.00	0	17.77	21.43	0.93
+sfah-build-root	22	0.00	0	47.53	138.90	28.87
+sfah-build-worktree	19	0.00	0	46.58	80.21	14.96
