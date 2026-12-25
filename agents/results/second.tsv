@@ -1,0 +1,23 @@
+session	n	class	why
+cs17	5	needed	part of dotnet test
+cs04	27	needed	succeeded; same project tested with --no-build before next edit
+cs06	7	needed	part of dotnet test
+cs20	13	needed	part of dotnet test
+cs09	28	needed	succeeded; Ansi tests then run with --no-build
+cs13	22	needed	baseline worktree build; tested there with --no-build
+cs14	13	needed	succeeded; Providers tests then run with --no-build
+cs07	14	needed	part of dotnet test
+cs20	8	needed	part of dotnet test
+cs09	25	needed	part of dotnet publish
+cs16	12	needed	succeeded; example host run with --no-build before first edit
+cs09	14	needed	part of dotnet publish
+cs01	41	needed	build script; inner build output run with --no-build
+cs11	33	needed	succeeded; same project tested with --no-build
+cs04	23	only checking	after edit; output of this project unused before next edit
+cs11	14	needed	succeeded; same project tested with --no-build before next edit
+cs09	24	needed	netstandard2.0 library output consumed by the AOT publishes right after
+cs05	17	needed	solution build; test projects then run with --no-build
+cs14	15	needed	succeeded; Server.Implementations tests then run with --no-build
+cs16	22	needed	part of dotnet test
+cs13	15	needed	succeeded; Unit tests then run with --no-build
+cs18	6	needed	part of dotnet test

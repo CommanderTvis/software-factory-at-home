@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-25T22:24Z",
+      "date": "2026-12-25T23:13Z",
       "command": "dotnet run --file agents/run.cs -- counted; dotnet run --file agents/reduce.cs",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
@@ -10,10 +10,10 @@
         "system": "Linux 6.18.44-fc-v5705 X64"
       },
       "code": {
-        "agents/shim.cs": "72a67c127358020b96b92c9ffe1b3812ea730229",
+        "agents/shim.cs": "da9bc78467430869c00dc2108dc98be55a1cad76",
         "agents/run.cs": "a247094d831f8b98cb9d209410ee7b8b34ce835a",
-        "agents/reduce.cs": "ac9e3d24c25686ae9300d4ee9df832eb386e93da",
-        "agents/lib": "58b953b211673e3d08b6daa8f0da8b2d2d8991ff",
+        "agents/reduce.cs": "89341751532d842934a0461cfe9abf5c811b4f7c",
+        "agents/lib": "fe67eb7729f23b2531116710311872547a797cda",
         "agents/tasks": "63263c636a236b3ad4fe71e28915a21e46f16f71",
         "src": "a449b8146983d595738378d5e3f7e604483462dd",
         "worker": "3faf3df4a7115904d37fa4fac30f3c23552cc687",
@@ -30,12 +30,12 @@
       "effort": "medium",
       "claude_code": "2.1.358",
       "sdk": "10.0.404 and 11.0.100 as global.json of each task asks",
-      "sessions": "22",
+      "sessions": "39",
       "limits": "2 cores and 6 GB per session, two sessions at a time, 45 minutes"
     }
   ],
   "files": {
-    "sessions.tsv": "f6dcdd9fdc646311fa53326ebeb5fca4c5d9fd8e92ef784a02afee18fda74024",
-    "events.tsv": "e48bb569ac1f5f9f3b65c5b7517952c66e31aab1b3fca21ad1efbed50eda60ab"
+    "sessions.tsv": "acb8aa146304c48eb0b87b9c9cfb4879f165cf2e3a4eaaa5fe3f9899c09bd2c5",
+    "events.tsv": "9e7b1b8f9d3cc573f26f88d91418eceae00cdebb9fe3dfb28fe5e3ab6f35209b"
   }
 }
