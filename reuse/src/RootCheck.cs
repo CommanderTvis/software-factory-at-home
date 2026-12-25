@@ -24,6 +24,13 @@ internal sealed record RootCheck(
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
         var declared = Collect(compilation, CompilationStage.Declare, cancellationToken);
+        if (parsed.Concat(declared).Any(d => d.Severity == DiagnosticSeverity.Error))
+        {
+            // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
+            compilation.CheckTrace = null;
+            return new RootCheck(
+                compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = declared }, ImmutableDictionary<SyntaxTree, FileTrace>.Empty, new FileTrace());
+        }
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
         var imports = CollectImports(compilation, cancellationToken);

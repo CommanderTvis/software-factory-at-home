@@ -624,6 +624,19 @@ index 33f074f3..8a01521e 100644
                  return;
              }
  
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol_ImplementationChecks.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol_ImplementationChecks.cs
+index 74ad89f1..7b6b2ad9 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol_ImplementationChecks.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol_ImplementationChecks.cs
+@@ -100,7 +100,7 @@ private void CheckAbstractClassImplementations(BindingDiagnosticBag diagnostics)
+             foreach (var abstractMember in this.AbstractMembers)
+             {
+                 // Dev10 reports failure to implement properties/events in terms of the accessors
+-                if (abstractMember.Kind == SymbolKind.Method && abstractMember is not SynthesizedRecordOrdinaryMethod)
++                if (abstractMember.Kind == SymbolKind.Method && SymbolOverlay.GetSource(abstractMember) is not SynthesizedRecordOrdinaryMethod)
+                 {
+                     diagnostics.Add(ErrorCode.ERR_UnimplementedAbstractMethod, this.GetFirstLocation(), this, abstractMember);
+                 }
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol.cs
 index d00ec577..6102ad97 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceNamespaceSymbol.cs

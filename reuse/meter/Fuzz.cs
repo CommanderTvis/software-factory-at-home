@@ -54,6 +54,7 @@ internal static class Fuzz
             // Чистая проверка не делит с корнем ни одного дерева.
             clock.Restart();
             var other = corpus.With(files);
+            if (Environment.GetEnvironmentVariable("SFAH_FUZZ_TRACE") is not null) Console.WriteLine($"{number}: {description}");
             var clean = RootCheck.Run(CSharpCompilation.Create(root.Compilation.AssemblyName, other.Parse(parse), references, options));
             var expected = Lines(clean);
             cleanTime += clock.Elapsed;
