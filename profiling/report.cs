@@ -79,43 +79,43 @@ internal static class Subject
 
 internal static class Page
 {
-    private const string Title = "What fills memory while C# compiles: the stock compiler and Software Factory at Home";
-    private const string Lead = "Each chart is one compilation of the same project, from start to finish. Height is the memory of the compiler process, colours show what it is made of, width is time. "
-        + "Charts next to each other share one scale, so a smaller shape means less memory or less time. On the left the stock compiler: the main checkout, below it a second worktree. On the right the same two compilations in the daemon of Software Factory at Home.";
+    private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
+    private const string Lead = "You have a project and a second copy of it, a git worktree, where one line was changed. The standard C# compiler works through the whole project again. Software Factory at Home remembers the first copy and only looks at what changed.</p>"
+        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on.";
     private const double Pad = 16, Axis = 44, Gap = 96, Width = 1180, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
     public static readonly OrderedDictionary<string, string> Areas = new()
     {
-        ["runtime"] = "Code, JIT and memory outside the heap",
-        ["text"] = "Source texts and green nodes",
-        ["trees"] = "Syntax trees",
-        ["metadata"] = "Reference metadata",
-        ["symbols"] = "Source symbols",
-        ["bodies"] = "Method bodies: binding and analysis",
-        ["emit"] = "IL, PDB and write buffers",
-        ["other"] = "Other live objects",
-        ["garbage"] = "Garbage and empty heap",
+        ["runtime"] = "The compiler program itself",
+        ["text"] = "Source code, read and parsed",
+        ["trees"] = "Structure of the code",
+        ["metadata"] = "Libraries the project uses",
+        ["symbols"] = "Types and members of the project",
+        ["bodies"] = "Checking the code inside methods",
+        ["emit"] = "The DLL being written",
+        ["other"] = "Everything else in use",
+        ["garbage"] = "Not in use: garbage and spare space",
     };
 
     private sealed record Figure(string Title, string Note, (string Title, string Scenario) Root, (string Title, string Scenario) Worktree, (string Title, string[] Scenarios) Daemon);
 
-    private static readonly (string, string) Stock = ("Stock, root", "stock-root"), Shared = ("Stock, worktree, compiler server shared with the root", "stock-worktree");
+    private static readonly (string, string) Stock = ("Standard compiler, first copy", "stock-root"), Shared = ("Standard compiler, second copy with the edit", "stock-worktree");
 
     private static readonly Figure[] Figures =
     [
-        new("checking an edit", "sfah check writes no DLL and runs no analyzers; stock does both.", Stock, Shared, ("Software Factory at Home, check", ["sfah-root", "sfah-worktree"])),
-        new("equal work: stock without analyzers and without writing a DLL", "", ("Stock, root", "stock-root-noemit"), ("Stock, worktree", "stock-worktree-noemit"),
-            ("Software Factory at Home, check", ["sfah-root", "sfah-worktree"])),
-        new("building a DLL", "Both sides write a DLL and run analyzers.", Stock, Shared, ("Software Factory at Home, build", ["sfah-build-root", "sfah-build-worktree"])),
+        new("Is my edit correct?", "The usual way is to build the project. Software Factory at Home only looks for compile errors: it does not write a DLL or run code analyzers.", Stock, Shared, ("Software Factory at Home, errors only", ["sfah-root", "sfah-worktree"])),
+        new("The same work on both sides", "Here the standard compiler only looks for compile errors too.", ("Standard compiler, first copy", "stock-root-noemit"), ("Standard compiler, second copy with the edit", "stock-worktree-noemit"),
+            ("Software Factory at Home, errors only", ["sfah-root", "sfah-worktree"])),
+        new("A full build", "Both sides write a DLL and run code analyzers.", Stock, Shared, ("Software Factory at Home, full build", ["sfah-build-root", "sfah-build-worktree"])),
     ];
 
     private static readonly Dictionary<string, string> Names = new()
     {
-        ["stock-root"] = "Stock, root", ["stock-worktree"] = "Stock, worktree",
-        ["stock-root-noemit"] = "Stock, root, no analyzers and no DLL", ["stock-worktree-noemit"] = "Stock, worktree, no analyzers and no DLL",
-        ["sfah-root"] = "Software Factory at Home, check, root", ["sfah-worktree"] = "Software Factory at Home, check, worktree",
-        ["sfah-build-root"] = "Software Factory at Home, build, root", ["sfah-build-worktree"] = "Software Factory at Home, build, worktree",
+        ["stock-root"] = "Standard compiler, full build, first copy", ["stock-worktree"] = "Standard compiler, full build, second copy",
+        ["stock-root-noemit"] = "Standard compiler, errors only, first copy", ["stock-worktree-noemit"] = "Standard compiler, errors only, second copy",
+        ["sfah-root"] = "Software Factory at Home, errors only, first copy", ["sfah-worktree"] = "Software Factory at Home, errors only, second copy",
+        ["sfah-build-root"] = "Software Factory at Home, full build, first copy", ["sfah-build-worktree"] = "Software Factory at Home, full build, second copy",
     };
 
     public static string Render(JsonNode contents, string directory)
@@ -130,7 +130,7 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
-            body += $"<h2>Project: {Escape((string)subject["label"]!)}</h2><p>{Escape((string?)subject["about"] ?? "")}</p>{Change(passport)}";
+            body += $"<h2>Project: {Escape((string)subject["label"]!)}</h2><p>{Escape((string?)subject["about"] ?? "")}</p>{Files(passport)}{Result(data)}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -139,25 +139,30 @@ internal static class Page
                     continue;
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
-                body += $"<h3>{Escape((string)subject["label"]!)}: {Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
+                body += $"<h3>{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p>{svg}";
             }
-            body += Table(data) + Origin(passport);
+            body += Table(data) + $"<details><summary>How it was measured</summary>{Origin(passport)}</details>";
         }
         var notes = string.Concat((contents["notes"]?.AsArray() ?? []).Select(note => $"<p class=\"note\">{Escape((string)note!)}</p>"));
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1><p>{Lead}</p>{notes}{body}"
+        return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{Title}</title><style>{Style}</style></head><body><h1>{Title}</h1><p>{Lead}</p>{body}{notes}"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
-    /// <summary>Сколько файлов в проекте и какую правку сделали в worktree.</summary>
-    private static string Change(JsonObject passport)
+    private static string Files(JsonObject passport) =>
+        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"<p>{Escape($"It has {files} source files.")}</p>" : "";
+
+    /// <summary>Главный вывод словами, при равной работе. Числа берутся из данных.</summary>
+    private static string Result(Dictionary<string, Scenario> data)
     {
-        var session = passport["sessions"]!.AsArray()[^1]!;
-        string[] facts = [.. new[] { session["files"] is { } files ? $"{files} source files." : "", session["edit"] is { } edit ? $"The edit in the worktree: {edit}" : "" }.Where(f => f != "")];
-        return facts.Length == 0 ? "" : $"<p>{Escape(string.Join(" ", facts))}</p>";
+        string[] needed = ["stock-root-noemit", "stock-worktree-noemit", "sfah-root", "sfah-worktree"];
+        if (!needed.All(data.ContainsKey))
+            return "";
+        string Time(string name) => Seconds(data[name].Seconds);
+        return $"<p><b>Looking for errors after the edit: {Time("sfah-worktree")} instead of {Time("stock-worktree-noemit")}.</b> The very first check has nothing to reuse yet: {Time("sfah-root")} against {Time("stock-root-noemit")} with the standard compiler.</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -170,7 +175,7 @@ internal static class Page
             string[] facts =
             [
                 $"{((string)session["date"]!)[..10]}: {machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, {machine["system"]}",
-                .. session.Where(p => p.Key is not ("date" or "command" or "machine" or "code" or "sources" or "edit" or "files")).Select(p => $"{p.Key} {p.Value}"),
+                .. session.Where(p => p.Key is not ("date" or "command" or "machine" or "code" or "sources" or "files")).Select(p => $"{p.Key} {p.Value}"),
                 .. session["sources"]!.AsObject().Select(p => $"{p.Key}: {p.Value}"),
                 "code: " + string.Join(", ", session["code"]!.AsObject().Select(p => $"{p.Key} {((string)p.Value!)[..10]}")),
             ];
@@ -289,7 +294,7 @@ internal static class Page
                 parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, " marker-start=\"url(#head)\" marker-end=\"url(#head)\""));
             parts.Add(Text((x0 + x1) / 2, dimension + 17, Seconds(scenario.Seconds), "value", "middle"));
             if (names.Length > 1)
-                parts.Add(Text((x0 + x1) / 2, dimension + 32, name.EndsWith("root", StringComparison.Ordinal) ? "root" : "worktree", "label", "middle"));
+                parts.Add(Text((x0 + x1) / 2, dimension + 32, name.EndsWith("root", StringComparison.Ordinal) ? "first copy" : "second copy", "label", "middle"));
             zones.Add(new JsonObject
             {
                 ["x0"] = Math.Round(x0, 1), ["x1"] = Math.Round(x1, 1), ["top"] = top, ["base"] = floor,
@@ -310,11 +315,11 @@ internal static class Page
     /// <summary>Легенда и числа на пике каждого сценария: видно, какая область дала разницу. Возвращает нижний край.</summary>
     private static double Breakdown(Dictionary<string, Scenario> data, string[] scenarios, double left, double top, List<string> parts)
     {
-        parts.Add(Text(left, top, "At the peak, MB", "th"));
+        parts.Add(Text(left, top, "What the memory is spent on, MB", "th"));
         double[] columns = [.. scenarios.Select((_, i) => left + 320 + i * 110)];
-        parts.Add(Text(columns[0], top - 16, "Stock", "th", "end"));
+        parts.Add(Text(columns[1], top - 16, "Standard compiler", "th", "end"));
         parts.Add(Text(columns[3], top - 16, "Software Factory at Home", "th", "end"));
-        foreach (var (x, tree) in columns.Zip(["root", "worktree", "root", "worktree"]))
+        foreach (var (x, tree) in columns.Zip(["first copy", "second copy", "first copy", "second copy"]))
             parts.Add(Text(x, top, tree, "th", "end"));
         var y = top + 8;
         foreach (var area in Areas.Keys.Reverse().Where(a => data.Values.Any(s => s.Moments.Any(m => m.Areas.GetValueOrDefault(a) > 0))))
@@ -332,7 +337,7 @@ internal static class Page
         {
             parts.Add($"<rect x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:var(--text)\"/>");
             parts.Add($"<rect class=\"swatch\" x=\"{left:F1}\" y=\"{y + 32:F1}\" width=\"11\" height=\"11\" style=\"fill:url(#shared)\"/>");
-            parts.Add(Text(left + 18, y + 42, "hatched: already held by the root, the worktree only reads it", "legend"));
+            parts.Add(Text(left + 18, y + 42, "striped: was already in memory before this run", "legend"));
         }
         return y + 50;
 
@@ -345,7 +350,7 @@ internal static class Page
 
     private static string Table(Dictionary<string, Scenario> data)
     {
-        string[] head = ["Scenario", "Time", "Range", "Peak, MB", "Held afterwards, MB", "CPU", "Runs"];
+        string[] head = ["What was run", "Time", "Fastest – slowest", "Most memory, MB", "Kept in memory after, MB", "Processor time", "Runs"];
         var rows = "";
         foreach (var (name, scenario) in data)
         {
@@ -392,7 +397,7 @@ internal static class Page
         const f=v=>Math.round(v).toLocaleString('en');const sum=Object.values(m[3]).reduce((a,b)=>a+b,0);tip.replaceChildren();
         const row=(name,value,color)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('b');
         if(color){const c=document.createElement('i');c.style.background='var(--'+color+')';s.append(c)}s.append(name);b.textContent=value;d.append(s,b);tip.append(d)};
-        row(m[1].toLocaleString('en')+' s, '+m[2],f(sum)+' MB');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
+        row(m[1].toLocaleString('en')+' s',f(sum)+' MB');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
         tip.style.display='block';const r=tip.getBoundingClientRect();
         tip.style.left=Math.min(e.clientX+14,innerWidth-r.width-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-r.height-8)+'px'})});
         """;

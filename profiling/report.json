@@ -1,14 +1,13 @@
 {
   "notes": [
-    "The charts come from separate runs with heap snapshots, so their peaks differ from the table, which holds medians of the runs without snapshots.",
-    "Measured before the core budget, the server garbage collector and the switched-off dynamic PGO were merged. The current version has to be measured again.",
-    "Reuse of the root needed one change in the Roslyn sources, made for every scenario, stock included: two comments contained the text <include. When a source contains it, even in a comment, the worker keeps no root and reuses nothing.",
-    "Stock, worktree: snapshots close to the end failed, so the split between areas is held constant there. The total is measured."
+    "These are results of an earlier version of Software Factory at Home. The current one will be measured again.",
+    "Before measuring, two comments in the project were changed for both compilers: because of them that version could not reuse the first copy.",
+    "The charts were recorded in separate runs, so their highest points differ from the table. Near the end of the full build of the second copy by the standard compiler the colours are approximate; the total is measured."
   ],
   "subjects": [
     {
-      "label": "Roslyn, the C# compiler itself",
-      "about": "One project of the Roslyn repository is compiled: Microsoft.CodeAnalysis.CSharp.csproj, which gives the C# compiler, Microsoft.CodeAnalysis.CSharp.dll.",
+      "label": "the C# compiler (Roslyn)",
+      "about": "We compile the main part of the C# compiler, which is itself a large C# project (Microsoft.CodeAnalysis.CSharp).",
       "data": "results/areas/roslyn-body.tsv"
     }
   ]
