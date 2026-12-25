@@ -276,11 +276,12 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
 
     private static IEnumerable<string> Files(string start)
     {
-        var pending = new Stack<(string Path, bool InProject)>([(start, false)]);
+        var pending = new Stack<(string Path, string[] Projects)>([(start, [])]);
         while (pending.TryPop(out var current))
         {
             var entries = new DirectoryInfo(current.Path).GetFileSystemInfos();
-            var hasProject = entries.Any(entry => entry is FileInfo && entry.Extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase));
+            string[] own = [.. entries.Where(entry => entry is FileInfo && entry.Extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase)).Select(entry => entry.FullName)];
+            string[] projects = own.Length == 0 ? current.Projects : [.. current.Projects, .. own];
             foreach (var entry in entries)
             {
                 // В основном репозитории .git — папка, в worktree — файл. Содержимое проекта от этого не меняется.
@@ -290,15 +291,21 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                         yield return entry.FullName;
                 }
                 else if (!entry.Name.StartsWith('.') && entry.LinkTarget is null && !IsOutput(entry.Name))
-                    pending.Push((entry.FullName, current.InProject || hasProject));
+                    pending.Push((entry.FullName, projects));
             }
 
-            // Внутри проекта такая папка может быть обычной папкой с исходниками: SDK исключает только bin и obj рядом с проектом.
+            // Внутри проекта такая папка может быть обычной папкой с исходниками: SDK исключает только bin и obj рядом с проектом,
+            // а node_modules — только SDK для веба.
             bool IsOutput(string name) => SkippedDirectories.Contains(name)
-                && (!(current.InProject || hasProject) || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
-                    || hasProject && name.ToLowerInvariant() is "bin" or "obj");
+                && (projects.Length == 0 || own.Length > 0 && name.ToLowerInvariant() is "bin" or "obj"
+                    || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) && projects.All(IsWeb));
         }
     }
+
+    private static bool IsWeb(string project) => WebSdk().IsMatch(File.ReadAllText(project));
+
+    [GeneratedRegex("Sdk\\s*=\\s*\"Microsoft\\.NET\\.Sdk\\.(Web|Razor|BlazorWebAssembly)[\"/]")]
+    private static partial Regex WebSdk();
 
     /// <param name="files">Файлы worktree перед запуском MSBuild: по ним проверяется модель каждого проекта.</param>
     /// <param name="whole">Решение, если <paramref name="target"/> — его часть. Тогда по ссылкам на другие проекты MSBuild не идёт.</param>
