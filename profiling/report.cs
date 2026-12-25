@@ -204,7 +204,10 @@ internal static class Page
     }
 
     private static string Files(JsonObject passport) =>
-        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has {Number(Subject.Number(files.ToString()))} source files." : "";
+        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $"It has about {Number(Rough(Subject.Number(files.ToString())))} source files." : "";
+
+    /// <summary>Одна значащая цифра: в тексте важен порядок величины.</summary>
+    private static double Rough(double value) => Math.Pow(10, Math.Floor(Math.Log10(value))) is var unit ? Math.Round(value / unit) * unit : value;
 
     private static double Processor(Dictionary<string, Scenario> data, string name) => Subject.Number(data[name].Summary["cpu_s"]);
 
