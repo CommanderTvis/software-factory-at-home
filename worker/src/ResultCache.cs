@@ -11,10 +11,10 @@ namespace Sfah.Worker;
 /// Результаты успешных компиляций на диске, по хешу всех объявленных входов и версии компилятора.
 /// Компиляции с ошибками сюда не попадают, поэтому ошибка всегда посчитана заново.
 /// </summary>
-internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes)
+internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "6";
+    private const string Format = "7";
     private const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -24,8 +24,13 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
 
     internal sealed record Entry(string Output, string[] Files, string? Reference);
 
+    /// <param name="Times">
+    /// Время записи входов. Файл, который изменили и вернули во время компиляции, содержимым не отличается, но прочитать она могла другое.
+    /// </param>
+    internal sealed record Key(string Value, string Times);
+
     /// <summary>Ключ компиляции или null, если её результат зависит не только от объявленных входов.</summary>
-    public string? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request)
+    public Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request)
     {
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
             || parsed.ErrorLogPath is not null || parsed.TouchedFilesPath is not null || parsed.AppConfigPath is not null
@@ -42,6 +47,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         string Portable(string value) => portable && request.Root.Length > 0 ? value.Replace(request.Root, RootMark, StringComparison.Ordinal) : value;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var times = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Add(string value)
         {
             hash.AppendData(BitConverter.GetBytes(value.Length));
@@ -70,14 +76,21 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 Add(Portable(path));
                 if (IsConfig(path))
                 {
+                    times.AppendData(BitConverter.GetBytes(File.GetLastWriteTimeUtc(path).Ticks));
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
                     Add(Portable(request.Files?.ReadText(path) ?? File.ReadAllText(path)));
                     continue;
                 }
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
-                if (content.HasInclude)
-                    return null;
-                Add(content.Hash);
+                // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
+                Add(request.Check && IsIntermediate(path) ? hashes.GetPortable(path, Portable) : content.Hash);
+                times.AppendData(BitConverter.GetBytes(content.WriteTicks));
+            }
+            foreach (var file in included.Get(parsed).Files)
+            {
+                Add(Portable(file.Path));
+                Add(file.Hash ?? "");
+                times.AppendData(BitConverter.GetBytes(file.WriteTicks));
             }
             // Путь ресурса Roslyn не хранит, но умеет открыть содержимое. Проверке ресурсы не нужны.
             foreach (var resource in request.Check ? [] : parsed.ManifestResources)
@@ -90,8 +103,11 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         {
             return null;
         }
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
+        return new Key(Convert.ToHexStringLower(hash.GetHashAndReset()), Convert.ToHexStringLower(times.GetHashAndReset()));
     }
+
+    private static bool IsIntermediate(string path) =>
+        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
 
     private static bool IsPrefix(string prefix, string root) =>
         root.Length > 0 && (root + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);

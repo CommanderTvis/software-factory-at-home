@@ -26,11 +26,14 @@ internal sealed record CheckInputs(
 
     public string Worktree { get; private init; } = "";
 
+    /// <summary>Имена в файлах, которые включает документация. В тексте исходников их не видно.</summary>
+    public ImmutableHashSet<string> IncludedNames { get; private init; } = [];
+
     /// <summary>Путь файла без worktree.</summary>
     public string Portable(string path) => WorktreeFiles.Move(path, Worktree, RootMark);
 
     /// <exception cref="IOException">Файл не читается.</exception>
-    public static CheckInputs Read(Request request, CSharpCommandLineArguments parsed, FileHashes hashes, string analyzers)
+    public static CheckInputs Read(Request request, CSharpCommandLineArguments parsed, FileHashes hashes, IncludedFiles.Result included, string analyzers)
     {
         string Portable(string? path) => WorktreeFiles.Move(path ?? "", request.Root, RootMark);
 
@@ -46,7 +49,8 @@ internal sealed record CheckInputs(
             .. parsed.KeyFileSearchPaths.Select(Portable), "",
             .. parsed.ReferencePaths.Select(Portable), "",
             .. parsed.MetadataReferences.Select(r => r.Reference).Where(path => s_coreLibraries.Contains(Path.GetFileName(path)))
-                .Select(path => hashes.Get(Path.GetFullPath(path, request.Cwd)).Hash),
+                .Select(path => hashes.Get(Path.GetFullPath(path, request.Cwd)).Hash), "",
+            .. included.Files.Select(file => Portable(file.Path) + "=" + file.Hash),
         ]);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in parsed.SourceFiles.Concat(parsed.AdditionalFiles))
@@ -56,7 +60,7 @@ internal sealed record CheckInputs(
             // Папка вывода видна генераторам в путях созданных файлов.
             string.Join('\n', analyzers, parsed.SkipAnalyzers, Portable(parsed.OutputDirectory), Portable(parsed.GeneratedFilesOutputDirectory)),
             parsed.ParseOptions, options.WithCryptoKeyFile(null),
-            [.. parsed.MetadataReferences.Select(r => Portable(r.Reference))], files) { Worktree = request.Root };
+            [.. parsed.MetadataReferences.Select(r => Portable(r.Reference))], files) { Worktree = request.Root, IncludedNames = included.Names };
     }
 
     /// <summary>
@@ -89,6 +93,12 @@ internal sealed record Root(
 
     public long Weight { get; } = Check.Compilation.SyntaxTrees.Sum(tree => (long)tree.Length);
 
+    /// <summary>
+    /// Прошлые результаты генераторов. В OrchardCore это треть памяти корней, а восстановит их один запуск, поэтому при нехватке памяти
+    /// они уходят раньше самих корней.
+    /// </summary>
+    public GeneratorDriver? Driver { get; set; } = Driver;
+
     /// <summary>Генераторы не обещают, что один экземпляр переживёт два одновременных запуска.</summary>
     public Lock GeneratorGate { get; } = new();
 }
@@ -97,7 +107,7 @@ internal sealed record Root(
 /// Корни проектов. Worktree всегда сравнивается с корнем, а не с другим worktree, и памяти сам не занимает: сколько бы их ни было,
 /// живут только корни. Корень исчезает, когда не осталось папок, которые им пользуются.
 /// </summary>
-internal sealed class Roots(long capacityChars)
+internal sealed class Roots
 {
     private const long PrunePauseMilliseconds = 10_000;
 
@@ -111,6 +121,9 @@ internal sealed class Roots(long capacityChars)
     {
         public Root Root => root;
         public long Number => number;
+
+        /// <summary>Номер последней проверки, которой корень пригодился.</summary>
+        public long Used { get; set; }
 
         /// <summary>Кого обслуживает корень и сколько файлов сверх обычного он из-за этого связал.</summary>
         public Dictionary<(string Directory, string Variant), long> Users { get; } = [];
@@ -202,7 +215,6 @@ internal sealed class Roots(long capacityChars)
             family.Add(entry);
             Assign(family, entry, root.Inputs, repeated: 0);
             Prune(force: true);
-            Evict(capacityChars, except: entry);
         }
     }
 
@@ -235,6 +247,7 @@ internal sealed class Roots(long capacityChars)
     private void Assign(List<Entry> family, Entry entry, CheckInputs inputs, int repeated)
     {
         var user = (inputs.Directory, inputs.Variant);
+        entry.Used = _number++;
         entry.Users[user] = entry.Users.GetValueOrDefault(user) + repeated;
         foreach (var other in family)
         {
@@ -266,13 +279,13 @@ internal sealed class Roots(long capacityChars)
     }
 
     /// <summary>Корень, которым пользуются многие, дороже всего: без него каждый из них проверит проект целиком. Он уходит последним.</summary>
-    private void Evict(long limit, Entry? except)
+    private void Evict(long limit)
     {
         var weight = _families.Values.Sum(family => family.Sum(entry => entry.Root.Weight));
         if (weight <= limit)
             return;
-        foreach (var entry in _families.Values.SelectMany(family => family).Where(entry => entry != except)
-                     .OrderBy(entry => entry.Users.Count).ThenBy(entry => entry.Number).ToList())
+        foreach (var entry in _families.Values.SelectMany(family => family)
+                     .OrderBy(entry => entry.Users.Count).ThenBy(entry => entry.Used).ToList())
         {
             if (weight <= limit)
                 break;
@@ -284,13 +297,23 @@ internal sealed class Roots(long capacityChars)
         }
     }
 
+    /// <summary>Забывает результаты генераторов. Сами корни остаются.</summary>
+    public void ForgetGenerated()
+    {
+        lock (_guard)
+        {
+            foreach (var entry in _families.Values.SelectMany(family => family))
+                entry.Root.Driver = null;
+        }
+    }
+
     /// <summary>Освобождает половину занятого.</summary>
     public void Shrink()
     {
         lock (_guard)
         {
             Prune(force: true);
-            Evict(_families.Values.Sum(family => family.Sum(entry => entry.Root.Weight)) / 2, except: null);
+            Evict(_families.Values.Sum(family => family.Sum(entry => entry.Root.Weight)) / 2);
         }
     }
 

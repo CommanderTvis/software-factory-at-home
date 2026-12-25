@@ -28,7 +28,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - Kotlin and Rust. Planned. Maybe Swift.
 - SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 2).
 - Analyzers. `check` runs source generators and the compiler's own diagnostics, not analyzers, so a build that treats their warnings as errors can still fail.
-- Edits to the set of files. After you add or delete a file, or change a project file, MSBuild has to plan the whole solution again. On OrchardCore (224 projects, 4 cores) that took 40 to 50 seconds.
+- Edits to files that every project imports, and the first change of a package version. MSBuild has to plan the whole solution again: about 50 seconds on OrchardCore (224 projects, 4 cores). An added, moved or deleted source file updates the plan in 0.1 to 0.3 seconds without MSBuild, an edit of one project file in 3 to 7 seconds.
 - A published build. The nightly workflow, the skill and the installer it runs are ready but have no address yet, and the Homebrew formula is a draft.
 - Windows without your help. The winget package has no id yet, and its source has to be added once by an administrator.
 - Windows and macOS are targets. This README was tried on Linux x64 only.

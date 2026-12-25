@@ -2,7 +2,9 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Emit;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
 using BindingDiagnosticBag = Microsoft.CodeAnalysis.CSharp.BindingDiagnosticBag;
 using Symbol = Microsoft.CodeAnalysis.CSharp.Symbol;
 
@@ -90,9 +92,49 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
     public static byte[]? EmitReference(CSharpCompilation compilation, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream();
-        var emitted = compilation.Emit(
+        var emitted = WithoutFileTypes(compilation).Emit(
             stream, options: new EmitOptions(metadataOnly: true, includePrivateMembers: false), cancellationToken: cancellationToken);
         return emitted.Success ? stream.ToArray() : null;
+    }
+
+    /// <summary>
+    /// Типы с модификатором file другим сборкам не видны, а генераторы дают им случайные имена, и каждая проверка меняла бы ссылочную
+    /// сборку. Файл, где других типов нет, заменяется заглушкой: видны остаются только его пространства имён.
+    /// </summary>
+    private static CSharpCompilation WithoutFileTypes(CSharpCompilation compilation)
+    {
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var unit = (CompilationUnitSyntax)tree.GetRoot();
+            var spaces = new SortedSet<string>(StringComparer.Ordinal);
+            if (unit.AttributeLists.Count > 0 || unit.Usings.Any(directive => directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword))
+                || !AreFileTypes(unit.Members, "", spaces) || spaces.Count == 0)
+                continue;
+            var stub = string.Concat(spaces.Select(name => name.Length > 0 ? $"namespace {name} {{ file static class Hidden {{ }} }}\n" : "file static class Hidden { }\n"));
+            compilation = compilation.ReplaceSyntaxTree(tree, tree.WithChangedText(SourceText.From(stub, tree.Encoding, tree.GetText().ChecksumAlgorithm)));
+        }
+        return compilation;
+
+        static bool AreFileTypes(SyntaxList<MemberDeclarationSyntax> members, string space, SortedSet<string> spaces)
+        {
+            foreach (var member in members)
+            {
+                if (member is BaseNamespaceDeclarationSyntax inner)
+                {
+                    if (!AreFileTypes(inner.Members, space.Length > 0 ? $"{space}.{inner.Name}" : inner.Name.ToString(), spaces))
+                        return false;
+                }
+                else if (member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax && member.Modifiers.Any(SyntaxKind.FileKeyword))
+                {
+                    spaces.Add(space);
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     internal static bool HasErrors(ImmutableArray<Diagnostic> raw) => raw.Any(d => d.Severity == DiagnosticSeverity.Error);

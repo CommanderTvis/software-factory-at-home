@@ -268,6 +268,167 @@ fn projects_wait_for_a_generator_with_an_error_in_a_method_body() {
     });
 }
 
+/// Генератор из того же решения создал файл, который не разбирается. csc узнаёт об этом последним, но сборка красная,
+/// и проверка тоже должна быть красной: первая, после чистой в том же worktree и по корню в соседнем.
+#[test]
+fn syntax_error_in_a_generated_file_is_reported() {
+    let (good, broken) = ("class Hidden { } }", "class Hidden { } } }");
+    let found = |output: &str| {
+        output
+            .lines()
+            .any(|line| line.contains("Generated.g.cs") && line.contains("error CS1022"))
+    };
+    Bench::each(|bench| {
+        let red = |root: &Path, what: &str| {
+            for args in [&["check"][..], &["check", "--no-cache"]] {
+                let output = bench.sfah(root, args);
+                let answer = text(&output);
+                assert_eq!(output.status.code(), Some(1), "{what}, {args:?}\n{answer}");
+                assert!(found(&answer), "{what}, {args:?}\n{answer}");
+            }
+        };
+        let green = |root: &Path, what: &str| {
+            let output = bench.sfah(root, &["check", "-v"]);
+            let answer = text(&output);
+            assert!(output.status.success(), "{what}\n{answer}");
+            answer
+        };
+        let first = bench.worktree("first");
+        let generator = first.join("Gen/Gen.cs");
+        replace(&generator, good, broken);
+        red(&first, "первая проверка");
+        let build = bench.stock_build(&first);
+        assert!(
+            !build.status.success() && found(&text(&build)),
+            "{}",
+            text(&build)
+        );
+        replace(&generator, broken, good);
+        green(&first, "генератор исправлен");
+        replace(&generator, good, broken);
+        red(&first, "после чистой проверки");
+        replace(&generator, broken, good);
+        green(&first, "генератор исправлен снова");
+
+        let second = bench.worktree("second");
+        replace(&second.join("Core/Core.cs"), "hi {who}", "hello {who}");
+        let answer = green(&second, "соседний worktree");
+        assert!(answer.contains("тела  Core "), "{answer}");
+        replace(&second.join("Gen/Gen.cs"), good, broken);
+        red(&second, "по корню соседа");
+        replace(&second.join("Gen/Gen.cs"), broken, good);
+        green(&second, "генератор соседа исправлен");
+    });
+}
+
+/// Метод с выражением, вложенным на `depth` уровней.
+fn nested(depth: usize) -> String {
+    format!(
+        "namespace Core; public static class Deep {{ public static int Get(bool q) => {}0; }}",
+        "q ? 1 : ".repeat(depth)
+    )
+}
+
+/// Сколько раз демон терял воркер из-за проекта.
+fn crashes(bench: &Bench) -> usize {
+    fs::read_to_string(bench.temp.path().join("home/logs/daemon.log"))
+        .unwrap()
+        .matches("уходит к стоковому csc")
+        .count()
+}
+
+/// Стоковый csc справляется с таким выражением, и воркеру тоже должно хватать стека: при проверке, правке и сборке.
+#[test]
+fn deep_expressions_fit_the_stack() {
+    Bench::each(|bench| {
+        let first = bench.worktree("first");
+        fs::write(first.join("Core/Deep.cs"), nested(11_000)).unwrap();
+        let (ok, output) = bench.check(&first);
+        assert!(ok, "{output}");
+
+        let second = bench.worktree("second");
+        fs::write(second.join("Core/Deep.cs"), nested(11_001)).unwrap();
+        let output = text(&bench.sfah(&second, &["check", "-v"]));
+        assert!(output.contains("тела  Core "), "{output}");
+
+        let build = bench.build(&second, None);
+        assert!(build.status.success(), "{}", text(&build));
+        assert_eq!(crashes(bench), 0);
+    });
+}
+
+/// Переполненный стек завершает процесс, который обслуживает все worktree. Второй раз тот же проект его не уронит:
+/// пока его входы прежние, его компилирует стоковый csc. Глубина, на которой падает Roslyn, у машин разная,
+/// поэтому стек здесь переполняет генератор, и только не в csc.
+#[test]
+fn project_that_kills_the_worker_goes_to_the_stock_compiler() {
+    let kill = |root: &Path| {
+        replace(
+            &root.join("Gen/Gen.cs"),
+            "\"Generated.g.cs\"",
+            "Deeper.Go(\"Generated.g.cs\")",
+        );
+        fs::write(
+            root.join("Gen/Deeper.cs"),
+            r#"static class Deeper
+{
+    public static string Go(string name) =>
+        System.Reflection.Assembly.GetEntryAssembly().GetName().Name == "csc" ? name : name + Sink(1);
+
+    static int Sink(int depth) => Sink(depth + 1) + 1;
+}
+"#,
+        )
+        .unwrap();
+    };
+    Bench::each(|bench| {
+        let (healthy, deadly) = (bench.worktree("healthy"), bench.worktree("deadly"));
+        assert!(bench.check(&healthy).0);
+        kill(&deadly);
+        let (ok, output) = bench.check(&deadly);
+        assert!(ok, "{output}");
+        let known = crashes(bench);
+        assert_eq!(known, 1);
+        assert!(bench.check(&deadly).0);
+        assert_eq!(crashes(bench), known);
+        // MSBuild собирает генератор в свой файл с путями этого worktree, поэтому для сборки входы другие, но тоже один раз.
+        let build = bench.build(&deadly, None);
+        assert!(build.status.success(), "{}", text(&build));
+        let known = crashes(bench);
+        fs::remove_dir_all(deadly.join("Core/obj")).unwrap();
+        let build = bench.build(&deadly, None);
+        assert!(build.status.success(), "{}", text(&build));
+        assert_eq!(crashes(bench), known);
+        // Тот же код в другом worktree.
+        let copy = bench.worktree("copy");
+        kill(&copy);
+        let (ok, output) = bench.check(&copy);
+        assert!(ok, "{output}");
+        let (ok, output) = bench.check(&healthy);
+        assert!(ok && output.contains("из кэша 3"), "{output}");
+        assert_eq!(crashes(bench), known);
+
+        // Ошибка видна и через csc: это новые входы, и один раз воркер на них ещё упадёт.
+        replace(&deadly.join("Core/Core.cs"), "hi {who}", "hi {whom}");
+        for _ in 0..2 {
+            let (ok, output) = bench.check(&deadly);
+            assert!(!ok && output.contains("error CS0103"), "{output}");
+            assert_eq!(crashes(bench), known + 1);
+        }
+
+        // Генератор исправлен: проект снова у воркера.
+        replace(
+            &deadly.join("Gen/Gen.cs"),
+            "Deeper.Go(\"Generated.g.cs\")",
+            "\"Generated.g.cs\"",
+        );
+        replace(&deadly.join("Core/Core.cs"), "hi {whom}", "hello {who}");
+        let output = text(&bench.sfah(&deadly, &["check", "-v"]));
+        assert!(output.contains("ошибок нет"), "{output}");
+        assert_eq!(crashes(bench), known + 1);
+    });
+}
+
 #[test]
 fn new_file_and_project_change_update_the_plan() {
     Bench::each(|bench| {
@@ -445,6 +606,39 @@ fn assembly_made_by_msbuild_reaches_every_worktree() {
         .unwrap();
         let (ok, output) = bench.check(&trees[0]);
         assert!(ok, "{output}");
+    });
+}
+
+/// Имя пространства имён в точке входа xunit случайное. Полный план, сделанный заново, не должен менять ответ и трогать файл в obj.
+#[test]
+fn random_entry_point_does_not_change_the_plan() {
+    let entry = r#"<Target Name="Entry" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'Core'">
+    <WriteLinesToFile File="$(IntermediateOutputPath)XunitAutoGeneratedEntryPoint.cs" Overwrite="true" Lines="namespace Xunit.AutoGenerated._$([System.Guid]::NewGuid().ToString('N')) { internal class XunitAutoGeneratedEntryPoint { } }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)XunitAutoGeneratedEntryPoint.cs" /></ItemGroup>
+  </Target>"#;
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let runs = count_msbuild(&root, "Core", entry);
+        let (ok, output) = bench.check(&root);
+        assert!(ok, "{output}");
+        // Свойство никто не читает, но план решения из-за него делается заново.
+        replace(
+            &root.join("Directory.Build.props"),
+            "<Nullable>",
+            "<Unused>1</Unused><Nullable>",
+        );
+        let (ok, output) = bench.check(&root);
+        assert!(ok && output.contains("из кэша 3"), "{output}");
+        assert_eq!(runs(), 2);
+        let own = root
+            .join("Core/obj/Debug")
+            .join(bench.framework)
+            .join("XunitAutoGeneratedEntryPoint.cs");
+        let name = fs::read_to_string(own).unwrap();
+        assert!(
+            name.contains("AutoGenerated._") && name.len() > 100,
+            "{name}"
+        );
     });
 }
 
@@ -873,13 +1067,13 @@ fn loading(output: &str, root: &Path) -> Vec<String> {
     lines
 }
 
-/// Анализатор без анализатора внутри, с падающим конструктором и не сборка вовсе: csc сообщает об этом ещё до проверки.
-#[test]
-fn analyzer_loading_problems_are_reported_like_csc() {
-    let references = r#"<ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup>"#;
-    let failing = |name: &str| {
-        format!(
-            r#"using System.Collections.Immutable;
+/// Ссылки, с которыми собирается анализатор.
+const ROSLYN: &str = r#"<ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup>"#;
+
+/// Анализатор, который падает при создании.
+fn failing(name: &str) -> String {
+    format!(
+        r#"using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -890,8 +1084,69 @@ public sealed class {name} : DiagnosticAnalyzer
     public override void Initialize(AnalysisContext context) {{ }}
 }}
 "#
+    )
+}
+
+/// Анализатор положила в obj цель MSBuild, и у второго worktree его там нет. Сообщения называют тот же путь, что и csc.
+#[test]
+fn problems_of_an_analyzer_made_by_msbuild_name_its_own_path() {
+    let made = r#"<Target Name="Made" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'Core'">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)tools/Bad.dll;$(MSBuildThisFileDirectory)tools/Bad.pdb" DestinationFolder="$(IntermediateOutputPath)made" />
+    <ItemGroup><Analyzer Include="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)made/Bad.dll" /></ItemGroup>
+  </Target>"#;
+    Bench::each(|bench| {
+        let tools = bench.worktree("tools");
+        fs::create_dir_all(tools.join("Bad")).unwrap();
+        fs::write(tools.join("Bad/Code.cs"), failing("Bad")).unwrap();
+        fs::write(
+            tools.join("Bad/Bad.csproj"),
+            format!(r#"<Project Sdk="Microsoft.NET.Sdk">{ROSLYN}</Project>"#),
         )
-    };
+        .unwrap();
+        let output = bench.stock_build(&tools.join("Bad"));
+        assert!(output.status.success(), "{}", text(&output));
+
+        let trees = ["stock", "first", "second"].map(|name| {
+            let root = bench.worktree(name);
+            fs::create_dir_all(root.join("tools")).unwrap();
+            for extension in ["dll", "pdb"] {
+                let target = root.join("tools").join(format!("Bad.{extension}"));
+                fs::write(target, bench.assembly(&tools, "Bad", extension)).unwrap();
+            }
+            let _ = count_msbuild(&root, "Core", made);
+            root
+        });
+        let build = text(&bench.stock_build(&trees[0]));
+        let expected = loading(&build, &trees[0]);
+        assert!(
+            expected.len() == 1 && expected[0].contains("Core/obj/Debug"),
+            "{build}"
+        );
+        // Во втором раунде у второго worktree правка: ответ даёт корень, а не кэш.
+        for round in 0..2 {
+            for root in &trees[1..] {
+                let (ok, output) = bench.check(root);
+                assert!(ok && !output.contains("/cache/"), "{output}");
+                assert_eq!(loading(&output, root), expected, "раунд {round}\n{output}");
+                assert!(output.contains("Code.cs:line 7"), "{output}");
+            }
+            if round == 0 {
+                replace(&trees[2].join("Core/Core.cs"), "hi {who}", "hello {who}");
+            }
+        }
+        assert!(
+            !trees[2]
+                .join("Core/obj/Debug")
+                .join(bench.framework)
+                .join("made")
+                .exists()
+        );
+    });
+}
+
+/// Анализатор без анализатора внутри, с падающим конструктором и не сборка вовсе: csc сообщает об этом ещё до проверки.
+#[test]
+fn analyzer_loading_problems_are_reported_like_csc() {
     Bench::each(|bench| {
         let write = |path: PathBuf, text: &str| {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -908,7 +1163,7 @@ public sealed class {name} : DiagnosticAnalyzer
             ),
         ] {
             write(tools.join(name).join("Code.cs"), &code);
-            write(tools.join(name).join(format!("{name}.csproj")), &project(references));
+            write(tools.join(name).join(format!("{name}.csproj")), &project(ROSLYN));
             let output = bench.stock_build(&tools.join(name));
             assert!(output.status.success(), "{}", text(&output));
         }
@@ -923,7 +1178,7 @@ public sealed class {name} : DiagnosticAnalyzer
             }
             write(root.join("tools/Broken.dll"), "не сборка");
             write(root.join("Own/Own.cs"), &failing("Own"));
-            write(root.join("Own/Own.csproj"), &project(references));
+            write(root.join("Own/Own.csproj"), &project(ROSLYN));
             write(
                 root.join("Late/Late.cs"),
                 "public static class Late { public static int M() => 1; }",

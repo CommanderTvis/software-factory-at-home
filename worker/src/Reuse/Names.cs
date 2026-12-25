@@ -12,6 +12,9 @@ internal static class Names
     public static bool Mentions(GreenNode root, HashSet<string> names) =>
         Any(root, token => token.RawKind is (int)SyntaxKind.IdentifierToken or (int)SyntaxKind.StringLiteralToken && names.Contains(token.GetValueText()));
 
+    /// <summary>Есть ли в документации элемент с именем include. Лишний ответ «да» не вредит.</summary>
+    public static bool HasInclude(SyntaxTree tree) => Mentions(tree, ["include"]);
+
     public static bool Contains(SyntaxTree tree, SyntaxKind kind) => Any(RootTrees.Green(tree), token => token.RawKind == (int)kind);
 
     private static bool Any(GreenNode root, Func<GreenNode, bool> matches)

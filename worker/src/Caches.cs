@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -76,8 +77,9 @@ internal sealed class FileHashes
 
     private readonly ConcurrentDictionary<string, (Stamp Stamp, FileContent Content)> _known = new(StringComparer.Ordinal);
 
-    /// <param name="HasInclude">В файле есть <c>&lt;include</c>: документация может читать файлы мимо объявленных входов.</param>
-    public readonly record struct FileContent(string Hash, bool HasInclude);
+    /// <param name="MayInclude">В тексте есть <c>&lt;include</c>. Элемент ли это документации, решает <see cref="IncludedFiles"/>.</param>
+    /// <param name="WriteTicks">Время записи до чтения.</param>
+    public readonly record struct FileContent(string Hash, bool MayInclude, long WriteTicks);
 
     public FileContent Get(string path)
     {
@@ -89,7 +91,10 @@ internal sealed class FileHashes
         var bytes = File.ReadAllBytes(path);
         var content = new FileContent(
             Convert.ToHexStringLower(SHA256.HashData(bytes)),
-            path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && bytes.AsSpan().IndexOf("<include"u8) >= 0);
+            path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && (bytes.AsSpan().IndexOf("<include"u8) >= 0
+                // В UTF-16 те же буквы записаны иначе.
+                || bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..]),
+            stamp.WriteTicks);
 
         // Файл, записанный только что, может измениться ещё раз с той же меткой времени, такой хеш не запоминается.
         if (bytes.Length == stamp.Length && DateTime.UtcNow.Ticks - stamp.WriteTicks > TimeSpan.TicksPerSecond)
@@ -97,7 +102,31 @@ internal sealed class FileHashes
         return content;
     }
 
-    public void Clear() => _known.Clear();
+    // Сколько бы раз файл ни проверяли, путь worktree в нём ищется однажды.
+    private readonly ConcurrentDictionary<string, (string Hash, string Portable)> _portable = new(StringComparer.Ordinal);
+
+    /// <summary>Хеш текста, из которого убран путь worktree.</summary>
+    /// <exception cref="IOException">Файл не читается или только что изменился.</exception>
+    public string GetPortable(string path, Func<string, string> portable)
+    {
+        var hash = Get(path).Hash;
+        if (_portable.TryGetValue(path, out var known) && known.Hash == hash)
+            return known.Portable;
+        var bytes = File.ReadAllBytes(path);
+        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
+            throw new IOException($"{path} изменился во время чтения");
+        var text = Encoding.UTF8.GetString(bytes);
+        var moved = portable(text);
+        var result = moved == text ? hash : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(moved)));
+        _portable[path] = (hash, result);
+        return result;
+    }
+
+    public void Clear()
+    {
+        _known.Clear();
+        _portable.Clear();
+    }
 }
 
 /// <summary>Объекты, которые живут, пока ими кто-то пользуется. Сама таблица их не держит.</summary>

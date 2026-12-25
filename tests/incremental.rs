@@ -7,7 +7,7 @@
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ const SDKS: [(&str, &str); 2] = [("10.0.404", "net10.0"), ("11.0.100", "net11.0"
 struct Bench {
     temp: TempDir,
     root: PathBuf,
+    sdk: String,
 }
 
 impl Drop for Bench {
@@ -71,9 +72,13 @@ impl Bench {
     }
 
     fn new(sdk: &str, framework: &str) -> Bench {
+        Bench::of("tests/layers", sdk, framework)
+    }
+
+    fn of(solution: &str, sdk: &str, framework: &str) -> Bench {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap().join("tree");
-        copy(&repository().join("tests/layers"), &root);
+        copy(&repository().join(solution), &root);
         fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
         fs::write(
             root.join("global.json"),
@@ -84,7 +89,11 @@ impl Bench {
             "<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>"
         );
         fs::write(root.join("Directory.Build.props"), properties).unwrap();
-        Bench { temp, root }
+        Bench {
+            temp,
+            root,
+            sdk: sdk.into(),
+        }
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -429,20 +438,24 @@ fn send(endpoint: &Path, message: &Value) -> Value {
     serde_json::from_slice(&answer).unwrap()
 }
 
-/// Отменённый запрос отвечает сразу и ничего не оставляет в кэше. Здесь тест сам говорит с воркером вместо демона.
-#[test]
-fn cancelled_check_leaves_no_trace() {
-    for (sdk, framework) in SDKS {
-        let bench = Bench::new(sdk, framework);
+/// Воркер без демона.
+struct Worker {
+    process: Child,
+    endpoint: PathBuf,
+    cache: PathBuf,
+    root: PathBuf,
+}
+
+impl Worker {
+    fn start(bench: &Bench) -> Worker {
+        let sdk = &bench.sdk;
         let sdks = Command::new("dotnet").arg("--list-sdks").output().unwrap();
         let sdks = String::from_utf8(sdks.stdout).unwrap();
         let line = sdks.lines().find(|line| line.starts_with(sdk)).unwrap();
         let base = line.split(['[', ']']).nth(1).unwrap();
-        let (endpoint, cache) = (
-            bench.root.with_file_name("pipe"),
-            bench.root.with_file_name("cache"),
-        );
-        let mut worker = Command::new("dotnet")
+        let endpoint = bench.root.with_file_name("pipe");
+        let cache = bench.root.with_file_name("cache");
+        let process = Command::new("dotnet")
             .arg(repository().join(format!(
                 "artifacts/dist/libexec/sfah/workers/roslyn-{sdk}/sfah-worker-roslyn.dll"
             )))
@@ -459,6 +472,7 @@ fn cancelled_check_leaves_no_trace() {
             .arg(&endpoint)
             .arg("--cache")
             .arg(&cache)
+            .env("SFAH_VERIFY_INCREMENTAL", "1")
             .stdin(Stdio::piped())
             .spawn()
             .unwrap();
@@ -470,23 +484,45 @@ fn cancelled_check_leaves_no_trace() {
             );
             std::thread::sleep(Duration::from_millis(20));
         }
+        Worker {
+            process,
+            endpoint,
+            cache,
+            root: bench.root.clone(),
+        }
+    }
 
-        let check = |id: u64| {
-            send(
-                &endpoint,
-                &json!({"op": "check", "id": id, "args": [], "target": "", "configuration": "Debug", "tempDir": "", "cwd": bench.root, "root": bench.root}),
-            )
-        };
+    fn send(&self, message: &Value) -> Value {
+        send(&self.endpoint, message)
+    }
+
+    fn check(&self, id: u64) -> Value {
+        self.send(&json!({"op": "check", "id": id, "args": [], "target": "", "configuration": "Debug", "tempDir": "", "cwd": self.root, "root": self.root}))
+    }
+
+    fn stop(&mut self) {
+        self.send(&json!({"op": "shutdown"}));
+        self.process.wait().unwrap();
+    }
+}
+
+/// Отменённый запрос отвечает сразу и ничего не оставляет в кэше. Здесь тест сам говорит с воркером вместо демона.
+#[test]
+fn cancelled_check_leaves_no_trace() {
+    for (sdk, framework) in SDKS {
+        let bench = Bench::new(sdk, framework);
+        let mut worker = Worker::start(&bench);
+
         assert_eq!(
-            send(&endpoint, &json!({"op": "cancel", "id": 77}))["error"],
+            worker.send(&json!({"op": "cancel", "id": 77}))["error"],
             Value::Null
         );
         std::thread::scope(|scope| {
-            let running = scope.spawn(|| check(1));
+            let running = scope.spawn(|| worker.check(1));
             // Первые секунды уходят на MSBuild, запрос точно ещё идёт.
             std::thread::sleep(Duration::from_millis(300));
             let cancelled = Instant::now();
-            send(&endpoint, &json!({"op": "cancel", "id": 1}));
+            worker.send(&json!({"op": "cancel", "id": 1}));
             let answer = running.join().unwrap();
             assert!(
                 answer["error"].as_str().unwrap().contains("отменён"),
@@ -497,17 +533,157 @@ fn cancelled_check_leaves_no_trace() {
                 "запрос дошёл до конца"
             );
         });
-        assert!(!cache.join("plans").exists() && !cache.join("results").exists());
+        assert!(!worker.cache.join("plans").exists() && !worker.cache.join("results").exists());
 
-        let answer = check(2);
+        let answer = worker.check(2);
         assert_eq!(
             (&answer["exitCode"], &answer["error"]),
             (&json!(0), &Value::Null),
             "{answer}"
         );
         assert_eq!(answer["cachedProjects"], 0);
-        send(&endpoint, &json!({"op": "shutdown"}));
-        worker.wait().unwrap();
+        worker.stop();
+    }
+}
+
+/// При нехватке памяти корни отдают прошлые результаты генераторов, но сами остаются: правка по-прежнему отвечает по корню.
+#[test]
+fn trimmed_roots_still_answer() {
+    for (sdk, framework) in SDKS {
+        let bench = Bench::of("fuzz/solution", sdk, framework);
+        let mut worker = Worker::start(&bench);
+        let green = |answer: &Value| {
+            assert_eq!(
+                (&answer["exitCode"], &answer["error"]),
+                (&json!(0), &Value::Null),
+                "{answer}"
+            );
+        };
+        green(&worker.check(1));
+        let before = worker.send(&json!({"op": "stats"}))["stats"].clone();
+        let after = worker.send(&json!({"op": "trim"}))["stats"].clone();
+        assert!(before["roots"].as_u64().unwrap() > 0, "{before}");
+        assert_eq!(before["roots"], after["roots"], "{after}");
+
+        // Первая правка запускает генератор заново, вторая берёт результаты первой. Каждую сверяет полная проверка.
+        let path = bench.root.join("Core/Pricing.cs");
+        let source = fs::read_to_string(&path).unwrap();
+        for (id, name) in [(2, "First"), (3, "Second")] {
+            let class = format!(
+                "public sealed class {name} : Exception {{ public string Own => Names.Name{name}; }}"
+            );
+            fs::write(&path, format!("{source}\n{class}\n")).unwrap();
+            green(&worker.check(id));
+        }
+        let last = worker.send(&json!({"op": "stats"}))["stats"].clone();
+        assert!(
+            last["rootChecks"].as_u64() > after["rootChecks"].as_u64(),
+            "{last}"
+        );
+        assert_eq!(after["fullChecks"], last["fullChecks"], "{last}");
+        worker.stop();
+    }
+}
+
+const GENERATOR_PROJECT: &str = r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup></Project>"#;
+
+const WITH_GENERATOR: &str = r#"<Solution><Project Path="Gen/Gen.csproj" /><Project Path="Root/Root.csproj" /><Project Path="Direct/Direct.csproj" /><Project Path="Far/Far.csproj" /></Solution>"#;
+
+/// Генератор вставляет в код содержимое `value.txt`. Файлы `hold` и `keep` останавливают его перед чтением и после.
+const WAITING: &str = r#"
+using System.IO;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class Waiting : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.AdditionalTextsProvider.Select(static (file, token) =>
+        {
+            Pause(file.Path, "hold");
+            var text = file.GetText(token)!.ToString();
+            Pause(file.Path, "keep");
+            return text;
+        }), static (output, text) => output.AddSource("Value.g.cs", $"static class Value {{ static int Get() => {text}; }}"));
+
+    private static void Pause(string near, string name)
+    {
+        var gate = Path.Combine(Path.GetDirectoryName(near)!, name);
+        if (File.Exists(gate))
+            File.WriteAllText(gate + ".reached", "");
+        while (File.Exists(gate))
+            Thread.Sleep(10);
+    }
+}
+"#;
+
+/// Файл меняется во время проверки. Её ответ к новому содержимому не относится, и запоминать его нельзя:
+/// ни когда файл остался другим, ни когда прежнее содержимое успели вернуть.
+#[test]
+fn inputs_changed_during_the_check_are_not_remembered() {
+    for (sdk, framework) in SDKS {
+        let bench = Bench::new(sdk, framework);
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("Gen/Gen.cs", WAITING);
+        write("Gen/Gen.csproj", GENERATOR_PROJECT);
+        write("Layers.slnx", WITH_GENERATOR);
+        write(
+            "Root/Root.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Gen/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /><AdditionalFiles Include="value.txt" /></ItemGroup></Project>"#,
+        );
+        let file = |name: &str| bench.root.join("Root").join(name);
+        let reached = |name: &str| {
+            let (mark, started) = (file(&format!("{name}.reached")), Instant::now());
+            while !mark.exists() {
+                assert!(
+                    started.elapsed() < Duration::from_secs(60),
+                    "генератор не запустился"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            fs::remove_file(mark).unwrap();
+        };
+        let mut worker = Worker::start(&bench);
+
+        // Проверка прочитала ошибку, и файл с ней остался. С прежним содержимым проект зелёный.
+        write("Root/value.txt", "1");
+        write("Root/hold", "");
+        let answer = std::thread::scope(|scope| {
+            let running = scope.spawn(|| worker.check(1));
+            reached("hold");
+            write("Root/value.txt", "\"x\"");
+            fs::remove_file(file("hold")).unwrap();
+            running.join().unwrap()
+        });
+        assert_eq!(answer["exitCode"], 1, "{answer}");
+        write("Root/value.txt", "1");
+        let answer = worker.check(2);
+        assert_eq!(answer["exitCode"], 0, "{answer}");
+
+        // Проверка прочитала верный файл, а до и после неё в нём ошибка.
+        write("Root/value.txt", "\"y\"");
+        write("Root/hold", "");
+        write("Root/keep", "");
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| worker.check(3));
+            reached("hold");
+            write("Root/value.txt", "2");
+            fs::remove_file(file("hold")).unwrap();
+            reached("keep");
+            write("Root/value.txt", "\"y\"");
+            fs::remove_file(file("keep")).unwrap();
+            running.join().unwrap()
+        });
+        let answer = worker.check(4);
+        assert_eq!(answer["exitCode"], 1, "{answer}");
+        let stats = worker.send(&json!({"op": "stats"}))["stats"].clone();
+        assert_eq!(stats["mismatches"], 0, "{stats}");
+        worker.stop();
     }
 }
 
@@ -561,14 +737,8 @@ fn intercepted_calls_follow_the_edits() {
             fs::write(path, text).unwrap();
         };
         write("Gen/Gen.cs", INTERCEPTING);
-        write(
-            "Gen/Gen.csproj",
-            r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" /><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" /></ItemGroup></Project>"#,
-        );
-        write(
-            "Layers.slnx",
-            r#"<Solution><Project Path="Gen/Gen.csproj" /><Project Path="Root/Root.csproj" /><Project Path="Direct/Direct.csproj" /><Project Path="Far/Far.csproj" /></Solution>"#,
-        );
+        write("Gen/Gen.csproj", GENERATOR_PROJECT);
+        write("Layers.slnx", WITH_GENERATOR);
         let project = |defines: &str| {
             write(
                 "Root/Root.csproj",
@@ -612,6 +782,306 @@ fn intercepted_calls_follow_the_edits() {
         project("FIRST;OTHER");
         let output = bench.check(true);
         assert!(output.contains("тела  Root"), "{output}");
+    });
+}
+
+/// Генератор из решения сам пользуется генератором, а цель MSBuild пишет в код полный путь проекта. Во втором worktree
+/// генератор выходит той же сборкой, путь на ответ не влияет, и проверять там нечего.
+#[test]
+fn fresh_worktree_takes_everything_from_the_cache() {
+    const NAMING: &str = r#"
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class Naming : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterPostInitializationOutput(static output => output.AddSource("Made.g.cs", "static class Made { public static string Name() => \"Named\"; }"));
+}
+"#;
+    const USING: &str = r#"
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class Using : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterPostInitializationOutput(static output => output.AddSource("Used.g.cs", $"static class {Made.Name()} {{ }}"));
+}
+"#;
+    for (sdk, framework) in SDKS {
+        let bench = Bench::new(sdk, framework);
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let analyzer = |project: &str| {
+            format!(
+                r#"<ItemGroup><ProjectReference Include="../{project}/{project}.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#
+            )
+        };
+        write("Inner/Inner.cs", NAMING);
+        write("Inner/Inner.csproj", GENERATOR_PROJECT);
+        write("Gen/Gen.cs", USING);
+        write(
+            "Gen/Gen.csproj",
+            &GENERATOR_PROJECT.replace("</Project>", &analyzer("Inner")),
+        );
+        write(
+            "Layers.slnx",
+            &WITH_GENERATOR.replace(
+                "<Solution>",
+                r#"<Solution><Project Path="Inner/Inner.csproj" />"#,
+            ),
+        );
+        write(
+            "Root/Root.csproj",
+            // Так Aspire записывает в код путь проекта.
+            &format!(
+                r#"<Project Sdk="Microsoft.NET.Sdk"><Target Name="WritePath" BeforeTargets="CoreCompile"><WriteLinesToFile File="$(IntermediateOutputPath)Place.g.cs" Lines="static class Place {{ public static string Path => @&quot;$(MSBuildProjectDirectory)&quot;%3B }}" Overwrite="true" /><ItemGroup><Compile Include="$(IntermediateOutputPath)Place.g.cs" /></ItemGroup></Target>{}"#,
+                analyzer("Gen")
+            ),
+        );
+        let second = bench.root.with_file_name("second");
+        copy(&bench.root, &second);
+        bench.check(true);
+        let output = bench
+            .command(&["check", "-v"])
+            .current_dir(&second)
+            .output()
+            .unwrap();
+        let output = String::from_utf8(output.stdout).unwrap();
+        assert!(output.contains("проектов 5, из кэша 5"), "{output}");
+    }
+}
+
+/// `<include` в обычном комментарии и в строке ни на что не влияет: у проекта остаётся корень, а второй раз ответ берётся из кэша.
+#[test]
+fn text_that_looks_like_an_include_keeps_the_root() {
+    Bench::each(|bench| {
+        fs::write(
+            bench.root.join("Root/Talk.cs"),
+            r#"namespace Root;
+
+// Здесь описан элемент <include file="absent.xml" path="a"/>.
+public static class Talk { public static string Tag() => "<include file='absent.xml' path='a'/>"; }
+"#,
+        )
+        .unwrap();
+        bench.check(true);
+        let output = bench.check(true);
+        assert!(output.contains("кэш   Root "), "{output}");
+        let talk = "Root/Talk.cs";
+        bench.edit(talk, "описан", "назван", &["Root"], &[]);
+        bench.edit("Root/Api.cs", "=> 1;", "=> \"\";", &["Root"], &["CS0029"]);
+        bench.edit("Root/Api.cs", "=> \"\";", "=> 2;", &["Root"], &[]);
+    });
+}
+
+/// Настоящий `<include>` читает файл, которого нет в аргументах компилятора. Ответ меняется вместе с ним, а корень у проекта есть.
+#[test]
+fn included_documentation_is_an_input() {
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| fs::write(bench.root.join(file), text).unwrap();
+        let good = r#"<doc><a><summary>Зовёт <see cref="Target"/>.</summary></a><b><include file="more.xml" path="doc/c/*"/></b></doc>"#;
+        let more = r#"<doc><c><remarks>См. <see cref="Target.One"/>.</remarks></c></doc>"#;
+        write("Root/docs.xml", good);
+        write("Root/more.xml", more);
+        write(
+            "Root/Target.cs",
+            "namespace Root; public static class Target { public static int One() => 1; }\n",
+        );
+        write(
+            "Root/Documented.cs",
+            r#"namespace Root;
+
+/// <include file="docs.xml" path="doc/a/*"/>
+/// <include file="docs.xml" path="doc/b/*"/>
+public static class Documented { }
+"#,
+        );
+        write(
+            "Root/Root.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591</NoWarn><WarningsAsErrors>CS1574;CS1589</WarningsAsErrors></PropertyGroup></Project>"#,
+        );
+        bench.check(true);
+        assert!(bench.check(true).contains("кэш   Root "));
+        let (api, root) = ("Root/Api.cs", &["Root"][..]);
+        bench.edit(api, "=> 1;", "=> 2;", root, &[]);
+
+        // Файл документации изменился, исчез и вернулся. Второй из них включён первым.
+        bench.edit(
+            "Root/docs.xml",
+            "\"Target\"",
+            "\"Absent\"",
+            &[],
+            &["CS1574"],
+        );
+        bench.edit("Root/docs.xml", "\"Absent\"", "\"Target\"", &[], &[]);
+        bench.edit(
+            "Root/more.xml",
+            "Target.One",
+            "Target.Two",
+            &[],
+            &["CS1574"],
+        );
+        write("Root/more.xml", more);
+        bench.check(true);
+        fs::remove_file(bench.root.join("Root/docs.xml")).unwrap();
+        let output = bench.check(false);
+        assert!(output.contains("CS1589"), "{output}");
+        write("Root/docs.xml", good);
+        bench.check(true);
+
+        // На имя ссылается только документация из XML: в исходниках его нет. Корень с прежним файлом уже вытеснен, нужен новый.
+        bench.edit(api, "=> 2;", "=> 3;", &[], &[]);
+        let target = "Root/Target.cs";
+        bench.edit(target, "One()", "Two()", root, &["CS1574"]);
+        bench.edit(target, "Two()", "One()", &[], &[]);
+
+        // Корень проверен в соседней папке, и там файл уже другой. Читать нужно свой.
+        let other = bench.temp.path().canonicalize().unwrap().join("other");
+        copy(&bench.root, &other);
+        write("Root/docs.xml", "<doc><a><see cref=\"Absent\"/></a></doc>");
+        let documented = other.join("Root/Documented.cs");
+        let text = fs::read_to_string(&documented).unwrap();
+        fs::write(&documented, text + "// правка\n").unwrap();
+        let output = bench
+            .command(&["check", "-v"])
+            .current_dir(&other)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("тела  Root "), "{text}");
+        write("Root/docs.xml", good);
+    });
+}
+
+/// Генератор даёт своим `file`-типам случайные имена. Другим проектам они не видны, поэтому правка тела их не касается,
+/// а ответ по корню не расходится с полным.
+#[test]
+fn random_names_of_file_types_stay_inside_the_project() {
+    const RANDOM: &str = r#"
+using System;
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class RandomNames : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource(
+            "Random.g.cs", $$"""namespace OnlyFiles { file static class R{{Guid.NewGuid():N}} { static readonly int[] s_all = { 1 }; public static int Get() => s_all[0]; } }"""));
+}
+"#;
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("Gen/Gen.cs", RANDOM);
+        write("Gen/Gen.csproj", GENERATOR_PROJECT);
+        write("Layers.slnx", WITH_GENERATOR);
+        write(
+            "Root/Root.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Gen/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#,
+        );
+        // Само пространство имён видно и снаружи.
+        write("Direct/Spaces.cs", "using OnlyFiles;\n");
+        assert!(bench.run(&["stop"]).0);
+        bench.check(true);
+
+        let (api, root) = ("Root/Api.cs", &["Root"][..]);
+        bench.edit(api, "=> 1;", "=> 2;", root, &[]);
+        bench.edit(api, "=> 2;", "=> \"\";", root, &["CS0029"]);
+        bench.edit(api, "=> \"\";", "=> 3;", root, &[]);
+        let (_, status) = bench.run(&["status"]);
+        assert!(!status.contains("расхождений"), "{status}");
+    });
+}
+
+/// План обновляется отдельно от проверки, а вместе они должны обойтись без полной проверки хоть одного проекта.
+#[test]
+fn changes_of_the_file_set_are_answered_by_the_root() {
+    Bench::each(|bench| {
+        let by_root = |what: &str, green: bool, plan: &str| {
+            let output = bench.check(green);
+            assert!(output.contains("тела  Root "), "{what}\n{output}");
+            // Вместо «кэш» и «тела» у проекта, проверенного целиком, пробелы.
+            assert!(!output.contains("мс        "), "{what}\n{output}");
+            assert!(
+                output.contains(&format!("план проектов ({plan})")),
+                "{what}\n{output}"
+            );
+            output
+        };
+        let own = "обновлён без MSBuild";
+        let file = |name: &str| bench.root.join("Root").join(name);
+        // Чтобы отличия не набрали половину файлов сами по себе.
+        for number in 0..8 {
+            let class = format!("namespace Root; class Other{number} {{ public int Get() => 1; }}");
+            fs::write(file(&format!("Other{number}.cs")), class).unwrap();
+        }
+        assert!(bench.run(&["stop"]).0);
+        bench.check(true);
+        let added = "namespace Root; public static class Added { public static int One() => 1; }";
+        fs::write(file("Added.cs"), added).unwrap();
+        by_root("новый файл", true, own);
+        fs::create_dir(file("Deep")).unwrap();
+        fs::rename(file("Added.cs"), file("Deep/Moved.cs")).unwrap();
+        by_root("переезд", true, own);
+        // Статический конструктор нового типа другим файлам не виден, а внутри partial-типа он меняет предупреждения соседней части.
+        fs::write(
+            file("Table.cs"),
+            "namespace Root; static class Table { static readonly int[] s_all = [1]; public static int Get() => s_all[0]; }",
+        )
+        .unwrap();
+        by_root("новый тип со статическим полем", true, own);
+        fs::write(
+            file("Halves.First.cs"),
+            "namespace Root; partial class Halves { static string s_name; public static int Get() => s_name.Length; }",
+        )
+        .unwrap();
+        let output = by_root("поле без значения", true, own);
+        assert!(output.contains("CS8618"), "{output}");
+        fs::write(
+            file("Halves.Second.cs"),
+            "namespace Root; partial class Halves { static Halves() => s_name = \"\"; }",
+        )
+        .unwrap();
+        let output = by_root("статический конструктор в другой части", true, own);
+        assert!(!output.contains("CS8618"), "{output}");
+        for name in ["Table.cs", "Halves.First.cs", "Halves.Second.cs"] {
+            fs::remove_file(file(name)).unwrap();
+        }
+        fs::write(
+            file("Wrong.cs"),
+            added.replace("Added", "Wrong").replace("=> 1", "=> \"\""),
+        )
+        .unwrap();
+        let output = by_root("новый файл с ошибкой", false, own);
+        assert!(output.contains("CS0029"), "{output}");
+        fs::remove_file(file("Wrong.cs")).unwrap();
+        fs::remove_file(file("Parts.Second.cs")).unwrap();
+        by_root("удаление", true, own);
+
+        let project = file("Root.csproj");
+        let content = fs::read_to_string(&project).unwrap();
+        for property in [
+            "<NoWarn>$(NoWarn);CS0649</NoWarn>",
+            "<DefineConstants>$(DefineConstants);UNUSED</DefineConstants>",
+        ] {
+            let edited = content.replacen(
+                "</PropertyGroup>",
+                &format!("{property}</PropertyGroup>"),
+                1,
+            );
+            assert_ne!(content, edited);
+            fs::write(&project, edited).unwrap();
+            by_root(property, true, "обновлён, MSBuild: Root");
+        }
     });
 }
 

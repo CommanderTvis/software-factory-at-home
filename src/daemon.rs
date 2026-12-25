@@ -36,6 +36,8 @@ const START_PAUSE: Duration = Duration::from_secs(30);
 const NICENESS: libc::c_int = 5;
 const MAX_CONNECTIONS: usize = 1024;
 const MAX_WORKTREES: usize = 256;
+/// Сколько раз один запрос может потерять воркер из-за проектов, на которых тот падает.
+const MAX_CRASHES: usize = 8;
 const LOG_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 const TEMP_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -117,6 +119,22 @@ impl Worker {
         !matches!(lock(&self.child).try_wait(), Ok(None))
     }
 
+    /// Воркер завершился сам и с ошибкой: переполнил стек или был прерван изнутри. Остановка извне сюда не относится.
+    fn crashed(&self) -> bool {
+        let Ok(Some(status)) = lock(&self.child).try_wait() else {
+            return false;
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            if let Some(signal) = status.signal() {
+                return ![libc::SIGKILL, libc::SIGTERM, libc::SIGINT, libc::SIGHUP]
+                    .contains(&signal);
+            }
+        }
+        !status.success()
+    }
+
     /// Завершает воркер вместе с процессами, которые он запустил.
     fn kill(&self) {
         let mut child = lock(&self.child);
@@ -170,6 +188,8 @@ struct Daemon {
     started: Instant,
     log: Mutex<()>,
     numbers: AtomicU64,
+    /// Сколько проектов отдано стоковому csc после падений воркеров.
+    deadly: AtomicU64,
     /// Память всех воркеров по последнему замеру.
     used: AtomicU64,
     queue: Queue,
@@ -379,6 +399,7 @@ pub fn run() -> io::Result<()> {
         started: Instant::now(),
         log: Mutex::default(),
         numbers: AtomicU64::new(0),
+        deadly: AtomicU64::new(0),
         used: AtomicU64::new(0),
         queue: Queue::new(slots),
         life: Mutex::new(Life {
@@ -603,12 +624,23 @@ impl Daemon {
         }
         *waited = began.elapsed();
 
-        // Воркер мог завершиться между запросами или во время этого: одна новая попытка с новым процессом.
-        match self.attempt(request, spec, stream, began) {
-            Err(Failure::Lost(error)) if !self.is_stopping() => {
-                self.log(&format!("{}: {error}, повтор на новом воркере", spec.id));
-                Ok(self.attempt(request, spec, stream, began)?.0)
+        // Воркер мог завершиться между запросами или во время этого: одна новая попытка с новым процессом. Если его уронил проект,
+        // тот уже отдан стоковому csc, и попытка не последняя: таких проектов в решении может быть несколько.
+        let mut known = self.deadly.load(Ordering::Relaxed);
+        let mut result = self.attempt(request, spec, stream, began);
+        for number in 0..MAX_CRASHES {
+            let Err(Failure::Lost(error)) = &result else {
+                break;
+            };
+            let deadly = self.deadly.load(Ordering::Relaxed);
+            if self.is_stopping() || number > 0 && deadly == known {
+                break;
             }
+            known = deadly;
+            self.log(&format!("{}: {error}, повтор на новом воркере", spec.id));
+            result = self.attempt(request, spec, stream, began);
+        }
+        match result {
             // В одном процессе Roslyn и генераторы обслуживают тысячи компиляций, а csc каждый раз запускается заново.
             Ok((response, worker))
                 if response.unexplained && !self.knows_unexplained(&request.root) =>
@@ -976,6 +1008,32 @@ impl Daemon {
         self.workers_changed.notify_all();
     }
 
+    /// Воркер отмечает на диске идущие компиляции. Если он упал, следующий отдаст эти проекты стоковому csc.
+    /// Вызывается раньше, чем запустится замена.
+    fn settle(&self, worker: &Worker) {
+        let cache = self.home.join("cache");
+        let running = cache.join("running").join(worker.pid.to_string());
+        if worker.crashed() {
+            let crashed = cache.join("crashed");
+            let _ = fs::create_dir_all(&crashed);
+            for entry in fs::read_dir(&running).into_iter().flatten().flatten() {
+                // Имя: проект, точка, номер компиляции.
+                if let Some(project) = entry.path().file_stem()
+                    && fs::rename(entry.path(), crashed.join(project)).is_ok()
+                {
+                    self.deadly.fetch_add(1, Ordering::Relaxed);
+                    self.log(&format!(
+                        "воркер {} упал, pid {}: проект {} уходит к стоковому csc",
+                        worker.id,
+                        worker.pid,
+                        project.display()
+                    ));
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(running);
+    }
+
     /// Завершает снятые воркеры, ответа которых больше никто не ждёт.
     fn sweep(&self, workers: &mut Vec<Arc<Worker>>) {
         workers.retain(|worker| {
@@ -984,6 +1042,7 @@ impl Daemon {
                 state.phase == Phase::Retired && (state.live() == 0 || worker.exited())
             };
             if done {
+                self.settle(worker);
                 worker.kill();
                 self.log(&format!(
                     "воркер {} остановлен, pid {}",
@@ -1060,6 +1119,8 @@ impl Daemon {
         }
         remove_old(&self.home.join("logs"), LOG_AGE, |_| true);
         remove_old(&self.home.join("tmp"), TEMP_AGE, |_| true);
+        remove_old(&self.home.join("cache/running"), TEMP_AGE, |_| true);
+        remove_old(&self.home.join("cache/crashed"), LOG_AGE, |_| true);
     }
 
     fn should_exit(&self) -> bool {

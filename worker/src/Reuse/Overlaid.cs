@@ -132,6 +132,10 @@ internal sealed class Overlaid(
         namespaces.SymmetricExceptWith(Surface.Namespaces(compilation.SourceModule.GlobalNamespace));
         surface.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
 
+        // Статический конструктор по имени ищет только проверка его собственного типа, а части типа проверяются вместе.
+        // Генераторы часто добавляют типы с ним, и без этой строки изменения видели бы почти все файлы.
+        surface.Names.Remove(WellKnownMemberNames.StaticConstructorName);
+
         if (surface.HasWellKnown)
         {
             Refuse("изменился тип, известный компилятору");
@@ -160,7 +164,8 @@ internal sealed class Overlaid(
     private bool Depends(SyntaxTree tree, Surface surface) =>
         root.Traces.TryGetValue(tree, out var trace)
             && (trace.Names.Contains("*") && surface.Names.Count > 0 || trace.Names.Overlaps(surface.Names) || trace.Enumerated.Overlaps(surface.Changed))
-        || Names.Mentions(tree, surface.Names);
+        || Names.Mentions(tree, surface.Names)
+        || root.Including.Contains(tree) && root.IncludedNames.Overlaps(surface.Names);
 
     private static List<NamedTypeSymbol> InOrder(CSharpCompilation compilation, IEnumerable<SourceNamedTypeSymbol> types) =>
         [.. types.OrderBy(type => type.GetFirstLocation(), Comparer<Location>.Create(compilation.CompareSourceLocations))];

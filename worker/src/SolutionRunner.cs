@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Sfah.Worker;
 
@@ -262,8 +263,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             foreach (var (path, content) in project.Generated)
             {
                 var file = ProjectPlans.Expand(path, root);
-                if (ProjectPlans.IsAssemblyInfo(file))
-                    args = [.. args.Select(arg => arg.StartsWith('/') && arg != file || Path.GetFullPath(arg.Trim('"'), directory) != file ? arg : StoreAssemblyInfo(file, content))];
+                if (ProjectPlans.IsRewritten(file))
+                    args = [.. args.Select(arg => arg.StartsWith('/') && arg != file || Path.GetFullPath(arg.Trim('"'), directory) != file ? arg : StoreRewritten(file, content))];
                 else
                     WriteGenerated(file, ProjectPlans.Expand(content, root));
             }
@@ -290,10 +291,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     }
 
     /// <summary>
-    /// Атрибуты сборки проверяются по общей для всех worktree копии в кэше. Файл в obj остаётся как есть:
-    /// в нём настоящие версия и пути, и следующая сборка должна взять их, а не копию.
+    /// Атрибуты сборки и точка входа xunit проверяются по общей для всех worktree копии в кэше. Файл в obj остаётся как есть:
+    /// в нём настоящие версия, пути и имена, и следующая сборка должна взять их, а не копию.
     /// </summary>
-    private string StoreAssemblyInfo(string file, string content)
+    private string StoreRewritten(string file, string content)
     {
         var bytes = Encoding.UTF8.GetBytes(content);
         var stored = Path.Combine(cacheDirectory, "generated", Convert.ToHexStringLower(SHA256.HashData(bytes))[..32], Path.GetFileName(file));
@@ -374,16 +375,48 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(request.Root + "\n" + node.Project.Project + "\n" + node.Project.Framework)))[..32];
         var target = Path.Combine(cacheDirectory, "built", identity, Path.GetFileName(name));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        // От папки сборки генераторы называют созданные ими файлы, и эти имена попадают в отладочную информацию. Своя папка у каждого worktree
+        // дала бы разные сборки из одного кода, поэтому в них записана та, куда собрал бы MSBuild.
+        var worktree = request.Root + Path.DirectorySeparatorChar;
+        var stated = Path.GetDirectoryName(Path.GetFullPath(name, node.Directory)) + Path.DirectorySeparatorChar;
+        var shown = stated.StartsWith(worktree, StringComparison.Ordinal) ? BuiltRoot + stated[worktree.Length..].Replace('\\', '/') : stated;
         string[] dropped = ["/out:", "/refout:", "/doc:", "/debug", "/errorlog:", "/pdb:", "/sourcelink:", "/embed"];
         string[] build =
         [
             .. args.Where(a => !dropped.Any(d => a.StartsWith(d, StringComparison.OrdinalIgnoreCase))),
-            "/debug:embedded", "/skipanalyzers+", $"/pathmap:{request.Root}{Path.DirectorySeparatorChar}={BuiltRoot}", "/out:" + target,
+            "/debug:embedded", "/skipanalyzers+", $"/pathmap:{worktree}={BuiltRoot},{Path.GetDirectoryName(target)}{Path.DirectorySeparatorChar}={shown}",
+            "/out:" + target,
         ];
         var response = host.Compile(request with { Op = "compile", Args = build, Cwd = node.Directory, Check = false }, cancellationToken);
         return response.ExitCode == 0 && response.Error is null
             ? response with { Reference = host.StoreAnalyzer(target) }
             : response;
+    }
+
+    /// <summary>То же, что <see cref="CompilerHost.Compile"/>, но в отдельном процессе: проект, на котором воркер упал, снова его не уронит.</summary>
+    public Response CompileByStock(Request request, string[] args, CSharpCommandLineArguments parsed, CancellationToken cancellationToken)
+    {
+        var directory = Directory.CreateTempSubdirectory("sfah-stock-").FullName;
+        try
+        {
+            var reference = Path.Combine(directory, "ref", parsed.OutputFileName ?? "reference.dll");
+            string[] actual = !request.Check ? args :
+            [
+                .. args.Where(arg => !arg.StartsWith("/refout:", StringComparison.OrdinalIgnoreCase)).Select(arg => Redirect(arg, directory)).OfType<string>(),
+                "/refout:" + reference, "/skipanalyzers+",
+            ];
+            Directory.CreateDirectory(Path.GetDirectoryName(reference)!);
+            var (exitCode, output) = RunStock(request.Root, actual, request.Cwd, directory, cancellationToken);
+            return new Response
+            {
+                ExitCode = exitCode, Output = output,
+                Reference = request.Check && exitCode == 0 && File.Exists(reference) ? host.StoreObject(File.ReadAllBytes(reference)) : null,
+            };
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static string? Redirect(string arg, string directory)

@@ -37,13 +37,15 @@ Folders whose name starts with a dot are not in the file list, nor is `node_modu
 
 In keys the worktree root is replaced with a mark, so identical files in two worktrees give one key. An untouched project in a new worktree is taken from disk without compiling. Only green results go to disk.
 
+A documentation comment with an `<include>` element makes the compiler read a file that its arguments do not name. Such elements are found in the syntax tree, and only when the project produces documentation. The files they lead to, and the places where a file was looked for and not found, belong to the inputs: they are part of the result key, and a root serves only worktrees where they are the same. The names in them count as names used by the source file.
+
 ## Root and differences
 
 A root is a project after a full check: the Roslyn compilation, the diagnostics before filtering, and a list of what the method bodies of each file looked up (recorded by a Roslyn patch). A worktree is described as the root plus differences, always relative to the root and not to another worktree. How the overlay works and what it cannot share is described in `docs/reuse.md`.
 
 When a project has no ready result, the worker compares the hashes of its files, its references and options with the roots of this project and takes the closest one. Configuration, preprocessor symbols, `NoWarn` and dependency versions do not prevent a match. The assembly name, signing key, base library, language version, nullable and overflow checking must be equal, otherwise almost nothing would be shared. The check runs in the paths of the root: arguments and analyzer configuration are translated into them, sources are read from the worktree, and the answer is translated back. After the answer nothing of the worktree stays in memory except trees in the shared cache, so the next edit is again computed from the root.
 
-The first worktree creates the root while the others wait. A new root appears when the previous one is too far away (more than half of the files) or when repeated work caused by accumulated differences has cost more than a full check. Each worktree is served by one root. A root disappears when no folder uses it any more. It can outlive the folder in which it was checked. When memory is short, the roots with the fewest worktrees go first.
+The first worktree creates the root while the others wait. A new root appears when the nearest one is too far away (more than half of the files differ) or when the work repeated because of accumulated differences has cost more than a full check. Each worktree is served by one root. A root disappears when no folder uses it any more; it may outlive the folder it was checked in. When memory runs short, roots first give up the earlier results of source generators: these take up to a third of their memory, and one generator run restores them. If that is not enough, half of the roots go, starting with those that serve the fewest worktrees and have not been needed for the longest time, and only then all of them.
 
 If the differences cannot be applied to the root, the project is checked in full. The user sees only the time; `sfah status` shows the reason. Common reasons: errors in the declarations of the root, changed global usings or assembly attributes, differences that affect more than half of the files.
 
@@ -57,7 +59,7 @@ Generators run on every check, and the files they changed are part of the differ
 
 A false error is worse than a missed one: the agent will go and repair correct code. Therefore a full check that found errors with the shared cache is repeated without it. If there are no errors without the cache, the green result is returned, the in-memory caches are dropped and the mismatch is counted in `sfah status`. A project with errors only in method bodies can become a root after confirmation. Red results are not written to disk.
 
-An answer from a root follows the same rule. A green one is returned at once. A red one is confirmed by a full check of that project without the cache, so an edit with an error costs more than one without. If the answers differ, the full one is returned and the in-memory caches are dropped. When files changed during the check itself, a difference does not count as a mismatch.
+An answer given by a root follows the same rule. A green one is returned at once. A red one is confirmed by a full check of that project without the cache, so an edit with an error costs more than an edit without one. If the two answers differ, the full one is returned and the in-memory caches are dropped. When files changed during the check itself, the difference does not count as a mismatch, and the answer is remembered neither in the cache nor as a root, even if the earlier content has been put back by then.
 
 Sometimes the compiler refuses without naming a reason (CS7038). One process serves thousands of compilations, and such an error can be the trace of a corrupted state of Roslyn or a generator rather than of the code. The daemon repeats the request once in a new worker. If the error remains, it is genuine, and workers are not replaced because of it in this worktree until the next green answer.
 
@@ -77,6 +79,8 @@ The number of projects compiled at once is not fixed. The worker starts the next
 - when all cores are busy, one extra project may start for a worktree that has nothing running, so a short edit does not wait for a neighbour's cold check.
 
 Memory limits the number too. A new project starts only if the heap after the last collection plus an estimate for it (30 MB and 0.3 MB per file) stays under two thirds of the budget. Otherwise the bodies already waiting go first. With nothing running, the next project always starts.
+
+A stack overflow cannot be caught: it ends the worker that serves every worktree. The threads that compile, thread pool threads included, get a 24 MB stack, so nested expressions go at least as deep as in the stock `csc`; only the part of the stack that was used takes memory. If a project still kills the worker, the marks of running compilations in `cache/running` tell which one it was. The daemon moves them to `cache/crashed`, starts a new worker and repeats the request, and the stock `csc` compiles that project until its inputs change. When several compilations were running, all of them go to `csc`: the answer is the same, only slower.
 
 The daemon divides the cores of the machine between workers that have requests, and tells each its share through its standard input. A worker with nobody waiting keeps what it uses plus one core, the rest goes to the others. MSBuild gets as many nodes as the worker has cores, or half of them if other projects are running or waiting, and those cores count as busy.
 

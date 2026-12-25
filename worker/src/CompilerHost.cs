@@ -8,8 +8,9 @@ namespace Sfah.Worker;
 /// <summary>Выполняет запросы на компиляцию и владеет общими кэшами воркера.</summary>
 internal sealed class CompilerHost
 {
-    // Глубоко вложенные выражения компилируются рекурсивно. Стек как у главного потока csc, чтобы совпадали и отказы.
-    private const int CompilerStackBytes = 8 * 1024 * 1024;
+    // Глубоко вложенные выражения компилируются рекурсивно, а у Roslyn без ReadyToRun кадры больше, чем у csc. Память занимает только
+    // пройденная часть стека. Потокам пула, где связываются тела методов, тот же размер задаёт файл проекта.
+    private const int CompilerStackBytes = 24 * 1024 * 1024;
 
     private const long TrimPauseMilliseconds = 10_000;
     private const long TreeCacheChars = 200_000_000;
@@ -19,25 +20,25 @@ internal sealed class CompilerHost
     private const long ProjectBytes = 30_000_000;
     private const long FileBytes = 300_000;
 
-    // Корень тяжелее дерева из общего кэша: у него связанные символы. OrchardCore целиком — около 12 миллионов символов.
-    private const long RootChars = 40_000_000;
-
     private readonly string _roslyn;
     private readonly FileHashes _hashes = new();
     private readonly TreeCache _trees = new(TreeCacheChars);
-    private readonly Roots _roots = new(RootChars);
+    private readonly Roots _roots = new();
     private readonly MetadataCache _metadata;
     private readonly AnalyzerStore _analyzers;
     private readonly ResultCache _results;
     private readonly SolutionRunner _solutions;
+    private readonly DeadlyProjects _deadly;
+    private readonly IncludedFiles _included;
     private readonly Slots _slots;
-    private readonly long _memoryLimit;
+    private readonly long _budget, _memoryLimit;
     private long _trimmed = long.MinValue / 2;
     private long _mismatches;
 
     public CompilerHost(string roslyn, string cacheDirectory, string dotnet, string sdkVersion, int cores, int parallelism, long memoryLimit)
     {
         _slots = new Slots(cores, parallelism, HasMemory);
+        _budget = memoryLimit;
         // Жёсткий потолок кучи равен всему бюджету (его задаёт демон), поэтому вытеснение начинается заметно раньше.
         _memoryLimit = memoryLimit / 3 * 2;
         _solutions = new SolutionRunner(this, new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, _slots), cacheDirectory, dotnet, roslyn);
@@ -47,11 +48,15 @@ internal sealed class CompilerHost
         // На результат влияют обе сборки Roslyn с патчами и сам воркер: он решает, что связывать заново.
         var version = CommonCompiler.GetProductVersion(typeof(CSharpCompiler))
             + string.Concat(new[] { typeof(CSharpCompiler), typeof(Compilation), typeof(CompilerHost) }.Select(MvidOf));
-        _results = new ResultCache(cacheDirectory, version, _hashes);
+        _included = new IncludedFiles(_hashes);
+        _results = new ResultCache(cacheDirectory, version, _hashes, _included);
+        _deadly = new DeadlyProjects(cacheDirectory, version, _hashes);
     }
 
     /// <summary>Демон поделил ядра между воркерами заново.</summary>
     public void SetCores(int cores) => _slots.Cores = cores;
+
+    public string StoreObject(ReadOnlySpan<byte> content) => _results.StoreObject(content);
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
 
@@ -105,7 +110,7 @@ internal sealed class CompilerHost
             // Если память заняли сами компиляции, вытеснять нечего, а каждая такая попытка останавливает всех.
             var last = Interlocked.Read(ref _trimmed);
             if (Environment.TickCount64 - last > TrimPauseMilliseconds && Interlocked.CompareExchange(ref _trimmed, Environment.TickCount64, last) == last)
-                Trim();
+                Relieve();
         }
     }
 
@@ -174,10 +179,20 @@ internal sealed class CompilerHost
         while (true)
         {
             var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
-            var ready = key is null ? null : _results.TryRestore(key, request, outputs!);
+            var ready = key is null ? null : _results.TryRestore(key.Value, request, outputs!);
             trace?.Mark(ready is null ? "key" : "cached");
             if (ready is { } restored)
                 return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+
+            var project = _deadly.Identify(parsed, request);
+            if (_deadly.Contains(project))
+            {
+                Console.Error.WriteLine($"{request.Cwd}: на этих входах воркер падал, компилирует стоковый csc");
+                var stock = _solutions.CompileByStock(request, args, parsed, cancellationToken);
+                if (stock.ExitCode == 0 && key is not null && key == _results.GetKey(args, parsed, request))
+                    _results.Store(key.Value, request, stock, outputs!);
+                return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+            }
 
             var inputs = request.Check && key is not null ? ReadInputs(request, parsed) : null;
             using var building = inputs is null ? null : _roots.Build(inputs, cancellationToken);
@@ -187,6 +202,7 @@ internal sealed class CompilerHost
             var turn = new Turn(request.Root, request.Check, request.Path, parsed.SourceFiles.Length);
             return InQueue(turn, () =>
             {
+                using var mark = _deadly.Watch(project);
                 watch.Restart();
                 trace?.Mark("wait");
                 return CompileNow(request, args, parsed, key, inputs, outputs, trace, publish, () => _slots.Defer(turn, cancellationToken), cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
@@ -199,7 +215,7 @@ internal sealed class CompilerHost
         try
         {
             var analyzers = parsed.AnalyzerReferences.Select(r => Path.GetFullPath(r.FilePath, request.Cwd));
-            return CheckInputs.Read(request, parsed, _hashes, _analyzers.GetIdentity(analyzers));
+            return CheckInputs.Read(request, parsed, _hashes, _included.Get(parsed), _analyzers.GetIdentity(analyzers));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -208,7 +224,7 @@ internal sealed class CompilerHost
     }
 
     private Response CompileNow(
-        Request request, string[] args, CSharpCommandLineArguments parsed, string? key, CheckInputs? inputs, string[]? outputs, StageTrace? trace, Action<string>? publish,
+        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, CheckInputs? inputs, string[]? outputs, StageTrace? trace, Action<string>? publish,
         Action defer, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
@@ -230,7 +246,7 @@ internal sealed class CompilerHost
                 }
             }
             if (quick.ExitCode == 0 && !Moved())
-                _results.Store(key!, request, quick, outputs!);
+                _results.Store(key!.Value, request, quick, outputs!);
             return quick with { Incremental = true };
         }
 
@@ -256,7 +272,7 @@ internal sealed class CompilerHost
         }
         else if (key is not null && !Moved())
         {
-            _results.Store(key, request, response, outputs!);
+            _results.Store(key.Value, request, response, outputs!);
             if (root is not null)
                 Add(root);
         }
@@ -356,6 +372,7 @@ internal sealed class CompilerHost
         _roots.Clear();
         _metadata.Forget();
         _hashes.Clear();
+        _included.Clear();
     }
 
     private static Response Difference(Response quick, Response full) => full with
@@ -465,17 +482,30 @@ internal sealed class CompilerHost
         return new Response { Stats = GetStats() };
     }
 
+    /// <summary>Выросшая куча — чаще всего мусор прошлых компиляций. Кэш вытесняется, только если занятого много и без него.</summary>
+    private void Relieve()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        if (IsTight())
+            Trim();
+    }
+
     /// <summary>
-    /// Сначала уходит то, что восстановит чтение файлов, затем половина корней, начиная с тех, что служат немногим.
+    /// Сначала уходит то, что восстановит чтение файлов и запуск генераторов, затем половина корней, начиная с тех, что служат немногим.
     /// Все корни уходят, только если и этого мало.
     /// </summary>
     public Response Trim()
     {
         _trees.Clear();
         _metadata.Clear();
-        _roots.Shrink();
+        _roots.ForgetGenerated();
         SystemMemory.Release();
-        if (GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit / 2)
+        if (IsTight())
+        {
+            _roots.Shrink();
+            SystemMemory.Release();
+        }
+        if (IsTight())
         {
             _roots.Clear();
             _hashes.Clear();
@@ -483,4 +513,7 @@ internal sealed class CompilerHost
         }
         return new Response { Stats = GetStats() };
     }
+
+    /// <summary>Осталось ли после уборки место для новых компиляций. Весь процесс демон остановит, если он не уместится в бюджет.</summary>
+    private bool IsTight() => GC.GetTotalMemory(forceFullCollection: false) > _memoryLimit / 4 * 3 || SystemMemory.Footprint() > _budget;
 }

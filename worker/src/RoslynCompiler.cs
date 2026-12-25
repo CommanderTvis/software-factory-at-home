@@ -178,7 +178,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             return RootTrees.Derive(input, ImmutableArray.Create(parsed), [.. references], Arguments.CompilationOptions
                 .WithMetadataReferenceResolver(input.Options.MetadataReferenceResolver)
                 .WithAssemblyIdentityComparer(input.Options.AssemblyIdentityComparer)
-                .WithXmlReferenceResolver(input.Options.XmlReferenceResolver)
+                .WithXmlReferenceResolver(new CheckedDocuments(Arguments.BaseDirectory, FileSystem as WorktreeFiles))
                 .WithStrongNameProvider(input.Options.StrongNameProvider)
                 .WithSourceReferenceResolver(input.Options.SourceReferenceResolver)
                 .WithSyntaxTreeOptionsProvider(provider));
@@ -190,7 +190,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
             Arguments.CompilationOptions
                 .WithMetadataReferenceResolver(directiveResolver)
                 .WithAssemblyIdentityComparer(DesktopAssemblyIdentityComparer.Default)
-                .WithXmlReferenceResolver(new LoggingXmlFileResolver(Arguments.BaseDirectory, touchedFilesLogger))
+                .WithXmlReferenceResolver(
+                    _check ? new CheckedDocuments(Arguments.BaseDirectory, files: null) : new LoggingXmlFileResolver(Arguments.BaseDirectory, touchedFilesLogger))
                 .WithStrongNameProvider(Arguments.GetStrongNameProvider(
                     _check ? new KeyFiles(_tempDirectory) : new LoggingStrongNameFileSystem(touchedFilesLogger, _tempDirectory)))
                 .WithSourceReferenceResolver(new LoggingSourceFileResolver([], Arguments.BaseDirectory, Arguments.PathMap, touchedFilesLogger))
@@ -316,7 +317,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         {
             var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, Declared, cancellationToken);
             Refusal ??= root.Unfit is "" ? null : root.Unfit;
-            result = root;
+            result = root with { IncludedNames = Inputs?.IncludedNames ?? [] };
         }
         else if (generated.Any(tree => tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
         {
@@ -424,29 +425,34 @@ internal sealed class RoslynCompiler : CSharpCompiler
         CSharpCompilation input, ImmutableArray<ISourceGenerator> generators, AnalyzerConfigOptionsProvider options, ImmutableArray<AdditionalText> additionalTexts,
         out CSharpCompilation final, out ImmutableArray<Diagnostic> diagnostics, CancellationToken cancellationToken)
     {
-        Compilation output;
-        GeneratorDriver driver;
-        if (HasRootAnalyzers && Base!.Driver is { } known)
+        if (!HasRootAnalyzers)
+            return Run(Create(), out final, out diagnostics);
+        lock (Base!.GeneratorGate)
         {
             // Прошлые результаты генератор сравнивает со входами сам, поэтому смена параметров ему не страшна.
-            lock (Base.GeneratorGate)
+            if (Base.Driver is { } known)
             {
-                driver = known.WithUpdatedAnalyzerConfigOptions(options).ReplaceAdditionalTexts(additionalTexts);
-                if (!Base.Inputs.Parse.Equals(Arguments.ParseOptions))
-                    driver = driver.WithUpdatedParseOptions(Arguments.ParseOptions);
-                driver = driver.RunGeneratorsAndUpdateCompilation(input, out output, out diagnostics, cancellationToken);
+                known = known.WithUpdatedAnalyzerConfigOptions(options).ReplaceAdditionalTexts(additionalTexts).WithUpdatedParseOptions(Arguments.ParseOptions);
+                return Run(known, out final, out diagnostics);
             }
+            // Корень отдал их при нехватке памяти. Следующим правкам пригодятся и результаты этого worktree.
+            return Base.Driver = Run(Create(), out final, out diagnostics);
         }
-        else
+
+        GeneratorDriver Create()
         {
             var directory = string.IsNullOrWhiteSpace(Arguments.GeneratedFilesOutputDirectory)
                 ? Arguments.OutputDirectory
                 : Arguments.GeneratedFilesOutputDirectory;
-            driver = CreateGeneratorDriver(directory, Arguments.ParseOptions, generators, options, additionalTexts, Arguments.ChecksumAlgorithm)
-                .RunGeneratorsAndUpdateCompilation(input, out output, out diagnostics, cancellationToken);
+            return CreateGeneratorDriver(directory, Arguments.ParseOptions, generators, options, additionalTexts, Arguments.ChecksumAlgorithm);
         }
-        final = (CSharpCompilation)output;
-        return driver;
+
+        GeneratorDriver Run(GeneratorDriver driver, out CSharpCompilation final, out ImmutableArray<Diagnostic> diagnostics)
+        {
+            driver = driver.RunGeneratorsAndUpdateCompilation(input, out var output, out diagnostics, cancellationToken);
+            final = (CSharpCompilation)output;
+            return driver;
+        }
     }
 
     /// <summary>

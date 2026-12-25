@@ -27,6 +27,10 @@
     <MSBuildDir>$(NetCoreRoot)/sdk/$([System.IO.Path]::GetFileName('$(PublicizedDir)'))</MSBuildDir>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Стек потоков пула, 24 МБ: см. CompilerStackBytes в src/CompilerHost.cs. -->
+    <RuntimeHostConfigurationOption Include="System.Threading.DefaultStackSize" Value="25165824" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />

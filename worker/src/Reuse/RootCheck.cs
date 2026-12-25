@@ -17,6 +17,14 @@ internal sealed record RootCheck(
     private ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>>? _types;
     private string? _unfit;
     private ImmutableArray<SyntaxTree> _unshared;
+    private HashSet<SyntaxTree>? _including;
+
+    /// <summary>Имена из файлов, которые включает документация: cref в них ссылается на символы проекта.</summary>
+    public ImmutableHashSet<string> IncludedNames { get; init; } = [];
+
+    /// <summary>Файлы с элементом <c>include</c>. Их диагностики зависят и от <see cref="IncludedNames"/>.</summary>
+    internal HashSet<SyntaxTree> Including =>
+        _including ??= IncludedNames.IsEmpty ? [] : [.. Compilation.SyntaxTrees.Where(Names.HasInclude)];
 
     /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
     /// <param name="declared">Вызывается, когда объявления проверены и в них нет ошибок, до проверки тел.</param>
