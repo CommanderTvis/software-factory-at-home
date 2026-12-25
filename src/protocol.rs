@@ -173,7 +173,7 @@ pub fn read_limited<T: for<'a> Deserialize<'a>>(
     if length > limit {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("длина кадра {length}"),
+            format!("frame length {length}"),
         ));
     }
     // Память выделяется по мере чтения: одному заголовку с большой длиной верить нельзя.

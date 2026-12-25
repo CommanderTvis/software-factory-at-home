@@ -159,9 +159,15 @@ fn replace(path: &Path, from: &str, to: &str) {
 fn new_worktree_is_checked_from_cache() {
     Bench::each(|bench| {
         let (ok, output) = bench.check(&bench.worktree("first"));
-        assert!(ok && output.contains("проектов 3, из кэша 0"), "{output}");
+        assert!(
+            ok && output.contains("projects 3, from cache 0"),
+            "{output}"
+        );
         let (ok, output) = bench.check(&bench.worktree("second"));
-        assert!(ok && output.contains("проектов 3, из кэша 3"), "{output}");
+        assert!(
+            ok && output.contains("projects 3, from cache 3"),
+            "{output}"
+        );
     });
 }
 
@@ -173,7 +179,10 @@ fn edit_without_api_change_leaves_dependents_cached() {
         let root = bench.worktree("second");
         replace(&root.join("Core/Core.cs"), "hi {who}", "hello {who}");
         let (ok, output) = bench.check(&root);
-        assert!(ok && output.contains("проектов 3, из кэша 2"), "{output}");
+        assert!(
+            ok && output.contains("projects 3, from cache 2"),
+            "{output}"
+        );
         assert!(!output.contains("CS0414"), "{output}");
     });
 }
@@ -235,7 +244,7 @@ fn projects_wait_for_a_generator_with_an_error_in_a_method_body() {
                 let output = text(&output);
                 let mut lines: Vec<_> = output
                     .lines()
-                    .filter(|line| !line.contains("из кэша"))
+                    .filter(|line| !line.contains("from cache"))
                     .map(str::to_owned)
                     .collect();
                 lines.sort();
@@ -543,7 +552,10 @@ fn paths_in_assembly_attributes_stay_in_their_worktree() {
         let (ok, output) = bench.check(&trees[0]);
         assert!(ok, "{output}");
         let (ok, output) = bench.check(&trees[1]);
-        assert!(ok && output.contains("проектов 3, из кэша 3"), "{output}");
+        assert!(
+            ok && output.contains("projects 3, from cache 3"),
+            "{output}"
+        );
 
         let build = bench.stock_build(&trees[1]);
         assert!(build.status.success(), "{}", text(&build));
@@ -597,7 +609,7 @@ public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppres
                             .unwrap();
                         let output = text(&output);
                         assert!(
-                            output.contains("ошибок 1,") && output.contains("CS0246"),
+                            output.contains("1 errors,") && output.contains("CS0246"),
                             "{output}"
                         );
                     }
@@ -711,7 +723,10 @@ fn project_that_saves_generated_files_is_cached() {
         }
         assert!(bench.check(&trees[0]).0);
         let (ok, output) = bench.check(&trees[1]);
-        assert!(ok && output.contains("проектов 3, из кэша 3"), "{output}");
+        assert!(
+            ok && output.contains("projects 3, from cache 3"),
+            "{output}"
+        );
     });
 }
 
@@ -719,7 +734,7 @@ fn project_that_saves_generated_files_is_cached() {
 fn single_project_is_checked_with_its_references() {
     Bench::each(|bench| {
         let (ok, output) = bench.check(&bench.worktree("tree").join("App"));
-        assert!(ok && output.contains("проектов 3"), "{output}");
+        assert!(ok && output.contains("projects 3"), "{output}");
     });
 }
 
@@ -760,7 +775,7 @@ fn build_falls_back_to_stock_compiler() {
         let root = bench.worktree("tree");
         let output = bench.build(&root, Some("/nonexistent"));
         assert!(output.status.success(), "{}", text(&output));
-        assert!(text(&bench.sfah(&root, &["status"])).contains("не запущен"));
+        assert!(text(&bench.sfah(&root, &["status"])).contains("not running"));
     });
 }
 

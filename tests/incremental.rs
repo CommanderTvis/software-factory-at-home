@@ -153,7 +153,7 @@ fn edits_inside_bodies() {
             bench.root.join(api),
         )
         .unwrap();
-        assert!(bench.check(true).contains("из кэша 3"));
+        assert!(bench.check(true).contains("from cache 3"));
     });
 }
 
@@ -338,7 +338,7 @@ fn api_changes_reach_dependent_projects() {
             &["Root", "Direct", "Far"],
             &[],
         );
-        assert!(output.contains("из кэша 0"), "{output}");
+        assert!(output.contains("from cache 0"), "{output}");
 
         // Ломает только Far, который видит член Root через тип из Direct.
         let output = bench.edit(
@@ -671,8 +671,8 @@ fn worktrees_differ_from_one_root() {
     assert!(output.contains("CS0103"), "{output}");
 
     let status = bench.run(&["status"]).1;
-    assert!(status.contains("корней 3,"), "{status}");
-    assert!(status.contains("проверок по корню "), "{status}");
+    assert!(status.contains("roots 3,"), "{status}");
+    assert!(status.contains("checks by a root "), "{status}");
 
     // Корень живёт дольше worktree, в котором его проверили.
     fs::rename(&bench.root, bench.temp.path().join("gone")).unwrap();

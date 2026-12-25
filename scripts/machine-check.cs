@@ -352,8 +352,8 @@ internal sealed class MachineCheck : IDisposable
     {
         Title("Пути и имена");
         var first = Worktree("first");
-        Expect("первая проверка", 0, "ошибок нет", Sfah(first, "check"));
-        Expect("вторая папка берёт всё из кэша", 0, "из кэша 3", Sfah(Worktree("second"), "check"));
+        Expect("первая проверка", 0, "no errors", Sfah(first, "check"));
+        Expect("вторая папка берёт всё из кэша", 0, "from cache 3", Sfah(Worktree("second"), "check"));
 
         File.WriteAllText(At("CaseTest"), "");
         if (File.Exists(At("casetest")))
@@ -365,7 +365,7 @@ internal sealed class MachineCheck : IDisposable
         var composed = Path.Combine(first, "Core", "Ру\u0439.cs");
         var decomposed = Path.Combine(first, "Core", "Ру\u0438\u0306.cs");
         File.WriteAllText(decomposed, "namespace Core; public static class Accent { public static int One => 1; }\n");
-        Expect("имя файла с разложенной «й»", 0, "ошибок нет", Sfah(first, "check"));
+        Expect("имя файла с разложенной «й»", 0, "no errors", Sfah(first, "check"));
         File.WriteAllText(decomposed, "namespace Core; public static class Accent { public static int One => \"\"; }\n");
         Expect("правка такого файла замечена", 1, "CS0029", Sfah(first, "check"));
         if (!Mac)
@@ -375,13 +375,13 @@ internal sealed class MachineCheck : IDisposable
         else
             Skip("диск различает формы Unicode");
         File.Delete(decomposed);
-        Expect("после его удаления чисто", 0, "ошибок нет", Sfah(first, "check"));
+        Expect("после его удаления чисто", 0, "no errors", Sfah(first, "check"));
 
         Links(first);
 
         longHome = At(Path.Combine(new string('x', 40), new string('y', 40)));
         socketsBefore.UnionWith(SocketDirectories());
-        Expect($"SFAH_HOME длиннее предела для сокета ({longHome.Length} знаков)", 0, "ошибок нет", Sfah(first, "check", ("SFAH_HOME", longHome)));
+        Expect($"SFAH_HOME длиннее предела для сокета ({longHome.Length} знаков)", 0, "no errors", Sfah(first, "check", ("SFAH_HOME", longHome)));
         StopDaemon(("SFAH_HOME", longHome));
         return first;
     }
@@ -397,9 +397,9 @@ internal sealed class MachineCheck : IDisposable
             File.Move(from + ".tmp", to);
         }
 
-        Expect("путь в другом регистре — тот же проект", 0, "из кэша", Sfah(upper, "check core/CORE.cs"));
+        Expect("путь в другом регистре — тот же проект", 0, "from cache", Sfah(upper, "check core/CORE.cs"));
         Rename(Core("Text.cs"), Core("text.cs"));
-        Expect("файл переименован только регистром", 0, "ошибок нет", Sfah(first, "check"));
+        Expect("файл переименован только регистром", 0, "no errors", Sfah(first, "check"));
         File.WriteAllText(Core("text.cs"), "namespace Core; class Broken { int X = \"\"; }\n");
         Expect("ошибка в переименованном файле видна под новым именем", 1, Path.Combine("Core", "text.cs") + "(", Sfah(first, "check"));
         if (Mac)
@@ -418,7 +418,7 @@ internal sealed class MachineCheck : IDisposable
             return;
         }
         File.WriteAllText(project, other);
-        Expect("ссылка на проект в другом регистре", 0, "ошибок нет", Sfah(first, "check"));
+        Expect("ссылка на проект в другом регистре", 0, "no errors", Sfah(first, "check"));
         File.WriteAllText(project, text);
     }
 
@@ -438,7 +438,7 @@ internal sealed class MachineCheck : IDisposable
             return;
         }
         // На macOS /tmp и /var — ссылки в /private. Здесь ссылка своя, а настоящая проверяется рядом.
-        Expect("папка через символьную ссылку", 0, "из кэша 3", Sfah(At("link"), "check"));
+        Expect("папка через символьную ссылку", 0, "from cache 3", Sfah(At("link"), "check"));
         var before = Daemon().FirstOrDefault();
         var status = Sfah(work, "status", ("SFAH_HOME", At("home-link")));
         if (stopped is null && before != 0 && status.Text.Contains($"pid {before}", StringComparison.Ordinal))
@@ -446,7 +446,7 @@ internal sealed class MachineCheck : IDisposable
         else if (stopped is null)
             Bad("SFAH_HOME через ссылку поднял бы второй демон", status.Text);
         if (first.StartsWith("/private/", StringComparison.Ordinal))
-            Expect("та же папка без /private", 0, "из кэша 3", Sfah(first["/private".Length..], "check"));
+            Expect("та же папка без /private", 0, "from cache 3", Sfah(first["/private".Length..], "check"));
         else
             Skip("временная папка не в /private");
     }
@@ -462,16 +462,16 @@ internal sealed class MachineCheck : IDisposable
         }
         else
         {
-            Expect("своя папка через DOTNET_ROOT, в PATH dotnet нет", 0, "ошибок нет", Sfah(first, "check", ("PATH", bare), ("DOTNET_ROOT", root)));
+            Expect("своя папка через DOTNET_ROOT, в PATH dotnet нет", 0, "no errors", Sfah(first, "check", ("PATH", bare), ("DOTNET_ROOT", root)));
             StopDaemon();
             var links = Directory.CreateDirectory(At("links")).FullName;
             File.CreateSymbolicLink(Path.Combine(links, "dotnet"), Path.Combine(root, "dotnet"));
-            Expect("в PATH ссылка на dotnet", 0, "ошибок нет", Sfah(first, "check", ("PATH", $"{links}:{bare}")));
+            Expect("в PATH ссылка на dotnet", 0, "no errors", Sfah(first, "check", ("PATH", $"{links}:{bare}")));
             StopDaemon();
             var script = Path.Combine(Directory.CreateDirectory(At("bin")).FullName, "dotnet");
             File.WriteAllText(script, $"#!/bin/sh\nexec \"{root}/dotnet\" \"$@\"\n");
             File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            Expect("в PATH скрипт, как у Homebrew", 0, "ошибок нет", Sfah(first, "check", ("PATH", $"{At("bin")}:{bare}")));
+            Expect("в PATH скрипт, как у Homebrew", 0, "no errors", Sfah(first, "check", ("PATH", $"{At("bin")}:{bare}")));
             StopDaemon();
         }
         var answer = Sfah(first, "check", ("PATH", bare));
@@ -495,7 +495,7 @@ internal sealed class MachineCheck : IDisposable
         var crowd = Task.WhenAll(many.Select(directory => Task.Run(() => Windows
             ? Sfah(directory, "check")
             : Run(directory, "/bin/sh", ["-c", "ulimit -n 256; exec \"$0\" check", sfah])))).Result;
-        Expect(Windows ? "8 проверок сразу" : "8 проверок сразу при пределе в 256 открытых файлов", 0, "ошибок нет", crowd.FirstOrDefault(a => a.Code != 0) ?? crowd[0]);
+        Expect(Windows ? "8 проверок сразу" : "8 проверок сразу при пределе в 256 открытых файлов", 0, "no errors", crowd.FirstOrDefault(a => a.Code != 0) ?? crowd[0]);
         StopDaemon();
 
         if (!Mac)
@@ -514,7 +514,7 @@ internal sealed class MachineCheck : IDisposable
             StopDaemon();
         }
 
-        Expect("при сильном давлении памяти проверка доходит до конца", 0, "ошибок нет",
+        Expect("при сильном давлении памяти проверка доходит до конца", 0, "no errors",
             Sfah(first, "check", ("SFAH_LIMITS", "pressure=4,relief-short=1000,idle-tick=500")));
         if (stopped is null)
         {

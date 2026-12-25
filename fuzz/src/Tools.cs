@@ -169,12 +169,12 @@ internal sealed partial class Sfah : IDisposable
         string[] args = full ? ["check", settings.Target, "--limit", "0", "--no-cache"] : ["check", settings.Target, "--limit", "0"];
         var (code, output, errors) = Tool.Run(settings.Program, root, args, environment);
         // Итог содержит время и долю кэша, а пути sfah печатает относительно текущей папки.
-        string[] lines = [.. Outcome.Normalize(output, root).Where(line => !line.Contains("; проверено ", StringComparison.Ordinal))
+        string[] lines = [.. Outcome.Normalize(output, root).Where(line => !line.Contains("; checked ", StringComparison.Ordinal))
             .Select(line => Relative().IsMatch(line) ? Outcome.Root + "/" + line : line)];
         var problem = code switch
         {
             -1 => "сбой: проверка не ответила в срок",
-            0 or 1 => errors.Contains("не подтвердился", StringComparison.Ordinal) ? Outcome.Unconfirmed : null,
+            0 or 1 => errors.Contains("was not confirmed", StringComparison.Ordinal) ? Outcome.Unconfirmed : null,
             _ => $"сбой: код {code}: {errors.Trim().Replace(root, Outcome.Root, StringComparison.Ordinal)}",
         };
         return new Outcome(code, lines, problem);

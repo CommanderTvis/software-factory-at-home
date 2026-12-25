@@ -278,7 +278,7 @@ fn killed_client_stops_the_worker_and_leaves_no_result() {
         // Готов был только Gen, Core и App считаются заново. Воркер тот же, место свободно.
         let (code, output) = bench.check(&tree);
         assert_eq!(code, Some(0), "{output}");
-        assert!(output.contains("проектов 3, из кэша 1"), "{output}");
+        assert!(output.contains("projects 3, from cache 1"), "{output}");
         assert_eq!(bench.status()["workers"][0]["pid"], worker);
 
         // Отменённая проверка правки с ошибкой не остаётся ни базой, ни результатом.
@@ -387,11 +387,11 @@ fn stop_ends_the_check_and_lets_the_build_finish_with_stock_csc() {
         let pids = [&status["pid"], &status["workers"][0]["pid"]].map(|pid| pid.as_u64().unwrap());
 
         let output = text(&bench.sfah(&checked.root, &["stop"]).output().unwrap());
-        assert!(output.contains("демон остановлен"), "{output}");
+        assert!(output.contains("the daemon is stopped"), "{output}");
         assert!(!pids.iter().any(|pid| alive(*pid)), "процессы остались");
         let (code, output) = finish(check);
         assert!(
-            code == Some(2) && output.contains("демон остановлен"),
+            code == Some(2) && output.contains("the daemon is stopped"),
             "{output}"
         );
         built.release();
@@ -405,7 +405,7 @@ fn stop_ends_the_check_and_lets_the_build_finish_with_stock_csc() {
 
         let (code, output) = bench.check(&checked);
         assert_eq!(code, Some(0), "{output}");
-        assert!(output.contains("проектов 3, из кэша 1"), "{output}");
+        assert!(output.contains("projects 3, from cache 1"), "{output}");
     });
 }
 
@@ -426,7 +426,10 @@ fn check_doctor_and_status_during_a_build() {
                 .output()
                 .unwrap(),
         );
-        assert!(doctor.contains("демон и воркер запускаются"), "{doctor}");
+        assert!(
+            doctor.contains("the daemon and the worker start"),
+            "{doctor}"
+        );
         assert!(!bench.has_msbuild_server(), "doctor оставил сервер MSBuild");
 
         // Сборка держит место, проверка в работе: ещё одна сборка ждёт в очереди.
@@ -443,17 +446,14 @@ fn check_doctor_and_status_during_a_build() {
         until("очередь", || bench.status()["queued"] == 1);
         let status = text(&bench.sfah(&third.root, &["status"]).output().unwrap());
         for line in [
-            "очередь: выполняется 2, ждёт 1 (из них проверок 0)".to_owned(),
-            "запросов в работе: 2".to_owned(),
-            format!("{}: запросов 1, проектов из кэша", built.root.display()),
+            "queue: 2 running, 1 waiting (0 of them checks)".to_owned(),
+            "requests running: 2".to_owned(),
+            format!("{}: requests 1, projects from cache", built.root.display()),
             format!(
-                "{}: запросов 1, проектов из кэша 0 из 3, выполняется 1, ждёт 0",
+                "{}: requests 1, projects from cache 0 of 3, 1 running, 0 waiting",
                 checked.root.display()
             ),
-            format!(
-                "{}: запросов 0, выполняется 0, ждёт 1",
-                third.root.display()
-            ),
+            format!("{}: requests 0, 0 running, 1 waiting", third.root.display()),
         ] {
             assert!(status.contains(&line), "нет «{line}»\n{status}");
         }
@@ -591,7 +591,7 @@ fn upgrade_during_a_check() {
         until("выход старого демона", || !alive(old));
         let (code, output) = bench.check(&old_tree);
         assert!(
-            code == Some(0) && output.contains("из кэша 3"),
+            code == Some(0) && output.contains("from cache 3"),
             "результат старого демона не виден новому\n{output}"
         );
     });

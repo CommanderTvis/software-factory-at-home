@@ -237,7 +237,7 @@ impl Report {
                 .filter(|d| d.severity == Severity::Error)
                 .count();
             text.push_str(&format!(
-                "не показано: ошибок {errors}, предупреждений {}; все: sfah check --limit 0\n",
+                "not shown: {errors} errors, {} warnings; all: sfah check --limit 0\n",
                 omitted - errors
             ));
         }
@@ -251,14 +251,11 @@ impl Report {
             text.push('\n');
         }
         if notes < self.notes.len() {
-            text.push_str(&format!(
-                "не показано строк: {}\n",
-                self.notes.len() - notes
-            ));
+            text.push_str(&format!("lines not shown: {}\n", self.notes.len() - notes));
         }
         if self.outside != (0, 0) {
             text.push_str(&format!(
-                "вне указанных путей: ошибок {}, предупреждений {}; показать: sfah check без путей\n",
+                "outside the named paths: {} errors, {} warnings; to see them: sfah check without paths\n",
                 self.outside.0, self.outside.1
             ));
         }
@@ -323,7 +320,7 @@ mod tests {
         assert_eq!(report.counts(), (2, 1));
         assert_eq!(
             report.text(1),
-            "a.cs(3,1): error CS3: e\nне показано: ошибок 1, предупреждений 1; все: sfah check --limit 0\n"
+            "a.cs(3,1): error CS3: e\nnot shown: 1 errors, 1 warnings; all: sfah check --limit 0\n"
         );
     }
 

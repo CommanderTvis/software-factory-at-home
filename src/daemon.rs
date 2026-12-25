@@ -487,7 +487,7 @@ impl Daemon {
             Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return,
             Err(error) => {
                 self.log(&format!("запрос не прочитан: {error}"));
-                let failure = Response::failure(format!("запрос не прочитан: {error}"));
+                let failure = Response::failure(format!("the request was not read: {error}"));
                 let _ = protocol::write(&mut stream, &failure);
                 return;
             }
@@ -524,7 +524,7 @@ impl Daemon {
                 life.last_used = Instant::now();
                 return;
             }
-            op => Response::failure(format!("неизвестная операция {op}")),
+            op => Response::failure(format!("unknown operation {op}")),
         };
         if let Err(error) = protocol::write(&mut stream, &response) {
             self.log(&format!("ответ не доставлен: {error}"));
@@ -536,12 +536,12 @@ impl Daemon {
     /// Проводит запрос через очередь и воркер. None: клиент ушёл, не дождавшись.
     fn perform(self: &Arc<Self>, request: &Request, stream: &mut Stream) -> Option<Response> {
         let Some(spec) = &request.worker else {
-            return Some(Response::failure("запрос без воркера"));
+            return Some(Response::failure("a request without a worker"));
         };
         // Идентификатор становится именем файла журнала.
         let plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
         if spec.id.is_empty() || spec.id.len() > 128 || !spec.id.chars().all(plain) {
-            return Some(Response::failure("недопустимый идентификатор воркера"));
+            return Some(Response::failure("a bad worker id"));
         }
         let began = Instant::now();
         let mut waited = Duration::ZERO;
@@ -569,9 +569,9 @@ impl Daemon {
             Ok(response) => Some(response),
             Err(Failure::Cancelled) => None,
             Err(Failure::Lost(error)) => Some(Response::failure(if self.is_stopping() {
-                "демон остановлен".into()
+                "the daemon is stopped".into()
             } else {
-                format!("воркер {}: {error}", spec.id)
+                format!("worker {}: {error}", spec.id)
             })),
             Err(Failure::Refused(error)) => Some(Response::failure(error)),
         }
@@ -598,7 +598,7 @@ impl Daemon {
             self.beat(stream, Stage::Queued)?;
             let stall = self.limits.stall;
             if began.elapsed() > stall && self.queue.stalled() > stall {
-                return Err(Failure::Refused("очередь не движется".into()));
+                return Err(Failure::Refused("the queue does not move".into()));
             }
         }
         *waited = began.elapsed();
@@ -634,7 +634,7 @@ impl Daemon {
     /// Говорит клиенту, что запрос ещё в работе. Неудачная запись означает, что клиента больше нет.
     fn beat(&self, stream: &mut Stream, stage: Stage) -> Result<(), Failure> {
         if self.is_stopping() {
-            return Err(Failure::Refused("демон остановлен".into()));
+            return Err(Failure::Refused("the daemon is stopped".into()));
         }
         let frame = Response {
             stage: Some(stage),
@@ -683,7 +683,7 @@ impl Daemon {
         });
         if let Err(error) = spawned {
             self.release(&worker, number);
-            return Err(Failure::Refused(format!("нет потока: {error}")));
+            return Err(Failure::Refused(format!("no thread: {error}")));
         }
         loop {
             match receiver.recv_timeout(BEAT) {
@@ -693,7 +693,7 @@ impl Daemon {
                     return Err(Failure::Lost(error));
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err(Failure::Refused("поток запроса завершился".into()));
+                    return Err(Failure::Refused("the thread of the request ended".into()));
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     if let Err(failure) = self.beat(stream, Stage::Running) {
@@ -747,7 +747,7 @@ impl Daemon {
         let mut workers = lock(&self.workers);
         // Проверяется под блокировкой: после остановки новый воркер запустить уже некому.
         if self.is_stopping() {
-            return Err(Failure::Refused("демон остановлен".into()));
+            return Err(Failure::Refused("the daemon is stopped".into()));
         }
         let current = workers
             .iter()
@@ -788,7 +788,7 @@ impl Daemon {
         // Запуск под блокировкой: одновременные запросы не должны поднять два одинаковых воркера.
         let worker = self
             .spawn(spec)
-            .map_err(|error| Failure::Refused(format!("воркер {}: {error}", spec.id)))?;
+            .map_err(|error| Failure::Refused(format!("worker {}: {error}", spec.id)))?;
         workers.push(Arc::clone(&worker));
         drop(workers);
         let daemon = Arc::clone(self);
@@ -798,7 +798,7 @@ impl Daemon {
             .spawn(move || daemon.await_start(&starting));
         if let Err(error) = spawned {
             self.retire(&worker);
-            return Err(Failure::Refused(format!("нет потока: {error}")));
+            return Err(Failure::Refused(format!("no thread: {error}")));
         }
         Ok(None)
     }

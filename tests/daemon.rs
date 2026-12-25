@@ -570,7 +570,7 @@ fn crash_of_the_daemon_in_the_middle_of_a_request() {
     assert_eq!(finish(build), "stock gate:open\n");
     bench.write("open", "");
     let output = finish(check);
-    assert!(output.contains("ошибок нет"), "{output}");
+    assert!(output.contains("no errors"), "{output}");
     assert_eq!(bench.daemons_started(), 2);
 }
 
@@ -670,14 +670,14 @@ fn stop_while_busy_answers_everyone_and_leaves_no_processes() {
         bench.pid_after("child "),
     ];
     let output = text(bench.sfah(&["stop"]).output().unwrap());
-    assert!(output.contains("демон остановлен"), "{output}");
+    assert!(output.contains("the daemon is stopped"), "{output}");
     for pid in pids {
         until("завершение процессов", || !alive(pid));
     }
     assert_eq!(finish(running), "stock spawn\n");
     assert_eq!(finish(queued), "stock ok\n");
     let output = finish(check);
-    assert!(output.contains("демон остановлен"), "{output}");
+    assert!(output.contains("the daemon is stopped"), "{output}");
     assert_eq!(
         bench.daemons_started(),
         1,
@@ -837,7 +837,7 @@ fn long_home_works_through_short_sockets() {
     let compiled = bench.csc("main", "ok").env("SFAH_HOME", &home).output();
     assert_eq!(text(compiled.unwrap()), "compiled ok\n");
     let status = run(&["status"]);
-    assert!(status.contains("демон работает"), "{status}");
+    assert!(status.contains("the daemon is running"), "{status}");
     assert!(
         !home
             .join("run")
@@ -849,7 +849,7 @@ fn long_home_works_through_short_sockets() {
         .into_iter()
         .filter(|p| !before.contains(p))
         .collect();
-    assert!(run(&["stop"]).contains("демон остановлен"));
+    assert!(run(&["stop"]).contains("the daemon is stopped"));
     // Удаляется только пустая папка: сокетов после остановки не остаётся.
     for path in added {
         fs::remove_dir(path).unwrap();
@@ -898,7 +898,7 @@ fn big_build_starves_neither_a_check_nor_another_build() {
     until("очередь", || bench.status()["queued"] == 9);
     // Единственное место для сборок занято, а проверка проходит сразу.
     let output = finish(bench.check("quick"));
-    assert!(output.contains("ошибок нет"), "{output}");
+    assert!(output.contains("no errors"), "{output}");
 
     bench.write("first", "");
     assert_eq!(finish(small), "compiled ok\n");
@@ -1054,7 +1054,7 @@ fn daemon_that_is_slow_to_start_is_not_waited_for() {
     // Когда демон снова может запуститься, `sfah check` снимает отметку, и подмена опять идёт через него.
     drop(guard);
     let output = finish(bench.check("main"));
-    assert!(output.contains("ошибок нет"), "{output}");
+    assert!(output.contains("no errors"), "{output}");
     assert_eq!(bench.compile("ok"), "compiled ok\n");
 }
 
@@ -1088,7 +1088,7 @@ fn broken_worker_is_started_once_per_build() {
     // Проверка пробует снова: воркер могли починить.
     bench.remove("bad-start");
     let output = finish(bench.check("main"));
-    assert!(output.contains("ошибок нет"), "{output}");
+    assert!(output.contains("no errors"), "{output}");
 }
 
 /// Процесс с испорченным состоянием отвечает ошибкой, которой в коде нет. Новый процесс такую ошибку снимает или подтверждает.
@@ -1101,7 +1101,7 @@ fn error_without_a_reason_is_repeated_in_a_new_worker() {
 
     directive("unexplained-once:poisoned");
     let output = finish(bench.check("main"));
-    assert!(output.contains("ошибок нет"), "{output}");
+    assert!(output.contains("no errors"), "{output}");
     assert_eq!(bench.count("worker "), 2);
 
     // Подтверждённая ошибка верна, и ради неё воркер больше не заменяется.
@@ -1120,7 +1120,7 @@ fn error_without_a_reason_is_repeated_in_a_new_worker() {
 fn status_reports_workers_queue_and_worktrees() {
     let bench = Bench::with("1", "");
     assert_eq!(bench.compile("ok"), "compiled ok\n");
-    assert!(finish(bench.check("main")).contains("ошибок нет"));
+    assert!(finish(bench.check("main")).contains("no errors"));
     let running = bench.csc("busy", "gate:open").spawn().unwrap();
     bench.wait_event("begin busy gate:open");
     let queued = bench.csc("busy", "ok").spawn().unwrap();
@@ -1148,8 +1148,8 @@ fn status_reports_workers_queue_and_worktrees() {
     assert_eq!(tree("main")["cachedProjects"], 3);
 
     let output = text(bench.sfah(&["status"]).output().unwrap());
-    assert!(output.contains("выполняется 1, ждёт 1"), "{output}");
-    assert!(output.contains("проектов из кэша 3 из 4"), "{output}");
+    assert!(output.contains("1 running, 1 waiting"), "{output}");
+    assert!(output.contains("projects from cache 3 of 4"), "{output}");
     bench.write("open", "");
     finish(running);
     finish(queued);

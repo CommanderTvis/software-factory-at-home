@@ -53,7 +53,7 @@ fn targets_path(sdk: &Sdk) -> io::Result<PathBuf> {
     );
     if extensions.is_empty() || version.is_empty() {
         return Err(io::Error::other(
-            "MSBuild не сообщил папку пользовательских расширений",
+            "MSBuild did not name the folder of user extensions",
         ));
     }
     // На macOS и Linux MSBuild возвращает этот путь со смешанными разделителями.
@@ -106,7 +106,10 @@ fn evaluate(sdk: &Sdk, project: &Path, arguments: &[&str]) -> io::Result<serde_j
             .lines()
             .find(|line| line.contains("error"))
             .unwrap_or_else(|| text.trim());
-        io::Error::other(format!("MSBuild не прочитал {}: {line}", project.display()))
+        io::Error::other(format!(
+            "MSBuild did not read {}: {line}",
+            project.display()
+        ))
     })
 }
 
@@ -126,8 +129,11 @@ pub struct Change {
 
 fn foreign(targets: &Path) -> io::Error {
     advise(
-        format!("{} создан не sfah, он не изменён", targets.display()),
-        format!("переименуйте {} и повторите команду", targets.display()),
+        format!(
+            "{} was not created by sfah and stays as it is",
+            targets.display()
+        ),
+        format!("rename {} and repeat the command", targets.display()),
     )
 }
 
@@ -201,8 +207,8 @@ pub fn link(sdk: &Sdk, repository: &Repository) -> io::Result<Change> {
     for git in [&repository.real, &repository.git] {
         if git.to_str().is_none() {
             return Err(advise(
-                format!("путь не в UTF-8: {}", git.display()),
-                "sfah check работает и так, dotnet build берёт стоковый csc",
+                format!("the path is not UTF-8: {}", git.display()),
+                "sfah check works anyway, dotnet build uses stock csc",
             ));
         }
         if !linked.contains(git) {
@@ -411,8 +417,8 @@ pub fn doctor(cwd: &Path) -> io::Result<Vec<Finding>> {
         Ok(sdk) => sdk,
         Err(error) => {
             findings.push(problem(
-                format!(".NET SDK не найден: {error}"),
-                "установите .NET SDK или поправьте версию в global.json",
+                format!(".NET SDK not found: {error}"),
+                "a .NET SDK is needed, or another version in global.json",
             ));
             return Ok(findings);
         }
@@ -422,11 +428,11 @@ pub fn doctor(cwd: &Path) -> io::Result<Vec<Finding>> {
     let linked = user_import(&mut findings, &sdk, cwd)?;
     match &selection {
         Ok(selection) => projects(&mut findings, &csharp::projects(&selection.target), &linked)?,
-        Err(reason) => findings.push(fine(format!("настройки проектов не проверены: {reason}"))),
+        Err(reason) => findings.push(fine(format!("project settings were not checked: {reason}"))),
     }
     if cfg!(windows) {
         findings.push(fine(
-            "msbuild.exe из Visual Studio собирает своим csc: sfah работает только в dotnet build",
+            "msbuild.exe of Visual Studio uses its own csc: sfah works only in dotnet build",
         ));
     }
     Ok(findings)
@@ -437,21 +443,21 @@ fn environment(findings: &mut Vec<Finding>) {
     for name in ["CscToolExe", "CscToolPath"] {
         if set(name).is_some() {
             findings.push(problem(
-                format!("переменная окружения {name} задаёт другой csc"),
+                format!("the environment variable {name} sets another csc"),
                 format!("unset {name}"),
             ));
         }
     }
     if set("SfahDisabled").is_some_and(|value| value.eq_ignore_ascii_case("true")) {
         findings.push(problem(
-            "переменная окружения SfahDisabled=true отключает подмену",
+            "the environment variable SfahDisabled=true turns sfah off",
             "unset SfahDisabled",
         ));
     }
     if set(client::DAEMON_MARK).is_some() {
         findings.push(problem(
             format!(
-                "переменная окружения {} ломает подмену csc",
+                "the environment variable {} breaks the stand-in for csc",
                 client::DAEMON_MARK
             ),
             format!("unset {}", client::DAEMON_MARK),
@@ -477,17 +483,14 @@ fn worker(findings: &mut Vec<Finding>, sdk: &Sdk) {
             .collect();
         findings.push(if installed.is_empty() {
             problem(
-                "воркеры sfah не найдены, работает стоковый csc",
-                "переустановите sfah или укажите папку воркеров в SFAH_WORKERS",
+                "the workers of sfah are not found, stock csc is used",
+                "install sfah again, or set the folder of the workers in SFAH_WORKERS",
             )
         } else {
             problem(
+                format!("no worker for .NET SDK {}, stock csc is used", sdk.version),
                 format!(
-                    "нет воркера для .NET SDK {}, работает стоковый csc",
-                    sdk.version
-                ),
-                format!(
-                    "выберите в global.json версию, для которой есть воркер: {}",
+                    "dotnet build works as before; versions with a worker: {}",
                     installed.join(", ")
                 ),
             )
@@ -503,14 +506,14 @@ fn worker(findings: &mut Vec<Finding>, sdk: &Sdk) {
     findings.push(match response {
         Ok(response) => match response.error {
             None => fine(format!(
-                ".NET SDK {}: демон и воркер запускаются",
+                ".NET SDK {}: the daemon and the worker start",
                 sdk.version
             )),
-            Some(error) => problem(error, format!("смотрите журналы в {}", log.display())),
+            Some(error) => problem(error, format!("read the logs in {}", log.display())),
         },
         Err(error) => problem(
-            format!("демон не запускается: {error}"),
-            format!("смотрите {}", log.display()),
+            format!("the daemon does not start: {error}"),
+            format!("read {}", log.display()),
         ),
     });
 }
@@ -524,10 +527,10 @@ fn user_import(
     let Some(repository) = Repository::find(cwd) else {
         findings.push(problem(
             format!(
-                "{} не в репозитории git: dotnet build здесь идёт через стоковый csc",
+                "{} is not in a git repository: dotnet build here uses stock csc",
                 cwd.display()
             ),
-            "ничего не нужно, sfah check работает и вне git; подключить можно только репозиторий",
+            "nothing to do, sfah check works outside git too; only a repository can be linked",
         ));
         return Ok(None);
     };
@@ -538,8 +541,8 @@ fn user_import(
         Ok(content) => content,
         Err(_) => {
             findings.push(problem(
-                format!("{name} создан не sfah"),
-                format!("переименуйте {name} и выполните sfah link"),
+                format!("{name} was not created by sfah"),
+                format!("rename {name} and run sfah link"),
             ));
             return Ok(None);
         }
@@ -547,26 +550,29 @@ fn user_import(
     let linked = repositories(&content);
     let finding = if !is_linked(&linked, &repository) {
         problem(
-            format!("репозиторий {git} не подключён: dotnet build идёт через стоковый csc"),
+            format!("repository {git} is not linked: dotnet build uses stock csc"),
             "sfah link",
         )
     } else if content != render(&shim, &linked) {
         problem(
-            format!("{name} от другой версии sfah или другой SFAH_HOME"),
+            format!("{name} is from another version of sfah or another SFAH_HOME"),
             "sfah link",
         )
     } else if !shim.exists() {
         problem(
-            format!("подмены нет или она ведёт в никуда: {}", shim.display()),
+            format!(
+                "the stand-in for csc is missing or leads nowhere: {}",
+                shim.display()
+            ),
             "sfah link",
         )
     } else if !shim_points_to(&shim, &env::current_exe()?) {
         problem(
-            format!("{} запускает другую сборку sfah", shim.display()),
+            format!("{} runs another build of sfah", shim.display()),
             "sfah link",
         )
     } else {
-        fine(format!("репозиторий {git} подключён: {name}"))
+        fine(format!("repository {git} is linked: {name}"))
     };
     let ready = finding.ok;
     findings.push(finding);
@@ -600,7 +606,7 @@ fn projects(
     }
     if !failed && !projects.is_empty() {
         findings.push(fine(format!(
-            "проектов проверено: {}, их настройки не мешают",
+            "projects checked: {}, their settings do not interfere",
             projects.len()
         )));
     }
@@ -629,7 +635,7 @@ fn inspect(project: &Path, linked: Option<&[PathBuf]>) -> io::Result<Vec<Finding
         Err(error) => {
             return Ok(vec![problem(
                 error.to_string(),
-                "исправьте ошибку в проекте",
+                "fix the error in the project",
             )]);
         }
     };
@@ -656,14 +662,14 @@ fn inspect(project: &Path, linked: Option<&[PathBuf]>) -> io::Result<Vec<Finding
     if property(&answer, "SfahDisabled").eq_ignore_ascii_case("true") {
         found.push(problem(
             format!("{name}: SfahDisabled=true"),
-            "уберите это свойство из проекта, Directory.Build.* или Directory.Build.rsp",
+            "remove this property from the project, Directory.Build.* or Directory.Build.rsp",
         ));
     } else if !property(&answer, "CscToolPath").is_empty() && tool != SHIM
         || !tool.is_empty() && tool != SHIM
     {
         found.push(problem(
-            format!("{name}: задан свой CscToolExe или CscToolPath"),
-            "уберите эти свойства из проекта и Directory.Build.*",
+            format!("{name}: sets its own CscToolExe or CscToolPath"),
+            "remove these properties from the project and Directory.Build.*",
         ));
     } else if let Some(linked) = linked
         && tool != SHIM
@@ -675,7 +681,7 @@ fn inspect(project: &Path, linked: Option<&[PathBuf]>) -> io::Result<Vec<Finding
             // Подмодуль или соседний репозиторий того же решения.
             return Ok(vec![problem(
                 format!(
-                    "{name}: проект из другого репозитория, {}",
+                    "{name}: a project of another repository, {}",
                     own.git.display()
                 ),
                 format!("(cd {} && sfah link)", quoted(directory)),
@@ -686,25 +692,27 @@ fn inspect(project: &Path, linked: Option<&[PathBuf]>) -> io::Result<Vec<Finding
             "ImportUserLocationsByWildcardAfterMicrosoftCommonTargets",
         );
         found.push(problem(
-            format!("{name}: импорт sfah не применяется"),
+            format!("{name}: the import of sfah does not apply"),
             if wildcard.eq_ignore_ascii_case("false") {
-                "уберите ImportUserLocationsByWildcardAfterMicrosoftCommonTargets=false"
+                "remove ImportUserLocationsByWildcardAfterMicrosoftCommonTargets=false"
             } else {
-                "проверьте, что это SDK-проект C#, и что Directory.Build.targets не меняет CscToolExe"
+                "make sure that it is an SDK-style C# project and that Directory.Build.targets does not change CscToolExe"
             },
         ));
     }
     if toolset {
-        let package = "компилятор из пакета Microsoft.Net.Compilers.Toolset";
+        let package = "the compiler comes from the package Microsoft.Net.Compilers.Toolset";
         found.push(if tool == SHIM {
             problem(
-                format!("{name}: {package}, а sfah подменит его компилятором SDK"),
-                "обновите пакет или задайте SfahDisabled=true в этом проекте",
+                format!(
+                    "{name}: {package}, and sfah would replace it with the compiler of the SDK"
+                ),
+                "update the package or set SfahDisabled=true in this project",
             )
         } else {
             problem(
-                format!("{name}: {package}, сборка идёт им, а не через sfah"),
-                "уберите пакет, если компилятора SDK достаточно",
+                format!("{name}: {package}, the build uses it and not sfah"),
+                "nothing to do; without the package the build would go through sfah",
             )
         });
     }
@@ -765,10 +773,10 @@ pub fn uninstall(
         Some((root, PathBuf::from(link.trim_end_matches('\n'))))
     }) else {
         let left = if cfg!(windows) {
-            "программу удалит winget uninstall".to_owned()
+            "the program itself, winget uninstall removes it".to_owned()
         } else {
             format!(
-                "программу ставил не install.sh, она осталась: {}",
+                "the program, because install.sh did not install it: {}",
                 program.display()
             )
         };

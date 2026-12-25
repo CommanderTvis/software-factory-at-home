@@ -168,7 +168,7 @@ fn own_failures_have_their_own_exit_code() {
 }
 
 #[test]
-fn help_is_russian_with_examples() {
+fn help_is_english_with_examples() {
     let bench = Bench::built();
     for command in ["", "check", "verify", "doctor", "status"] {
         let args: Vec<_> = [command, "--help"]
@@ -177,7 +177,7 @@ fn help_is_russian_with_examples() {
             .collect();
         let help = stdout(&bench.sfah(&bench.path(), &args));
         assert!(
-            help.contains("Использование") && help.contains("Пример") && !help.contains("Usage"),
+            help.contains("Usage") && help.contains("Example") && !help.contains('я'),
             "{help}"
         );
     }
@@ -188,7 +188,7 @@ fn status_and_stop_do_not_start_the_daemon() {
     let bench = Bench::built();
     for args in [&["status"][..], &["stop"], &["status"]] {
         let output = bench.sfah(&bench.path(), args);
-        assert!(output.status.success() && stdout(&output).contains("не запущен"));
+        assert!(output.status.success() && stdout(&output).contains("not running"));
     }
     let status = bench.sfah(&bench.path(), &["status", "--json"]);
     let answer: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
@@ -209,8 +209,8 @@ fn check_reports_errors_first_with_relative_paths_and_a_cap() {
     let lines: Vec<_> = stdout(&output).lines().map(str::to_owned).collect();
     assert_eq!(output.status.code(), Some(1), "{lines:?}");
     assert!(lines[0].starts_with("Many.cs(2,") && lines[0].contains("error CS0029"));
-    assert!(lines[2].contains("ошибок 1, предупреждений 1"), "{lines:?}");
-    assert!(lines.last().unwrap().contains("проверено Core.csproj"));
+    assert!(lines[2].contains("1 errors, 1 warnings"), "{lines:?}");
+    assert!(lines.last().unwrap().contains("checked Core.csproj"));
     assert_eq!(lines.len(), 4, "{lines:?}");
 
     let output = bench.sfah(&root, &["check", "--json"]);
@@ -226,10 +226,10 @@ fn check_reports_errors_first_with_relative_paths_and_a_cap() {
     // Ошибки вне названного пути не показываются, но чистой проверка не становится.
     let output = bench.sfah(&root, &["check", "Core/Core.cs"]);
     assert_eq!(output.status.code(), Some(1), "{}", text(&output));
-    assert!(stdout(&output).contains("вне указанных путей: ошибок 3"));
+    assert!(stdout(&output).contains("outside the named paths: 3 errors"));
 }
 
-/// После сборки MSBuild считает CoreCompile свежим, и проекты выпадали из проверки: она отвечала «ошибок нет».
+/// После сборки MSBuild считает CoreCompile свежим, и проекты выпадали из проверки: она отвечала «no errors».
 #[test]
 fn check_after_a_build_still_checks_every_project() {
     let bench = Bench::dist();
@@ -241,7 +241,7 @@ fn check_after_a_build_still_checks_every_project() {
         .unwrap();
     assert!(built.status.success(), "{}", text(&built));
     let output = bench.sfah(&root, &["check"]);
-    assert!(stdout(&output).contains("проектов 3"), "{}", text(&output));
+    assert!(stdout(&output).contains("projects 3"), "{}", text(&output));
 }
 
 #[test]
@@ -276,9 +276,9 @@ fn link_is_reversible_and_doctor_names_the_reasons() {
     fs::create_dir_all(&imports).unwrap();
     fs::write(imports.join("user.targets"), "<Project />").unwrap();
 
-    assert!(run(&["doctor"], 1).contains("исправить: sfah link"));
+    assert!(run(&["doctor"], 1).contains("fix: sfah link"));
     assert!(run(&["link"], 0).contains(&*imports.join("sfah.targets").to_string_lossy()));
-    assert!(run(&["link"], 0).contains("уже подключён"));
+    assert!(run(&["link"], 0).contains("already linked"));
     run(&["doctor"], 0);
 
     fs::write(
@@ -293,11 +293,11 @@ fn link_is_reversible_and_doctor_names_the_reasons() {
     );
 
     run(&["unlink"], 0);
-    assert!(run(&["unlink"], 0).contains("не был подключён"));
+    assert!(run(&["unlink"], 0).contains("was not linked"));
     assert!(imports.join("user.targets").is_file() && !imports.join("sfah.targets").exists());
 
     fs::write(imports.join("sfah.targets"), "<Project />").unwrap();
-    assert!(run(&["link"], 2).contains("дальше: переименуйте"));
+    assert!(run(&["link"], 2).contains("next: rename"));
     run(&["unlink"], 2);
     assert_eq!(
         fs::read_to_string(imports.join("sfah.targets")).unwrap(),
@@ -336,7 +336,7 @@ fn link_one_of_many(sdk: (&str, &str)) {
     let (first, other) = (create("first, 'a' (1)"), create("Other"));
     let outside = bench.sample_for("outside", sdk);
 
-    assert!(run(&first, &["link"], 0).contains("теперь компилирует"));
+    assert!(run(&first, &["link"], 0).contains("now compiles"));
     assert!(bench.builds_through_sfah(&first));
     assert!(!bench.builds_through_sfah(&other));
     assert!(!bench.builds_through_sfah(&outside));
@@ -354,15 +354,15 @@ fn link_one_of_many(sdk: (&str, &str)) {
     );
     assert!(bench.builds_through_sfah(&second));
     run(&second.join("Core"), &["doctor"], 0);
-    assert!(run(&second, &["link"], 0).contains("уже подключён"));
+    assert!(run(&second, &["link"], 0).contains("already linked"));
 
-    assert!(run(&other, &["status"], 0).contains("не подключён"));
-    assert!(run(&other, &["doctor"], 1).contains("исправить: sfah link"));
-    assert!(run(&outside, &["link"], 2).contains("не в репозитории git"));
-    assert!(run(&outside, &["doctor"], 1).contains("не в репозитории git"));
+    assert!(run(&other, &["status"], 0).contains("not linked"));
+    assert!(run(&other, &["doctor"], 1).contains("fix: sfah link"));
+    assert!(run(&outside, &["link"], 2).contains("not in a git repository"));
+    assert!(run(&outside, &["doctor"], 1).contains("not in a git repository"));
 
     run(&other, &["link"], 0);
-    assert!(run(&second, &["unlink"], 0).contains("остались подключены: 1"));
+    assert!(run(&second, &["unlink"], 0).contains("still linked: 1"));
     assert!(!bench.builds_through_sfah(&first));
     assert!(bench.builds_through_sfah(&other));
 
@@ -390,7 +390,7 @@ fn uninstall_removes_the_program_and_every_link() {
     let copy_of_dist = common::dist_program();
     let output = bench.sfah(&root, &["uninstall"]);
     assert!(output.status.success(), "{}", text(&output));
-    assert!(copy_of_dist.is_file() && text(&output).contains("ставил не install.sh"));
+    assert!(copy_of_dist.is_file() && text(&output).contains("install.sh did not install it"));
 
     let program = user.join("programs/sfah");
     copy(

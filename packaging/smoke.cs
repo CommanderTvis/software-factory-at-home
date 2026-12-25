@@ -58,7 +58,7 @@ internal sealed class Smoke(string package, string sample, string work, string h
     public void Check()
     {
         Console.Write(Sfah(work, "--version").Require());
-        Expect(2, "не найдено решение", Sfah(Directory.CreateDirectory(Path.Combine(work, "empty")).FullName, "check"));
+        Expect(2, "no C# solution", Sfah(Directory.CreateDirectory(Path.Combine(work, "empty")).FullName, "check"));
         // Лицензии добавляет выпуск, в artifacts/dist их нет.
         var built = Path.GetFullPath(package) == Host.At("artifacts/dist");
         var notice = built ? "" : File.ReadAllText(Path.Combine(package, "licenses", "roslyn", "NOTICE.txt"));
@@ -99,17 +99,17 @@ internal sealed class Smoke(string package, string sample, string work, string h
         var second = Probe.Worktree(sample, Path.Combine(work, sdk, "second"), sdk);
         Host.Delete(Path.Combine(home, "cache"));
 
-        Expect(0, "из кэша 0", Sfah(first, "check"));
-        Expect(0, "из кэша 3", Sfah(second, "check"));
+        Expect(0, "from cache 0", Sfah(first, "check"));
+        Expect(0, "from cache 3", Sfah(second, "check"));
         // Демон стартует из check, вывод которого читают из канала, и не должен держать этот канал открытым.
         Expect(0, "", Sfah(second, "stop"));
-        Expect(0, "ошибок нет", Sfah(second, "check"));
+        Expect(0, "no errors", Sfah(second, "check"));
         var source = Path.Combine(second, "Core", "Core.cs");
         File.WriteAllText(source, File.ReadAllText(source).Replace("Hello", "Hallo"));
         Expect(1, "CS0117", Sfah(second, "check"));
 
         Expect(0, "sfah", Sfah(first, "link"));
-        Expect(0, "компилирует через sfah", Sfah(first, "doctor"));
+        Expect(0, "compiles through sfah", Sfah(first, "doctor"));
         Expect(0, "", Sfah(first, "stop"));
         var log = Path.Combine(home, "logs", "daemon.log");
         File.Delete(log);
@@ -124,9 +124,9 @@ internal sealed class Smoke(string package, string sample, string work, string h
         var other = Probe.Worktree(sample, Path.Combine(work, sdk, "other"), sdk);
         Expect(0, "", Sfah(first, "stop"));
         Expect(0, "Build succeeded", Probe.Run("dotnet", ["build", "-m:1", "-nodeReuse:false"], other, [("DOTNET_CLI_UI_LANGUAGE", "en")], seconds: 300));
-        Expect(0, "демон не запущен", Sfah(other, "status"));
-        Expect(0, "расхождений со стоковым csc нет", Sfah(first, "verify"));
-        Expect(0, "снова использует стоковый csc", Sfah(first, "unlink"));
+        Expect(0, "the daemon is not running", Sfah(other, "status"));
+        Expect(0, "no mismatches with stock csc", Sfah(first, "verify"));
+        Expect(0, "uses stock csc again", Sfah(first, "unlink"));
         Expect(0, "", Sfah(first, "stop"));
     }
 

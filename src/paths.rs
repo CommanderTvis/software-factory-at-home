@@ -14,7 +14,9 @@ pub fn home() -> io::Result<PathBuf> {
         Some(path) => std::path::absolute(path)?,
         None => env::home_dir()
             .map(|home| home.join(".sfah"))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "не найдена домашняя папка"))?,
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "the home folder is not found")
+            })?,
     };
     private_dir(&path)?;
     Ok(path)
@@ -205,7 +207,7 @@ pub fn short_run(home: &Path) -> io::Result<PathBuf> {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!(
-                "{} создана не этим пользователем или открыта другим, а путь SFAH_HOME слишком длинный для сокета",
+                "{} belongs to another user or is open to others, and the path of SFAH_HOME is too long for a socket",
                 path.display()
             ),
         ));

@@ -21,7 +21,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - `sfah verify`: compiles with stock `csc` and with Software Factory at Home and compares. [0] mismatches in [N] edit sequences.
 - After an edit, only the changed files and the files that use a changed name are checked again, across projects too. If that finds an error, the project is checked again without the cache before you hear about it.
 - `sfah doctor`, `status`, `stop`, `unlink`, `uninstall`.
-- A skill that installs all this and tells agents to only type-check while they work, and to build only to run tests or to ship an artifact. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md) (in Russian, like the CLI messages).
+- A skill that installs all this and tells agents to only type-check while they work, and to build only to run tests or to ship an artifact. [How it was tested](docs/skill-evaluation.md). [How the daemon works](docs/architecture.md).
 
 ## What does not
 

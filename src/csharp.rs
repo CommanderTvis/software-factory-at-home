@@ -61,8 +61,8 @@ impl Sdk {
     pub fn find(cwd: &Path) -> io::Result<Self> {
         let dotnet = which("dotnet").or_else(installed_dotnet).ok_or_else(|| {
             advise(
-                "dotnet не найден ни в PATH, ни там, куда его ставят установщик и Homebrew",
-                "нужен .NET SDK, без него не работает и dotnet build",
+                "dotnet is neither in PATH nor where its installer and Homebrew put it",
+                "a .NET SDK is needed, dotnet build does not work without it either",
             )
         })?;
         let pinned = cwd
@@ -116,7 +116,7 @@ impl Sdk {
             } else {
                 Err(advise(
                     resolution_failure(&String::from_utf8_lossy(&output.stderr)),
-                    "нужен этот .NET SDK или другая версия в global.json, без неё не работает и dotnet build",
+                    "this .NET SDK is needed, or another version in global.json; dotnet build does not work without it either",
                 ))
             }
         };
@@ -124,7 +124,7 @@ impl Sdk {
         let installed = run("--list-sdks")?;
         // `dotnet` из PATH может оказаться обёрткой менеджера версий, а нужен настоящий: он стоит рядом с папкой sdk.
         let root = sdk_root(&installed, &version).ok_or_else(|| {
-            io::Error::other(format!("SDK {version} нет в выводе dotnet --list-sdks"))
+            io::Error::other(format!("dotnet --list-sdks does not list SDK {version}"))
         })?;
         Ok(Self {
             version,
@@ -160,7 +160,7 @@ pub fn select(path: &Path) -> Result<Selection, String> {
         let target = match above(directory, &["csproj"])? {
             Some(found) => found,
             None => above(directory, &["slnx", "sln"])?
-                .ok_or_else(|| format!("нет проекта C# для {}", path.display()))?,
+                .ok_or_else(|| format!("no C# project for {}", path.display()))?,
         };
         return Ok(Selection {
             target,
@@ -168,7 +168,7 @@ pub fn select(path: &Path) -> Result<Selection, String> {
         });
     }
     if !path.is_dir() {
-        return Err(format!("нет такого файла или папки: {}", path.display()));
+        return Err(format!("no such file or folder: {}", path.display()));
     }
     if let Some(target) = above(path, &["slnx", "sln", "csproj"])? {
         // Своя папка решения или проекта проверяется целиком, вложенная сужает показ.
@@ -189,7 +189,7 @@ pub fn select(path: &Path) -> Result<Selection, String> {
         }
     }
     Err(format!(
-        "не найдено решение или проект C# для {}",
+        "no C# solution or project found for {}",
         path.display()
     ))
 }
@@ -215,7 +215,7 @@ fn above(start: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, String> {
 fn ambiguous(found: &[PathBuf]) -> String {
     let names: Vec<_> = found.iter().map(|p| p.display().to_string()).collect();
     format!(
-        "подходит несколько файлов, укажите нужный: sfah check <файл>\n  {}",
+        "several files match, name one: sfah check <file>\n  {}",
         names.join("\n  ")
     )
 }
@@ -295,7 +295,7 @@ fn resolution_failure(errors: &str) -> String {
         field("global.json file: "),
     ) {
         (Some(version), Some(file)) => {
-            format!("не установлен .NET SDK {version}, который требует {file}")
+            format!(".NET SDK {version}, which {file} requires, is not installed")
         }
         _ => errors.trim().to_owned(),
     }

@@ -49,7 +49,7 @@ fn reach(endpoint: &str, timeout: Duration) -> io::Result<Stream> {
 fn silent(error: io::Error, who: &str) -> io::Error {
     match error.kind() {
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
-            io::Error::new(io::ErrorKind::TimedOut, format!("{who} не отвечает"))
+            io::Error::new(io::ErrorKind::TimedOut, format!("{who} does not answer"))
         }
         _ => error,
     }
@@ -73,7 +73,7 @@ pub fn ask(endpoint: &str, op: &str, id: &str, timeout: Duration) -> io::Result<
         ..Request::default()
     };
     protocol::write(&mut stream, &request)?;
-    protocol::read(&mut stream).map_err(|error| silent(error, "собеседник"))
+    protocol::read(&mut stream).map_err(|error| silent(error, "the other side"))
 }
 
 /// Передаёт запрос и ждёт ответа. В `heard` остаётся, успел ли демон начать работу над запросом.
@@ -85,11 +85,11 @@ fn converse(
 ) -> io::Result<Response> {
     stream.limit_writes(patience.answer);
     stream.limit_reads(patience.answer);
-    protocol::write(&mut stream, request).map_err(|error| silent(error, "демон"))?;
+    protocol::write(&mut stream, request).map_err(|error| silent(error, "the daemon"))?;
     let mut starting: Option<Instant> = None;
     loop {
         let response: Response =
-            protocol::read(&mut stream).map_err(|error| silent(error, "демон"))?;
+            protocol::read(&mut stream).map_err(|error| silent(error, "the daemon"))?;
         let Some(stage) = response.stage else {
             return Ok(response);
         };
@@ -103,7 +103,7 @@ fn converse(
             // Соединение закрывается здесь же, и демон снимает запрос: две компиляции не пишут в одни файлы.
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "воркер запускается слишком долго",
+                "the worker takes too long to start",
             ));
         }
     }
@@ -152,7 +152,7 @@ pub fn compile(request: &Request) -> io::Result<Response> {
     let endpoint = paths::daemon_endpoint(&home)?;
     let mark = failure_mark(&endpoint);
     if failed_recently(&mark) {
-        return Err(io::Error::other("демон недавно был недоступен"));
+        return Err(io::Error::other("the daemon was unavailable a moment ago"));
     }
     let result = reach(&endpoint, patience.daemon)
         .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))
@@ -203,7 +203,7 @@ pub fn request_running(request: &Request) -> io::Result<Option<Response>> {
         }
         // Демон уже завершался, например его остановили одновременно из другого терминала.
         Err(error) if stopping && is_lost(&error) => Ok(Some(Response::default())),
-        Err(error) => Err(silent(error, "демон")),
+        Err(error) => Err(silent(error, "the daemon")),
     }
 }
 
@@ -251,7 +251,7 @@ fn spawn() -> io::Result<Child> {
 fn start(endpoint: &str, timeout: Duration) -> io::Result<Stream> {
     // Процесс демона не бывает его клиентом. Иначе ошибка в разборе аргументов запускала бы демонов без конца.
     if std::env::var_os(DAEMON_MARK).is_some() {
-        return Err(io::Error::other("демон не может запустить сам себя"));
+        return Err(io::Error::other("the daemon cannot start itself"));
     }
     let started = Instant::now();
     // Лишний демон безвреден: второй экземпляр не получит блокировку и завершится.
@@ -267,7 +267,7 @@ fn start(endpoint: &str, timeout: Duration) -> io::Result<Stream> {
         {
             if !status.success() {
                 return Err(io::Error::other(format!(
-                    "демон не запустился ({status}), журнал: logs/daemon-stderr.log"
+                    "the daemon did not start ({status}), log: ~/.sfah/logs/daemon-stderr.log"
                 )));
             }
             child = None;
