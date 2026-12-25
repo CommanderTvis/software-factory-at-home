@@ -103,7 +103,7 @@ internal sealed class Search(IReadOnlyDictionary<string, string> options, string
             }
         }
 
-        output.WriteLine($"\nпоследовательностей {finished}, шагов {totals.Steps}, из них зелёных {totals.Green}, полных проверок {totals.FullChecks}, сборок стоковым csc {totals.StockChecks}, dotnet build в worktree {totals.Builds}, {watch.Elapsed.TotalSeconds:0} с");
+        output.WriteLine($"\nпоследовательностей {finished}, шагов {totals.Steps}, из них сверено с полной проверкой {totals.Compared}, зелёных {totals.Green}, полных проверок {totals.FullChecks}, сборок стоковым csc {totals.StockChecks}, dotnet build в worktree {totals.Builds}, {watch.Elapsed.TotalSeconds:0} с");
         output.WriteLine($"правок {totals.Edits}, проверено как правка {totals.IncrementalEdits}; ответов проектов: правкой {totals.Incremental}, целиком {totals.Whole}, из кэша {totals.Cached}; доля правок {totals.IncrementalShare:0.00}");
         foreach (var (reason, count) in totals.Refusals)
             output.WriteLine($"не проверено ни с кэшем, ни без него, {count}: {reason}");

@@ -249,9 +249,9 @@ internal sealed class MachineCheck : IDisposable
         }
     }
 
-    /// <summary>Короткие папки сокетов живут вне SFAH_HOME.</summary>
+    /// <summary>Короткие папки сокетов живут вне SFAH_HOME. Рядом лежат и временные папки чужих воркеров, их трогать нельзя.</summary>
     private static IEnumerable<string> SocketDirectories() =>
-        Windows ? [] : Directory.EnumerateDirectories("/tmp", "sfah-*").Where(d => !Path.GetFileName(d).StartsWith("sfah-check.", StringComparison.Ordinal));
+        Windows ? [] : Directory.EnumerateDirectories("/tmp", "sfah-*").Where(d => Path.GetFileName(d)[5..] is { Length: 16 } hash && hash.All(char.IsAsciiHexDigitLower));
 
     public void Dispose()
     {

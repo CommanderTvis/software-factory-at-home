@@ -13,6 +13,12 @@ internal sealed class Totals
     /// <summary>Правки кода, сколько из них хоть в одном проекте проверены как правка, и сколько проектов ответили каждым путём.</summary>
     public int Edits, IncrementalEdits, Cached, Incremental, Whole;
 
+    /// <summary>
+    /// Шаги, ответ которых сверен с полной проверкой: отдельной или той, что делает сам воркер. С --self-check остальные ответы
+    /// (из кэша или сразу полные) ни с чем не сверяются.
+    /// </summary>
+    public int Compared;
+
     /// <summary>Шаги, на которых проверка не состоялась и в эталоне тоже, по причинам.</summary>
     public SortedDictionary<string, int> Refusals { get; } = new(StringComparer.Ordinal);
 
@@ -57,6 +63,7 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
             Arena.OnThreads(trees, tree => expected[tree] = external || ours[tree].ExitCode == Outcome.NotChecked
                 ? full.Check(states[tree], binary) : ours[tree] with { Problem = null });
 
+            totals.Compared += ours.Count(answer => external || answer.ExitCode == Outcome.NotChecked || answer.Served.Incremental > 0);
             for (var tree = 0; tree < trees; tree++)
             {
                 Count(round[tree], before[tree], previous[tree], expected[tree], ours[tree], number == 0);
