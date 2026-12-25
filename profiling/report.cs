@@ -108,7 +108,7 @@ internal static class Page
 
     private static readonly Figure[] Figures =
     [
-        new("Looking for compile errors", "This is all an agent needs after an edit, and our skill tells agents to do only this. Neither side writes a DLL or runs code analyzers.", ("Standard compiler, first worktree", "stock-root-noemit"), ("Standard compiler, second worktree, same process", "stock-worktree-noemit"),
+        new("Looking for compile errors", "This is all an agent needs after an edit, and our skill tells agents to do only this. Neither side writes a DLL or runs code analyzers. The standard compiler has no such command: we wrote a small program that makes it do only this, so that the comparison is fair.", ("Standard compiler, first worktree", "stock-root-noemit"), ("Standard compiler, second worktree, same process", "stock-worktree-noemit"),
             ("Software Factory at Home", ["sfah-root", "sfah-worktree"])),
         new("A full build", "An agent needs this only to run tests or to ship an artifact. Both sides write a DLL and run code analyzers.", First, Second, ("Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"])),
     ];
