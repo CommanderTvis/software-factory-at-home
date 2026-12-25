@@ -17,19 +17,19 @@ DOTNET_NOLOGO = "1"
 
 [tasks."roslyn:fetch"]
 description = "Скачать исходники Roslyn для поддерживаемых SDK и наложить патчи"
-run = "scripts/fetch-roslyn.sh"
+run = "dotnet run --file scripts/build.cs -- fetch"
 
 [tasks."build:roslyn"]
 description = "Собрать Roslyn с патчами для каждого поддерживаемого SDK"
-run = "scripts/build-roslyn.sh"
+run = "dotnet run --file scripts/build.cs -- roslyn"
 
 [tasks."build:worker"]
 description = "Собрать Roslyn с патчами и воркер под каждый поддерживаемый SDK"
-run = "scripts/build-worker.sh"
+run = "dotnet run --file scripts/build.cs -- worker"
 
 [tasks.build]
 description = "Собрать sfah и воркеры в artifacts/dist"
-run = "scripts/build.sh"
+run = "dotnet run --file scripts/build.cs"
 
 [tasks.test]
 description = "Собрать всё и прогнать проверки, включая сквозные на настоящих SDK"

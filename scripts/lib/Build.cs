@@ -1,0 +1,198 @@
+// Цепочка сборки: исходники Roslyn, Roslyn с патчами, воркеры, artifacts/dist. Команды даёт scripts/build.cs, выпуск берёт её отсюда же.
+// Готовое не собирается заново, пока те же исходники, патчи, правила сборки, сама эта программа и то, что она собрала.
+#:include Host.cs
+
+internal static class Build
+{
+    private sealed record Sdk(string Version, string Commit)
+    {
+        public string Framework => $"net{Version.Split('.')[0]}.0";
+    }
+
+    /// <summary>Из dotnet/dotnet берутся только компиляторы, их зависимости и файлы сборки.</summary>
+    private static readonly string[] Sparse = ["src/roslyn/eng", "src/roslyn/src/Compilers", "src/roslyn/src/Dependencies"];
+
+    /// <summary>Меняется вместе с программой сборки и с .NET, который собирает.</summary>
+    private static readonly string Rules = $"{Environment.Version} {Host.Hash(Host.Root, [Host.At("scripts/lib/Build.cs"), Host.At("scripts/lib/Host.cs")])}";
+
+    /// <summary>Шаг цепочки. Без перечисленных SDK — для всех поддерживаемых.</summary>
+    public static void Step(string step, IReadOnlyList<string> versions)
+    {
+        var known = Sdks();
+        if (versions.FirstOrDefault(v => known.All(sdk => sdk.Version != v)) is { } unknown)
+            throw new Refusal($"SDK {unknown} нет в roslyn/versions.txt");
+        var sdks = known.Where(sdk => versions.Count == 0 || versions.Contains(sdk.Version)).ToList();
+        switch (step)
+        {
+            case "fetch":
+                sdks.ForEach(Fetch);
+                break;
+            case "roslyn":
+                sdks.ForEach(Roslyn);
+                break;
+            case "worker":
+                sdks.ForEach(sdk => Worker(sdk, release: false));
+                break;
+            case "dist" when versions.Count == 0:
+                Dist(release: false);
+                break;
+            default:
+                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...] или dist");
+        }
+    }
+
+    /// <summary>Готовый к запуску sfah: bin/sfah и воркеры в libexec/sfah/workers. Для выпуска — без отладочных файлов и путей этой машины.</summary>
+    public static string Dist(bool release)
+    {
+        Host.EmptyTrash();
+        Host.Run("cargo", ["build", "--release"]);
+        var sdks = Sdks();
+        sdks.ForEach(sdk => Worker(sdk, release));
+        var dist = Host.At("artifacts/dist");
+        var files = new Dictionary<string, string> { [$"bin/sfah{Host.Exe}"] = Host.At($"target/release/sfah{Host.Exe}") };
+        foreach (var sdk in sdks)
+        {
+            var worker = WorkerDirectory(sdk);
+            foreach (var file in Host.Files(worker))
+                files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
+        }
+        Host.Mirror(files, dist);
+        Console.WriteLine($"готово: {Path.Combine(dist, "bin", "sfah" + Host.Exe)}");
+        return dist;
+    }
+
+    /// <summary>Версии SDK и коммиты github.com/dotnet/dotnet, из которых собран их Roslyn.</summary>
+    public static List<(string Version, string Commit)> Versions() =>
+        [.. File.ReadLines(Host.At("roslyn/versions.txt")).Where(line => line.Trim() is not "" and not ['#', ..])
+            .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Select(parts => (parts[0], parts[1]))];
+
+    public static string[] Patches(string sdk) =>
+        [.. Directory.GetFiles(Host.At($"roslyn/patches/{sdk}"), "*.patch").Order(StringComparer.Ordinal)];
+
+    private static List<Sdk> Sdks() => [.. Versions().Select(v => new Sdk(v.Version, v.Commit))];
+
+    private static string WorkerDirectory(Sdk sdk) => Host.At($"artifacts/workers/roslyn-{sdk.Version}");
+
+    private static string FetchState(Sdk sdk) => $"{sdk.Commit} {string.Join(',', Sparse)} {Host.Hash(Host.Root, Patches(sdk.Version))}";
+
+    private static string RoslynState(Sdk sdk) => $"{FetchState(sdk)} {Host.Hash(Host.Root, Host.Sources(Host.At("roslyn/build")))} {Rules}";
+
+    private static string WorkerState(Sdk sdk, bool release) => $"{RoslynState(sdk)} {Host.Hash(Host.Root, Host.Sources(Host.At("worker")))} {(release ? "release" : "dev")}";
+
+    /// <summary>Исходники тех коммитов, из которых собран SDK, с нашими патчами: .roslyn/{версия}.</summary>
+    private static void Fetch(Sdk sdk)
+    {
+        var directory = Host.At($".roslyn/{sdk.Version}");
+        var stamp = Path.Combine(directory, ".fetched");
+        var state = FetchState(sdk);
+        if (File.Exists(stamp) && File.ReadAllText(stamp) == state)
+        {
+            Console.WriteLine($"исходники Roslyn для SDK {sdk.Version}: уже есть");
+            return;
+        }
+        Host.Delete(directory);
+        Host.Run("git", ["init", "-q", directory]);
+        void Git(params string[] arguments) => Host.Run("git", ["-C", directory, .. arguments]);
+        // Патчи написаны для LF, а git на Windows поставил бы CRLF. Пути в Roslyn бывают длиннее 260 знаков.
+        Git("config", "core.autocrlf", "false");
+        Git("config", "core.eol", "lf");
+        Git("config", "core.longpaths", "true");
+        Git("remote", "add", "origin", "https://github.com/dotnet/dotnet");
+        Git(["sparse-checkout", "set", "--cone", .. Sparse]);
+        Git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", sdk.Commit);
+        Git("checkout", "-q", "FETCH_HEAD");
+        Git(["apply", "--whitespace=nowarn", .. Patches(sdk.Version)]);
+        File.WriteAllText(stamp, state);
+        Console.WriteLine($"исходники Roslyn для SDK {sdk.Version}: {sdk.Commit}");
+    }
+
+    /// <summary>Roslyn с патчами: artifacts/roslyn/{версия}.</summary>
+    private static void Roslyn(Sdk sdk)
+    {
+        Fetch(sdk);
+        var target = Host.At($"artifacts/roslyn/{sdk.Version}");
+        Once($"Roslyn с патчами для SDK {sdk.Version}", $"roslyn-{sdk.Version}", RoslynState(sdk), target, () =>
+        {
+            var stock = Path.Combine(SdkDirectory(sdk), "Roslyn", "bincore");
+            var source = Host.At($".roslyn/{sdk.Version}/src/roslyn/src/Compilers");
+            var prepared = Host.At($"artifacts/obj/roslyn-{sdk.Version}");
+            Host.Delete(prepared);
+            Tool("roslyn/build/prepare");
+            Prepare("Microsoft.CodeAnalysis", "Core/Portable/CodeAnalysisResources.resx");
+            Prepare("Microsoft.CodeAnalysis.CSharp", "CSharp/Portable/CSharpResources.resx");
+            Host.Run("dotnet",
+            [
+                "build", .. Host.Frugal, "-noAutoResponse", "-v", "q", "-c", "Release",
+                Path.Combine(source, "CSharp", "Portable", "Microsoft.CodeAnalysis.CSharp.csproj"),
+                $"-p:DirectoryBuildPropsPath={Host.Slashes(Host.At("roslyn/build/Compiler.props"))}",
+                $"-p:DirectoryBuildTargetsPath={Host.Slashes(Host.At("roslyn/build/Compiler.targets"))}",
+                "-p:ImportDirectoryPackagesProps=false",
+                "-p:TargetFrameworks=net10.0", "-p:DotNetBuildSourceOnly=true",
+                $"-p:PreparedDir={Host.Slashes(prepared)}", $"-p:CompilerObj={Host.Slashes(prepared)}",
+                "-o", target,
+            ]);
+
+            void Prepare(string assembly, string resources) =>
+                Host.Run("dotnet", [Host.At("artifacts/prepare/prepare.dll"), Path.Combine(stock, assembly + ".dll"), Path.Combine(source, resources), assembly, prepared]);
+        });
+    }
+
+    /// <summary>Воркер под SDK: artifacts/workers/roslyn-{версия}. Рядом с ним лежат сборки Roslyn с патчами.</summary>
+    private static void Worker(Sdk sdk, bool release)
+    {
+        Roslyn(sdk);
+        var target = WorkerDirectory(sdk);
+        Once($"воркер для SDK {sdk.Version}", $"worker-{sdk.Version}", WorkerState(sdk, release), target, () =>
+        {
+            string[] patched = [.. new[] { "Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.CSharp.dll" }.Select(name => Host.At($"artifacts/roslyn/{sdk.Version}/{name}"))];
+            var opened = Host.At($"artifacts/publicized/{sdk.Version}");
+            var objects = Host.At($"artifacts/obj/{sdk.Version}");
+            Host.Delete(objects);
+            Tool("worker/publicize");
+            Host.Run("dotnet", [Host.At("artifacts/publicize/publicize.dll"), opened, .. patched]);
+            string[] clean = release ? ["-p:DebugType=none", "-p:DebugSymbols=false", $"-p:PathMap={Host.Root}{Path.DirectorySeparatorChar}=/sfah/"] : [];
+            Host.Run("dotnet",
+            [
+                "build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/Sfah.Worker.Roslyn.csproj"),
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:PublicizedDir={Host.Slashes(opened)}",
+                $"-p:BaseIntermediateOutputPath={Host.Slashes(objects)}/", .. clean,
+                "-o", target,
+            ]);
+            foreach (var file in patched)
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+        });
+    }
+
+    /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>
+    private static void Tool(string project) =>
+        Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At(project), "-o", Host.At($"artifacts/{Path.GetFileName(project)}")]);
+
+    /// <summary>
+    /// Собирает папку, если изменились исходники или то, что в ней лежит. Отметка пишется последней и отдельно от результата,
+    /// поэтому прерванная сборка и испорченный файл собираются заново, с пустой папки.
+    /// </summary>
+    private static void Once(string what, string name, string state, string target, Action build)
+    {
+        var stamp = Host.At($"artifacts/stamps/{name}");
+        string Done() => $"{state} {Host.Hash(target, Host.Files(target))}";
+        if (File.Exists(stamp) && File.ReadAllText(stamp) == Done())
+        {
+            Console.WriteLine($"{what}: уже собран");
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
+        File.Delete(stamp);
+        Host.Delete(target);
+        build();
+        File.WriteAllText(stamp, Done());
+        Console.WriteLine($"{what}: {target}");
+    }
+
+    private static string SdkDirectory(Sdk sdk)
+    {
+        // Строка вида: 10.0.404 [/usr/share/dotnet/sdk]
+        var line = Host.Output("dotnet", "--list-sdks").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith(sdk.Version + " [", StringComparison.Ordinal))
+            ?? throw new Refusal($"не установлен .NET SDK {sdk.Version}, его ставит scripts/mise install");
+        return Path.Combine(line[(sdk.Version.Length + 2)..^1], sdk.Version);
+    }
+}

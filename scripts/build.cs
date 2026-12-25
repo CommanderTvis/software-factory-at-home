@@ -1,0 +1,10 @@
+#!/usr/bin/env dotnet
+// Собирает sfah на Linux, macOS и Windows. Устройство цепочки: lib/Build.cs.
+//
+//   dotnet run --file scripts/build.cs                      всё, результат в artifacts/dist
+//   dotnet run --file scripts/build.cs -- fetch [SDK...]    только исходники Roslyn с патчами, .roslyn/<SDK>
+//   dotnet run --file scripts/build.cs -- roslyn [SDK...]   и Roslyn с патчами, artifacts/roslyn/<SDK>
+//   dotnet run --file scripts/build.cs -- worker [SDK...]   и воркер, artifacts/workers/roslyn-<SDK>
+#:include lib/Build.cs
+
+return Host.Script(() => Build.Step(args.FirstOrDefault() ?? "dist", args.Skip(1).ToList()));
