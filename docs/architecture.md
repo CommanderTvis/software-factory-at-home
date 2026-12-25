@@ -96,6 +96,8 @@ The daemon keeps the memory of all workers within the budget: it evicts caches, 
 
 An idle worker does not hold on to memory. After 30 seconds without requests it collects garbage and returns free pages to the system; the caches stay. When the system reports memory pressure, an idle worker drops its caches and half of its roots after 5 seconds. Under critical pressure it exits, and requests run one at a time. Memory is counted the way the system counts it: footprint on macOS, resident pages on Linux. While there are no requests, the daemon wakes up once every 10 seconds.
 
+`SFAH_HOME` must be a new or empty folder, or one that Software Factory at Home made (it holds the file `sfah-home`). Any other folder is refused, and builds use the stock `csc`: `sfah uninstall` deletes `bin`, `cache`, `logs`, `run` and `tmp` there, and the daemon clears old files from `tmp`.
+
 If the path to `SFAH_HOME` is too long for a socket (104 bytes on macOS, 108 on Linux), the sockets live in `/tmp/sfah-<hash of the path>`, accessible only to the owner. macOS specifics and the check to run on a Mac are in `docs/macos.md`.
 
 When a client has gone, the daemon frees its slot at once and asks the worker to abort the request. An aborted compilation enters neither the disk cache nor the roots, while projects of the same request that are already finished stay. `sfah stop` ends the workers together with their MSBuild: a check answers that the daemon has been stopped (code 2), and a build in progress continues with the stock `csc`.

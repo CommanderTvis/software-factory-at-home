@@ -6,18 +6,43 @@ use std::{env, fs, io};
 
 use sha2::{Digest, Sha256};
 
+use crate::advice::advise;
+
+/// Метка: папку состояния завёл sfah, и `sfah uninstall` вправе удалить всё, что в ней лежит под его именами.
+pub const OWNED: &str = "sfah-home";
+
 /// `~/.sfah` или `SFAH_HOME`. Не временная папка: у разных агентов `TMPDIR` бывает разным, а демон один.
 /// Папка доступна только пользователю, поэтому закрыто и всё, что лежит внутри: сокеты, кэш, журналы.
+/// Папка с чужими файлами не годится: sfah сменил бы ей права, чистил бы в ней `tmp`, а при удалении стёр бы чужие `bin` и `cache`.
 pub fn home() -> io::Result<PathBuf> {
-    let path = match env::var_os("SFAH_HOME").filter(|path| !path.is_empty()) {
+    let (path, is_ours) = match env::var_os("SFAH_HOME").filter(|path| !path.is_empty()) {
         // Демон работает в другой папке, и относительный путь означал бы для него другое место.
-        Some(path) => std::path::absolute(path)?,
+        Some(path) => (std::path::absolute(path)?, false),
         None => env::home_dir()
-            .map(|home| home.join(".sfah"))
+            .map(|home| (home.join(".sfah"), true))
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::NotFound, "the home folder is not found")
             })?,
     };
+    // Сначала содержимое, потом метка: соседний процесс кладёт её первой, и непустая папка без неё точно чужая.
+    let is_empty = match fs::read_dir(&path) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    };
+    let mark = path.join(OWNED);
+    if !mark.is_file() {
+        if !is_empty && !is_ours {
+            return Err(advise(
+                format!(
+                    "SFAH_HOME={} already holds other files, sfah needs a folder of its own",
+                    path.display()
+                ),
+                "set SFAH_HOME to a new or empty folder, or unset it to use ~/.sfah",
+            ));
+        }
+        private_dir(&path)?;
+        fs::write(mark, "")?;
+    }
     private_dir(&path)?;
     Ok(path)
 }

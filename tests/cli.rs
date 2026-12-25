@@ -414,3 +414,43 @@ fn uninstall_removes_the_program_and_every_link() {
     assert!(!bench.path().join("sfah").exists());
     assert!(!user.join(".local/share/Microsoft").exists());
 }
+
+/// SFAH_HOME указывает на папку, где уже есть чужое: ни одна команда в ней ничего не меняет, а сборка идёт через стоковый csc.
+#[test]
+fn a_folder_with_other_files_is_never_the_state_folder() {
+    let bench = Bench::built();
+    let home = bench.path().join("sfah");
+    let foreign =
+        ["bin/tool", "cache/data", "logs/log", "run/pid", "tmp/draft"].map(|f| home.join(f));
+    for file in &foreign {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "foreign").unwrap();
+    }
+    for args in [&["uninstall"][..], &["stop"], &["status"], &["uninstall"]] {
+        let output = bench.sfah(&home, args);
+        assert_eq!(output.status.code(), Some(2), "{}", text(&output));
+        assert!(
+            text(&output).contains("already holds other files"),
+            "{}",
+            text(&output)
+        );
+    }
+    assert!(
+        foreign
+            .iter()
+            .all(|file| fs::read_to_string(file).unwrap() == "foreign")
+    );
+    assert_eq!(fs::read_dir(&home).unwrap().count(), foreign.len());
+
+    // В своей папке чужой файл с другим именем переживает удаление.
+    fs::remove_dir_all(&home).unwrap();
+    assert!(bench.sfah(bench.temp.path(), &["status"]).status.success());
+    fs::write(home.join("notes"), "foreign").unwrap();
+    let output = bench.sfah(bench.temp.path(), &["uninstall"]);
+    assert!(output.status.success(), "{}", text(&output));
+    let left: Vec<_> = fs::read_dir(&home)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["notes"]);
+}

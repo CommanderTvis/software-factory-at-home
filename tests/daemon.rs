@@ -1016,6 +1016,7 @@ fn build_passes_when_the_daemon_cannot_start() {
     let bench = Bench::new();
     // Блокировка лежит в папке run, а вместо папки здесь файл.
     fs::create_dir(bench.path("home")).unwrap();
+    bench.write("home/sfah-home", "");
     bench.write("home/run", "");
     assert_eq!(bench.compile("ok"), "stock ok\n");
     // На Unix до запуска демона дело не доходит, а на Windows причину он записывает сам.
