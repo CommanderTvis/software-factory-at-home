@@ -1,0 +1,42 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+index 86855e8e..054f9e64 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+@@ -1176,7 +1176,7 @@ public override object VisitField(FieldSymbol symbol, TypeCompilationState argum
+                             SyntaxTreeSemanticModel semanticModelWithCachedBoundNodes = null;
+                             if (body != null &&
+                                 forSemanticModel.Syntax is { } semanticModelSyntax &&
+-                                _compilation.SemanticModelProvider is CachingSemanticModelProvider cachingSemanticModelProvider)
++                                _compilation.SemanticModelProvider is CachingSemanticModelProvider { KeepsBoundBodies: true } cachingSemanticModelProvider)
+                             {
+                                 var syntax = body.Syntax;
+                                 semanticModelWithCachedBoundNodes = (SyntaxTreeSemanticModel)cachingSemanticModelProvider.GetSemanticModel(syntax.SyntaxTree, _compilation);
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+index 9abb1128..7f02f901 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+@@ -854,7 +854,7 @@ private void ExecuteAdditionalFileActions(AnalysisScope analysisScope, Cancellat
+         {
+             AnalyzerDriver analyzerDriver = compilation.CreateAnalyzerDriver(analyzers, analyzerManager, severityFilter);
+             newCompilation = compilation
+-                .WithSemanticModelProvider(CachingSemanticModelProvider.Instance)
++                .WithSemanticModelProvider(analyzers.All(static a => a is DiagnosticSuppressor) ? CachingSemanticModelProvider.InstanceWithoutBoundBodies : CachingSemanticModelProvider.Instance)
+                 .WithEventQueue(new AsyncQueue<CompilationEvent>());
+ 
+             var categorizeDiagnostics = false;
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/CachingSemanticModelProvider.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/CachingSemanticModelProvider.cs
+index 4177c378..5a5beee0 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/CachingSemanticModelProvider.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/CachingSemanticModelProvider.cs
+@@ -28,6 +28,11 @@ internal sealed class CachingSemanticModelProvider : SemanticModelProvider
+         // CachingSemanticModelProvider.s_providerCache -> PerCompilationProvider -> Compilation -> CachingSemanticModelProvider
+         public static CachingSemanticModelProvider Instance { get; } = new CachingSemanticModelProvider();
+ 
++        /// <summary>Used when only suppressors are attached: nobody asks for the bodies already bound by the compiler, so they are not kept.</summary>
++        public static CachingSemanticModelProvider InstanceWithoutBoundBodies { get; } = new CachingSemanticModelProvider();
++
++        public bool KeepsBoundBodies => this != InstanceWithoutBoundBodies;
++
+         private static readonly ConditionalWeakTable<Compilation, PerCompilationProvider>.CreateValueCallback s_createProviderCallback
+             = new ConditionalWeakTable<Compilation, PerCompilationProvider>.CreateValueCallback(compilation => new PerCompilationProvider(compilation));
+ 
