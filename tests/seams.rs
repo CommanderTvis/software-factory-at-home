@@ -210,7 +210,7 @@ impl Bench {
             .replace("{shim}", &common::shim());
         fs::write(&targets, content).unwrap();
         let mut command = Command::new("dotnet");
-        command.args(["build", "-m:2", "-nodeReuse:false"]);
+        command.args(["build", "-m:2", "-nodeReuse:false", "-p:SfahLinked=true"]);
         command.arg(format!(
             "-p:CustomAfterMicrosoftCommonTargets={}",
             targets.display()

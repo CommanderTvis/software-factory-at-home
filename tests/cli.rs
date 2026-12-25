@@ -9,6 +9,8 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
+const SDKS: [(&str, &str); 2] = [("10.0.404", "net10.0"), ("11.0.100", "net11.0")];
+
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -29,13 +31,21 @@ struct Bench {
 
 impl Drop for Bench {
     fn drop(&mut self) {
-        let _ = self.sfah(self.temp.path(), &["stop"]);
+        // Программы может уже не быть: её удаляет sfah uninstall.
+        let _ = self
+            .command(&self.program, self.temp.path())
+            .arg("stop")
+            .output();
     }
 }
 
 impl Bench {
     fn new(program: impl Into<PathBuf>) -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        // Пробел в пути достаётся и SFAH_HOME, и репозиториям.
+        let temp = tempfile::Builder::new()
+            .prefix("sfah cli ")
+            .tempdir()
+            .unwrap();
         // Без существующей домашней папки dotnet не запускается.
         fs::create_dir(temp.path().join("user")).unwrap();
         Self {
@@ -80,20 +90,51 @@ impl Bench {
 
     /// Копия примера в отдельном worktree.
     fn sample(&self) -> PathBuf {
-        let root = self.path().join("tree");
-        copy(&repository().join("tests/sample"), &root);
+        let root = self.sample_for("tree", SDKS[0]);
         fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
+        root
+    }
+
+    /// Копия примера вне git.
+    fn sample_for(&self, name: &str, (sdk, framework): (&str, &str)) -> PathBuf {
+        let root = self.path().join(name);
+        copy(&repository().join("tests/sample"), &root);
         fs::write(
             root.join("Directory.Build.props"),
-            "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>",
+            format!("<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>"),
         )
         .unwrap();
         fs::write(
             root.join("global.json"),
-            r#"{"sdk":{"version":"10.0.404"}}"#,
+            format!(r#"{{"sdk":{{"version":"{sdk}"}}}}"#),
         )
         .unwrap();
         root
+    }
+
+    fn git(&self, cwd: &Path, args: &[&str]) {
+        let output = self
+            .command("git", cwd)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {}", text(&output));
+    }
+
+    /// Собирает папку и отвечает, компилировал ли её демон.
+    fn builds_through_sfah(&self, root: &Path) -> bool {
+        self.sfah(root, &["stop"]);
+        let built = self
+            .command("dotnet", root)
+            .args(["build", "--no-incremental", "-m:1", "-nodeReuse:false"])
+            .output()
+            .unwrap();
+        assert!(built.status.success(), "{}", text(&built));
+        let status = self.sfah(root, &["status", "--json"]);
+        let answer: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
+        // Без демона стоковый csc собрал всё: подмену никто не вызывал.
+        answer["running"] == true
     }
 }
 
@@ -152,32 +193,6 @@ fn status_and_stop_do_not_start_the_daemon() {
     let status = bench.sfah(&bench.path(), &["status", "--json"]);
     let answer: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(answer["running"], false);
-}
-
-#[test]
-fn skill_is_installed_once_and_keeps_edits() {
-    let bench = Bench::built();
-    let home = bench.path().join("user");
-    let skills =
-        [".claude", ".agents"].map(|base| home.join(base).join("skills/software-factory-at-home"));
-    let install = || {
-        let output = bench.sfah(&bench.path(), &["install-skill"]);
-        assert!(output.status.success(), "{}", text(&output));
-        stdout(&output)
-    };
-    install();
-    let source = include_str!("../skills/software-factory-at-home/SKILL.md");
-    for skill in &skills {
-        assert_eq!(fs::read_to_string(skill.join("SKILL.md")).unwrap(), source);
-    }
-    assert_eq!(install().matches("уже на месте").count(), 2);
-
-    fs::write(skills[0].join("SKILL.md"), "мои правки").unwrap();
-    assert!(install().contains("SKILL.md.bak1"));
-    assert_eq!(
-        fs::read_to_string(skills[0].join("SKILL.md.bak1")).unwrap(),
-        "мои правки"
-    );
 }
 
 #[test]
@@ -248,7 +263,8 @@ fn unrestored_packages_are_named_with_the_command() {
 #[test]
 fn link_is_reversible_and_doctor_names_the_reasons() {
     let bench = Bench::dist();
-    let root = bench.sample();
+    let root = bench.sample_for("tree", SDKS[0]);
+    bench.git(&root, &["init", "-q"]);
     let run = |args: &[&str], code: i32| {
         let output = bench.sfah(&root, args);
         assert_eq!(output.status.code(), Some(code), "{}", text(&output));
@@ -281,10 +297,118 @@ fn link_is_reversible_and_doctor_names_the_reasons() {
     assert!(imports.join("user.targets").is_file() && !imports.join("sfah.targets").exists());
 
     fs::write(imports.join("sfah.targets"), "<Project />").unwrap();
-    run(&["link"], 2);
+    assert!(run(&["link"], 2).contains("дальше: переименуйте"));
     run(&["unlink"], 2);
     assert_eq!(
         fs::read_to_string(imports.join("sfah.targets")).unwrap(),
         "<Project />"
     );
+}
+
+/// Подключение одного репозитория: действует на все его worktree и не действует ни на что другое.
+#[cfg(target_os = "linux")]
+#[test]
+fn link_ends_at_the_border_of_the_repository() {
+    // У каждого SDK свои демон и папки, поэтому они проверяются одновременно.
+    std::thread::scope(|scope| {
+        for sdk in SDKS {
+            scope.spawn(move || link_one_of_many(sdk));
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn link_one_of_many(sdk: (&str, &str)) {
+    let bench = Bench::dist();
+    let run = |cwd: &Path, args: &[&str], code: i32| {
+        let output = bench.sfah(cwd, args);
+        assert_eq!(output.status.code(), Some(code), "{}", text(&output));
+        text(&output)
+    };
+    let create = |name: &str| {
+        let root = bench.sample_for(name, sdk);
+        fs::write(root.join(".gitignore"), "bin/\nobj/\n").unwrap();
+        bench.git(&root, &["init", "-q"]);
+        bench.git(&root, &["add", "."]);
+        bench.git(&root, &["commit", "-qm", "sample"]);
+        root
+    };
+    let (first, other) = (create("first, 'a' (1)"), create("Other"));
+    let outside = bench.sample_for("outside", sdk);
+
+    assert!(run(&first, &["link"], 0).contains("теперь компилирует"));
+    assert!(bench.builds_through_sfah(&first));
+    assert!(!bench.builds_through_sfah(&other));
+    assert!(!bench.builds_through_sfah(&outside));
+    let status = bench
+        .command("git", &first)
+        .args(["status", "--porcelain"])
+        .output();
+    assert_eq!(text(&status.unwrap()), "");
+
+    // Worktree, созданный после подключения.
+    let second = bench.path().join("second tree");
+    bench.git(
+        &first,
+        &["worktree", "add", "-qb", "second", second.to_str().unwrap()],
+    );
+    assert!(bench.builds_through_sfah(&second));
+    run(&second.join("Core"), &["doctor"], 0);
+    assert!(run(&second, &["link"], 0).contains("уже подключён"));
+
+    assert!(run(&other, &["status"], 0).contains("не подключён"));
+    assert!(run(&other, &["doctor"], 1).contains("исправить: sfah link"));
+    assert!(run(&outside, &["link"], 2).contains("не в репозитории git"));
+    assert!(run(&outside, &["doctor"], 1).contains("не в репозитории git"));
+
+    run(&other, &["link"], 0);
+    assert!(run(&second, &["unlink"], 0).contains("остались подключены: 1"));
+    assert!(!bench.builds_through_sfah(&first));
+    assert!(bench.builds_through_sfah(&other));
+
+    // Регистр отличает папки: сосед с похожим именем не подключён.
+    let lower = create("other");
+    assert!(!bench.builds_through_sfah(&lower));
+
+    // Подключённый репозиторий удалили с диска. С последним отключённым уходит и импорт.
+    run(&first, &["link"], 0);
+    fs::remove_dir_all(&other).unwrap();
+    run(&first, &["unlink"], 0);
+    assert!(!bench.path().join("user/.local/share/Microsoft").exists());
+    assert!(!bench.path().join("sfah/bin/sfah-csc").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn uninstall_removes_the_program_and_every_link() {
+    let mut bench = Bench::dist();
+    let root = bench.sample_for("tree", SDKS[0]);
+    bench.git(&root, &["init", "-q"]);
+    let user = bench.path().join("user");
+
+    // Программу из сборки проекта команда не удаляет.
+    let copy_of_dist = common::dist_program();
+    let output = bench.sfah(&root, &["uninstall"]);
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(copy_of_dist.is_file() && text(&output).contains("ставил не install.sh"));
+
+    let program = user.join("programs/sfah");
+    copy(
+        &copy_of_dist.parent().unwrap().join("../libexec"),
+        &program.join("libexec"),
+    );
+    fs::create_dir(program.join("bin")).unwrap();
+    common::install(&copy_of_dist, &program.join("bin/sfah"));
+    let link = user.join("bin/sfah");
+    fs::create_dir(user.join("bin")).unwrap();
+    std::os::unix::fs::symlink(program.join("bin/sfah"), &link).unwrap();
+    fs::write(program.join("installed"), format!("{}\n", link.display())).unwrap();
+    bench.program = link.clone();
+    for args in [&["check"][..], &["link"], &["uninstall"]] {
+        let output = bench.sfah(&root, args);
+        assert!(output.status.success(), "{}", text(&output));
+    }
+    assert!(!program.exists() && fs::symlink_metadata(&link).is_err());
+    assert!(!bench.path().join("sfah").exists());
+    assert!(!user.join(".local/share/Microsoft").exists());
 }

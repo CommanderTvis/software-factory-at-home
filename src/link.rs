@@ -1,5 +1,5 @@
-//! Связывает sfah с тем, что им пользуется: импорт MSBuild уровня пользователя и скилл агентов.
-//! Здесь же `doctor`, который объясняет, почему сборка не пойдёт через sfah.
+//! Подключает к sfah обычные сборки одного репозитория git. Файл импорта MSBuild лежит у пользователя и один на всех,
+//! в нём список подключённых репозиториев. Здесь же `doctor`, который объясняет, почему сборка не пойдёт через sfah.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,16 +7,20 @@ use std::{env, fs, io};
 
 use serde::Serialize;
 
+use crate::advice::advise;
 use crate::csharp::{self, Sdk};
 use crate::protocol::Request;
+use crate::repository::{self, Repository};
 use crate::{client, paths};
 
 const TARGETS: &str = include_str!("sfah.targets");
-const SKILL: &str = include_str!("../skills/software-factory-at-home/SKILL.md");
-const SKILL_NAME: &str = "software-factory-at-home";
 
 /// По этой строке узнаётся файл, созданный sfah: чужой `sfah.targets` не перезаписывается и не удаляется.
 const OURS: &str = "Создано командой sfah link";
+
+/// После этой строки в файле импорта идут подключённые репозитории.
+const LIST: &str = "<!-- Подключённые репозитории, по строке на каждый. -->\n";
+const ENTRY: &str = "    <SfahLinked Condition=";
 
 /// Имя, под которым MSBuild запускает подмену. По нему программа узнаёт, что вызвана вместо csc.
 pub const SHIM: &str = if cfg!(windows) {
@@ -111,52 +115,132 @@ fn property<'a>(answer: &'a serde_json::Value, name: &str) -> &'a str {
 }
 
 pub struct Change {
+    /// Общая папка git репозитория.
+    pub repository: PathBuf,
     pub targets: PathBuf,
-    pub shim: PathBuf,
     /// Ложь, если всё уже было в нужном состоянии.
     pub changed: bool,
+    /// Сколько репозиториев подключено после команды.
+    pub linked: usize,
 }
 
 fn foreign(targets: &Path) -> io::Error {
-    io::Error::other(format!(
-        "{} создан не sfah, он не изменён: переименуйте его и повторите",
-        targets.display()
-    ))
+    advise(
+        format!("{} создан не sfah, он не изменён", targets.display()),
+        format!("переименуйте {} и повторите команду", targets.display()),
+    )
 }
 
-pub fn link(sdk: &Sdk) -> io::Result<Change> {
+/// Записывает, где лежит файл импорта: `status` и `unlink` узнают это, не спрашивая MSBuild.
+fn record() -> io::Result<PathBuf> {
+    Ok(paths::home()?.join("import"))
+}
+
+fn recorded() -> Option<PathBuf> {
+    let path = PathBuf::from(fs::read_to_string(record().ok()?).ok()?);
+    path.is_file().then_some(path)
+}
+
+/// Команды разных агентов меняют общий файл по очереди. Блокировка держится, пока открыт возвращённый файл.
+fn lock() -> io::Result<fs::File> {
+    let file = fs::File::create(paths::home()?.join("link.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
+/// Файл импорта целиком. Пустая строка, если его нет.
+fn read(targets: &Path) -> io::Result<String> {
+    match fs::read_to_string(targets) {
+        Ok(text) if text.contains(OURS) => Ok(text),
+        Ok(_) => Err(foreign(targets)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// MSBuild читает все файлы из ImportAfter, поэтому недописанный файл готовится этажом выше.
+fn write(targets: &Path, content: &str) -> io::Result<()> {
+    let directory = targets.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(directory)?;
+    let partial = directory
+        .parent()
+        .unwrap_or(directory)
+        .join(format!("sfah.targets.{}", std::process::id()));
+    fs::write(&partial, content)?;
+    fs::rename(&partial, targets)
+}
+
+/// Репозитории из файла импорта. Одна строка условия на каждый, путь в ней в последних кавычках.
+fn repositories(content: &str) -> Vec<PathBuf> {
+    content
+        .lines()
+        .filter(|line| line.starts_with(ENTRY))
+        .filter_map(|line| Some(unescape(line.rsplit('\'').nth(1)?).into()))
+        .collect()
+}
+
+fn is_linked(repositories: &[PathBuf], repository: &Repository) -> bool {
+    repositories.contains(&repository.git)
+        || cfg!(any(windows, target_os = "macos"))
+            && repositories.iter().any(|known| {
+                known.to_string_lossy().to_lowercase()
+                    == repository.git.to_string_lossy().to_lowercase()
+            })
+}
+
+pub fn link(sdk: &Sdk, repository: &Repository) -> io::Result<Change> {
     let shim = shim_path()?;
     let targets = targets_path(sdk)?;
-    let present = fs::read_to_string(&targets);
-    if let Ok(present) = &present
-        && !present.contains(OURS)
-    {
-        return Err(foreign(&targets));
-    }
     let exe = env::current_exe()?;
-    let content = render(&shim);
+    let _lock = lock()?;
+    let present = read(&targets)?;
+    let mut linked = repositories(&present);
+    // Удалённые с диска репозитории из списка уходят.
+    linked.retain(|git| git.exists());
+    // MSBuild сравнивает пути как текст, поэтому рядом с настоящим путём нужен и тот, которым пользуются здесь.
+    for git in [&repository.real, &repository.git] {
+        if git.to_str().is_none() {
+            return Err(advise(
+                format!("путь не в UTF-8: {}", git.display()),
+                "sfah check работает и так, dotnet build берёт стоковый csc",
+            ));
+        }
+        if !linked.contains(git) {
+            linked.push(git.clone());
+        }
+    }
+    let content = render(&shim, &linked);
     let shim_ready = shim_points_to(&shim, &exe);
-    let changed = !shim_ready || present.ok().as_deref() != Some(content.as_str());
-
+    let changed = !shim_ready || present != content;
     if !shim_ready {
         install_shim(&shim, &exe)?;
     }
-    if changed {
-        let directory = targets.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(directory)?;
-        // MSBuild читает все файлы из ImportAfter, поэтому недописанный файл готовится этажом выше.
-        let partial = directory
-            .parent()
-            .unwrap_or(directory)
-            .join(format!("sfah.targets.{}", std::process::id()));
-        fs::write(&partial, content)?;
-        fs::rename(&partial, &targets)?;
+    if present != content {
+        write(&targets, &content)?;
     }
+    fs::write(record()?, targets.to_string_lossy().as_bytes())?;
     Ok(Change {
+        repository: repository.git.clone(),
         targets,
-        shim,
         changed,
+        linked: count(&linked),
     })
+}
+
+/// Один репозиторий может стоять в списке под двумя путями.
+fn count(linked: &[PathBuf]) -> usize {
+    let mut real: Vec<_> = linked.iter().map(|git| repository::real(git)).collect();
+    real.sort();
+    real.dedup();
+    real.len()
+}
+
+/// Подключён ли репозиторий, без вопросов к MSBuild.
+pub fn linked(repository: &Repository) -> bool {
+    recorded()
+        .and_then(|targets| fs::read_to_string(targets).ok())
+        .is_some_and(|content| is_linked(&repositories(&content), repository))
+        && shim_path().is_ok_and(|shim| shim.exists())
 }
 
 fn shim_points_to(shim: &Path, exe: &Path) -> bool {
@@ -190,42 +274,103 @@ fn install_shim(shim: &Path, exe: &Path) -> io::Result<()> {
     fs::rename(&partial, shim)
 }
 
-fn render(shim: &Path) -> String {
+fn render(shim: &Path, repositories: &[PathBuf]) -> String {
     let directory = shim.parent().unwrap_or(Path::new("")).to_string_lossy();
-    // Символы, которые MSBuild или XML понимают по-своему. `%` заменяется первым.
-    let escaped = directory
-        .replace('%', "%25")
-        .replace(';', "%3B")
-        .replace('$', "%24")
-        .replace('@', "%40")
-        .replace('\'', "%27")
-        .replace('&', "&amp;")
-        .replace('<', "&lt;");
+    let entries: String = repositories
+        .iter()
+        .map(|git| {
+            let git = escape(&git.to_string_lossy());
+            // `==` в MSBuild не различает регистр, а на Linux это разные папки.
+            let condition = if cfg!(any(windows, target_os = "macos")) {
+                format!("'$(_SfahGit)' == '{git}'")
+            } else {
+                format!("$(_SfahGit.Equals('{git}'))")
+            };
+            format!("{ENTRY}\"{condition}\">true</SfahLinked>\n")
+        })
+        .collect();
     TARGETS
-        .replace("{directory}", &escaped)
+        .replace("{directory}", &escape(&directory))
         .replace("{shim}", SHIM)
+        .replace(LIST, &format!("{LIST}{entries}"))
+}
+
+/// Символы, которые по-своему понимают MSBuild, его функции или XML.
+fn escape(path: &str) -> String {
+    let mut result = String::new();
+    for character in path.chars() {
+        if "%;$@'\"(),`&<>*?".contains(character) || character.is_ascii_control() {
+            result.push_str(&format!("%{:02X}", character as u32));
+        } else {
+            result.push(character);
+        }
+    }
+    result
+}
+
+fn unescape(text: &str) -> String {
+    let mut parts = text.split('%');
+    let mut result = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let code = part
+            .get(..2)
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match code {
+            Some(code) => {
+                result.push(code.into());
+                result.push_str(&part[2..]);
+            }
+            None => result.push_str(part),
+        }
+    }
+    result
+}
+
+/// Файл импорта, чтобы его убрать. Если записи нет, например удалили `~/.sfah`, путь называет MSBuild.
+fn import(sdk: impl FnOnce() -> io::Result<Sdk>) -> io::Result<PathBuf> {
+    recorded().map_or_else(|| targets_path(&sdk()?), Ok)
+}
+
+/// Отключает один репозиторий. С последним уходят файл импорта и подмена.
+pub fn unlink(
+    sdk: impl FnOnce() -> io::Result<Sdk>,
+    repository: &Repository,
+) -> io::Result<Change> {
+    let targets = import(sdk)?;
+    let _lock = lock()?;
+    let present = read(&targets)?;
+    let before = repositories(&present);
+    let mut linked = before.clone();
+    linked.retain(|git| git.exists() && repository::real(git) != repository.real);
+    if linked.is_empty() {
+        remove(&targets)?;
+    } else if linked != before {
+        write(&targets, &render(&shim_path()?, &linked))?;
+    }
+    Ok(Change {
+        repository: repository.git.clone(),
+        targets,
+        changed: is_linked(&before, repository) || before.contains(&repository.real),
+        linked: count(&linked),
+    })
 }
 
 /// Удаляет только своё: импорт, созданный sfah, и подмену.
-pub fn unlink(sdk: &Sdk) -> io::Result<Change> {
-    let shim = shim_path()?;
-    let targets = targets_path(sdk)?;
-    let changed = match fs::read_to_string(&targets) {
-        Ok(present) if present.contains(OURS) => {
-            fs::remove_file(&targets)?;
-            true
+fn remove(targets: &Path) -> io::Result<()> {
+    if !read(targets)?.is_empty() {
+        fs::remove_file(targets)?;
+        // Папки могла создать эта же программа. Непустые система удалить не даст.
+        for directory in targets.ancestors().skip(1).take(5) {
+            if fs::remove_dir(directory).is_err() {
+                break;
+            }
         }
-        Ok(_) => return Err(foreign(&targets)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
-        Err(error) => return Err(error),
-    };
-    let _ = fs::remove_file(&shim);
-    let _ = fs::remove_file(shim.with_extension(paths::ORIGIN));
-    Ok(Change {
-        targets,
-        shim,
-        changed,
-    })
+    }
+    let shim = shim_path()?;
+    for file in [shim.with_extension(paths::ORIGIN), shim, record()?] {
+        let _ = fs::remove_file(file);
+    }
+    Ok(())
 }
 
 /// Одна проверка `doctor`. Без `fix` всё в порядке.
@@ -274,9 +419,9 @@ pub fn doctor(cwd: &Path) -> io::Result<Vec<Finding>> {
     };
     environment(&mut findings);
     worker(&mut findings, &sdk);
-    let linked = user_import(&mut findings, &sdk)?;
+    let linked = user_import(&mut findings, &sdk, cwd)?;
     match &selection {
-        Ok(selection) => projects(&mut findings, &csharp::projects(&selection.target), linked)?,
+        Ok(selection) => projects(&mut findings, &csharp::projects(&selection.target), &linked)?,
         Err(reason) => findings.push(fine(format!("настройки проектов не проверены: {reason}"))),
     }
     if cfg!(windows) {
@@ -370,45 +515,76 @@ fn worker(findings: &mut Vec<Finding>, sdk: &Sdk) {
     });
 }
 
-fn user_import(findings: &mut Vec<Finding>, sdk: &Sdk) -> io::Result<bool> {
+/// Подключён ли репозиторий этой папки. Возвращает подключённые, если импорт исправен.
+fn user_import(
+    findings: &mut Vec<Finding>,
+    sdk: &Sdk,
+    cwd: &Path,
+) -> io::Result<Option<Vec<PathBuf>>> {
+    let Some(repository) = Repository::find(cwd) else {
+        findings.push(problem(
+            format!(
+                "{} не в репозитории git: dotnet build здесь идёт через стоковый csc",
+                cwd.display()
+            ),
+            "ничего не нужно, sfah check работает и вне git; подключить можно только репозиторий",
+        ));
+        return Ok(None);
+    };
     let (targets, shim) = (targets_path(sdk)?, shim_path()?);
     let name = targets.display();
-    let finding = match fs::read_to_string(&targets) {
-        Err(_) => problem(
-            "sfah не подключён: сборки идут через стоковый csc",
+    let git = repository.git.display();
+    let content = match read(&targets) {
+        Ok(content) => content,
+        Err(_) => {
+            findings.push(problem(
+                format!("{name} создан не sfah"),
+                format!("переименуйте {name} и выполните sfah link"),
+            ));
+            return Ok(None);
+        }
+    };
+    let linked = repositories(&content);
+    let finding = if !is_linked(&linked, &repository) {
+        problem(
+            format!("репозиторий {git} не подключён: dotnet build идёт через стоковый csc"),
             "sfah link",
-        ),
-        Ok(content) if !content.contains(OURS) => problem(
-            format!("{name} создан не sfah"),
-            "переименуйте этот файл и выполните sfah link",
-        ),
-        Ok(content) if content != render(&shim) => problem(
+        )
+    } else if content != render(&shim, &linked) {
+        problem(
             format!("{name} от другой версии sfah или другой SFAH_HOME"),
             "sfah link",
-        ),
-        Ok(_) if !shim.exists() => problem(
+        )
+    } else if !shim.exists() {
+        problem(
             format!("подмены нет или она ведёт в никуда: {}", shim.display()),
             "sfah link",
-        ),
-        Ok(_) if !shim_points_to(&shim, &env::current_exe()?) => problem(
+        )
+    } else if !shim_points_to(&shim, &env::current_exe()?) {
+        problem(
             format!("{} запускает другую сборку sfah", shim.display()),
             "sfah link",
-        ),
-        Ok(_) => fine(format!("подключён: {name}")),
+        )
+    } else {
+        fine(format!("репозиторий {git} подключён: {name}"))
     };
-    let linked = finding.ok;
+    let ready = finding.ok;
     findings.push(finding);
-    Ok(linked)
+    Ok(ready.then_some(linked))
 }
 
 /// Настройки, из-за которых отдельный проект обходит подмену. MSBuild спрашивается о каждом.
-fn projects(findings: &mut Vec<Finding>, projects: &[PathBuf], linked: bool) -> io::Result<()> {
+fn projects(
+    findings: &mut Vec<Finding>,
+    projects: &[PathBuf],
+    linked: &Option<Vec<PathBuf>>,
+) -> io::Result<()> {
     let mut failed = false;
     for chunk in projects.chunks(4) {
         let results: Vec<io::Result<Vec<Finding>>> = std::thread::scope(|scope| {
             let started: Vec<_> = chunk
                 .iter()
-                .map(|project| scope.spawn(move || inspect(project, linked)))
+                .map(|project| scope.spawn(move || inspect(project, linked.as_deref())))
                 .collect();
             started
                 .into_iter()
@@ -431,7 +607,7 @@ fn projects(findings: &mut Vec<Finding>, projects: &[PathBuf], linked: bool) -> 
     Ok(())
 }
 
-fn inspect(project: &Path, linked: bool) -> io::Result<Vec<Finding>> {
+fn inspect(project: &Path, linked: Option<&[PathBuf]>) -> io::Result<Vec<Finding>> {
     let directory = project.parent().unwrap_or(Path::new("."));
     let sdk = Sdk::find(directory)?;
     let ask = |framework: Option<&str>| {
@@ -489,7 +665,22 @@ fn inspect(project: &Path, linked: bool) -> io::Result<Vec<Finding>> {
             format!("{name}: задан свой CscToolExe или CscToolPath"),
             "уберите эти свойства из проекта и Directory.Build.*",
         ));
-    } else if linked && tool != SHIM && !toolset {
+    } else if let Some(linked) = linked
+        && tool != SHIM
+        && !toolset
+    {
+        if let Some(own) = Repository::find(directory)
+            && !is_linked(linked, &own)
+        {
+            // Подмодуль или соседний репозиторий того же решения.
+            return Ok(vec![problem(
+                format!(
+                    "{name}: проект из другого репозитория, {}",
+                    own.git.display()
+                ),
+                format!("(cd {} && sfah link)", quoted(directory)),
+            )]);
+        }
         let wildcard = property(
             &answer,
             "ImportUserLocationsByWildcardAfterMicrosoftCommonTargets",
@@ -520,50 +711,83 @@ fn inspect(project: &Path, linked: bool) -> io::Result<Vec<Finding>> {
     Ok(found)
 }
 
-pub struct Skill {
-    pub path: PathBuf,
-    pub changed: bool,
-    /// Куда сохранён прежний, отличавшийся файл.
-    pub backup: Option<PathBuf>,
-}
-
-/// Кладёт скилл туда, где его ищут Claude Code (`~/.claude/skills`) и Codex (`~/.agents/skills`).
-pub fn install_skill() -> io::Result<Vec<Skill>> {
-    let home = env::home_dir()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "не найдена домашняя папка"))?;
-    let claude = env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| home.join(".claude"), PathBuf::from);
-    [claude, home.join(".agents")]
-        .into_iter()
-        .map(|base| write_skill(base.join("skills").join(SKILL_NAME).join("SKILL.md")))
-        .collect()
-}
-
-fn write_skill(path: PathBuf) -> io::Result<Skill> {
-    let present = fs::read(&path).ok();
-    let changed = present.as_deref() != Some(SKILL.as_bytes());
-    let mut backup = None;
-    if changed {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        // Правки пользователя не теряются: прежние версии получают свободные имена.
-        if let Some(present) = present {
-            let free = (1..)
-                .map(|n| path.with_file_name(format!("SKILL.md.bak{n}")))
-                .find(|candidate| !candidate.exists())
-                .unwrap_or_else(|| path.with_extension("bak"));
-            fs::write(&free, present)?;
-            backup = Some(free);
-        }
-        fs::write(&path, SKILL)?;
+/// Путь для команды, которую агент выполнит как есть.
+fn quoted(path: &Path) -> String {
+    let path = path.display().to_string();
+    if path.contains(' ') {
+        format!("\"{path}\"")
+    } else {
+        path
     }
-    Ok(Skill {
-        path,
-        changed,
-        backup,
-    })
+}
+
+/// Файл, который установщик кладёт рядом с программой. В нём путь ссылки на неё.
+const INSTALLED: &str = "installed";
+
+/// Удаляет всё, что появилось с sfah: подключения всех репозиториев, состояние и саму программу.
+/// Возвращает удалённое и то, что осталось сделать, если программу ставил не установщик.
+pub fn uninstall(
+    sdk: impl FnOnce() -> io::Result<Sdk>,
+) -> io::Result<(Vec<PathBuf>, Option<String>)> {
+    let home = paths::home()?;
+    let program = paths::program()?;
+    let mut removed = Vec::new();
+    // Без записи и без .NET SDK импорт не найти, но и подмены без SDK нет.
+    if let Ok(targets) = import(sdk) {
+        let _lock = lock()?;
+        // Чужой файл с этим именем остаётся на месте.
+        if targets.exists() && remove(&targets).is_ok() {
+            removed.push(targets);
+        }
+    }
+    if let Some(sockets) = paths::daemon_endpoint(&home)
+        .ok()
+        .as_deref()
+        .and_then(|endpoint| Path::new(endpoint).parent())
+        .filter(|sockets| cfg!(unix) && !sockets.starts_with(&home))
+    {
+        let _ = fs::remove_dir(sockets);
+    }
+    // SFAH_HOME могла указывать на папку, где лежит и чужое: удаляются только свои имена.
+    for name in ["bin", "cache", "logs", "run", "tmp"] {
+        remove_all(&home.join(name))?;
+    }
+    for name in ["probe.proj", "link.lock"] {
+        let _ = fs::remove_file(home.join(name));
+    }
+    if fs::remove_dir(&home).is_ok() {
+        removed.push(home);
+    }
+
+    let root = program.parent().and_then(Path::parent);
+    let Some((root, link)) = root.and_then(|root| {
+        let link = fs::read_to_string(root.join(INSTALLED)).ok()?;
+        Some((root, PathBuf::from(link.trim_end_matches('\n'))))
+    }) else {
+        let left = if cfg!(windows) {
+            "программу удалит winget uninstall".to_owned()
+        } else {
+            format!(
+                "программу ставил не install.sh, она осталась: {}",
+                program.display()
+            )
+        };
+        return Ok((removed, Some(left)));
+    };
+    if fs::canonicalize(&link).is_ok_and(|target| target == program) {
+        fs::remove_file(&link)?;
+        removed.push(link);
+    }
+    remove_all(root)?;
+    removed.push(root.to_path_buf());
+    Ok((removed, None))
+}
+
+fn remove_all(directory: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -571,10 +795,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rendered_targets_have_no_placeholders() {
-        let text = render(Path::new("/home/a & b $x/.sfah/bin/sfah-csc"));
-        assert!(text.contains("/home/a &amp; b %24x/.sfah/bin"));
-        assert!(text.contains(OURS));
+    fn rendered_targets_keep_the_repositories() {
+        let repositories: Vec<PathBuf> =
+            ["/home/a & b $x/%41 'q' (1), `;@.git", "/дом/проект/.git"]
+                .map(PathBuf::from)
+                .into();
+        let text = render(
+            Path::new("/home/a & b $x/.sfah/bin/sfah-csc"),
+            &repositories,
+        );
+        assert!(text.contains("/home/a %26 b %24x/.sfah/bin"));
+        assert!(text.contains(OURS) && text.contains(LIST));
         assert!(!text.contains("{directory}") && !text.contains("{shim}"));
+        assert_eq!(super::repositories(&text), repositories);
+        assert!(super::repositories(TARGETS).is_empty());
     }
 }

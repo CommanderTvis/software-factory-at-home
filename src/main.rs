@@ -1,5 +1,6 @@
 //! sfah: один демон компиляции на всю машину с кэшем, общим для всех git worktree.
 
+mod advice;
 mod channel;
 mod client;
 mod csharp;
@@ -11,6 +12,7 @@ mod protocol;
 mod queue;
 mod relief;
 mod report;
+mod repository;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -20,9 +22,11 @@ use std::{env, io};
 use clap::{Args, Parser, Subcommand};
 use serde_json::json;
 
+use advice::advise;
 use csharp::{Replaced, Sdk};
 use protocol::{DaemonStatus, Request, Response};
 use report::Report;
+use repository::Repository;
 
 /// В коде есть ошибки, `verify` нашёл расхождение или `doctor` нашёл проблему.
 const EXIT_ERRORS: u8 = 1;
@@ -67,24 +71,24 @@ enum Commands {
     /// Собрать стоковым csc и через sfah и сравнить результаты
     #[command(help_template = TEMPLATE, override_usage = "sfah verify [ПАРАМЕТРЫ] [ПУТЬ]", after_help = "Пример: sfah verify -c Release\n\nКоды выхода: 0 совпало, 1 расхождение, 2 сравнить не удалось.")]
     Verify(VerifyArgs),
-    /// Подключить sfah вместо csc в сборках dotnet этого пользователя
-    #[command(help_template = TEMPLATE, after_help = "Добавляет один файл импорта MSBuild и называет его. Отменить: sfah unlink")]
+    /// Подключить sfah вместо csc в сборках dotnet этого репозитория git
+    #[command(help_template = TEMPLATE, after_help = "Действует на все worktree репозитория, нынешние и будущие. Файлы репозитория не меняются.\nОтменить: sfah unlink")]
     Link,
-    /// Вернуть стоковый csc
+    /// Вернуть этому репозиторию стоковый csc
     #[command(help_template = TEMPLATE)]
     Unlink,
     /// Найти причины, по которым сборка не пойдёт через sfah
     #[command(help_template = TEMPLATE, override_usage = "sfah doctor [ПАРАМЕТРЫ]", after_help = "Пример: sfah doctor --json\n\nКоды выхода: 0 всё в порядке, 1 есть проблемы, 2 проверить не удалось.")]
     Doctor(Format),
-    /// Положить скилл sfah туда, где его ищут Claude Code и Codex
-    #[command(help_template = TEMPLATE)]
-    InstallSkill,
-    /// Показать воркеры, память и попадания в кэш
+    /// Показать воркеры, память, попадания в кэш и подключён ли репозиторий
     #[command(help_template = TEMPLATE, override_usage = "sfah status [ПАРАМЕТРЫ]", after_help = "Пример: sfah status --json")]
     Status(Format),
     /// Остановить демон и воркеры
     #[command(help_template = TEMPLATE)]
     Stop,
+    /// Удалить программу, её кэш и подключения всех репозиториев
+    #[command(help_template = TEMPLATE)]
+    Uninstall,
     /// Скомпилировать вместо csc (вызывается из MSBuild)
     #[command(hide = true)]
     Csc {
@@ -164,15 +168,21 @@ fn main() -> ExitCode {
         Commands::Doctor(format) | Commands::Status(format) => format.json,
         _ => false,
     };
+    // Что делать, если сам отказ этого не сказал.
+    let fallback = match &command {
+        Commands::Check(_) | Commands::Verify(_) => "dotnet build; причину назовёт sfah doctor",
+        Commands::Doctor(_) => "dotnet build",
+        _ => "sfah doctor",
+    };
     let result = match command {
         Commands::Check(args) => check(&args),
         Commands::Verify(args) => verify(&args),
         Commands::Link => connect(),
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
-        Commands::InstallSkill => install_skill(),
         Commands::Status(format) => status(format),
         Commands::Stop => stop(),
+        Commands::Uninstall => uninstall(),
         Commands::Csc { args } => return compile(&args),
         Commands::Daemon => daemon::run().map(|()| ExitCode::SUCCESS),
         Commands::Machine { pids } => {
@@ -181,13 +191,14 @@ fn main() -> ExitCode {
         }
     };
     result.unwrap_or_else(|error| {
+        let next = advice::next(&error).unwrap_or(fallback);
         if json {
             println!(
                 "{}",
-                json!({ "exitCode": EXIT_FAILED, "error": error.to_string() })
+                json!({ "exitCode": EXIT_FAILED, "error": error.to_string(), "next": next })
             );
         } else {
-            eprintln!("sfah: {error}");
+            eprintln!("sfah: {error}\nдальше: {next}");
         }
         ExitCode::from(EXIT_FAILED)
     })
@@ -196,16 +207,24 @@ fn main() -> ExitCode {
 /// Настоящий путь от пользователя: демон и MSBuild видят пути без символических ссылок.
 fn selection(cwd: &Path, path: Option<&Path>) -> io::Result<csharp::Selection> {
     let path = path.map_or_else(|| cwd.to_path_buf(), |path| cwd.join(path));
-    let real = path
-        .canonicalize()
-        .map_err(|_| io::Error::other(format!("нет такого файла или папки: {}", path.display())))?;
+    let real = path.canonicalize().map_err(|_| {
+        advise(
+            format!("нет такого файла или папки: {}", path.display()),
+            "назовите существующий путь или выполните команду без пути в корне репозитория",
+        )
+    })?;
     // На Windows canonicalize добавляет префикс \\?\, который не понимает MSBuild.
     let real = if cfg!(windows) {
         std::path::absolute(&path)?
     } else {
         real
     };
-    let mut selection = csharp::select(&real).map_err(io::Error::other)?;
+    let mut selection = csharp::select(&real).map_err(|reason| {
+        advise(
+            reason,
+            "та же команда с путём к .slnx, .sln или .csproj, например sfah check App/App.csproj",
+        )
+    })?;
     // Пока пользователь не назвал путь, папка, из которой он спрашивает, ничего не сужает.
     if path == cwd {
         selection.only = None;
@@ -219,7 +238,7 @@ fn run(op: &str, target: &Path, build: &Build) -> io::Result<Response> {
     let sdk = Sdk::find(directory)?;
     let worker = sdk
         .worker()
-        .ok_or_else(|| io::Error::other(unsupported(&sdk)))?;
+        .ok_or_else(|| advise(unsupported(&sdk), "dotnet build"))?;
     let response = client::request(&Request {
         op: op.into(),
         worker: Some(worker),
@@ -308,6 +327,10 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
             restore.join(" && ")
         )
     });
+    let hint = hint.or_else(|| {
+        (code == EXIT_FAILED)
+            .then(|| "дальше: sfah check --no-cache, а если не поможет, dotnet build".to_owned())
+    });
 
     if args.format.json {
         let (diagnostics, omitted) = report.first(args.limit.unwrap_or(0));
@@ -383,6 +406,13 @@ fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
         response.projects,
         response.milliseconds / 1000.0
     );
+    match code {
+        EXIT_ERRORS => println!(
+            "дальше: собрать стоковым компилятором, dotnet build -p:SfahDisabled=true, и сообщить о расхождении"
+        ),
+        EXIT_FAILED => println!("дальше: dotnet build"),
+        _ => {}
+    }
     Ok(ExitCode::from(code))
 }
 
@@ -446,18 +476,33 @@ fn compile_in_daemon(replaced: &Replaced, args: &[OsString]) -> Option<Response>
         .filter(|response| response.error.is_none())
 }
 
+/// Репозиторий текущей папки. Подключить папку вне git нельзя: нечем ограничить действие подключения.
+fn repository() -> io::Result<Repository> {
+    let cwd = env::current_dir()?;
+    Repository::find(&cwd).ok_or_else(|| {
+        advise(
+            format!(
+                "{} не в репозитории git, а подключается только репозиторий",
+                cwd.display()
+            ),
+            "sfah check работает и здесь, dotnet build берёт стоковый csc",
+        )
+    })
+}
+
 fn connect() -> io::Result<ExitCode> {
+    let repository = repository()?;
     let sdk = Sdk::find(&env::current_dir()?)?;
-    let change = link::link(&sdk)?;
+    let change = link::link(&sdk, &repository)?;
     println!(
-        "{}\nфайл импорта: {}\nподмена csc: {}\nотменить: sfah unlink",
+        "{}\nрепозиторий: {} (со всеми worktree)\nфайл импорта: {}\nотменить: sfah unlink",
         if change.changed {
-            "dotnet build теперь компилирует C# через sfah"
+            "dotnet build в этом репозитории теперь компилирует C# через sfah"
         } else {
-            "sfah уже подключён, ничего не изменено"
+            "репозиторий уже подключён, ничего не изменено"
         },
+        change.repository.display(),
         change.targets.display(),
-        change.shim.display()
     );
     if sdk.worker().is_none() {
         println!("внимание: {}; подробности: sfah doctor", unsupported(&sdk));
@@ -466,19 +511,42 @@ fn connect() -> io::Result<ExitCode> {
 }
 
 fn disconnect() -> io::Result<ExitCode> {
-    let sdk = Sdk::find(&env::current_dir()?)?;
-    let change = link::unlink(&sdk)?;
-    if change.changed {
+    let cwd = env::current_dir()?;
+    let change = link::unlink(|| Sdk::find(&cwd), &repository()?)?;
+    println!(
+        "{}: {}",
+        if change.changed {
+            "dotnet build в этом репозитории снова использует стоковый csc"
+        } else {
+            "репозиторий не был подключён"
+        },
+        change.repository.display()
+    );
+    if change.linked > 0 {
+        println!("другие репозитории остались подключены: {}", change.linked);
+    } else if change.changed {
         println!(
-            "dotnet build снова использует стоковый csc\nудалены {} и {}",
-            change.targets.display(),
-            change.shim.display()
-        );
-    } else {
-        println!(
-            "sfah не был подключён, файла нет: {}",
+            "подключённых репозиториев больше нет, удалён {}",
             change.targets.display()
         );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn uninstall() -> io::Result<ExitCode> {
+    let request = Request {
+        op: "stop".into(),
+        ..Request::default()
+    };
+    // Молчащий демон не мешает: он завершится сам, когда не найдёт своей программы.
+    let _ = client::request_running(&request);
+    let (removed, left) = link::uninstall(|| Sdk::find(&env::current_dir()?))?;
+    println!("sfah удалён, dotnet build везде использует стоковый csc");
+    for path in removed {
+        println!("удалено: {}", path.display());
+    }
+    if let Some(left) = left {
+        println!("осталось: {left}");
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -490,6 +558,11 @@ fn doctor(format: Format) -> io::Result<ExitCode> {
     if format.json {
         println!("{}", json!({ "exitCode": code, "findings": findings }));
     } else {
+        if problems > 0 {
+            println!("dotnet build здесь не идёт через sfah или идёт не весь, причин: {problems}");
+        } else {
+            println!("dotnet build компилирует через sfah");
+        }
         for finding in &findings {
             let mark = if finding.ok {
                 "ок"
@@ -501,28 +574,8 @@ fn doctor(format: Format) -> io::Result<ExitCode> {
                 println!("  исправить: {fix}");
             }
         }
-        if problems > 0 {
-            println!("проблем: {problems}");
-        } else {
-            println!("dotnet build компилирует через sfah");
-        }
     }
     Ok(ExitCode::from(code))
-}
-
-fn install_skill() -> io::Result<ExitCode> {
-    for skill in link::install_skill()? {
-        let state = if skill.changed {
-            "записан"
-        } else {
-            "уже на месте"
-        };
-        println!("{state}: {}", skill.path.display());
-        if let Some(backup) = skill.backup {
-            println!("  прежний файл сохранён: {}", backup.display());
-        }
-    }
-    Ok(ExitCode::SUCCESS)
 }
 
 fn status(format: Format) -> io::Result<ExitCode> {
@@ -533,13 +586,29 @@ fn status(format: Format) -> io::Result<ExitCode> {
     let response = client::request_running(&request)?;
     let running = response.is_some();
     let daemon = response.and_then(|response| response.daemon);
+    let repository = env::current_dir()
+        .ok()
+        .and_then(|cwd| Repository::find(&cwd))
+        .map(|repository| (link::linked(&repository), repository.git));
     if format.json {
-        println!("{}", json!({ "running": running, "daemon": daemon }));
+        let repository = repository.map(|(linked, git)| json!({ "git": git, "linked": linked }));
+        println!(
+            "{}",
+            json!({ "running": running, "daemon": daemon, "repository": repository })
+        );
     } else {
         match daemon {
             Some(daemon) => print!("{}", describe(&daemon)),
             None if running => println!("демон работает, но не сообщил своё состояние"),
             None => println!("демон не запущен: он поднимется сам при sfah check или сборке"),
+        }
+        match repository {
+            Some((true, git)) => println!("репозиторий {} подключён", git.display()),
+            Some((false, git)) => println!(
+                "репозиторий {} не подключён, dotnet build идёт через стоковый csc; подключить: sfah link",
+                git.display()
+            ),
+            None => println!("папка не в репозитории git, dotnet build идёт через стоковый csc"),
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -629,7 +698,7 @@ fn describe(daemon: &DaemonStatus) -> String {
         }
         if stats.mismatches > 0 {
             text.push_str(&format!(
-                "  ВНИМАНИЕ: расхождений с кэшем {}, проверьте: sfah verify\n",
+                "  расхождений с кэшем {}, дальше: sfah verify\n",
                 stats.mismatches
             ));
         }

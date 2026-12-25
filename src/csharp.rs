@@ -7,6 +7,7 @@ use std::{env, fs, io};
 
 use serde::{Deserialize, Serialize};
 
+use crate::advice::advise;
 use crate::paths;
 use crate::protocol::WorkerSpec;
 
@@ -59,9 +60,9 @@ impl Sdk {
     /// SDK, который `dotnet` выберет в этой папке с учётом `global.json`.
     pub fn find(cwd: &Path) -> io::Result<Self> {
         let dotnet = which("dotnet").or_else(installed_dotnet).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
+            advise(
                 "dotnet не найден ни в PATH, ни там, куда его ставят установщик и Homebrew",
+                "нужен .NET SDK, без него не работает и dotnet build",
             )
         })?;
         let pinned = cwd
@@ -113,9 +114,10 @@ impl Sdk {
             if output.status.success() {
                 Ok(String::from_utf8_lossy(&output.stdout).into_owned())
             } else {
-                Err(io::Error::other(resolution_failure(
-                    &String::from_utf8_lossy(&output.stderr),
-                )))
+                Err(advise(
+                    resolution_failure(&String::from_utf8_lossy(&output.stderr)),
+                    "нужен этот .NET SDK или другая версия в global.json, без неё не работает и dotnet build",
+                ))
             }
         };
         let version = run("--version")?.trim().to_owned();

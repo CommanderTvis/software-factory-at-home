@@ -2,6 +2,20 @@
   <!-- Создано командой sfah link, убирается командой sfah unlink. SfahDisabled=true отключает подмену для одной сборки. -->
   <!-- RoslynCompilerType=Custom: проект принёс свой компилятор пакетом Microsoft.Net.Compilers.Toolset, подменять его нельзя. -->
   <PropertyGroup Condition="'$(SfahDisabled)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CscToolExe)' == '' And '$(CscToolPath)' == '' And '$(MSBuildRuntimeType)' == 'Core' And '$(RoslynCompilerType)' != 'Custom' And Exists('{directory}/{shim}')">
+    <_SfahPossible>true</_SfahPossible>
+  </PropertyGroup>
+  <!-- Общая папка git этого проекта, как её находит src/repository.rs. Ближе та папка, у которой путь длиннее.
+       Готовый ответ в SfahLinked дают только тесты. -->
+  <PropertyGroup Condition="'$(_SfahPossible)' == 'true' And '$(SfahLinked)' == ''">
+    <_SfahMain>$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), '.git/HEAD'))</_SfahMain>
+    <_SfahTree>$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), '.git'))</_SfahTree>
+    <_SfahGit Condition="'$(_SfahMain)' != ''">$(_SfahMain)/.git</_SfahGit>
+    <_SfahGit Condition="'$(_SfahTree)' != '' And $(_SfahTree.Length) &gt; $(_SfahMain.Length)">$([System.IO.Path]::Combine($(_SfahTree), $([System.IO.File]::ReadAllText('$(_SfahTree)/.git').Replace('gitdir:', '').Trim())))</_SfahGit>
+    <_SfahGit Condition="'$(_SfahGit)' != '' And Exists('$(_SfahGit)/commondir')">$([System.IO.Path]::Combine($(_SfahGit), $([System.IO.File]::ReadAllText('$(_SfahGit)/commondir').Trim())))</_SfahGit>
+    <_SfahGit Condition="'$(_SfahGit)' != ''">$([System.IO.Path]::GetFullPath($(_SfahGit)))</_SfahGit>
+    <!-- Подключённые репозитории, по строке на каждый. -->
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_SfahPossible)' == 'true' And '$(SfahLinked)' == 'true'">
     <CscToolPath>{directory}</CscToolPath>
     <CscToolExe>{shim}</CscToolExe>
     <!-- Со своим csc MSBuild не обращается к VBCSCompiler, его место занимает демон. -->

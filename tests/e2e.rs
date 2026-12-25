@@ -117,6 +117,7 @@ impl Bench {
             "build",
             "-m:1",
             "-nodeReuse:false",
+            "-p:SfahLinked=true",
             &format!("-p:CustomAfterMicrosoftCommonTargets={}", targets.display()),
         ]);
         if let Some(workers) = workers {

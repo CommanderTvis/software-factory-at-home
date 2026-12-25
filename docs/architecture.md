@@ -100,6 +100,6 @@ After the program is updated, new requests go to the new daemon. The old one fin
 
 ## Ordinary build
 
-After `sfah link` MSBuild runs `sfah` instead of `csc`. The compilation happens in the same worker with the same trees, metadata and result cache, but without roots. If the daemon cannot serve the request, the stock `csc` runs.
+After `sfah link` MSBuild runs `sfah` instead of `csc` in one git repository with all its worktrees. The import file is one per user and lists the linked repositories by their common git directory. MSBuild finds that directory itself from `.git` and `commondir`, the way `src/repository.rs` does, so in any other repository no `sfah` process starts. A submodule is a repository of its own; a folder outside git cannot be linked. The compilation happens in the same worker with the same trees, metadata and result cache, but without roots. If the daemon cannot serve the request, the stock `csc` runs.
 
 Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. When building `Microsoft.CodeAnalysis.CSharp` the worker's peak fell from 1256–1289 to 882–890 MB, with the same time and the same bytes of the assembly. The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.

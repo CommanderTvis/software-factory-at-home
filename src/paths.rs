@@ -97,7 +97,7 @@ pub fn newer_program() -> Option<PathBuf> {
 }
 
 /// `canonicalize` на Windows отдаёт путь с `\\?\`, а его понимают не все программы, которым он передаётся.
-fn plain(path: PathBuf) -> PathBuf {
+pub fn plain(path: PathBuf) -> PathBuf {
     let Some(text) = path.to_str() else {
         return path;
     };

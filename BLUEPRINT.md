@@ -76,10 +76,10 @@ Compilation arguments come from MSBuild itself: `sfah check` runs a design-time 
 - Binlog of the last full build — needs no separate MSBuild pass
 - `MSBuildWorkspace` — a ready model of the solution and its projects
 
-`sfah link` installs the replacement at user level, so repositories stay unchanged.
+`sfah link` connects one git repository with all its worktrees. The import that installs the replacement lives at user level, so repositories stay unchanged, and it applies only to projects of the connected repositories.
 
 !control select build-substitution
-= User-level MSBuild import that sets the path to `csc` — a standard mechanism that applies to all projects
+= User-level MSBuild import that sets the path to `csc` — a standard mechanism; the import itself checks which repository the project belongs to
 - `Directory.Build.props` in the repository — the setting is visible to the whole team and CI
 - Replacing `csc.dll` inside the SDK — also catches builds that ignore MSBuild properties
 
