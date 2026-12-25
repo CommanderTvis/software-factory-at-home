@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Обновляет таблицы в docs/ROI.md по bench/results. С --measure сначала мерит то, чего не хватает.
 
-Таблицы стоят между строками <!-- таблица: имя --> и <!-- конец таблицы -->, остальной текст написан руками.
+Таблицы стоят между строками <!-- table: имя --> и <!-- end of table -->, остальной текст написан руками.
 Сток берётся только с той машины, где мерилась эта версия sfah. Измеренное второй раз не запускается,
 поэтому прерванный замер продолжается той же командой.
 """
@@ -51,7 +51,7 @@ class Data:
         return [float(wall) for row in self.find(*key) if row["status"] == "ok" for wall in row["walls_s"].split(";")]
 
     def bad(self, *key):
-        return {"oom": "не хватило памяти", "timeout": "дольше 900 с", "disk": "не хватило диска"}.get(
+        return {"oom": "out of memory", "timeout": "over 900 s", "disk": "out of disk"}.get(
             next((row["status"] for row in self.find(*key) if row["status"] != "ok"), None))
 
     def cell(self, *key):
@@ -62,7 +62,7 @@ class Data:
         peaks = [float(row["mem_peak_mb"]) for row in self.find(*key) if row["status"] == "ok"]
         text = f"{max(peaks) / 1024:.1f}" if peaks else "—"
         bad = self.bad(*key)
-        return f"{text}, затем {bad}" if peaks and bad else bad or text
+        return f"{text}, then {bad}" if peaks and bad else bad or text
 
 
 def table(head, rows):
@@ -75,7 +75,7 @@ def difference(data, slow, fast):
     if not slow or not fast:
         return "—"
     if min(slow) <= max(fast) and min(fast) <= max(slow):
-        return "в пределах разброса"
+        return "within spread"
     value = median(slow) - median(fast)
     return ("−" if value < 0 else "") + report.seconds(abs(value))
 
@@ -84,10 +84,10 @@ def conditions(data):
     head = next(path for path in RESULTS.glob("*.tsv") if path.read_text().startswith(f"# {data.machine},") and f"версия sfah {data.version}\n" in path.read_text())
     lines = head.read_text().splitlines()
     budget = sorted({line[len("# демон: "):] for line in lines if line.startswith("# демон: ")})
-    text = f"Версия sfah: {data.version}. Машина: {lines[0][2:]}. Демон с настройками по умолчанию: {'; '.join(budget)}."
-    written = re.search(r"<!-- выводы для версии (\S+) -->", ROI.read_text())
+    text = f"sfah version: {data.version}. Machine: {report.english(lines[0][2:])}. Daemon with default settings: {report.english('; '.join(budget))}."
+    written = re.search(r"<!-- conclusions for version (\S+) -->", ROI.read_text())
     if written and written[1] != data.version:
-        text += f"\n\n**Текст вокруг таблиц написан по версии {written[1]} и для новых чисел ещё не проверен.**"
+        text += f"\n\n**The text around the tables was written for version {written[1]} and has not been checked against these numbers.**"
     return text
 
 
@@ -101,17 +101,17 @@ def edits(data):
                 if data.walls(*stock) and data.walls(*check):
                     rows.append([report.STEPS[step], data.cell(*stock), data.cell(*check), difference(data, stock, check), data.cell(repo, "sfah", "build", n, step)])
             if rows:
-                parts.append(f"{NAMES[repo]}, N = {n}, секунды:\n\n" + table(["шаг", "`dotnet build`", "`sfah check`", "экономия", "`dotnet build` через sfah"], rows))
+                parts.append(f"{NAMES[repo]}, N = {n}, seconds:\n\n" + table(["step", "`dotnet build`", "`sfah check`", "saved", "`dotnet build` through sfah"], rows))
     return "\n\n".join(parts)
 
 
 def scale(data):
     parts, chosen = [], ["leaf-body", "root-api", "leaf-file"]
     for repo in data.repos("sfah", "check"):
-        head = ["N"] + [f"{report.STEPS[step]}: {name}" for step in chosen for name in ("сток", "check")]
+        head = ["N"] + [f"{report.STEPS[step]}: {name}" for step in chosen for name in ("stock", "check")]
         rows = [[str(n)] + [data.cell(repo, *variant, n, step) for step in chosen for variant in (("stock", "shared"), ("sfah", "check"))]
                 for n in data.counts(repo, ("stock", "shared"), ("sfah", "check"))]
-        parts.append(f"{NAMES[repo]}, секунды:\n\n" + table(head, rows))
+        parts.append(f"{NAMES[repo]}, seconds:\n\n" + table(head, rows))
     return "\n\n".join(parts)
 
 
@@ -119,7 +119,7 @@ def memory(data):
     parts, variants = [], [("stock", "shared"), ("sfah", "check"), ("sfah", "build")]
     for repo in data.repos("sfah", "check"):
         rows = [[str(n)] + [data.peak(repo, *variant, n) for variant in variants] for n in data.counts(repo, *variants)]
-        parts.append(f"{NAMES[repo]}, пик за все шаги, ГБ:\n\n" + table(["N", "`dotnet build`", "`sfah check`", "`dotnet build` через sfah"], rows))
+        parts.append(f"{NAMES[repo]}, peak over all steps, GB:\n\n" + table(["N", "`dotnet build`", "`sfah check`", "`dotnet build` through sfah"], rows))
     return "\n\n".join(parts)
 
 
@@ -134,9 +134,9 @@ def analyzers(data):
                 if data.walls(*full) and data.walls(*bare):
                     row = [report.STEPS[step], data.cell(*full), data.cell(*bare), difference(data, full, bare)]
                     rows.append(row + [data.cell(*check), difference(data, bare, check)] if with_check else row)
-            head = ["шаг", "сток", "сток без анализаторов", "дают анализаторы"] + (["`sfah check`", "даёт sfah"] if with_check else [])
+            head = ["step", "stock", "stock without analyzers", "due to analyzers"] + (["`sfah check`", "due to sfah"] if with_check else [])
             if rows:
-                parts.append(f"{NAMES[repo]}, N = {n}, секунды:\n\n" + table(head, rows))
+                parts.append(f"{NAMES[repo]}, N = {n}, seconds:\n\n" + table(head, rows))
     return "\n\n".join(parts)
 
 
@@ -147,11 +147,11 @@ def project(data):
             rows = [[report.STEPS[step], data.cell(repo, "stock", "project", n, step), data.cell(repo, "sfah", "project", n, step)]
                     for step in EDITS if data.walls(repo, "stock", "project", n, step)]
             if rows:
-                parts.append(f"{NAMES[repo]}, N = {n}, секунды:\n\n" + table(["шаг", "`dotnet build <проект>`", "`sfah check <проект>`"], rows))
+                parts.append(f"{NAMES[repo]}, N = {n}, seconds:\n\n" + table(["step", "`dotnet build <project>`", "`sfah check <project>`"], rows))
     return "\n\n".join(parts)
 
 
-TABLES = {"условия": conditions, "правки": edits, "рост N": scale, "память": memory, "анализаторы": analyzers, "проект": project}
+TABLES = {"conditions": conditions, "edits": edits, "growth with N": scale, "memory": memory, "analyzers": analyzers, "project": project}
 
 
 def results_file(compiler, version, machine):
@@ -201,10 +201,10 @@ def main():
     data = Data(rows, last["machine"], last["version"])
     text = ROI.read_text()
     for name, build in TABLES.items():
-        block = re.compile(rf"(<!-- таблица: {name} -->\n).*?(<!-- конец таблицы -->)", re.S)
+        block = re.compile(rf"(<!-- table: {name} -->\n).*?(<!-- end of table -->)", re.S)
         if not block.search(text):
             sys.exit(f"в {ROI} нет места для таблицы «{name}»")
-        content = build(data) or "Не измерено."
+        content = build(data) or "Not measured."
         text = block.sub(lambda match: f"{match[1]}\n{content}\n\n{match[2]}", text, count=1)
     ROI.write_text(text)
     print(f"{ROI.relative_to(HERE.parent)}: sfah {data.version}, {data.machine}")

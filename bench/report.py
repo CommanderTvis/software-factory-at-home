@@ -13,8 +13,8 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 STEPS = {
-    "first": "первая, серверы холодные", "first-warm": "первая, серверы прогреты", "noop": "без правок", "leaf-body": "тело, лист", "root-body": "тело, корень",
-    "root-api": "API, корень", "undo": "откат API", "leaf-file": "новый файл, лист", "root-file": "новый файл, корень", "leaf-red": "ошибка типов, лист",
+    "first": "first build, cold servers", "first-warm": "first build, warm servers", "noop": "no edits", "leaf-body": "method body, leaf", "root-body": "method body, root",
+    "root-api": "API, root", "undo": "API edit undone", "leaf-file": "new file, leaf", "root-file": "new file, root", "leaf-red": "type error, leaf",
 }
 
 
@@ -31,6 +31,15 @@ def load(directory):
                 "file": path.name,
             })
     return rows
+
+
+def english(text):
+    """Заголовки файлов результатов русские, а отчёты английские."""
+    for old, new in {
+        "ядер ": "cores: ", "ОЗУ ": "RAM ", "предел cgroup ": "cgroup limit ", "бюджет ": "budget ", "мест ": "slots: ", " МБ": " MB",
+    }.items():
+        text = text.replace(old, new)
+    return text
 
 
 def seconds(value):
@@ -52,9 +61,9 @@ def main():
         groups = defaultdict(list)
         for row in own:
             groups[int(row["n"]), row["step"], row["compiler"] != "stock", f"{row['compiler']} {row['version']}".strip(), row["variant"]].append(row)
-        print(f"## {repo}, {machine}\n")
-        print("Время ожидания одного агента в секундах: медиана и размах. Память и CPU: медиана на шаг, все worktree вместе.\n")
-        print("| N | шаг | вариант | время, с | CPU, с | пик памяти, МБ | после шага, МБ | замеров |")
+        print(f"## {repo}, {english(machine)}\n")
+        print("How long one agent waits, in seconds: median and range. Memory and CPU: median per step, all worktrees together.\n")
+        print("| N | step | variant | time, s | CPU, s | peak memory, MB | after the step, MB | runs |")
         print("|--:|---|---|--:|--:|--:|--:|--:|")
         order = {step: number for number, step in enumerate(STEPS)}
         for n, step, late, compiler, variant in sorted(groups, key=lambda key: (key[0], order[key[1]], key[2])):
@@ -74,9 +83,9 @@ def main():
         for compiler in dict.fromkeys(row["compiler"] for row in own):
             disk = [float(r["disk_mb"]) for r in own if r["compiler"] == compiler and r["disk_mb"] != "-" and r["variant"] != "project"]
             if disk:
-                print(f"Диск на worktree у {compiler}: от {min(disk):.0f} до {max(disk):.0f} МБ.", end=" ")
+                print(f"Disk per worktree, {compiler}: {min(disk):.0f} to {max(disk):.0f} MB.", end=" ")
         steal = [float(r["steal_pct"]) for r in own]
-        print(f"Время, отнятое у VM: медиана {median(steal):.1f}%, максимум {max(steal):.1f}%.\n")
+        print(f"CPU time stolen from the VM: median {median(steal):.1f}%, maximum {max(steal):.1f}%.\n")
 
 
 if __name__ == "__main__":

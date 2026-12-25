@@ -1,78 +1,78 @@
-# Стенд: что даёт переход на sfah
+# Bench: what moving to sfah gives
 
-`mise run bench` готовит N worktree открытого проекта, запускает во всех сразу один и тот же шаг и пишет строку в `bench/results`: сток в `stock.tsv`, sfah в `sfah-<версия>.tsv`. `mise run bench:report` печатает таблицы. Вывод для пользователя лежит в `docs/ROI.md`.
+`mise run bench` prepares N worktrees of an open source project, runs the same step in all of them at once and writes a row to `bench/results`: stock to `stock.tsv`, sfah to `sfah-<version>.tsv`. `mise run bench:report` prints the tables. The conclusions for users are in `docs/ROI.md`.
 
 ```shell
-mise run bench                                          # стоковый компилятор, всё подряд, несколько часов
-mise run bench -- --repos eshop --variants shared --n 1 --rounds 1 --out /tmp/try.tsv   # короткая проба
-mise run build && mise run bench -- --compiler sfah     # колонка sfah
+mise run bench                                          # the stock compiler, everything in turn, several hours
+mise run bench -- --repos eshop --variants shared --n 1 --rounds 1 --out /tmp/try.tsv   # a short trial
+mise run build && mise run bench -- --compiler sfah     # the sfah column
 ```
 
-Нужны Linux с cgroup v1 (контроллеры `memory` и `cpuacct`), root и сеть при первом запуске. Рабочая папка `~/.cache/sfah-bench`, другую задаёт `BENCH_WORK`. Место на диске: N × (исходники + `bin` и `obj`).
+It needs Linux with cgroup v1 (the `memory` and `cpuacct` controllers), root, and network access on the first run. The working folder is `~/.cache/sfah-bench`; `BENCH_WORK` sets another one. Disk space: N × (sources + `bin` and `obj`).
 
-## Обновить docs/ROI.md для новой версии sfah
+## Updating docs/ROI.md for a new version of sfah
 
 ```shell
 mise run build && mise run bench:roi -- --measure
 ```
 
-Команда мерит `sfah` на eShop и Quartz.NET, домеряет сток, если на этой машине его ещё нет, и переписывает таблицы в `docs/ROI.md`. На всё уходит несколько часов. Прерванный замер продолжает та же команда: готовые прогоны она пропускает. `--repos eshop --max-n 8` сокращает замер, без `--measure` таблицы строятся по тому, что уже записано.
+The command measures sfah on eShop and Quartz.NET, measures stock if this machine has no stock numbers yet, and rewrites the tables in `docs/ROI.md`. All of it takes several hours. The same command continues an interrupted measurement: it skips finished runs. `--repos eshop --max-n 8` makes it shorter; without `--measure` the tables are built from what is already recorded.
 
-Версия sfah — последний коммит, который менял `src`, `worker`, `roslyn` или `Cargo.lock`. Числа разных версий лежат в разных файлах и не смешиваются. Текст вокруг таблиц команда не трогает. Если он написан по другой версии, над таблицами появится предупреждение: перечитайте выводы и поправьте строку `<!-- выводы для версии … -->`.
+The sfah version is the last commit that changed `src`, `worker`, `roslyn` or `Cargo.lock`. Numbers of different versions live in different files and never mix. The command does not touch the text around the tables. If that text was written for another version, a warning appears above the tables: reread the conclusions and correct the line `<!-- conclusions for version … -->`.
 
-## Шаги
+## Steps
 
-Каждый прогон начинается с чистых worktree и без серверов сборки. Серверы живут до конца прогона, как у людей.
+Every run starts with clean worktrees and no build servers. The servers live until the end of the run, as they do for people.
 
-| шаг | что происходит |
+| step | what happens |
 |---|---|
-| `first` | первая сборка свежего worktree вместе с restore, серверы только запускаются. Пакеты NuGet уже скачаны |
-| `first-warm` | то же ещё раз: worktree снова чистый, а серверы уже прогреты предыдущей сборкой |
-| `noop` | сборка без правок |
-| `leaf-body` | правка тела метода в проекте, от которого никто не зависит |
-| `root-body` | правка тела метода в проекте, от которого зависит больше всего других |
-| `root-api` | новый публичный метод там же |
-| `undo` | откат этого метода: содержимое файла компилятор уже видел |
-| `leaf-file` | новый файл с классом в листовом проекте |
-| `root-file` | новый файл с публичным классом в корневом |
-| `leaf-red` | правка с ошибкой типов в листовом проекте. Верный ответ здесь — код 1 и CS0029 |
+| `first` | the first build of a fresh worktree including restore; the servers are only starting. NuGet packages are already downloaded |
+| `first-warm` | the same again: the worktree is clean again, but the servers are warm from the previous build |
+| `noop` | a build without edits |
+| `leaf-body` | a method body edit in a project nothing depends on |
+| `root-body` | a method body edit in the project most others depend on |
+| `root-api` | a new public method in the same place |
+| `undo` | that method is removed: the compiler has already seen this file content |
+| `leaf-file` | a new file with a class in the leaf project |
+| `root-file` | a new file with a public class in the root project |
+| `leaf-red` | an edit with a type error in the leaf project. The right answer here is code 1 and CS0029 |
 
-Последние три шага идут после всех кругов остальных: так прежние числа остаются сравнимыми.
+The last three steps run after all rounds of the others, so earlier numbers stay comparable.
 
-Правки у каждого worktree и круга свои. Проекты, коммиты и места правок заданы в `repos.toml`.
+Every worktree and round has its own edits. Projects, commits and edit locations are set in `repos.toml`.
 
-## Варианты
+## Variants
 
-| компилятор | вариант | команда |
+| compiler | variant | command |
 |---|---|---|
-| stock | `shared` | `dotnet build <решение>`: один сервер компилятора на все worktree, так по умолчанию |
-| stock | `no-analyzers` | то же, что `shared`, с `-p:RunAnalyzers=false`: `sfah check` анализаторы не запускает, и этот вариант отделяет их цену от выигрыша sfah |
-| stock | `per-worktree` | то же с `-p:SharedCompilationId=<свой>`: сервер у каждого worktree |
-| stock | `no-server` | то же с `-p:UseSharedCompilation=false` |
-| stock | `project` | `dotnet build <изменённый проект>`: зависящие от него проекты не проверяются |
-| sfah | `check` | `sfah check <решение>` |
-| sfah | `build` | `dotnet build <решение>` после `sfah link` |
-| sfah | `project` | `sfah check <изменённый проект>`, пара к `project` у stock |
+| stock | `shared` | `dotnet build <solution>`: one compiler server for all worktrees, which is the default |
+| stock | `no-analyzers` | same as `shared` with `-p:RunAnalyzers=false`: `sfah check` does not run analyzers, and this variant separates their cost from the gain of sfah |
+| stock | `per-worktree` | the same with `-p:SharedCompilationId=<own>`: a server for each worktree |
+| stock | `no-server` | the same with `-p:UseSharedCompilation=false` |
+| stock | `project` | `dotnet build <changed project>`: projects that depend on it are not checked |
+| sfah | `check` | `sfah check <solution>` |
+| sfah | `build` | `dotnet build <solution>` after `sfah link` |
+| sfah | `project` | `sfah check <changed project>`, the pair of stock `project` |
 
-Узлы MSBuild во всех вариантах работают по умолчанию. `sfah link` пишет в папку стенда, настройки пользователя не меняются. Демон работает с настройками по умолчанию, переменные `SFAH_*` ему не передаются. Бюджет, который он себе выбрал, записан в файле результатов строкой с `#`.
+MSBuild nodes work with their defaults in all variants. `sfah link` writes to the bench folder; user settings do not change. The daemon runs with default settings and does not receive `SFAH_*` variables. The budget it chose is recorded in the results file on a line starting with `#`.
 
-Каждый прогон sfah начинается с пустого кэша и нового демона.
+Every sfah run starts with an empty cache and a new daemon.
 
-## Когда прогон не засчитывается
+## When a run does not count
 
-Стенд останавливается с ненулевым кодом, если шаг вернул не тот код выхода, проверка увидела ноль проектов или меньше прежнего, правка целиком взята из кэша или сборка после `sfah link` ушла к стоковому `csc`. Строка такого шага получает статус `failed` и в таблицы не попадает.
+The bench stops with a nonzero code if a step returned the wrong exit code, a check saw zero projects or fewer than before, an edit was answered entirely from the cache, or a build after `sfah link` went to the stock `csc`. The row of such a step gets the status `failed` and stays out of the tables.
 
-## Числа
+## Numbers
 
-- `wall_s`: время самого медленного worktree. `walls_s`: время каждого.
-- `cpu_s`: процессорное время всей cgroup за шаг, включая серверы.
-- `mem_peak_mb`: пик анонимной и отображённой памяти cgroup, замер каждые 0,1 с. Общая страница посчитана один раз.
-- `total_peak_mb`: пик вместе со страничным кэшем. Ядро отдаёт его по требованию, поэтому это верхняя граница.
-- `mem_after_mb`: память серверов, оставшихся после шага.
-- `disk_mb`: сколько места заняли `bin` и `obj` одного worktree.
-- `projects`, `cached`: сколько проектов проверили все worktree вместе и сколько из них взято из кэша. У `build` это вызовы компилятора.
-- `cache_mb`: размер папки sfah на диске, она одна на все worktree.
-- `steal_pct`: доля времени, которую гипервизор отнял у VM. Большая доля портит замер.
-- `status`: `oom` значит, что ядро убило процесс у предела памяти, `timeout`, что шаг не уложился в `--limit`, `disk`, что N деревьев не помещаются на диск. После этого вариант с большим N не запускается.
+- `wall_s`: time of the slowest worktree. `walls_s`: time of each one.
+- `cpu_s`: CPU time of the whole cgroup during the step, servers included.
+- `mem_peak_mb`: peak of anonymous and mapped memory of the cgroup, sampled every 0.1 s. A shared page is counted once.
+- `total_peak_mb`: the peak including the page cache. The kernel gives it back on demand, so this is an upper bound.
+- `mem_after_mb`: memory of the servers that remain after the step.
+- `disk_mb`: how much space `bin` and `obj` of one worktree took.
+- `projects`, `cached`: how many projects all worktrees checked together and how many of them came from the cache. For `build` these are compiler calls.
+- `cache_mb`: size of the sfah folder on disk, one for all worktrees.
+- `steal_pct`: share of time the hypervisor took from the VM. A large share spoils the measurement.
+- `status`: `oom` means the kernel killed a process at the memory limit, `timeout` that the step did not fit in `--limit`, `disk` that N trees do not fit on the disk. After that the variant is not run with a larger N.
 
-Числа с разных VM не сравниваются: сборщик мусора .NET выбирает размер кучи по кэшу процессора. Поэтому `report.py` печатает таблицу на каждую машину, а `stock-control.tsv` повторяет сток на той VM, где мерился sfah.
+Numbers from different VMs are not compared: the .NET garbage collector picks its heap size by the CPU cache. That is why `report.py` prints a table per machine, and `stock-control.tsv` repeats stock on the VM where sfah was measured.
