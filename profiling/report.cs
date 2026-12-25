@@ -198,8 +198,8 @@ internal static class Page
         var limit = all.Where(data.ContainsKey).Max(name => data[name].Peak.Total) * 1.08;
         var wide = Math.Max(Time(figure.Root.Scenario), Time(figure.Worktree.Scenario));
         var daemon = figure.Daemon.Scenarios.Sum(Time);
-        // Место без данных занимает 150 точек.
-        var free = Width - 2 * Pad - Axis - Gap;
+        // Место без данных занимает 150 точек. Справа 40 точек на подписи короткого worktree.
+        var free = Width - 2 * Pad - Axis - Gap - 40;
         var sx = Math.Min((free - (daemon > 0 ? 0 : 150)) / (wide + daemon), wide > 0 ? 560 / wide : free);
         var sy = Plot / limit;
         double left = Pad + Axis, right = left + Math.Max(wide * sx, 150) + Gap, y = 34;
@@ -223,8 +223,9 @@ internal static class Page
             double from = left + Math.Max(Time(scenario) * sx, 150) + 10, middle = Math.Max(from, left + Math.Max(wide * sx, 150) + 10) / 2 + (right - 10) / 2;
             parts.Add($"<path class=\"flow\" d=\"M{from:F1},{start:F1}C{middle:F1},{start:F1} {middle:F1},{end:F1} {right - 10:F1},{end:F1}\" marker-end=\"url(#head)\"/>");
         }
-        var height = Math.Max(y - 20, Breakdown(data, all, right, top + Plot + 96, parts));
-        var width = Math.Max(Width, right + 292 + 3 * 76 + Pad);
+        // Разбор по областям лежит под графиками, слева.
+        var height = Breakdown(data, all, left, y + 14, parts);
+        const double width = Width;
         var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
             + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker>"
             + "<pattern id=\"shared\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"3\" height=\"6\" class=\"hatch\"/></pattern></defs>"
@@ -310,7 +311,7 @@ internal static class Page
     private static double Breakdown(Dictionary<string, Scenario> data, string[] scenarios, double left, double top, List<string> parts)
     {
         parts.Add(Text(left, top, "At the peak, MB", "th"));
-        double[] columns = [.. scenarios.Select((_, i) => left + 292 + i * 76)];
+        double[] columns = [.. scenarios.Select((_, i) => left + 320 + i * 110)];
         parts.Add(Text(columns[0], top - 16, "Stock", "th", "end"));
         parts.Add(Text(columns[3], top - 16, "Software Factory at Home", "th", "end"));
         foreach (var (x, tree) in columns.Zip(["root", "worktree", "root", "worktree"]))
