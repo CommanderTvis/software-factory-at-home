@@ -11,10 +11,35 @@ namespace Sfah.Reuse;
 /// Запись всего, что другие файлы могут узнать о типе и его членах. Если записи одинаковы в двух компиляциях, остальные файлы
 /// разницы не увидят. Тело метода сюда не входит.
 /// </summary>
-internal static class SymbolSignature
+internal sealed class SymbolSignature
 {
+    private readonly HashSet<string> _mentioned = new(StringComparer.Ordinal);
+
+    private SymbolSignature()
+    {
+    }
+
+    public static string OfHeader(NamedTypeSymbol type) => new SymbolSignature().Header(type);
+
+    public static string OfMember(Symbol member) => new SymbolSignature().Member(member);
+
+    /// <summary>Типы, названные в записи. Вложенный тип называет и внешний.</summary>
+    public static HashSet<string> MentionedByHeader(NamedTypeSymbol type)
+    {
+        var signature = new SymbolSignature();
+        signature.Header(type);
+        return signature._mentioned;
+    }
+
+    public static HashSet<string> MentionedByMember(Symbol member)
+    {
+        var signature = new SymbolSignature();
+        signature.Member(member);
+        return signature._mentioned;
+    }
+
     /// <summary>Свойства самого типа. От них зависят преобразования, поэтому их изменение видно и там, где тип не назван.</summary>
-    public static string Header(NamedTypeSymbol type)
+    private string Header(NamedTypeSymbol type)
     {
         var text = new StringBuilder();
         text.Append(type.TypeKind).Append(' ').Append(type.DeclaredAccessibility).Append(Flags(
@@ -44,12 +69,20 @@ internal static class SymbolSignature
         return text.ToString();
     }
 
-    /// <summary>Операторы ищутся по типам операндов, а enum целиком перебирает switch.</summary>
-    private static bool IsBroad(Symbol member) =>
-        member is MethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } or FieldSymbol { ContainingType.TypeKind: TypeKind.Enum };
+    /// <summary>
+    /// Члены, которые компилятор ищет, не называя их в тексте: операторы и конструкторы по типам, обязательные члены при создании
+    /// объекта, все значения enum в switch.
+    /// </summary>
+    private static bool IsBroad(Symbol member) => member switch
+    {
+        MethodSymbol method => method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion or MethodKind.Constructor && !method.ContainingType.IsStatic,
+        FieldSymbol field => field.IsRequired || field.ContainingType.TypeKind == TypeKind.Enum && field.IsConst,
+        PropertySymbol property => property.IsRequired,
+        _ => false,
+    };
 
     /// <summary>Член типа вместе с типами, атрибутами и значением константы.</summary>
-    public static string Member(Symbol member)
+    private string Member(Symbol member)
     {
         var text = new StringBuilder();
         text.Append(member.Kind).Append(' ').Append(member.DeclaredAccessibility).Append(Flags(
@@ -85,11 +118,11 @@ internal static class SymbolSignature
         return text.ToString();
     }
 
-    private static void AppendMethod(StringBuilder text, MethodSymbol method)
+    private void AppendMethod(StringBuilder text, MethodSymbol method)
     {
         // Частичный метод без реализации не вызывается вовсе.
         text.Append(method.MethodKind).Append(method.RefKind).Append(Flags(
-            method.IsInitOnly, method.IsVararg, method.IsExtensionMethod, method.IsDeclaredReadOnly, method.HidesBaseMethodsByName,
+            method.IsInitOnly, method.IsAsync, method.IsVararg, method.IsExtensionMethod, method.IsDeclaredReadOnly, method.HidesBaseMethodsByName,
             method is SourceOrdinaryMethodSymbol { IsPartialWithoutImplementation: true })).Append(method.CallingConvention);
         Append(text, method.ReturnTypeWithAnnotations);
         AppendTypeParameters(text, method.TypeParameters);
@@ -100,7 +133,7 @@ internal static class SymbolSignature
             AppendAttributes(text, method.GetAttributes());
     }
 
-    private static void AppendExplicit<T>(StringBuilder text, ImmutableArray<T> implemented) where T : Symbol
+    private void AppendExplicit<T>(StringBuilder text, ImmutableArray<T> implemented) where T : Symbol
     {
         foreach (var member in implemented)
         {
@@ -109,7 +142,7 @@ internal static class SymbolSignature
         }
     }
 
-    private static void AppendParameters(StringBuilder text, ImmutableArray<ParameterSymbol> parameters)
+    private void AppendParameters(StringBuilder text, ImmutableArray<ParameterSymbol> parameters)
     {
         text.Append('(');
         foreach (var parameter in parameters)
@@ -117,9 +150,9 @@ internal static class SymbolSignature
         text.Append(')');
     }
 
-    private static void AppendParameter(StringBuilder text, ParameterSymbol parameter)
+    private void AppendParameter(StringBuilder text, ParameterSymbol parameter)
     {
-        text.Append(parameter.RefKind).Append(Flags(parameter.IsParams, parameter.IsOptional)).Append((int)parameter.DeclaredScope).Append(parameter.Name);
+        text.Append(parameter.RefKind).Append(Flags(parameter.IsParams, parameter.IsOptional)).Append((int)parameter.EffectiveScope).Append(parameter.Name);
         Append(text, parameter.TypeWithAnnotations);
         if (parameter.HasExplicitDefaultValue)
             text.Append('=').Append(parameter.ExplicitDefaultConstantValue?.ToString());
@@ -127,7 +160,7 @@ internal static class SymbolSignature
         text.Append(',');
     }
 
-    private static void AppendTypeParameters(StringBuilder text, ImmutableArray<TypeParameterSymbol> parameters)
+    private void AppendTypeParameters(StringBuilder text, ImmutableArray<TypeParameterSymbol> parameters)
     {
         foreach (var parameter in parameters)
         {
@@ -141,13 +174,13 @@ internal static class SymbolSignature
         }
     }
 
-    private static void AppendAttributes(StringBuilder text, ImmutableArray<CSharpAttributeData> attributes)
+    private void AppendAttributes(StringBuilder text, ImmutableArray<CSharpAttributeData> attributes)
     {
         foreach (var attribute in attributes)
             text.Append(" @").Append(attribute.HasErrors ? "?" : "").Append(attribute);
     }
 
-    private static void Append(StringBuilder text, TypeWithAnnotations type)
+    private void Append(StringBuilder text, TypeWithAnnotations type)
     {
         Append(text, type.Type);
         text.Append((int)type.NullableAnnotation);
@@ -156,7 +189,7 @@ internal static class SymbolSignature
     }
 
     /// <summary>Полное имя типа вместе со сборкой: одно и то же имя может значить тип из другой сборки.</summary>
-    private static void Append(StringBuilder text, TypeSymbol type)
+    private void Append(StringBuilder text, TypeSymbol type)
     {
         switch (type)
         {
@@ -175,6 +208,7 @@ internal static class SymbolSignature
                 text.Append(parameter.TypeParameterKind).Append(parameter.Ordinal).Append(parameter.Name);
                 break;
             case NamedTypeSymbol named when !named.IsErrorType():
+                _mentioned.Add(FileTrace.Key(named.OriginalDefinition));
                 if (named.ContainingType is { } outer)
                 {
                     Append(text, outer);

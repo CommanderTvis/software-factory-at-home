@@ -4,6 +4,7 @@ using Sfah.Reuse.Meter;
 //   base <план> [--dir папка] [-- аргументы csc]       только проверка базы: ошибки, время, память
 //   rows <план> <строки таблицы через запятую>          база и изменённые компиляции, снимок кучи в --dump
 //   touch <сборка> <тип> <метод> <результат>            следующая версия зависимости для строки dependency
+//   fuzz <план> [--seed N] [--count N] [--row строка]   случайные правки: проверка по корню сверяется с чистой
 //   heap <снимок> [--rows файл]                         разбор снимка
 var options = args.TakeWhile(a => a != "--").ToArray();
 var extra = args.SkipWhile(a => a != "--").Skip(1).ToArray();
@@ -43,6 +44,11 @@ switch (options)
         GC.KeepAlive(Heap.Marks);
         return 0;
     }
+    case ["fuzz", var plan, ..]:
+    {
+        var corpus = Corpus.Load(plan, Option("--dir") ?? Path.GetDirectoryName(plan)!, extra, Option("--next"));
+        return Fuzz.Run(corpus, int.Parse(Option("--seed") ?? "1"), int.Parse(Option("--count") ?? "20"), Option("--row"));
+    }
     case ["touch", var assembly, var type, var method, var result]:
         Touch.Rename(assembly, type, method, result);
         return 0;
@@ -50,6 +56,6 @@ switch (options)
         Heap.Analyze(dump, Option("--rows"));
         return 0;
     default:
-        Console.Error.WriteLine("команды: base, rows, touch, heap");
+        Console.Error.WriteLine("команды: base, rows, fuzz, touch, heap");
         return 2;
 }

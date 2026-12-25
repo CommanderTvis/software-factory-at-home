@@ -1,0 +1,361 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Symbols;
+using Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Sfah.Reuse;
+
+/// <summary>
+/// Проверка worktree наложением на корень. Повторяемые файлы компиляция объявляет и связывает сама, остальные типы — обёртки
+/// над символами корня. Набор повторяемых файлов растёт, пока их объявления меняют что-то видимое другим файлам.
+/// Возвращает null, если влияние отличий не определить или оно слишком велико.
+/// </summary>
+internal sealed class Overlaid(RootCheck root, CSharpCompilation next, Impact impact, CancellationToken cancellationToken)
+{
+    private readonly HashSet<SyntaxTree> _rootTrees = [.. root.Compilation.SyntaxTrees];
+    private readonly HashSet<SyntaxTree> _shared = [.. root.Compilation.SyntaxTrees.Intersect(next.SyntaxTrees)];
+
+    private int Limit => Math.Max(3, _rootTrees.Count / 2);
+
+    public ProjectCheck? Run()
+    {
+        // Ошибки разбора скрывают все остальные, дальше csc не идёт.
+        var parsed = ProjectCheck.Collect(next, CompilationStage.Parse, cancellationToken);
+        if (parsed.Any(d => d.Severity == DiagnosticSeverity.Error))
+            return new ProjectCheck(next, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
+        if (!SameGlobals())
+            return null;
+        if (impact == Impact.Unsafe)
+            _shared.ExceptWith(_shared.Where(tree => Names.Contains(tree, SyntaxKind.UnsafeKeyword) || Names.Mentions(tree, ["SkipLocalsInit", "SkipLocalsInitAttribute"])).ToList());
+        if (next.Options.OutputKind.IsApplication())
+            _shared.ExceptWith(_shared.Where(IsEntryPoint).ToList());
+
+        while (_rootTrees.Count - _shared.Count <= Limit)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AddRootParts();
+            var compilation = Compile();
+            if (AddParts(compilation))
+                continue;
+            if (Spread(compilation) is not { } surface)
+                return null;
+            if (surface.Dependents.Count > 0)
+            {
+                _shared.ExceptWith(surface.Dependents);
+                continue;
+            }
+            if (Bind(compilation, parsed, surface.IsSame) is { } result)
+                return result;
+            if (!_grown)
+                return null;
+            _grown = false;
+        }
+        return null;
+    }
+
+    /// <summary>Компиляция с наложением. Дерево с чужими параметрами разбора годится, только пока его не связывают заново.</summary>
+    private CSharpCompilation Compile()
+    {
+        var options = next.SyntaxTrees.Where(tree => !_rootTrees.Contains(tree)).Select(tree => (CSharpParseOptions)tree.Options).FirstOrDefault();
+        var compilation = next.Clone();
+        if (options is not null)
+        {
+            foreach (var tree in next.SyntaxTrees)
+            {
+                if (!_shared.Contains(tree) && !tree.Options.Equals(options))
+                    compilation = compilation.ReplaceSyntaxTree(tree, RootTrees.Wrap(tree, options));
+            }
+        }
+        compilation.Overlay = new SymbolOverlay(compilation, root.Compilation, _shared);
+        return compilation;
+    }
+
+    /// <summary>Части partial-типа делят члены и проверяются вместе.</summary>
+    private void AddRootParts()
+    {
+        var pending = new Queue<SyntaxTree>(_rootTrees.Where(tree => !_shared.Contains(tree)));
+        while (pending.TryDequeue(out var tree))
+        {
+            foreach (var part in root.Types.GetValueOrDefault(tree, []).SelectMany(Surface.Files))
+            {
+                if (_shared.Remove(part))
+                    pending.Enqueue(part);
+            }
+        }
+    }
+
+    private bool AddParts(CSharpCompilation compilation)
+    {
+        var parts = Declared(compilation).SelectMany(Surface.Files).Where(_shared.Contains).ToList();
+        _shared.ExceptWith(parts);
+        return parts.Count > 0;
+    }
+
+    private static IEnumerable<SourceNamedTypeSymbol> Declared(CSharpCompilation compilation) => Surface.TopLevel(compilation).OfType<SourceNamedTypeSymbol>();
+
+    /// <summary>Файлы, которые увидят разницу. null, если её видит весь проект.</summary>
+    private (List<SyntaxTree> Dependents, bool IsSame)? Spread(CSharpCompilation compilation)
+    {
+        var before = _rootTrees.Where(tree => !_shared.Contains(tree)).SelectMany(tree => root.Types.GetValueOrDefault(tree, [])).Distinct();
+        var surface = Surface.Compare(InOrder(root.Compilation, before), InOrder(compilation, Declared(compilation)));
+        var sameReferences = root.SameReferences(next);
+        var outside = new List<NamedTypeSymbol>();
+        if (!sameReferences && !AddReferences(compilation, surface, outside))
+            return null;
+
+        var namespaces = Surface.Namespaces(root.Compilation.SourceModule.GlobalNamespace).ToHashSet(StringComparer.Ordinal);
+        namespaces.SymmetricExceptWith(Surface.Namespaces(compilation.SourceModule.GlobalNamespace));
+        surface.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
+
+        if (surface.TouchesWellKnown || surface.HasNewNames && DiffersOnlyInCase(compilation))
+            return null;
+        if (surface.Broad.Count > 0)
+            new MentionGraph(Surface.TopLevel(root.Compilation).Concat(outside)).Close(surface);
+        if (surface.Names.Count == 0 && surface.Changed.Count == 0)
+            return ([], surface.IsSame && sameReferences);
+
+        var heirs = Heirs(surface);
+        var dependents = _shared.AsParallel().WithCancellation(cancellationToken).Where(tree => heirs.Contains(tree) || Depends(tree, surface)).ToList();
+        return dependents.Any(HasGlobals) ? null : (dependents, surface.IsSame && sameReferences);
+    }
+
+    private bool Depends(SyntaxTree tree, Surface surface) =>
+        root.Traces.TryGetValue(tree, out var trace)
+            && (trace.Names.Contains("*") && surface.Names.Count > 0 || trace.Names.Overlaps(surface.Names) || trace.Enumerated.Overlaps(surface.Changed))
+        || Names.Mentions(tree, surface.Names);
+
+    private static List<NamedTypeSymbol> InOrder(CSharpCompilation compilation, IEnumerable<SourceNamedTypeSymbol> types) =>
+        [.. types.OrderBy(type => type.GetFirstLocation(), Comparer<Location>.Create(compilation.CompareSourceLocations))];
+
+    /// <summary>
+    /// Файлы наследников, которых касается изменение члена: он добавил обязанность, сам реализует интерфейс наследника
+    /// или участвует в проверке CLS, где имена сравниваются без учёта регистра.
+    /// </summary>
+    private HashSet<SyntaxTree> Heirs(Surface surface)
+    {
+        var files = new HashSet<SyntaxTree>();
+        if (surface.Obliging.Count == 0 && surface.Inherited.Count == 0)
+            return files;
+        var isCompliant = root.Compilation.Assembly.GetAttributes().Any(a => a.AttributeClass?.Name == "CLSCompliantAttribute");
+        foreach (var type in Surface.TopLevel(root.Compilation))
+            Visit(type);
+        return files;
+
+        void Visit(NamedTypeSymbol type)
+        {
+            foreach (var nested in type.GetTypeMembers())
+                Visit(nested);
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var isObliged = false;
+            for (var parent = type.BaseTypeNoUseSiteDiagnostics; parent is not null; parent = parent.BaseTypeNoUseSiteDiagnostics)
+                Note(parent);
+            var interfaces = type.AllInterfacesNoUseSiteDiagnostics;
+            foreach (var parent in interfaces)
+                Note(parent);
+            if (isObliged || names.Count > 0 && (isCompliant || interfaces.Any(i => names.Any(name => !i.GetMembers(name).IsEmpty))))
+                files.UnionWith(Surface.Files(type));
+
+            void Note(NamedTypeSymbol parent)
+            {
+                var key = FileTrace.Key(parent.OriginalDefinition);
+                isObliged |= surface.Obliging.Contains(key);
+                if (surface.Inherited.TryGetValue(key, out var changed))
+                    names.UnionWith(changed);
+            }
+        }
+    }
+
+    /// <summary>Разница версий зависимостей. Сборки, которые сами не менялись, но ссылаются на изменённые, идут в <paramref name="outside"/>.</summary>
+    private bool AddReferences(CSharpCompilation compilation, Surface surface, List<NamedTypeSymbol> outside)
+    {
+        var before = Assemblies(root.Compilation);
+        var after = Assemblies(compilation);
+        if (before is null || after is null || root.Compilation.Assembly.CorLibrary != compilation.Assembly.CorLibrary)
+            return false;
+        foreach (var name in before.Keys.Union(after.Keys))
+        {
+            var (from, to) = (before.GetValueOrDefault(name), after.GetValueOrDefault(name));
+            if (ReferenceEquals(from, to))
+                continue;
+            if (from is PEAssemblySymbol same && to is PEAssemblySymbol other && ReferenceEquals(same.Assembly, other.Assembly))
+            {
+                outside.AddRange(TopLevel(from));
+                continue;
+            }
+            // Сборка, которой у одной из сторон нет, добавляет или убирает и пространства имён.
+            surface.Names.UnionWith(Namespaces(from).Except(Namespaces(to)).Concat(Namespaces(to).Except(Namespaces(from))).Select(n => n[(n.LastIndexOf('.') + 1)..]));
+            surface.Add(Surface.Compare(TopLevel(from), TopLevel(to)));
+        }
+        return true;
+
+        static List<NamedTypeSymbol> TopLevel(AssemblySymbol? assembly) => assembly is null ? [] : [.. Surface.TopLevel(assembly.Modules[0].GlobalNamespace)];
+
+        static HashSet<string> Namespaces(AssemblySymbol? assembly) => assembly is null ? [] : [.. Surface.Namespaces(assembly.Modules[0].GlobalNamespace)];
+
+        // Несколько сборок с одним именем различает только псевдоним, такое не разбираем.
+        static Dictionary<string, AssemblySymbol>? Assemblies(CSharpCompilation compilation)
+        {
+            var result = new Dictionary<string, AssemblySymbol>(StringComparer.OrdinalIgnoreCase);
+            return compilation.SourceModule.ReferencedAssemblySymbols.All(a => a.Modules.Length == 1 && result.TryAdd(a.Name, a)) ? result : null;
+        }
+    }
+
+    /// <summary>CS3005 сравнивает имена соседних типов без учёта регистра и видит только заново объявленные.</summary>
+    private static bool DiffersOnlyInCase(CSharpCompilation compilation) =>
+        Surface.TopLevel(compilation).Select(type => type.ContainingNamespace.ToDisplayString() + "." + type.Name).Distinct(StringComparer.Ordinal)
+            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1);
+
+    private static bool IsEntryPoint(SyntaxTree tree) =>
+        Names.Mentions(tree, ["Main"]) || ((CompilationUnitSyntax)tree.GetRoot()).Members.Any(SyntaxKind.GlobalStatement);
+
+    /// <summary>Общие using и атрибуты сборки действуют на весь проект.</summary>
+    private static bool HasGlobals(SyntaxTree tree) => Globals(tree).Any();
+
+    private static IEnumerable<string> Globals(SyntaxTree tree)
+    {
+        var unit = (CompilationUnitSyntax)tree.GetRoot();
+        return unit.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword)).Select(u => u.ToString()).Concat(unit.AttributeLists.Select(a => a.ToString()));
+    }
+
+    private bool SameGlobals() =>
+        root.Compilation.SyntaxTrees.Where(tree => !_shared.Contains(tree)).SelectMany(Globals)
+            .SequenceEqual(next.SyntaxTrees.Where(tree => !_shared.Contains(tree)).SelectMany(Globals));
+
+    private bool _grown;
+
+    /// <summary>null, если диагностики корня нельзя соединить с новыми. Если для этого достаточно добавить файлы, поднят <see cref="_grown"/>.</summary>
+    private ProjectCheck? Bind(CSharpCompilation compilation, ImmutableArray<Diagnostic> parsed, bool isSame)
+    {
+        var trace = new CheckTrace { IsPartial = true };
+        compilation.CheckTrace = trace;
+        var fresh = ProjectCheck.Collect(compilation, CompilationStage.Declare, cancellationToken);
+        if (Join(compilation, root.Raw.Declared, fresh) is not { } declared)
+            return null;
+        var repeated = compilation.SyntaxTrees.Count(tree => !_shared.Contains(tree));
+        if (declared.Any(d => d.Severity == DiagnosticSeverity.Error))
+            return Finish(RawDiagnostics.Empty with { Parsed = parsed, Declared = declared }, hasReference: false);
+
+        var bag = ProjectCheck.NewBag();
+        if (compilation.Options.OutputKind.IsApplication())
+            bag.AddRange(compilation.GetEntryPointAndDiagnostics(cancellationToken).Diagnostics.Diagnostics);
+        ProjectCheck.Bind(compilation, filter: static _ => true, bag, cancellationToken);
+        if (!AddUnusedFields(compilation, trace, bag))
+        {
+            bag.Free();
+            _grown = true;
+            return null;
+        }
+        if (Join(compilation, root.Raw.Bodies, ProjectCheck.Free(bag)) is not { } bodies)
+            return null;
+
+        // Использование using в нетронутых файлах эта компиляция не видит, там решает корень.
+        var imports = root.Raw.Imports.WhereAsArray(IsShared)
+            .AddRange(ProjectCheck.CollectImports(compilation, cancellationToken).WhereAsArray(d => !IsShared(d)));
+        var comments = ProjectCheck.NewBag();
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            if (!_shared.Contains(tree))
+                DocumentationCommentCompiler.WriteDocumentationCommentXml(compilation, null, null, comments, cancellationToken, filterTree: tree);
+        }
+        if (Join(compilation, root.Raw.Documentation, ProjectCheck.Free(comments)) is not { } documentation)
+            return null;
+        return Finish(new RawDiagnostics(parsed, declared, bodies, imports, documentation), hasReference: true);
+
+        ProjectCheck Finish(RawDiagnostics raw, bool hasReference)
+        {
+            compilation.CheckTrace = null;
+            return new ProjectCheck(compilation, raw, repeated, hasReference && isSame && impact == Impact.Report);
+        }
+    }
+
+    private bool IsShared(Diagnostic diagnostic) => diagnostic.Location.SourceTree is { } tree && _shared.Contains(tree);
+
+    /// <summary>
+    /// Диагностики нетронутых файлов берутся у корня, остальные — новые. Диагностика без места могла относиться к любому файлу:
+    /// если новая проверка её не повторила, судить о ней нельзя.
+    /// </summary>
+    private ImmutableArray<Diagnostic>? Join(CSharpCompilation compilation, ImmutableArray<Diagnostic> known, ImmutableArray<Diagnostic> fresh)
+    {
+        var kept = known.WhereAsArray(IsShared);
+        var unplaced = known.WhereAsArray(d => d.Location.SourceTree is null);
+        var found = fresh.Where(d => d.Location.SourceTree is null).Select(d => d.ToString()).ToHashSet(StringComparer.Ordinal);
+        var lost = unplaced.WhereAsArray(d => !found.Contains(d.ToString()));
+        if (IsVisible(compilation, lost))
+            return null;
+
+        // Новая диагностика в нетронутом файле значит, что файл всё-таки зависел от отличий.
+        var strangers = fresh.WhereAsArray(IsShared);
+        if (!strangers.IsEmpty)
+        {
+            var expected = kept.Select(d => d.ToString()).ToHashSet(StringComparer.Ordinal);
+            var files = strangers.Where(d => !expected.Contains(d.ToString())).Select(d => d.Location.SourceTree!).ToList();
+            if (files.Count > 0)
+            {
+                _shared.ExceptWith(files);
+                _grown = true;
+                return null;
+            }
+        }
+        return [.. kept, .. lost, .. fresh.Where(d => !IsShared(d))];
+    }
+
+    private bool IsVisible(CSharpCompilation compilation, ImmutableArray<Diagnostic> diagnostics)
+    {
+        if (diagnostics.IsEmpty)
+            return false;
+        var bag = DiagnosticBag.GetInstance();
+        compilation.FilterAndAppendDiagnostics(bag, diagnostics, exclude: null, cancellationToken);
+        return !bag.ToReadOnlyAndFree().IsEmpty;
+    }
+
+    /// <summary>
+    /// Предупреждения о неиспользуемых полях зависят от всех обращений в проекте. Если отличия изменили судьбу поля
+    /// из нетронутого файла, этот файл тоже проверяется заново, тогда результат false.
+    /// </summary>
+    private bool AddUnusedFields(CSharpCompilation compilation, CheckTrace trace, Microsoft.CodeAnalysis.CSharp.BindingDiagnosticBag bodies)
+    {
+        var elsewhere = new FileTrace();
+        elsewhere.AddFields(root.Declarations);
+        var before = new FileTrace();
+        foreach (var (tree, file) in root.Traces)
+            (_shared.Contains(tree) ? elsewhere : before).AddFields(file);
+        var after = new FileTrace();
+        foreach (var file in FileTrace.ByFile(trace).Values)
+            after.AddFields(file);
+
+        var owners = new HashSet<SyntaxTree>();
+        foreach (var key in before.Fields.Keys.Union(after.Fields.Keys))
+        {
+            var (old, current, rest) = (before.Fields.GetValueOrDefault(key), after.Fields.GetValueOrDefault(key), elsewhere.Fields.GetValueOrDefault(key));
+            if ((old.Owner ?? current.Owner) is { } owner && _shared.Contains(owner)
+                && ((old.Read || rest.Read) != (current.Read || rest.Read) || (old.Written || rest.Written) != (current.Written || rest.Written)))
+                owners.Add(owner);
+        }
+        if (owners.Count > 0)
+        {
+            _shared.ExceptWith(owners);
+            return false;
+        }
+
+        var types = new HashSet<SourceMemberContainerTypeSymbol>();
+        foreach (var type in Declared(compilation))
+            AddNested(type);
+        var assembly = (SourceAssemblySymbol)compilation.Assembly;
+        assembly.LimitUnusedFields(types, field =>
+        {
+            var access = elsewhere.Fields.GetValueOrDefault(FileTrace.Key(field));
+            return (access.Read, access.Written);
+        });
+        bodies.AddRange(assembly.GetUnusedFieldWarnings(cancellationToken));
+        return true;
+
+        void AddNested(SourceMemberContainerTypeSymbol type)
+        {
+            types.Add(type);
+            foreach (var nested in type.GetTypeMembers().OfType<SourceMemberContainerTypeSymbol>())
+                AddNested(nested);
+        }
+    }
+}

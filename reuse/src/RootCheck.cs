@@ -1,150 +1,81 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Emit;
 using Microsoft.CodeAnalysis.CSharp.Symbols;
-using Microsoft.CodeAnalysis.Emit;
-using BindingDiagnosticBag = Microsoft.CodeAnalysis.CSharp.BindingDiagnosticBag;
-using Symbol = Microsoft.CodeAnalysis.CSharp.Symbol;
 
 namespace Sfah.Reuse;
 
-/// <summary>Что прочитали тела типов, объявленных в одном файле.</summary>
-internal sealed class FileTrace
-{
-    public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>Типы, у которых прочитан весь список членов.</summary>
-    public HashSet<string> Enumerated { get; } = new(StringComparer.Ordinal);
-
-    public Dictionary<string, (bool Read, bool Written)> Fields { get; } = new(StringComparer.Ordinal);
-
-    public void AddFields(IEnumerable<KeyValuePair<string, (bool Read, bool Written)>> fields)
-    {
-        foreach (var (key, access) in fields)
-        {
-            var known = Fields.GetValueOrDefault(key);
-            Fields[key] = (known.Read || access.Read, known.Written || access.Written);
-        }
-    }
-
-    public void Add(CheckTrace.TypeTrace trace)
-    {
-        Names.UnionWith(trace.Names);
-        Enumerated.UnionWith(trace.Enumerated.Select(Key));
-        AddFields(trace.Fields.Select(pair => KeyValuePair.Create(Key(pair.Key), pair.Value)));
-    }
-
-    /// <summary>Имя, одинаковое для одного символа во всех компиляциях проекта.</summary>
-    public static string Key(Symbol symbol)
-    {
-        var type = symbol as NamedTypeSymbol ?? symbol.ContainingType;
-        while (type?.ContainingType is { } outer)
-            type = outer;
-        return symbol.OriginalDefinition.GetDocumentationCommentId() + "|" + type?.AssociatedFileIdentifier?.DisplayFilePath;
-    }
-
-    public static ImmutableDictionary<SyntaxTree, FileTrace> ByFile(CheckTrace trace)
-    {
-        var files = ImmutableDictionary.CreateBuilder<SyntaxTree, FileTrace>();
-        foreach (var type in trace.Types)
-        {
-            if (type.Tree is null)
-                continue;
-            if (!files.TryGetValue(type.Tree, out var file))
-                files[type.Tree] = file = new FileTrace();
-            file.Add(type);
-        }
-        return files.ToImmutable();
-    }
-}
-
 /// <summary>
-/// Полная проверка корневой компиляции. Диагностики хранятся до фильтрации, поэтому NoWarn, серьёзности, warnings as errors
-/// и .editorconfig применяются к готовому списку. Ссылок на worktree здесь нет.
+/// Полностью проверенная корневая компиляция. По ней проверяются worktree: каждый описан как корень плюс отличия, и всегда
+/// относительно корня, а не другого worktree. О worktree корень ничего не знает, сам worktree корень держит.
 /// </summary>
 internal sealed record RootCheck(
-    CSharpCompilation Compilation, ImmutableArray<Diagnostic> Parsed, ImmutableArray<Diagnostic> Declared, ImmutableArray<Diagnostic> Bodies,
-    ImmutableArray<Diagnostic> Documentation, ImmutableDictionary<SyntaxTree, FileTrace> Traces, FileTrace Declarations)
+    CSharpCompilation Compilation, RawDiagnostics Raw, ImmutableDictionary<SyntaxTree, FileTrace> Traces, FileTrace Declarations)
+    : ProjectCheck(Compilation, Raw, Compilation.SyntaxTrees.Length, SameReference: false)
 {
+    private ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>>? _types;
+    private bool? _canBeBase;
+
     public static RootCheck Run(CSharpCompilation compilation, CancellationToken cancellationToken = default)
     {
         var trace = new CheckTrace();
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
         var declared = Collect(compilation, CompilationStage.Declare, cancellationToken);
-        var bodies = Bind(compilation, filter: null, cancellationToken);
-        var documentation = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
+        var bodies = NewBag();
+        Bind(compilation, filter: null, bodies, cancellationToken);
+        var imports = CollectImports(compilation, cancellationToken);
+        var documentation = NewBag();
         DocumentationCommentCompiler.WriteDocumentationCommentXml(compilation, null, null, documentation, cancellationToken);
         var declarations = new FileTrace();
         declarations.Add(trace.Declarations);
-        // Запись нужна только здесь: она держит символы, а дальше хватает имён.
+        // Дальше хватает имён, а запись держит символы.
         compilation.CheckTrace = null;
-        return new RootCheck(compilation, parsed, declared, bodies, Free(documentation), FileTrace.ByFile(trace), declarations);
+        return new RootCheck(
+            compilation, new RawDiagnostics(parsed, declared, Free(bodies), imports, Free(documentation)), FileTrace.ByFile(trace), declarations);
     }
 
-    /// <summary>Ошибка в объявлениях скрывает ошибки в телах, а наложение опирается на законченные символы.</summary>
-    public bool CanBeBase =>
-        Compilation.PreviousSubmission is null && !Compilation.Options.OutputKind.IsNetModule()
-        && Compilation.Assembly.Modules.Length == 1
+    /// <summary>Обёртки опираются на законченные символы, поэтому корень с ошибками в объявлениях основой не служит.</summary>
+    public bool CanBeBase => _canBeBase ??=
+        !Compilation.IsSubmission && !Compilation.Options.OutputKind.IsNetModule() && Compilation.Assembly.Modules.Length == 1
         && !Compilation.SourceModule.ReferencedAssemblySymbols.Any(assembly => assembly.IsLinked)
-        && !Parsed.Concat(Declared).Any(d => d.Severity == DiagnosticSeverity.Error);
-
-    internal static ImmutableArray<Diagnostic> Collect(CSharpCompilation compilation, CompilationStage stage, CancellationToken cancellationToken)
-    {
-        var bag = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
-        compilation.GetDiagnosticsWithoutSeverityFiltering(stage, includeEarlierStages: false, bag, symbolFilter: null, cancellationToken);
-        return Free(bag);
-    }
-
-    internal static ImmutableArray<Diagnostic> Bind(CSharpCompilation compilation, Predicate<Symbol>? filter, CancellationToken cancellationToken)
-    {
-        var bodies = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
-        var module = (PEModuleBuilder?)compilation.CreateModuleBuilder(
-            EmitOptions.Default, debugEntryPoint: null, sourceLinkStream: null, embeddedTexts: null, manifestResources: null,
-            testData: null, bodies.DiagnosticBag!, cancellationToken);
-        if (module is not null)
-        {
-            MethodCompiler.CompileMethodBodies(
-                compilation, module, emittingPdb: false, hasDeclarationErrors: false, emitMethodBodies: false, bodies, filterOpt: filter, cancellationToken);
-            module.CompilationFinished();
-        }
-        return Free(bodies);
-    }
-
-    internal static ImmutableArray<Diagnostic> Free(BindingDiagnosticBag bag)
-    {
-        var result = bag.DiagnosticBag!.ToReadOnly();
-        bag.Free();
-        return result;
-    }
+        && !Raw.Parsed.Concat(Raw.Declared).Any(d => d.Severity == DiagnosticSeverity.Error)
+        && !Compilation.SyntaxTrees.Any(tree => tree.GetText().ToString().Contains("InterceptsLocation", StringComparison.Ordinal));
 
     /// <summary>
-    /// То, что сообщил бы csc: фильтр по настройкам компиляции и правила остановки. Ошибки разбора скрывают ошибки объявлений,
-    /// ошибки объявлений — ошибки в телах, любая ошибка — предупреждения документации.
+    /// Проверяет worktree. От корня берётся всё, что отличия не затронули. Если влияние отличий не определить, проект проверяется
+    /// целиком, но общие деревья и метаданные остаются общими.
     /// </summary>
-    public static ImmutableArray<Diagnostic> Report(
-        CSharpCompilation compilation, ImmutableArray<Diagnostic> parsed, ImmutableArray<Diagnostic> declared, ImmutableArray<Diagnostic> bodies,
-        ImmutableArray<Diagnostic> documentation, CancellationToken cancellationToken = default)
+    /// <param name="files">Файлы worktree в порядке компиляции, с путями корня.</param>
+    public ProjectCheck Check(
+        IReadOnlyList<(string Path, Microsoft.CodeAnalysis.Text.SourceText Text)> files, CSharpParseOptions parse, CSharpCompilationOptions options,
+        ImmutableArray<MetadataReference> references, CancellationToken cancellationToken = default)
     {
-        var bag = DiagnosticBag.GetInstance();
-        foreach (var stage in (ReadOnlySpan<ImmutableArray<Diagnostic>>)[parsed, declared, bodies, documentation])
-        {
-            if (stage != documentation || !bag.AsEnumerableWithoutResolution().Any(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed))
-                compilation.FilterAndAppendDiagnostics(bag, stage, exclude: null, cancellationToken);
-            if (stage != bodies && bag.AsEnumerableWithoutResolution().Any(d => d.IsUnsuppressableError()))
-                break;
-        }
-        return bag.ToReadOnlyAndFree();
+        var trees = RootTrees.Take(Compilation, files, parse, cancellationToken);
+        return Check(RootTrees.Derive(Compilation, trees, references, options), cancellationToken);
     }
 
-    public ImmutableArray<Diagnostic> Report(CancellationToken cancellationToken = default) =>
-        Report(Compilation, Parsed, Declared, Bodies, Documentation, cancellationToken);
+    /// <param name="next">Компиляция worktree: нетронутые файлы представлены деревьями корня.</param>
+    public ProjectCheck Check(CSharpCompilation next, CancellationToken cancellationToken = default) =>
+        TryReuse(next, cancellationToken) ?? Run(next.Clone(), cancellationToken);
 
-    /// <summary>
-    /// Та же проверка с другими настройками вывода: заново ничего не связывается. Настройки подходят, если <see cref="OptionsImpact"/>
-    /// отнёс разницу к <see cref="Impact.Report"/>.
-    /// </summary>
-    public ImmutableArray<Diagnostic> ReportWith(CSharpCompilationOptions options, CancellationToken cancellationToken = default) =>
-        Report(Compilation.WithOptions(options), Parsed, Declared, Bodies, Documentation, cancellationToken);
+    public ProjectCheck? TryReuse(CSharpCompilation next, CancellationToken cancellationToken = default)
+    {
+        if (!CanBeBase)
+            return null;
+        var impact = OptionsImpact.Compare(Compilation, next);
+        if (impact == Impact.Everything)
+            return null;
+        if (impact <= Impact.Report && next.SyntaxTrees.AsSpan().SequenceEqual(Compilation.SyntaxTrees.AsSpan()) && SameReferences(next))
+            return new ProjectCheck(next, Raw, Repeated: 0, SameReference: impact == Impact.Report);
+        return new Overlaid(this, next, impact, cancellationToken).Run();
+    }
+
+    internal bool SameReferences(CSharpCompilation next) => RootTrees.SameReferences(next.ExternalReferences, Compilation.ExternalReferences);
+
+    /// <summary>Типы верхнего уровня по файлам, где объявлена хотя бы одна их часть.</summary>
+    internal ImmutableDictionary<SyntaxTree, ImmutableArray<SourceNamedTypeSymbol>> Types => _types ??=
+        Surface.TopLevel(Compilation).OfType<SourceNamedTypeSymbol>()
+            .SelectMany(type => Surface.Files(type).Select(tree => (tree, type))).GroupBy(pair => pair.tree, pair => pair.type)
+            .ToImmutableDictionary(group => group.Key, group => group.ToImmutableArray());
 }

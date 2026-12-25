@@ -6,16 +6,23 @@ namespace Sfah.Reuse;
 /// <summary>Поиск имён в тексте файла по зелёному дереву: красные узлы для этого не создаются.</summary>
 internal static class Names
 {
-    /// <summary>Есть ли в файле идентификатор из набора, считая документацию и директивы.</summary>
-    public static bool Mentions(SyntaxTree tree, HashSet<string> names)
+    /// <summary>Есть ли в файле идентификатор или строка из набора, считая документацию и директивы. Строками члены называют атрибуты.</summary>
+    public static bool Mentions(SyntaxTree tree, HashSet<string> names) => Mentions(RootTrees.Green(tree), names);
+
+    public static bool Mentions(GreenNode root, HashSet<string> names) =>
+        Any(root, token => token.RawKind is (int)SyntaxKind.IdentifierToken or (int)SyntaxKind.StringLiteralToken && names.Contains(token.GetValueText()));
+
+    public static bool Contains(SyntaxTree tree, SyntaxKind kind) => Any(RootTrees.Green(tree), token => token.RawKind == (int)kind);
+
+    private static bool Any(GreenNode root, Func<GreenNode, bool> matches)
     {
         var pending = new Stack<GreenNode>();
-        pending.Push(((CSharpSyntaxNode)tree.GetRoot()).Green);
+        pending.Push(root);
         while (pending.TryPop(out var node))
         {
             if (node.IsToken)
             {
-                if (node.RawKind == (int)SyntaxKind.IdentifierToken && names.Contains(node.GetValueText()))
+                if (matches(node))
                     return true;
                 // Внутри комментариев и директив тоже бывают имена: cref, nameof в документации.
                 if (node.ContainsStructuredTrivia)

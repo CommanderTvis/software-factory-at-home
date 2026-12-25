@@ -48,6 +48,9 @@ internal sealed class Corpus
         }
     }
 
+    /// <summary>Тот же проект с другим набором файлов.</summary>
+    public Corpus With(ImmutableArray<(string Path, SourceText Text)> files) => new() { Arguments = Arguments, Files = files, TreeOptions = TreeOptions, Next = Next };
+
     public CSharpCompilation Compile() => Compile(Parse(ParseOptions));
 
     public SyntaxTree[] Parse(CSharpParseOptions options)
