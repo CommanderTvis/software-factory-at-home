@@ -15,6 +15,9 @@ internal static class Build
     /// <summary>Меняется вместе с программой сборки и с .NET, который собирает.</summary>
     private static readonly string Rules = $"{Environment.Version} {Host.Hash(Host.Root, [Host.At("scripts/lib/Build.cs"), Host.At("scripts/lib/Host.cs")])}";
 
+    /// <summary>Roslyn вписывает пути исходников в сообщения о своих сбоях. Без замены сборка зависела бы от места репозитория.</summary>
+    private static readonly string PathMap = $"-p:PathMap={Host.Root}{Path.DirectorySeparatorChar}=/sfah/";
+
     /// <summary>Шаг цепочки. Без перечисленных SDK — для всех поддерживаемых.</summary>
     public static void Step(string step, IReadOnlyList<string> versions)
     {
@@ -128,6 +131,7 @@ internal static class Build
                 $"-p:DirectoryBuildTargetsPath={Host.Slashes(Host.At("roslyn/build/Compiler.targets"))}",
                 "-p:ImportDirectoryPackagesProps=false",
                 "-p:TargetFrameworks=net10.0", "-p:DotNetBuildSourceOnly=true",
+                PathMap,
                 $"-p:PreparedDir={Host.Slashes(prepared)}", $"-p:CompilerObj={Host.Slashes(prepared)}",
                 "-o", target,
             ]);
@@ -150,7 +154,7 @@ internal static class Build
             Host.Delete(objects);
             Tool("worker/publicize");
             Host.Run("dotnet", [Host.At("artifacts/publicize/publicize.dll"), opened, .. patched]);
-            string[] clean = release ? ["-p:DebugType=none", "-p:DebugSymbols=false", $"-p:PathMap={Host.Root}{Path.DirectorySeparatorChar}=/sfah/"] : [];
+            string[] clean = release ? ["-p:DebugType=none", "-p:DebugSymbols=false", PathMap] : [];
             Host.Run("dotnet",
             [
                 "build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/Sfah.Worker.Roslyn.csproj"),

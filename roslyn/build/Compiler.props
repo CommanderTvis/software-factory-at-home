@@ -1,5 +1,5 @@
 <Project>
-  <!-- Подключается вместо Directory.Build.props самого Roslyn. PreparedDir и OutDir задаёт scripts/build-roslyn.sh. -->
+  <!-- Подключается вместо Directory.Build.props самого Roslyn. PreparedDir и OutDir задаёт scripts/lib/Build.cs. -->
   <PropertyGroup>
     <BaseIntermediateOutputPath>$(CompilerObj)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <LangVersion>preview</LangVersion>
