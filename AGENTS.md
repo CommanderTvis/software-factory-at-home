@@ -1,0 +1,53 @@
+# AGENTS.md
+
+Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works from source. `README.md` is for users, `INTENT.md` says why the project exists, `BLUEPRINT.md` is the contract: read it before you change behaviour.
+
+## Layout
+
+- `src/`: the Rust program `sfah`. It is the CLI, the stand-in for `csc` and the daemon.
+- `worker/`: the C# worker that hosts our Roslyn, one process per SDK version.
+- `roslyn/`: patches for Roslyn and the supported SDK versions. The patched sources live in the ignored `.roslyn/`: a change there is lost unless it becomes a patch.
+- `skills/`: the skill that users install for their agents.
+- `tests/`: Rust tests, including end-to-end runs on real SDKs. `fuzz/` compares random edits with a full check, `compat/` compares our Roslyn with the stock one.
+- `bench/`, `profiling/`, `reuse/`: measurements and their data.
+- `packaging/`: archives, installer, Homebrew formula.
+- `docs/`: start with `docs/architecture.md`, then `docs/reuse.md`.
+
+## Commands
+
+Tools and tasks go through mise. Without mise installed, use `scripts/mise` (`scripts\mise.cmd` on Windows).
+
+```
+mise install          # Rust and both .NET SDKs, pinned
+mise run build        # sfah and the workers, into artifacts/dist
+mise run test         # build, clippy, all tests
+mise run lint:ci      # GitHub Actions workflows
+mise tasks            # everything else
+```
+
+For a change in Rust only, `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` answer fastest. Run `mise run test` before you call a change to `src`, `worker` or `roslyn` done.
+
+The first build compiles Roslyn and needs a lot of memory. Run one heavy build, test or measurement at a time.
+
+## Rules
+
+- A wrong "clean" answer is the worst bug this project can have. When reuse is in doubt, check again in full. A bug in reuse gets a test that fails without the fix.
+- If the daemon cannot compile, `dotnet build` must still work through the stock `csc`.
+- New scripts are C# file-based apps (`dotnet run --file x.cs`), not Python or shell. The exception is `packaging/install.sh`.
+- Code comments and CLI messages are in Russian. Documents, reports and this file are in English.
+- In prose the product is "Software Factory at Home". `sfah` is only the command.
+- Write short and plain, without marketing language.
+- Finish the code before you measure it.
+
+## Numbers
+
+Every measured number in a document comes from committed data. The data file has a passport next to it (`<data>.run.json`) with the machine, the commit and the command. Say which numbers are measured and which are calculated.
+
+`docs/ROI.md` and `docs/memory-areas.html` are generated. Do not edit them by hand:
+
+```
+mise run bench:roi    # docs/ROI.md, from bench/roi.template.md and bench/results
+mise run report       # docs/memory-areas.html, from profiling/
+```
+
+Both take `-- --check` to compare the document with its data.
