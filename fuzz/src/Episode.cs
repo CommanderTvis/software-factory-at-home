@@ -24,6 +24,7 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
         var branches = new SortedDictionary<string, State>(StringComparer.Ordinal) { ["main"] = start };
         var history = new List<Step[]>();
         var previous = new Outcome?[trees];
+        var compared = false;
 
         for (var number = 0; number <= rounds && (number == 0 || !expired()); number++)
         {
@@ -58,8 +59,11 @@ internal sealed class Episode(Settings settings, State start, IReadOnlyDictionar
 
             for (var tree = 0; tree < trees; tree++)
             {
-                if (stockChoice.NextDouble() >= stockRate)
+                // Даже короткий прогон хотя бы раз сверяется со стоковым csc.
+                var forced = number == rounds && tree == trees - 1 && !compared && stockRate > 0;
+                if (stockChoice.NextDouble() >= stockRate && !forced)
                     continue;
+                compared = true;
                 totals.StockChecks++;
                 if (StockBuild.Compare(expected[tree], stock.Check(states[tree], binary), states[tree]) is { } difference)
                 {

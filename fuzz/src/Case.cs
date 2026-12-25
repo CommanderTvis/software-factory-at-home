@@ -90,7 +90,13 @@ internal static class Case
             [[ "$sfah" != */* ]] || sfah=$(cd "$(dirname "$sfah")" && pwd)/$(basename "$sfah")
             work=$(cd "$(mktemp -d)" && pwd -P)
             export SFAH_HOME="$work/home" SFAH_MEMORY_MB=${SFAH_MEMORY_MB:-1024}
-            trap '"$sfah" stop > /dev/null 2>&1 || true; SFAH_HOME="$work/full-home" "$sfah" stop > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+            finish() {
+              for home in "$work/home" "$work/full-home"; do
+                [[ ! -d "$home" ]] || SFAH_HOME="$home" "$sfah" stop > /dev/null 2>&1 || true
+              done
+              rm -rf "$work"
+            }
+            trap finish EXIT
 
             tree() { [[ -d "$work/tree$1" ]] || { cp -R "$here/start" "$work/tree$1"; echo "gitdir: elsewhere" > "$work/tree$1/.git"; }; }
             put() {

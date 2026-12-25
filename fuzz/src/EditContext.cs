@@ -5,8 +5,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Sfah.Fuzz;
 
-/// <summary>Что видит правка: состояние своего worktree, соседние worktree, ветки и источник случайности.</summary>
-internal sealed class EditContext(Random random, State state, IReadOnlyList<State> others)
+/// <summary>Что видит правка: состояние своего worktree, соседние worktree и источник случайности.</summary>
+/// <param name="noisy">Файлы, в которых сейчас есть диагностики.</param>
+internal sealed class EditContext(Random random, State state, IReadOnlyList<State> others, IReadOnlyList<string> noisy)
 {
     private static readonly CSharpParseOptions Options = new(LanguageVersion.Preview, DocumentationMode.Parse);
     private static readonly ConcurrentDictionary<string, CompilationUnitSyntax> Parsed = new(StringComparer.Ordinal);
@@ -47,6 +48,9 @@ internal sealed class EditContext(Random random, State state, IReadOnlyList<Stat
     public string? PickFile()
     {
         var sources = State.Sources.ToList();
+        // Правка рядом с диагностикой сдвигает или отменяет её: тут и видна диагностика, застрявшая в кэше.
+        if (Chance(0.25) && noisy.Where(State.Files.ContainsKey).ToList() is { Count: > 0 } files)
+            return Pick(files);
         if (Chance(0.5))
         {
             var projects = State.Projects;

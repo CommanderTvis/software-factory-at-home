@@ -32,7 +32,7 @@ for bug in "${bugs[@]}"; do
 
   code=0
   fuzz/run.sh --sfah "$work/dist/bin/sfah" --sdk "$sdk" --out "$work/cases" --quiet --stock-rate 0 --builds 0 --shrink-time "${PROVE_SHRINK:-5m}" \
-    --steps 100 --episodes 1 --time "${PROVE_TIME:-5m}" --seed "${PROVE_SEED:-1}" > "$work/fuzz.log" 2>&1 || code=$?
+    --steps 100 --max-cases 1 --time "${PROVE_TIME:-5m}" --seed "${PROVE_SEED:-1}" > "$work/fuzz.log" 2>&1 || code=$?
   found=("$work"/cases/*/)
   if [[ $code -ne 1 || ! -f "${found[0]}/repro.sh" ]]; then
     echo "$bug: НЕ НАЙДЕНА, журнал $work/fuzz.log"

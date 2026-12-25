@@ -22,7 +22,7 @@ public partial class MemoryStorage<TItem>
     partial void OnSaved(TItem item) => saved++;
 }
 
-/// <summary>Заказы. Лимит задаёт <see cref="Limits.MaxLines"/>.</summary>
+/// <summary>Заказы. Лимит задаёт <see cref="Limits.MaxLines"/>, раньше задавал <see cref="Limits.Old"/>.</summary>
 public sealed class OrderStorage : MemoryStorage<Order>
 {
     public IEnumerable<Order> WithStatus(Status status) => All().Where(order => order.Status == status);

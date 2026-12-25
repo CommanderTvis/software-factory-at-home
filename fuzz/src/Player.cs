@@ -8,6 +8,7 @@ namespace Sfah.Fuzz;
 internal sealed class Player(int tree, Random random, State start, double builds)
 {
     private readonly List<State> history = [start];
+    private string[] noisy = [];
     private int lastGreen;
     private int patience = 1;
 
@@ -15,6 +16,8 @@ internal sealed class Player(int tree, Random random, State start, double builds
 
     public void Learn(Outcome expected)
     {
+        noisy = [.. expected.Lines.Where(line => line.StartsWith(Outcome.Root + "/", StringComparison.Ordinal) && line.Contains(".cs(", StringComparison.Ordinal))
+            .Select(line => line[(Outcome.Root.Length + 1)..(line.IndexOf(".cs(", StringComparison.Ordinal) + 3)]).Distinct()];
         if (!expected.Green)
         {
             patience--;
@@ -68,7 +71,7 @@ internal sealed class Player(int tree, Random random, State start, double builds
         {
             var at = random.Next(total);
             var edit = Edits.All.First(e => (at -= e.Weight) < 0);
-            var context = new EditContext(random, State, others);
+            var context = new EditContext(random, State, others, noisy);
             if (edit.Apply(context) && context.State.Hash != State.Hash)
                 return (context.State, edit.Name, context.Note, false);
         }

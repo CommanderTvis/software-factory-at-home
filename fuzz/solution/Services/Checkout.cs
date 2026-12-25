@@ -39,7 +39,7 @@ public static class Report
     {
         var parts = entities.Select(entity => entity.Describe());
         var weight = Describer.Weight(Limits.MaxLines);
-        var kind = Describer.Of(1);
+        var kind = Describer.Of(Limits.OldLimit);
         return string.Join(Limits.Prefix, parts) + weight + kind.Length;
     }
 

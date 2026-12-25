@@ -23,6 +23,7 @@ public sealed class OrderHandler : Handler<Order>
 public sealed class Counter : ISource<string>, ISink<object>
 {
     private int count;
+    private bool closed;
 
     public string Next() => $"{Limits.Prefix}-{++count}";
 

@@ -52,3 +52,11 @@ run = "bash packaging/smoke.sh"
 description = "Проверить workflow GitHub Actions"
 tools = { actionlint = "1.7.12" }
 run = "actionlint"
+
+[tasks.fuzz]
+description = "Случайные правки против полной проверки: --short для набора тестов, --time 8h для долгого прогона, --help"
+run = "fuzz/run.sh"
+
+[tasks."fuzz:prove"]
+description = "Внести в воркер известные ошибки и убедиться, что фаззер их находит и сжимает"
+run = "fuzz/prove.sh"

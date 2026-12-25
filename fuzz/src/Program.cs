@@ -15,7 +15,8 @@ const string Help = """
         --trees <число>         worktree одновременно, по умолчанию 3
         --steps <число>         шагов в каждом worktree за одну последовательность, по умолчанию 60
         --episodes <число>      сколько последовательностей, по умолчанию по одной на SDK
-        --time <30s|20m|8h>     идти, пока не кончится время, вместо --episodes
+        --time <30s|20m|8h>     идти, пока не кончится время
+        --max-cases <число>     остановиться после стольких находок
         --stock-rate <0..1>     доля шагов, которые сверяются со стоковым csc, по умолчанию 0.05
         --builds <0..1>         доля шагов с dotnet build в worktree, по умолчанию 0.02, в --short 0
         --shrink-time <время>   сколько сжимать одну находку, по умолчанию 5m
@@ -25,6 +26,7 @@ const string Help = """
         --short                 режим для набора тестов: 6 шагов на каждый SDK, одна сверка со стоковым csc
         --quiet                 не печатать шаги
       replay <случай>           повторить записанный случай
+      shrink <случай>           сжимать записанный случай дальше, результат рядом с окончанием -min
       selftest                  проверить сами правки, без sfah
 
     Код завершения: 0 — расхождений нет, 1 — есть, 2 — фаззер не смог работать.
@@ -39,7 +41,7 @@ for (var i = 0; i < args.Length; i++)
         words.Add(args[i]);
     else if (args[i] is "--short" or "--quiet" or "--help")
         options[args[i]] = "";
-    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--time" or "--stock-rate" or "--builds" or "--shrink-time" or "--jobs" or "--memory" or "--out" && i + 1 < args.Length)
+    else if (args[i] is "--solution" or "--root" or "--sfah" or "--sdk" or "--seed" or "--trees" or "--steps" or "--episodes" or "--max-cases" or "--time" or "--stock-rate" or "--builds" or "--shrink-time" or "--jobs" or "--memory" or "--out" && i + 1 < args.Length)
         options[args[i]] = args[++i];
     else
         return Fail($"непонятный параметр {args[i]}");
@@ -73,6 +75,7 @@ try
     {
         "run" => Search(),
         "replay" when words.Count == 2 => Replay(Path.GetFullPath(words[1])),
+        "shrink" when words.Count == 2 => Shrink(Path.GetFullPath(words[1]).TrimEnd('/')),
         _ => Fail($"непонятная команда {string.Join(' ', words)}"),
     };
 }
@@ -102,9 +105,10 @@ int Search()
     var seed = Number("--seed", 1);
     var trees = Number("--trees", 3);
     var steps = Number("--steps", brief ? 6 : 60);
-    var rate = double.Parse(Option("--stock-rate", brief ? "0.06" : "0.05"));
+    var rate = double.Parse(Option("--stock-rate", brief ? "0.03" : "0.05"));
     var limit = options.TryGetValue("--time", out var time) ? Time(time) : (TimeSpan?)null;
-    var episodes = limit is null ? Number("--episodes", sdks.Length) : int.MaxValue;
+    var episodes = Number("--episodes", limit is null ? sdks.Length : int.MaxValue);
+    var enough = Number("--max-cases", int.MaxValue);
     var output = Path.GetFullPath(Option("--out", Path.Combine(repository, "artifacts/fuzz/cases")));
     var (original, binary) = State.Read(root);
     Action<string> log = options.ContainsKey("--quiet") ? _ => { } : Console.WriteLine;
@@ -118,7 +122,7 @@ int Search()
     var oracles = new Dictionary<string, (FullCheck Full, StockBuild Stock)>();
     try
     {
-        for (; finished < episodes && !Expired(); finished++, seed++)
+        for (; finished < episodes && found.Count < enough && !Expired(); finished++, seed++)
         {
             var settings = new Settings(program, sdks[finished % sdks.Length], Path.GetRelativePath(root, solution).Replace('\\', '/'), memory);
             var start = settings.Pin(original);
@@ -191,6 +195,26 @@ int Search()
     }
 }
 
+int Shrink(string folder)
+{
+    var (scenario, binary, sdk, target, difference) = Case.Read(folder);
+    var settings = new Settings(program, sdk, target, memory);
+    using var full = new FullCheck(settings, Path.Combine(temporary, "full"), 3);
+    using var stock = new StockBuild(settings, Path.Combine(temporary, "stock"));
+    var shrinker = new Shrinker(settings, binary, difference, Path.Combine(temporary, "shrink"), full, stock, Time(Option("--shrink-time", "5m")), Number("--jobs", 3), Console.WriteLine);
+    var before = scenario.Steps.Count();
+    (scenario, var reproduced) = shrinker.Shrink(scenario);
+    if (!reproduced)
+    {
+        Console.WriteLine("расхождение не повторилось");
+        return 0;
+    }
+    var finding = new Finding(0, settings, scenario.Start, binary, [.. scenario.Rounds], difference, Stable: true);
+    Case.Write(folder + "-min", finding, scenario, shrinker.Result ?? difference, $"Сжато из {Path.GetFileName(folder)}: шагов было {before}, стало {scenario.Steps.Count()}.{(shrinker.TimedOut ? " Время на сжатие кончилось, случай может быть не минимальным." : "")}");
+    Console.WriteLine($"случай: {folder}-min");
+    return 1;
+}
+
 int Replay(string folder)
 {
     var (scenario, binary, sdk, target, wanted) = Case.Read(folder);
@@ -231,7 +255,7 @@ int SelfTest()
         {
             State? Make()
             {
-                var context = new EditContext(new Random(seed), start, [start.With(start.Sources.First(), "class Other { }\n")]);
+                var context = new EditContext(new Random(seed), start, [start.With(start.Sources.First(), "class Other { }\n")], []);
                 return edit.Apply(context) && context.Note.Length > 0 ? context.State : null;
             }
             var (first, second) = (Make(), Make());

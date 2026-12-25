@@ -21,14 +21,21 @@ internal sealed class Sketch(string? sdk)
 
     /// <param name="Errors">Ошибки без координат: при сжатии строки сдвигаются.</param>
     /// <param name="Ids">Коды всех диагностик.</param>
-    internal sealed record View(HashSet<string> Errors, HashSet<string> Ids);
+    /// <param name="Places">Код и строка каждой диагностики: у застрявшей в кэше отличается только место.</param>
+    internal sealed record View(HashSet<string> Errors, HashSet<string> Ids, HashSet<string> Places)
+    {
+        public View()
+            : this(new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal))
+        {
+        }
+    }
 
     public View Of(State state)
     {
         var projects = state.Projects;
         var settings = string.Concat(state.Files.Where(f => f.Key.EndsWith("Directory.Build.props", StringComparison.Ordinal)).Select(f => f.Value));
         var done = new Dictionary<string, (string Key, CSharpCompilation Compilation)>(StringComparer.Ordinal);
-        var view = new View(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+        var view = new View();
         foreach (var project in projects.All.OrderBy(p => projects.Dependencies(p).Count))
         {
             var own = settings + state.Files[project];
@@ -40,6 +47,7 @@ internal sealed class Sketch(string? sdk)
             done[project] = (key, compilation);
             view.Errors.UnionWith(part.Errors);
             view.Ids.UnionWith(part.Ids);
+            view.Places.UnionWith(part.Places);
         }
         return view;
     }
@@ -55,10 +63,11 @@ internal sealed class Sketch(string? sdk)
             nullableContextOptions: settings.Contains("<Nullable>enable", StringComparison.Ordinal) ? NullableContextOptions.Enable : NullableContextOptions.Disable,
             warningLevel: 9999);
         var compilation = CSharpCompilation.Create(Path.GetFileNameWithoutExtension(project), trees, framework.Value.AddRange(dependencies.Select(d => d.ToMetadataReference())), options);
-        var view = new View(new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+        var view = new View();
         foreach (var diagnostic in compilation.GetDiagnostics())
         {
             view.Ids.Add(diagnostic.Id);
+            view.Places.Add($"{diagnostic.Id} {project} {diagnostic.Location.GetLineSpan().StartLinePosition}");
             if (diagnostic.Severity == DiagnosticSeverity.Error)
                 view.Errors.Add(diagnostic.Id + diagnostic.GetMessage());
         }

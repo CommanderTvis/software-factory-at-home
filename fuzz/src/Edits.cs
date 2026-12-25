@@ -37,7 +37,7 @@ internal static partial class Edits
         new("оператор типа", 4, ChangeOperator),
         new("запись", 4, ChangeRecord),
         new("обобщение", 4, ChangeGeneric),
-        new("пустые строки и комментарии", 5, ChangeTrivia),
+        new("пустые строки и комментарии", 8, ChangeTrivia),
         new("директива", 3, ChangeDirective),
         new("синтаксис сломан", 5, BreakSyntax),
         new("файл: добавить", 3, AddFile),
@@ -148,7 +148,7 @@ internal static partial class Edits
         if (target is not var (path, node))
             return false;
         var identifier = IdentifierOf(node);
-        var (old, name) = (identifier.ValueText, c.Fresh("Renamed"));
+        var (old, name) = (identifier.ValueText, NewName(c, identifier.ValueText));
         if (!everywhere)
             return c.Replace(path, identifier, name, $"{old} → {name} только в объявлении");
 
@@ -198,7 +198,7 @@ internal static partial class Edits
             case 0:
                 return c.Replace(path, member, "", $"удалён {Short(member)}");
             case 1:
-                var name = c.Fresh("Renamed");
+                var name = NewName(c, identifier.ValueText);
                 return c.Replace(path, identifier, name, $"{identifier} → {name} только в своём проекте");
             case 2 when member.Modifiers.FirstOrDefault(m => m.IsKind(SyntaxKind.PublicKeyword)) is { Span.Length: > 0 } access:
                 return c.Replace(path, access, "internal", $"{Short(member)}: internal");
@@ -212,6 +212,10 @@ internal static partial class Edits
                 return c.Replace(path, member.SpanStart, 0, attribute + " ", $"{Short(member)}: {attribute}");
         }
     }
+
+    /// <summary>В половине случаев имя той же длины: размер файла не меняется, и кэш, который смотрит на размер, ошибётся.</summary>
+    private static string NewName(EditContext c, string old) =>
+        c.Chance(0.5) ? old[..^1] + (old[^1] == 'x' ? 'z' : 'x') : c.Fresh("Renamed");
 
     private static bool ChangeType(EditContext c)
     {
@@ -545,8 +549,11 @@ internal static partial class Edits
                 : c.Set(path, text.Replace("\n", "\r\n", StringComparison.Ordinal), "концы строк CRLF");
         var nodes = c.Tree(path).DescendantNodes().Where(n => n is MemberDeclarationSyntax or StatementSyntax && n.Span.Length > 0).ToList();
         var position = nodes.Count == 0 ? 0 : c.Pick(nodes).SpanStart;
-        string[] forms = ["\n\n", "  ", $"// {c.Fresh("note")}\n", $"/* {c.Fresh("note")} */ ", $"/// <summary><see cref=\"{c.Fresh("Missing")}\"/></summary>\n"];
+        string[] forms = ["\n\n", "\n", "\n\n\n", "  ", $"// {c.Fresh("note")}\n", $"/* {c.Fresh("note")} */ ", $"/// <summary><see cref=\"{c.Fresh("Missing")}\"/></summary>\n"];
         var form = c.Pick(forms);
+        // Пустая строка встаёт перед строкой целиком и не трогает её отступ, как при обычной правке.
+        if (form.Trim().Length == 0 && form.Contains('\n', StringComparison.Ordinal) && position > 0)
+            position = text.LastIndexOf('\n', position - 1) + 1;
         return c.Replace(path, position, 0, form, "вставлено " + form.Replace("\n", "⏎", StringComparison.Ordinal));
     }
 

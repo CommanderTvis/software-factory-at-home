@@ -29,7 +29,7 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
 {
     private readonly ConcurrentDictionary<string, Difference?> known = [];
     private readonly Stopwatch watch = Stopwatch.StartNew();
-    private int trials, folder;
+    private int trials, folder, sketches;
     private readonly Sketch sketch = new(settings.Sdk);
     private bool reusePlans = true;
     private Func<Scenario, bool> probe = null!;
@@ -72,6 +72,8 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     {
         probe = Fails;
 
+        if (scenario.Steps.Count() > 2)
+            FindPair(ref scenario);
         // Без одновременности случай проще: шаги по одному в том порядке, в котором они записаны.
         Accept(ref scenario, scenario with { Rounds = [.. scenario.Steps.Select(s => new[] { s })] }, "шаги по одному");
         for (var before = ""; before != scenario.Hash && !TimedOut;)
@@ -83,6 +85,40 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
             scenario = ShrinkCode(scenario);
         }
         return Renumber(scenario);
+    }
+
+    /// <summary>
+    /// Ошибке кэша обычно хватает двух состояний: одно проверено раньше, второе отвечает неверно. Перебор пар стоит дешевле,
+    /// чем сжатие длинной истории, где каждая попытка повторяет десятки шагов.
+    /// </summary>
+    private void FindPair(ref Scenario scenario)
+    {
+        const int Limit = 36;
+        var origin = scenario;
+        var final = scenario.Final;
+        var last = scenario.Last;
+        var states = scenario.Steps.Select(s => s.Tree).Distinct().ToDictionary(tree => tree, _ => origin.Start);
+        var seen = new List<(int Tree, State State)>();
+        foreach (var step in scenario.Steps.SkipLast(1))
+            seen.Add((step.Tree, states[step.Tree] = states[step.Tree].With(step.Writes)));
+        var built = scenario.Steps.Any(s => s.Build && s.Tree == last.Tree);
+        // Сначала последние состояния своего worktree, потом чужие.
+        var candidates = Enumerable.Reverse(seen).Where(s => s.State.Hash != final.Hash || built).DistinctBy(s => (s.Tree == last.Tree, s.State.Hash)).OrderBy(s => s.Tree == last.Tree ? 0 : 1).Take(Limit)
+            .Select(s => s.Tree == last.Tree
+                ? new Scenario(s.State, [[new Step(s.Tree, "прежнее состояние", "", new(StringComparer.Ordinal), Build: built)], [last with { Writes = s.State.Difference(final) }]])
+                : new Scenario(origin.Start, [[new Step(s.Tree, "соседний worktree", "", origin.Start.Difference(s.State))], [last with { Writes = origin.Start.Difference(final) }]]));
+        foreach (var batch in candidates.Chunk(jobs))
+        {
+            if (TimedOut)
+                return;
+            var results = new bool[batch.Length];
+            Arena.OnThreads(batch.Length, i => results[i] = Fails(batch[i]));
+            if (Array.IndexOf(results, true) is var found and >= 0)
+            {
+                Accept(ref scenario, batch[found], "хватает двух состояний");
+                return;
+            }
+        }
     }
 
     private bool Accept(ref Scenario current, Scenario candidate, string what)
@@ -243,27 +279,39 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     private void Guess(ref Scenario scenario)
     {
         var initial = scenario;
-        var wantedViews = Views(scenario).ToArray();
+        var before = Views(scenario).ToArray();
         probe = candidate =>
         {
-            var views = Views(candidate).ToArray();
-            // Каждое состояние по-прежнему без новых ошибок, а искомые диагностики есть там же, где были.
-            for (var i = 0; i < views.Length; i++)
+            var after = Views(candidate).ToArray();
+            for (var i = 0; i < after.Length; i++)
             {
-                if (!views[i].Errors.IsSubsetOf(wantedViews[i].Errors) || wanted.Ids.Any(id => views[i].Ids.Contains(id) != wantedViews[i].Ids.Contains(id)))
+                // Новых ошибок нет, а искомые диагностики есть там же, где были.
+                if (!after[i].View.Errors.IsSubsetOf(before[i].View.Errors) || wanted.Ids.Any(id => after[i].View.Ids.Contains(id) != before[i].View.Ids.Contains(id)))
+                    return false;
+                // Шаг, который менял код или сдвигал искомую диагностику, делает это и теперь.
+                if (i > 0 && (Changes(after, i) != Changes(before, i) || Moves(after, i) != Moves(before, i)))
                     return false;
             }
             // Черновик не видит кода от генераторов: пока он нужен, генератор остаётся.
-            return views[0].Errors.Count == 0 || candidate.Start.Projects.All.Where(IsGenerator(candidate)).Count() == initial.Start.Projects.All.Where(IsGenerator(initial)).Count();
+            return after[0].View.Errors.Count == 0 || candidate.Start.Projects.All.Where(IsGenerator(candidate)).Count() == initial.Start.Projects.All.Where(IsGenerator(initial)).Count();
         };
-        var guess = scenario;
-        for (var before = ""; before != guess.Hash && !TimedOut;)
-        {
-            before = guess.Hash;
+        var parallel = jobs;
+        jobs = Math.Max(jobs, Environment.ProcessorCount);
+        var guess = ShrinkFiles(scenario);
+        for (var pass = 0; pass < 2 && !TimedOut; pass++)
             guess = ShrinkFiles(ShrinkCode(guess));
-        }
+        jobs = parallel;
         probe = Fails;
-        Accept(ref scenario, guess, "по черновой компиляции");
+        log($"  {watch.Elapsed.TotalSeconds,4:0} с  черновая компиляция закончена, кандидатов {sketches}");
+        if (!Accept(ref scenario, guess, "по черновой компиляции"))
+            log("        черновик не подтвердился, дальше только настоящие запуски");
+
+        bool Changes((Sketch.View View, string Hash)[] views, int i) => views[i].Hash != views[i - 1].Hash;
+
+        bool Moves((Sketch.View View, string Hash)[] views, int i) =>
+            !Wanted(views[i].View).SetEquals(Wanted(views[i - 1].View));
+
+        HashSet<string> Wanted(Sketch.View view) => [.. view.Places.Where(place => wanted.Ids.Contains(place.Split(' ')[0]))];
 
         static Func<string, bool> IsGenerator(Scenario scenario) => project =>
             scenario.Start.Files.Any(f => f.Key.EndsWith(".csproj", StringComparison.Ordinal) && f.Value.Contains("OutputItemType=\"Analyzer\"", StringComparison.Ordinal)
@@ -271,12 +319,16 @@ internal sealed class Shrinker(Settings settings, IReadOnlyDictionary<string, by
     }
 
     /// <summary>Состояния worktree, в котором нашлось расхождение, после каждого его шага.</summary>
-    private IEnumerable<Sketch.View> Views(Scenario scenario)
+    private IEnumerable<(Sketch.View View, string Hash)> Views(Scenario scenario)
     {
+        Interlocked.Increment(ref sketches);
         var state = scenario.Start;
-        yield return sketch.Of(state);
+        yield return (sketch.Of(state), state.Hash);
         foreach (var step in scenario.Steps.Where(s => s.Tree == scenario.Last.Tree))
-            yield return sketch.Of(state = state.With(step.Writes));
+            {
+            state = state.With(step.Writes);
+            yield return (sketch.Of(state), state.Hash);
+        }
     }
 
     private static bool IsMember(SyntaxNode node) =>
