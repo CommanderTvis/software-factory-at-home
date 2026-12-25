@@ -1,6 +1,7 @@
 <Project>
   <!-- Создано командой sfah link, убирается командой sfah unlink. SfahDisabled=true отключает подмену для одной сборки. -->
-  <PropertyGroup Condition="'$(SfahDisabled)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CscToolExe)' == '' And '$(CscToolPath)' == '' And '$(MSBuildRuntimeType)' == 'Core' And Exists('{directory}/{shim}')">
+  <!-- RoslynCompilerType=Custom: проект принёс свой компилятор пакетом Microsoft.Net.Compilers.Toolset, подменять его нельзя. -->
+  <PropertyGroup Condition="'$(SfahDisabled)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CscToolExe)' == '' And '$(CscToolPath)' == '' And '$(MSBuildRuntimeType)' == 'Core' And '$(RoslynCompilerType)' != 'Custom' And Exists('{directory}/{shim}')">
     <CscToolPath>{directory}</CscToolPath>
     <CscToolExe>{shim}</CscToolExe>
     <!-- Со своим csc MSBuild не обращается к VBCSCompiler, его место занимает демон. -->
