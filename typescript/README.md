@@ -13,7 +13,7 @@ A short trial: `mise run typescript:measure -- --subject hono --runs 1 --out /tm
 
 ## What is run
 
-The checkers come from npm at the exact versions in `tools/package-lock.json`, without install scripts. The projects and the edits are in `subjects.json`; packages are installed with pnpm from the project's own lockfile, also without install scripts. Two git worktrees are made of each project. Everything lives in `~/.cache/sfah-typescript`, another place is set by `SFAH_TYPESCRIPT_WORK`.
+The checkers come from npm at the exact versions in `tools/package-lock.json`, without install scripts. The projects and the edits are in `subjects.json`; packages are installed with pnpm from the project's own lockfile, also without install scripts. VS Code also needs the declarations of Electron, which its own install script would download: the harness downloads the same file and compares it with the checksum from the VS Code repository. Two git worktrees are made of each project. Everything lives in `~/.cache/sfah-typescript`, another place is set by `SFAH_TYPESCRIPT_WORK`.
 
 The programs are started directly. The `tsc` and `tsrs` commands from npm are small Node scripts that replace themselves with the same programs.
 

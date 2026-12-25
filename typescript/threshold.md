@@ -25,3 +25,7 @@ Three open repositories, one per size. Size is the number of lines in the TypeSc
 | large | over 1,000,000 | microsoft/vscode 1.151.1 |
 
 The versions are the newest release tags on 25 December 2026. The first candidate is taken that falls in its size range, installs without running install scripts, and whose main `tsconfig.json` TypeScript 7 accepts without configuration errors. A skipped candidate is listed with the reason. Speed and memory are no reason to skip.
+
+## Notes added later
+
+Written after the results, the numbers above are unchanged. The first candidate of each size was taken, none was skipped. The main `tsconfig.json` of Hono only lists other configuration files, so `tsconfig.spec.json` is checked, the one that Hono's own `test` command checks. That choice is in the harness commit, before the measurements.
