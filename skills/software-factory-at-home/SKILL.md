@@ -22,6 +22,10 @@ do not need to build first. `sfah check App/App.csproj` checks that project and
 what it references, not what depends on it, so after changing an API check the
 whole solution.
 
+Adding or deleting a file, or editing a project file, makes the next check run
+MSBuild, which is slow in a large solution. Create all the new files first, then
+check.
+
 Diagnostics are ordinary `csc` lines, errors first, at most 30 (`--limit 0`
 shows all). The last line is a summary in Russian; rely on the exit code, or
 use `--json`.

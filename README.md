@@ -28,6 +28,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - Kotlin and Rust. Planned. Maybe Swift.
 - SDKs other than .NET 10.0.404 and 11.0.100. Others build with stock `csc` as before, and `sfah check` says it can't (exit 2).
 - Analyzers. `check` runs source generators and the compiler's own diagnostics, not analyzers, so a build that treats their warnings as errors can still fail.
+- Edits to the set of files. After you add or delete a file, or change a project file, MSBuild has to plan the whole solution again. On OrchardCore (224 projects, 4 cores) that took 40 to 50 seconds.
 - Homebrew and winget. Neither exists yet.
 - Windows and macOS are targets. This README was tried on Linux x64 only.
 - Speed and memory numbers: [seconds for a check after an edit], [MB per extra worktree].
