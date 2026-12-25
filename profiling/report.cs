@@ -83,7 +83,7 @@ internal static class Page
     private const string Thesis = "People move to software factories in the cloud for a banal reason: compilers are not good enough.";
     private const string Intro = "<p>Compilers were designed for one developer with one copy of the project. You write code for a while, build, fix the errors and go on. Builds are rare, so waiting for them is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, which takes time and memory.</p>"
-        + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Change one line, and that whole step runs again.</p>"
+        + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Go does this by default. The C# compiler in .NET 10 and 11 has such a cache too, but it is switched off by default. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first copy in memory and reuses them for the parts of the other copies that are the same.</p>";
     private const string Lead = "Below, two agents work on the same project one after the other. Each has its own worktree, and the worktrees differ by one line.";
     private const double Pad = 4, Agents = 84, Axis = 44, Gap = 130, Width = 1100, Plot = 170;
@@ -103,7 +103,9 @@ internal static class Page
     };
 
     /// <summary>Способ работы двух агентов. Runs — их запуски по порядку. Shared: оба зовут один процесс, иначе у каждого свой.</summary>
-    private sealed record Way(string Title, string Note, string Short, string[] Runs, bool Shared = true);
+    private sealed record Way(string Title, string Note, string Short, string[] Runs, string Second, bool Shared = true, string? More = null);
+
+    private const string Again = "second worktree: everything again";
 
     private sealed record Figure(string Title, string Note, Way[] Ways)
     {
@@ -114,14 +116,15 @@ internal static class Page
     [
         new("Three ways to find out whether the code compiles", "This question is all an agent needs answered after an edit.",
         [
-            new("1. Standard compiler, full build", "The agent only wants the errors, but the compiler also runs code analyzers and writes a DLL. You pay for work that nobody uses.", "Full build", ["stock-root", "stock-worktree"]),
-            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-root-noemit"], Shared: false),
-            new("3. Software Factory at Home", "Also only the errors, but one daemon serves both agents. The second one pays only for what is different.", "Software Factory at Home", ["sfah-root", "sfah-worktree"]),
+            new("1. Standard compiler, full build", "The agent only wants the errors, but the compiler also runs code analyzers and writes a DLL. You pay for work that nobody uses.", "Full build", ["stock-root", "stock-worktree"], Again,
+                More: "Each agent starts its own build. By default the builds share no results: the second one does everything from the beginning."),
+            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-root-noemit"], Again, Shared: false),
+            new("3. Software Factory at Home", "Also only the errors, but one daemon serves both agents. The second one pays only for what is different.", "Software Factory at Home", ["sfah-root", "sfah-worktree"], "second worktree: only the difference"),
         ]),
         new("When you do need a full build", "An agent needs this only to run tests or to ship an artifact. Both sides write a DLL and run code analyzers.",
         [
-            new("Standard compiler", "One process serves both agents, but it does all the work again for the second worktree.", "Standard compiler", ["stock-root", "stock-worktree"]),
-            new("Software Factory at Home", "One daemon serves both agents.", "Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"]),
+            new("Standard compiler", "One process serves both agents, but it does all the work again for the second worktree.", "Standard compiler", ["stock-root", "stock-worktree"], Again),
+            new("Software Factory at Home", "One daemon serves both agents.", "Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"], "second worktree"),
         ]),
     ];
 
@@ -267,12 +270,14 @@ internal static class Page
         {
             parts.Add(Text(Pad, y, way.Title, "way"));
             parts.Add(Text(Pad, y + 18, way.Note, "label"));
+            if (way.More is not null)
+                parts.Add(Text(Pad, (y += 16) + 18, way.More, "label"));
             double top = y + 48, middle = top + Plot / 2;
             // Стрелка везде значит одно: агент зовёт компилятор. У общего процесса оба агента сходятся в одну точку.
             if (way.Shared)
             {
                 Scale(left, left + Math.Max(way.Runs.Sum(Time) * sx, 150), top, sy, limit, parts, numbers: true);
-                Panel(data, way.Runs, left, top, sx, sy, parts, zones);
+                Panel(data, way.Runs, left, top, sx, sy, parts, zones, ["first worktree", way.Second]);
                 foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
                 {
                     Agent(Pad + 20, middle + side * 44, label, parts);
@@ -286,7 +291,7 @@ internal static class Page
                 {
                     var span = Math.Max(Time(run) * sx, 150);
                     Scale(x, x + span, top, sy, limit, parts, numbers: i == 0);
-                    Panel(data, [run], x, top, sx, sy, parts, zones, i == 0 ? "first worktree" : "second worktree");
+                    Panel(data, [run], x, top, sx, sy, parts, zones, [i == 0 ? "first worktree" : way.Second]);
                     var from = i == 0 ? Pad + 20 : x - Gap + 44;
                     Agent(from, middle, $"Agent {i + 1}", parts);
                     Flow(from + 24, middle, i == 0 ? Pad + Agents + 4 : x - 8, middle, parts);
@@ -333,7 +338,7 @@ internal static class Page
     }
 
     /// <summary>График одного процесса: сценарии идут подряд, под каждым выносная линия с временем.</summary>
-    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, List<string> parts, JsonArray zones, string? label = null)
+    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, List<string> parts, JsonArray zones, string[] labels)
     {
         var floor = top + Plot;
         var known = names.Where(data.ContainsKey).ToArray();
@@ -370,7 +375,7 @@ internal static class Page
             if (x1 - x0 > 16)
                 parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, " marker-start=\"url(#head)\" marker-end=\"url(#head)\""));
             parts.Add(Text((x0 + x1) / 2, dimension + 17, Seconds(scenario.Seconds), "value", "middle"));
-            parts.Add(Text((x0 + x1) / 2, dimension + 32, label ?? (name == names[0] ? "first worktree" : "second worktree"), "label", "middle"));
+            parts.Add(Text((x0 + x1) / 2, dimension + 32, labels[Array.IndexOf(names, name)], "label", "middle"));
             zones.Add(new JsonObject
             {
                 ["x0"] = Math.Round(x0, 1), ["x1"] = Math.Round(x1, 1), ["top"] = top, ["base"] = floor,
