@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +28,18 @@ internal sealed record PlannedProject
     /// его результат зависит от содержимого файлов, которых нет в аргументах csc.
     /// </summary>
     public required Dictionary<string, string> CodegenInputs { get; init; }
+
+    /// <summary>
+    /// Сборки из obj, которые создал MSBuild и на которые ссылается проект: путь и копия в общем кэше.
+    /// В новом worktree самих файлов ещё нет.
+    /// </summary>
+    public required Dictionary<string, string> GeneratedAssemblies { get; init; }
+
+    /// <summary>Хеши файлов, которые читают проектные файлы, хотя сами проектными не считаются.</summary>
+    public required Dictionary<string, string> ReadInputs { get; init; }
+
+    [JsonIgnore]
+    public IEnumerable<KeyValuePair<string, string>> ContentInputs => CodegenInputs.Concat(ReadInputs);
 }
 
 internal sealed record ProjectPlan
@@ -35,34 +48,56 @@ internal sealed record ProjectPlan
 
     /// <summary>Ошибки MSBuild в проектах, которых поэтому нет в плане.</summary>
     public string Errors { get; init; } = "";
+
+    /// <summary>Откуда план взялся, для подробного вывода.</summary>
+    public string Origin { get; init; } = "из кэша";
 }
 
-[JsonSerializable(typeof(ProjectPlan))]
+/// <summary>План на диске. Проекты лежат отдельно по хешу содержимого: соседние планы отличаются одним или двумя.</summary>
+internal sealed record StoredPlan(StoredProject[] Projects, string Files, string Errors);
+
+/// <summary>Хеш проекта и хеш записи о том, как он выбирает файлы.</summary>
+internal readonly record struct StoredProject(string Plan, string Inputs);
+
+/// <summary>План со всем, что нужно, чтобы обновить его после изменения файлов.</summary>
+internal sealed record PlanState(PlannedProject[] Projects, ProjectInputs[] Inputs, PlanFiles Files, string Errors);
+
+[JsonSerializable(typeof(StoredPlan))]
+[JsonSerializable(typeof(PlannedProject))]
 internal sealed partial class PlanJson : JsonSerializerContext;
 
 /// <summary>
 /// Аргументы csc для всех проектов решения. Их сообщает сам MSBuild. Ответ хранится, пока не изменились
-/// проектные файлы или набор файлов, и подходит любому worktree с тем же содержимым.
+/// проектные файлы или набор файлов, и подходит любому worktree с тем же содержимым. Когда они изменились,
+/// из ближайшего известного плана обновляются только затронутые проекты, смотрите <see cref="PlanUpdate"/>.
 /// </summary>
 internal sealed partial class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, int parallelism)
 {
-    private const string Format = "6";
-    private const string RootMark = "{sfah-root}";
+    private const string Format = "7";
+    public const string RootMark = "{sfah-root}";
+
+    // Сколько последних планов решения сравнивать с worktree в поисках самого похожего.
+    private const int Candidates = 8;
 
     private static readonly HashSet<string> SkippedDirectories =
         new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", "artifacts", "TestResults" };
+
+    // Для тестов: каждый обновлённый план сверяется с полным, который MSBuild делает заново, а расхождение становится ошибкой.
+    private static readonly bool Verifies = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
 
     private readonly Lock _guard = new();
     // Семафоры, а не блокировки: отменённый запрос не должен дожидаться чужого MSBuild.
     private readonly SemaphoreSlim _msbuild = new(1);
     private readonly Dictionary<string, SemaphoreSlim> _captures = [];
+    private readonly PlanStore _store = new(Path.Combine(directory, "plans"));
 
     public (ProjectPlan? Plan, string Error) Get(string target, string root, string configuration, bool refresh, CancellationToken cancellationToken)
     {
-        var key = GetKey(target, root, configuration);
-        var path = Path.Combine(directory, "plans", key + ".json");
+        var files = Snapshot(root);
+        var family = Hash([Format, sdkVersion, Path.GetRelativePath(root, target), configuration])[..16];
+        var key = $"{family}-{Hash(files.Paths.Select(path => files.Hashes.TryGetValue(path, out var hash) ? path + "\t" + hash : path))[..40]}";
         // Готовый план не ждёт соседа, который пересчитывает такой же с --no-cache.
-        if (!refresh && TryLoad(path, root) is { } ready)
+        if (!refresh && TryLoad(key, root) is { } ready)
             return (ready, "");
         SemaphoreSlim capture;
         lock (_guard)
@@ -75,31 +110,29 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         capture.Wait(cancellationToken);
         try
         {
-            if (!refresh && TryLoad(path, root) is { } known)
+            if (!refresh && TryLoad(key, root) is { } known)
                 return (known, "");
-            ProjectPlan? plan;
-            string error;
-            // Разные решения тоже ждут друг друга: память процессов MSBuild в бюджет воркера не входит.
-            _msbuild.Wait(cancellationToken);
-            try
+            PlanState? state = null;
+            var origin = "MSBuild, всё решение";
+            if (!refresh && Nearest(family, files) is { } nearest)
             {
-                (plan, error) = Capture(target, root, configuration, cancellationToken);
+                var update = new PlanUpdate(this, target, root, configuration, cancellationToken);
+                state = update.Apply(nearest, files);
+                if (state is not null)
+                    origin = update.Asked.Count == 0 ? "обновлён без MSBuild" : "обновлён, MSBuild: " + string.Join(", ", update.Asked.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+                if (state is not null && Verifies && Verify(state, target, root, configuration, files, cancellationToken) is { } difference)
+                    return (null, difference);
             }
-            finally
+            if (state is null)
             {
-                _msbuild.Release();
+                (state, var error) = Capture(target, root, configuration, files, null, cancellationToken);
+                if (state is null)
+                    return (null, error);
             }
-            if (plan is null)
-                return (null, error);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var content = JsonSerializer.SerializeToUtf8Bytes(plan, PlanJson.Default.ProjectPlan);
-            var hasInputs = plan.Projects.Any(p => p.CodegenInputs.Count > 0);
-            foreach (var file in hasInputs ? [VariantPath(path, plan, root), path] : new[] { path })
-            {
-                var partial = $"{file}.{Guid.NewGuid():N}";
-                File.WriteAllBytes(partial, content);
-                File.Move(partial, file, overwrite: true);
-            }
+            var plan = new ProjectPlan { Projects = state.Projects, Errors = state.Errors, Origin = origin };
+            // Повторная попытка после ошибки MSBuild может удаться: затронутых проектов мало, и спросить о них недорого.
+            if (state.Files == files)
+                _store.Save(state, state.Projects.Any(p => p.ContentInputs.Any()) ? [VariantKey(key, plan, root), key] : [key]);
             return (plan, "");
         }
         finally
@@ -108,68 +141,142 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         }
     }
 
-    public static string Expand(string value, string root) => value.Replace(RootMark, root, StringComparison.Ordinal);
+    /// <summary>Копия созданного MSBuild файла в общем кэше: хеш содержимого и имя.</summary>
+    public string StoredPath(string copy) => Path.Combine(directory, "generated", copy);
 
-    private ProjectPlan? TryLoad(string path, string root)
+    private string StoreAssembly(string path)
     {
-        try
-        {
-            if (!File.Exists(path))
-                return null;
-            var plan = JsonSerializer.Deserialize(File.ReadAllBytes(path), PlanJson.Default.ProjectPlan)!;
-            if (IsFresh(plan))
-                return plan;
-            // У соседнего worktree или до отката входы кодогенерации были такими же: план для них уже есть.
-            var variant = VariantPath(path, plan, root);
-            return File.Exists(variant) && JsonSerializer.Deserialize(File.ReadAllBytes(variant), PlanJson.Default.ProjectPlan) is { } other && IsFresh(other)
-                ? other
-                : null;
-        }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-
-        bool IsFresh(ProjectPlan plan) => plan.Projects.SelectMany(p => p.CodegenInputs).All(input =>
-            Expand(input.Key, root) is var file && File.Exists(file) && hashes.Get(file).Hash == input.Value);
+        var content = File.ReadAllBytes(path);
+        var copy = Path.Combine(Convert.ToHexStringLower(SHA256.HashData(content))[..32], Path.GetFileName(path));
+        if (File.Exists(StoredPath(copy)))
+            return copy;
+        Directory.CreateDirectory(Path.GetDirectoryName(StoredPath(copy))!);
+        var partial = $"{StoredPath(copy)}.{Guid.NewGuid():N}";
+        File.WriteAllBytes(partial, content);
+        File.Move(partial, StoredPath(copy), overwrite: true);
+        return copy;
     }
 
-    /// <summary>Набор входов кодогенерации у одного ключа один, а содержимое бывает разным: каждому своя запись.</summary>
-    private string VariantPath(string path, ProjectPlan plan, string root)
-    {
-        var inputs = plan.Projects.SelectMany(p => p.CodegenInputs.Keys).Distinct().Order(StringComparer.Ordinal)
-            .Select(input => Expand(input, root) is var file && File.Exists(file) ? hashes.Get(file).Hash : "");
-        return Path.ChangeExtension(path, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', inputs))))[..16] + ".json");
-    }
-
-    private string GetKey(string target, string root, string configuration)
+    private static string Hash(IEnumerable<string> lines)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        void Add(string value) => hash.AppendData(Encoding.UTF8.GetBytes(value + "\n"));
-
-        Add(Format);
-        Add(sdkVersion);
-        Add(Path.GetRelativePath(root, target));
-        Add(configuration);
-        foreach (var file in Files(root).Order(StringComparer.Ordinal))
-        {
-            Add(Path.GetRelativePath(root, file));
-            if (IsProjectFile(file))
-                Add(hashes.Get(file).Hash);
-        }
-        return Convert.ToHexStringLower(hash.GetHashAndReset())[..40];
+        foreach (var line in lines)
+            hash.AppendData(Encoding.UTF8.GetBytes(line + "\n"));
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static bool IsProjectFile(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".props" or ".targets" or ".proj" or ".projitems" or ".sln" or ".slnx" or ".slnf" or ".rsp"
+    /// <summary>План того же решения, от которого состояние worktree отличается меньше всего.</summary>
+    private PlanState? Nearest(string family, PlanFiles files)
+    {
+        var best = _store.Recent(family, Candidates).Select(plan => (plan, distance: Distance(plan.Files))).Where(c => c.distance >= 0).ToArray();
+        return best.Length == 0 ? null : _store.LoadState(best.MinBy(c => c.distance).plan);
+
+        int Distance(string name)
+        {
+            if (_store.LoadFiles(name) is not { } known)
+                return -1;
+            var (added, removed, changed) = known.Difference(files);
+            // Проектный файл обходится дороже исходника: за ним всегда идёт MSBuild.
+            return added.Count + removed.Count + 100 * changed.Count;
+        }
+    }
+
+    /// <summary>Чем обновлённый план отличается от сделанного заново, или null.</summary>
+    private string? Verify(PlanState updated, string target, string root, string configuration, PlanFiles files, CancellationToken cancellationToken)
+    {
+        var (fresh, error) = Capture(target, root, configuration, files, null, cancellationToken);
+        // При ошибке MSBuild наборы проектов без неё могут отличаться, важно, что оба плана красные.
+        if (fresh is not null && fresh.Errors.Length > 0 && updated.Errors.Length > 0)
+            return null;
+        var lines = new List<string>();
+        if (fresh is null || fresh.Errors != updated.Errors)
+            lines.Add($"ошибки: «{updated.Errors}», а у MSBuild «{fresh?.Errors ?? error}»");
+        var ours = updated.Projects.Zip(updated.Inputs).ToDictionary(p => (p.First.Project, p.First.Framework));
+        foreach (var (project, inputs) in fresh is null ? [] : fresh.Projects.Zip(fresh.Inputs))
+        {
+            var name = $"{project.Project} {project.Framework}";
+            if (!ours.Remove((project.Project, project.Framework), out var known))
+            {
+                lines.Add($"{name}: в обновлённом плане нет проекта");
+                continue;
+            }
+            // Порядок файлов MSBuild не обещает, и там, где его нельзя привести к алфавитному, он у каждого запуска свой.
+            var ordered = inputs.Uncertain is null && known.Second.Uncertain is null;
+            Compare("аргументы", known.First.Args, project.Args, ordered);
+            Compare("выходы", known.First.Outputs, project.Outputs, true);
+            Compare("файлы MSBuild", Pairs(known.First.Generated), Pairs(project.Generated), false);
+            Compare("входы кодогенерации", Pairs(known.First.ContentInputs), Pairs(project.ContentInputs), false);
+            Compare("правила выбора файлов", [JsonSerializer.Serialize(known.Second, InputsJson.Default.ProjectInputs)],
+                [JsonSerializer.Serialize(inputs, InputsJson.Default.ProjectInputs)], true);
+
+            static IEnumerable<string> Pairs(IEnumerable<KeyValuePair<string, string>> values) => values.Select(pair => $"{pair.Key}: {pair.Value}");
+
+            void Compare(string what, IEnumerable<string> updated, IEnumerable<string> expected, bool ordered)
+            {
+                string[] left = [.. updated], right = [.. expected];
+                if (ordered ? left.SequenceEqual(right) : left.Order(StringComparer.Ordinal).SequenceEqual(right.Order(StringComparer.Ordinal)))
+                    return;
+                lines.Add($"{name}: {what}");
+                lines.AddRange(left.Except(right).Take(5).Select(value => "  только в обновлённом: " + value));
+                lines.AddRange(right.Except(left).Take(5).Select(value => "  только у MSBuild: " + value));
+            }
+        }
+        lines.AddRange(ours.Keys.Select(key => $"{key.Project} {key.Framework}: у MSBuild такого проекта нет"));
+        return lines.Count == 0 ? null : "проверка плана разошлась с MSBuild:\n" + string.Join('\n', lines) + "\n";
+    }
+
+    public static string Expand(string value, string root) => value.Replace(RootMark, root, StringComparison.Ordinal);
+
+    private ProjectPlan? TryLoad(string key, string root)
+    {
+        if (_store.LoadPlan(key) is not { } plan)
+            return null;
+        if (IsFresh(plan))
+            return plan;
+        // У соседнего worktree или до отката входы кодогенерации были такими же: план для них уже есть.
+        return _store.LoadPlan(VariantKey(key, plan, root)) is { } other && IsFresh(other) ? other : null;
+
+        bool IsFresh(ProjectPlan plan) => plan.Projects.All(project =>
+            HasSameInputs(project, root) && project.GeneratedAssemblies.Values.All(copy => File.Exists(StoredPath(copy))));
+    }
+
+    public bool HasSameInputs(PlannedProject project, string root) => project.ContentInputs.All(input =>
+        Expand(input.Key, root) is var file && File.Exists(file) && hashes.Get(file).Hash == input.Value);
+
+    /// <summary>Набор входов кодогенерации у одного ключа один, а содержимое бывает разным: каждому своя запись.</summary>
+    private string VariantKey(string key, ProjectPlan plan, string root)
+    {
+        var inputs = plan.Projects.SelectMany(p => p.ContentInputs).Select(input => input.Key).Distinct().Order(StringComparer.Ordinal)
+            .Select(input => Expand(input, root) is var file && File.Exists(file) ? hashes.Get(file).Hash : "");
+        return $"{key}.{Hash(inputs)[..16]}";
+    }
+
+    private PlanFiles Snapshot(string root)
+    {
+        var contents = new Dictionary<string, string>(StringComparer.Ordinal);
+        var paths = new List<string>();
+        foreach (var file in Files(root))
+        {
+            var path = RootMark + file[root.Length..].Replace(Path.DirectorySeparatorChar, '/').Replace('\t', '\u0001').Replace('\n', '\u0001');
+            paths.Add(path);
+            if (IsProjectFile(file))
+                contents[path] = hashes.Get(file).Hash;
+        }
+        return new PlanFiles(paths, contents);
+    }
+
+    public static bool IsProjectFile(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".props" or ".targets" or ".proj" or ".projitems" or ".sln" or ".slnx" or ".slnf" or ".rsp" or ".user"
         || Path.GetFileName(path).ToLowerInvariant() is "global.json" or "nuget.config" or "packages.lock.json";
 
     private static IEnumerable<string> Files(string start)
     {
-        var pending = new Stack<string>([start]);
+        var pending = new Stack<(string Path, bool InProject)>([(start, false)]);
         while (pending.TryPop(out var current))
         {
-            foreach (var entry in new DirectoryInfo(current).EnumerateFileSystemInfos())
+            var entries = new DirectoryInfo(current.Path).GetFileSystemInfos();
+            var hasProject = entries.Any(entry => entry is FileInfo && entry.Extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase));
+            foreach (var entry in entries)
             {
                 // В основном репозитории .git — папка, в worktree — файл. Содержимое проекта от этого не меняется.
                 if (entry is FileInfo)
@@ -177,19 +284,42 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                     if (entry.Name != ".git")
                         yield return entry.FullName;
                 }
-                else if (!entry.Name.StartsWith('.') && !SkippedDirectories.Contains(entry.Name) && entry.LinkTarget is null)
-                    pending.Push(entry.FullName);
+                else if (!entry.Name.StartsWith('.') && entry.LinkTarget is null && !IsOutput(entry.Name))
+                    pending.Push((entry.FullName, current.InProject || hasProject));
             }
+
+            // Внутри проекта такая папка может быть обычной папкой с исходниками: SDK исключает только bin и obj рядом с проектом.
+            bool IsOutput(string name) => SkippedDirectories.Contains(name)
+                && (!(current.InProject || hasProject) || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+                    || hasProject && name.ToLowerInvariant() is "bin" or "obj");
         }
     }
 
-    private (ProjectPlan? Plan, string Error) Capture(string target, string root, string configuration, CancellationToken cancellationToken)
+    /// <param name="files">Файлы worktree перед запуском MSBuild: по ним проверяется модель каждого проекта.</param>
+    /// <param name="whole">Решение, если <paramref name="target"/> — его часть. Тогда по ссылкам на другие проекты MSBuild не идёт.</param>
+    public (PlanState? State, string Error) Capture(
+        string target, string root, string configuration, PlanFiles files, string? whole, CancellationToken cancellationToken)
+    {
+        // Память процессов MSBuild в бюджет воркера не входит, поэтому разные решения ждут друг друга.
+        _msbuild.Wait(cancellationToken);
+        try
+        {
+            return CaptureNow(target, root, configuration, files, whole, cancellationToken);
+        }
+        finally
+        {
+            _msbuild.Release();
+        }
+    }
+
+    private (PlanState? State, string Error) CaptureNow(
+        string target, string root, string configuration, PlanFiles files, string? whole, CancellationToken cancellationToken)
     {
         var output = Directory.CreateTempSubdirectory("sfah-capture-").FullName;
         try
         {
-            var targets = Path.Combine(AppContext.BaseDirectory, "sfah-capture.targets");
-            var start = CompilerHost.Tool(dotnet, Path.GetDirectoryName(target)!);
+            var targets = Path.Combine(Path.GetDirectoryName(typeof(ProjectPlans).Assembly.Location)!, "sfah-capture.targets");
+            var start = CompilerHost.Tool(dotnet, Path.GetDirectoryName(whole ?? target)!);
             foreach (var argument in new[]
                      {
                          "msbuild", target, "-restore", "-target:SfahCapture", "-maxCpuCount:" + parallelism, "-nodeReuse:false", "-nologo", "-verbosity:quiet",
@@ -202,23 +332,28 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                          "-property:SkipCompilerExecution=true", "-property:ProvideCommandLineArgs=true",
                      })
                 start.ArgumentList.Add(argument);
+            if (whole is not null)
+                start.ArgumentList.Add("-property:SfahCaptureOnly=true");
 
             var (exitCode, log, errors) = CompilerHost.Execute(start, cancellationToken);
-            var files = Directory.GetFiles(output, "*.txt");
-            if (files.Length == 0)
+            var captures = Directory.GetFiles(output, "*.txt");
+            if (captures.Length == 0)
                 return (null, $"MSBuild не смог подготовить проекты (код {exitCode})\n{log}{errors}".TrimEnd() + "\n");
 
-            var projects = files.Select(file => ParseCapture(File.ReadAllLines(file), root))
-                .Where(project => project is not null)
+            var outer = Directory.GetFiles(output, "*.outer").Select(ReadInputs).OfType<ProjectInputs>()
+                .GroupBy(inputs => inputs.Imports.FirstOrDefault(path => path.EndsWith("proj", StringComparison.OrdinalIgnoreCase)) ?? "").ToDictionary(g => g.Key, g => g.First());
+            var exports = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+            var projects = captures.AsParallel().Select(file => ParseCapture(File.ReadAllLines(file), root, files, outer, exports))
+                .OfType<(PlannedProject Project, ProjectInputs Inputs)>().AsSequential()
                 // Проект, на который ссылаются с разными глобальными свойствами, MSBuild может обойти несколько раз.
-                .DistinctBy(project => (project!.Project, project.Framework))
-                .OrderBy(project => project!.Project, StringComparer.Ordinal).ThenBy(project => project!.Framework, StringComparer.Ordinal);
+                .DistinctBy(pair => (pair.Project.Project, pair.Project.Framework))
+                .OrderBy(pair => pair.Project.Project, StringComparer.Ordinal).ThenBy(pair => pair.Project.Framework, StringComparer.Ordinal).ToArray();
             var problems = exitCode == 0 ? "" : string.Concat(log.Split('\n')
                 .Where(line => line.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(line => line.Trim()).Distinct()
                 .Select(line => line.Replace(root, RootMark, StringComparison.Ordinal) + "\n"));
             if (exitCode != 0 && problems.Length == 0)
                 problems = $"MSBuild завершился с кодом {exitCode}\n";
-            return (new ProjectPlan { Projects = [.. projects!], Errors = problems }, "");
+            return (new PlanState([.. projects.Select(p => p.Project)], [.. projects.Select(p => p.Inputs)], files, problems), "");
         }
         finally
         {
@@ -226,7 +361,8 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         }
     }
 
-    private PlannedProject? ParseCapture(string[] lines, string root)
+    private (PlannedProject Project, ProjectInputs Inputs)? ParseCapture(
+        string[] lines, string root, PlanFiles files, Dictionary<string, ProjectInputs> outer, ConcurrentDictionary<string, string> exports)
     {
         var values = lines.Select(line => line.Split('\t')).Where(parts => parts.Length >= 2)
             .ToLookup(parts => parts[0], parts => parts[1..]);
@@ -238,10 +374,13 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         var directory = Path.GetDirectoryName(project)!;
         // Ссылку на проект, который ещё не собран, MSBuild из аргументов убирает. Она возвращается: воркер подставит свою сборку.
         var known = args.Where(IsReference).Select(arg => ReferencePath(arg)).ToHashSet(StringComparer.Ordinal);
+        var expected = new List<string>();
         foreach (var reference in values["reference"])
         {
             // Компилятор получает ссылочную сборку, если проект её создаёт.
             var path = Path.GetFullPath(reference.ElementAtOrDefault(1) is { Length: > 0 } assembly ? assembly : reference[0], directory);
+            if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                expected.Add(path);
             if (known.Contains(path) || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 continue;
             var aliases = reference.ElementAtOrDefault(2) is { Length: > 0 } names && names != "global" ? names + "=" : "";
@@ -260,18 +399,98 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             custom |= path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !IsStandardGenerated(Path.GetFileName(path));
         }
 
-        return new PlannedProject
+        // Сборку могла положить в obj цель проекта. Вместо сборок других проектов воркер подставит свои.
+        var assemblies = new Dictionary<string, string>();
+        foreach (var path in args.Where(arg => IsReference(arg) || IsAnalyzer(arg)).Select(arg => Path.GetFullPath(ReferencePath(arg), directory)).Distinct())
+        {
+            if (!path.StartsWith(intermediate, StringComparison.Ordinal) || expected.Contains(path) || !File.Exists(path))
+                continue;
+            assemblies[Portable(path)] = StoreAssembly(path);
+            custom = true;
+        }
+
+        var plan = new PlannedProject
         {
             Project = Portable(project),
             Framework = values["framework"].FirstOrDefault()?[0] ?? "",
             Args = [.. args.Select(Portable)],
             Outputs = [.. values["output"].Select(parts => Portable(Path.GetFullPath(parts[0], directory))).Distinct()],
             Generated = generated,
+            GeneratedAssemblies = assemblies,
             CodegenInputs = custom
                 ? Files(directory).Where(file => Path.GetExtension(file).ToLowerInvariant() is not (".cs" or ".md"))
                     .ToDictionary(Portable, file => hashes.Get(file).Hash)
                 : [],
+            ReadInputs = [],
         };
+
+        string Slashed(string path) => Portable(path).Replace('\\', '/');
+        string[] Sorted(IEnumerable<string> paths) => [.. paths.Select(Slashed).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        var own = ReadInputs(values["inputs"].First()[0]) ?? new ProjectInputs { Uncertain = "нет записи о проекте" };
+        var both = outer.TryGetValue(project, out var wider) ? new[] { own, wider } : [own];
+        bool IsLocal(string path) => path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !path.StartsWith(intermediate, StringComparison.Ordinal);
+        var imports = both.SelectMany(i => i.Imports).Where(path => !path.StartsWith(intermediate, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        var watched = both.SelectMany(i => i.Watched).Where(IsLocal).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in both.SelectMany(i => i.Reads).Where(IsLocal))
+            (File.Exists(path) ? imports : watched).Add(path);
+        foreach (var path in imports.Where(path => IsLocal(path) && !IsProjectFile(path) && File.Exists(path)))
+            plan.ReadInputs[Portable(path)] = hashes.Get(path).Hash;
+
+        var assets = values["assets"].FirstOrDefault()?[0];
+        var inputs = own with
+        {
+            Imports = Sorted(imports),
+            Items = [.. own.Items.Select(o => o with { Include = [.. o.Include.Select(Slashed)], Exclude = [.. o.Exclude.Select(Slashed)], Remove = [.. o.Remove.Select(Slashed)] })],
+            TargetGlobs = Sorted(own.TargetGlobs),
+            Watched = Sorted(watched),
+            NamesAbove = Sorted(both.SelectMany(i => i.NamesAbove)),
+            Reads = [],
+            ProjectReferences = Sorted(values["project-reference"].Select(parts => Path.GetFullPath(parts[0], directory))),
+            References = [.. expected.Select(Portable).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            Intermediate = Slashed(intermediate),
+            Uncertain = both.Select(i => i.Uncertain).FirstOrDefault(reason => reason is not null)
+                ?? (custom ? "часть кода создаёт генератор MSBuild" : null)
+                ?? (generated.Any(file => file.Key.EndsWith("config", StringComparison.Ordinal) && file.Value.Contains(".cs]", StringComparison.OrdinalIgnoreCase)) ? "настройки анализа перечисляют исходники" : null),
+            Export = Hash([.. plan.Outputs, .. plan.Args.Where(IsReference),
+                assets is null ? "" : exports.GetOrAdd(assets, path => Portable(RestoredProject(path)))]),
+        };
+
+        // Модель годится, только если из тех же файлов выбирает ровно те исходники, которые назвал MSBuild.
+        if (new SourceModel(plan, inputs).Sources(plan.Args, files, inputs.Intermediate) is { } sources && sources.ToHashSet().SetEquals(plan.Args) && sources.Length == plan.Args.Length)
+            plan = plan with { Args = sources };
+        else
+            inputs = inputs with { Uncertain = inputs.Uncertain ?? "MSBuild выбрал другие исходники, чем модель" };
+        return (plan, inputs);
+    }
+
+    private static ProjectInputs? ReadInputs(string path) =>
+        File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllBytes(path), InputsJson.Default.ProjectInputs) : null;
+
+    /// <summary>Описание проекта для NuGet: пакеты, ссылки и target framework. По нему восстанавливаются зависимые проекты.</summary>
+    private static string RestoredProject(string assets)
+    {
+        if (!File.Exists(assets))
+            return "";
+        var reader = new Utf8JsonReader(File.ReadAllBytes(assets));
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth != 1 || reader.TokenType != JsonTokenType.PropertyName)
+                continue;
+            var isProject = reader.ValueTextEquals("project"u8);
+            reader.Read();
+            if (!isProject)
+            {
+                reader.Skip();
+                continue;
+            }
+            var project = System.Text.Json.Nodes.JsonNode.Parse(ref reader)!;
+            // Настройки предупреждений самого restore зависимым проектам не передаются.
+            if (project["restore"] is System.Text.Json.Nodes.JsonObject restore)
+                foreach (var name in new[] { "warningProperties", "restoreAuditProperties" })
+                    restore.Remove(name);
+            return project.ToJsonString();
+        }
+        return "";
     }
 
     private static bool IsStandardGenerated(string name) =>
@@ -279,7 +498,9 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         || name.EndsWith(".GlobalUsings.g.cs", StringComparison.Ordinal) || name.EndsWith("ApplicationPartsAssemblyInfo.cs", StringComparison.Ordinal)
         || name.EndsWith(".RazorAssemblyInfo.cs", StringComparison.Ordinal)
         // Создаёт платформа тестов по списку пакетов.
-        || name is "SelfRegisteredExtensions.cs" or "XunitAutoGeneratedEntryPoint.cs";
+        || name is "SelfRegisteredExtensions.cs" or "XunitAutoGeneratedEntryPoint.cs" or "MicrosoftTestingPlatformEntryPoint.cs"
+        // Содержимое всегда одно и то же, его пишет SDK Razor.
+        || name is "EmbeddedAttribute.cs" or "ValidatableTypeAttribute.cs";
 
     /// <summary>Файл с атрибутами сборки, который пишет SDK.</summary>
     public static bool IsAssemblyInfo(string path) => path.EndsWith(".AssemblyInfo.cs", StringComparison.Ordinal);

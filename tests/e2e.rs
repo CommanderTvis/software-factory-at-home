@@ -237,6 +237,131 @@ fn new_file_and_project_change_update_the_plan() {
     });
 }
 
+/// Проекты пропускаются мимо MSBuild, если их план не мог измениться. Счётчики считают запуски для каждого.
+#[test]
+fn msbuild_is_asked_only_about_affected_projects() {
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let (app, core) = (
+            count_msbuild(&root, "App", ""),
+            count_msbuild(&root, "Core", ""),
+        );
+        // Второй вызов переписал файл, поэтому считаются оба проекта сразу.
+        let _ = app;
+        let targets = root.join("Directory.Build.targets");
+        replace(&targets, "'$(MSBuildProjectName)' == 'Core'", "true");
+        replace(&targets, "Lines=\"run\"", "Lines=\"$(MSBuildProjectName)\"");
+        assert!(bench.check(&root).0);
+        let start = core();
+
+        // Исходник: новая папка, переезд, удаление, привязка из соседней папки.
+        let file = root.join("Core/New/Deep/Extra.cs");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "namespace Core; public class Extra : Missing { }").unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(!ok && output.contains("CS0246"), "{output}");
+        fs::write(&file, "namespace Core; public class Extra { }").unwrap();
+        assert!(bench.check(&root).0);
+        fs::rename(&file, root.join("Core/Moved.cs")).unwrap();
+        assert!(bench.check(&root).0);
+        fs::write(
+            root.join("App/UseExtra.cs"),
+            "class UseExtra { Core.Extra? X; }",
+        )
+        .unwrap();
+        assert!(bench.check(&root).0);
+        fs::remove_file(root.join("Core/Moved.cs")).unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(!ok && output.contains("CS0234"), "{output}");
+        fs::remove_file(root.join("App/UseExtra.cs")).unwrap();
+        assert!(bench.check(&root).0);
+        assert_eq!(core(), start, "MSBuild запускался из-за исходника");
+
+        // Такой же новый файл в другом worktree берёт готовый план.
+        // Проектный файл: MSBuild планирует только его, а Core и Gen остаются из старого плана.
+        replace(
+            &root.join("App/App.csproj"),
+            "<OutputType>Exe</OutputType>",
+            "<OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);EXTRA</DefineConstants>",
+        );
+        fs::write(
+            root.join("App/Defined.cs"),
+            "#if EXTRA\nclass Defined : Missing { }\n#endif",
+        )
+        .unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(!ok && output.contains("CS0246"), "{output}");
+        assert_eq!(core(), start + 1);
+    });
+}
+
+/// Файл настроек в новой папке компилятор получает, только если рядом есть исходник.
+#[test]
+fn new_folder_brings_its_analyzer_config() {
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let folder = root.join("Core/Strict");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join(".editorconfig"),
+            "[*.cs]\ndotnet_diagnostic.CS0169.severity = error\n",
+        )
+        .unwrap();
+        assert!(bench.check(&root).0);
+        fs::write(
+            folder.join("Strict.cs"),
+            "namespace Core; class Strict { int unused; }",
+        )
+        .unwrap();
+        let (ok, output) = bench.check(&root);
+        assert!(!ok && output.contains("error CS0169"), "{output}");
+        fs::remove_file(folder.join("Strict.cs")).unwrap();
+        assert!(bench.check(&root).0);
+    });
+}
+
+/// Сборку, на которую ссылается проект, может положить в obj цель MSBuild. План у worktree общий, а obj у каждого свой.
+#[test]
+fn assembly_made_by_msbuild_reaches_every_worktree() {
+    let copy = r#"<Target Name="Made" BeforeTargets="ResolveAssemblyReferences" Condition="'$(MSBuildProjectName)' == 'Core'">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)Core/lib/Made.bin" DestinationFiles="$(IntermediateOutputPath)made/Made.dll" />
+    <ItemGroup><Reference Include="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)made/Made.dll" /></ItemGroup>
+  </Target>"#;
+    Bench::each(|bench| {
+        let source = bench.worktree("source");
+        fs::write(
+            source.join("Core/Made.cs"),
+            "namespace Made; public class Thing { }",
+        )
+        .unwrap();
+        let build = bench.stock_build(&source);
+        assert!(build.status.success(), "{}", text(&build));
+        let library = source.join(format!("Core/bin/Debug/{}/Core.dll", bench.framework));
+
+        let trees = ["first", "second"].map(|name| bench.worktree(name));
+        for root in &trees {
+            fs::create_dir_all(root.join("Core/lib")).unwrap();
+            fs::copy(&library, root.join("Core/lib/Made.bin")).unwrap();
+            fs::write(
+                root.join("Core/Use.cs"),
+                "namespace Core; class Use { Made.Thing? X => null; }",
+            )
+            .unwrap();
+            let _ = count_msbuild(root, "Core", copy);
+        }
+        for root in &trees {
+            let (ok, output) = bench.check(root);
+            assert!(ok, "{output}");
+        }
+        // Второму worktree MSBuild не понадобился, и сборки в его obj нет.
+        assert!(!trees[1].join("Core/obj").join("Debug").join(bench.framework).join("made").exists());
+        fs::remove_dir_all(trees[0].join("Core/obj")).unwrap();
+        fs::write(trees[0].join("Core/Another.cs"), "class Another : Made.Thing { }").unwrap();
+        let (ok, output) = bench.check(&trees[0]);
+        assert!(ok, "{output}");
+    });
+}
+
 /// Каждый запуск MSBuild дописывает строку в общий журнал рядом с worktree. Возвращает способ узнать число запусков.
 fn count_msbuild(root: &Path, project: &str, extra: &str) -> impl Fn() -> usize {
     let targets = format!(

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Случайные операции с файлами: обновлённый план против плана, который MSBuild делает заново.
+#   scripts/test-plans.sh [--steps 50] [--seed 1] [--batch 3] [--sdk версия]   справка по параметрам: tests/plans/Program.cs
+# Решение — Quartz.NET (49 компиляций) на закреплённом коммите. Другое: PLANS_URL, PLANS_COMMIT, PLANS_SOLUTION.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+url=${PLANS_URL:-https://github.com/quartznet/quartznet}
+commit=${PLANS_COMMIT:-12c8a2598aa9c7862061d31b4658cba970853526}
+solution=${PLANS_SOLUTION:-Quartz.slnx}
+work="$PWD/artifacts/plans"
+source="$work/${PLANS_NAME:-$(basename "$url")}"
+if [[ "$(git -C "$source" rev-parse HEAD 2>/dev/null)" != "$commit" ]]; then
+  rm -rf "$source"
+  git init -q "$source"
+  git -C "$source" fetch -q --depth 1 "$url" "$commit"
+  git -C "$source" checkout -q FETCH_HEAD
+fi
+# Прерванный прогон оставляет свои правки.
+git -C "$source" checkout -q -- .
+git -C "$source" clean -fdq
+dotnet build -m:1 -nodeReuse:false -p:UseSharedCompilation=false -nologo -clp:NoSummary -v q -c Release tests/plans -o "$work/bin" > "$work/build.log" || { cat "$work/build.log"; exit 1; }
+sdk=(--sdk "$(grep -v '^#' roslyn/versions.txt | awk 'NF { print $1 }' | tail -1)")
+[[ " $* " == *" --sdk "* ]] && sdk=()
+cd "$source"
+exec dotnet "$work/bin/plans.dll" --workers "$OLDPWD/artifacts/workers" --cache "$work/cache-${PLANS_NAME:-main}" --solution "$source/$solution" ${sdk[@]+"${sdk[@]}"} "$@"

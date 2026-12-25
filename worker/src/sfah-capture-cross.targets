@@ -1,6 +1,9 @@
 <Project>
+  <UsingTask TaskName="Sfah.Worker.CollectInputs" AssemblyFile="$(MSBuildThisFileDirectory)sfah-worker-roslyn.dll" />
   <!-- Проект с несколькими target framework: снимок делается отдельно для каждого. -->
   <Target Name="SfahCapture">
+    <!-- Внешний проект выбирает сами target framework, и файлы, которые он импортирует, тоже входы плана. -->
+    <CollectInputs Project="$(MSBuildProjectFullPath)" Output="$(SfahCaptureDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).outer" DotnetRoot="$(NetCoreRoot)" />
     <ItemGroup>
       <_SfahFramework Include="$(TargetFrameworks)" />
     </ItemGroup>

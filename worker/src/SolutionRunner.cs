@@ -145,7 +145,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         var timings = "";
         if (request.Verbose)
         {
-            timings = $"{planned.TotalMilliseconds,8:0} мс  план проектов\n" + string.Concat(nodes.Zip(steps, (node, step) => (node, step.Result.Response))
+            timings = $"{planned.TotalMilliseconds,8:0} мс  план проектов ({plan.Origin})\n" + string.Concat(nodes.Zip(steps, (node, step) => (node, step.Result.Response))
                 .OrderByDescending(pair => pair.Response.Milliseconds)
                 .Select(pair => $"{pair.Response.Milliseconds,8:0} мс  {(pair.Response.FromCache ? "кэш " : pair.Response.Incremental ? "тела" : "    ")}  {Path.GetFileNameWithoutExtension(pair.node.Project.Project)} {pair.node.Project.Framework}\n"));
         }
@@ -222,6 +222,12 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                     args = [.. args.Select(arg => arg.StartsWith('/') && arg != file || Path.GetFullPath(arg.Trim('"'), directory) != file ? arg : StoreAssemblyInfo(file, content))];
                 else
                     WriteGenerated(file, ProjectPlans.Expand(content, root));
+            }
+            if (project.GeneratedAssemblies.Count > 0)
+            {
+                var copies = project.GeneratedAssemblies.ToDictionary(pair => ProjectPlans.Expand(pair.Key, root), pair => plans.StoredPath(pair.Value), StringComparer.Ordinal);
+                args = [.. args.Select(arg => (ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg)) && ProjectPlans.ReferencePath(arg) is var path
+                    && copies.TryGetValue(Path.GetFullPath(path, directory), out var copy) ? arg.Replace(path, copy, StringComparison.Ordinal) : arg)];
             }
             nodes[i] = new Node(project, directory, args, [.. dependencies], false);
         }

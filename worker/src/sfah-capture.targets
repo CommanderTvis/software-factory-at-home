@@ -3,11 +3,20 @@
     Подключается в design-time сборку, которую запускает воркер. Csc не выполняется, а только отдаёт свои аргументы.
     Каждый проект записывает в SfahCaptureDir один файл: строки «вид<TAB>значение».
   -->
+  <UsingTask TaskName="Sfah.Worker.CollectInputs" AssemblyFile="$(MSBuildThisFileDirectory)sfah-worker-roslyn.dll" />
   <PropertyGroup>
-    <SfahCaptureDependsOn>ResolveProjectReferences;Compile</SfahCaptureDependsOn>
+    <SfahCaptureDependsOn>SfahInputs;ResolveProjectReferences;Compile</SfahCaptureDependsOn>
     <!-- После сборки выходы CoreCompile свежие: MSBuild пропустил бы цель, и проект остался бы непроверенным. -->
     <NonExistentFile>__NonExistentSubDir__/__NonExistentFile__</NonExistentFile>
   </PropertyGroup>
+
+  <!-- Идёт первой: дальше цели меняют свойства, а нужны те, по которым выбирались файлы. -->
+  <Target Name="SfahInputs">
+    <PropertyGroup>
+      <_SfahInputs>$(SfahCaptureDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).inputs</_SfahInputs>
+    </PropertyGroup>
+    <CollectInputs Project="$(MSBuildProjectFullPath)" Output="$(_SfahInputs)" DotnetRoot="$(NetCoreRoot)" />
+  </Target>
 
   <Target Name="SfahCapture" DependsOnTargets="$(SfahCaptureDependsOn)">
     <PropertyGroup>
@@ -15,6 +24,9 @@
     </PropertyGroup>
     <ItemGroup>
       <_SfahLine Include="project%09$(MSBuildProjectFullPath)" />
+      <_SfahLine Include="inputs%09$(_SfahInputs)" />
+      <_SfahLine Include="assets%09$(ProjectAssetsFile)" Condition="'$(ProjectAssetsFile)' != ''" />
+      <_SfahLine Include="@(_MSBuildProjectReferenceExistent->'project-reference%09%(FullPath)')" />
       <_SfahLine Include="framework%09$(TargetFramework)" />
       <_SfahLine Include="intermediate%09$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))" />
       <_SfahLine Include="@(IntermediateAssembly->'output%09%(FullPath)')" />
@@ -24,10 +36,11 @@
       <_SfahLine Include="@(_ResolvedProjectReferencePaths->'reference%09%(FullPath)%09%(ReferenceAssembly)%09%(Aliases)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(_SfahFile)" Lines="@(_SfahLine);@(CscCommandLineArgs->'arg%09%(Identity)')" Overwrite="true" />
-    <!-- Для одного проекта нужны и все, на кого он ссылается. Уже пройденные проекты MSBuild второй раз не выполняет. -->
+    <!-- Для одного проекта нужны и все, на кого он ссылается. Уже пройденные проекты MSBuild второй раз не выполняет.
+         Когда обновляется часть плана, все нужные проекты названы сами. -->
     <MSBuild Projects="@(_MSBuildProjectReferenceExistent)" Targets="SfahCapture" BuildInParallel="true"
              Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration);%(_MSBuildProjectReferenceExistent.SetPlatform);%(_MSBuildProjectReferenceExistent.SetTargetFramework)"
              RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove);TargetFramework;RuntimeIdentifier;SelfContained"
-             Condition="'@(_MSBuildProjectReferenceExistent)' != ''" SkipNonexistentTargets="true" />
+             Condition="'@(_MSBuildProjectReferenceExistent)' != '' and '$(SfahCaptureOnly)' != 'true'" SkipNonexistentTargets="true" />
   </Target>
 </Project>

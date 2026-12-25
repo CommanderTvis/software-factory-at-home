@@ -21,11 +21,16 @@
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Папка MSBuild того SDK, под который собирается воркер: задача CollectInputs выполняется внутри него. -->
+    <MSBuildDir>$(NetCoreRoot)/sdk/$([System.IO.Path]::GetFileName('$(PublicizedDir)'))</MSBuildDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Framework.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Utilities.Core.dll" Private="false" />
   </ItemGroup>
 </Project>
