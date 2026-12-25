@@ -8,6 +8,8 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 string Option(string name, string? fallback = null) =>
     Array.IndexOf(args, "--" + name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : fallback ?? throw new ArgumentException($"не задан --{name}");
@@ -21,6 +23,19 @@ var batch = int.Parse(Option("batch", "3"));
 var verify = !args.Contains("--no-verify");
 var dotnet = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Select(p => Path.Combine(p, "dotnet")).First(File.Exists);
 
+// Без этого dotnet взял бы самый новый SDK, а не тот, для которого собран воркер. Целей новее себя он не знает.
+var pin = Path.Combine(root, "global.json");
+var settings = File.Exists(pin) ? JsonNode.Parse(File.ReadAllText(pin))!.AsObject() : [];
+settings["sdk"] = new JsonObject { ["version"] = Option("sdk"), ["rollForward"] = "disable" };
+File.WriteAllText(pin, settings.ToJsonString());
+var major = int.Parse(Option("sdk").Split('.')[0]);
+foreach (var project in Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories))
+{
+    var text = File.ReadAllText(project);
+    var known = Regex.Replace(text, @";net(\d+)\.0(?=[;<])", match => int.Parse(match.Groups[1].Value) > major ? "" : match.Value);
+    if (known != text)
+        File.WriteAllText(project, known);
+}
 if (verify)
     Environment.SetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL", "1");
 AssemblyLoadContext.Default.Resolving += (context, name) =>
@@ -60,8 +75,9 @@ try
         // Метка времени у файлов, записанных только что, ненадёжна, и воркер каждый раз читает их заново. Это нормальный путь.
         var (plan, error, seconds) = Get();
         var ok = plan is not null && Errors(plan).Length == 0;
-        // Красный план верен, если MSBuild с этим согласен: воркер сверил их сам. Дальше идём от исправного решения.
-        var agreed = ok || plan is not null;
+        // Красный план верен, если MSBuild с этим согласен: воркер сверил их сам. Плана может не быть совсем, если
+        // от всего решения отказался MSBuild, например из-за ссылок по кругу. Дальше идём от исправного решения.
+        var agreed = plan is not null || error.StartsWith("MSBuild не смог подготовить проекты", StringComparison.Ordinal);
         Console.WriteLine($"{step,4} {(ok ? "  " : agreed ? "кр" : "!!")} {seconds,6:0.00} с  {(plan is null ? "" : plan.GetType().GetProperty("Origin")!.GetValue(plan))} | {string.Join("; ", done)}");
         if (!agreed)
         {
