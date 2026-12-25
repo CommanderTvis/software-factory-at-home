@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Собирает Roslyn с патчами sfah: artifacts/roslyn/<версия SDK>. Без аргументов — для всех поддерживаемых SDK.
-# Исходники скачивает scripts/fetch-roslyn.sh, он же накладывает патчи из roslyn/patches.
+# Исходники скачивает и патчит scripts/fetch-roslyn.sh, он вызывается отсюда.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,9 +9,17 @@ if [[ ${#sdks[@]} -eq 0 ]]; then
   while read -r sdk _; do sdks+=("$sdk"); done < <(grep -v '^#' roslyn/versions.txt)
 fi
 
+# Исходники уже на месте, если их коммит и патчи не менялись.
+scripts/fetch-roslyn.sh
 frugal=(-m:1 -nodeReuse:false -p:UseSharedCompilation=false)
 dotnet build "${frugal[@]}" -v q -c Release roslyn/build/prepare -o artifacts/prepare
 for sdk in "${sdks[@]}"; do
+  # Сборка повторяется, только если изменились исходники, патчи или сами правила сборки.
+  state="$(cat ".roslyn/$sdk/.fetched") $(cat scripts/build-roslyn.sh roslyn/build/*.* roslyn/build/prepare/*.* | shasum -a 256 | cut -d' ' -f1)"
+  if [[ -f "artifacts/roslyn/$sdk/.built" && "$(cat "artifacts/roslyn/$sdk/.built")" == "$state" ]]; then
+    echo "Roslyn с патчами для SDK $sdk: уже собран"
+    continue
+  fi
   root=$(dotnet --list-sdks | awk -v v="$sdk" '$1 == v { gsub(/[][]/, "", $2); print $2 }')
   stock="$root/$sdk/Roslyn/bincore"
   source="$PWD/.roslyn/$sdk/src/roslyn/src/Compilers"
@@ -27,5 +35,6 @@ for sdk in "${sdks[@]}"; do
     -p:TargetFrameworks=net10.0 -p:DotNetBuildSourceOnly=true \
     -p:PreparedDir="$prepared" -p:CompilerObj="$prepared" \
     -o "artifacts/roslyn/$sdk"
+  echo "$state" > "artifacts/roslyn/$sdk/.built"
   echo "Roslyn с патчами для SDK $sdk: artifacts/roslyn/$sdk"
 done

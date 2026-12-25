@@ -14,11 +14,15 @@ DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
 
 [tasks."roslyn:fetch"]
-description = "Скачать исходники Roslyn для поддерживаемых SDK"
+description = "Скачать исходники Roslyn для поддерживаемых SDK и наложить патчи"
 run = "scripts/fetch-roslyn.sh"
 
+[tasks."build:roslyn"]
+description = "Собрать Roslyn с патчами для каждого поддерживаемого SDK"
+run = "scripts/build-roslyn.sh"
+
 [tasks."build:worker"]
-description = "Собрать воркер Roslyn под каждый поддерживаемый SDK"
+description = "Собрать Roslyn с патчами и воркер под каждый поддерживаемый SDK"
 run = "scripts/build-worker.sh"
 
 [tasks.build]

@@ -34,12 +34,14 @@ namespace Sfah.Worker
                     : throw new ArgumentException($"не задан {name}");
             }
 
-            // Сборки компилятора лежат вне папки воркера. Обработчик ставится до первого обращения к типам Roslyn.
+            // Roslyn с патчами лежит рядом с воркером, а сателлитные сборки с переводами берутся из SDK.
+            // Обработчик ставится до первого обращения к типам Roslyn.
             var roslyn = Option("--roslyn");
             AssemblyLoadContext.Default.Resolving += (context, name) =>
             {
-                var culture = string.IsNullOrEmpty(name.CultureName) ? "" : name.CultureName;
-                var path = Path.Combine(roslyn, culture, name.Name + ".dll");
+                var path = string.IsNullOrEmpty(name.CultureName)
+                    ? Path.Combine(AppContext.BaseDirectory, name.Name + ".dll")
+                    : Path.Combine(roslyn, name.CultureName, name.Name + ".dll");
                 return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
             };
             return Serve(roslyn, Option);

@@ -149,7 +149,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     }
 
     /// <summary>Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.</summary>
-    private static byte[]? EmitReference(Compilation compilation, CancellationToken cancellationToken)
+    internal static byte[]? EmitReference(Compilation compilation, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(
@@ -169,6 +169,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         AnalyzerDriver? suppression = null;
 
         compilation.GetDiagnostics(CompilationStage.Parse, includeEarlierStages: false, diagnostics, cancellationToken);
+        var parsed = diagnostics.ToReadOnly();
 
         AnalyzerConfigSet? configs = null;
         if (!Arguments.AnalyzerConfigPaths.IsEmpty)
@@ -209,6 +210,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (!suppressors.IsEmpty)
             AttachSuppressors(ref compilation);
 
+        // Запись нужна только следующим правкам, а они опираются на проверку с общим кэшем.
+        var trace = trees is null ? null : new CheckTrace();
+        ((CSharpCompilation)compilation).CheckTrace = trace;
         compilation.GetDiagnostics(CompilationStage.Declare, includeEarlierStages: false, diagnostics, cancellationToken);
         if (HasUnsuppressableErrors(diagnostics))
         {
@@ -233,6 +237,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
         }
         source.FilterAndAppendDiagnostics(diagnostics, bodies.DiagnosticBag!, cancellationToken);
         bodies.Free();
+        // Документация и ссылочная сборка в запись не попадают: иначе в неё вошли бы обращения, которых нет в телах методов.
+        source.CheckTrace = null;
         Suppress(ref compilation);
 
         // Как и в csc, документация и лишние using проверяются только у кода без ошибок.
@@ -247,14 +253,17 @@ internal sealed class RoslynCompiler : CSharpCompiler
         source.FilterAndAppendDiagnostics(documentation, rest.DiagnosticBag!, cancellationToken);
         rest.Free();
 
-        if (trees is not null)
+        if (trace is not null)
         {
             var early = declared.ToHashSet<object>(ReferenceEqualityComparer.Instance);
-            var fromGenerators = generatorDiagnostics.ToHashSet<object>(ReferenceEqualityComparer.Instance);
+            var known = parsed.Concat(generatorDiagnostics).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+            var declarations = new BodyTrace();
+            declarations.Add(trace.Declarations);
             Checked = new CheckedProject(
-                this, _root, [.. Arguments.SourceFiles.Select(f => f.Path)], input, source, driver, generatorOptions, !suppressors.IsEmpty,
-                generatorDiagnostics, declared.WhereAsArray(d => !fromGenerators.Contains(d)),
-                diagnostics.ToReadOnly().WhereAsArray(d => !early.Contains(d)), documentation.ToReadOnly());
+                this, _root, Arguments.SourceFiles.Length, input, source, driver, generatorOptions, !suppressors.IsEmpty,
+                parsed, generatorDiagnostics, declared.WhereAsArray(d => !known.Contains(d)),
+                diagnostics.ToReadOnly().WhereAsArray(d => !early.Contains(d)), documentation.ToReadOnly(),
+                BodyTrace.ByFile(trace), declarations);
         }
         if (clean)
         {

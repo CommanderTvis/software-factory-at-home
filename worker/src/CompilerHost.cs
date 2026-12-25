@@ -35,11 +35,11 @@ internal sealed class CompilerHost
         _memoryLimit = memoryLimit / 3 * 2;
         _solutions = new SolutionRunner(this, new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, parallelism), cacheDirectory, dotnet, roslyn);
         _roslyn = roslyn;
-        _incremental = new IncrementalChecks(_trees);
         _metadata = new MetadataCache(_hashes, MetadataCacheBytes);
         _analyzers = new AnalyzerStore(Path.Combine(cacheDirectory, "analyzers"), _hashes);
         // Версия с хешем коммита отличает и сборки с патчами: у них своя версия.
         _results = new ResultCache(cacheDirectory, CommonCompiler.GetProductVersion(typeof(CSharpCompiler)) + MvidOf(typeof(CSharpCompiler)), _hashes);
+        _incremental = new IncrementalChecks(_trees, image => _results.StoreObject(image));
     }
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
@@ -138,7 +138,7 @@ internal sealed class CompilerHost
     {
         var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
         if (project is not null
-            && _incremental.TryCheck(project, [.. parsed.SourceFiles.Select(f => f.Path)], request.Root, CancellationToken.None) is { } quick)
+            && _incremental.TryCheck(project, [.. parsed.SourceFiles.Select(f => f.Path)], request.Root, request.WantReference, CancellationToken.None) is { } quick)
         {
             if (quick.ExitCode == 0 && key == _results.GetKey(args, parsed, request))
                 _results.Store(key!, request, quick, outputs!);
