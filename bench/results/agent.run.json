@@ -1,0 +1,22 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T21:10Z",
+      "command": "mise run bench:agent",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "bench/agent.cs": "40163dead9fa0b759878f89b14f3360d574a232f"
+      },
+      "sources": {},
+      "runs": "12"
+    }
+  ],
+  "files": {
+    "agent.tsv": "b3aa12b09d8a5567cd1d718e482f4137948400499aa03467aceecc1ef3b661a2"
+  }
+}

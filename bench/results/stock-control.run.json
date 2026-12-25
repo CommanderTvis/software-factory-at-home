@@ -60,9 +60,41 @@
       "runs": "1",
       "cap_mb": "13312",
       "limit_s": "900"
+    },
+    {
+      "date": "2026-12-25T21:16Z",
+      "command": "mise run bench -- --repos eshop --variants no-analyzers --n 2 --out bench/results/stock-control.tsv",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "368c94e3f97e8709bc84a51d63428c0f0d2e37dd",
+        "worker": "2e3a8439ef0d291ecd9b4b6b52e1d5b880fefcc7",
+        "roslyn": "6a937000727cfaaddaeaf6ba3939003cc256d026",
+        "Cargo.lock": "6f0b9f436dd06372e189ac09a39e318e1acdbb1b",
+        "bench/bench.cs": "eacebcafbc18afd9163dfce8782abb232bc5443d",
+        "bench/lib/Session.cs": "252b74525855cfd6f54892624f418320019c62d9",
+        "bench/lib/Repo.cs": "274c941263130786f975ade75163978a7d1d0939",
+        "bench/lib/Shell.cs": "106b2f13fb1e483a34dbfd829fb2ce0ed114d853",
+        "bench/lib/Toml.cs": "6f3c12871908346d00d2a4d177f52ec479eca71c",
+        "bench/repos.toml": "9dd718845f2bc83511ac662a8450803c6317bd04",
+        "mise.toml": "90f9c64b3eb127cf0e1197300a66115f7a98b6bc",
+        "mise.lock": "c0f0f78123afe309034c7dbf3edc9bf218cfa543"
+      },
+      "sources": {
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
+      },
+      "sdk": "10.0.404, 11.0.100",
+      "sfah": "8abdc53",
+      "runs": "1",
+      "cap_mb": "13312",
+      "limit_s": "900"
     }
   ],
   "files": {
-    "stock-control.tsv": "9e813e1daab7a6ceff237524ed77fd4efb007aeeaf835837563a92f92399b18f"
+    "stock-control.tsv": "37d2470302560fb174870b23663754868b1486b3205c0c62e9f81cfdbea5f84f"
   }
 }
