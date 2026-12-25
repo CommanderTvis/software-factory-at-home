@@ -211,6 +211,53 @@ fn generator_from_the_same_solution_is_rebuilt() {
     });
 }
 
+/// Ошибка в теле метода не мешает ссылочной сборке, но запускать такой генератор нельзя. Старая сборка из bin не годится,
+/// а без неё зависимый проект получил бы лишнюю CS0006.
+#[test]
+fn projects_wait_for_a_generator_with_an_error_in_a_method_body() {
+    Bench::each(|bench| {
+        let (built, fresh) = (bench.worktree("built"), bench.worktree("fresh"));
+        let build = bench.stock_build(&built);
+        assert!(build.status.success(), "{}", text(&build));
+        assert!(bench.check(&built).0);
+        for root in [&built, &fresh] {
+            replace(
+                &root.join("Gen/Gen.cs"),
+                "output.AddSource(",
+                "Missing.AddSource(",
+            );
+            // Значение используют зависимые проекты: со старым генератором их ответ был бы другим.
+            replace(&root.join("Gen/Gen.cs"), "int Value = 42", "int Other = 42");
+            let diagnostics = |args: &[&str]| {
+                let output = bench.sfah(root, args);
+                assert!(!output.status.success(), "{}", text(&output));
+                let output = text(&output);
+                let mut lines: Vec<_> = output
+                    .lines()
+                    .filter(|line| !line.contains("из кэша"))
+                    .map(str::to_owned)
+                    .collect();
+                lines.sort();
+                lines
+            };
+            let lines = diagnostics(&["check"]);
+            assert_eq!(lines, diagnostics(&["check", "--no-cache"]));
+            let has = |parts: [&str; 2]| {
+                lines
+                    .iter()
+                    .any(|line| parts.iter().all(|part| line.contains(part)))
+            };
+            assert!(has(["Gen.cs", "CS0103"]), "{lines:?}");
+            assert!(has(["Core.csproj: пропущен", "Gen.csproj"]), "{lines:?}");
+            assert!(has(["App.csproj: пропущен", "Core.csproj"]), "{lines:?}");
+            assert!(
+                !lines.iter().any(|line| line.contains("CS0006")),
+                "{lines:?}"
+            );
+        }
+    });
+}
+
 #[test]
 fn new_file_and_project_change_update_the_plan() {
     Bench::each(|bench| {

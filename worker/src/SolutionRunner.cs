@@ -117,7 +117,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                 var replacements = new Dictionary<string, Built>(StringComparer.Ordinal);
                 foreach (var dependency in node.Dependencies)
                 {
-                    if (steps[dependency].Result.Built is not { Reference: not null } built)
+                    // Генератор с ошибкой в теле даёт ссылочную сборку, но запускать нечего: в bin лежала бы старая.
+                    if (steps[dependency].Result.Built is not { Reference: not null } built || nodes[dependency].IsAnalyzer && built.Assembly is null)
                         return (new Response
                         {
                             ExitCode = 1,
