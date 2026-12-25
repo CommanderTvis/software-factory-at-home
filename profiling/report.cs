@@ -88,7 +88,7 @@ internal static class Page
         + "<p>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first copy in memory and reuses them for the parts of the other copies that are the same.</p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Lead = "Below, two agents work on the same project one after the other. Each has its own worktree, and the worktrees differ by one line. There are three ways to look for errors. The second one, a script, is not a ready option of the standard compiler: we wrote a small program that makes it look only for errors, so that you can see what this alone would give.";
+    private const string Setup = "Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line.";
     private const double Pad = 4, Agents = 84, Axis = 44, Gap = 130, Width = 1100, Plot = 170;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -121,7 +121,8 @@ internal static class Page
         [
             new("1. Standard compiler, full build", "The agent only wants the errors, but the compiler also runs code analyzers and writes a DLL. You pay for work that nobody uses.", "Full build", ["stock-root", "stock-worktree"], Again,
                 More: "Each agent starts its own build. By default the builds share no results: the second one does everything from the beginning."),
-            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-worktree-own-noemit"], Again, Shared: false),
+            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-worktree-own-noemit"], Again, Shared: false,
+                More: "The standard compiler has no such option: the script is a small program we wrote for this comparison."),
             new("3. Software Factory at Home", "Also only the errors, but one daemon serves both agents. The second one pays only for what is different.", "Software Factory at Home", ["sfah-root", "sfah-worktree"], "second worktree: only the difference"),
         ]),
         new("When you do need a full build", "An agent needs this only to run tests or to ship an artifact. Both sides write a DLL and run code analyzers.",
@@ -157,7 +158,7 @@ internal static class Page
                 cloud = Cloud(data, passport);
             var id = Path.GetFileNameWithoutExtension(path);
             var entries = "";
-            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport)))}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
+            body += $"<section><h2 id=\"{id}\">Project: {Escape((string)subject["label"]!)}</h2><p>{Escape(string.Join(" ", (string?)subject["about"], Files(passport), Setup))}</p>{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
             foreach (var figure in Figures)
             {
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
@@ -183,7 +184,7 @@ internal static class Page
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\"><ul>{outline}</ul></nav><hr><main id=\"main-content\" tabindex=\"-1\">"
-            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}<p>{Lead}</p></section>{body}{cloud}{Trust}</main>"
+            + $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{cloud}{Trust}</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)};{Script}</script></body></html>\n";
     }
 
