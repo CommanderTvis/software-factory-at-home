@@ -40,10 +40,12 @@ internal sealed class Perf(string work, string sdk, Options options)
             {
                 foreach (var variant in variants.Skip(i % variants.Length).Concat(variants.Take(i % variants.Length)))
                 {
-                    var seconds = servers[variant].Run(command, args, output).Seconds;
+                    var result = servers[variant].Run(command, args, output);
+                    if (result.ExitCode != 0)
+                        throw new InvalidOperationException($"{command.Name}: csc завершился с кодом {result.ExitCode}, мерить нечего");
                     // Первые компиляции прогревают JIT.
                     if (i >= 8)
-                        warm[variant].Add(seconds);
+                        warm[variant].Add(result.Seconds);
                 }
             }
             foreach (var server in servers.Values)
@@ -60,7 +62,7 @@ internal sealed class Perf(string work, string sdk, Options options)
         return commands.Count == wanted.Length ? 0 : 1;
     }
 
-    /// <summary>Пик памяти опрашивается, пока процесс жив: после завершения ядро его уже не сообщает.</summary>
+    /// <summary>Память и время процессора опрашиваются, пока процесс жив: после завершения ядро их уже не сообщает.</summary>
     private static double[] Measure(Compiler compiler, CscCommand command, string[] args, string output)
     {
         Directory.CreateDirectory(Path.Combine(output, "ref"));
@@ -72,19 +74,24 @@ internal sealed class Perf(string work, string sdk, Options options)
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         long peak = 0;
+        var cpu = 0.0;
         while (!process.WaitForExit(5))
         {
             process.Refresh();
             try
             {
                 peak = Math.Max(peak, process.PeakWorkingSet64);
+                cpu = Math.Max(cpu, process.TotalProcessorTime.TotalSeconds);
             }
             catch (InvalidOperationException)
             {
                 // Процесс завершился между проверкой и чтением.
             }
         }
-        return [watch.Elapsed.TotalSeconds, process.TotalProcessorTime.TotalSeconds, peak / 1024.0];
+        var seconds = watch.Elapsed.TotalSeconds;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"{command.Name}: csc завершился с кодом {process.ExitCode}, мерить нечего");
+        return [seconds, cpu, peak / 1024.0];
     }
 
     private static double Median(IEnumerable<double> values)
