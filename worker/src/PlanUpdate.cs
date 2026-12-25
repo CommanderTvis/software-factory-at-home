@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Sfah.Worker;
 
@@ -8,7 +9,7 @@ namespace Sfah.Worker;
 /// Обновляет план после изменения файлов. Исходники добавляются и убираются без MSBuild, если модель проекта в них уверена.
 /// Остальные затронутые проекты MSBuild планирует заново, а нетронутые берутся из старого плана.
 /// </summary>
-internal sealed class PlanUpdate(ProjectPlans plans, string target, string root, string configuration, CancellationToken cancellationToken)
+internal sealed partial class PlanUpdate(ProjectPlans plans, string target, string root, string configuration, CancellationToken cancellationToken)
 {
     // Тексты проектных файлов по пути и времени записи: в них ищутся упоминания новых файлов.
     private static readonly ConcurrentDictionary<string, (long Ticks, string Text)> Texts = new(StringComparer.Ordinal);
@@ -31,12 +32,16 @@ internal sealed class PlanUpdate(ProjectPlans plans, string target, string root,
         var affected = new HashSet<string>(StringComparer.Ordinal);
         var resourced = new HashSet<int>();
         var moved = added.Concat(removed).ToArray();
+        // Проектный файл вне плана: проект другого языка или вспомогательный, который запускает цель.
+        var planned = old.Projects.Select(Name).ToHashSet(StringComparer.Ordinal);
+        var foreign = changed.Where(path => !planned.Contains(path)).Select(path => path[(path.LastIndexOf('/') + 1)..]).ToArray();
         for (var i = 0; i < models.Length; i++)
         {
             var project = Name(old.Projects[i]);
             if (affected.Contains(project))
                 continue;
-            if (!plans.HasSameInputs(old.Projects[i], root) || changed.Any(path => old.Inputs[i].Imports.Contains(path)))
+            if (!plans.HasSameInputs(old.Projects[i], root) || changed.Any(path => old.Inputs[i].Imports.Contains(path))
+                || foreign.Any(name => old.Inputs[i].Imports.Any(import => Mentions(import, name))))
                 affected.Add(project);
             else if (moved.Any(path => Asks(old, i, models[i], path, files, resourced)))
                 affected.Add(project);
@@ -66,8 +71,6 @@ internal sealed class PlanUpdate(ProjectPlans plans, string target, string root,
             .Where(group => !group.SequenceEqual(exports[group.Key])).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
         var dependents = Dependents(first, exposed);
         dependents.ExceptWith(affected);
-        // Проекты из первого прохода тоже могли прочитать своих соседей до их изменения.
-        dependents.UnionWith(Dependents(first, exposed).Where(name => affected.Contains(name) && !exposed.Contains(name)));
         return dependents.Count == 0 ? first : Refresh(first, dependents);
 
         bool Exists(string name) => files.Paths.Any(path => path.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase));
@@ -122,7 +125,7 @@ internal sealed class PlanUpdate(ProjectPlans plans, string target, string root,
         if (source.Match == FileMatch.Yes)
             resourced.Add(index);
         // Модель знает маски и пути элементов. Всё остальное, где файл назван по имени, решает MSBuild.
-        return inputs.Imports.Any(import => Mentions(import, name));
+        return !PlanFiles.ConfigNames.Contains(name) && inputs.Imports.Any(import => Mentions(import, name));
     }
 
     private bool Mentions(string import, string name)
@@ -132,7 +135,7 @@ internal sealed class PlanUpdate(ProjectPlans plans, string target, string root,
         {
             var ticks = File.GetLastWriteTimeUtc(file).Ticks;
             if (!Texts.TryGetValue(file, out var known) || known.Ticks != ticks)
-                Texts[file] = known = (ticks, File.ReadAllText(file));
+                Texts[file] = known = (ticks, Comment().Replace(File.ReadAllText(file), ""));
             for (var at = 0; (at = known.Text.IndexOf(name, at, StringComparison.OrdinalIgnoreCase)) >= 0; at++)
             {
                 // «Item.cs» внутри «OrderItem.cs» — другой файл.
@@ -148,6 +151,9 @@ internal sealed class PlanUpdate(ProjectPlans plans, string target, string root,
             return true;
         }
     }
+
+    [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
+    private static partial Regex Comment();
 
     /// <summary>Все, кто ссылается на эти проекты, в том числе через другие: ссылки проекта NuGet передаёт дальше.</summary>
     private static HashSet<string> Dependents(PlanState state, HashSet<string> projects)

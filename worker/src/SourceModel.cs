@@ -288,6 +288,8 @@ internal sealed class PlanFiles
 
     public bool Contains(string path) => _set.Contains(path);
 
+    public bool IsSame(PlanFiles other) => Paths.AsSpan().SequenceEqual(other.Paths) && Difference(other).Changed.Count == 0;
+
     public IEnumerable<string> Under(string directory)
     {
         var prefix = directory + "/";

@@ -9,6 +9,7 @@ url=${PLANS_URL:-https://github.com/quartznet/quartznet}
 commit=${PLANS_COMMIT:-12c8a2598aa9c7862061d31b4658cba970853526}
 solution=${PLANS_SOLUTION:-Quartz.slnx}
 work="$PWD/artifacts/plans"
+mkdir -p "$work"
 source="$work/${PLANS_NAME:-$(basename "$url")}"
 if [[ "$(git -C "$source" rev-parse HEAD 2>/dev/null)" != "$commit" ]]; then
   rm -rf "$source"
@@ -16,6 +17,13 @@ if [[ "$(git -C "$source" rev-parse HEAD 2>/dev/null)" != "$commit" ]]; then
   git -C "$source" fetch -q --depth 1 "$url" "$commit"
   git -C "$source" checkout -q FETCH_HEAD
 fi
+# Два прогона в одной папке мешали бы друг другу. Для второго задайте PLANS_NAME.
+lock="$source.lock"
+if ! mkdir "$lock" 2>/dev/null; then
+  echo "в $source уже идёт прогон, если это не так, удалите $lock" >&2
+  exit 1
+fi
+trap 'rmdir "$lock"' EXIT
 # Прерванный прогон оставляет свои правки.
 git -C "$source" checkout -q -- .
 git -C "$source" clean -fdq
@@ -23,4 +31,4 @@ dotnet build -m:1 -nodeReuse:false -p:UseSharedCompilation=false -nologo -clp:No
 sdk=(--sdk "$(grep -v '^#' roslyn/versions.txt | awk 'NF { print $1 }' | tail -1)")
 [[ " $* " == *" --sdk "* ]] && sdk=()
 cd "$source"
-exec dotnet "$work/bin/plans.dll" --workers "$OLDPWD/artifacts/workers" --cache "$work/cache-${PLANS_NAME:-main}" --solution "$source/$solution" ${sdk[@]+"${sdk[@]}"} "$@"
+dotnet "$work/bin/plans.dll" --workers "$OLDPWD/artifacts/workers" --cache "$work/cache-${PLANS_NAME:-main}" --solution "$source/$solution" ${sdk[@]+"${sdk[@]}"} "$@"

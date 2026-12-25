@@ -85,6 +85,8 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     // Для тестов: каждый обновлённый план сверяется с полным, который MSBuild делает заново, а расхождение становится ошибкой.
     private static readonly bool Verifies = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
 
+    private const string Untouched = "обновлён без MSBuild";
+
     private readonly Lock _guard = new();
     // Семафоры, а не блокировки: отменённый запрос не должен дожидаться чужого MSBuild.
     private readonly SemaphoreSlim _msbuild = new(1);
@@ -119,7 +121,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                 var update = new PlanUpdate(this, target, root, configuration, cancellationToken);
                 state = update.Apply(nearest, files);
                 if (state is not null)
-                    origin = update.Asked.Count == 0 ? "обновлён без MSBuild" : "обновлён, MSBuild: " + string.Join(", ", update.Asked.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+                    origin = update.Asked.Count == 0 ? Untouched : "обновлён, MSBuild: " + string.Join(", ", update.Asked.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
                 if (state is not null && Verifies && Verify(state, target, root, configuration, files, cancellationToken) is { } difference)
                     return (null, difference);
             }
@@ -131,7 +133,8 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             }
             var plan = new ProjectPlan { Projects = state.Projects, Errors = state.Errors, Origin = origin };
             // Повторная попытка после ошибки MSBuild может удаться: затронутых проектов мало, и спросить о них недорого.
-            if (state.Files == files)
+            // Файлы, которые поменялись, пока работал MSBuild, могли попасть в план, а его ключ посчитан раньше.
+            if (state.Files == files && (origin == Untouched || files.IsSame(Snapshot(root))))
                 _store.Save(state, state.Projects.Any(p => p.ContentInputs.Any()) ? [VariantKey(key, plan, root), key] : [key]);
             return (plan, "");
         }
@@ -206,9 +209,11 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             Compare("выходы", known.First.Outputs, project.Outputs, true);
             Compare("файлы MSBuild", Pairs(known.First.Generated), Pairs(project.Generated), false);
             Compare("входы кодогенерации", Pairs(known.First.ContentInputs), Pairs(project.ContentInputs), false);
-            Compare("правила выбора файлов", [JsonSerializer.Serialize(known.Second, InputsJson.Default.ProjectInputs)],
-                [JsonSerializer.Serialize(inputs, InputsJson.Default.ProjectInputs)], true);
+            foreach (var (what, expected) in Fields(inputs))
+                Compare("правила выбора файлов, " + what, Fields(known.Second)[what], expected, true);
 
+            static Dictionary<string, string[]> Fields(ProjectInputs inputs) => JsonSerializer.SerializeToNode(inputs, InputsJson.Default.ProjectInputs)!.AsObject()
+                .ToDictionary(field => field.Key, field => field.Value is System.Text.Json.Nodes.JsonArray list ? [.. list.Select(item => item!.ToJsonString())] : new[] { field.Value?.ToJsonString() ?? "" });
             static IEnumerable<string> Pairs(IEnumerable<KeyValuePair<string, string>> values) => values.Select(pair => $"{pair.Key}: {pair.Value}");
 
             void Compare(string what, IEnumerable<string> updated, IEnumerable<string> expected, bool ordered)
