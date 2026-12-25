@@ -105,7 +105,11 @@ internal sealed record RootCheck(
         (Hidden.NeededAttributes(Compilation), Hidden.UsesNullable(Compilation)) = _attributes;
         try
         {
-            return EmitReference(Compilation, cancellationToken);
+            var image = EmitReference(Compilation, cancellationToken);
+            // Проверенная компиляция уже связала тела, и на сборке это сказаться не должно.
+            if (Sfah.Worker.CompilerHost.VerifiesIncremental && !(image ?? []).AsSpan().SequenceEqual(EmitReference(Compilation.Clone(), cancellationToken)))
+                throw new InvalidOperationException($"ссылочная сборка {Compilation.AssemblyName} разошлась с выпущенной отдельно");
+            return image;
         }
         finally
         {
