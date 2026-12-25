@@ -581,6 +581,87 @@ public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppres
     });
 }
 
+/// Подавитель спрашивает семантическую модель: тело метода она связывает заново, ответ меняться не должен.
+#[test]
+fn suppressors_see_the_same_code_everywhere() {
+    let suppressor = r#"
+[Microsoft.CodeAnalysis.Diagnostics.DiagnosticAnalyzer(Microsoft.CodeAnalysis.LanguageNames.CSharp)]
+public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppressor
+{
+    private static readonly Microsoft.CodeAnalysis.SuppressionDescriptor s_rule = new("Q1", "CS0219", "тест");
+    public override System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.SuppressionDescriptor> SupportedSuppressions { get; } =
+        System.Collections.Immutable.ImmutableArray.Create(s_rule);
+    public override void ReportSuppressions(Microsoft.CodeAnalysis.Diagnostics.SuppressionAnalysisContext context)
+    {
+        foreach (var diagnostic in context.ReportedDiagnostics)
+        {
+            var tree = diagnostic.Location.SourceTree!;
+            var node = tree.GetRoot().FindNode(diagnostic.Location.SourceSpan);
+            var symbol = Microsoft.CodeAnalysis.ModelExtensions.GetDeclaredSymbol(context.GetSemanticModel(tree), node);
+            if (symbol is Microsoft.CodeAnalysis.ILocalSymbol { Type.SpecialType: Microsoft.CodeAnalysis.SpecialType.System_Int32 }
+                && System.Linq.Enumerable.Contains(tree.Options.PreprocessorSymbolNames, "DEBUG"))
+                context.ReportSuppression(Microsoft.CodeAnalysis.Diagnostics.Suppression.Create(s_rule, diagnostic));
+        }
+    }
+}
+"#;
+    Bench::each(|bench| {
+        let root = bench.worktree("tree");
+        let source = root.join("Gen/Gen.cs");
+        let generator = fs::read_to_string(&source).unwrap() + suppressor;
+        fs::write(&source, generator).unwrap();
+        let code = root.join("Core/Noise.cs");
+        fs::write(
+            &code,
+            "static class Noise { static void M() { int quiet = 1; long loud = 1; } }\n",
+        )
+        .unwrap();
+        let expect = |output: &Output, quiet: bool| {
+            let output = text(output);
+            assert!(output.contains("warning CS0219: The variable 'loud'"), "{output}");
+            assert_eq!(output.contains("warning CS0219: The variable 'quiet'"), !quiet, "{output}");
+        };
+        let check = || {
+            bench
+                .command(
+                    repository().join("artifacts/dist/bin/sfah"),
+                    &root.join("Core"),
+                )
+                .env("SFAH_VERIFY_INCREMENTAL", "1")
+                .args(["check", "-v"])
+                .output()
+                .unwrap()
+        };
+        expect(&check(), true);
+        fs::write(
+            &code,
+            "static class Noise { static void M() { /* */ int quiet = 1; long loud = 1; } }\n",
+        )
+        .unwrap();
+        let output = check();
+        expect(&output, true);
+        assert!(text(&output).contains("тела  Core"), "{}", text(&output));
+
+        // Без DEBUG подавитель молчит, хотя сам файл про этот символ не спрашивает.
+        replace(
+            &root.join("Directory.Build.props"),
+            "<Nullable>",
+            "<DefineConstants>OTHER</DefineConstants><DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines><Nullable>",
+        );
+        expect(&check(), false);
+        replace(
+            &root.join("Directory.Build.props"),
+            "<DefineConstants>OTHER</DefineConstants><DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>",
+            "",
+        );
+        expect(&bench.stock_build(&root), true);
+        for directory in ["bin", "obj/Debug"] {
+            fs::remove_dir_all(root.join("Core").join(directory)).unwrap();
+        }
+        expect(&bench.build(&root, None), true);
+    });
+}
+
 /// Копии сгенерированных файлов пишет только сборка, поэтому проверку они не должны лишать кэша.
 #[test]
 fn project_that_saves_generated_files_is_cached() {
