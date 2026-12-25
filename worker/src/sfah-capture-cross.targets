@@ -1,0 +1,9 @@
+<Project>
+  <!-- Проект с несколькими target framework: снимок делается отдельно для каждого. -->
+  <Target Name="SfahCapture">
+    <ItemGroup>
+      <_SfahFramework Include="$(TargetFrameworks)" />
+    </ItemGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="SfahCapture" Properties="TargetFramework=%(_SfahFramework.Identity)" BuildInParallel="true" />
+  </Target>
+</Project>

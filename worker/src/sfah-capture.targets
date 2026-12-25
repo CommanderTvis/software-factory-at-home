@@ -1,0 +1,31 @@
+<Project>
+  <!--
+    Подключается в design-time сборку, которую запускает воркер. Csc не выполняется, а только отдаёт свои аргументы.
+    Каждый проект записывает в SfahCaptureDir один файл: строки «вид<TAB>значение».
+  -->
+  <PropertyGroup>
+    <SfahCaptureDependsOn>ResolveProjectReferences;Compile</SfahCaptureDependsOn>
+  </PropertyGroup>
+
+  <Target Name="SfahCapture" DependsOnTargets="$(SfahCaptureDependsOn)">
+    <PropertyGroup>
+      <_SfahFile>$(SfahCaptureDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).txt</_SfahFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SfahLine Include="project%09$(MSBuildProjectFullPath)" />
+      <_SfahLine Include="framework%09$(TargetFramework)" />
+      <_SfahLine Include="intermediate%09$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))" />
+      <_SfahLine Include="@(IntermediateAssembly->'output%09%(FullPath)')" />
+      <_SfahLine Include="@(IntermediateRefAssembly->'output%09%(FullPath)')" />
+      <_SfahLine Include="output%09$(TargetPath)" Condition="'$(TargetPath)' != ''" />
+      <_SfahLine Include="output%09$(TargetRefPath)" Condition="'$(TargetRefPath)' != ''" />
+      <_SfahLine Include="@(_ResolvedProjectReferencePaths->'reference%09%(FullPath)%09%(ReferenceAssembly)%09%(Aliases)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_SfahFile)" Lines="@(_SfahLine);@(CscCommandLineArgs->'arg%09%(Identity)')" Overwrite="true" />
+    <!-- Для одного проекта нужны и все, на кого он ссылается. Уже пройденные проекты MSBuild второй раз не выполняет. -->
+    <MSBuild Projects="@(_MSBuildProjectReferenceExistent)" Targets="SfahCapture" BuildInParallel="true"
+             Properties="%(_MSBuildProjectReferenceExistent.SetConfiguration);%(_MSBuildProjectReferenceExistent.SetPlatform);%(_MSBuildProjectReferenceExistent.SetTargetFramework)"
+             RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove);TargetFramework;RuntimeIdentifier;SelfContained"
+             Condition="'@(_MSBuildProjectReferenceExistent)' != ''" SkipNonexistentTargets="true" />
+  </Target>
+</Project>

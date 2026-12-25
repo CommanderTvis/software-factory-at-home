@@ -1,0 +1,15 @@
+<Project>
+  <!-- Подключается вместо Directory.Build.props самого Roslyn. PreparedDir и OutDir задаёт scripts/build-roslyn.sh. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(CompilerObj)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <LangVersion>preview</LangVersion>
+    <Nullable>enable</Nullable>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <NoWarn>$(NoWarn);1573;1591;1701;NU1507;NU1510;RSEXPERIMENTAL001;RSEXPERIMENTAL002;RSEXPERIMENTAL003;RSEXPERIMENTAL004;RSEXPERIMENTAL005;RSEXPERIMENTAL006;RSEXPERIMENTAL007</NoWarn>
+    <RunAnalyzers>false</RunAnalyzers>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+  </PropertyGroup>
+  <Import Project="$(PreparedDir)/$(MSBuildProjectName).props" />
+</Project>

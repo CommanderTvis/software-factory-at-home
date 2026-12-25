@@ -1,0 +1,8 @@
+# Private chats, buyer notes and the full Claude log. Local only.
+/private/
+.DS_Store
+/.roslyn/
+/artifacts/
+target/
+bin/
+obj/

@@ -1,0 +1,10 @@
+<Project>
+  <!-- Пакеты заменяет сам .NET, а код генератора синтаксиса уже лежит в исходниках. -->
+  <ItemGroup>
+    <PackageReference Remove="@(PackageReference)" />
+    <ProjectReference Remove="..\..\..\Tools\CompilerGeneratorTools\Source\CSharpSyntaxGenerator\CSharpSyntaxGenerator.csproj" />
+    <Compile Include="$(PreparedDir)/CSharpResources.cs" Condition="'$(MSBuildProjectName)' == 'Microsoft.CodeAnalysis.CSharp'" />
+    <Compile Include="$(MSBuildProjectDirectory)/Generated/CSharpSyntaxGenerator/**/*.cs" Condition="'$(MSBuildProjectName)' == 'Microsoft.CodeAnalysis.CSharp'" />
+    <Compile Include="$(PreparedDir)/CodeAnalysisResources.cs" Condition="'$(MSBuildProjectName)' == 'Microsoft.CodeAnalysis'" />
+  </ItemGroup>
+</Project>

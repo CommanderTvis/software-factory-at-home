@@ -1,0 +1,4 @@
+# Версия SDK и коммит github.com/dotnet/dotnet, из которого собран его Roslyn.
+# Коммит записан в самом компиляторе: `dotnet <sdk>/Roslyn/bincore/csc.dll -version`.
+10.0.404 2ab2854867733112c84ac12c4273d7970ac3afdf
+11.0.100 297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f

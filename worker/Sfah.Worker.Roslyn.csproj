@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Собирается отдельно под каждую версию SDK (scripts/build-worker.sh):
+      RoslynDir      папка со сборками компилятора, с которыми воркер будет работать
+      PublicizedDir  те же сборки с открытыми internal-членами, только для компиляции
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sfah-worker-roslyn</AssemblyName>
+    <RootNamespace>Sfah.Worker</RootNamespace>
+    <TargetFramework>$(WorkerFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+  </ItemGroup>
+</Project>

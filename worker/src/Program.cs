@@ -1,0 +1,67 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+
+[assembly: IgnoresAccessChecksTo("Microsoft.CodeAnalysis")]
+[assembly: IgnoresAccessChecksTo("Microsoft.CodeAnalysis.CSharp")]
+
+namespace System.Runtime.CompilerServices
+{
+    /// <summary>Рантайм узнаёт атрибут по имени и открывает сборке internal-члены указанной сборки.</summary>
+    [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+    internal sealed class IgnoresAccessChecksToAttribute(string assemblyName) : Attribute
+    {
+        public string AssemblyName { get; } = assemblyName;
+    }
+}
+
+namespace Sfah.Worker
+{
+    /// <summary>
+    /// Воркер Roslyn. Один процесс на версию компилятора:
+    /// <c>dotnet sfah-worker-roslyn.dll --roslyn папка --sdk версия --dotnet путь
+    /// --pipe имя --cache папка --parallel число --memory байты</c>.
+    /// </summary>
+    internal static class Program
+    {
+        private static int Main(string[] args)
+        {
+            string Option(string name)
+            {
+                var index = Array.IndexOf(args, name);
+                return index >= 0 && index + 1 < args.Length
+                    ? args[index + 1]
+                    : throw new ArgumentException($"не задан {name}");
+            }
+
+            // Сборки компилятора лежат вне папки воркера. Обработчик ставится до первого обращения к типам Roslyn.
+            var roslyn = Option("--roslyn");
+            AssemblyLoadContext.Default.Resolving += (context, name) =>
+            {
+                var culture = string.IsNullOrEmpty(name.CultureName) ? "" : name.CultureName;
+                var path = Path.Combine(roslyn, culture, name.Name + ".dll");
+                return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+            };
+            return Serve(roslyn, Option);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Serve(string roslyn, Func<string, string> option)
+        {
+            // Канал ввода держит открытым демон. Когда он закрылся, демона нет, и воркер не должен оставаться в памяти.
+            new Thread(static () =>
+            {
+                using var input = Console.OpenStandardInput();
+                while (input.ReadByte() >= 0)
+                {
+                }
+                Environment.Exit(0);
+            }) { IsBackground = true, Name = "parent" }.Start();
+            return new Server(
+                new CompilerHost(
+                    roslyn, option("--cache"), option("--dotnet"), option("--sdk"),
+                    int.Parse(option("--parallel")), long.Parse(option("--memory"))),
+                option("--pipe")).Run();
+        }
+    }
+}

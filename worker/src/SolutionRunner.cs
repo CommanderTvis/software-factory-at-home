@@ -1,0 +1,352 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Sfah.Worker;
+
+/// <summary>
+/// Выполняет <c>check</c> и <c>verify</c> для решения. Проекты идут в порядке зависимостей, а вместо собранных
+/// MSBuild файлов каждый получает ссылочные сборки уже проверенных проектов, поэтому собирать worktree заранее не нужно.
+/// </summary>
+internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
+{
+    private readonly Lock _stock = new();
+
+    private sealed record Node(PlannedProject Project, string Directory, string[] Args, int[] Dependencies, bool IsAnalyzer);
+
+    /// <summary>Что подставлять вместо выхода проекта: ссылочную сборку или, для анализаторов, настоящую.</summary>
+    private sealed record Built(string? Reference, string? Assembly);
+
+    public Response Check(Request request) => Run(request, (node, args) =>
+    {
+        var response = host.Compile(request with
+        {
+            Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true,
+        });
+        string? assembly = null;
+        if (node.IsAnalyzer && response is { ExitCode: 0, Error: null })
+        {
+            var built = BuildAnalyzer(request, node, args);
+            if (built.ExitCode != 0 || built.Error is not null)
+                return (built, new Built(response.Reference, null));
+            assembly = built.Reference;
+        }
+        return (response, new Built(response.Reference, assembly));
+    });
+
+    public Response Verify(Request request) => Run(request, (node, args) =>
+    {
+        var directory = Directory.CreateTempSubdirectory("sfah-verify-").FullName;
+        try
+        {
+            var report = new StringBuilder();
+            var mismatched = false;
+            var times = new List<string>();
+            T Timed<T>(string what, Func<T> work)
+            {
+                var watch = Stopwatch.StartNew();
+                var result = work();
+                times.Add($"{what} {watch.Elapsed.TotalSeconds:0.0} с");
+                return result;
+            }
+
+            var name = $"{Path.GetFileName(ProjectPlans.Expand(node.Project.Project, request.Root))} {node.Project.Framework}".TrimEnd();
+            void Compare(string what, string stock, string ours)
+            {
+                if (stock == ours)
+                    return;
+                mismatched = true;
+                report.AppendLine($"{name}: {what} не совпадает").AppendLine("  csc:  " + stock.ReplaceLineEndings("\n        ")).AppendLine("  sfah: " + ours.ReplaceLineEndings("\n        "));
+            }
+
+            // Оба компилятора пишут в одни и те же пути: полный путь PDB входит в сборку.
+            string[] redirected = [.. args.Select(arg => Redirect(arg, directory)).OfType<string>()];
+            var stockOutput = Timed("csc", () => RunStock(redirected, node.Directory, directory));
+            var stockFiles = TakeFiles(directory);
+
+            var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory };
+            var fresh = Timed("sfah", () => host.Compile(compile));
+            Compare("код завершения", stockOutput.ExitCode.ToString(), fresh.ExitCode.ToString());
+            Compare("вывод", Normalize(stockOutput.Output), Normalize(fresh.Output));
+            Compare("содержимое сборок", stockFiles, TakeFiles(directory));
+
+            if (fresh.ExitCode == 0)
+            {
+                var cached = Timed("кэш", () => host.Compile(compile));
+                Compare("вывод из кэша", Normalize(stockOutput.Output), Normalize(cached.Output));
+                Compare("содержимое сборок из кэша", stockFiles, TakeFiles(directory));
+            }
+
+            var check = Timed("check", () => host.Compile(request with { Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true }));
+            Compare("диагностики проверки", CompilerDiagnostics(stockOutput.Output), CompilerDiagnostics(check.Output));
+
+            string? assembly = null;
+            if (node.IsAnalyzer && check.ExitCode == 0)
+                assembly = BuildAnalyzer(request, node, args).Reference;
+            if (request.Verbose)
+                report.Insert(0, $"{name}: {string.Join(", ", times)}\n");
+            var response = new Response { ExitCode = mismatched ? 1 : 0, Output = report.ToString() };
+            return (response, new Built(check.Reference, assembly));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    });
+
+    private Response Run(Request request, Func<Node, string[], (Response Response, Built Built)> step)
+    {
+        if (FindTarget(request, out var problem) is not { } target)
+            return new Response { ExitCode = 2, Output = problem + "\n" };
+        var watch = Stopwatch.StartNew();
+        var (plan, error) = plans.Get(target, request.Root, request.Configuration, request.NoCache);
+        if (plan is null)
+            return new Response { ExitCode = 1, Output = error };
+
+        var planned = watch.Elapsed;
+        var nodes = Prepare(plan, request.Root);
+        var steps = new Task<(Response Response, Built? Built)>[nodes.Length];
+        foreach (var index in Order(nodes))
+        {
+            var node = nodes[index];
+            var dependencies = node.Dependencies.Select(d => steps[d]).ToArray();
+            steps[index] = Task.WhenAll(dependencies).ContinueWith(_ =>
+            {
+                var replacements = new Dictionary<string, Built>(StringComparer.Ordinal);
+                foreach (var dependency in node.Dependencies)
+                {
+                    if (steps[dependency].Result.Built is not { Reference: not null } built)
+                        return (new Response
+                        {
+                            ExitCode = 1,
+                            Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
+                        }, null);
+                    foreach (var output in nodes[dependency].Project.Outputs)
+                        replacements[ProjectPlans.Expand(output, request.Root)] = built;
+                }
+                var args = node.Args.Select(arg => Substitute(arg, node.Directory, replacements)).ToArray();
+                return host.OnCompilerThread<(Response, Built?)>(() => step(node, args));
+            }, TaskContinuationOptions.LongRunning);
+        }
+
+        Task.WaitAll(steps);
+        var responses = steps.Select(s => s.Result.Response).ToList();
+        if (plan.Errors.Length > 0)
+        {
+            responses.Add(new Response
+            {
+                ExitCode = 1,
+                Output = ProjectPlans.Expand(plan.Errors, request.Root)
+                    + "часть проектов не проверена: MSBuild не смог их подготовить. Повторить попытку: sfah check --no-cache\n",
+            });
+        }
+        var timings = "";
+        if (request.Verbose)
+        {
+            timings = $"{planned.TotalMilliseconds,8:0} мс  план проектов\n" + string.Concat(nodes.Zip(steps, (node, step) => (node, step.Result.Response))
+                .OrderByDescending(pair => pair.Response.Milliseconds)
+                .Select(pair => $"{pair.Response.Milliseconds,8:0} мс  {(pair.Response.FromCache ? "кэш " : pair.Response.Incremental ? "тела" : "    ")}  {Path.GetFileNameWithoutExtension(pair.node.Project.Project)} {pair.node.Project.Framework}\n"));
+        }
+        return new Response
+        {
+            ExitCode = responses.Any(r => r.ExitCode != 0) ? 1 : 0,
+            Error = responses.Select(r => r.Error).FirstOrDefault(e => e is not null),
+            // Проект с несколькими target framework повторяет одни и те же строки.
+            Output = timings + string.Concat(responses.SelectMany(r => r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)).Distinct().Select(l => l.TrimEnd('\r') + "\n")),
+            CacheMismatch = responses.Any(r => r.CacheMismatch),
+            Projects = nodes.Length,
+            CachedProjects = responses.Count(r => r.FromCache),
+            FromCache = steps.All(s => s.Result.Response.FromCache),
+            Milliseconds = watch.Elapsed.TotalMilliseconds,
+        };
+    }
+
+    private static string? FindTarget(Request request, out string problem)
+    {
+        problem = "";
+        var start = Path.GetFullPath(request.Target, request.Cwd);
+        if (File.Exists(start))
+            return start;
+        for (var directory = start; directory is not null; directory = Path.GetDirectoryName(directory))
+        {
+            foreach (var pattern in new[] { "*.slnx", "*.sln", "*.csproj" })
+            {
+                var found = Directory.Exists(directory) ? Directory.GetFiles(directory, pattern) : [];
+                if (found.Length == 1)
+                    return found[0];
+                if (found.Length > 1)
+                {
+                    problem = $"в {directory} несколько файлов {pattern}, укажите нужный: sfah check <файл>";
+                    return null;
+                }
+            }
+            if (directory == request.Root)
+                break;
+        }
+        problem = $"не найдено решение или проект C# от {start} до {request.Root}";
+        return null;
+    }
+
+    private static Node[] Prepare(ProjectPlan plan, string root)
+    {
+        var owners = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < plan.Projects.Length; i++)
+        {
+            foreach (var output in plan.Projects[i].Outputs)
+                owners[ProjectPlans.Expand(output, root)] = i;
+        }
+
+        var nodes = new Node[plan.Projects.Length];
+        var analyzers = new HashSet<int>();
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            var project = plan.Projects[i];
+            var directory = Path.GetDirectoryName(ProjectPlans.Expand(project.Project, root))!;
+            string[] args = [.. project.Args.Select(arg => ProjectPlans.Expand(arg, root))];
+            var dependencies = new HashSet<int>();
+            foreach (var arg in args.Where(a => ProjectPlans.IsReference(a) || ProjectPlans.IsAnalyzer(a)))
+            {
+                if (!owners.TryGetValue(Path.GetFullPath(ProjectPlans.ReferencePath(arg), directory), out var owner) || owner == i)
+                    continue;
+                dependencies.Add(owner);
+                if (ProjectPlans.IsAnalyzer(arg))
+                    analyzers.Add(owner);
+            }
+            foreach (var (path, content) in project.Generated)
+                WriteGenerated(ProjectPlans.Expand(path, root), ProjectPlans.Expand(content, root));
+            nodes[i] = new Node(project, directory, args, [.. dependencies], false);
+        }
+        foreach (var analyzer in analyzers)
+            nodes[analyzer] = nodes[analyzer] with { IsAnalyzer = true };
+        return nodes;
+    }
+
+    /// <summary>Приводит файлы, которые создаёт MSBuild, к состоянию, соответствующему плану. Совпадающие не трогает.</summary>
+    private static void WriteGenerated(string path, string content)
+    {
+        if (File.Exists(path) && ResultCache.WithoutRevision(path, File.ReadAllText(path)) == ResultCache.WithoutRevision(path, content))
+            return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    private static IEnumerable<int> Order(Node[] nodes)
+    {
+        var done = new HashSet<int>();
+        var active = new HashSet<int>();
+        var order = new List<int>();
+        void Visit(int index)
+        {
+            if (done.Contains(index))
+                return;
+            if (!active.Add(index))
+                throw new InvalidOperationException($"цикл зависимостей через {nodes[index].Project.Project}");
+            foreach (var dependency in nodes[index].Dependencies)
+                Visit(dependency);
+            done.Add(index);
+            order.Add(index);
+        }
+        for (var i = 0; i < nodes.Length; i++)
+            Visit(i);
+        return order;
+    }
+
+    private static string Substitute(string arg, string directory, Dictionary<string, Built> replacements)
+    {
+        var analyzer = ProjectPlans.IsAnalyzer(arg);
+        if (!analyzer && !ProjectPlans.IsReference(arg))
+            return arg;
+        var path = ProjectPlans.ReferencePath(arg);
+        if (!replacements.TryGetValue(Path.GetFullPath(path, directory), out var built))
+            return arg;
+        return (analyzer ? built.Assembly : built.Reference) is { } stored ? arg.Replace(path, stored, StringComparison.Ordinal) : arg;
+    }
+
+    /// <summary>Анализатор из того же решения нужен настоящей сборкой: он выполняется внутри компилятора.</summary>
+    private Response BuildAnalyzer(Request request, Node node, string[] args)
+    {
+        var name = args.First(a => a.StartsWith("/out:", StringComparison.OrdinalIgnoreCase))[5..].Trim('"');
+        var identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(request.Root + "\n" + node.Project.Project + "\n" + node.Project.Framework)))[..32];
+        var target = Path.Combine(cacheDirectory, "built", identity, Path.GetFileName(name));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        string[] dropped = ["/out:", "/refout:", "/doc:", "/debug", "/errorlog:", "/pdb:", "/sourcelink:", "/embed"];
+        string[] build =
+        [
+            .. args.Where(a => !dropped.Any(d => a.StartsWith(d, StringComparison.OrdinalIgnoreCase))),
+            "/debug-", "/skipanalyzers+", $"/pathmap:{request.Root}{Path.DirectorySeparatorChar}=/_/", "/out:" + target,
+        ];
+        var response = host.Compile(request with { Op = "compile", Args = build, Cwd = node.Directory, Check = false });
+        return response.ExitCode == 0 && response.Error is null
+            ? response with { Reference = host.StoreAnalyzer(target) }
+            : response;
+    }
+
+    private static string? Redirect(string arg, string directory)
+    {
+        if (arg.StartsWith("/errorlog:", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("/generatedfilesout:", StringComparison.OrdinalIgnoreCase))
+            return null;
+        foreach (var (option, folder) in new[] { ("/out:", "out"), ("/refout:", "ref"), ("/doc:", "doc"), ("/pdb:", "out") })
+        {
+            if (!arg.StartsWith(option, StringComparison.OrdinalIgnoreCase))
+                continue;
+            Directory.CreateDirectory(Path.Combine(directory, folder));
+            return option + Path.Combine(directory, folder, Path.GetFileName(arg[option.Length..].Trim('"')));
+        }
+        return arg;
+    }
+
+    /// <summary>Хеши записанных файлов. Сами файлы удаляются, чтобы следующий компилятор писал на пустое место.</summary>
+    private static string TakeFiles(string directory)
+    {
+        var lines = new List<string>();
+        foreach (var file in Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            if (Path.GetFileName(file) != "args.rsp")
+                lines.Add($"{Path.GetRelativePath(directory, file)} {Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))[..16]}");
+            File.Delete(file);
+        }
+        return string.Join('\n', lines);
+    }
+
+    private (int ExitCode, string Output) RunStock(string[] args, string cwd, string directory)
+    {
+        var response = Path.Combine(directory, "args.rsp");
+        File.WriteAllLines(response, args.Where(a => !a.Equals("/noconfig", StringComparison.OrdinalIgnoreCase)).Select(Quote));
+        // Каждый стоковый csc — отдельный процесс вне бюджета памяти, поэтому на весь воркер он один.
+        lock (_stock)
+        {
+            return host.InQueue(Start);
+        }
+
+        (int, string) Start()
+        {
+            var start = CompilerHost.Tool(dotnet, cwd);
+            foreach (var argument in new[] { "exec", Path.Combine(roslyn, "csc.dll"), "/noconfig", "@" + response })
+                start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var errors = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return (process.ExitCode, output + errors.Result);
+        }
+    }
+
+    private static string Quote(string arg)
+    {
+        if (!arg.Contains(' ') || arg.Contains('"'))
+            return arg;
+        var colon = arg.StartsWith('/') ? arg.IndexOf(':') : -1;
+        return colon > 0 && !File.Exists(arg) ? $"{arg[..(colon + 1)]}\"{arg[(colon + 1)..]}\"" : $"\"{arg}\"";
+    }
+
+    // Порядок диагностик csc не задан: тела методов связываются параллельно.
+    private static string Normalize(string output) =>
+        string.Join('\n', output.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).Order(StringComparer.Ordinal));
+
+    private static string CompilerDiagnostics(string output) =>
+        Normalize(string.Join('\n', output.Split('\n').Where(line => CompilerDiagnostic().IsMatch(line))));
+
+    [GeneratedRegex(@"\b(error|warning) CS\d+:")]
+    private static partial Regex CompilerDiagnostic();
+}

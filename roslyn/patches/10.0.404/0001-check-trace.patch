@@ -1,0 +1,261 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
+index a04eb657..661e0134 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
+@@ -87,6 +87,7 @@ private Binder LookupSymbolsWithFallback(LookupResult result, string name, int a
+         private Binder LookupSymbolsInternal(
+             LookupResult result, string name, int arity, ConsList<TypeSymbol> basesBeingResolved, LookupOptions options, bool diagnose, ref CompoundUseSiteInfo<AssemblySymbol> useSiteInfo)
+         {
++            CheckTrace.NoteName(name);
+             Debug.Assert(result.IsClear);
+             Debug.Assert(options.AreValid());
+ 
+@@ -169,6 +170,7 @@ private void LookupMembersWithFallback(LookupResult result, NamespaceOrTypeSymbo
+ 
+         protected void LookupMembersInternal(LookupResult result, NamespaceOrTypeSymbol nsOrType, string name, int arity, ConsList<TypeSymbol> basesBeingResolved, LookupOptions options, Binder originalBinder, bool diagnose, ref CompoundUseSiteInfo<AssemblySymbol> useSiteInfo)
+         {
++            CheckTrace.NoteName(name);
+             Debug.Assert(options.AreValid());
+ 
+             Debug.Assert(arity >= 0);
+@@ -217,6 +219,7 @@ private void LookupExtensionBlockIndexersInSingleBinder(LookupResult result, str
+         internal void EnumerateAllExtensionMembersInSingleBinder(ArrayBuilder<SingleLookupResult> result,
+             string? name, int arity, LookupOptions options, Binder originalBinder, ref CompoundUseSiteInfo<AssemblySymbol> useSiteInfo, ref CompoundUseSiteInfo<AssemblySymbol> classicExtensionUseSiteInfo)
+         {
++            CheckTrace.NoteName(name);
+             var extensionCandidates = ArrayBuilder<Symbol>.GetInstance();
+             this.GetAllExtensionCandidatesInSingleBinder(extensionCandidates, name, alternativeName: null, arity, options, originalBinder);
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs
+new file mode 100644
+index 00000000..a0c99dab
+--- /dev/null
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs
+@@ -0,0 +1,108 @@
++// Набор патчей sfah: запись того, от чего зависит проверка тел методов.
++
++#nullable enable
++
++using System;
++using System.Collections.Concurrent;
++using System.Collections.Generic;
++using System.Linq;
++using Microsoft.CodeAnalysis.CSharp.Symbols;
++
++namespace Microsoft.CodeAnalysis.CSharp;
++
++/// <summary>
++/// Что прочитали тела методов каждого типа: имена, которые они искали, и поля, к которым обращались.
++/// На результат компиляции запись не влияет. Включается заданием <see cref="CSharpCompilation.CheckTrace"/>.
++/// </summary>
++internal sealed class CheckTrace
++{
++    [ThreadStatic]
++    private static TypeTrace? s_current;
++
++    private readonly ConcurrentQueue<TypeTrace> _types = new ConcurrentQueue<TypeTrace>();
++
++    /// <summary>Обращения к полям вне тел методов, например из аргументов атрибутов.</summary>
++    public TypeTrace Declarations { get; } = new TypeTrace(tree: null);
++
++    public IEnumerable<TypeTrace> Types => _types;
++
++    /// <summary>
++    /// Проверяется только часть типов. Объявления остальных уже проверены в другой компиляции и здесь не завершаются.
++    /// </summary>
++    public bool IsPartial { get; init; }
++
++    internal sealed class TypeTrace
++    {
++        public TypeTrace(SyntaxTree? tree) => Tree = tree;
++
++        /// <summary>Первый из файлов, где объявлен тип.</summary>
++        public SyntaxTree? Tree { get; }
++
++        public HashSet<string> Names { get; } = new HashSet<string>(StringComparer.Ordinal);
++
++        /// <summary>Типы, у которых прочитан весь список членов, а не один член по имени.</summary>
++        public HashSet<Symbol> Enumerated { get; } = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
++
++        public Dictionary<FieldSymbol, (bool Read, bool Written)> Fields { get; } = new Dictionary<FieldSymbol, (bool Read, bool Written)>(ReferenceEqualityComparer.Instance);
++    }
++
++    internal readonly struct Scope : IDisposable
++    {
++        private readonly TypeTrace? _outer;
++
++        public Scope(TypeTrace? outer) => _outer = outer;
++
++        public void Dispose() => s_current = _outer;
++    }
++
++    /// <summary>Тела одного типа связываются на одном потоке, поэтому текущая запись хранится в потоке.</summary>
++    public static Scope Enter(CSharpCompilation compilation, NamedTypeSymbol type)
++    {
++        var scope = new Scope(s_current);
++        TypeTrace? trace = null;
++        if (compilation.CheckTrace is { } owner)
++        {
++            trace = new TypeTrace(type.DeclaringSyntaxReferences.FirstOrDefault()?.SyntaxTree);
++            owner._types.Enqueue(trace);
++        }
++        s_current = trace;
++        return scope;
++    }
++
++    public static void NoteName(string? name)
++    {
++        // Без имени просматриваются все кандидаты, поэтому запись зависит от любого имени.
++        s_current?.Names.Add(name ?? "*");
++    }
++
++    public static void NoteName(ReadOnlyMemory<char> name)
++    {
++        s_current?.Names.Add(name.ToString());
++    }
++
++    public static void NoteMembers(Symbol type)
++    {
++        s_current?.Enumerated.Add(type);
++    }
++
++    public static void NoteField(CSharpCompilation compilation, FieldSymbol field, bool read, bool written)
++    {
++        var trace = s_current ?? compilation.CheckTrace?.Declarations;
++        if (trace is null)
++        {
++            return;
++        }
++
++        lock (trace.Fields)
++        {
++            trace.Fields.TryGetValue(field, out var known);
++            trace.Fields[field] = (known.Read || read, known.Written || written);
++        }
++    }
++}
++
++public sealed partial class CSharpCompilation
++{
++    /// <summary>Задаётся до связывания. Компиляции, полученные из этой, запись не наследуют.</summary>
++    internal CheckTrace? CheckTrace { get; set; }
++}
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+index 86855e8e..f266a462 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
+@@ -454,6 +454,7 @@ private Task CompileNamedTypeAsync(NamedTypeSymbol symbol)
+ 
+         private void CompileNamedType(NamedTypeSymbol containingType)
+         {
++            using var trace = CheckTrace.Enter(_compilation, containingType);
+             var compilationState = new TypeCompilationState(containingType, _compilation, _moduleBeingBuiltOpt);
+ 
+             _cancellationToken.ThrowIfCancellationRequested();
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
+index 715a34ed..33f074f3 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
+@@ -2637,6 +2637,7 @@ internal void NoteFieldAccess(FieldSymbol field, bool read, bool write)
+                 return;
+             }
+ 
++            CheckTrace.NoteField(DeclaringCompilation, field, read, write);
+             container.EnsureFieldDefinitionsNoted();
+ 
+             if (_unusedFieldWarnings.IsDefault)
+@@ -2678,6 +2679,34 @@ internal void NoteFieldDefinition(FieldSymbol field, bool isInternal, bool isUnr
+             }
+         }
+ 
++        /// <summary>
++        /// Готовит предупреждения о неиспользуемых полях, когда связаны тела только части типов.
++        /// </summary>
++        /// <param name="types">Типы, о полях которых нужно судить.</param>
++        /// <param name="accessedElsewhere">Обращения к полю из тел, которые в этой компиляции не связывались.</param>
++        internal void LimitUnusedFields(HashSet<SourceMemberContainerTypeSymbol> types, Func<FieldSymbol, (bool Read, bool Written)> accessedElsewhere)
++        {
++            foreach (var type in types)
++            {
++                type.EnsureFieldDefinitionsNoted();
++            }
++
++            foreach (FieldSymbol field in _unassignedFieldsMap.Keys.Concat(_unreadFields).Distinct().ToArray())
++            {
++                bool isJudged = field.ContainingType is SourceMemberContainerTypeSymbol container && types.Contains(container);
++                var (read, written) = isJudged ? accessedElsewhere(field) : (true, true);
++                if (read)
++                {
++                    _unreadFields.Remove(field);
++                }
++
++                if (written)
++                {
++                    _unassignedFieldsMap.TryRemove(field, out _);
++                }
++            }
++        }
++
+         internal override bool IsNetModule() => this._compilation.Options.OutputKind.IsNetModule();
+ 
+         /// <summary>
+@@ -2688,9 +2717,13 @@ internal ImmutableArray<Diagnostic> GetUnusedFieldWarnings(CancellationToken can
+             if (_unusedFieldWarnings.IsDefault)
+             {
+                 //Our maps of unread and unassigned fields won't be done until the assembly is complete.
+-                this.ForceComplete(locationOpt: null, filter: null, cancellationToken: cancellationToken);
++                bool isPartial = DeclaringCompilation.CheckTrace is { IsPartial: true };
++                if (!isPartial)
++                {
++                    this.ForceComplete(locationOpt: null, filter: null, cancellationToken: cancellationToken);
++                }
+ 
+-                Debug.Assert(this.HasComplete(CompletionPart.Module),
++                Debug.Assert(isPartial || this.HasComplete(CompletionPart.Module),
+                     "Don't consume unused field information if there are still types to be processed.");
+ 
+                 // Build this up in a local before we assign it to this.unusedFieldWarnings (so other threads
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
+index b404a15e..c74e946c 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
+@@ -1399,6 +1399,7 @@ public override ImmutableArray<NamedTypeSymbol> GetTypeMembers()
+ 
+         public override ImmutableArray<NamedTypeSymbol> GetTypeMembers(ReadOnlyMemory<char> name)
+         {
++            CheckTrace.NoteName(name);
+             ImmutableArray<NamedTypeSymbol> members;
+             if (GetTypeMembersDictionary().TryGetValue(name, out members))
+             {
+@@ -1588,6 +1589,7 @@ internal static bool HasAsyncMethodBuilderAttribute(Symbol symbol, [NotNullWhen(
+ 
+         internal override ImmutableArray<Symbol> GetMembersUnordered()
+         {
++            CheckTrace.NoteMembers(this);
+             var result = _lazyMembersFlattened;
+ 
+             if (result.IsDefault)
+@@ -1602,6 +1604,7 @@ internal override ImmutableArray<Symbol> GetMembersUnordered()
+ 
+         public override ImmutableArray<Symbol> GetMembers()
+         {
++            CheckTrace.NoteMembers(this);
+             if (_flags.FlattenedMembersIsSorted)
+             {
+                 return _lazyMembersFlattened;
+@@ -1624,6 +1627,7 @@ public override ImmutableArray<Symbol> GetMembers()
+ 
+         public sealed override ImmutableArray<Symbol> GetMembers(string name)
+         {
++            CheckTrace.NoteName(name);
+             ImmutableArray<Symbol> members;
+             if (GetMembersByName().TryGetValue(name.AsMemory(), out members))
+             {
+@@ -1643,6 +1647,7 @@ internal override bool HasPossibleWellKnownCloneMethod()
+ 
+         internal override ImmutableArray<Symbol> GetSimpleNonTypeMembers(string name)
+         {
++            CheckTrace.NoteName(name);
+             if (_lazyMembersDictionary != null || declaration.ContainsExtensionDeclarations || declaration.MemberNames.Contains(name) || declaration.Kind is DeclarationKind.Record or DeclarationKind.RecordStruct or DeclarationKind.Union)
+             {
+                 return GetMembers(name);

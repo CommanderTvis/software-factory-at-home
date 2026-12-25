@@ -1,0 +1,117 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Sfah.Worker;
+
+/// <summary>Запрос демона. Кадр: длина (4 байта, little-endian) и JSON в UTF-8.</summary>
+internal sealed record Request
+{
+    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>stats</c>, <c>trim</c> или <c>shutdown</c>.</summary>
+    public required string Op { get; init; }
+
+    /// <summary>Аргументы csc, как их передал MSBuild.</summary>
+    public string[] Args { get; init; } = [];
+
+    public string Cwd { get; init; } = "";
+
+    /// <summary>Корень worktree. Пути внутри него не влияют на ключ кэша.</summary>
+    public string Root { get; init; } = "";
+
+    /// <summary>Только фронтенд, без генерации кода.</summary>
+    public bool Check { get; init; }
+
+    /// <summary>Посчитать всё заново, минуя кэши.</summary>
+    public bool NoCache { get; init; }
+
+    public string TempDir { get; init; } = "";
+
+    /// <summary>Решение или проект для <c>check</c> и <c>verify</c>. Пустая строка: искать вверх от Cwd.</summary>
+    public string Target { get; init; } = "";
+
+    public string Configuration { get; init; } = "Debug";
+
+    /// <summary>Добавить к выводу время каждого проекта.</summary>
+    public bool Verbose { get; init; }
+
+    /// <summary>Записать ссылочную сборку в хранилище, даже если вызывающему нужны только диагностики.</summary>
+    [JsonIgnore]
+    public bool WantReference { get; init; }
+
+    public string? LibDir { get; init; }
+}
+
+internal sealed record Response
+{
+    public int ExitCode { get; init; }
+    public string Output { get; init; } = "";
+
+    /// <summary>Воркер не смог выполнить запрос: вызывающий запускает стоковый csc.</summary>
+    public string? Error { get; init; }
+
+    public bool FromCache { get; init; }
+
+    /// <summary>Ссылочная сборка проверенного проекта, адресованная содержимым.</summary>
+    [JsonIgnore]
+    public string? Reference { get; init; }
+
+    /// <summary>Сколько проектов проверено и сколько из них взято из кэша.</summary>
+    public int Projects { get; init; }
+
+    public int CachedProjects { get; init; }
+
+    /// <summary>Результат с кэшем и без него разошёлся. Верен тот, что без кэша, он и возвращён.</summary>
+    public bool CacheMismatch { get; init; }
+
+    /// <summary>Проверены только изменённые файлы, остальное взято у ранее проверенного проекта.</summary>
+    public bool Incremental { get; init; }
+
+    public double Milliseconds { get; init; }
+    public Stats? Stats { get; init; }
+}
+
+internal sealed record Stats
+{
+    public long ManagedBytes { get; init; }
+    public long WorkingSetBytes { get; init; }
+    public long TreeHits { get; init; }
+    public long TreeMisses { get; init; }
+    public long MetadataHits { get; init; }
+    public long MetadataMisses { get; init; }
+    public long ResultHits { get; init; }
+    public long ResultMisses { get; init; }
+    public long Mismatches { get; init; }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(Request))]
+[JsonSerializable(typeof(Response))]
+internal sealed partial class ProtocolJson : JsonSerializerContext;
+
+internal static class Frame
+{
+    private const int MaxLength = 256 * 1024 * 1024;
+
+    public static Request? Read(Stream stream)
+    {
+        Span<byte> header = stackalloc byte[4];
+        if (stream.ReadAtLeast(header, 4, throwOnEndOfStream: false) < 4)
+            return null;
+        var length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (length is < 0 or > MaxLength)
+            throw new InvalidDataException($"длина кадра {length}");
+        var body = new byte[length];
+        stream.ReadExactly(body);
+        return JsonSerializer.Deserialize(body, ProtocolJson.Default.Request);
+    }
+
+    public static void Write(Stream stream, Response response)
+    {
+        var body = JsonSerializer.SerializeToUtf8Bytes(response, ProtocolJson.Default.Response);
+        Span<byte> header = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(header, body.Length);
+        stream.Write(header);
+        stream.Write(body);
+        stream.Flush();
+    }
+}
