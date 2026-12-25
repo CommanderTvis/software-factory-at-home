@@ -13,7 +13,7 @@ mise run fuzz shrink artifacts/fuzz/cases/<случай> --shrink-time 20m   # �
 mise run fuzz:prove                # проверка самого фаззера
 ```
 
-Нужен собранный `artifacts/dist` (`mise run build`), другой sfah задаёт `--sfah`. Все параметры печатает `--help`. Код завершения 1 означает, что расхождение найдено.
+Нужен собранный `artifacts/dist` (`mise run build`), другой sfah задаёт `--sfah`. Все параметры печатает `mise run fuzz -- --help`. Код завершения 1 означает, что расхождение найдено.
 
 ## Как устроен прогон
 

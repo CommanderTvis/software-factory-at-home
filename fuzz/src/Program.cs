@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Sfah.Fuzz;
 
 const string Help = """
@@ -64,6 +65,22 @@ var temporary = Directory.CreateTempSubdirectory("sfah-fuzz-").FullName;
 temporary = Directory.ResolveLinkTarget("/tmp", returnFinalTarget: true) is { } real && temporary.StartsWith("/tmp/", StringComparison.Ordinal) ? real.FullName + temporary[4..]
     : temporary.StartsWith("/var/", StringComparison.Ordinal) && Directory.Exists("/private/var") ? "/private" + temporary : temporary;
 
+// Сама среда SIGTERM не обрабатывает, и без этого остались бы демоны и временная папка.
+void Interrupted(PosixSignalContext context)
+{
+    context.Cancel = true;
+    Tool.Interrupt();
+    Sfah.Fuzz.Sfah.StopAll();
+    // MSBuild, запущенный демоном, переживает sfah stop и создал бы папку заново. Её случайное имя есть в его параметрах.
+    if (!OperatingSystem.IsWindows())
+        Tool.Run("pkill", "/", ["-KILL", "-f", temporary], cleanup: true);
+    Tool.Delete(temporary);
+    Environment.Exit(2);
+}
+using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Interrupted);
+using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupted);
+using var hangup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, Interrupted);
+
 try
 {
     var command = words.FirstOrDefault() ?? "run";
@@ -71,6 +88,8 @@ try
         return SelfTest();
     if (!File.Exists(program))
         return Fail($"нет {program}, сначала mise run build");
+    if (command == "run" && !Directory.Exists(root))
+        return Fail($"нет папки {root}");
     return command switch
     {
         "run" => Search(),

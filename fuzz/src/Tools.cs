@@ -7,9 +7,24 @@ namespace Sfah.Fuzz;
 
 internal static class Tool
 {
+    private static readonly HashSet<Process> Active = [];
+    private static bool interrupted;
+
+    /// <summary>Останавливает запущенные программы. Новые после этого не запускаются, кроме отмеченных как уборка.</summary>
+    public static void Interrupt()
+    {
+        lock (Active)
+        {
+            interrupted = true;
+            foreach (var process in Active)
+                process.Kill(entireProcessTree: true);
+        }
+    }
+
     /// <summary>Запускает программу и ждёт её. Код -1 означает, что она не уложилась в срок и была остановлена.</summary>
     public static (int ExitCode, string Output, string Errors) Run(
-        string program, string cwd, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, int seconds = 180)
+        string program, string cwd, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, int seconds = 180,
+        bool cleanup = false)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -24,7 +39,44 @@ internal static class Tool
         foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
             start.Environment[name] = value;
 
-        using var process = Process.Start(start)!;
+        using var process = Start(start, cleanup);
+        try
+        {
+            return Wait(process, seconds);
+        }
+        finally
+        {
+            bool stopped;
+            lock (Active)
+            {
+                Active.Remove(process);
+                stopped = interrupted && !cleanup;
+            }
+            // Ответ остановленной программы ничего не значит.
+            if (stopped)
+                Thread.Sleep(Timeout.Infinite);
+        }
+    }
+
+    private static Process Start(ProcessStartInfo start, bool cleanup)
+    {
+        lock (Active)
+        {
+            if (cleanup || !interrupted)
+            {
+                var process = Process.Start(start)!;
+                if (!cleanup)
+                    Active.Add(process);
+                return process;
+            }
+        }
+        // Фаззер прерван и вот-вот завершится: иначе новая проверка снова подняла бы демон.
+        Thread.Sleep(Timeout.Infinite);
+        throw new UnreachableException();
+    }
+
+    private static (int ExitCode, string Output, string Errors) Wait(Process process, int seconds)
+    {
         process.StandardInput.Close();
         var output = new StringBuilder();
         var errors = new StringBuilder();
@@ -97,13 +149,6 @@ internal sealed class Sfah : IDisposable
     private readonly Dictionary<string, string?> environment;
     private readonly string home;
 
-    static Sfah()
-    {
-        // Демон живёт дольше того, кто его запустил, поэтому останавливается и при прерывании фаззера.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll();
-        Console.CancelKeyPress += (_, _) => StopAll();
-    }
-
     public Sfah(Settings settings, string home, int parallel, bool shortLived = false)
     {
         this.settings = settings;
@@ -135,11 +180,14 @@ internal sealed class Sfah : IDisposable
 
     public void Dispose()
     {
-        if (Running.TryRemove(this, out _))
-            Tool.Run(settings.Program, home, ["stop"], environment, seconds: 20);
+        if (!Running.ContainsKey(this))
+            return;
+        Tool.Run(settings.Program, home, ["stop"], environment, seconds: 20, cleanup: true);
+        Running.TryRemove(this, out _);
     }
 
-    private static void StopAll() => Parallel.ForEach(Running.Keys, sfah => sfah.Dispose());
+    /// <summary>Демон живёт дольше того, кто его запустил, поэтому останавливается и при прерывании фаззера.</summary>
+    public static void StopAll() => Parallel.ForEach(Running.Keys, sfah => sfah.Dispose());
 }
 
 /// <summary>
