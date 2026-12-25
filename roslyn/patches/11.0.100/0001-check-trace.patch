@@ -1,5 +1,5 @@
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
-index a04eb657..661e0134 100644
+index a04eb657..60aa0f80 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
 +++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/Binder_Lookup.cs
 @@ -87,6 +87,7 @@ private Binder LookupSymbolsWithFallback(LookupResult result, string name, int a
@@ -18,7 +18,7 @@ index a04eb657..661e0134 100644
              Debug.Assert(options.AreValid());
  
              Debug.Assert(arity >= 0);
-@@ -217,6 +219,7 @@ private void LookupExtensionBlockIndexersInSingleBinder(LookupResult result, str
+@@ -217,6 +219,7 @@ protected void LookupMembersInternal(LookupResult result, NamespaceOrTypeSymbol
          internal void EnumerateAllExtensionMembersInSingleBinder(ArrayBuilder<SingleLookupResult> result,
              string? name, int arity, LookupOptions options, Binder originalBinder, ref CompoundUseSiteInfo<AssemblySymbol> useSiteInfo, ref CompoundUseSiteInfo<AssemblySymbol> classicExtensionUseSiteInfo)
          {
@@ -26,12 +26,56 @@ index a04eb657..661e0134 100644
              var extensionCandidates = ArrayBuilder<Symbol>.GetInstance();
              this.GetAllExtensionCandidatesInSingleBinder(extensionCandidates, name, alternativeName: null, arity, options, originalBinder);
  
+@@ -279,6 +282,7 @@ protected void LookupMembersInternal(LookupResult result, NamespaceOrTypeSymbol
+         // Looks up a member of given name and arity in a particular type.
+         protected void LookupMembersInType(LookupResult result, TypeSymbol type, string name, int arity, ConsList<TypeSymbol> basesBeingResolved, LookupOptions options, Binder originalBinder, bool diagnose, ref CompoundUseSiteInfo<AssemblySymbol> useSiteInfo)
+         {
++            CheckTrace.NoteName(name);
+             switch (type.TypeKind)
+             {
+                 case TypeKind.TypeParameter:
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/InContainerBinder.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/InContainerBinder.cs
+index 9c0612b1..39327c2f 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/InContainerBinder.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/InContainerBinder.cs
+@@ -75,6 +75,7 @@ internal override bool SupportsExtensions
+ #nullable enable
+         internal override void GetAllExtensionCandidatesInSingleBinder(ArrayBuilder<Symbol> members, string? name, string? alternativeName, int arity, LookupOptions options, Binder originalBinder)
+         {
++            CheckTrace.NoteNames(name, alternativeName);
+             if (_container is NamespaceSymbol ns)
+             {
+                 ns.GetAllExtensionMembers(members, name, alternativeName, arity, options, originalBinder.FieldsBeingBound);
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/InSubmissionClassBinder.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/InSubmissionClassBinder.cs
+index 8fdcd365..ccf75e3c 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/InSubmissionClassBinder.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/InSubmissionClassBinder.cs
+@@ -33,6 +33,7 @@ internal InSubmissionClassBinder(NamedTypeSymbol submissionClass, Binder next, C
+ 
+         internal override void GetAllExtensionCandidatesInSingleBinder(ArrayBuilder<Symbol> members, string? name, string? alternativeName, int arity, LookupOptions options, Binder originalBinder)
+         {
++            CheckTrace.NoteNames(name, alternativeName);
+             for (var submission = this.Compilation; submission != null; submission = submission.PreviousSubmission)
+             {
+                 submission.ScriptClass?.GetAllExtensionMembers(members, name, alternativeName, arity, options, fieldsBeingBound: ConsList<FieldSymbol>.Empty);
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Binder/WithUsingNamespacesAndTypesBinder.cs b/src/roslyn/src/Compilers/CSharp/Portable/Binder/WithUsingNamespacesAndTypesBinder.cs
+index 8820fae1..9283df42 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Binder/WithUsingNamespacesAndTypesBinder.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Binder/WithUsingNamespacesAndTypesBinder.cs
+@@ -73,6 +73,7 @@ internal override bool SupportsExtensions
+ 
+         internal override void GetAllExtensionCandidatesInSingleBinder(ArrayBuilder<Symbol> members, string? name, string? alternativeName, int arity, LookupOptions options, Binder originalBinder)
+         {
++            CheckTrace.NoteNames(name, alternativeName);
+             Debug.Assert(members.Count == 0);
+ 
+             bool callerIsSemanticModel = originalBinder.IsSemanticModelBinder;
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs
 new file mode 100644
-index 00000000..a0c99dab
+index 00000000..b7387e23
 --- /dev/null
 +++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/CheckTrace.cs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,120 @@
 +// Набор патчей sfah: запись того, от чего зависит проверка тел методов.
 +
 +#nullable enable
@@ -114,6 +158,15 @@ index 00000000..a0c99dab
 +        s_current?.Names.Add(name.ToString());
 +    }
 +
++    public static void NoteNames(string? name, string? alternativeName)
++    {
++        NoteName(name);
++        if (alternativeName is not null)
++        {
++            NoteName(alternativeName);
++        }
++    }
++
 +    public static void NoteMembers(Symbol type)
 +    {
 +        s_current?.Enumerated.Add(type);
@@ -139,6 +192,9 @@ index 00000000..a0c99dab
 +{
 +    /// <summary>Задаётся до связывания. Компиляции, полученные из этой, запись не наследуют.</summary>
 +    internal CheckTrace? CheckTrace { get; set; }
++
++    /// <summary>Есть ли в компиляции перехватчики вызовов. Известно после проверки объявлений.</summary>
++    internal bool HasInterceptions => _interceptions is { IsEmpty: false };
 +}
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/MethodCompiler.cs
 index 86855e8e..f266a462 100644
@@ -152,6 +208,57 @@ index 86855e8e..f266a462 100644
              var compilationState = new TypeCompilationState(containingType, _compilation, _moduleBeingBuiltOpt);
  
              _cancellationToken.ThrowIfCancellationRequested();
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Metadata/PE/PENamedTypeSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Metadata/PE/PENamedTypeSymbol.cs
+index 1f0e4804..b2e8e69e 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Metadata/PE/PENamedTypeSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Metadata/PE/PENamedTypeSymbol.cs
+@@ -1064,6 +1064,7 @@ public override IEnumerable<string> MemberNames
+         {
+             get
+             {
++                CheckTrace.NoteMembers(this);
+                 EnsureNonTypeMemberNamesAreLoaded();
+                 return _lazyMemberNames;
+             }
+@@ -1347,6 +1348,7 @@ bool tryHandleTypeDefOrTypeRef(EntityHandle baseTypeHandle, TypeDefinitionHandle
+ 
+         public override ImmutableArray<Symbol> GetMembers()
+         {
++            CheckTrace.NoteMembers(this);
+             EnsureAllMembersAreLoaded();
+             return _lazyMembersInDeclarationOrder;
+         }
+@@ -1940,6 +1942,7 @@ private void LoadMembers()
+ 
+         internal override ImmutableArray<Symbol> GetSimpleNonTypeMembers(string name)
+         {
++            CheckTrace.NoteName(name);
+             EnsureAllMembersAreLoaded();
+ 
+             ImmutableArray<Symbol> m;
+@@ -1953,6 +1956,7 @@ internal override ImmutableArray<Symbol> GetSimpleNonTypeMembers(string name)
+ 
+         public override ImmutableArray<Symbol> GetMembers(string name)
+         {
++            CheckTrace.NoteName(name);
+             EnsureAllMembersAreLoaded();
+ 
+             ImmutableArray<Symbol> m;
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamedTypeSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamedTypeSymbol.cs
+index 8b242b27..96a1998d 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamedTypeSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamedTypeSymbol.cs
+@@ -2362,6 +2362,10 @@ private UncommonProperties GetUncommonProperties()
+ 
+         private UnionData GetUnionData()
+         {
++            // Члены, из которых складывается union, запоминаются в типе.
++            CheckTrace.NoteNames(WellKnownMemberNames.InstanceConstructorName, WellKnownMemberNames.UnionFactoryMethodName);
++            CheckTrace.NoteNames(WellKnownMemberNames.ValuePropertyName, WellKnownMemberNames.HasValuePropertyName);
++            CheckTrace.NoteName(WellKnownMemberNames.TryGetValueMethodName);
+             UncommonProperties lazyUncommonProperties = GetUncommonProperties();
+ 
+             UnionData? lazyUnionData = lazyUncommonProperties._lazyUnionData;
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
 index 715a34ed..33f074f3 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
@@ -216,10 +323,18 @@ index 715a34ed..33f074f3 100644
  
                  // Build this up in a local before we assign it to this.unusedFieldWarnings (so other threads
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
-index 846bb69d..18db2b9e 100644
+index 846bb69d..d0188dc2 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
 +++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceMemberContainerSymbol.cs
-@@ -1398,6 +1398,7 @@ public override ImmutableArray<NamedTypeSymbol> GetTypeMembers()
+@@ -1382,6 +1382,7 @@ public override IEnumerable<string> MemberNames
+         {
+             get
+             {
++                CheckTrace.NoteMembers(this);
+                 return (IsTupleType || IsRecord || IsRecordStruct || this.declaration.ContainsExtensionDeclarations) ? GetMembers().Select(m => m.Name) : this.declaration.MemberNames;
+             }
+         }
+@@ -1398,6 +1399,7 @@ public override ImmutableArray<NamedTypeSymbol> GetTypeMembers()
  
          public override ImmutableArray<NamedTypeSymbol> GetTypeMembers(ReadOnlyMemory<char> name)
          {
@@ -227,7 +342,7 @@ index 846bb69d..18db2b9e 100644
              ImmutableArray<NamedTypeSymbol> members;
              if (GetTypeMembersDictionary().TryGetValue(name, out members))
              {
-@@ -1587,6 +1588,7 @@ internal static bool HasAsyncMethodBuilderAttribute(Symbol symbol, [NotNullWhen(
+@@ -1587,6 +1589,7 @@ internal static bool HasAsyncMethodBuilderAttribute(Symbol symbol, [NotNullWhen(
  
          internal override ImmutableArray<Symbol> GetMembersUnordered()
          {
@@ -235,7 +350,7 @@ index 846bb69d..18db2b9e 100644
              var result = _lazyMembersFlattened;
  
              if (result.IsDefault)
-@@ -1601,6 +1603,7 @@ internal override ImmutableArray<Symbol> GetMembersUnordered()
+@@ -1601,6 +1604,7 @@ internal override ImmutableArray<Symbol> GetMembersUnordered()
  
          public override ImmutableArray<Symbol> GetMembers()
          {
@@ -243,7 +358,7 @@ index 846bb69d..18db2b9e 100644
              if (_flags.FlattenedMembersIsSorted)
              {
                  return _lazyMembersFlattened;
-@@ -1623,6 +1626,7 @@ public override ImmutableArray<Symbol> GetMembers()
+@@ -1623,6 +1627,7 @@ public override ImmutableArray<Symbol> GetMembers()
  
          public sealed override ImmutableArray<Symbol> GetMembers(string name)
          {
@@ -251,7 +366,7 @@ index 846bb69d..18db2b9e 100644
              ImmutableArray<Symbol> members;
              if (GetMembersByName().TryGetValue(name.AsMemory(), out members))
              {
-@@ -1642,6 +1646,7 @@ internal override bool HasPossibleWellKnownCloneMethod()
+@@ -1642,6 +1647,7 @@ internal override bool HasPossibleWellKnownCloneMethod()
  
          internal override ImmutableArray<Symbol> GetSimpleNonTypeMembers(string name)
          {
@@ -259,3 +374,44 @@ index 846bb69d..18db2b9e 100644
              if (_lazyMembersDictionary != null || declaration.ContainsExtensionDeclarations || declaration.MemberNames.Contains(name) || declaration.Kind is DeclarationKind.Record or DeclarationKind.RecordStruct or DeclarationKind.Union)
              {
                  return GetMembers(name);
+@@ -1926,6 +1932,7 @@ static bool isMemberInCompleteMemberList(MembersAndInitializers? membersAndIniti
+ 
+         internal override IEnumerable<Symbol> GetInstanceFieldsAndEvents()
+         {
++            CheckTrace.NoteMembers(this);
+             var membersAndInitializers = this.GetMembersAndInitializers();
+ 
+             IEnumerable<Symbol> result = membersAndInitializers.NonTypeMembers.Where(IsInstanceFieldOrEvent);
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SubstitutedNamedTypeSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SubstitutedNamedTypeSymbol.cs
+index 0be83fb1..fb37bd1e 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SubstitutedNamedTypeSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SubstitutedNamedTypeSymbol.cs
+@@ -239,6 +239,7 @@ public sealed override ImmutableArray<NamedTypeSymbol> GetTypeMembers(ReadOnlyMe
+ 
+         public sealed override ImmutableArray<Symbol> GetMembers()
+         {
++            CheckTrace.NoteMembers(OriginalDefinition);
+             if (!_lazyMembers.IsDefault)
+             {
+                 return _lazyMembers;
+@@ -322,6 +323,7 @@ internal sealed override ImmutableArray<Symbol> GetMembersUnordered()
+ 
+         public sealed override ImmutableArray<Symbol> GetMembers(string name)
+         {
++            CheckTrace.NoteName(name);
+             if (_unbound) return StaticCast<Symbol>.From(GetTypeMembers(name));
+ 
+             ImmutableArray<Symbol> result;
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/TypeSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/TypeSymbol.cs
+index 10004749..1460e453 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/TypeSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/TypeSymbol.cs
+@@ -723,6 +723,8 @@ public ImmutableArray<SymbolDisplayPart> ToDisplayParts(CodeAnalysis.NullableFlo
+         /// </param>
+         internal SymbolAndDiagnostics FindImplementationForInterfaceMemberInNonInterfaceWithDiagnostics(Symbol interfaceMember, bool ignoreImplementationInInterfacesIfResultIsNotReady = false)
+         {
++            // Найденная реализация запоминается в типе.
++            CheckTrace.NoteName(interfaceMember.Name);
+             Debug.Assert((object)interfaceMember != null);
+             Debug.Assert(!this.IsInterfaceType());
+ 

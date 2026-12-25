@@ -14,8 +14,9 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "4";
+    private const string Format = "5";
     private const string RootMark = "{sfah-root}";
+    private const string ObjectMark = "{sfah-object}";
     private const string AssemblyInfo = ".AssemblyInfo.cs";
 
     private long _hits, _misses;
@@ -26,7 +27,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     internal sealed record Entry(string Output, string[] Files, string? Reference);
 
     /// <summary>Ключ компиляции или null, если её результат зависит не только от объявленных входов.</summary>
-    /// <param name="project">Ключ проекта без содержимого исходников: у worktree с разными правками он один.</param>
+    /// <param name="project">
+    /// Ключ проекта без содержимого исходников и ссылочных сборок других проектов: у worktree с разными правками он один.
+    /// </param>
     public string? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request, bool project = false)
     {
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
@@ -41,6 +44,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         // PathMap скрывает корень. Проверка от положения worktree не зависит.
         var portable = request.Check || parsed.PathMap.Any(pair => IsPrefix(pair.Key, request.Root));
         string Portable(string value) => portable && request.Root.Length > 0 ? value.Replace(request.Root, RootMark, StringComparison.Ordinal) : value;
+
+        string WithoutObject(string arg) => ProjectPlans.IsReference(arg) && IsObject(ProjectPlans.ReferencePath(arg))
+            ? arg.Replace(ProjectPlans.ReferencePath(arg), ObjectMark, StringComparison.Ordinal)
+            : Portable(arg);
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Add(string value)
@@ -61,7 +68,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             // Без PDB место, куда пишется сборка, на её содержимое не влияет.
             var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
             // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
-            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
+            Add(isOutput ? "/out:" + Path.GetFileName(arg) : project ? WithoutObject(arg) : Portable(arg));
         }
 
         try
@@ -69,6 +76,11 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             var sources = project ? parsed.SourceFiles.Length : 0;
             foreach (var path in Inputs(parsed, request.LibDir))
             {
+                if (project && IsObject(path))
+                {
+                    Add(ObjectMark);
+                    continue;
+                }
                 Add(Portable(path));
                 if (sources-- > 0)
                     continue;
@@ -216,6 +228,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     }
 
     private string EntryPath(string key) => Path.Combine(directory, "results", key[..2], key + ".json");
+
+    /// <summary>Файл из хранилища: ссылочная сборка другого проекта из того же решения.</summary>
+    public bool IsObject(string path) => path.StartsWith(Path.Combine(directory, "objects") + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     private string ObjectPath(string hash) => Path.Combine(directory, "objects", hash[..2], hash);
 

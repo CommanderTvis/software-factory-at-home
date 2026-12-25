@@ -37,9 +37,11 @@ internal sealed class CompilerHost
         _roslyn = roslyn;
         _metadata = new MetadataCache(_hashes, MetadataCacheBytes);
         _analyzers = new AnalyzerStore(Path.Combine(cacheDirectory, "analyzers"), _hashes);
-        // Версия с хешем коммита отличает и сборки с патчами: у них своя версия.
-        _results = new ResultCache(cacheDirectory, CommonCompiler.GetProductVersion(typeof(CSharpCompiler)) + MvidOf(typeof(CSharpCompiler)), _hashes);
-        _incremental = new IncrementalChecks(_trees, image => _results.StoreObject(image));
+        // На результат влияют обе сборки Roslyn с патчами и сам воркер: он решает, что связывать заново.
+        var version = CommonCompiler.GetProductVersion(typeof(CSharpCompiler))
+            + string.Concat(new[] { typeof(CSharpCompiler), typeof(Compilation), typeof(CompilerHost) }.Select(MvidOf));
+        _results = new ResultCache(cacheDirectory, version, _hashes);
+        _incremental = new IncrementalChecks(_trees, _metadata, _hashes, image => _results.StoreObject(image));
     }
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
@@ -137,9 +139,12 @@ internal sealed class CompilerHost
     private Response CompileNow(Request request, string[] args, CSharpCommandLineArguments parsed, string? key, string[]? outputs)
     {
         var project = request.Check && key is not null ? _results.GetKey(args, parsed, request, project: true) : null;
+        string[] references = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
         if (project is not null
-            && _incremental.TryCheck(project, [.. parsed.SourceFiles.Select(f => f.Path)], request.Root, request.WantReference, CancellationToken.None) is { } quick)
+            && _incremental.TryCheck(project, [.. parsed.SourceFiles.Select(f => f.Path)], references, request.Root, request.WantReference, CancellationToken.None) is { } quick)
         {
+            if (VerifiesIncremental && Compare(quick, Run(request, args, parsed, shared: false, out _)) is { } difference)
+                return difference;
             if (quick.ExitCode == 0 && key == _results.GetKey(args, parsed, request))
                 _results.Store(key!, request, quick, outputs!);
             return quick with { Incremental = true };
@@ -173,8 +178,26 @@ internal sealed class CompilerHost
                 _incremental.Add(project, known);
         }
         return response;
+    }
 
-        static IEnumerable<string> Lines(Response response) => response.Output.Split('\n').Order(StringComparer.Ordinal);
+    private static IEnumerable<string> Lines(Response response) => response.Output.Split('\n').Order(StringComparer.Ordinal);
+
+    // Для тестов: каждая проверка правки сверяется с полной проверкой без кэша, а расхождение становится ошибкой.
+    private static readonly bool VerifiesIncremental = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
+
+    private Response? Compare(Response quick, Response full)
+    {
+        if (quick.ExitCode == full.ExitCode && quick.Reference == full.Reference && Lines(quick).SequenceEqual(Lines(full)))
+            return null;
+        Interlocked.Increment(ref _mismatches);
+        return full with
+        {
+            ExitCode = 1,
+            CacheMismatch = true,
+            Output = $"проверка правки разошлась с полной: код {quick.ExitCode} и {full.ExitCode}, ссылочная сборка {quick.Reference} и {full.Reference}\n"
+                + string.Concat(Lines(quick).Except(Lines(full)).Select(l => "только при правке: " + l + "\n"))
+                + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "только в полной: " + l + "\n")),
+        };
     }
 
     private Response Run(Request request, string[] args, CSharpCommandLineArguments parsed, bool shared, out CheckedProject? known)
@@ -189,7 +212,10 @@ internal sealed class CompilerHost
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
         known = compiler.Checked;
         if (known is not null)
+        {
             known.Reference = reference;
+            known.References = [.. parsed.MetadataReferences.Select(r => r.Reference).Where(_results.IsObject)];
+        }
         return new Response
         {
             ExitCode = exitCode,

@@ -51,15 +51,24 @@ internal sealed class RoslynCompiler : CSharpCompiler
     public SourceText? ReadText(string path) =>
         TryReadFileContent(new CommandLineSourceFile(path, isScript: false), new List<DiagnosticInfo>(), out _);
 
-    public (bool Failed, string Output) Format(ImmutableArray<Diagnostic> diagnostics, Compilation compilation)
+    /// <summary>
+    /// То же, что <c>CommonCompiler.ReportDiagnostics</c>, но без памяти о прошлых вызовах: тот не печатает повторно диагностику,
+    /// о которой уже сообщал, и вторая проверка той же ошибки оказалась бы зелёной.
+    /// </summary>
+    public (bool Failed, string Output) Format(ImmutableArray<Diagnostic> diagnostics)
     {
         var output = new StringWriter();
-        return (ReportDiagnostics(diagnostics, output, errorLoggerOpt: null, compilation), output.ToString());
+        var reported = new HashSet<Diagnostic>();
+        var failed = false;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Severity == DiagnosticSeverity.Hidden || diagnostic.IsSuppressed || !reported.Add(diagnostic))
+                continue;
+            failed |= diagnostic.Severity == DiagnosticSeverity.Error;
+            output.WriteLine(DiagnosticFormatter.Format(diagnostic, Culture));
+        }
+        return (failed, output.ToString());
     }
-
-    public static bool HasErrors(DiagnosticBag diagnostics) => HasUnsuppressedErrors(diagnostics);
-
-    public static bool HasSuppressable(DiagnosticBag diagnostics) => HasSuppressableWarningsOrErrors(diagnostics);
 
     public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() =>
         metadata is null ? base.GetMetadataProvider() : metadata.GetReference;
@@ -169,7 +178,6 @@ internal sealed class RoslynCompiler : CSharpCompiler
         AnalyzerDriver? suppression = null;
 
         compilation.GetDiagnostics(CompilationStage.Parse, includeEarlierStages: false, diagnostics, cancellationToken);
-        var parsed = diagnostics.ToReadOnly();
 
         AnalyzerConfigSet? configs = null;
         if (!Arguments.AnalyzerConfigPaths.IsEmpty)
@@ -183,6 +191,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         GeneratorDriver? driver = null;
         ImmutableArray<Diagnostic> generatorDiagnostics = [];
         var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, diagnostics, compilation, _sourceOptions);
+        var parsed = diagnostics.ToReadOnly();
 
         if (HasUnsuppressableErrors(diagnostics))
         {
@@ -259,8 +268,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
             var known = parsed.Concat(generatorDiagnostics).ToHashSet<object>(ReferenceEqualityComparer.Instance);
             var declarations = new BodyTrace();
             declarations.Add(trace.Declarations);
+            var suppressable = suppressors.Cast<DiagnosticSuppressor>().SelectMany(s => s.SupportedSuppressions).Select(s => s.SuppressedDiagnosticId);
             Checked = new CheckedProject(
-                this, _root, Arguments.SourceFiles.Length, input, source, driver, generatorOptions, !suppressors.IsEmpty,
+                this, _root, Arguments.SourceFiles.Length, input, source, driver, generatorOptions, suppressable.ToImmutableHashSet(StringComparer.Ordinal),
                 parsed, generatorDiagnostics, declared.WhereAsArray(d => !known.Contains(d)),
                 diagnostics.ToReadOnly().WhereAsArray(d => !early.Contains(d)), documentation.ToReadOnly(),
                 BodyTrace.ByFile(trace), declarations);
