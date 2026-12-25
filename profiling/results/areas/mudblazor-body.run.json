@@ -1,0 +1,66 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T20:37Z",
+      "command": "mise run profile:areas -- --subject mudblazor --edit body --groups stock,noemit,check,build --runs 1 --shots 10",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas": "1409b1d0d3536e5fe7af184bbc73a938d1bbf1fc",
+        "profiling/lib": "e8dbefcdd137eeafa927f594519ea8e9f5f25ca8",
+        "profiling/tool": "9829b9ab12830f2f5c6ce9d5a92deda4df5138aa",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "mudblazor": "https://github.com/MudBlazor/MudBlazor@20bd9d70faf0d3f47a26dec0afc1f13a0da7ac4f"
+      },
+      "sdk": "11.0.100",
+      "runs": "1",
+      "files": "688",
+      "edit": "Utilities/CssBuilder.cs: _ = string.Empty.Length;"
+    },
+    {
+      "date": "2026-12-25T20:46Z",
+      "command": "mise run profile:areas -- --subject mudblazor --edit body --groups own-noemit --runs 1 --shots 10",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas": "1409b1d0d3536e5fe7af184bbc73a938d1bbf1fc",
+        "profiling/lib": "e8dbefcdd137eeafa927f594519ea8e9f5f25ca8",
+        "profiling/tool": "9829b9ab12830f2f5c6ce9d5a92deda4df5138aa",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "mudblazor": "https://github.com/MudBlazor/MudBlazor@20bd9d70faf0d3f47a26dec0afc1f13a0da7ac4f"
+      },
+      "sdk": "11.0.100",
+      "runs": "1",
+      "files": "688",
+      "edit": "Utilities/CssBuilder.cs: _ = string.Empty.Length;"
+    }
+  ],
+  "files": {
+    "mudblazor-body.tsv": "ecfd42d2e7a54aa4c7c18d6c4bfaaad7471a0f48535637c43330330765f98f7d",
+    "mudblazor-body.summary.tsv": "7c1da6a7db8b86bc93da00dde8a83c75a65068d2a2cd9525d69140299efa1e1b",
+    "mudblazor-body.runs.tsv": "d9895f35ce505f03171a522a8cddf471cdc7d5c99761b4221ea789139cb86941",
+    "mudblazor-body.shots.tsv": "cd9ff23c4f655bfc5a2a714696ef32899e411bfc73c3a39c2171aedd05792006",
+    "mudblazor-body.error.tsv": "b68c63121531b8e44285c531db9f495a43503f7de6dcbd132275a709fb538d19",
+    "mudblazor-body.live.tsv": "6102eb721950dcd7dae9d68f43b67abfcb23e9f64fcc1321ba7c551b41c93dd9"
+  }
+}

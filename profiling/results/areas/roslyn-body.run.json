@@ -28,13 +28,40 @@
       "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;",
       "commit": "44cb34c",
       "notes": "stock-worktree-own is removed: its snapshots took a wrong range for the GC heap. In stock-worktree the last dumps failed because the disk was full, so the composition after the last snapshot, in the emit phase, is held constant."
+    },
+    {
+      "date": "2026-12-25T20:42Z",
+      "command": "mise run profile:areas -- --subject roslyn --edit body --groups own-noemit --runs 1 --shots 10",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas": "1409b1d0d3536e5fe7af184bbc73a938d1bbf1fc",
+        "profiling/lib": "e8dbefcdd137eeafa927f594519ea8e9f5f25ca8",
+        "profiling/tool": "9829b9ab12830f2f5c6ce9d5a92deda4df5138aa",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      },
+      "sdk": "11.0.100",
+      "runs": "1",
+      "files": "1173",
+      "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;"
     }
   ],
   "files": {
-    "roslyn-body.tsv": "0ed05e7c8bf05871ec741dd190fd79749ecd621cb847e7d44298a0661b829eab",
-    "roslyn-body.summary.tsv": "7417178dcbeb0baa768fa985d5127b5434b8882dd9a37a2b1202e96ca2ad5f52",
-    "roslyn-body.runs.tsv": "55743a87f0c692116285bc415da3722c7eb8388cce9c25a1998c6a11132acbf3",
-    "roslyn-body.shots.tsv": "b14ec893ebc327620a4a14f96b991c9520c1df39364757e5014d539b78f09f46",
-    "roslyn-body.error.tsv": "8476d57b4fb9d34212168f0a02ba61064ed022d47a8357b16273c0d10f858034"
+    "roslyn-body.tsv": "5c2aa40fbc4886fc5df09d7749820597daf77cfdbf3b73914db2d3e7856c007f",
+    "roslyn-body.summary.tsv": "1510c09368ef12df5e5e15bc41056a1ea7e77a5433591a0857feefc99dbfc11d",
+    "roslyn-body.runs.tsv": "f34585f5e52060154a472940803f10c07b93a6c8eb67aa19a2f722b7abcfc1fe",
+    "roslyn-body.shots.tsv": "2477e1489b5fdae96c19fdafa84b629b9444ba5dbb5e6364be44ff4fcb0a36e3",
+    "roslyn-body.error.tsv": "75f124adc377bb23b92b8d5848b7c26f90ee6ff7eddb17b8f171c010fa9c7541"
   }
 }

@@ -5,6 +5,12 @@
       "about": "We compile the main part of the C# compiler, which is itself a large C# project (Microsoft.CodeAnalysis.CSharp).",
       "data": "results/areas/roslyn-body.tsv",
       "version": "We measured an earlier version of Software Factory at Home. It could not reuse the first worktree because of two comments in this project, so we changed them for both compilers."
+    },
+    {
+      "label": "MudBlazor",
+      "about": "We compile the main project of MudBlazor, a library of user interface components for web applications.",
+      "version": "We measured an earlier version of Software Factory at Home, and each row only once.",
+      "data": "results/areas/mudblazor-body.tsv"
     }
   ]
 }

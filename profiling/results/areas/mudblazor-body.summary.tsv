@@ -1,0 +1,10 @@
+scenario	seconds	min	max	runs	peak_mb	retained_mb	cpu_s
+stock-root	32.59	32.59	32.59	1	1004.51	927.42	101.86
+stock-worktree	23.37	23.37	23.37	1	1618.32	1102.18	75.59
+stock-root-noemit	11.54	11.54	11.54	1	642.37	676.27	25.51
+stock-worktree-noemit	15.55	15.55	15.55	1	803.61	840.46	40.25
+stock-worktree-own-noemit	10.73	10.73	10.73	1	1228.66	1365.50	23.28
+sfah-root	16.61	16.61	16.61	1	784.88	782.54	35.89
+sfah-worktree	3.50	3.50	3.50	1	820.38	824.79	5.55
+sfah-build-root	43.96	43.96	43.96	1	1062.30	1067.62	127.74
+sfah-build-worktree	22.83	22.83	22.83	1	1117.16	1366.91	58.42

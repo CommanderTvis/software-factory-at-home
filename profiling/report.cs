@@ -55,7 +55,8 @@ internal static class Subject
             var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key).Select(g => new Moment(
                 g.Key / 1000,
                 g.First()["phase"],
-                g.ToDictionary(Area, row => Number(row["mb"])))).ToList();
+                // У отдельного процесса в mb входит и первый, который жив и простаивает. Рисуется только свой.
+                g.ToDictionary(Area, row => Number(row["mb"]) - (rows.Key.Contains("-own", StringComparison.Ordinal) ? Number(row["shared_mb"]) : 0)))).ToList();
             // Состав снят отдельными запусками, поэтому ход растянут до медианы времени.
             var seconds = Number(summary["seconds"]);
             var last = moments[^1].At is > 0 and var end ? end : 1;
@@ -85,7 +86,7 @@ internal static class Page
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own copy of the project, a git worktree, so that they do not disturb each other. The copies are almost identical, but the compiler does not know that. A new worktree does not even get the build results of the first one, because git does not copy bin and obj. So the same code is read and checked again for every copy, which takes time and memory.</p>"
         + "<p>Little of this work has ever been shared, least of all on developers' own machines. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled. Build caches such as ccache or those of Bazel and Gradle store the finished result of a build step. Go does this by default. The C# compiler in .NET 10 and 11 has such a cache too, but it is switched off by default. Change one line, and that whole step runs again.</p>"
         + "<p>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first copy in memory and reuses them for the parts of the other copies that are the same.</p>";
-    private const string Lead = "Below, two agents work on the same project one after the other. Each has its own worktree, and the worktrees differ by one line.";
+    private const string Lead = "Below, two agents work on the same project one after the other. Each has its own worktree, and the worktrees differ by one line. There are three ways to look for errors. The second one, a script, is not a ready option of the standard compiler: we wrote a small program that makes it look only for errors, so that you can see what this alone would give.";
     private const double Pad = 4, Agents = 84, Axis = 44, Gap = 130, Width = 1100, Plot = 170;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -118,7 +119,7 @@ internal static class Page
         [
             new("1. Standard compiler, full build", "The agent only wants the errors, but the compiler also runs code analyzers and writes a DLL. You pay for work that nobody uses.", "Full build", ["stock-root", "stock-worktree"], Again,
                 More: "Each agent starts its own build. By default the builds share no results: the second one does everything from the beginning."),
-            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-root-noemit"], Again, Shared: false),
+            new("2. Standard compiler with a script that only looks for errors", "No DLL and no analyzers. But every agent starts its own process, and you pay the full price again for every worktree.", "With a script", ["stock-root-noemit", "stock-worktree-own-noemit"], Again, Shared: false),
             new("3. Software Factory at Home", "Also only the errors, but one daemon serves both agents. The second one pays only for what is different.", "Software Factory at Home", ["sfah-root", "sfah-worktree"], "second worktree: only the difference"),
         ]),
         new("When you do need a full build", "An agent needs this only to run tests or to ship an artifact. Both sides write a DLL and run code analyzers.",
@@ -131,7 +132,7 @@ internal static class Page
     private static readonly Dictionary<string, string> Names = new()
     {
         ["stock-root"] = "Standard compiler, full build, first worktree", ["stock-worktree"] = "Standard compiler, full build, second worktree", ["stock-worktree-own"] = "Standard compiler started anew, full build, second worktree",
-        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "Standard compiler, errors only, second worktree", ["stock-worktree-own-noemit"] = "Standard compiler started anew, errors only, second worktree",
+        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "Standard compiler, errors only, second worktree", ["stock-worktree-own-noemit"] = "Standard compiler, errors only, second process",
         ["sfah-root"] = "Software Factory at Home, errors only, first worktree", ["sfah-worktree"] = "Software Factory at Home, errors only, second worktree",
         ["sfah-build-root"] = "Software Factory at Home, full build, first worktree", ["sfah-build-worktree"] = "Software Factory at Home, full build, second worktree",
     };
@@ -167,7 +168,7 @@ internal static class Page
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p class=\"note\">{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Price(data, figure)}";
             }
             entries += $"<li><a href=\"#{id}-runs\">All runs</a></li>";
-            body += $"<h3 id=\"{id}-runs\">All runs</h3><p class=\"note\">Each row was run several times, and the middle result is shown. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
+            body += $"<h3 id=\"{id}-runs\">All runs</h3><p class=\"note\">For rows with several runs, the middle result is shown. For the second process, memory includes the first one, which is still there. What the memory is spent on was recorded in separate runs, so the highest points in the charts are not exactly the same.</p>{Table(data)}<details><summary>How it was measured</summary>{Origin(passport)}</details></section>";
             outline += $"<li><a href=\"#{id}\">{Escape(Capital((string)subject["label"]!))}</a><ul>{entries}</ul></li>";
         }
         if (cloud != "")
@@ -215,7 +216,7 @@ internal static class Page
         return "<section><h2 id=\"cloud\">What is wrong with a software factory in the cloud?</h2>"
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
             + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine.</b> "
-            + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {Processor("stock-worktree")} of processor time with a full build, {Processor("stock-root-noemit")} with a script and {Processor("sfah-worktree")} with Software Factory at Home.</p>"
+            + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {Processor("stock-worktree")} of processor time with a full build, {Processor("stock-worktree-own-noemit")} with a script and {Processor("sfah-worktree")} with Software Factory at Home.</p>"
             + "<p>How many agents fit on one machine also depends on the agents themselves and on the tests they run. We have not measured that yet.</p></section>";
     }
 
@@ -229,8 +230,7 @@ internal static class Page
         if (!Figures[0].Scenarios.All(data.ContainsKey))
             return "";
         string Time(string name) => Seconds(data[name].Seconds);
-        return $"<p><b>The second agent waits {Time("stock-worktree")} for a full build, {Time("stock-root-noemit")} with a script and {Time("sfah-worktree")} with Software Factory at Home.</b> For the first agent there is nothing to reuse yet, and here our first check is still the slowest: {Time("sfah-root")} against {Time("stock-root")} and {Time("stock-root-noemit")}.</p>"
-            + "<p>The script is not a ready option of the standard compiler: we wrote a small program that makes it look only for errors. Two agents with a script do the same work in separate processes, so we measured one and drew it twice.</p>";
+        return $"<p><b>The second agent waits {Time("stock-worktree")} for a full build, {Time("stock-worktree-own-noemit")} with a script and {Time("sfah-worktree")} with Software Factory at Home.</b> For the first agent there is nothing to reuse yet: our first check takes {Time("sfah-root")}, against {Time("stock-root")} for a full build and {Time("stock-root-noemit")} with a script.</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -452,7 +452,7 @@ internal static class Page
             string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
             string[] cells =
             [
-                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Field("peak_mb", v => Number(v)),
+                Names.GetValueOrDefault(name, name), Seconds(scenario.Seconds), scenario.Summary.GetValueOrDefault("min") is { Length: > 0 } && scenario.Summary["runs"] != "1" ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—", Field("peak_mb", v => Number(v)),
                 Field("retained_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
             ];
             rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";

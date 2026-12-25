@@ -1,0 +1,10 @@
+scenario	run	seconds	peak_mb	cpu_s	steal_pct
+stock-root	1	32.59	1004.51	101.86	0.17
+stock-worktree	1	23.37	1618.32	75.59	0.13
+stock-root-noemit	1	11.54	642.37	25.51	0.09
+stock-worktree-noemit	1	15.55	803.61	40.25	0.23
+stock-worktree-own-noemit	1	10.73	1228.66	23.28	0.02
+sfah-root	1	16.61	784.88	35.89	0.09
+sfah-worktree	1	3.50	820.38	5.55	0.14
+sfah-build-root	1	43.96	1062.30	127.74	0.17
+sfah-build-worktree	1	22.83	1117.16	58.42	0.13
