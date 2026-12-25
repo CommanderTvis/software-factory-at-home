@@ -79,8 +79,9 @@ internal static class Subject
 internal static class Page
 {
     private const string Title = "What fills memory while C# compiles: the standard compiler and Software Factory at Home";
-    private const string Lead = "Two agents work on the same project, each in its own git worktree. The second worktree differs from the first by one line. On the left each agent starts its own standard C# compiler, and each of them works through the whole project. On the right both agents call one shared daemon of Software Factory at Home, one after the other: it remembers the first worktree and only looks at what differs in the second.</p>"
-        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on.";
+    private const string Lead = "Two agents work on the same project, each in its own git worktree. The second worktree differs from the first by one line. The agents compile one after the other. On the left they use the standard C# compiler, which works through the whole project both times. On the right they call the daemon of Software Factory at Home: it remembers the first worktree and only looks at what differs in the second.</p>"
+        + "<p>How to read the charts: the wider the shape, the longer you wait; the taller, the more memory is used. Colours show what the memory is spent on.</p>"
+        + "<p><b>A new worktree normally gets no build results from the first one:</b> git does not copy bin and obj. Here the standard compiler still gets all it can reuse: its second run continues in the process that has just compiled the first worktree. In daily work even that is easily lost, because the process exits after ten idle minutes and is not shared between containers.";
     private const double Pad = 16, Agents = 84, Axis = 44, Gap = 170, Width = 1240, Plot = 230;
 
     // Снизу вверх. Цвет закреплён за областью: у серых нет объектов, которые можно переиспользовать.
@@ -99,19 +100,19 @@ internal static class Page
 
     private sealed record Figure(string Title, string Note, (string Title, string Scenario) Root, (string Title, string Scenario) Worktree, (string Title, string[] Scenarios) Daemon);
 
-    private static readonly (string, string) First = ("Standard compiler, first worktree", "stock-root"), Second = ("Standard compiler, second worktree", "stock-worktree-own");
+    private static readonly (string, string) First = ("Standard compiler, first worktree", "stock-root"), Second = ("Standard compiler, second worktree, same process", "stock-worktree");
 
     private static readonly Figure[] Figures =
     [
-        new("Looking for compile errors", "Neither side writes a DLL or runs code analyzers.", ("Standard compiler, first worktree", "stock-root-noemit"), ("Standard compiler, second worktree", "stock-worktree-own-noemit"),
+        new("Looking for compile errors", "Neither side writes a DLL or runs code analyzers.", ("Standard compiler, first worktree", "stock-root-noemit"), ("Standard compiler, second worktree, same process", "stock-worktree-noemit"),
             ("Software Factory at Home", ["sfah-root", "sfah-worktree"])),
         new("A full build", "Both sides write a DLL and run code analyzers.", First, Second, ("Software Factory at Home", ["sfah-build-root", "sfah-build-worktree"])),
     ];
 
     private static readonly Dictionary<string, string> Names = new()
     {
-        ["stock-root"] = "Standard compiler, full build, first worktree", ["stock-worktree"] = "One standard compiler for both agents, full build, second worktree", ["stock-worktree-own"] = "Standard compiler, full build, second worktree",
-        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "One standard compiler for both agents, errors only, second worktree", ["stock-worktree-own-noemit"] = "Standard compiler, errors only, second worktree",
+        ["stock-root"] = "Standard compiler, full build, first worktree", ["stock-worktree"] = "Standard compiler, full build, second worktree", ["stock-worktree-own"] = "Standard compiler started anew, full build, second worktree",
+        ["stock-root-noemit"] = "Standard compiler, errors only, first worktree", ["stock-worktree-noemit"] = "Standard compiler, errors only, second worktree", ["stock-worktree-own-noemit"] = "Standard compiler started anew, errors only, second worktree",
         ["sfah-root"] = "Software Factory at Home, errors only, first worktree", ["sfah-worktree"] = "Software Factory at Home, errors only, second worktree",
         ["sfah-build-root"] = "Software Factory at Home, full build, first worktree", ["sfah-build-worktree"] = "Software Factory at Home, full build, second worktree",
     };
@@ -129,16 +130,11 @@ internal static class Page
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, summary);
             body += $"<h2>Project: {Escape((string)subject["label"]!)}</h2><p>{Escape((string?)subject["about"] ?? "")}</p>{Files(passport)}{Result(data)}";
-            foreach (var planned in Figures)
+            foreach (var figure in Figures)
             {
-                // Независимый процесс делает ту же работу с нуля, поэтому без своего замера повторяется первый, и это сказано на странице.
-                var repeated = !data.ContainsKey(planned.Worktree.Scenario) && data.ContainsKey(planned.Root.Scenario);
-                var figure = repeated
-                    ? planned with { Worktree = (planned.Worktree.Title, planned.Root.Scenario), Note = planned.Note + " The second standard compiler was not measured separately: its chart repeats the first one, because an independent process does the same work again." }
-                    : planned;
                 // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
                 string[] needed = [figure.Root.Scenario, figure.Worktree.Scenario, .. figure.Daemon.Scenarios];
-                if (planned != Figures[0] && !needed.All(data.ContainsKey))
+                if (figure != Figures[0] && !needed.All(data.ContainsKey))
                     continue;
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
@@ -161,12 +157,11 @@ internal static class Page
     /// <summary>Главный вывод словами, при равной работе. Числа берутся из данных.</summary>
     private static string Result(Dictionary<string, Scenario> data)
     {
-        string[] needed = ["stock-root-noemit", "sfah-root", "sfah-worktree"];
-        var second = data.ContainsKey("stock-worktree-own-noemit") ? "stock-worktree-own-noemit" : "stock-root-noemit";
+        string[] needed = ["stock-root-noemit", "stock-worktree-noemit", "sfah-root", "sfah-worktree"];
         if (!needed.All(data.ContainsKey))
             return "";
         string Time(string name) => Seconds(data[name].Seconds);
-        return $"<p><b>Looking for errors in the second worktree: {Time("sfah-worktree")} instead of {Time(second)}.</b> In the first worktree there is nothing to reuse yet: {Time("sfah-root")} against {Time("stock-root-noemit")} with the standard compiler.</p>";
+        return $"<p><b>Looking for errors in the second worktree: {Time("sfah-worktree")} instead of {Time("stock-worktree-noemit")}.</b> In the first worktree there is nothing to reuse yet: {Time("sfah-root")} against {Time("stock-root-noemit")} with the standard compiler.</p>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -351,14 +346,7 @@ internal static class Page
         parts.Add(Line("axis", left, y, columns[^1], y));
         parts.Add(Text(left, y + 17, "Total", "name"));
         Cells(y + 17, "name", moment => moment.Total);
-        // Процессы стока складываются, у демона процесс один.
-        if (scenarios.All(data.ContainsKey))
-        {
-            parts.Add(Text(left, y + 38, "Both agents together", "name"));
-            parts.Add(Text(columns[1], y + 38, Number(data[scenarios[0]].Peak.Total + data[scenarios[1]].Peak.Total), "name", "end"));
-            parts.Add(Text(columns[3], y + 38, Number(data[scenarios[3]].Peak.Total), "name", "end"));
-        }
-        return y + 50;
+        return y + 30;
 
         void Cells(double at, string style, Func<Moment, double> value)
         {

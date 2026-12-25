@@ -2,7 +2,6 @@
   "notes": [
     "These are results of an earlier version of Software Factory at Home. The current one will be measured again.",
     "Two agents compiling at the same moment have not been measured yet.",
-    "dotnet build normally lets both agents share one standard compiler process. That uses less memory than two processes; the rows \"One standard compiler for both agents\" in the table show it.",
     "Before measuring, two comments in the project were changed for both compilers: because of them that version could not reuse the first worktree.",
     "The charts were recorded in separate runs, so their highest points differ from the table."
   ],
