@@ -215,9 +215,9 @@ internal static class Page
         var machine = passport["sessions"]![0]!["machine"]!;
         return "<section><h2 id=\"cloud\">What is wrong with a software factory in the cloud?</h2>"
             + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
-            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine.</b> "
+            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b> "
             + $"The measurements on this page come from a machine with {machine["cores"]} processor cores and {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB of memory. There, checking one more worktree took {Processor("stock-worktree")} of processor time with a full build, {Processor("stock-worktree-own-noemit")} with a script and {Processor("sfah-worktree")} with Software Factory at Home.</p>"
-            + "<p>How many agents fit on one machine also depends on the agents themselves and on the tests they run. We have not measured that yet.</p></section>";
+            + "<p>We calculated this for another project, eShop, with an earlier version. Agents that check often gain the most. For agents that check only ten times an hour we could not show a gain. If one check in ten is a full build, for example to run tests, most of the gain is lost.</p></section>";
     }
 
     /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
