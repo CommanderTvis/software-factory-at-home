@@ -54,11 +54,12 @@ internal static partial class Classes
             var target = Target(call);
             var later = events.Skip(i + 1).ToArray();
             var edit = NextEdit(call, later);
-            var until = edit is null ? double.MaxValue : edit.At;
-            var before = later.TakeWhile(e => e != edit).ToArray();
+            // Команда с правкой могла сначала запустить собранное: такие вызовы видны по состоянию, оно ещё то же.
+            var left = call.After == "" ? call.State : call.After;
+            var before = later.TakeWhile(e => e != edit).Concat(edit is null ? [] : later.SkipWhile(e => e != edit).Where(e => e.Kind == "call" && e.At <= edit.Until && e.State == left && left != "")).ToArray();
             var ok = call.Code == "0";
             var unchanged = builds.Any(b => b.Call.Code == "0" && b.Call.After == call.State && b.Target == target && b.Call.State != "");
-            var failed = !ok && command is not null && Regex.IsMatch(command.Codes, @"\b(CS|TS)\d+");
+            var failed = !ok && command is not null && Regex.IsMatch(command.Codes, @"\b(?!MSB|NU|NETSDK|TESTERROR)[A-Z]+\d+");
             var (kind, why) = Classify();
             var said = events.Take(i).LastOrDefault(e => e.Kind == "say" && e.At <= (command ?? call).At);
             // Слова относятся к сборке, только если между ними и командой не было других действий.
@@ -84,6 +85,8 @@ internal static partial class Classes
                     return (Doubtful, "picked up by: " + Cut(test.Text));
                 if (before.FirstOrDefault(e => e.Kind == "command" && e.At > call.At && Look().IsMatch(e.Text)) is { } look)
                     return (Doubtful, "output folder looked at: " + Cut(look.Text));
+                if (ok && edit is not null && RunsOutput().IsMatch(edit.Text))
+                    return (Doubtful, "the command with the next edit also ran something from the output folder");
                 return unchanged ? (Repeated, "no source changed since the last successful one") : (Checking, ok ? "success, output not used" : "errors read");
             }
 
