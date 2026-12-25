@@ -149,8 +149,10 @@ impl Build {
         Self::stamp(&self.exe).map_or(true, |stamp| stamp != self.stamp)
     }
 
-    /// Имя, под которым живут сокет и блокировка демона этой сборки.
+    /// Имя, под которым живут сокет и блокировка демона этой сборки. Папка берётся настоящая: на macOS `/tmp` и `/var` —
+    /// символические ссылки, регистр в пути может быть любым, а демон у одной папки один.
     pub fn daemon_name(&self, home: &Path) -> String {
+        let home = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
         format!("d{}", digest(&[&home.to_string_lossy(), &self.stamp]))
     }
 }
@@ -162,10 +164,58 @@ pub fn endpoint(home: &Path, name: &str) -> io::Result<String> {
     }
     let run = home.join("run");
     private_dir(&run)?;
-    Ok(run
+    let direct = run.join(format!("{name}.sock"));
+    if fits_socket(&direct) {
+        return Ok(direct.to_string_lossy().into_owned());
+    }
+    let short = short_run(home)?;
+    Ok(short
         .join(format!("{name}.sock"))
         .to_string_lossy()
         .into_owned())
+}
+
+/// Длина `sun_path` вместе с нулём в конце: 104 байта на macOS и BSD, 108 на Linux.
+const SOCKET_PATH: usize = if cfg!(any(target_os = "linux", target_os = "android")) {
+    108
+} else {
+    104
+};
+
+fn fits_socket(path: &Path) -> bool {
+    path.as_os_str().len() < SOCKET_PATH
+}
+
+/// Папка сокетов, если путь `SFAH_HOME` для них слишком длинный. `TMPDIR` не подходит: у агентов он бывает разным,
+/// а на macOS ещё и длинный.
+#[cfg(unix)]
+pub fn short_run(home: &Path) -> io::Result<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let home = fs::canonicalize(home)?;
+    let path = Path::new("/tmp").join(format!("sfah-{}", digest(&[&home.to_string_lossy()])));
+    match fs::DirBuilder::new().mode(0o700).create(&path) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    // Имя в общей папке предсказуемо, и её мог заранее создать кто угодно, в том числе как ссылку.
+    let metadata = fs::symlink_metadata(&path)?;
+    // SAFETY: обычный системный вызов.
+    let user = unsafe { libc::geteuid() };
+    if !metadata.is_dir() || metadata.uid() != user || metadata.mode() & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "{} создана не этим пользователем или открыта другим, а путь SFAH_HOME слишком длинный для сокета",
+                path.display()
+            ),
+        ));
+    }
+    Ok(path)
+}
+
+#[cfg(not(unix))]
+pub fn short_run(home: &Path) -> io::Result<PathBuf> {
+    Ok(home.join("run"))
 }
 
 pub fn daemon_endpoint(home: &Path) -> io::Result<String> {
@@ -206,6 +256,32 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         fs::write(temp.path().join("tree/.git"), "gitdir: elsewhere").unwrap();
         assert_eq!(worktree_root(&nested), temp.path().join("tree"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn long_home_gets_a_short_private_socket_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let near = endpoint(temp.path(), "d0123456789abcdef").unwrap();
+        assert!(near.starts_with(temp.path().to_str().unwrap()), "{near}");
+
+        let home = temp.path().join("длинная папка".repeat(5));
+        fs::create_dir(&home).unwrap();
+        let far = endpoint(&home, "d0123456789abcdef").unwrap();
+        assert!(far.starts_with("/tmp/sfah-") && far.len() < 104, "{far}");
+        std::os::unix::net::UnixListener::bind(&far).unwrap();
+
+        // Через ссылку на ту же папку адрес тот же.
+        let link = temp.path().join("ссылка на папку".repeat(5));
+        std::os::unix::fs::symlink(&home, &link).unwrap();
+        assert_eq!(endpoint(&link, "d0123456789abcdef").unwrap(), far);
+
+        // Открытая другим папка не годится.
+        let run = Path::new(&far).parent().unwrap();
+        fs::set_permissions(run, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(endpoint(&home, "d0123456789abcdef").is_err());
+        fs::remove_dir_all(run).unwrap();
     }
 
     #[test]

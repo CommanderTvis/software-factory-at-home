@@ -365,10 +365,7 @@ fn worker(findings: &mut Vec<Finding>, sdk: &Sdk) {
         },
         Err(error) => problem(
             format!("демон не запускается: {error}"),
-            format!(
-                "смотрите {}; путь SFAH_HOME для сокета должен быть короче 80 символов",
-                log.display()
-            ),
+            format!("смотрите {}", log.display()),
         ),
     });
 }
