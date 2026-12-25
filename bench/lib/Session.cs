@@ -74,7 +74,7 @@ internal sealed record Options(string Compiler, string Sfah, string[] Repos, str
 internal sealed class Journal
 {
     /// <summary>Всё, от чего зависят числа: сам sfah, стенд, места правок и версии инструментов.</summary>
-    private static readonly string[] Code = [.. Provenance.Code, "Cargo.lock", "bench/bench.cs", "bench/lib", "bench/repos.toml", "mise.toml", "mise.lock"];
+    private static readonly string[] Code = [.. Provenance.Code, "Cargo.lock", "bench/bench.cs", "bench/lib/Session.cs", "bench/lib/Repo.cs", "bench/lib/Shell.cs", "bench/lib/Toml.cs", "bench/repos.toml", "mise.toml", "mise.lock"];
     private const string Columns = "time repo compiler variant n session round step status wall_s cpu_s mem_peak_mb total_peak_mb mem_after_mb disk_mb steal_pct walls_s projects cached cache_mb";
     private const string WorkerColumns = "time repo variant n session round step working_set_mb managed_mb";
 

@@ -1,24 +1,36 @@
-# Bench: what moving to sfah gives
+# Bench: what moving to Software Factory at Home gives
 
-`mise run bench` prepares N worktrees of an open source project, runs the same step in all of them at once and writes a row to `bench/results`: stock to `stock.tsv`, sfah to `sfah-<version>.tsv`. `mise run bench:report` prints the tables. The conclusions for users are in `docs/ROI.md`.
+`mise run bench` prepares N worktrees of an open source project, runs the same step in all of them at once and writes a row to `bench/results`: stock to `stock.tsv`, Software Factory at Home to `sfah-<version>.tsv`. `mise run bench:report` prints the tables. The conclusions for users are in `docs/ROI.md`.
 
 ```shell
 mise run bench                                          # the stock compiler, everything in turn, several hours
 mise run bench -- --repos eshop --variants shared --n 1 --rounds 1 --out /tmp/try.tsv   # a short trial
-mise run build && mise run bench -- --compiler sfah     # the sfah column
+mise run build && mise run bench -- --compiler sfah     # the Software Factory at Home column
 ```
 
 It needs Linux with cgroup v1 (the `memory` and `cpuacct` controllers), root, and network access on the first run. The working folder is `~/.cache/sfah-bench`; `BENCH_WORK` sets another one. Disk space: N × (sources + `bin` and `obj`).
 
-## Updating docs/ROI.md for a new version of sfah
+## Updating docs/ROI.md
 
 ```shell
-mise run build && mise run bench:roi -- --measure
+mise run bench:roi -- --measure     # from a clean clone to the data and the document, several hours
+mise run bench:roi                  # rebuild the document from the recorded data, no measuring
+mise run bench:roi -- --check       # fail if the document does not match the data
 ```
 
-The command measures sfah on eShop and Quartz.NET, measures stock if this machine has no stock numbers yet, and rewrites the tables in `docs/ROI.md`. All of it takes several hours. The same command continues an interrupted measurement: it skips finished runs. `--repos eshop --max-n 8` makes it shorter; without `--measure` the tables are built from what is already recorded.
+The first command builds Software Factory at Home, measures it on eShop and Quartz.NET, measures stock if this machine has no stock numbers yet, and rebuilds the document. The same command continues an interrupted measurement: it skips finished runs. `--repos eshop --max-n 8` makes it shorter. Commit your code first: a measurement of uncommitted code is refused.
 
-The sfah version is the last commit that changed `src`, `worker`, `roslyn` or `Cargo.lock`. Numbers of different versions live in different files and never mix. The command does not touch the text around the tables. If that text was written for another version, a warning appears above the tables: reread the conclusions and correct the line `<!-- conclusions for version … -->`.
+The document is built from `bench/roi.template.md`. No measured number is typed there: an expression such as `{{wait eshop check 1 leaf-file}}` is replaced by the value from the data. The list of expressions is in `bench/lib/Roi.cs`.
+
+The version is the last commit that changed `src`, `worker`, `roslyn` or `Cargo.lock`. Numbers of different versions live in different files and never mix. Words such as "faster" do not update by themselves. When the data is of another version than the text, the document says so: reread the template and set `WrittenFor` in `bench/lib/Roi.cs`.
+
+## Passports
+
+Next to each data file lies `<data>.run.json`. The bench writes it together with the rows: the command, date, machine, hashes of the code and the bench, project commits, SDK, number of runs and SHA-256 of the data. Rows reach the file one whole run at a time, so an interrupted measurement loses only the current run. The reports skip a file without a passport and refuse a file that has changed since it was measured.
+
+`"reconstructed": "yes"` marks data measured before passports existed; `evidence` lists what proves its origin. `stock.tsv` has no passport: its header names a commit that is not in this repository, so no document uses it.
+
+`sfah-<version>.worker.tsv` holds the memory of the daemon's worker after each step.
 
 ## Steps
 
@@ -46,7 +58,7 @@ Every worktree and round has its own edits. Projects, commits and edit locations
 | compiler | variant | command |
 |---|---|---|
 | stock | `shared` | `dotnet build <solution>`: one compiler server for all worktrees, which is the default |
-| stock | `no-analyzers` | same as `shared` with `-p:RunAnalyzers=false`: `sfah check` does not run analyzers, and this variant separates their cost from the gain of sfah |
+| stock | `no-analyzers` | same as `shared` with `-p:RunAnalyzers=false`: `sfah check` does not run analyzers, and this variant separates their cost from the gain of Software Factory at Home |
 | stock | `per-worktree` | the same with `-p:SharedCompilationId=<own>`: a server for each worktree |
 | stock | `no-server` | the same with `-p:UseSharedCompilation=false` |
 | stock | `project` | `dotnet build <changed project>`: projects that depend on it are not checked |
@@ -56,7 +68,7 @@ Every worktree and round has its own edits. Projects, commits and edit locations
 
 MSBuild nodes work with their defaults in all variants. `sfah link` writes to the bench folder; user settings do not change. The daemon runs with default settings and does not receive `SFAH_*` variables. The budget it chose is recorded in the results file on a line starting with `#`.
 
-Every sfah run starts with an empty cache and a new daemon.
+Every run of Software Factory at Home starts with an empty cache and a new daemon.
 
 ## When a run does not count
 
@@ -71,8 +83,10 @@ The bench stops with a nonzero code if a step returned the wrong exit code, a ch
 - `mem_after_mb`: memory of the servers that remain after the step.
 - `disk_mb`: how much space `bin` and `obj` of one worktree took.
 - `projects`, `cached`: how many projects all worktrees checked together and how many of them came from the cache. For `build` these are compiler calls.
-- `cache_mb`: size of the sfah folder on disk, one for all worktrees.
+- `cache_mb`: size of the Software Factory at Home folder on disk, one for all worktrees.
 - `steal_pct`: share of time the hypervisor took from the VM. A large share spoils the measurement.
 - `status`: `oom` means the kernel killed a process at the memory limit, `timeout` that the step did not fit in `--limit`, `disk` that N trees do not fit on the disk. After that the variant is not run with a larger N.
 
-Numbers from different VMs are not compared: the .NET garbage collector picks its heap size by the CPU cache. That is why `report.py` prints a table per machine, and `stock-control.tsv` repeats stock on the VM where sfah was measured.
+Numbers from different VMs are not compared: the .NET garbage collector picks its heap size by the CPU cache. That is why the report prints a table per machine, and `stock-control.tsv` repeats stock on the VM where Software Factory at Home was measured.
+
+The bench is built before it runs, without a compiler server or MSBuild nodes: otherwise its own would live next to the measured ones (`bench/tool.sh`).

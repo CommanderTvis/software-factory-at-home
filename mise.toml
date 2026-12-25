@@ -78,6 +78,10 @@ run = "fuzz/prove.sh"
 description = "Замерить сборку открытых проектов в N worktree (Linux, root), параметры после --"
 run = "bench/tool.sh bench"
 
+[tasks."bench:agent"]
+description = "Измерить память процесса агента, который запустил эту команду"
+run = "bench/tool.sh agent"
+
 [tasks."bench:report"]
 description = "Напечатать таблицы по bench/results"
 run = "bench/tool.sh report"

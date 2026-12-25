@@ -10,6 +10,8 @@ internal sealed class Data(List<Row> all, string machine, string version)
 
     public string Machine => machine;
     public string Version => version;
+    public double Cores => double.Parse(Regex.Match(machine, @"ядер (\d+)$").Groups[1].Value, CultureInfo.InvariantCulture);
+    public double CapMb => double.Parse(Notes.Select(line => Regex.Match(line, @"предел cgroup (\d+) МБ")).First(match => match.Success).Groups[1].Value, CultureInfo.InvariantCulture);
     public IReadOnlyList<Row> Rows => rows;
 
     /// <summary>Строки # из файла с замерами sfah: машина, пределы, бюджет демона.</summary>
@@ -82,6 +84,9 @@ internal static class Tables
         "analyzers" => Analyzers(data),
         "project" => Project(data),
         "worker" => Worker(data),
+        "rates" => Capacity.Rates(data),
+        "agents" => Capacity.Agents(data),
+        "tests" => Capacity.Tests(data),
         _ => throw new Refusal($"в шаблоне неизвестная таблица {name}"),
     } is { Length: > 0 } content ? content : "Not measured.";
 
@@ -207,6 +212,9 @@ internal static class Values
         ["rounds", var repo, var variant, var n] => $"{data.Find(repo, Named(variant), int.Parse(n)).Max(row => int.Parse(row["round"]))}",
         ["repeat", var repo] => Repeat(data, repo),
         ["repeat-memory", var repo] => $"{Results.Fixed(Repeats(data, repo, row => [row.Number("mem_peak_mb")]).Max(p => 100 * (p.High / p.Low - 1)), 0)}%",
+        // Сколько агентов помещается при стольких проверках в час и таком наборе правок (existing, all).
+        ["agents", var variant, var perHour, var mix] => Capacity.Get(data, variant, perHour, mix),
+        ["agent-memory"] => Results.Fixed(Capacity.AgentMb(), 0),
         ["ram"] => Results.Fixed(Note(data, @"ОЗУ (\d+) МБ") / 1024, 0),
         ["cap"] => Results.Fixed(Note(data, @"предел cgroup (\d+) МБ") / 1024, 0),
         ["limit"] => Results.Fixed(Note(data, @"предел шага (\d+)"), 0),
@@ -216,7 +224,7 @@ internal static class Values
 
     private static Refusal Missing(params string[] words) => new($"для текста ROI.md нет замера: {string.Join(' ', words)}");
 
-    private static Variant Named(string name) => name switch
+    public static Variant Named(string name) => name switch
     {
         "stock" => Variant.Stock,
         "bare" => Variant.Bare,

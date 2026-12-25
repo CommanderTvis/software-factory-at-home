@@ -15,6 +15,7 @@
 #:include lib/Repo.cs
 #:include lib/Session.cs
 #:include lib/Roi.cs
+#:include lib/Capacity.cs
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
@@ -55,7 +56,7 @@ static void Measure(string[] repos, int maxN)
     (Variant Variant, int[] Counts)[] series =
     [
         (Variant.Check, [1, 2, 4, 8, 16, 30]), (Variant.Build, [1, 2, 4, 8]), (Variant.Project, [1, 2, 4, 8]),
-        (Variant.Stock, [1, 2, 4, 8, 16]), (Variant.Bare, [1, 4]), (Variant.StockProject, [1, 2, 4, 8]),
+        (Variant.Stock, [1, 2, 4, 8, 16]), (Variant.Bare, [1, 2, 4]), (Variant.StockProject, [1, 2, 4, 8]),
     ];
     foreach (var repo in repos)
         foreach (var (variant, counts) in series)

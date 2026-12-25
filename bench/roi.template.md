@@ -33,7 +33,7 @@ Brackets show the range over all repeats and worktrees. A minus in the "saved" c
 
 On eShop analyzers matter mainly in the first build. At N = 1 a cold `sfah check` is no faster than stock without analyzers: its whole gain there comes from analyzers. After edits they cost little, and the gain comes from Software Factory at Home.
 
-Quartz.NET is the opposite case: the compiler and analyzers take most of its build. There, analyzers alone cost {{saved quartz stock bare 1 leaf-body root-body root-api}} s after an edit at N = 1. This version of Software Factory at Home was not measured on Quartz.NET, so its own share there is unknown.
+Quartz.NET is the opposite case: the compiler and analyzers take most of its build. There, analyzers alone cost {{saved quartz stock bare 1 root-body root-api}} s after an edit in the root project at N = 1 and {{saved quartz stock bare 4 root-body root-api}} s at N = 4. This version of Software Factory at Home was not measured on Quartz.NET, so its own share there is unknown.
 
 There is one run without analyzers for each N, so treat small differences in these tables as noise.
 
@@ -89,6 +89,6 @@ Each size is an upper estimate from the difference between measured steps on eSh
 
 Both compilers were measured on one virtual machine, with the same steps and memory limit. The number of edit rounds in a run is {{rounds eshop check 1}} at N = 1, {{rounds eshop check 4}} at N = 4 and {{rounds eshop check 8}} from N = 8.
 
-How far a repeat may differ, from runs that were made twice: the median time of the same step differed by {{repeat eshop}}. Peak memory of the same step differed by up to {{repeat-memory eshop}}. Single answers differ more, as the ranges in the tables show. A repeat on the same machine type outside these bounds is a contradiction.
+How far a repeat may differ, from runs that were made twice: the median time of the same step differed by {{repeat eshop}}. Peak memory of the same step differed by up to {{repeat-memory eshop}}. Single answers differ more, as the ranges in the tables show. Two runs give only a rough bound: if a repeat on the same machine type differs more, measure once more before calling it a contradiction.
 
 Another machine was not compared: seconds measured on it neither confirm nor refute these. Compare it with stock measured there; the command above does that by itself. NuGet packages come from the projects' own version files and are not locked by the bench.

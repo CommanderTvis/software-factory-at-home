@@ -27,9 +27,9 @@ internal static class Results
 
     public static string Folder { get; } = Path.Combine(Provenance.Root, "bench/results");
 
-    /// <summary>Файлы замеров. Рядом лежат *.worker.tsv с памятью воркера, это другая таблица.</summary>
+    /// <summary>Файлы замеров. Рядом лежат *.worker.tsv с памятью воркера и agent.tsv с памятью агента, это другие таблицы.</summary>
     public static string[] Files(string folder) =>
-        [.. Directory.GetFiles(folder, "*.tsv").Where(path => !path.EndsWith(".worker.tsv", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        [.. Directory.GetFiles(folder, "*.tsv").Where(path => !path.EndsWith(".worker.tsv", StringComparison.Ordinal) && Path.GetFileName(path) != "agent.tsv").Order(StringComparer.Ordinal)];
 
     /// <summary>Файлы с паспортом. Паспорт сверяется с данными, файл без паспорта в отчёты не идёт.</summary>
     public static string[] Proven() =>
