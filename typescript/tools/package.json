@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "Checkers and the package manager for typescript/measure.cs. Versions are exact, hashes are in package-lock.json.",
+  "dependencies": {
+    "bun": "1.5.0",
+    "pnpm": "12.22.0",
+    "tsrs": "7.1.0",
+    "typescript": "7.1.2",
+    "typescript6": "npm:typescript@6.0.3"
+  }
+}

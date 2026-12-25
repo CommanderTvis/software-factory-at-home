@@ -114,3 +114,12 @@ run = "compat/run.sh"
 [tasks."bench:roi"]
 description = "Построить docs/ROI.md по bench/results: -- --check сверить, -- --measure сначала домерить недостающее"
 run = "bench/tool.sh roi"
+
+[tasks."typescript:measure"]
+description = "Замерить проверяльщики TypeScript (Linux с cgroup v1, root, часы): -- --subject hono --runs 5"
+tools = { node = "24.24.0" }
+run = "dotnet run --file typescript/measure.cs --"
+
+[tasks."typescript:report"]
+description = "docs/typescript.md и typescript/results.md по typescript/results, -- --check сверяет готовые с данными"
+run = "dotnet run --file typescript/report.cs --"

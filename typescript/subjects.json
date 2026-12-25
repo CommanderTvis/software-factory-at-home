@@ -1,0 +1,40 @@
+{
+  "hono": {
+    "url": "https://github.com/honojs/hono",
+    "tag": "v5.0.5",
+    "commit": "10314ab3bf8d90105a520dda1090aebeafc322e8",
+    "size": "small",
+    "directory": ".",
+    "config": "tsconfig.spec.json",
+    "body": { "file": "src/utils/url.ts", "after": "export const getPattern = (label: string, next?: string): Pattern | null => {", "insert": "  void {n}" },
+    "type": { "file": "src/router.ts", "after": "export interface Router<T> {", "insert": "  probe{n}?: number" },
+    "breaking": { "file": "src/router.ts", "after": "export interface Router<T> {", "insert": "  probe{n}: number" }
+  },
+  "typeorm": {
+    "url": "https://github.com/typeorm/typeorm",
+    "tag": "1.1.4",
+    "commit": "a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5",
+    "size": "medium",
+    "directory": "packages/typeorm",
+    "config": "tsconfig.json",
+    "body": { "file": "src/data-source/DataSource.ts", "after": "    async initialize(): Promise<this> {", "insert": "        void {n}" },
+    "type": { "file": "src/driver/Driver.ts", "after": "export interface Driver {", "insert": "    probe{n}?: number" },
+    "breaking": { "file": "src/driver/Driver.ts", "after": "export interface Driver {", "insert": "    probe{n}: number" }
+  },
+  "vscode": {
+    "url": "https://github.com/microsoft/vscode",
+    "tag": "1.151.1",
+    "commit": "5333c1dd678257d8b3d71cbd683e0923ad2d3d0d",
+    "size": "large",
+    "directory": ".",
+    "config": "src/tsconfig.json",
+    "download": {
+      "url": "https://github.com/electron/electron/releases/download/v43.8.13/electron.d.ts",
+      "sha256": "d432fd5690a053c8e0d82f528974d0db6dbe38eeb867fdf956acb8e701b117b4",
+      "to": ".build/typings/electron.d.ts"
+    },
+    "body": { "file": "src/vs/editor/common/model/textModel.ts", "after": "\tpublic getLineContent(lineNumber: number): string {", "insert": "\t\tvoid {n};" },
+    "type": { "file": "src/vs/editor/common/model.ts", "after": "export interface ITextModel {", "insert": "\treadonly probe{n}?: number;" },
+    "breaking": { "file": "src/vs/editor/common/model.ts", "after": "export interface ITextModel {", "insert": "\treadonly probe{n}: number;" }
+  }
+}
