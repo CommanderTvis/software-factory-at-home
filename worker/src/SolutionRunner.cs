@@ -156,6 +156,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             // Проект с несколькими target framework повторяет одни и те же строки.
             Output = timings + string.Concat(responses.SelectMany(r => r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)).Distinct().Select(l => l.TrimEnd('\r') + "\n")),
             CacheMismatch = responses.Any(r => r.CacheMismatch),
+            Unexplained = responses.Any(r => r.Unexplained),
             Projects = nodes.Length,
             CachedProjects = responses.Count(r => r.FromCache),
             FromCache = steps.All(s => s.Result.Response.FromCache),

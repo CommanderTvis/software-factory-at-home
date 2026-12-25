@@ -67,6 +67,12 @@ internal sealed record Response
     /// <summary>Результат с кэшем и без него разошёлся. Верен тот, что без кэша, он и возвращён.</summary>
     public bool CacheMismatch { get; init; }
 
+    /// <summary>
+    /// Компилятор отказал, не назвав причины. Так бывает, если за долгую жизнь процесса испортилось состояние Roslyn
+    /// или генератора. Демон повторит запрос в новом процессе.
+    /// </summary>
+    public bool Unexplained { get; init; }
+
     /// <summary>Проверены только изменённые файлы, остальное взято у ранее проверенного проекта.</summary>
     public bool Incremental { get; init; }
 

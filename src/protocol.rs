@@ -62,6 +62,8 @@ pub struct Response {
     pub error: Option<String>,
     pub from_cache: bool,
     pub cache_mismatch: bool,
+    /// Компилятор отказал, не назвав причины. Бывает, когда испорчено состояние самого процесса.
+    pub unexplained: bool,
     pub projects: u32,
     pub cached_projects: u32,
     pub milliseconds: f64,

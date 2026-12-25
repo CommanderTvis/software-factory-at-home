@@ -136,6 +136,8 @@ struct Tree {
     projects: u64,
     cached: u64,
     last_used: u64,
+    /// Ошибку без причины подтвердил и новый воркер: дальше ради неё воркеры не заменяются.
+    unexplained: bool,
 }
 
 struct Daemon {
@@ -542,10 +544,28 @@ impl Daemon {
         match self.attempt(request, spec, stream, began) {
             Err(Failure::Lost(error)) if !self.is_stopping() => {
                 self.log(&format!("{}: {error}, повтор на новом воркере", spec.id));
-                self.attempt(request, spec, stream, began)
+                Ok(self.attempt(request, spec, stream, began)?.0)
             }
-            result => result,
+            // В одном процессе Roslyn и генераторы обслуживают тысячи компиляций, а csc каждый раз запускается заново.
+            Ok((response, worker))
+                if response.unexplained && !self.knows_unexplained(&request.root) =>
+            {
+                self.log(&format!(
+                    "{}: ошибка без причины, повтор на новом воркере",
+                    spec.id
+                ));
+                // Прежний воркер доработает чужие запросы и завершится.
+                self.retire(&worker);
+                Ok(self.attempt(request, spec, stream, began)?.0)
+            }
+            result => Ok(result?.0),
         }
+    }
+
+    fn knows_unexplained(&self, root: &str) -> bool {
+        lock(&self.trees)
+            .get(root)
+            .is_some_and(|tree| tree.unexplained)
     }
 
     /// Говорит клиенту, что запрос ещё в работе. Неудачная запись означает, что клиента больше нет.
@@ -566,7 +586,7 @@ impl Daemon {
         spec: &WorkerSpec,
         stream: &mut Stream,
         began: Instant,
-    ) -> Result<Response, Failure> {
+    ) -> Result<(Response, Arc<Worker>), Failure> {
         let number = self.numbers.fetch_add(1, Ordering::Relaxed);
         // Проверку повторяют после исправления, а сборка из ста проектов не должна ждать неисправный воркер сто раз.
         let patience = if request.op == "compile" {
@@ -604,7 +624,7 @@ impl Daemon {
         }
         loop {
             match receiver.recv_timeout(BEAT) {
-                Ok(Ok(response)) => return Ok(response),
+                Ok(Ok(response)) => return Ok((response, worker)),
                 Ok(Err(error)) => {
                     self.lost(&worker);
                     return Err(Failure::Lost(error));
@@ -639,6 +659,9 @@ impl Daemon {
         let tree = trees.entry(request.root.clone()).or_default();
         tree.last_used = self.numbers.fetch_add(1, Ordering::Relaxed);
         tree.requests += 1;
+        if response.unexplained || response.exit_code == 0 {
+            tree.unexplained = response.unexplained;
+        }
         if request.op == "compile" {
             tree.projects += 1;
             tree.cached += u64::from(response.from_cache);

@@ -289,6 +289,7 @@ internal sealed partial class CompilerHost
         {
             ExitCode = exitCode,
             Output = compiler.CheckOutput ?? output.ToString(),
+            Unexplained = exitCode != 0 && (compiler.CheckOutput ?? output.ToString()).Contains(" CS7038:", StringComparison.Ordinal),
             Reference = reference,
         };
     }

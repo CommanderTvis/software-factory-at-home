@@ -86,7 +86,8 @@ fn kill(pid: u32) {
 }
 
 /// Поддельный воркер. Что делать с запросом, говорит первый аргумент компиляции или файл `directive` в worktree:
-/// `ok`, `gate:имя` (ждать файл), `crash`, `crash-once:имя`, `spawn` (запустить долгий процесс и ждать ворот `never`).
+/// `ok`, `gate:имя` (ждать файл), `crash`, `crash-once:имя`, `unexplained`, `unexplained-once:имя` (ошибка без причины),
+/// `spawn` (запустить долгий процесс и ждать ворот `never`).
 #[test]
 #[ignore = "запускается демоном"]
 fn fake_worker() {
@@ -187,6 +188,17 @@ fn fake_response(directory: &Path, cancelled: &Mutex<Vec<String>>, request: &Val
         "end"
     };
     append(&events, &format!("{end} {name} {directive}"));
+    let unexplained = match directive.split_once(':').unwrap_or((&directive, "")) {
+        ("unexplained", _) => true,
+        ("unexplained-once", file) if !directory.join(file).exists() => {
+            fs::write(directory.join(file), "").unwrap();
+            true
+        }
+        _ => false,
+    };
+    if unexplained {
+        return json!({"output": "error CS7038: Failed\n", "exitCode": 1, "unexplained": true, "projects": 3});
+    }
     json!({"output": format!("compiled {directive}\n"), "fromCache": directive == "ok", "projects": 3, "cachedProjects": 2})
 }
 
@@ -880,6 +892,29 @@ fn broken_worker_is_started_once_per_build() {
     bench.remove("bad-start");
     let output = finish(bench.check("main"));
     assert!(output.contains("ошибок нет"), "{output}");
+}
+
+/// Процесс с испорченным состоянием отвечает ошибкой, которой в коде нет. Новый процесс такую ошибку снимает или подтверждает.
+#[test]
+fn error_without_a_reason_is_repeated_in_a_new_worker() {
+    let bench = Bench::new();
+    let root = bench.tree("main");
+    let directive = |text: &str| fs::write(root.join("directive"), text).unwrap();
+    assert_eq!(bench.compile("ok"), "compiled ok\n");
+
+    directive("unexplained-once:poisoned");
+    let output = finish(bench.check("main"));
+    assert!(output.contains("ошибок нет"), "{output}");
+    assert_eq!(bench.count("worker "), 2);
+
+    // Подтверждённая ошибка верна, и ради неё воркер больше не заменяется.
+    directive("unexplained");
+    let output = finish(bench.check("main"));
+    assert!(output.contains("CS7038"), "{output}");
+    assert_eq!(bench.count("worker "), 3);
+    let output = finish(bench.check("main"));
+    assert!(output.contains("CS7038"), "{output}");
+    assert_eq!(bench.count("worker "), 3);
 }
 
 // Наблюдаемость
