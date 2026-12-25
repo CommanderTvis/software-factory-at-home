@@ -202,6 +202,17 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Копия без того, что оставили проверка и сборка.
+fn copy_sources(from: &Path, to: &Path) {
+    copy(from, to);
+    for entry in fs::read_dir(to).unwrap() {
+        let project = entry.unwrap().path();
+        for made in ["obj", "bin"] {
+            let _ = fs::remove_dir_all(project.join(made));
+        }
+    }
+}
+
 fn finish(child: Child) -> (bool, String) {
     let output = child.wait_with_output().unwrap();
     let text = String::from_utf8_lossy(&output.stdout).into_owned()
@@ -347,5 +358,127 @@ fn cancellation_in_the_middle_leaves_nothing_behind() {
         tree.replace("Root/Fields.cs", "=> missing;", "=> ++total;");
         let (ok, output) = bench.check(&tree, &[]);
         assert!(ok, "{output}");
+    }
+}
+
+/// Два worktree правят один базовый проект. Подтверждающая проверка первого стоит с уже опубликованной сборкой, а второй в это время
+/// меняет в той же базе объявление. Ни ждать соседа, ни видеть его правку никто не должен.
+#[test]
+fn neighbours_edit_one_base_project_at_once() {
+    for sdk in SDKS {
+        let bench = Bench::new(None);
+        let first = bench.tree(sdk);
+        // Генератор у обоих один и тот же, поэтому второй проверяется по корню первого.
+        let second = Tree {
+            root: first.root.with_extension("second"),
+            marks: first.marks.clone(),
+        };
+        let (ok, output) = bench.check(&first, &[]);
+        assert!(ok, "{output}");
+        // Папки obj и bin от первой проверки у нового worktree не появляются.
+        copy_sources(&first.root, &second.root);
+        let (ok, output) = bench.check(&second, &[]);
+        assert!(ok, "{output}");
+
+        first.forget();
+        first.replace("Root/Fields.cs", "=> ++total;", "=> missing;");
+        first.hold("Root", 2);
+        let running = bench.start(&first);
+        first.wait("Root", 2);
+        second.replace(
+            "Root/Api.cs",
+            "string Inherited()",
+            "string Inherited(int extra)",
+        );
+        let (ok, neighbour) = finish(bench.start(&second));
+        assert!(!ok && neighbour.contains("CS7036"), "{neighbour}");
+        assert!(!neighbour.contains("CS0103"), "{neighbour}");
+        first.release("Root", 2);
+        let (ok, own) = finish(running);
+        assert!(!ok && own.contains("CS0103"), "{own}");
+        assert!(!own.contains("CS7036"), "{own}");
+
+        for (tree, output) in [(&first, &own), (&second, &neighbour)] {
+            let (_, full) = bench.check(tree, &["--no-cache"]);
+            assert_eq!(answer(output), answer(&full));
+        }
+        first.replace("Root/Fields.cs", "=> missing;", "=> ++total;");
+        second.replace(
+            "Root/Api.cs",
+            "string Inherited(int extra)",
+            "string Inherited()",
+        );
+        for tree in [&first, &second] {
+            let (ok, output) = bench.check(tree, &[]);
+            assert!(ok, "{output}");
+        }
+    }
+}
+
+const MAKER: &str = r#"
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class Maker : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.CompilationProvider, static (output, compilation) =>
+        {
+            if (compilation.AssemblyName == "Root")
+                output.AddSource("Made", $"namespace Root; public static class Made {{ public static {Words.Type()} Value => default!; }}");
+        });
+}
+"#;
+
+/// Генератор зовёт библиотеку из того же решения, и в ней меняется только тело. Ссылочная сборка библиотеки та же,
+/// но созданный код другой, и заметить это должны проекты, зависящие от того, где он появился.
+#[test]
+fn body_of_a_library_used_by_a_generator_reaches_dependents() {
+    for sdk in SDKS {
+        let bench = Bench::new(None);
+        let tree = bench.tree(sdk);
+        let write = |file: &str, text: &str| {
+            let path = tree.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(
+            "Words/Words.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>netstandard2.0</TargetFramework><LangVersion>latest</LangVersion><ImplicitUsings>disable</ImplicitUsings></PropertyGroup></Project>"#,
+        );
+        write(
+            "Words/Words.cs",
+            "public static class Words { public static string Type() => \"string\"; }",
+        );
+        write("Gate/Maker.cs", MAKER);
+        let reference = |project: &str, extra: &str| {
+            format!(
+                r#"<ItemGroup><ProjectReference Include="../{project}/{project}.csproj" {extra}/></ItemGroup></Project>"#
+            )
+        };
+        tree.replace("Gate/Gate.csproj", "</Project>", &reference("Words", ""));
+        let analyzer = r#"OutputItemType="Analyzer" ReferenceOutputAssembly="false" "#;
+        tree.replace(
+            "Root/Root.csproj",
+            "</Project>",
+            &reference("Words", analyzer),
+        );
+        write(
+            "Far/Uses.cs",
+            "namespace Far; public static class Uses { public static int Size() => Root.Made.Value.Length; }",
+        );
+        for (from, to, green) in [
+            ("", "", true),
+            ("\"string\"", "\"int\"", false),
+            ("\"int\"", "\"string\"", true),
+            ("\"string\"", "\"System.Uri\"", false),
+        ] {
+            tree.replace("Words/Words.cs", from, to);
+            let (ok, output) = bench.check(&tree, &[]);
+            assert_eq!(ok, green, "{to}: {output}");
+            assert_eq!(output.contains("CS1061"), !green, "{to}: {output}");
+            let (_, full) = bench.check(&tree, &["--no-cache"]);
+            assert_eq!(answer(&output), answer(&full), "{to}");
+        }
     }
 }
