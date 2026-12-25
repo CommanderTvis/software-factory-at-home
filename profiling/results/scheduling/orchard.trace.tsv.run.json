@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T20:25Z",
+      "command": "dotnet run --file profiling/scheduling.cs -- measure trace",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "af39d305644f218fd8ce307469fd24c2f9896dd1",
+        "worker": "677f2460db3228f099fd1ccd8d88b7f798a81e96",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d"
+      },
+      "sources": {
+        "orchard": "https://github.com/OrchardCMS/OrchardCore@61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84",
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
+      },
+      "sdk": "11.0.100",
+      "memory_cap_mb": "14000"
+    }
+  ],
+  "files": {
+    "orchard.trace.tsv.gz": "6b5c97849dd44db2331045a498225c304f87c908fcb162d1e1782eb426638e48",
+    "eshop.trace.tsv.gz": "3ad9c122d2e1c40eddc82576fbd629364bcda226658715d83a5094ccf2e4a3ba"
+  }
+}

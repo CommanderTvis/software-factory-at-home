@@ -1,0 +1,3 @@
+config	footprint_before_mb	footprint_after_mb	relieved_s	daemon_per_s	worker_per_s
+server	2522	1584	34.7	0.32	1.05
+workstation	2495	1534	38.0	0.32	1.03
