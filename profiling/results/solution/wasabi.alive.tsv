@@ -1,0 +1,71 @@
+way	step	run	process	count	mb
+dotnet-build	first	1	MSBuild node	3	414.27
+dotnet-build	first	1	compiler server	1	1062.24
+dotnet-build	first	1	other tools	1	16.25
+dotnet-build	first	1	shared files	1	78.66
+dotnet-build	second	1	MSBuild node	3	1130.46
+dotnet-build	second	1	compiler server	1	1207.56
+dotnet-build	second	1	other tools	1	16.98
+dotnet-build	second	1	shared files	1	80.45
+dotnet-build	second-again	1	MSBuild node	2	425.70
+dotnet-build	second-again	1	compiler server	1	1207.89
+dotnet-build	second-again	1	other tools	1	17.19
+dotnet-build	second-again	1	shared files	1	78.89
+dotnet-build	both	1	MSBuild node	6	1280.29
+dotnet-build	both	1	compiler server	1	1483.83
+dotnet-build	both	1	other tools	1	16.42
+dotnet-build	both	1	shared files	1	80.17
+dotnet-build	both-again	1	MSBuild node	6	1687.94
+dotnet-build	both-again	1	compiler server	1	1581.27
+dotnet-build	both-again	1	other tools	1	16.48
+dotnet-build	both-again	1	shared files	1	80.29
+stock-errors	first	1	errors-only compiler	1	427.37
+stock-errors	first	1	shared files	1	69.54
+stock-errors	second	1	errors-only compiler	2	853.87
+stock-errors	second	1	shared files	1	69.87
+stock-errors	second-again	1	errors-only compiler	2	881.99
+stock-errors	second-again	1	shared files	1	69.87
+stock-errors	both	1	errors-only compiler	2	833.42
+stock-errors	both	1	shared files	1	68.70
+stock-errors	both-again	1	errors-only compiler	2	901.15
+stock-errors	both-again	1	shared files	1	69.75
+sfah-check	first	1	sfah daemon	1	0.40
+sfah-check	first	1	worker	1	565.51
+sfah-check	first	1	shared files	1	82.64
+sfah-check	second	1	sfah daemon	1	0.40
+sfah-check	second	1	worker	1	576.95
+sfah-check	second	1	shared files	1	82.77
+sfah-check	second-again	1	sfah daemon	1	0.40
+sfah-check	second-again	1	worker	1	622.46
+sfah-check	second-again	1	shared files	1	82.94
+sfah-check	both	1	sfah daemon	1	0.44
+sfah-check	both	1	worker	1	587.44
+sfah-check	both	1	shared files	1	82.78
+sfah-check	both-again	1	sfah daemon	1	0.44
+sfah-check	both-again	1	worker	1	630.76
+sfah-check	both-again	1	shared files	1	82.99
+sfah-build	first	1	MSBuild node	3	364.09
+sfah-build	first	1	other tools	1	15.74
+sfah-build	first	1	sfah daemon	1	0.45
+sfah-build	first	1	worker	1	1260.24
+sfah-build	first	1	shared files	1	85.42
+sfah-build	second	1	MSBuild node	3	1085.46
+sfah-build	second	1	other tools	1	16.47
+sfah-build	second	1	sfah daemon	1	0.50
+sfah-build	second	1	worker	1	1207.96
+sfah-build	second	1	shared files	1	86.27
+sfah-build	second-again	1	MSBuild node	3	977.30
+sfah-build	second-again	1	other tools	1	16.62
+sfah-build	second-again	1	sfah daemon	1	0.50
+sfah-build	second-again	1	worker	1	1210.02
+sfah-build	second-again	1	shared files	1	86.27
+sfah-build	both	1	MSBuild node	5	1053.72
+sfah-build	both	1	other tools	1	15.93
+sfah-build	both	1	sfah daemon	1	0.59
+sfah-build	both	1	worker	1	1471.81
+sfah-build	both	1	shared files	1	85.15
+sfah-build	both-again	1	MSBuild node	6	1537.07
+sfah-build	both-again	1	other tools	1	16.62
+sfah-build	both-again	1	sfah daemon	1	0.59
+sfah-build	both-again	1	worker	1	1609.84
+sfah-build	both-again	1	shared files	1	85.89
