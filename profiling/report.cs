@@ -94,7 +94,7 @@ internal static class Page
     private const string Setup = "<p>Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line.</p>"
         + "<p>We compare three ways to find out whether the code still compiles:</p><ol>"
         + "<li>A full build.</li>"
-        + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, but it compiles the projects one by one, and all of them after every edit.</li>"
+        + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, and after an edit it skips the projects that the edit does not affect.</li>"
         + "<li>Software Factory at Home.</li></ol>";
     private const double Pad = 4, Agents = 100, Axis = 56, Gap = 150, Width = 1100, Plot = 170;
 
@@ -246,7 +246,8 @@ internal static class Page
     {
         var first = data[way.Step("first")].Peak.Total;
         var each = data[way.Step("both")].Peak.Total - first;
-        return (Math.Round(first - each), Math.Round(each));
+        // Каждый агент держит свой процесс, и общего у них нет: тогда на каждого приходится половина памяти двоих.
+        return each > first ? (0, Math.Round((first + each) / 2)) : (Math.Round(first - each), Math.Round(each));
     }
 
     /// <summary>Условия замера одной строкой, из паспорта.</summary>
@@ -269,7 +270,7 @@ internal static class Page
                 .Select(m => $"{m.At / first.Seconds:0.###},{m.Total / first.Peak.Total:0.###}");
             // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
             var (zero, open, again) = (Processor(data, way.Step("first")), Processor(data, way.Step("second")), Processor(data, way.Step("second-again")));
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{zero - open:0.##}\" data-open=\"{open:0.##}\" data-cpu=\"{again:0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{Number(constant)} MB + {Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{zero - open:0.##}\" data-open=\"{open:0.##}\" data-cpu=\"{again:0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{(constant > 0 ? $"{Number(constant)} MB + " : "")}{Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">" + Escape(conditions) + "</p>" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"

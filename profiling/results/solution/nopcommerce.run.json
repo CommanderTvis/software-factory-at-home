@@ -1,8 +1,8 @@
 {
   "sessions": [
     {
-      "date": "2026-12-25T21:40Z",
-      "command": "mise run profile:solution -- --runs 1",
+      "date": "2026-12-25T23:06Z",
+      "command": "mise run profile:solution -- --runs 5",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
         "cores": 4,
@@ -14,7 +14,7 @@
         "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
         "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
         "profiling/solution.cs": "bcc55271b7a300d51275684228bea4cdfab0beab",
-        "profiling/solution": "5ce334b28e089fc8690d8cfda2bacd6d62531876",
+        "profiling/solution": "d0ab4f37c4ba89c05b5a25b5d13ede45d91930dc",
         "profiling/areas": "38af913701f8a9f8aff21d15eb0ea1c91b21e473",
         "profiling/lib": "7fbe10433a2293b7f064f382ecb8c819084839dd",
         "profiling/tool": "089f0046bdb2686456534d46d95845c865a217f4",
@@ -24,16 +24,75 @@
         "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
       },
       "sdk": "11.0.100",
-      "runs": "1",
+      "runs": "5",
+      "projects": "40",
+      "files": "3807",
+      "edit": "src/Libraries/Nop.Services/Catalog/ProductService.cs: ArgumentNullException.ThrowIfNull(product);"
+    },
+    {
+      "date": "2026-12-25T23:25Z",
+      "command": "mise run profile:solution -- --runs 5 --ways stock-errors",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/solution.cs": "3a31dcc543934747a9a8a255108a6a2ff74107bd",
+        "profiling/solution": "bc826854419a42906c52b83974b74e78f0803641",
+        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
+        "profiling/lib": "7fbe10433a2293b7f064f382ecb8c819084839dd",
+        "profiling/tool": "27353d67a818f06b67e11036f6c28879c54193a5",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
+      "projects": "40",
+      "files": "3807",
+      "edit": "src/Libraries/Nop.Services/Catalog/ProductService.cs: ArgumentNullException.ThrowIfNull(product);"
+    },
+    {
+      "date": "2026-12-26T00:00Z",
+      "command": "mise run profile:solution -- --runs 5 --ways sfah-build",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/solution.cs": "d2b38480ca66dd7c2f550f13a709dd4add17f604",
+        "profiling/solution": "de3152305c1ef23899a3bd759f23309ff526fe69",
+        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
+        "profiling/lib": "7fbe10433a2293b7f064f382ecb8c819084839dd",
+        "profiling/tool": "27353d67a818f06b67e11036f6c28879c54193a5",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
       "projects": "40",
       "files": "3807",
       "edit": "src/Libraries/Nop.Services/Catalog/ProductService.cs: ArgumentNullException.ThrowIfNull(product);"
     }
   ],
   "files": {
-    "nopcommerce.tsv": "21aaad177d6355821520c32edb16d6947b73bfc6f1c7d79b99858e3d438bbe93",
-    "nopcommerce.summary.tsv": "634f343c8dd705cc70f5f7008eb8f5f84dd1e1bd20c2180669829c5a4994c0cf",
-    "nopcommerce.runs.tsv": "9b85abcc0955204c98242bdceba11bb296262ce0481ef75e33a2d3548f737522",
-    "nopcommerce.agents.tsv": "ac9f2e1b22ef4c6ac9a6be75cacab257fd7b5cbb6e89b3b0635651dfa0f3bef5"
+    "nopcommerce.tsv": "4128989cf25966b1d9c06b7f187339d23da1ee3409cc66d126b0086aea6769c8",
+    "nopcommerce.summary.tsv": "22cbaad1bf196c47d32bbcdf4c632094033738ad9dfd4253717b156018ff3ead",
+    "nopcommerce.runs.tsv": "cece3989a5e72c06bc443646a0ed9932d779858bc5eb3b3c9ebe98262f9c11b1",
+    "nopcommerce.agents.tsv": "70df23d7da9994506387c989cce075511c64dd00a8afc5d2c6164d6c5ae55935",
+    "nopcommerce.alive.tsv": "08aad30e5d245cb0d760041b747e92ec96c50eb6e27e288fbafe76c8aaeaf365"
   }
 }
