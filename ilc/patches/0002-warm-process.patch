@@ -133,11 +133,17 @@ index 840dc86281783ef94ffc2acb74bce2903f3b8f31..8e388147a4e676e968842f05613f53e9
  #endif
      }
 diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
-index 607b6ee66d78718e86e143612dc2825b7a240c19..6c0284a7135659c0a2be9700ccf77878023fd355 100644
+index 607b6ee66d78718e86e143612dc2825b7a240c19..a32182c6d1948a9631031d7d855f07a0cda0172f 100644
 --- a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
 +++ b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
-@@ -49,7 +49,9 @@ private sealed class CycleInfoHashtable : LockFreeReaderHashtable<EcmaModule, Mo
+@@ -47,9 +47,15 @@ private sealed class CycleInfoHashtable : LockFreeReaderHashtable<EcmaModule, Mo
+             protected override int GetKeyHashCode(EcmaModule key) => key.GetHashCode();
+             protected override int GetValueHashCode(ModuleCycleInfo value) => value.Module.GetHashCode();
  
++            /// <summary>Тёплый компилятор: дают ли новые тела методов те же циклы.</summary>
++            public bool IsUpToDate(EcmaModule module)
++                => !TryGetValue(module, out ModuleCycleInfo known) || new HashSet<TypeSystemEntity>(CreateValueFromKey(module).EntitiesInCycles).SetEquals(known.EntitiesInCycles);
++
              protected override ModuleCycleInfo CreateValueFromKey(EcmaModule key)
              {
 +                object reader = Warm.Enter(Warm.GenericCycles);
@@ -146,6 +152,15 @@ index 607b6ee66d78718e86e143612dc2825b7a240c19..6c0284a7135659c0a2be9700ccf77878
                  Graph<EcmaGenericParameter> graph = gb.Graph;
  
                  var formalsNeedingLazyGenerics = graph.ComputeVerticesInvolvedInAFlaggedCycle();
+@@ -118,6 +124,8 @@ public GenericCycleDetector(int depthCutoff, int breadthCutoff)
+                 _breadthCutoff = breadthCutoff;
+             }
+ 
++            public bool IsUpToDate(EcmaModule module) => _hashtable.IsUpToDate(module);
++
+             private bool IsDeepPossiblyCyclicInstantiation(TypeSystemEntity entity)
+             {
+                 if (entity is TypeDesc type)
 diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
 index d986e238ad394301f65af1eef5a666b80723c31b..3712d46075aaf881d51c234daf2b57494b68cf28 100644
 --- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
@@ -377,6 +392,19 @@ index 9a2ffae5c102e3145ab2eaca2f4d240ee8c7e4a1..e38303e3b4920b71add188cd86468dc4
              }
          }
  
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
+index 6ae737aa39c41a89612c8136de0ca61900130ea5..ebe8c9e0ad0080cfdae3b6102c92002020ea3e99 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
+@@ -274,6 +274,8 @@ internal DefType GetClosestDefType(TypeDesc type)
+ 
+         private readonly LazyGenericsSupport.GenericCycleDetector _genericCycleDetector;
+ 
++        internal bool GenericCyclesAreUpToDate(Internal.TypeSystem.Ecma.EcmaModule module) => _genericCycleDetector.IsUpToDate(module);
++
+         public void DetectGenericCycles(TypeSystemEntity owner, TypeSystemEntity referent)
+         {
+             _genericCycleDetector.DetectCycle(owner, referent);
 diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
 index fd6a96b50a1b3578c0e8ad8705a0bc10b9552556..18eaf89a7d7b2dcf87d69a107d9c73add90594cd 100644
 --- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
@@ -1084,10 +1112,10 @@ index 0000000000000000000000000000000000000000..1ba0804b0a25aa29cb15bb8aad17886e
 +}
 diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
 new file mode 100644
-index 0000000000000000000000000000000000000000..56a4613f781e9e84704dc381b2a6974131422ede
+index 0000000000000000000000000000000000000000..e71ef6bef62f019242e4dac686f600ce735837aa
 --- /dev/null
 +++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,340 @@
 +// Повторная сборка в том же процессе: сравнить сборки, заново обработать затронутое, повторить обход графов и записать файл.
 +// Итог обязан совпасть с чистой сборкой до байта, поэтому каждое сомнение здесь это CleanBuildRequiredException.
 +using System;
@@ -1297,8 +1325,13 @@ index 0000000000000000000000000000000000000000..56a4613f781e9e84704dc381b2a69741
 +            {
 +                if (reader == Warm.GeneratedCode)
 +                    continue;
-+                if (reader == Warm.GenericCycles && !method.HasInstantiation && !method.OwningType.HasInstantiation)
++                if (reader == Warm.GenericCycles)
++                {
++                    // На поиск циклов влияют только обобщённые методы.
++                    if ((method.HasInstantiation || method.OwningType.HasInstantiation) && !_context.GenericCyclesAreUpToDate(method.Module))
++                        throw new CleanBuildRequiredException($"generic cycles changed in {method}");
 +                    continue;
++                }
 +                if (reader is not DependencyNodeCore<NodeFactory> node)
 +                    throw new CleanBuildRequiredException($"{method} is read by: {reader}");
 +                if (Warm.HasLogged(node))
@@ -1327,7 +1360,9 @@ index 0000000000000000000000000000000000000000..56a4613f781e9e84704dc381b2a69741
 +                {
 +                    if (Warm.HasLogged(node))
 +                        throw new CleanBuildRequiredException($"there were warnings about {dataflow.Method}");
++                    object reader = Warm.Enter(node);
 +                    dataflow.Update(_scanner.GetMethodIL(dataflow.Method));
++                    Warm.Leave(reader);
 +                    affected.Add(node);
 +                }
 +            }
@@ -1413,7 +1448,9 @@ index 0000000000000000000000000000000000000000..56a4613f781e9e84704dc381b2a69741
 +                {
 +                    if (Warm.HasLogged(node))
 +                        throw new CleanBuildRequiredException($"there were messages about {method.Method}");
++                    object reader = Warm.Enter(node);
 +                    _compilation.RefreshDebugInfo(node);
++                    Warm.Leave(reader);
 +                }
 +            }
 +        }

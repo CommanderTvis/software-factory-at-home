@@ -23,6 +23,8 @@ internal static class Lab
         ("text", "\"unknown \"", "\"not known \""),
         ("two texts become one", "1 => \"enabled\"", "1 => \"disabled\""),
         ("comment moves lines", "internal static class Small", "// A comment.\n\ninternal static class Small"),
+        // В начале программы ILC выбрасывает ветку по Switches.Enabled, строки такого метода он хранит отдельно.
+        ("comment moves lines of a method with a removed branch", "Console.WriteLine(Small.Twice(args.Length + 3));", "// A comment.\n\nConsole.WriteLine(Small.Twice(args.Length + 3));"),
         ("renamed local", "var sum = 17;\n        for (var i = 0; i < count; i++)\n            sum = sum * 31 + i;\n        return sum;",
             "var total = 17;\n        for (var i = 0; i < count; i++)\n            total = total * 31 + i;\n        return total;"),
         ("property that switches a branch", "Enabled => false", "Enabled => true"),

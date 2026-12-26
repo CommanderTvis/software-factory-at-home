@@ -1,0 +1,15 @@
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
+@@ -221,7 +221,11 @@
+                 if (_scanner != null && _scanner.Graph.Contains(node))
+                     scanned.Add(node);
+                 else if (_compilation.Graph.Contains(node))
+-                    compiled.Add(node);
++                {
++                    // Намеренная ошибка: метод, встроивший изменившийся, остаётся со старым кодом.
++                    if (node is not IWarmMethodNode caller || caller.Method.GetTypicalMethodDefinition() == method)
++                        compiled.Add(node);
++                }
+                 else
+                     throw new CleanBuildRequiredException($"{method} is read by {node.GetType().Name} that is not in a graph");
+             }

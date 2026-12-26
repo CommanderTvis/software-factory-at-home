@@ -168,3 +168,7 @@ run = "dotnet run --file ilc/report.cs --"
 [tasks."ilc:check"]
 description = "Сверить тёплый ILC с чистой сборкой опубликованным ILC на наборе правок: -- [--subject lab] [--ilc папка] [--planted]"
 run = "dotnet run --file ilc/check.cs --"
+
+[tasks."ilc:warm"]
+description = "Тёплый ILC против опубликованного после правки одного метода, время и память: -- [--runs 5] [--subject имя]"
+run = "dotnet run --file ilc/warm.cs --"

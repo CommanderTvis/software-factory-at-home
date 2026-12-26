@@ -1,0 +1,14 @@
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
+@@ -322,9 +322,8 @@
+ 
+             foreach (DependencyNodeCore<NodeFactory> node in _compilation.Graph.MarkedNodeList)
+             {
+-                if (node is ArrayOfFrozenObjectsNode objects && strings)
+-                    WarmObjects.Forget(objects);
+-                else if (node is IWarmMethodNode method && relocated.Contains(method.Method.GetTypicalMethodDefinition()))
++                // Намеренная ошибка: таблица строк остаётся старой.
++                if (node is IWarmMethodNode method && relocated.Contains(method.Method.GetTypicalMethodDefinition()))
+                 {
+                     if (Warm.HasLogged(node))
+                         throw new CleanBuildRequiredException($"there were messages about {method.Method}");

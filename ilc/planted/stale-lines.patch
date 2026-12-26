@@ -1,0 +1,13 @@
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
+@@ -330,9 +330,7 @@
+                 {
+                     if (Warm.HasLogged(node))
+                         throw new CleanBuildRequiredException($"there were messages about {method.Method}");
+-                    object reader = Warm.Enter(node);
+-                    _compilation.RefreshDebugInfo(node);
+-                    Warm.Leave(reader);
++                    // Намеренная ошибка: номера строк остаются старыми.
+                 }
+             }
+         }

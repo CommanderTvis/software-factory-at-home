@@ -16,7 +16,7 @@ return Host.Script(() =>
     {
         foreach (var patch in Directory.GetFiles(Host.At("ilc/planted"), "*.patch").Order(StringComparer.Ordinal))
         {
-            var found = Check(Lab.Subject, Planted.Build(patch));
+            var found = Check(Lab.Subject, Planted.Build(patch), first: true);
             if (found.Count == 0)
                 throw new Refusal($"проверка не заметила ошибку {Path.GetFileName(patch)}");
             Console.WriteLine($"{Path.GetFileName(patch)}: ошибка найдена на правке «{found[0]}»");
@@ -39,7 +39,8 @@ return Host.Script(() =>
 });
 
 // Возвращает правки, после которых тёплая сборка дала не то, что чистая. Правки делятся на дорожки, у каждой своя копия программы и свой сервер.
-static List<string> Check(Subject subject, string tools)
+// С first хватает первой такой правки.
+static List<string> Check(Subject subject, string tools, bool first = false)
 {
     var lanes = subject == Lab.Subject ? 3 : 1;
     var edits = Lab.Edits(subject);
@@ -51,6 +52,8 @@ static List<string> Check(Subject subject, string tools)
         int[] order = [0, .. Enumerable.Range(1, edits.Length - 2).Where(i => i % lanes == lane), edits.Length - 1];
         foreach (var index in order)
         {
+            if (first && !wrong.IsEmpty)
+                break;
             var edit = edits[index];
             pair.Apply(edit);
             var clean = pair.Clean();
