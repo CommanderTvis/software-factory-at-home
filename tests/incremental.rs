@@ -506,6 +506,48 @@ fn ambiguous_members_are_located_in_the_worktree() {
     });
 }
 
+/// Меняется предок, а Direct называет только его наследника или член с его типом из той же сборки. Их объявления прежние.
+#[test]
+fn a_changed_base_reaches_files_that_name_only_its_heir() {
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| fs::write(bench.root.join(file), text).unwrap();
+        write(
+            "Root/Middle.cs",
+            "namespace Root;\npublic interface ITagged;\npublic class Middle : ITagged;\n",
+        );
+        write(
+            "Root/Leaf.cs",
+            "namespace Root;\npublic sealed class Leaf : Middle;\npublic static class Box\n{\n    public static Middle One => new Leaf();\n}\n",
+        );
+        write(
+            "Direct/ByHeir.cs",
+            "namespace Direct;\npublic static class ByHeir\n{\n    public static Root.ITagged Take() => new Root.Leaf();\n}\n",
+        );
+        write(
+            "Direct/ByMember.cs",
+            "namespace Direct;\npublic static class ByMember\n{\n    public static Root.ITagged Take() => Root.Box.One;\n}\n",
+        );
+        bench.check(true);
+        bench.edit(
+            "Root/Middle.cs",
+            "Middle : ITagged",
+            "Middle",
+            &["Root", "Direct"],
+            &[
+                "ByHeir.cs(4,42): error CS0029",
+                "ByMember.cs(4,42): error CS0266",
+            ],
+        );
+        bench.edit(
+            "Root/Middle.cs",
+            "class Middle",
+            "class Middle : ITagged",
+            &[],
+            &[],
+        );
+    });
+}
+
 /// Правка тела в Root не меняет ссылочную сборку, и дальше него проверка не идёт.
 #[test]
 fn unchanged_reference_assembly_stops_the_check() {
