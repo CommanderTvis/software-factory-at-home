@@ -186,6 +186,10 @@ description = "Сверить готовый sfah на примере Kotlin с 
 depends = ["build"]
 run = "dotnet run --file kotlin/verify-cli.cs --"
 
+[tasks."kotlin:coverage"]
+description = "Сколько популярных проектов задевает каждый отказ воркера Kotlin, по закреплённым коммитам: -- --renew 100 берёт новый список"
+run = "dotnet run --file kotlin/coverage.cs --"
+
 [tasks."kotlin:check"]
 description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
 run = "dotnet run --file kotlin/check.cs --"
