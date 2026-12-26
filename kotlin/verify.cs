@@ -288,7 +288,8 @@ internal static class Series
                 {
                     Add(edit);
                 }
-                if (step % Restart == 0)
+                // Два последних шага подменяют библиотеку. Перезапуск между ними скрыл бы ошибку: у нового воркера старый файл не открыт.
+                if (step % Restart == 0 && step < steps)
                 {
                     worker = Again(worker, start, cache, pipe, project, previous, damage: step % (Restart * 2) == 0, out var forgotten);
                     // Лишний вопрос к Gradle — не неверный ответ: нарочная ошибка так найденной не считается.
