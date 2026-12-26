@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T17:10Z",
+      "command": "mise run profile:versions -- --before 6ced16e --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "d797bab6a0586aebbc1d240f97887a5f44b99ffc",
+        "worker": "b30d492d1f11d5b09b108c2fd0429aad1e7e2d84",
+        "roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc"
+      },
+      "sources": {
+        "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
+      },
+      "sdk": "11.0.100",
+      "runs": "3",
+      "solution": "src/NopCommerce.sln",
+      "before": "6ced16e",
+      "before src": "b55273824a989fe0c2315039f648bbc740979603",
+      "before worker": "45f8ab9db41c6ed4d14164ebb0ac2485419968e1",
+      "before roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc"
+    }
+  ],
+  "files": {
+    "nopcommerce.tsv": "2bcdf0d91ce237a1840237e29e0b08805566e2b03bdc0f8f0597906f60d24767"
+  }
+}
