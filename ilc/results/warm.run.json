@@ -1,0 +1,30 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T04:01Z",
+      "command": "mise run ilc:warm -- --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "ilc/build": "e21de3f015d2c7808ebf78202aad2c0d81512db9",
+        "ilc/lib": "8174662d1af330e56af58670349c835796412527",
+        "ilc/patches": "3aa7a8f1f11cbec7951fc92c8cb426f15f034ff0",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/warm.cs": "460acbd865bf8cb9230e37a3e3f2cac27562d284",
+        "ilc/warm": "777854786971f1d2b563aa9354e410b0db854a6a"
+      },
+      "sources": {
+        "sourcegit": "https://github.com/sourcegit-scm/sourcegit 50d7101d461be04c6871f8fbe9a2ed53c7633689"
+      },
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "warm.tsv": "bb4c51b8955b1f515bae4bfeb8a1234ef23bbd364e63e9bb4e9ddde221ded924"
+  }
+}
