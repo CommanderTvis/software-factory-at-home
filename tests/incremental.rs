@@ -939,6 +939,128 @@ fn intercepted_calls_follow_the_edits() {
     });
 }
 
+/// Генератор, который спрашивает символ каждого вызова и записывает, что вызвано и сколько раз.
+const COUNTING: &str = r#"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+[Generator]
+public sealed class Counting : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var calls = context.SyntaxProvider.CreateSyntaxProvider(
+            static (node, _) => node is InvocationExpressionSyntax,
+            static (c, token) => c.SemanticModel.GetSymbolInfo(c.Node, token).Symbol?.ToDisplayString()).Collect();
+        context.RegisterSourceOutput(calls, static (output, found) => output.AddSource("Counted.g.cs",
+            "internal static class Counted { public const string Calls = \""
+            + string.Join("; ", found.GroupBy(name => name ?? "?").OrderBy(g => g.Key, System.StringComparer.Ordinal).Select(g => g.Key + " " + g.Count()))
+            + "\"; }"));
+    }
+}
+"#;
+
+/// Тела следующих файлов связываются заранее, пока генератор разбирает прошлые. Ответ не должен об этом знать: воркер
+/// сверяет его с проверкой, где заранее ничего не связано, а список вызовов виден в предупреждении.
+#[test]
+fn bodies_bound_ahead_of_a_generator_change_nothing() {
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("Gen/Gen.cs", COUNTING);
+        write("Gen/Gen.csproj", GENERATOR_PROJECT);
+        write("Layers.slnx", WITH_GENERATOR);
+        write(
+            "Root/Root.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Gen/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#,
+        );
+        write(
+            "Root/Many/Target.cs",
+            "namespace Many;\ninternal static class Target\n{\n    public static int Take(int x) => x;\n    public static int Take(string x) => x.Length;\n    public static T Pass<T>(System.Func<T> f) => f();\n}\n",
+        );
+        for i in 0..40 {
+            // Вложенные вызовы, лямбды, инициализатор поля и файл без вызовов. Лишний using виден только в полном ответе.
+            let body = if i % 7 == 6 {
+                "public int Value => 1;".to_owned()
+            } else {
+                format!(
+                    "private readonly int _start = Target.Take({i});\n    public int Value => _start + Target.Take(Target.Pass(() => Target.Take(\"{i}\")));\n    public int Other() {{ int Local() => Target.Take({i}); return Local(); }}"
+                )
+            };
+            write(
+                &format!("Root/Many/File{i:02}.cs"),
+                &format!("using System.Text;\n\nnamespace Many;\n\ninternal sealed class File{i:02}\n{{\n    {body}\n}}\n"),
+            );
+        }
+        // Текст предупреждения — сам список, поэтому он сравнивается целиком.
+        write(
+            "Root/Many/Show.cs",
+            "namespace Many;\ninternal static class Show\n{\n    [System.Obsolete(Counted.Calls)] public static int Old => 1;\n    public static int Use => Old;\n}\n",
+        );
+        let shown = |output: &str, expected: &[&str]| {
+            let line = output
+                .lines()
+                .find(|line| line.contains("CS0618"))
+                .unwrap_or_else(|| panic!("нет CS0618\n{output}"));
+            for call in expected {
+                assert!(line.contains(call), "нет {call}\n{line}");
+            }
+        };
+        let (int, text, pass) = (
+            "Many.Target.Take(int)",
+            "Many.Target.Take(string)",
+            "Many.Target.Pass<int>(System.Func<int>)",
+        );
+        // Из 40 файлов 5 без вызовов. В остальных Take(int) трижды.
+        let output = bench.check(true);
+        shown(
+            &output,
+            &[
+                &format!("{int} 105;"),
+                &format!("{text} 35"),
+                &format!("{pass} 35;"),
+            ],
+        );
+        // Вызов появился в файле, где их не было.
+        let output = bench.edit(
+            "Root/Many/File20.cs",
+            "public int Value",
+            "public int More => Target.Take(\"more\");\n    public int Value",
+            &["Root"],
+            &[],
+        );
+        shown(&output, &[&format!("{text} 36")]);
+        // Перегрузка, которую выбирают все файлы сразу.
+        let output = bench.edit(
+            "Root/Many/Target.cs",
+            "Take(string x) => x.Length",
+            "Take(object x) => 0",
+            &[],
+            &[],
+        );
+        shown(&output, &["Many.Target.Take(object) 36"]);
+        // Ошибка в теле, которое уже связывали заранее.
+        bench.edit(
+            "Root/Many/File39.cs",
+            "Target.Take(39); return",
+            "Target.Take(39, 1); return",
+            &[],
+            &["CS1501"],
+        );
+        bench.edit(
+            "Root/Many/File39.cs",
+            "Target.Take(39, 1); return",
+            "Target.Take(39); return",
+            &[],
+            &[],
+        );
+    });
+}
+
 /// Генератор из решения сам пользуется генератором, а цель MSBuild пишет в код полный путь проекта. Во втором worktree
 /// генератор выходит той же сборкой, путь на ответ не влияет, и проверять там нечего.
 #[test]
