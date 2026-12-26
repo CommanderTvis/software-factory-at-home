@@ -6,7 +6,7 @@
 //   mise run profile:versions -- --before 6ced16e --project orchardcore   первая проверка и правка API в решении из 260 проектов
 //   mise run profile:versions:report [-- --check]            построить docs/merged-speed.md по данным или сверить его
 //
-// Круг одной версии: пустой кэш и новый демон, проверка первого дерева, проверка второго, пять правок тела, пять правок API, sfah link и dotnet build
+// Круг одной версии: пустой кэш и новый демон, проверка первого дерева, проверка второго, двадцать правок тела, пять правок API, sfah link и dotnet build
 // в обоих деревьях. У OrchardCore только первая проверка и правка API: сборка в круге заняла бы больше всего остального. Между кругами деревья возвращаются к виду после git clone и dotnet restore. Порядок версий в кругах чередуется.
 #:include ../scripts/lib/Probe.cs
 using System.Diagnostics;
@@ -15,7 +15,8 @@ using System.Globalization;
 using System.Text;
 
 const string Sdk = "11.0.100";
-const int Edits = 5;
+// Проверка правки тела длится треть секунды, и пяти правок мало, чтобы отличить её от шума.
+const int Edits = 5, BodyEdits = 20;
 Subject[] subjects =
 [
     new("nopcommerce", "nopCommerce", "https://github.com/nopSolutions/nopCommerce", "3df67943621acec9ce23a6067a0e720c698cc566", "src/NopCommerce.sln",
@@ -136,7 +137,7 @@ List<(string Step, double Seconds)> Round(string sfah)
         if (subject.Has("second"))
             Timed("second", sfah, ["check", subject.Solution], trees[1]);
         // Правка короткая, и один замер на круг тонет в шуме.
-        for (var edit = 1; edit <= Edits && subject.Has("body"); edit++)
+        for (var edit = 1; edit <= BodyEdits && subject.Has("body"); edit++)
         {
             Insert(trees[0], subject.Method + subject.Statement);
             Timed("body", sfah, ["check", subject.Solution], trees[0]);
@@ -184,7 +185,7 @@ string Report()
     var text = new StringBuilder($"""
         # Speed of the merged version
 
-        Two versions of Software Factory at Home on the same solutions, SDK {Sdk}. "Before" is the commit named above each table, "after" is the code of the passport. Times are seconds of the whole command: the median, the smallest and the largest in parentheses. Every run makes {Edits} edits of each kind, and all of them count. The versions take turns; every round starts with an empty cache and a new daemon, and the packages are already restored.
+        Two versions of Software Factory at Home on the same solutions, SDK {Sdk}. "Before" is the commit named above each table, "after" is the code of the passport. Times are seconds of the whole command: the median, the smallest and the largest in parentheses. Every run makes {BodyEdits} edits in a body and {Edits} of the other kind, and all of them count. The versions take turns; every round starts with an empty cache and a new daemon, and the packages are already restored.
 
         """.ReplaceLineEndings("\n"));
     foreach (var measured in subjects.Where(subject => File.Exists(Data(subject))))
