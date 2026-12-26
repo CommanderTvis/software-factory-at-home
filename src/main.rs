@@ -90,6 +90,13 @@ enum Commands {
     /// Stop the daemon and the workers
     #[command(help_template = TEMPLATE)]
     Stop,
+    /// Let dotnet restore and dotnet publish take finished results from the store
+    #[command(help_template = TEMPLATE, override_usage = "sfah front [OPTIONS]", after_help = "It creates a folder with a program named dotnet and prints the line that puts it first in PATH.\nAll other dotnet commands go to the real dotnet unchanged.\n\nExample: eval \"$(sfah front)\"\nUndo: sfah front --remove. For one command: SFAH_PUBLISH=off")]
+    Front {
+        /// Remove the folder
+        #[arg(long, help_heading = "Options")]
+        remove: bool,
+    },
     /// Take the result of a command from the store if its inputs are the same
     #[command(help_template = TEMPLATE, override_usage = "sfah keep --from <PATH>... --to <PATH> -- <COMMAND>...", after_help = "The command must depend only on the folders in --from and on its own arguments.\n\nExample: sfah keep --from out --to App.app -- ./bundle.sh out App.app")]
     Keep {
@@ -204,6 +211,7 @@ fn main() -> ExitCode {
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
         Commands::Status(format) => status(format),
+        Commands::Front { remove } => publish::switch(remove),
         Commands::Keep { from, to, command } => publish::keep(&from, &to, &command),
         Commands::Stop => stop(),
         Commands::Uninstall => uninstall(),

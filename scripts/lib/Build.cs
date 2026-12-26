@@ -50,8 +50,8 @@ internal static class Build
     }
 
     /// <summary>
-    /// Готовый к запуску sfah: bin/sfah и воркеры в libexec/sfah/workers. Для выпуска — без отладочных файлов и путей этой машины и с IL вместо
-    /// машинного кода: он у каждой платформы свой, его делает <see cref="Precompiled"/>.
+    /// Готовый к запуску sfah: bin/sfah, воркеры в libexec/sfah/workers и приёмник событий публикации. Для выпуска — без отладочных файлов и путей
+    /// этой машины и с IL вместо машинного кода: он у каждой платформы свой, его делает <see cref="Precompiled"/>.
     /// </summary>
     public static string Dist(bool release)
     {
@@ -68,6 +68,8 @@ internal static class Build
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
         }
+        Host.Run("dotnet", ["build", Host.At("publish/logger"), "-c", "Release", "-v", "q", .. Host.Frugal]);
+        files["libexec/sfah/publish/Sfah.Publish.Logger.dll"] = Host.At("artifacts/publish/logger/Sfah.Publish.Logger.dll");
         Host.Mirror(files, dist);
         Console.WriteLine($"готово: {Path.Combine(dist, "bin", "sfah" + Host.Exe)}");
         return dist;

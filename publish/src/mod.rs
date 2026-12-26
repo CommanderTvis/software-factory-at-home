@@ -111,6 +111,39 @@ pub fn planted(name: &str) -> bool {
     cfg!(feature = "planted") && env::var("SFAH_PUBLISH_BUG").is_ok_and(|value| value == name)
 }
 
+/// `sfah front`: папка, в которой мы зовёмся dotnet. Что с ней делать, решает PATH пользователя, поэтому печатается готовая строка для него.
+pub fn switch(is_removed: bool) -> io::Result<ExitCode> {
+    let folder = paths::home()?.join("front");
+    let link = folder.join(if cfg!(windows) {
+        "dotnet.exe"
+    } else {
+        "dotnet"
+    });
+    match fs::remove_file(&link) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    if is_removed {
+        return Ok(ExitCode::SUCCESS);
+    }
+    if logger().is_none() {
+        return Err(io::Error::other(
+            "libexec/sfah/publish/Sfah.Publish.Logger.dll is missing beside the program",
+        ));
+    }
+    paths::private_dir(&folder)?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(paths::program()?, &link)?;
+    #[cfg(not(unix))]
+    fs::copy(paths::program()?, &link)?;
+    if cfg!(windows) {
+        println!("$env:PATH = '{};' + $env:PATH", folder.display());
+    } else {
+        println!("export PATH=\"{}:$PATH\"", folder.display());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Вызов под именем dotnet.
 pub fn front(args: Vec<OsString>) -> ExitCode {
     let Some(real) = real_dotnet() else {
