@@ -160,7 +160,7 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
                     return;
                 Interlocked.Increment(ref checks);
                 if (checking.Result is var answer && answer.Green != ok[tree])
-                    Compare(states[tree], tree, "sfah check", 0, 0, [$"проверка: код {answer.ExitCode}, сборка {(ok[tree] ? "прошла" : "не прошла")}", .. answer.Lines.Take(5), .. answer.Problem is { } problem ? [problem] : Array.Empty<string>()]);
+                    Compare(states[tree], tree, "sfah check", 0, 0, [$"проверка: код {answer.ExitCode}, сборка {(ok[tree] ? "прошла" : "не прошла")}", .. answer.Lines.Where(line => !line.Contains("пропущен", StringComparison.Ordinal)).Take(8), .. answer.Problem is { } problem ? [problem] : Array.Empty<string>()]);
             });
             Interlocked.Add(ref red, ok.Count(good => !good));
             Log($"  {round,4} {(ok[0] ? "зелёный" : "красный"),-7} {note.ReplaceLineEndings(" ")}");
