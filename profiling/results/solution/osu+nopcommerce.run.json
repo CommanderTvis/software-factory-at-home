@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T03:34Z",
+      "command": "mise run profile:solution -- --pair osu,nopcommerce --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "b55273824a989fe0c2315039f648bbc740979603",
+        "worker": "45f8ab9db41c6ed4d14164ebb0ac2485419968e1",
+        "roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc",
+        "profiling/solution.cs": "89df07282c35d8d5a08530a5878a25731d4a7d76",
+        "profiling/solution": "15637e93fcaddee87e4ad4bb3011ab2a56d75cae",
+        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
+        "profiling/lib": "825f93b0b92d97f9846506294e14e9d4723688cf",
+        "profiling/tool": "2abc5590d2df7384f5a0e13a06fdadcb584f6f57",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "osu": "https://github.com/ppy/osu@fbbb469a0f91864804a1bd2b1f39a03b020a8add",
+        "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
+      },
+      "sdk": "osu 10.0.404, nopcommerce 11.0.100",
+      "runs": "3"
+    }
+  ],
+  "files": {
+    "osu+nopcommerce.tsv": "dfc3f3e0230c736167ba95cc2b2b812d4227b962c3c7ef531d637a710975cc28",
+    "osu+nopcommerce.summary.tsv": "90d55fa25428dfe7390e5ba9ad9d3c26086d8110b3fd73461e70e7df73c18680"
+  }
+}

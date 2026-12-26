@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T03:26Z",
+      "command": "mise run profile:solution -- --pair nopcommerce,wasabi --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "b55273824a989fe0c2315039f648bbc740979603",
+        "worker": "45f8ab9db41c6ed4d14164ebb0ac2485419968e1",
+        "roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc",
+        "profiling/solution.cs": "89df07282c35d8d5a08530a5878a25731d4a7d76",
+        "profiling/solution": "15637e93fcaddee87e4ad4bb3011ab2a56d75cae",
+        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
+        "profiling/lib": "825f93b0b92d97f9846506294e14e9d4723688cf",
+        "profiling/tool": "2abc5590d2df7384f5a0e13a06fdadcb584f6f57",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566",
+        "wasabi": "https://github.com/WalletWasabi/WalletWasabi@b7840895ef1e001dacbba9f8adf5b21cbf12b7b7"
+      },
+      "sdk": "nopcommerce 11.0.100, wasabi 11.0.100",
+      "runs": "3"
+    }
+  ],
+  "files": {
+    "nopcommerce+wasabi.tsv": "25f25e535beb72366d5acfbac95ed05e65ace3ab34e79e8b7d1e71a10283b116",
+    "nopcommerce+wasabi.summary.tsv": "0d2942620fd084a2e016c9bc8a01f7e76f70a68f2bd6107a546aa2dc6f572df0"
+  }
+}
