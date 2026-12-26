@@ -95,6 +95,8 @@ const PASSING: &[&str] = &[
     "DOTNET_CLI_TELEMETRY_SESSIONID",
     "DOTNET_CLI_TELEMETRY_OPTOUT",
     "DOTNET_NOLOGO",
+    // Её ставит себе сам dotnet, и программа из `dotnet run` её наследует.
+    "MSBUILDFAILONDRIVEENUMERATINGWILDCARD",
     "PATH",
     "INVOCATION_ID",
     "JOURNAL_STREAM",
@@ -138,7 +140,25 @@ const PASSING_PREFIXES: &[&str] = &[
     "WT_",
 ];
 
-pub fn environment() -> BTreeMap<String, String> {
+/// Проект читает переменную как свойство или через GetEnvironmentVariable.
+fn is_named(projects: &str, name: &str) -> bool {
+    let name = name.to_lowercase();
+    projects.contains(&format!("$({name})"))
+        || projects.contains("getenvironmentvariable")
+            && ["'", "\"", "`"]
+                .iter()
+                .any(|quote| projects.contains(&format!("{quote}{name}{quote}")))
+}
+
+/// `dotnet run` передаёт своей программе место dotnet. Пока это тот же dotnet, переменная ничего не говорит.
+fn names_the_same_dotnet(name: &str, value: &str, dotnet: &Path) -> bool {
+    (name.starts_with("DOTNET_ROOT") || name == "DOTNET_HOST_PATH")
+        && fs::canonicalize(value)
+            .is_ok_and(|path| path == dotnet || Some(path.as_path()) == dotnet.parent())
+}
+
+/// Переменные, от которых может зависеть сборка. `projects` — тексты проектов строчными буквами: названное в них нужно всегда.
+pub fn environment(dotnet: &Path, projects: &str) -> BTreeMap<String, String> {
     env::vars_os()
         .map(|(name, value)| {
             (
@@ -147,10 +167,14 @@ pub fn environment() -> BTreeMap<String, String> {
             )
         })
         .filter(|(name, _)| {
-            !PASSING.contains(&name.as_str())
-                && !PASSING_PREFIXES
+            let is_passing = PASSING.contains(&name.as_str())
+                || PASSING_PREFIXES
                     .iter()
-                    .any(|prefix| name.starts_with(prefix))
+                    .any(|prefix| name.starts_with(prefix));
+            !is_passing || is_named(projects, name)
+        })
+        .filter(|(name, value)| {
+            !names_the_same_dotnet(name, value, dotnet) || is_named(projects, name)
         })
         // Значение может быть секретом, поэтому хранится только его хеш.
         .map(|(name, value)| (name, text_hash(value.as_bytes())[..16].to_owned()))

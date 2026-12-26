@@ -15,7 +15,7 @@ use crate::publish::hashes::{Hashes, hash_file, hex, temporary, threads, write_w
 use crate::publish::outside::Needs;
 
 /// Меняется вместе со смыслом записи: старые записи тогда не читаются.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Чем не пользовались столько дней, удаляется.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
@@ -60,6 +60,8 @@ pub struct Record {
     pub stamps: Vec<Stamp>,
     /// Почему штамп нельзя вписать в готовые файлы. Пусто: можно.
     pub stamp_refusal: String,
+    /// Файлы результата, в которых он лежит.
+    pub stamped: Vec<String>,
     /// Почему результат годится только в той рабочей копии, где собран. Пусто: в любой.
     pub bound: String,
     /// Проект берёт время сборки с часов.
@@ -120,6 +122,8 @@ impl Store {
             )));
         }
         set_mode(&copy, 0o600)?;
+        // Клон на Mac сохраняет время исходного файла, а уборка судит по нему о возрасте.
+        set_modified(&copy, crate::publish::hashes::now())?;
         // После сбоя питания в файле под верным именем могли бы оказаться нули.
         File::open(&copy)?.sync_all()?;
         fs::rename(&copy, &blob)
@@ -158,7 +162,7 @@ impl Store {
                 }
             }
         }
-        records.sort_by(|left, right| right.0.cmp(&left.0));
+        records.sort_by_key(|(time, _, _)| std::cmp::Reverse(*time));
         let limit = crate::paths::limit("publish-disk-mb", LIMIT_MB) << 20;
         let mut size = 0;
         let mut live = HashSet::new();

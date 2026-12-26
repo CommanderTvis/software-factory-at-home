@@ -89,6 +89,8 @@ const WITH_VALUE: &[&str] = &[
     "manifest",
     "version-suffix",
     "lock-file-path",
+    "p",
+    "property",
 ];
 
 impl Order {

@@ -205,11 +205,11 @@ impl Session {
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
         let mut hashes = Hashes::load(folder.join("hashes"));
-        let environment = outside::environment();
         times.mark("load");
 
         let before = Snapshot::take(&root, &order, &state, &mut hashes)?;
         times.mark("inputs");
+        let environment = outside::environment(&real, &before.tree.text);
         let stamps = stamp::among(&order.properties, &before.commit.head);
         let key = key_of(&order, &root, &current, &stamps);
         Ok(Some(Self {
@@ -372,7 +372,7 @@ impl Session {
                     );
                     continue;
                 }
-                match stamp::apply(&self.store, &record, &self.stamps, &mut self.hashes) {
+                match stamp::apply(&self.store, &record, &self.stamps, &self.folder.join("tmp")) {
                     Ok(stamped) => record = stamped,
                     Err(error) => {
                         miss(
@@ -732,6 +732,7 @@ impl Session {
             commit_reason: String::new(),
             stamps: self.stamps.clone(),
             stamp_refusal: String::new(),
+            stamped: Vec::new(),
             bound: String::new(),
             reads_clock: [
                 "datetime]::",
@@ -746,13 +747,15 @@ impl Session {
         };
         if !is_restore {
             self.trace(&mut record, &facts, &base)?;
-            record.stamp_refusal = stamp::refusal(
-                &self.stamps,
-                &record,
-                &self.before.tree.text,
-                &base,
-                &self.root,
-            );
+            if record.stamp_refusal.is_empty() {
+                record.stamp_refusal = stamp::refusal(
+                    &self.stamps,
+                    &self.before.tree.text,
+                    &facts.imports,
+                    &self.root,
+                    self.real.parent().unwrap(),
+                )?;
+            }
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
         thread::scope(|scope| {
@@ -858,6 +861,11 @@ impl Session {
                 {
                     record.bound = format!("{} contains the path of its worktree", file.name);
                 }
+            }
+            match stamp::stamped(&self.stamps, &file.name, &data) {
+                Ok(true) => record.stamped.push(file.name.clone()),
+                Ok(false) => {}
+                Err(reason) => record.stamp_refusal = reason,
             }
             if has_commit.is_none() && stamp::outside_of_stamps(&data, head, &self.stamps) {
                 has_commit = Some(file.name.clone());

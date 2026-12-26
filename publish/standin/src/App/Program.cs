@@ -37,7 +37,10 @@ internal static class Program
                                 desktop.Shutdown(Check(web));
                         }, DispatcherPriority.Background);
                     }
-                    window.Opened += Ready;
+                    if (window.IsVisible)
+                        Ready(null, EventArgs.Empty);
+                    else
+                        window.Opened += Ready;
                 }
             }, DispatcherPriority.Send);
         });
