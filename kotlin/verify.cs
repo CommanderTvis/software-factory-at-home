@@ -25,7 +25,7 @@ return Host.Script(() =>
     Project project = options["--subject"] is { } name
         ? new Real(Subject.All().GetValueOrDefault(name) ?? throw new Refusal($"нет проекта {name}"))
         : new Sample();
-    string[] code = ["kotlin/verify.cs", "kotlin/lib", "kotlin/gradle", "kotlin/worker", "kotlin/sample", "kotlin/subjects.json"];
+    string[] code = ["scripts/lib/KotlinWorker.cs", "kotlin/verify.cs", "kotlin/lib", "kotlin/gradle", "kotlin/worker", "kotlin/sample", "kotlin/subjects.json"];
     if (options.Has("--save") && Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
         throw new Refusal($"итог на незакоммиченном коде не повторить:\n{changed}");
     Gradle.Prepare(Subject.All().Values);
@@ -137,7 +137,7 @@ internal sealed class Sample : Project
     public override string Name => "sample";
     public override Edit[] Edits { get; } = JsonSerializer.Deserialize<Edit[]>(File.ReadAllText(Host.At("kotlin/sample/edits.json")), JsonSerializerOptions.Web)!;
     public override string[] Tasks => ["compileKotlin"];
-    public override string[] Faults => ["options", "upstream", "warnings", "red", "library"];
+    public override string[] Faults => ["options", "upstream", "warnings", "red", "library", "inputs", "damaged", "hasty"];
     public override string At(int worktree) => Path.Combine(Folder, $"{worktree}");
 
     public override string Replace(int worktree, int version)
@@ -252,9 +252,10 @@ internal static class Series
         var start = new ProcessStartInfo(program, arguments) { RedirectStandardInput = true };
         foreach (var (name, value) in environment)
             start.Environment[name] = value;
-        using var worker = Process.Start(start)!;
+        var worker = Process.Start(start)!;
         var active = Enumerable.Range(0, Project.Worktrees + 1).Select(_ => new HashSet<int>()).ToArray();
-        var (done, mismatches, first, green, refused, total) = (0, 0, 0, 0, 0, 0.0);
+        var (done, mismatches, first, green, refused, hurried, total) = (0, 0, 0, 0, 0, 0, 0.0);
+        (int Worktree, Verdict Verdict)? previous = null;
         var kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
         try
         {
@@ -287,11 +288,24 @@ internal static class Series
                 {
                     Add(edit);
                 }
+                if (step % Restart == 0)
+                {
+                    worker = Again(worker, start, cache, pipe, project, previous, damage: step % (Restart * 2) == 0, out var forgotten);
+                    // Лишний вопрос к Gradle — не неверный ответ: нарочная ошибка так найденной не считается.
+                    if (forgotten is not null && fault is null)
+                    {
+                        mismatches++;
+                        first = first == 0 ? step : first;
+                        Console.WriteLine($"     ПОСЛЕ ПЕРЕЗАПУСКА: {forgotten}");
+                    }
+                }
                 project.Set(worktree, set);
                 // Последние два шага: библиотеку подменяют на месте, имя файла то же.
                 var library = steps - step < 2 ? project.Replace(worktree, step - steps + 1) : "";
                 var names = string.Join('+', set.Order().Select(e => project.Edits[e].Name)) + library;
-                var reply = Worker.Check(pipe, project.At(worktree), ["--offline", "-I", Gradle.Scripts[1], .. project.Flags], verbose: true);
+                // Сначала первые ошибки, потом тот же вопрос с полным списком.
+                var hasty = Worker.Check(pipe, project.At(worktree), Flags(project), verbose: true, hasty: true);
+                var reply = (bool?)hasty.Raw["incomplete"] == true ? Worker.Check(pipe, project.At(worktree), Flags(project), verbose: true) : hasty;
                 if (reply.Error is { } error)
                 {
                     refused++;
@@ -305,9 +319,15 @@ internal static class Series
                 total += reply.Milliseconds - reply.PlanMilliseconds;
                 green += got.Code == 0 ? 1 : 0;
                 var how = string.Join("; ", reply.Output.Split('\n').Where(l => l.StartsWith("# ", StringComparison.Ordinal)).Select(l => l[2..]));
+                previous = (worktree, got);
+                var partial = Verdict.Of(hasty.ExitCode, hasty.Output, project.At(worktree));
                 if (fault is null || loud)
-                    Console.WriteLine($"{step,4} worktree {worktree} [{names}]: {(got.Code == 0 ? "зелёный" : "красный")}, {reply.Milliseconds:0} мс; {how}");
-                if (got.Same(expected))
+                    Console.WriteLine($"{step,4} worktree {worktree} [{names}]: {(got.Code == 0 ? "зелёный" : "красный")}, {reply.Milliseconds:0} мс; {how}"
+                        + (ReferenceEquals(hasty, reply) ? "" : $"; первые ошибки {partial.Messages.Length} из {got.Messages.Length} за {hasty.Milliseconds:0} мс"));
+                hurried += ReferenceEquals(hasty, reply) ? 0 : 1;
+                // Неполный ответ обязан быть частью полного и назвать хотя бы одну ошибку.
+                var fair = ReferenceEquals(hasty, reply) || partial.Code == expected.Code && partial.Messages.Length > 0 && !partial.Messages.Except(expected.Messages).Any();
+                if (got.Same(expected) && fair)
                     continue;
                 mismatches++;
                 if (first == 0)
@@ -319,9 +339,11 @@ internal static class Series
                     Console.WriteLine($"       пропало  {line}");
                 foreach (var line in got.Messages.Except(expected.Messages))
                     Console.WriteLine($"       лишнее   {line}");
+                foreach (var line in fair ? [] : partial.Messages.Except(expected.Messages))
+                    Console.WriteLine($"       ложная первая ошибка  {line}");
             }
             if (fault is null)
-                Console.WriteLine($"{project.Name}: шагов {steps}, расхождений {mismatches}, зелёных {green}, отказов {refused}, в среднем {total / Math.Max(1, steps - refused):0} мс; правки: "
+                Console.WriteLine($"{project.Name}: шагов {steps}, расхождений {mismatches}, зелёных {green}, отказов {refused}, неполных ответов {hurried}, в среднем {total / Math.Max(1, steps - refused):0} мс; правки: "
                     + string.Join(", ", kinds.Select(k => $"{k.Key} {k.Value}")) + $"; {Worker.Send(pipe, new JsonObject { ["op"] = "stats" }).Raw["stats"]!["checks"]!.ToJsonString()}");
         }
         finally
@@ -329,8 +351,61 @@ internal static class Series
             worker.StandardInput.Close();
             if (!worker.WaitForExit(10_000))
                 worker.Kill();
+            worker.Dispose();
         }
         return new(done, green, refused, mismatches, first);
+    }
+
+    /// <summary>Каждый такой шаг начинается с нового воркера на прежней папке.</summary>
+    private const int Restart = 4;
+
+    private static string[] Flags(Project project) => ["--offline", "-I", Gradle.Scripts[1], .. project.Flags];
+
+    /// <summary>
+    /// Убивает воркер, как это делает демон, и запускает новый. Новый обязан ответить то же без Gradle и без компиляции, даже если
+    /// изменился README. Через раз воркер гибнет сразу после ответа, а половина его состояний портится: тогда верным должен остаться только ответ.
+    /// </summary>
+    private static Process Again(Process worker, ProcessStartInfo start, string cache, string pipe, Project project, (int Worktree, Verdict Verdict)? previous, bool damage, out string? forgotten)
+    {
+        if (!damage)
+            Thread.Sleep(1000);
+        worker.Kill();
+        worker.WaitForExit();
+        worker.Dispose();
+        if (damage)
+            foreach (var (state, number) in Directory.GetDirectories(Path.Combine(cache, "kotlin/states")).SelectMany(Directory.GetDirectories).Order(StringComparer.Ordinal).Select((s, i) => (s, i)))
+                Damage(state, number % 6);
+        var next = Process.Start(start)!;
+        forgotten = null;
+        if (damage || previous is not var (worktree, verdict))
+            return next;
+        var readme = Path.Combine(project.At(worktree), "README.md");
+        if (!File.Exists(readme))
+            throw new Refusal($"в проекте {project.Name} нет README.md");
+        File.AppendAllText(readme, "\nedited\n");
+        var reply = Worker.Check(pipe, project.At(worktree), Flags(project), verbose: true);
+        var runs = (int)(double)Worker.Send(pipe, new JsonObject { ["op"] = "stats" }).Raw["stats"]!["gradleRuns"]!;
+        if (reply.Error is { } error)
+            forgotten = $"отказ: {error}";
+        else if (!Verdict.Of(reply.ExitCode, reply.Output, project.At(worktree)).Same(verdict))
+            forgotten = "другой ответ";
+        else if (runs > 0)
+            forgotten = "план спрошен заново";
+        else if (verdict.Code == 0 && (bool?)reply.Raw["fromCache"] != true)
+            forgotten = $"состояние не нашлось: {reply.Output}";
+        return next;
+    }
+
+    private static void Damage(string state, int kind)
+    {
+        var mark = Path.Combine(state, "state.json");
+        var classes = Directory.Exists(Path.Combine(state, "classes")) ? Directory.GetFiles(Path.Combine(state, "classes"), "*.class", SearchOption.AllDirectories) : [];
+        if (kind == 0 && classes.Length > 0)
+            File.Delete(classes[0]);
+        else if (kind == 2 && classes.Length > 0)
+            File.WriteAllBytes(classes[^1], File.ReadAllBytes(classes[^1])[..20]);
+        else if (kind == 4 && File.Exists(mark))
+            File.WriteAllText(mark, File.ReadAllText(mark)[..100]);
     }
 
     /// <summary>Правки одного файла совместимы, только если обе заменяют текст, и тексты разные.</summary>

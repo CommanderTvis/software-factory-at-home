@@ -181,6 +181,11 @@ run = "dotnet run --file kotlin/measure.cs --"
 description = "Сверить прототип Kotlin со стоковой сборкой на сериях правок и найти нарочные ошибки: -- --steps 150 --seed 1 --subject detekt"
 run = "dotnet run --file kotlin/verify.cs --"
 
+[tasks."kotlin:verify-cli"]
+description = "Сверить готовый sfah на примере Kotlin с чистой сборкой Gradle: перезапуски, порча состояний, отказы: -- --only damaged"
+depends = ["build"]
+run = "dotnet run --file kotlin/verify-cli.cs --"
+
 [tasks."kotlin:check"]
 description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
 run = "dotnet run --file kotlin/check.cs --"

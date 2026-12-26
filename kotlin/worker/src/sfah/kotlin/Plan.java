@@ -64,7 +64,7 @@ final class Plan {
             if ("compileKotlin".equals(unit.get("name")))
                 add(unit, byPath, outputs, root, units, new LinkedHashSet<>());
         if (units.isEmpty())
-            throw new Unsupported("в сборке нет задач compileKotlin для JVM");
+            throw new Unsupported("the build has no compileKotlin tasks for the JVM");
         return new Plan(new ArrayList<>(units.values()));
     }
 
@@ -79,16 +79,16 @@ final class Plan {
         if (done.containsKey(path))
             return;
         if (!open.add(path))
-            throw new Unsupported(path + ": модули зависят друг от друга по кругу");
+            throw new Unsupported(path + ": the modules depend on each other in a circle");
         if (raw.get("error") instanceof String error)
             throw new Unsupported(path + ": " + error);
         if (!Json.strings(raw.get("java")).isEmpty())
-            throw new Unsupported(path + ": вместе с Kotlin компилируются Java или скрипты");
+            throw new Unsupported(path + ": Java or scripts are compiled together with Kotlin");
         if (!Json.strings(raw.get("refused")).isEmpty())
-            throw new Unsupported(path + ": исходники создаёт сборка: " + String.join("; ", Json.strings(raw.get("refused"))));
+            throw new Unsupported(path + ": the build generates sources: " + String.join("; ", Json.strings(raw.get("refused"))));
         // Настройка с путём внутри worktree может указывать на файл, за которым мы не следим.
         if (Json.strings(raw.get("args")).stream().anyMatch(a -> a.contains(root)))
-            throw new Unsupported(path + ": в настройках компилятора путь внутри проекта");
+            throw new Unsupported(path + ": a compiler option has a path inside the project");
 
         var entries = new ArrayList<String>();
         for (var entry : Json.strings(raw.get("classpath"))) {
@@ -99,7 +99,7 @@ final class Plan {
             } else if (!inside(entry, root)) {
                 entries.add(entry);
             } else if (!isEmptyOutput(entry)) {
-                throw new Unsupported(path + ": на пути классов неизвестный файл сборки " + relative(entry, root));
+                throw new Unsupported(path + ": an unknown build output on the classpath: " + relative(entry, root));
             }
         }
         var friends = Json.strings(raw.get("friends")).stream().filter(outputs::containsKey).map(outputs::get).filter(f -> !f.equals(path)).toList();
@@ -113,7 +113,7 @@ final class Plan {
         var model = sources(roots, Path.of(root));
         model.addAll(generated.keySet());
         if (!expected.equals(model))
-            throw new Unsupported(path + ": Gradle выбирает исходники не так, как все .kt из " + roots);
+            throw new Unsupported(path + ": Gradle selects sources otherwise than every .kt in " + roots);
         done.put(path, new Unit(path, Json.strings(raw.get("args")), entries, friends,
             Json.strings(raw.get("plugins")), roots, generated, Json.strings(raw.get("compiler"))));
         open.remove(path);
@@ -136,7 +136,7 @@ final class Plan {
                     if (own.startsWith(".#") || own.startsWith("._"))
                         return;
                     if (text.endsWith(".java") || text.endsWith(".kts"))
-                        throw new Unsupported("вместе с Kotlin компилируются Java или скрипты: " + file);
+                        throw new Unsupported("Java or scripts are compiled together with Kotlin: " + file);
                     if (text.endsWith(".kt"))
                         found.add(root.relativize(file).toString());
                 });

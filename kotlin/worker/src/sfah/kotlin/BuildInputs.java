@@ -52,14 +52,18 @@ final class BuildInputs {
     /** Сюда пишут сама сборка и git. */
     private static final Set<String> OUTPUTS = Set.of("build", ".gradle", ".kotlin", ".git");
 
-    /** Разбирает отчёты, которые появились не раньше {@code since}. Нет отчёта — вход неизвестен. */
-    static Found read(Path root, long since) throws IOException {
+    /**
+     * Разбирает отчёт, в котором упомянут {@code mark}, и удаляет его. По времени отчёт не узнать: Gradle называет папку по содержимому
+     * и такой же второй раз не пишет, а рядом может лежать отчёт сборки, которую в это время запустил кто-то другой.
+     * Нет отчёта — вход неизвестен.
+     */
+    static Found read(Path root, String mark) throws IOException {
         var reports = new ArrayList<Path>();
         var folder = root.resolve("build/reports/configuration-cache");
         if (Files.isDirectory(folder))
             try (var files = Files.walk(folder)) {
                 for (var file : files.filter(f -> f.toString().endsWith(".html")).toList())
-                    if (Files.getLastModifiedTime(file).toMillis() >= since)
+                    if (Files.readString(file).contains(mark))
                         reports.add(file);
             }
         if (reports.isEmpty())
@@ -80,6 +84,7 @@ final class BuildInputs {
                 var reason = add((Map<?, ?>) record, root, inputs);
                 unknown = unknown == null ? reason : unknown;
             }
+            Projects.delete(report.getParent());
         }
         return new Found(inputs, unknown);
     }

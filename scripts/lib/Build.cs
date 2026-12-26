@@ -1,6 +1,7 @@
 // Цепочка сборки: исходники Roslyn, Roslyn с патчами, воркеры, artifacts/dist. Команды даёт scripts/build.cs, выпуск берёт её отсюда же.
 // Готовое не собирается заново, пока те же исходники, патчи, правила сборки, сама эта программа и то, что она собрала.
 #:include Host.cs
+#:include KotlinWorker.cs
 
 internal static class Build
 {
@@ -36,11 +37,14 @@ internal static class Build
             case "worker":
                 sdks.ForEach(sdk => Worker(sdk, release: false));
                 break;
+            case "kotlin" when versions.Count == 0:
+                Kotlin();
+                break;
             case "dist" when versions.Count == 0:
                 Dist(release: false);
                 break;
             default:
-                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...] или dist");
+                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], kotlin или dist");
         }
     }
 
@@ -51,11 +55,11 @@ internal static class Build
         Host.Run("cargo", ["build", "--release"]);
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
+        Kotlin();
         var dist = Host.At("artifacts/dist");
         var files = new Dictionary<string, string> { [$"bin/sfah{Host.Exe}"] = Host.At($"target/release/sfah{Host.Exe}") };
-        foreach (var sdk in sdks)
+        foreach (var worker in sdks.Select(WorkerDirectory).Append(KotlinDirectory))
         {
-            var worker = WorkerDirectory(sdk);
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
         }
@@ -166,6 +170,12 @@ internal static class Build
                 File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
         });
     }
+
+    private static string KotlinDirectory => Host.At("artifacts/workers/kotlin");
+
+    /// <summary>Воркер Kotlin: artifacts/workers/kotlin. Один и тот же для всех платформ.</summary>
+    private static void Kotlin() =>
+        Once("воркер Kotlin", "worker-kotlin", $"{KotlinWorker.State} {Rules}", KotlinDirectory, () => KotlinWorker.Assemble(KotlinDirectory, Host.At("artifacts/obj/kotlin-jars")));
 
     /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>
     private static void Tool(string directory)

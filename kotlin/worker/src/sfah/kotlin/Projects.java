@@ -146,12 +146,19 @@ final class Projects {
             return commit;
         }
 
-        boolean fits(Known known) {
-            return known.names.contains(names(known.sourceRoots))
-                && known.logic.contains(logic(known.sourceRoots, known.folders))
-                && (known.any.isEmpty() || known.any.contains(any(known.sourceRoots)))
-                && known.inputs.stream().allMatch(e -> e.values.contains(BuildInputs.value(e.input, root, hashes, environment)) || faults.contains(Checks.Fault.INPUTS))
-                && (known.units == null || known.units.stream().allMatch(Tree::isReachable));
+        /** Что изменилось с тех пор, как план получен. null — ничего, план годится. */
+        String difference(Known known) {
+            if (!known.names.contains(names(known.sourceRoots)))
+                return "a file was added or removed";
+            if (!known.logic.contains(logic(known.sourceRoots, known.folders)))
+                return "a build script changed";
+            if (!known.any.isEmpty() && !known.any.contains(any(known.sourceRoots)))
+                return "a file changed, and what the build reads is not known: " + known.reason;
+            if (!faults.contains(Checks.Fault.INPUTS))
+                for (var expected : known.inputs)
+                    if (!expected.values.contains(BuildInputs.value(expected.input, root, hashes, environment)))
+                        return "the build reads " + expected.input.kind() + " " + expected.input.name();
+            return known.units == null || known.units.stream().allMatch(Tree::isReachable) ? null : "a library is gone from the Gradle cache";
         }
 
         /** Gradle чистит свой кэш библиотек. Без них план бесполезен, и его надо спросить заново. */
@@ -185,6 +192,11 @@ final class Projects {
         this.faults = faults;
         var all = Files.createDirectories(cache.resolve("plans"));
         folder = Files.createDirectories(all.resolve(format.substring(0, 16)));
+        // Остались от воркеров, которых остановили посреди вопроса.
+        try (var files = Files.list(cache)) {
+            for (var file : files.filter(f -> f.getFileName().toString().startsWith("plan-") && age(f).toDays() > 0).toList())
+                delete(file);
+        }
         try (var files = Files.walk(all)) {
             for (var file : files.filter(Files::isRegularFile).sorted(Comparator.comparing(Projects::age)).toList()) {
                 if (age(file).compareTo(AGE) > 0)
@@ -206,11 +218,11 @@ final class Projects {
     Plan find(Path root, List<String> gradle, Map<String, String> environment) throws IOException, InterruptedException {
         var call = Call.current();
         var outside = outside(root, gradle, environment);
-        if (!call.noCache && search(new Tree(root, environment), outside) instanceof Known found)
+        if (!call.noCache && search(new Tree(root, environment), outside, false) instanceof Known found)
             return answer(found);
         // Два агента с одинаковой новой сборкой не должны спрашивать Gradle дважды.
         synchronized (locks.computeIfAbsent(outside, o -> new Object())) {
-            if (!call.noCache && search(new Tree(root, environment), outside) instanceof Known found)
+            if (!call.noCache && search(new Tree(root, environment), outside, true) instanceof Known found)
                 return answer(found);
             return answer(ask(root, gradle, environment, outside));
         }
@@ -222,13 +234,18 @@ final class Projects {
         return new Plan(found.units);
     }
 
-    private Known search(Tree tree, String outside) {
+    /** @param last дальше спрашивается Gradle, и причина идёт в журнал */
+    private Known search(Tree tree, String outside, boolean last) {
         List<Known> candidates;
         synchronized (known) {
             candidates = List.copyOf(known);
         }
-        for (var candidate : candidates)
-            if (candidate.outside.equals(outside) && tree.fits(candidate)) {
+        var reasons = new LinkedHashSet<String>();
+        for (var candidate : candidates) {
+            var difference = candidate.outside.equals(outside) ? tree.difference(candidate) : "the environment or the user settings of Gradle changed";
+            if (difference != null) {
+                reasons.add(difference);
+            } else {
                 synchronized (known) {
                     known.remove(candidate);
                     known.addFirst(candidate);
@@ -236,6 +253,9 @@ final class Projects {
                 touch(candidate);
                 return candidate;
             }
+        }
+        if (last)
+            System.err.println("the plan of " + tree.root + " is asked from Gradle; plans known: " + candidates.size() + "; " + String.join("; ", reasons));
         return null;
     }
 
@@ -267,6 +287,7 @@ final class Projects {
         var home = environment.get("GRADLE_USER_HOME") instanceof String set && !set.isEmpty() ? Path.of(set) : Path.of(System.getProperty("user.home"), ".gradle");
         var java = environment.get("JAVA_HOME");
         var parts = new ArrayList<>(gradle);
+        scripts.forEach(script -> parts.add(hashes.file(script)));
         parts.add(home.toString());
         parts.add(java);
         // Пакетный менеджер обновляет JDK на том же месте.
@@ -400,11 +421,8 @@ final class Projects {
             Call.current().check();
         try {
             // Кэш конфигурации нужен ради записи входов: сам он здесь не сохраняется. С ним работают не все плагины, поэтому есть и второй путь.
-            var started = System.currentTimeMillis();
             try {
-                once(root, gradle, environment, List.of("--configuration-cache", "--configuration-cache-problems=warn"), raw);
-                // Время файлов грубее часов.
-                return BuildInputs.read(root, started - 1000);
+                return BuildInputs.read(root, once(root, gradle, environment, List.of("--configuration-cache", "--configuration-cache-problems=warn"), raw));
             } catch (Failed first) {
                 if (!first.getMessage().toLowerCase(java.util.Locale.ROOT).contains("configuration cache"))
                     throw first;
@@ -418,9 +436,10 @@ final class Projects {
         }
     }
 
-    private void once(Path root, List<String> gradle, Map<String, String> environment, List<String> mode, List<Map<String, Object>> raw) throws IOException, InterruptedException {
+    /** Возвращает имя, под которым этот запуск записан в отчёте. */
+    private String once(Path root, List<String> gradle, Map<String, String> environment, List<String> mode, List<Map<String, Object>> raw) throws IOException, InterruptedException {
         gradleRuns++;
-        var answers = Files.createTempDirectory(cache, "plan");
+        var answers = Files.createTempDirectory(cache, "plan-");
         try {
             var command = new ArrayList<>(program(root));
             command.addAll(gradle);
@@ -434,6 +453,7 @@ final class Projects {
                 for (var file : files.sorted().toList())
                     raw.add(Json.object(Files.readString(file)));
             }
+            return answers.getFileName().toString();
         } finally {
             delete(answers);
         }

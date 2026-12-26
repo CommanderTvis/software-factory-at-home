@@ -1,5 +1,6 @@
 // Сборка и запуск воркера Kotlin и разговор с ним. Протокол тот же, что у воркера Roslyn.
 #:include ../lib/Subjects.cs
+#:include ../../scripts/lib/KotlinWorker.cs
 
 using System.Buffers.Binary;
 using System.Diagnostics;
@@ -14,8 +15,6 @@ internal sealed record Reply(int ExitCode, string Output, string? Error, double 
 
 internal static class Worker
 {
-    private const string Repository = "https://maven-central.storage-download.googleapis.com/maven2/";
-
     /// <summary>JVM воркера: память под три больших модуля, короткие заголовки объектов, лишнее возвращается системе в простое.</summary>
     private static readonly string[] Jvm =
     [
@@ -23,53 +22,28 @@ internal static class Worker
         "-XX:+UseStringDeduplication", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow",
     ];
 
-    private static string[] Scripts => [Host.At("kotlin/worker/plan.init.gradle"), Host.At("kotlin/worker/inputs.init.gradle")];
-
-    /// <summary>Компилирует воркер, если его исходники изменились. Возвращает путь классов.</summary>
+    /// <summary>Собирает воркер, если его исходники изменились: тот же jar, что идёт в архив. Возвращает его папку.</summary>
     public static string Build()
     {
-        var root = Host.At("kotlin/worker/src");
-        var sources = Directory.GetFiles(root, "*.java", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
-        var jars = Jars();
-        var target = Path.Combine(Subject.Work, "worker", Host.Hash(root, sources)[..16]);
+        var target = Path.Combine(Subject.Work, "worker", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(KotlinWorker.State)))[..16]);
         if (!Directory.Exists(target))
         {
             var temporary = $"{target}.{Environment.ProcessId}";
-            Host.Run(Path.Combine(Subject.Java(Subject.GradleJdk), "bin/javac"), ["-proc:none", "-d", temporary, "-cp", string.Join(':', jars), .. sources]);
+            KotlinWorker.Assemble(temporary, Path.Combine(Subject.Work, "jars"));
             Directory.Move(temporary, target);
         }
-        return string.Join(':', [target, .. jars]);
-    }
-
-    private static string[] Jars()
-    {
-        var folder = Path.Combine(Subject.Work, "jars");
-        Directory.CreateDirectory(folder);
-        using var client = new HttpClient();
-        return [.. JsonNode.Parse(File.ReadAllText(Host.At("kotlin/worker/jars.json")))!.AsObject().Select(jar =>
-        {
-            var file = Path.Combine(folder, jar.Key);
-            var expected = (string)jar.Value!["sha256"]!;
-            if (!File.Exists(file))
-            {
-                var content = client.GetByteArrayAsync(Repository + (string)jar.Value["path"]!).GetAwaiter().GetResult();
-                if (Convert.ToHexStringLower(SHA256.HashData(content)) != expected)
-                    throw new Refusal($"{jar.Key}: сумма не совпала с закреплённой");
-                File.WriteAllBytes(file, content);
-            }
-            return file;
-        })];
+        return target;
     }
 
     /// <summary>Команда запуска. Воркер живёт, пока открыт его stdin.</summary>
-    public static (string Program, string[] Arguments, (string, string)[] Environment) Command(string classpath, string cache, string pipe, params string[] extra) =>
+    public static (string Program, string[] Arguments, (string, string)[] Environment) Command(string folder, string cache, string pipe, params string[] extra) =>
         (Path.Combine(Subject.Java(Subject.GradleJdk), "bin/java"),
-            [.. Jvm, "-cp", classpath, "sfah.kotlin.Main", "--pipe", pipe, "--cache", cache, .. Scripts.SelectMany(s => new[] { "--script", s }), .. extra],
+            [.. Jvm, "-cp", string.Join(':', Directory.GetFiles(folder, "*.jar").Order(StringComparer.Ordinal)), "sfah.kotlin.Main", "--pipe", pipe, "--cache", cache, "--script", Path.Combine(folder, "plan.init.gradle"), "--script", Path.Combine(folder, "inputs.init.gradle"), .. extra],
             [("GRADLE_USER_HOME", Path.Combine(Subject.Work, "gradle"))]);
 
-    public static Reply Check(string pipe, string root, IEnumerable<string> gradle, bool verbose = false) => Send(pipe, new JsonObject
+    public static Reply Check(string pipe, string root, IEnumerable<string> gradle, bool verbose = false, bool hasty = false) => Send(pipe, new JsonObject
     {
-        ["op"] = "check", ["root"] = root, ["args"] = new JsonArray([.. gradle.Select(a => (JsonNode)a)]), ["javaHome"] = Subject.Java(Subject.GradleJdk), ["verbose"] = verbose,
+        ["op"] = "check", ["root"] = root, ["args"] = new JsonArray([.. gradle.Select(a => (JsonNode)a)]), ["javaHome"] = Subject.Java(Subject.GradleJdk), ["verbose"] = verbose, ["hasty"] = hasty,
     });
 
     public static Reply Send(string pipe, JsonObject request)

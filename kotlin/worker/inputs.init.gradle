@@ -6,7 +6,8 @@ if (gradle.parent == null) {
     allprojects { project ->
         project.tasks.matching { it.name == 'sfahPlan' }.configureEach { plan ->
             // Иначе Gradle сохранил бы задачу и прочёл обратно, уже без проекта. Входы он при этом записывает всё равно.
-            plan.notCompatibleWithConfigurationCache('asks the build about itself')
+            // По имени папки воркер узнаёт свой отчёт среди чужих.
+            plan.notCompatibleWithConfigurationCache('asks the build about itself, ' + new File(project.property('sfah.plan').toString()).name)
             plan.doLast {
                 def answer = [folders: builds(project.gradle)*.path.unique(), inputs: consumed(project, plan)*.path, missing: missing(project)]
                 new File(project.property('sfah.plan').toString(), 'build-' + project.path.replace(':', '_') + '.json').text = JsonOutput.toJson(answer)

@@ -34,7 +34,7 @@ final class Json {
     }
 
     private IllegalArgumentException bad() {
-        return new IllegalArgumentException("испорченный JSON, позиция " + at);
+        return new IllegalArgumentException("broken JSON at " + at);
     }
 
     private void space() {

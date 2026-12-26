@@ -21,7 +21,7 @@ final class Frame {
             return null;
         }
         if (length < 0 || length > MAX_LENGTH)
-            throw new IOException("длина кадра " + length);
+            throw new IOException("frame length " + length);
         var body = new byte[length];
         input.readFully(body);
         return Json.object(new String(body, StandardCharsets.UTF_8));

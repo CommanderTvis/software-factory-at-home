@@ -191,9 +191,9 @@ final class Checks {
             if (answer == null)
                 continue;
             checked++;
-            if (answer.how.equals("кэш"))
+            if (answer.how.equals("cache"))
                 cached++;
-            incremental |= answer.how.startsWith("частично");
+            incremental |= answer.how.startsWith("partial");
             incomplete |= answer.incomplete;
             if (answer.red())
                 red++;
@@ -308,7 +308,7 @@ final class Checks {
         var key = inputs.key();
         if (call.noCache) {
             forget(module, key);
-            return full(unit, root, upstream, compiler, module, inputs, "полностью: по просьбе");
+            return full(unit, root, upstream, compiler, module, inputs, "full: asked to");
         }
         if (known(module, key) instanceof Answer answer)
             return answer;
@@ -322,7 +322,7 @@ final class Checks {
             if (known(module, key) instanceof Answer answer)
                 return answer;
             if (!(nearest(compiler, root, module, inputs) instanceof State base))
-                return full(unit, root, upstream, compiler, module, inputs, "полностью: нет близкого состояния");
+                return full(unit, root, upstream, compiler, module, inputs, "full: no state to start from");
             return incremental(unit, root, upstream, compiler, module, inputs, base);
         }
     }
@@ -338,13 +338,13 @@ final class Checks {
                 state = module.states.get(key);
                 if (state == null) {
                     if (module.reds.get(key) instanceof Red red && (!red.incomplete || Call.current().hasty))
-                        return new Answer(null, red.messages, "кэш", red.incomplete);
+                        return new Answer(null, red.messages, "cache", red.incomplete);
                     return null;
                 }
                 hold(state);
             }
             if (isIntact(state))
-                return new Answer(state, state.warnings, "кэш", false);
+                return new Answer(state, state.warnings, "cache", false);
             release(state);
         }
     }
@@ -373,7 +373,7 @@ final class Checks {
                 return true;
             }
         }
-        count("испорчено");
+        count("damaged");
         synchronized (state.module) {
             drop(state);
         }
@@ -509,14 +509,14 @@ final class Checks {
             if (!same(unit, root, inputs))
                 return null;
             var recompiled = outcome.recompiled();
-            var times = " (копия " + (copied - started) / 1_000_000 + ", компилятор " + (System.nanoTime() - copied) / 1_000_000 + " мс)";
+            var times = " (copy " + (copied - started) / 1_000_000 + ", compiler " + (System.nanoTime() - copied) / 1_000_000 + " ms)";
             if (outcome.green() && (recompiled == null || recompiled.containsAll(changed))) {
                 kept = true;
-                return keep(compiler, root, module, inputs, folder, merge(base, inputs, outcome), "частично: " + (recompiled == null ? "всё, " + outcome.rebuild() : recompiled.size()) + times);
+                return keep(compiler, root, module, inputs, folder, merge(base, inputs, outcome), "partial: " + (recompiled == null ? "all, " + outcome.rebuild() : recompiled.size()) + times);
             }
             // Компилятор останавливается на первом проходе с ошибками. Если правка целиком внутри тел функций, в других файлах ошибок быть не может.
             if (!outcome.green() && recompiled != null && !recompiled.isEmpty() && (inside || faults.contains(Fault.RED)))
-                return red(module, inputs, outcome.messages(), "частично, с ошибками: " + recompiled.size() + times, false);
+                return red(module, inputs, outcome.messages(), "partial, with errors: " + recompiled.size() + times, false);
             if (!outcome.green() && recompiled != null && !recompiled.isEmpty() && sameUpstream && Call.current().hasty
                 && first(unit, root, upstream, compiler, module, inputs, base, outcome) instanceof Answer answer)
                 return answer;
@@ -534,7 +534,7 @@ final class Checks {
      */
     private Answer first(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs, State base, Compiler.Outcome outcome) throws IOException {
         if (faults.contains(Fault.HASTY))
-            return red(module, inputs, outcome.messages(), "первые ошибки", true);
+            return red(module, inputs, outcome.messages(), "first errors", true);
         // Объявления, созданные плагином, по тексту не увидеть.
         if (unit.plugins().stream().anyMatch(this::declares) || inputs.sources.keySet().stream().anyMatch(f -> !f.endsWith(".kt")))
             return null;
@@ -556,7 +556,7 @@ final class Checks {
         if (needed == null)
             return null;
         if (outcome.last().containsAll(needed))
-            return red(module, inputs, outcome.messages(), "первые ошибки: " + needed.size(), true);
+            return red(module, inputs, outcome.messages(), "first errors: " + needed.size(), true);
         // Почти весь модуль быстрее собрать целиком: тогда и список будет полный.
         if (needed.size() > Math.max(1, inputs.sources.size() / 3))
             return null;
@@ -570,9 +570,9 @@ final class Checks {
                 return null;
             if (again.green() && again.recompiled().containsAll(needed)) {
                 kept = true;
-                return keep(compiler, root, module, inputs, folder, merge(base, inputs, again), "частично: " + again.recompiled().size() + " со второй попытки");
+                return keep(compiler, root, module, inputs, folder, merge(base, inputs, again), "partial: " + again.recompiled().size() + " on the second try");
             }
-            return !again.green() && again.last().containsAll(needed) ? red(module, inputs, again.messages(), "первые ошибки: " + needed.size(), true) : null;
+            return !again.green() && again.last().containsAll(needed) ? red(module, inputs, again.messages(), "first errors: " + needed.size(), true) : null;
         } finally {
             if (!kept)
                 Projects.delete(folder);
@@ -604,11 +604,11 @@ final class Checks {
             if (!same(unit, root, inputs))
                 return null;
             if (!outcome.green())
-                return red(module, inputs, outcome.messages(), "полностью: ошибки", false);
+                return red(module, inputs, outcome.messages(), "full: errors", false);
         } finally {
             Projects.delete(folder);
         }
-        return full(unit, root, upstream, compiler, module, inputs, "полностью: частичная ошиблась");
+        return full(unit, root, upstream, compiler, module, inputs, "full: the partial one was wrong");
     }
 
     private Answer full(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs, String how) throws IOException {
@@ -688,14 +688,14 @@ final class Checks {
             });
             state.bytes = states.publish(state.folder, state.module.name, state.inputs, state.abi, state.warnings, shapes, reach);
         } catch (IOException | RuntimeException error) {
-            System.err.println("состояние не записано: " + error);
+            System.err.println("the state was not written: " + error);
         } finally {
             release(state);
         }
         try {
             trim();
         } catch (IOException | RuntimeException error) {
-            System.err.println("старые состояния не удалены: " + error);
+            System.err.println("old states were not removed: " + error);
         }
     }
 
@@ -854,8 +854,8 @@ final class Checks {
         var runtime = Runtime.getRuntime();
         var checks = new TreeMap<String, Object>();
         counts.forEach((how, count) -> checks.put(how, count.get()));
-        var hits = counts.get("кэш") instanceof AtomicLong count ? count.get() : 0;
-        var all = counts.entrySet().stream().filter(e -> !e.getKey().equals("испорчено")).mapToLong(e -> e.getValue().get()).sum();
+        var hits = counts.get("cache") instanceof AtomicLong count ? count.get() : 0;
+        var all = counts.entrySet().stream().filter(e -> !e.getKey().equals("damaged")).mapToLong(e -> e.getValue().get()).sum();
         var result = new LinkedHashMap<String, Object>();
         result.put("busyCores", (double) Turn.running());
         result.put("waitingProjects", Turn.waiting());
@@ -868,8 +868,6 @@ final class Checks {
                 return m.states.size();
             }
         }).sum());
-        result.put("rootChecks", all);
-        result.put("fullChecks", checks.entrySet().stream().filter(e -> e.getKey().startsWith("полностью")).collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
         result.put("compilers", compilers.size());
         result.put("gradleRuns", projects.gradleRuns);
         result.put("checks", checks);

@@ -99,7 +99,7 @@ final class Main {
             try {
                 call.enter();
                 response = dispatch(request, checks);
-            } catch (Call.Cancelled | Plan.Unsupported | Compiler.Broken reason) {
+            } catch (Call.Cancelled | Plan.Unsupported | Compiler.Broken | Projects.Failed reason) {
                 response = Map.of("exitCode", 1, "error", reason.getMessage());
             } catch (Throwable error) {
                 var trace = new StringWriter();

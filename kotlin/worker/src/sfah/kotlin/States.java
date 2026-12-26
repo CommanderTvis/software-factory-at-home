@@ -67,7 +67,7 @@ final class States {
         // Сначала блокировка, потом папка: папку без блокировки сосед вправе забрать.
         lock = tryLock(all.resolve(name + ".lock"));
         if (lock == null)
-            throw new IOException("не удалось занять " + name);
+            throw new IOException("cannot take " + name);
         own = Files.createDirectory(all.resolve(name));
     }
 

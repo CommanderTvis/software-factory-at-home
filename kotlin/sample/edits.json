@@ -1,5 +1,12 @@
 [
   {
+    "name": "input-file",
+    "kind": "changed options",
+    "file": "logic/options.txt",
+    "from": "-Xjsr305=warn\n",
+    "to": "-Xjsr305=warn\n-Werror\n"
+  },
+  {
     "name": "body-core",
     "kind": "body",
     "file": "core/src/main/kotlin/core/Service.kt",
@@ -19,6 +26,20 @@
     "file": "core/src/main/kotlin/core/Service.kt",
     "from": "        val unusedHere = argument.length\n",
     "to": ""
+  },
+  {
+    "name": "inferred-elsewhere",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Chain.kt",
+    "from": "fun origin(): String = \"a\"\n\nfun end(): String = middle()\n",
+    "to": "fun origin() = 1\n\nfun end(): Int = middle()\n"
+  },
+  {
+    "name": "inferred-elsewhere-error",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Chain.kt",
+    "from": "fun origin(): String = \"a\"\n",
+    "to": "fun origin(required: Int): String = required\n"
   },
   {
     "name": "body-error",

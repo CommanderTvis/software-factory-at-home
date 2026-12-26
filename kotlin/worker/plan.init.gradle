@@ -53,15 +53,15 @@ def producers(project, task) {
 
 /** null — задаче хватает файлов сборки. Иначе причина: KSP, kapt и подобные читают исходники, и их результат нельзя запомнить в плане. */
 def dependsOnSources(project, producer) {
-    if (producer.name ==~ /(kapt|ksp).*/) return 'это обработчик аннотаций'
+    if (producer.name ==~ /(kapt|ksp).*/) return 'it is an annotation processor'
     def roots = compilations(project).collectMany { c -> c.allKotlinSourceSets.collectMany { it.kotlin.srcDirs } }*.path
     def seen = [] as Set
     def queue = [producer]
     while (!queue.isEmpty()) {
         def task = queue.remove(0)
         if (!seen.add(task.path)) continue
-        if (task.class.name.contains('KotlinCompile') || task.class.name.contains('JavaCompile')) return "нужны собранные классы, ${task.path}"
-        if (task.inputs.files.files.any { file -> roots.any { (file.path + '/').startsWith(it + '/') } }) return "читает исходники, ${task.path}"
+        if (task.class.name.contains('KotlinCompile') || task.class.name.contains('JavaCompile')) return "it needs compiled classes, ${task.path}"
+        if (task.inputs.files.files.any { file -> roots.any { (file.path + '/').startsWith(it + '/') } }) return "it reads sources, ${task.path}"
         queue.addAll(task.taskDependencies.getDependencies(task))
     }
     return null
@@ -72,7 +72,7 @@ def fill(project, task, unit) {
     unit.output = task.destinationDirectory.get().asFile.path
     unit.java = task.javaSources.files*.path
     unit.refused = producers(project, task).collect { p -> [p, dependsOnSources(project, p)] }.findAll { it[1] != null }.collect { "${it[0].path}: ${it[1]}".toString() }
-    if (project.tasks.names.any { it ==~ /(kapt|ksp).*Kotlin/ }) unit.refused.add('в модуле есть KSP или kapt')
+    if (project.tasks.names.any { it ==~ /(kapt|ksp).*Kotlin/ }) unit.refused.add('the module has KSP or kapt')
     def made = producers(project, task).collectMany { it.outputs.files.files }*.path
     def sources = task.sources.asFileTree.files
     unit.sources = sources*.path

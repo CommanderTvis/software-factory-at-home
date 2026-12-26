@@ -223,7 +223,7 @@ final class Compiler {
                         messages.add(message);
                     // Сообщение о файле, которого в проходе не было: разобрали что-то не так, верить нельзя.
                     if (message.path != null && !files.get(i).contains(message.path))
-                        return new Outcome(CompilationResult.COMPILATION_ERROR, List.of(), Set.of(), Set.of(), "непонятный журнал компилятора");
+                        return new Outcome(CompilationResult.COMPILATION_ERROR, List.of(), Set.of(), Set.of(), "the compiler log is not understood");
                 }
                 recompiled.addAll(files.get(i));
             }

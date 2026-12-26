@@ -24,7 +24,7 @@ return Host.Script(() =>
     if (!trial && setups.Length < Setup.All.Length)
         throw new Refusal("с --setup нужна --out: неполные данные не заменяют полные");
     var target = options["--out"] ?? Host.At("kotlin/results");
-    string[] code = ["kotlin/measure.cs", "kotlin/lib", "kotlin/gradle", "kotlin/worker", "kotlin/subjects.json"];
+    string[] code = ["scripts/lib/KotlinWorker.cs", "kotlin/measure.cs", "kotlin/lib", "kotlin/gradle", "kotlin/worker", "kotlin/subjects.json"];
     if (!trial && Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
         throw new Refusal($"замер на незакоммиченном коде не повторить:\n{changed}");
 

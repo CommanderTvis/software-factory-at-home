@@ -7,5 +7,6 @@ dependencies {
 extensions.configure<KotlinJvmProjectExtension> {
     compilerOptions {
         freeCompilerArgs.add("-Xjsr305=warn")
+        freeCompilerArgs.addAll(file("options.txt").readLines())
     }
 }
