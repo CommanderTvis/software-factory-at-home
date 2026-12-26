@@ -1,0 +1,29 @@
+way	step	run	agent	seconds	step_start_ms	start_ms	end_ms	projects	cached_projects	reference_ms
+dotnet-build	first	1	1	84.55	0	0	84546			
+dotnet-build	second	1	2	42.09	87550	87550	129640			
+dotnet-build	second-again	1	2	13.47	132644	132644	146112			
+dotnet-build	both	1	1	119.47	0	0	119472			
+dotnet-build	both	1	2	120.97	0	0	120967			
+dotnet-build	both-again	1	1	26.52	123979	123979	150503			
+dotnet-build	both-again	1	2	26.09	123979	123979	150073			
+stock-errors	first	1	1	36.50	0	0	36501	40	0	2922
+stock-errors	second	1	2	36.95	39502	39502	76448	40	0	2941
+stock-errors	second-again	1	2	1.74	79451	79451	81193	40	39	179
+stock-errors	both	1	1	50.61	0	0	50605	40	0	3718
+stock-errors	both	1	2	51.69	0	0	51692	40	0	3739
+stock-errors	both-again	1	1	2.81	54695	54695	57509	40	39	166
+stock-errors	both-again	1	2	2.92	54695	54695	57610	40	39	164
+sfah-check	first	1	1	34.19	0	0	34189	40	0	
+sfah-check	second	1	2	0.69	37193	37193	37886	40	39	
+sfah-check	second-again	1	2	0.34	40889	40889	41232	40	39	
+sfah-check	both	1	1	35.25	0	0	35246	40	39	
+sfah-check	both	1	2	35.25	0	0	35247	40	0	
+sfah-check	both-again	1	1	0.41	38253	38253	38666	40	39	
+sfah-check	both-again	1	2	0.40	38253	38253	38650	40	39	
+sfah-build	first	1	1	65.46	0	0	65456			
+sfah-build	second	1	2	45.06	68461	68461	113525			
+sfah-build	second-again	1	2	14.52	116531	116531	131052			
+sfah-build	both	1	1	98.80	0	0	98801			
+sfah-build	both	1	2	99.59	0	0	99595			
+sfah-build	both-again	1	1	25.21	102606	102606	127813			
+sfah-build	both-again	1	2	25.06	102606	102606	127662			
