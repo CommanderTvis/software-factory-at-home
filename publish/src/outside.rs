@@ -9,6 +9,7 @@ use std::{env, fs, io};
 use serde::{Deserialize, Serialize};
 
 use crate::publish::hashes::{Hashes, hex, text_hash};
+use crate::publish::planted;
 
 /// Что из внешнего нужно именно этой публикации. Остальное одинаково для всех.
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
@@ -192,6 +193,15 @@ pub fn packages() -> PathBuf {
 }
 
 pub fn processor() -> io::Result<String> {
+    if cfg!(feature = "planted")
+        && let Ok(other) = env::var("SFAH_PUBLISH_PROCESSOR")
+    {
+        return Ok(if planted("processor") {
+            String::new()
+        } else {
+            other
+        });
+    }
     #[cfg(target_os = "macos")]
     let text = {
         let output = std::process::Command::new("/usr/sbin/sysctl")
@@ -250,6 +260,9 @@ pub fn listing(
         data.join("Microsoft/MSBuild"),
         home().join("Library/Application Support/Microsoft/MSBuild"),
     ]);
+    if planted("packages") {
+        whole.retain(|folder| !needs.packages.contains(folder));
+    }
     for folder in whole {
         lines.push(format!(
             "{}\t{}",

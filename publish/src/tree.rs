@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 
 use crate::publish::hashes::{Hashes, hex, text_hash};
+use crate::publish::planted;
 
 pub struct Entry {
     /// Путь от корня с прямыми чертами.
@@ -63,7 +64,8 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn directory(&mut self, directory: &Path) -> io::Result<()> {
+    /// `is_inside` — папка лежит в папке проекта.
+    fn directory(&mut self, directory: &Path, is_inside: bool) -> io::Result<()> {
         let mut nested = Vec::new();
         let mut has_project = false;
         for entry in fs::read_dir(directory)? {
@@ -83,6 +85,7 @@ impl Walk<'_> {
         if has_project {
             self.projects.push(directory.to_path_buf());
         }
+        let is_inside = is_inside || has_project;
         for path in nested {
             let is_output = has_project
                 && matches!(
@@ -92,11 +95,15 @@ impl Walk<'_> {
             if is_output || self.skipped.contains(&path) {
                 continue;
             }
-            if self.ignored.contains(&path) {
+            // Внутри проекта файлы собираются по маске `**`, и git ей не указ. Папки с точкой маска не берёт.
+            let is_hidden = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+            if self.ignored.contains(&path) && (!is_inside || is_hidden || planted("ignored")) {
                 self.left.push(path);
                 continue;
             }
-            self.directory(&path)?;
+            self.directory(&path, is_inside)?;
         }
         Ok(())
     }
@@ -120,7 +127,7 @@ impl Tree {
             projects: Vec::new(),
             left: Vec::new(),
         };
-        walk.directory(root)?;
+        walk.directory(root, false)?;
         let mut text = rules(&walk.files)?;
         // Названная в проекте папка могла попасть в сборку, даже если git её не хранит. В ней могут найтись новые правила, отсюда повтор.
         while let Some(at) = walk.left.iter().position(|path| {
@@ -129,7 +136,7 @@ impl Tree {
         }) {
             let path = walk.left.swap_remove(at);
             let before = walk.files.clone();
-            walk.directory(&path)?;
+            walk.directory(&path, false)?;
             text.push_str(&rules(&walk.files.difference(&before).cloned().collect())?);
         }
         for path in tracked {
@@ -137,6 +144,9 @@ impl Tree {
             if fs::symlink_metadata(&path).is_ok_and(|data| !data.is_dir()) {
                 walk.files.insert(path);
             }
+        }
+        if planted("native") {
+            walk.files.retain(|path| extension(path) != "c");
         }
         let files: Vec<PathBuf> = walk.files.into_iter().collect();
         let mut links = HashSet::new();
@@ -207,10 +217,11 @@ impl Tree {
             .iter()
             .map(|entry| {
                 let path = Path::new(&entry.name);
-                let is_code = CODE.contains(&extension(path).as_str())
-                    && !path.file_name().is_some_and(|name| {
-                        self.text.contains(&name.to_string_lossy().to_lowercase())
-                    });
+                let is_code = planted("restore")
+                    || CODE.contains(&extension(path).as_str())
+                        && !path.file_name().is_some_and(|name| {
+                            self.text.contains(&name.to_string_lossy().to_lowercase())
+                        });
                 format!(
                     "{}\t{}\n",
                     entry.name,

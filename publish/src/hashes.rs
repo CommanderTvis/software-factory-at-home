@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::publish::planted;
 use sha2::{Digest, Sha256};
 
 pub type Hash = [u8; 32];
@@ -208,7 +209,10 @@ fn look(path: &Path, known: Option<&Found>) -> io::Result<Look> {
     };
     let stat = Stat::of(&data);
     if let Some(known) = known
-        && known.stat == stat
+        && (known.stat == stat
+            || planted("time")
+                && known.stat.modified == stat.modified
+                && known.stat.size == stat.size)
     {
         return Ok(Look {
             found: Some(*known),

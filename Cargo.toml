@@ -31,6 +31,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 
+[features]
+# Известные ошибки для `mise run publish:prove`: их включает SFAH_PUBLISH_BUG, а проверки обязаны их найти. В обычной сборке их нет.
+planted = []
+
 [dev-dependencies]
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tempfile = "3"

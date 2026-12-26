@@ -10,6 +10,7 @@ use memchr::memmem;
 
 use crate::publish::facts::places;
 use crate::publish::hashes::{self, hash_file, hex, text_hash};
+use crate::publish::planted;
 use crate::publish::store::{Record, Stamp, Store};
 
 /// Свойства со значением, похожим на дату или содержащим начало текущего коммита.
@@ -73,7 +74,7 @@ pub fn refusal(
 ) -> io::Result<String> {
     for stamp in stamps {
         let name = stamp.name.to_lowercase();
-        if let Some(place) = other_use(projects, &name) {
+        if let Some(place) = other_use(projects, &name).filter(|_| !planted("stamp-use")) {
             return Ok(format!("a project uses it in `{place}`"));
         }
         // Сам SDK делает из InformationalVersion только атрибут, а в машинную программу другого пути у неё нет.
@@ -237,7 +238,7 @@ pub fn apply(
         if places.is_empty() {
             return Err(io::Error::other(format!("{} has no stamp", file.name)));
         }
-        for (at, value) in places {
+        for (at, value) in places.into_iter().filter(|_| !planted("stamp-old")) {
             data[at..at + value.len()].copy_from_slice(value.as_bytes());
         }
         fs::create_dir_all(scratch)?;

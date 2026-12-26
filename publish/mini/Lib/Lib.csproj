@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="text.res" LogicalName="text" />
+  </ItemGroup>
+</Project>

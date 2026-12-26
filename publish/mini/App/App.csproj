@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <VersionStamp Condition="'$(VersionStamp)' == ''">none</VersionStamp>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Lib/Lib.csproj" />
+    <PackageReference Include="Serilog" Version="4.4.2" />
+    <AssemblyMetadata Include="VersionStamp" Value="$(VersionStamp)" />
+    <AssemblyMetadata Include="Flavor" Value="$(FLAVOR)" />
+    <Content Include="../Data/*.txt" LinkBase="Data" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- extra -->
+  <!-- A check stops the build here to change a source in the middle of it. -->
+  <Target Name="Hold" BeforeTargets="BeforeBuild" Condition="'$(HOLD)' != ''">
+    <Exec Command="touch '$(HOLD).ready'; while [ ! -f '$(HOLD).go' ]; do sleep 0.1; done" />
+  </Target>
+  <Target Name="Native" BeforeTargets="ComputeResolvedFilesToPublishList" Inputs="../native/hash.c" Outputs="$(IntermediateOutputPath)libminihash.so">
+    <Exec Command="clang -shared -fPIC -O2 -o &quot;$(IntermediateOutputPath)libminihash.so&quot; ../native/hash.c" />
+  </Target>
+  <Target Name="NativeFile" AfterTargets="Native">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(IntermediateOutputPath)libminihash.so" RelativePath="libminihash.so" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

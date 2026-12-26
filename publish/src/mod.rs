@@ -2,6 +2,7 @@
 //! остальные сразу передаёт настоящему dotnet. Если всё, от чего зависит результат, уже встречалось на этой машине, он берётся готовым.
 //! Иначе работает настоящая команда, а её результат запоминается. Описание: docs/publish.md.
 
+mod aside;
 mod command;
 mod facts;
 mod hashes;
@@ -21,6 +22,7 @@ use std::{env, fs, io, thread};
 use serde::{Deserialize, Serialize};
 
 use crate::paths;
+use crate::publish::aside::{Aside, folder_of};
 use command::{Order, Verb};
 use facts::Facts;
 use hashes::{Hashes, hash_file, hex, now, text_hash, write_whole};
@@ -84,6 +86,11 @@ impl Times {
 }
 
 /// Вызов под именем dotnet.
+/// Включена ли известная ошибка: проверки обязаны её найти. Вне сборки с признаком `planted` ошибок нет.
+pub fn planted(name: &str) -> bool {
+    cfg!(feature = "planted") && env::var("SFAH_PUBLISH_BUG").is_ok_and(|value| value == name)
+}
+
 pub fn front(args: Vec<OsString>) -> ExitCode {
     let Some(real) = real_dotnet() else {
         eprintln!("{PREFIX} there is no other dotnet in PATH");
@@ -135,6 +142,34 @@ fn code(status: std::process::ExitStatus) -> ExitCode {
             .and_then(|code| u8::try_from(code).ok())
             .unwrap_or(1),
     )
+}
+
+/// Запускает команду и дожидается её. Ctrl+C получают и dotnet, и мы: он завершается сам, а мы возвращаем папку результата в порядок.
+/// SIGTERM приходит только нам, поэтому передаётся дальше.
+fn wait_for(command: &mut Command) -> io::Result<std::process::ExitStatus> {
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        static CHILD: AtomicI32 = AtomicI32::new(0);
+        extern "C" fn pass_on(signal: libc::c_int) {
+            let child = CHILD.load(Ordering::Relaxed);
+            if signal == libc::SIGTERM && child > 0 {
+                unsafe { libc::kill(child, signal) };
+            }
+        }
+        let handler: extern "C" fn(libc::c_int) = pass_on;
+        // Обработчик, а не SIG_IGN: пренебрежение сигналом досталось бы и самому dotnet.
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            unsafe { libc::signal(signal, handler as libc::sighandler_t) };
+        }
+        let mut child = command.spawn()?;
+        CHILD.store(child.id() as i32, Ordering::Relaxed);
+        let status = child.wait();
+        CHILD.store(0, Ordering::Relaxed);
+        status
+    }
+    #[cfg(not(unix))]
+    command.status()
 }
 
 /// Следующий dotnet в PATH после нашего.
@@ -205,6 +240,9 @@ impl Session {
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
         let mut hashes = Hashes::load(folder.join("hashes"));
+        if let Some(output) = &order.output {
+            Aside::recover(output)?;
+        }
         times.mark("load");
 
         let before = Snapshot::take(&root, &order, &state, &mut hashes)?;
@@ -299,7 +337,7 @@ impl Session {
                 );
                 continue;
             }
-            if record.environment != self.environment {
+            if record.environment != self.environment && !planted("environment") {
                 let changed: BTreeSet<&String> = record
                     .environment
                     .iter()
@@ -325,7 +363,7 @@ impl Session {
                 );
                 continue;
             }
-            if !record.bound.is_empty() && record.root != self.root {
+            if !record.bound.is_empty() && record.root != self.root && !planted("bound") {
                 miss(
                     4,
                     format!("built in {}, and {}", record.root.display(), record.bound),
@@ -333,7 +371,9 @@ impl Session {
                 continue;
             }
             if record.commit.as_ref().is_some_and(|commit| {
-                *commit != self.before.commit.tags && *commit != self.before.commit.all
+                *commit != self.before.commit.tags
+                    && *commit != self.before.commit.all
+                    && !planted("commit")
             }) {
                 miss(3, format!("another commit, and {}", record.commit_reason));
                 continue;
@@ -420,7 +460,7 @@ impl Session {
 
     fn say(&self, record: &Record, count: usize) {
         let (from, to) = (record.root.to_string_lossy(), self.root.to_string_lossy());
-        for warning in &record.warnings {
+        for warning in record.warnings.iter().filter(|_| !planted("warnings")) {
             println!("{}", warning.replace(from.as_ref(), &to));
         }
         let place = if count == 0 {
@@ -479,7 +519,7 @@ impl Session {
             .filter(|(name, _)| !names.contains_key(*name))
         {
             let path = output.join(name);
-            if path.is_file() && hex(&hash_file(&path)?) == *hash {
+            if path.is_file() && hex(&hash_file(&path)?) == *hash && !planted("leftover") {
                 fs::remove_file(&path)?;
                 removed += 1;
             }
@@ -494,7 +534,7 @@ impl Session {
     /// Файлы восстановления называют полные пути. В другой рабочей копии корень в них заменяется, а отпечаток NuGet остаётся соседским:
     /// он не совпадёт, и настоящее восстановление, если до него дойдёт, проверит всё заново.
     fn deliver_restore(&mut self, record: &Record) -> io::Result<usize> {
-        if record.root == self.root {
+        if record.root == self.root || planted("root") {
             let files: Vec<(PathBuf, Stored)> = record
                 .files
                 .iter()
@@ -557,16 +597,33 @@ impl Session {
                 .into(),
             );
         }
-        let (began, clock) = (now(), Instant::now());
-        // Ctrl+C получают оба: dotnet завершается сам, а мы дожидаемся его ответа.
-        let status = match Command::new(&self.real)
-            .args(&words)
-            .env(INSIDE, "1")
-            .status()
+        let output =
+            self.order.output.clone().filter(|output| {
+                self.order.verb == Verb::Publish && !self.root.starts_with(output)
+            });
+        let ours = output
+            .as_ref()
+            .and_then(|output| self.state.outputs.get(output))
+            .cloned()
+            .unwrap_or_default();
+        let aside = match output
+            .map(|output| Aside::take(&output, (!ours.is_empty()).then_some(&ours)))
+            .transpose()
         {
+            Ok(aside) => aside,
+            Err(error) => {
+                eprintln!("{PREFIX} {error}");
+                return ExitCode::from(1);
+            }
+        };
+        let (began, clock) = (now(), Instant::now());
+        let status = match wait_for(Command::new(&self.real).args(&words).env(INSIDE, "1")) {
             Ok(status) => status,
             Err(error) => {
                 eprintln!("{PREFIX} {}: {error}", self.real.display());
+                if let Some(Err(error)) = aside.map(|aside| aside.put_back(&BTreeMap::new())) {
+                    eprintln!("{PREFIX} {error}");
+                }
                 return ExitCode::from(126);
             }
         };
@@ -579,6 +636,15 @@ impl Session {
             if let Err(error) = result {
                 eprintln!("{PREFIX} the result is not kept: {error}");
             }
+        }
+        // После записи: возвращённый файл выглядел бы новым.
+        let stale = if status.success() {
+            ours
+        } else {
+            BTreeMap::new()
+        };
+        if let Some(Err(error)) = aside.map(|aside| aside.put_back(&stale)) {
+            eprintln!("{PREFIX} {error}");
         }
         let _ = fs::remove_file(&log);
         let _ = self.hashes.save();
@@ -604,7 +670,13 @@ impl Session {
             .clone()
             .filter(|observed| observed.state == state);
         let mut count = 0;
-        for entry in &self.before.tree.entries {
+        for entry in self
+            .before
+            .tree
+            .entries
+            .iter()
+            .filter(|_| !planted("refresh"))
+        {
             let path = self.root.join(&entry.name);
             let Ok(data) = fs::metadata(&path) else {
                 continue;
@@ -663,7 +735,7 @@ impl Session {
             self.state.outputs.entry(output.clone()).or_default();
         }
         let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
-        if after.listing != self.before.listing {
+        if after.listing != self.before.listing && !planted("race") {
             return refuse(named(
                 &tree::difference(&self.before.listing, &after.listing),
                 "the sources changed during the build",
@@ -821,11 +893,6 @@ impl Session {
         let mut files = Vec::new();
         list(output, &mut files)?;
         files.sort();
-        let earlier = self
-            .state
-            .outputs
-            .get(output)
-            .filter(|known| !known.is_empty());
         let mut names = Vec::new();
         for path in files {
             if fs::symlink_metadata(&path)?.is_symlink() {
@@ -836,11 +903,6 @@ impl Session {
                 || facts.copies.contains(&path)
             {
                 names.push(name);
-            } else if earlier.is_none_or(|known| known.contains_key(&name)) {
-                return Err(io::Error::other(format!(
-                    "{} was there before this publish, delete the output folder once",
-                    path.display()
-                )));
             }
         }
         Ok(names)
@@ -897,6 +959,8 @@ impl Snapshot {
     fn take(root: &Path, order: &Order, state: &State, hashes: &mut Hashes) -> io::Result<Self> {
         let mut skipped: Vec<PathBuf> = state.outputs.keys().cloned().collect();
         skipped.extend(order.output.clone());
+        let asides: Vec<PathBuf> = skipped.iter().map(|output| folder_of(output)).collect();
+        skipped.extend(asides);
         let (tree, commit) = thread::scope(|scope| {
             let commit = scope.spawn(|| Commit::read(root));
             (Tree::scan(root, &skipped, hashes), commit.join().unwrap())
@@ -931,6 +995,9 @@ fn key_of(order: &Order, root: &Path, current: &Path, stamps: &[Stamp]) -> Strin
         name_from(root, current)
     );
     for word in &order.args {
+        if planted("options") && word.starts_with("-p:") {
+            continue;
+        }
         let mut word = word.replace(root_text.as_ref(), "{root}");
         for stamp in stamps {
             word = word.replace(
