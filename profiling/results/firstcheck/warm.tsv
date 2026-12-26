@@ -1,0 +1,131 @@
+subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
+roslyn	full check without the cache, cold	stock	1	14238	44024	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	1	20221	73590	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	1	18373	67383	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	1	8189	28625	0	0	0	0	0
+roslyn	first check, warm process	stock	1	7076	24503	0	0	0	0	0
+roslyn	full check without the cache, cold	now	1	11113	39170	0	0	0	0	0
+roslyn	full check without the cache, warm	now	1	6463	24290	0	0	0	0	0
+roslyn	full check without the cache, warm	now	1	5238	21040	0	0	0	0	0
+roslyn	full check without the cache, warm	now	1	5695	22520	0	0	0	0	0
+roslyn	first check, warm process	now	1	4949	18550	0	0	0	0	0
+roslyn	full check without the cache, cold	now	2	11236	39970	0	0	0	0	0
+roslyn	full check without the cache, warm	now	2	6273	24460	0	0	0	0	0
+roslyn	full check without the cache, warm	now	2	5342	21390	0	0	0	0	0
+roslyn	full check without the cache, warm	now	2	5514	21690	0	0	0	0	0
+roslyn	first check, warm process	now	2	4912	17610	0	0	0	0	0
+roslyn	full check without the cache, cold	stock	2	16388	52664	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	2	17842	65053	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	2	12159	42869	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	2	9965	35048	0	0	0	0	0
+roslyn	first check, warm process	stock	2	8331	28288	0	0	0	0	0
+roslyn	full check without the cache, cold	stock	3	16335	51895	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	3	20322	73890	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	3	12727	45580	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	3	10663	37196	0	0	0	0	0
+roslyn	first check, warm process	stock	3	8465	29684	0	0	0	0	0
+roslyn	full check without the cache, cold	now	3	10858	38020	0	0	0	0	0
+roslyn	full check without the cache, warm	now	3	6156	24140	0	0	0	0	0
+roslyn	full check without the cache, warm	now	3	5534	22040	0	0	0	0	0
+roslyn	full check without the cache, warm	now	3	5475	21480	0	0	0	0	0
+roslyn	first check, warm process	now	3	5219	19060	0	0	0	0	0
+roslyn	full check without the cache, cold	now	4	11117	39220	0	0	0	0	0
+roslyn	full check without the cache, warm	now	4	6458	24770	0	0	0	0	0
+roslyn	full check without the cache, warm	now	4	5565	22590	0	0	0	0	0
+roslyn	full check without the cache, warm	now	4	5270	20950	0	0	0	0	0
+roslyn	first check, warm process	now	4	5320	19450	0	0	0	0	0
+roslyn	full check without the cache, cold	stock	4	16518	53770	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	4	19190	68196	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	4	12592	45305	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	4	9714	33508	0	0	0	0	0
+roslyn	first check, warm process	stock	4	8535	29519	0	0	0	0	0
+roslyn	full check without the cache, cold	stock	5	15442	50246	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	5	20200	73973	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	5	12787	45092	0	0	0	0	0
+roslyn	full check without the cache, warm	stock	5	10433	37022	0	0	0	0	0
+roslyn	first check, warm process	stock	5	7864	26976	0	0	0	0	0
+roslyn	full check without the cache, cold	now	5	10692	37500	0	0	0	0	0
+roslyn	full check without the cache, warm	now	5	5920	23400	0	0	0	0	0
+roslyn	full check without the cache, warm	now	5	5212	21160	0	0	0	0	0
+roslyn	full check without the cache, warm	now	5	4765	19150	0	0	0	0	0
+roslyn	first check, warm process	now	5	5180	18710	0	0	0	0	0
+eshop	full check without the cache, cold	stock	1	4385	13602	0	0	0	0	0
+eshop	full check without the cache, warm	stock	1	3401	12463	0	0	0	0	0
+eshop	full check without the cache, warm	stock	1	3729	13604	0	0	0	0	0
+eshop	full check without the cache, warm	stock	1	3651	13643	0	0	0	0	0
+eshop	first check, warm process	stock	1	3572	13809	0	0	0	0	0
+eshop	full check without the cache, cold	now	1	5888	18460	0	0	0	0	0
+eshop	full check without the cache, warm	now	1	2861	12920	0	0	0	0	0
+eshop	full check without the cache, warm	now	1	2388	11700	0	0	0	0	0
+eshop	full check without the cache, warm	now	1	2823	12800	0	0	0	0	0
+eshop	first check, warm process	now	1	1708	5350	0	0	0	0	0
+eshop	full check without the cache, cold	now	2	5429	18170	0	0	0	0	0
+eshop	full check without the cache, warm	now	2	3101	14520	0	0	0	0	0
+eshop	full check without the cache, warm	now	2	2486	12410	0	0	0	0	0
+eshop	full check without the cache, warm	now	2	2263	10020	0	0	0	0	0
+eshop	first check, warm process	now	2	1758	5480	0	0	0	0	0
+eshop	full check without the cache, cold	stock	2	4172	13372	0	0	0	0	0
+eshop	full check without the cache, warm	stock	2	3322	12424	0	0	0	0	0
+eshop	full check without the cache, warm	stock	2	3504	13524	0	0	0	0	0
+eshop	full check without the cache, warm	stock	2	3243	12523	0	0	0	0	0
+eshop	first check, warm process	stock	2	3386	13101	0	0	0	0	0
+eshop	full check without the cache, cold	stock	3	3939	13224	0	0	0	0	0
+eshop	full check without the cache, warm	stock	3	3362	12839	0	0	0	0	0
+eshop	full check without the cache, warm	stock	3	3404	13193	0	0	0	0	0
+eshop	full check without the cache, warm	stock	3	3663	14130	0	0	0	0	0
+eshop	first check, warm process	stock	3	3825	14652	0	0	0	0	0
+eshop	full check without the cache, cold	now	3	5511	18350	0	0	0	0	0
+eshop	full check without the cache, warm	now	3	3099	13680	0	0	0	0	0
+eshop	full check without the cache, warm	now	3	2341	12640	0	0	0	0	0
+eshop	full check without the cache, warm	now	3	2603	11410	0	0	0	0	0
+eshop	first check, warm process	now	3	1684	5190	0	0	0	0	0
+eshop	full check without the cache, cold	now	4	5425	18420	0	0	0	0	0
+eshop	full check without the cache, warm	now	4	4086	14930	0	0	0	0	0
+eshop	full check without the cache, warm	now	4	2574	12730	0	0	0	0	0
+eshop	full check without the cache, warm	now	4	2227	11410	0	0	0	0	0
+eshop	first check, warm process	now	4	1806	5780	0	0	0	0	0
+eshop	full check without the cache, cold	stock	4	4435	14101	0	0	0	0	0
+eshop	full check without the cache, warm	stock	4	3437	13173	0	0	0	0	0
+eshop	full check without the cache, warm	stock	4	3279	12528	0	0	0	0	0
+eshop	full check without the cache, warm	stock	4	3139	11454	0	0	0	0	0
+eshop	first check, warm process	stock	4	3388	12240	0	0	0	0	0
+eshop	full check without the cache, cold	stock	5	3927	12717	0	0	0	0	0
+eshop	full check without the cache, warm	stock	5	3539	13427	0	0	0	0	0
+eshop	full check without the cache, warm	stock	5	3582	13621	0	0	0	0	0
+eshop	full check without the cache, warm	stock	5	3272	12454	0	0	0	0	0
+eshop	first check, warm process	stock	5	3437	12871	0	0	0	0	0
+eshop	full check without the cache, cold	now	5	5344	17250	0	0	0	0	0
+eshop	full check without the cache, warm	now	5	2572	12160	0	0	0	0	0
+eshop	full check without the cache, warm	now	5	2446	13050	0	0	0	0	0
+eshop	full check without the cache, warm	now	5	2414	11370	0	0	0	0	0
+eshop	first check, warm process	now	5	1797	5720	0	0	0	0	0
+orchard	full check without the cache, cold	stock	1	76310	226352	0	0	0	0	0
+orchard	full check without the cache, warm	stock	1	34027	108750	0	0	0	0	0
+orchard	full check without the cache, warm	stock	1	28846	90077	0	0	0	0	0
+orchard	full check without the cache, warm	stock	1	27377	79773	0	0	0	0	0
+orchard	first check, warm process	stock	1	26361	73678	0	0	0	0	0
+orchard	full check without the cache, cold	now	1	57627	180040	0	0	0	0	0
+orchard	full check without the cache, warm	now	1	46055	130770	0	0	0	0	0
+orchard	full check without the cache, warm	now	1	45137	127440	0	0	0	0	0
+orchard	full check without the cache, warm	now	1	46502	129680	0	0	0	0	0
+orchard	first check, warm process	now	1	32761	98260	0	0	0	0	0
+orchard	full check without the cache, cold	now	2	60558	188840	0	0	0	0	0
+orchard	full check without the cache, warm	now	2	46622	133260	0	0	0	0	0
+orchard	full check without the cache, warm	now	2	51154	142730	0	0	0	0	0
+orchard	full check without the cache, warm	now	2	48801	139830	0	0	0	0	0
+orchard	first check, warm process	now	2	32631	99320	0	0	0	0	0
+orchard	full check without the cache, cold	stock	2	76428	238052	0	0	0	0	0
+orchard	full check without the cache, warm	stock	2	35605	111191	0	0	0	0	0
+orchard	full check without the cache, warm	stock	2	30440	95191	0	0	0	0	0
+orchard	full check without the cache, warm	stock	2	28015	78774	0	0	0	0	0
+orchard	first check, warm process	stock	2	27571	77033	0	0	0	0	0
+orchard	full check without the cache, cold	stock	3	78234	244417	0	0	0	0	0
+orchard	full check without the cache, warm	stock	3	41089	128932	0	0	0	0	0
+orchard	full check without the cache, warm	stock	3	30560	97781	0	0	0	0	0
+orchard	full check without the cache, warm	stock	3	27853	77718	0	0	0	0	0
+orchard	first check, warm process	stock	3	26931	75445	0	0	0	0	0
+orchard	full check without the cache, cold	now	3	61012	189990	0	0	0	0	0
+orchard	full check without the cache, warm	now	3	48016	135640	0	0	0	0	0
+orchard	full check without the cache, warm	now	3	48005	135040	0	0	0	0	0
+orchard	full check without the cache, warm	now	3	47652	133030	0	0	0	0	0
+orchard	first check, warm process	now	3	32351	98240	0	0	0	0	0

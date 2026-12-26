@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T04:28Z",
+      "command": "dotnet run --file profiling/firstcheck/run.cs -- measure calculated",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "fd187d8273009bcb397e2e1fba68539302f23d29",
+        "worker": "7744aef0420d9b8639dbdcabe96a4200b801aab4",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "scripts/precompile.cs": "feca23e540345f3c2dd1647cdd914c4777369013",
+        "profiling/firstcheck": "411b5c1491a0c6c4816d6e7cb6413063967c3b4e"
+      },
+      "sources": {
+        "roslyn": "github.com/dotnet/dotnet src/roslyn 297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "eshop": "github.com/dotnet/eShop f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "orchard": "github.com/OrchardCMS/OrchardCore 61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
+      "memory_budget_mb": "6000"
+    }
+  ],
+  "files": {
+    "calculated.tsv": "9fd520b0f976604351578682e61ed249f1a4ee6209e1500b4803e69ed8a26ca6"
+  }
+}

@@ -1,0 +1,131 @@
+subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
+roslyn	shipped	now	1	9526	33340	0	0	1222	13107	495
+roslyn	IL instead of machine code	il	1	11995	40790	0	0	3755	34672	417
+roslyn	early tiering: no delay, 30 calls	now	1	9603	34570	0	0	9596	26210	508
+roslyn	early tiering: no delay, 3000 calls	now	1	8168	27940	0	0	6410	20862	487
+roslyn	dynamic PGO on	now	1	13865	49040	0	0	2334	13863	434
+roslyn	tiered compilation off	now	1	10283	33200	0	0	2484	6156	497
+roslyn	quick JIT for loops off	now	1	10025	33470	0	0	1794	11146	484
+roslyn	workstation GC	now	1	12534	39350	0	0	2138	12968	1859
+roslyn	non-concurrent GC	now	1	10034	34030	0	0	1526	13695	455
+roslyn	thread stacks of 1.5 MB, not 8 MB	stack	1	10841	37980	0	0	1630	13277	463
+roslyn	nothing recorded for reuse	norecord	1	9543	33190	0	0	1401	13167	548
+roslyn	2 cores	now	1	17252	32810	0	0	2168	13562	935
+roslyn	1 core	now	1	34884	34810	0	0	1747	12597	1902
+roslyn	1 core	now	2	32716	32640	0	0	1746	12580	1750
+roslyn	2 cores	now	2	17324	32800	0	0	2607	13636	887
+roslyn	nothing recorded for reuse	norecord	2	9688	33430	0	0	1229	12870	460
+roslyn	thread stacks of 1.5 MB, not 8 MB	stack	2	11510	39710	0	0	1892	13128	591
+roslyn	non-concurrent GC	now	2	10918	37150	0	0	1495	13007	556
+roslyn	workstation GC	now	2	14483	45950	0	0	2596	12915	2045
+roslyn	quick JIT for loops off	now	2	10497	35490	0	0	1981	11280	460
+roslyn	tiered compilation off	now	2	10512	33710	0	0	2329	6155	518
+roslyn	dynamic PGO on	now	2	13034	46900	0	0	1993	13836	533
+roslyn	early tiering: no delay, 3000 calls	now	2	8538	29280	0	0	6672	20895	544
+roslyn	early tiering: no delay, 30 calls	now	2	8850	31430	0	0	8853	25769	496
+roslyn	IL instead of machine code	il	2	13558	47210	0	0	4280	34900	518
+roslyn	shipped	now	2	10132	35390	0	0	1285	13058	514
+roslyn	shipped	now	3	10346	36030	0	0	1351	13063	582
+roslyn	IL instead of machine code	il	3	12151	40800	0	0	4028	35263	505
+roslyn	early tiering: no delay, 30 calls	now	3	9085	32590	0	0	9171	26408	479
+roslyn	early tiering: no delay, 3000 calls	now	3	8734	29620	0	0	6569	20898	607
+roslyn	dynamic PGO on	now	3	14649	51890	0	0	2641	13495	483
+roslyn	tiered compilation off	now	3	11454	36130	0	0	2492	6154	514
+roslyn	quick JIT for loops off	now	3	10537	35130	0	0	1851	11137	475
+roslyn	workstation GC	now	3	14060	44530	0	0	2209	13530	1871
+roslyn	non-concurrent GC	now	3	10302	36030	0	0	1368	13288	465
+roslyn	thread stacks of 1.5 MB, not 8 MB	stack	3	10414	35920	0	0	1227	13031	539
+roslyn	nothing recorded for reuse	norecord	3	11227	39080	0	0	1702	13325	541
+roslyn	2 cores	now	3	20023	38050	0	0	3483	13411	1003
+roslyn	1 core	now	3	34252	34180	0	0	1346	12748	1735
+roslyn	1 core	now	4	33019	32940	0	0	1821	12582	1726
+roslyn	2 cores	now	4	20266	37970	0	0	3619	13972	972
+roslyn	nothing recorded for reuse	norecord	4	10386	36440	0	0	1535	13256	524
+roslyn	thread stacks of 1.5 MB, not 8 MB	stack	4	10621	36570	0	0	1476	13116	493
+roslyn	non-concurrent GC	now	4	10536	37040	0	0	1712	13021	542
+roslyn	workstation GC	now	4	13553	42140	0	0	2298	12979	1891
+roslyn	quick JIT for loops off	now	4	10288	33120	0	0	2029	11727	563
+roslyn	tiered compilation off	now	4	11067	35280	0	0	2509	6156	555
+roslyn	dynamic PGO on	now	4	14090	49020	0	0	2278	13627	564
+roslyn	early tiering: no delay, 3000 calls	now	4	8059	27980	0	0	6182	20859	505
+roslyn	early tiering: no delay, 30 calls	now	4	9290	33100	0	0	9304	26344	547
+roslyn	IL instead of machine code	il	4	12357	41450	0	0	4394	34879	471
+roslyn	shipped	now	4	10482	36630	0	0	1151	12923	468
+roslyn	shipped	now	5	11192	39220	0	0	1546	13216	585
+roslyn	IL instead of machine code	il	5	13103	44450	0	0	4708	34866	489
+roslyn	early tiering: no delay, 30 calls	now	5	9303	33040	0	0	9330	26337	536
+roslyn	early tiering: no delay, 3000 calls	now	5	8343	28750	0	0	6849	20879	598
+roslyn	dynamic PGO on	now	5	13821	47400	0	0	2405	14040	515
+roslyn	tiered compilation off	now	5	11139	35270	0	0	2479	6169	572
+roslyn	quick JIT for loops off	now	5	10390	34760	0	0	1958	11341	465
+roslyn	workstation GC	now	5	12995	40700	0	0	2214	13000	2021
+roslyn	non-concurrent GC	now	5	10832	38030	0	0	1320	12914	486
+roslyn	thread stacks of 1.5 MB, not 8 MB	stack	5	10269	35160	0	0	1395	12963	428
+roslyn	nothing recorded for reuse	norecord	5	10852	37580	0	0	1593	13010	479
+roslyn	2 cores	now	5	16699	31720	0	0	2684	13677	855
+roslyn	1 core	now	5	33380	33290	0	0	1476	12672	1741
+eshop	shipped	now	1	3989	12350	0	0	2384	19812	294
+eshop	IL instead of machine code	il	1	5339	16690	0	0	6591	42202	319
+eshop	early tiering: no delay, 30 calls	now	1	4551	15060	0	0	7232	27107	328
+eshop	early tiering: no delay, 3000 calls	now	1	4577	14700	0	0	6216	26766	327
+eshop	dynamic PGO on	now	1	4787	15100	0	0	2716	19819	343
+eshop	tiered compilation off	now	1	4315	13470	0	0	4657	9952	277
+eshop	quick JIT for loops off	now	1	4162	13080	0	0	3518	17074	313
+eshop	workstation GC	now	1	5392	16240	0	0	2739	19834	873
+eshop	non-concurrent GC	now	1	3925	12240	0	0	2454	19810	297
+eshop	thread stacks of 1.5 MB, not 8 MB	stack	1	3869	12170	0	0	2366	19817	274
+eshop	nothing recorded for reuse	norecord	1	4057	12650	0	0	2478	19810	284
+eshop	2 cores	now	1	7656	11810	0	0	2103	19885	333
+eshop	1 core	now	1	10158	10070	0	0	1564	19780	666
+eshop	1 core	now	2	10388	10310	0	0	1546	19780	704
+eshop	2 cores	now	2	7296	11730	0	0	2293	19834	489
+eshop	nothing recorded for reuse	norecord	2	3978	12410	0	0	2396	19805	344
+eshop	thread stacks of 1.5 MB, not 8 MB	stack	2	4165	13110	0	0	2430	19915	319
+eshop	non-concurrent GC	now	2	4051	12650	0	0	2391	19817	328
+eshop	workstation GC	now	2	5435	15870	0	0	2770	19836	975
+eshop	quick JIT for loops off	now	2	4555	14310	0	0	3924	17080	385
+eshop	tiered compilation off	now	2	4697	14780	0	0	5072	9943	345
+eshop	dynamic PGO on	now	2	4483	13890	0	0	3229	19818	284
+eshop	early tiering: no delay, 3000 calls	now	2	4852	15560	0	0	6512	26528	334
+eshop	early tiering: no delay, 30 calls	now	2	4913	16080	0	0	7454	28160	370
+eshop	IL instead of machine code	il	2	5568	17160	0	0	7212	42151	309
+eshop	shipped	now	2	4383	13560	0	0	2567	19811	350
+eshop	shipped	now	3	4864	15270	0	0	3206	19819	308
+eshop	IL instead of machine code	il	3	7308	23310	0	0	8389	42253	418
+eshop	early tiering: no delay, 30 calls	now	3	5502	18500	0	0	8429	28027	398
+eshop	early tiering: no delay, 3000 calls	now	3	5059	16610	0	0	6931	26706	333
+eshop	dynamic PGO on	now	3	4738	14990	0	0	2777	19857	327
+eshop	tiered compilation off	now	3	5266	16680	0	0	5899	9951	360
+eshop	quick JIT for loops off	now	3	4525	14060	0	0	3939	17078	327
+eshop	workstation GC	now	3	5531	16440	0	0	2684	19933	877
+eshop	non-concurrent GC	now	3	4243	13190	0	0	2578	19849	302
+eshop	thread stacks of 1.5 MB, not 8 MB	stack	3	4096	12810	0	0	2354	19811	289
+eshop	nothing recorded for reuse	norecord	3	4199	12990	0	0	2677	19814	318
+eshop	2 cores	now	3	7050	11700	0	0	2498	19870	487
+eshop	1 core	now	3	10211	10130	0	0	1601	19780	692
+eshop	1 core	now	4	10814	10720	0	0	1663	19783	815
+eshop	2 cores	now	4	7210	11700	0	0	1927	20077	469
+eshop	nothing recorded for reuse	norecord	4	4495	14170	0	0	2552	19815	255
+eshop	thread stacks of 1.5 MB, not 8 MB	stack	4	4192	13230	0	0	2420	19884	313
+eshop	non-concurrent GC	now	4	4187	13060	0	0	2418	19820	327
+eshop	workstation GC	now	4	5341	15840	0	0	2617	19832	812
+eshop	quick JIT for loops off	now	4	4533	14120	0	0	3713	17164	316
+eshop	tiered compilation off	now	4	4876	15160	0	0	5175	9944	375
+eshop	dynamic PGO on	now	4	4607	14610	0	0	2605	19864	293
+eshop	early tiering: no delay, 3000 calls	now	4	4934	15870	0	0	6559	26059	382
+eshop	early tiering: no delay, 30 calls	now	4	4631	15430	0	0	7068	27774	328
+eshop	IL instead of machine code	il	4	5296	16530	0	0	5956	42355	274
+eshop	shipped	now	4	3952	12220	0	0	2381	19814	253
+eshop	shipped	now	5	4361	13690	0	0	2698	19845	364
+eshop	IL instead of machine code	il	5	5321	16600	0	0	6643	42154	330
+eshop	early tiering: no delay, 30 calls	now	5	4577	15260	0	0	6940	28436	299
+eshop	early tiering: no delay, 3000 calls	now	5	4715	15450	0	0	6590	26953	357
+eshop	dynamic PGO on	now	5	4413	13960	0	0	2655	19815	324
+eshop	tiered compilation off	now	5	4753	15150	0	0	5244	9944	327
+eshop	quick JIT for loops off	now	5	4506	14020	0	0	4289	17075	340
+eshop	workstation GC	now	5	5009	14640	0	0	2936	19853	791
+eshop	non-concurrent GC	now	5	4195	13060	0	0	2388	19819	308
+eshop	thread stacks of 1.5 MB, not 8 MB	stack	5	4662	14550	0	0	2835	19945	381
+eshop	nothing recorded for reuse	norecord	5	4515	14300	0	0	2877	19911	330
+eshop	2 cores	now	5	7626	12140	0	0	1908	19972	452
+eshop	1 core	now	5	10327	10250	0	0	1728	19779	789

@@ -1,0 +1,136 @@
+subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
+roslyn	first check	1 cores	1	33400	33570	0	0	0	0	0
+roslyn	first check	2 cores	1	17400	33570	0	0	0	0	0
+roslyn	first check	4 cores	1	9400	33570	0	0	0	0	0
+roslyn	first check	8 cores	1	5400	33570	0	0	0	0	0
+roslyn	first check	12 cores	1	4100	33570	0	0	0	0	0
+roslyn	first check	8+4 cores	1	4800	33570	0	0	0	0	0
+roslyn	first check	stage key	1	76	81	0	0	0	0	0
+roslyn	first check	stage read	1	708	1944	0	0	0	0	0
+roslyn	first check	stage generate	1	524	526	0	0	0	0	0
+roslyn	first check	stage declare	1	1140	3515	0	0	0	0	0
+roslyn	first check	stage bodies	1	6964	27310	0	0	0	0	0
+roslyn	first check	stage rest	1	12	12	0	0	0	0	0
+roslyn	first check	stage reference	1	0	0	0	0	0	0	0
+roslyn	first check	generators of Microsoft.CodeAnalysis.CSharp, 1 runs	1	524	526	0	0	0	0	0
+roslyn	restart, body edit in a big type	1 cores	1	7100	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	2 cores	1	5200	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	4 cores	1	4200	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	8 cores	1	3700	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	12 cores	1	3600	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	8+4 cores	1	3600	9630	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage key	1	80	99	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage restore	1	864	2366	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage read	1	124	157	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage generate	1	496	561	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage declare	1	692	1160	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage bodies	1	2796	5093	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage rest	1	12	10	0	0	0	0	0
+roslyn	restart, body edit in a big type	stage reference	1	0	0	0	0	0	0	0
+roslyn	restart, body edit in a big type	generators of Microsoft.CodeAnalysis.CSharp, 1 runs	1	496	561	0	0	0	0	0
+roslyn	restart, API edit in a base project	1 cores	1	20000	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	2 cores	1	11600	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	4 cores	1	7300	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	8 cores	1	5200	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	12 cores	1	4500	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	8+4 cores	1	4900	22420	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage key	1	68	91	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage restore	1	744	2238	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage read	1	112	143	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage generate	1	464	533	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage declare	1	2544	4309	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage bodies	1	4144	14918	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage rest	1	8	10	0	0	0	0	0
+roslyn	restart, API edit in a base project	stage reference	1	0	0	0	0	0	0	0
+roslyn	restart, API edit in a base project	generators of Microsoft.CodeAnalysis.CSharp, 1 runs	1	464	533	0	0	0	0	0
+eshop	first check	1 cores	1	10900	10390	0	0	0	0	0
+eshop	first check	2 cores	1	5500	10390	0	0	0	0	0
+eshop	first check	4 cores	1	2700	10390	0	0	0	0	0
+eshop	first check	8 cores	1	1600	10390	0	0	0	0	0
+eshop	first check	12 cores	1	1400	10390	0	0	0	0	0
+eshop	first check	8+4 cores	1	1500	10390	0	0	0	0	0
+eshop	first check	stage key	1	356	950	0	0	0	0	0
+eshop	first check	stage read	1	716	1099	0	0	0	0	0
+eshop	first check	stage generate	1	2492	2763	0	0	0	0	0
+eshop	first check	stage declare	1	604	1255	0	0	0	0	0
+eshop	first check	stage reference	1	228	277	0	0	0	0	0
+eshop	first check	stage bodies	1	1540	4576	0	0	0	0	0
+eshop	first check	stage rest	1	36	20	0	0	0	0	0
+eshop	first check	generators of Identity.API, 1 runs	1	480	502	0	0	0	0	0
+eshop	restart, body edit in a big type	1 cores	1	3700	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	2 cores	1	2400	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	4 cores	1	1800	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	8 cores	1	1600	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	12 cores	1	1500	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	8+4 cores	1	1500	2540	0	0	0	0	0
+eshop	restart, body edit in a big type	stage cached	1	616	1571	0	0	0	0	0
+eshop	restart, body edit in a big type	stage key	1	24	71	0	0	0	0	0
+eshop	restart, body edit in a big type	stage read	1	232	318	0	0	0	0	0
+eshop	restart, body edit in a big type	stage generate	1	932	952	0	0	0	0	0
+eshop	restart, body edit in a big type	stage declare	1	40	94	0	0	0	0	0
+eshop	restart, body edit in a big type	stage reference	1	76	76	0	0	0	0	0
+eshop	restart, body edit in a big type	stage bodies	1	236	650	0	0	0	0	0
+eshop	restart, body edit in a big type	stage rest	1	0	2	0	0	0	0	0
+eshop	restart, body edit in a big type	generators of Catalog.API, 1 runs	1	932	952	0	0	0	0	0
+eshop	restart, API edit in a base project	1 cores	1	7000	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	2 cores	1	3800	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	4 cores	1	2200	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	8 cores	1	1700	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	12 cores	1	1600	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	8+4 cores	1	1600	6290	0	0	0	0	0
+eshop	restart, API edit in a base project	stage cached	1	300	775	0	0	0	0	0
+eshop	restart, API edit in a base project	stage key	1	176	530	0	0	0	0	0
+eshop	restart, API edit in a base project	stage read	1	480	667	0	0	0	0	0
+eshop	restart, API edit in a base project	stage generate	1	1800	1825	0	0	0	0	0
+eshop	restart, API edit in a base project	stage declare	1	560	961	0	0	0	0	0
+eshop	restart, API edit in a base project	stage reference	1	148	156	0	0	0	0	0
+eshop	restart, API edit in a base project	stage bodies	1	824	2092	0	0	0	0	0
+eshop	restart, API edit in a base project	stage rest	1	12	8	0	0	0	0	0
+eshop	restart, API edit in a base project	stage restore	1	164	200	0	0	0	0	0
+eshop	restart, API edit in a base project	generators of WebApp, 1 runs	1	460	460	0	0	0	0	0
+orchard	first check	1 cores	1	126400	125790	0	0	0	0	0
+orchard	first check	2 cores	1	63300	125790	0	0	0	0	0
+orchard	first check	4 cores	1	32900	125790	0	0	0	0	0
+orchard	first check	8 cores	1	22200	125790	0	0	0	0	0
+orchard	first check	12 cores	1	20200	125790	0	0	0	0	0
+orchard	first check	8+4 cores	1	22600	125790	0	0	0	0	0
+orchard	first check	stage key	1	1204	3925	0	0	0	0	0
+orchard	first check	stage read	1	5332	9362	0	0	0	0	0
+orchard	first check	stage generate	1	35344	50569	0	0	0	0	0
+orchard	first check	stage declare	1	4332	11431	0	0	0	0	0
+orchard	first check	stage reference	1	1892	2870	0	0	0	0	0
+orchard	first check	stage bodies	1	14332	47819	0	0	0	0	0
+orchard	first check	stage rest	1	640	943	0	0	0	0	0
+orchard	first check	generators of OrchardCore.Tests, 1 runs	1	12108	18844	0	0	0	0	0
+orchard	restart, body edit in a big type	1 cores	1	8700	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	2 cores	1	4800	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	4 cores	1	2900	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	8 cores	1	2000	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	12 cores	1	1700	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	8+4 cores	1	1900	4880	0	0	0	0	0
+orchard	restart, body edit in a big type	stage cached	1	2380	7332	0	0	0	0	0
+orchard	restart, body edit in a big type	stage key	1	4	6	0	0	0	0	0
+orchard	restart, body edit in a big type	stage rest	1	980	1491	0	0	0	0	0
+orchard	restart, body edit in a big type	stage restore	1	72	127	0	0	0	0	0
+orchard	restart, body edit in a big type	stage read	1	72	56	0	0	0	0	0
+orchard	restart, body edit in a big type	stage generate	1	952	1030	0	0	0	0	0
+orchard	restart, body edit in a big type	stage declare	1	44	45	0	0	0	0	0
+orchard	restart, body edit in a big type	stage reference	1	0	0	0	0	0	0	0
+orchard	restart, body edit in a big type	stage bodies	1	100	174	0	0	0	0	0
+orchard	restart, body edit in a big type	generators of OrchardCore.Abstractions, 1 runs	1	952	1030	0	0	0	0	0
+orchard	restart, API edit in a base project	1 cores	1	113800	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	2 cores	1	57700	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	4 cores	1	35200	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	8 cores	1	24500	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	12 cores	1	21900	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	8+4 cores	1	23900	121430	0	0	0	0	0
+orchard	restart, API edit in a base project	stage cached	1	404	1181	0	0	0	0	0
+orchard	restart, API edit in a base project	stage key	1	748	2361	0	0	0	0	0
+orchard	restart, API edit in a base project	stage rest	1	3780	6680	0	0	0	0	0
+orchard	restart, API edit in a base project	stage restore	1	4744	7956	0	0	0	0	0
+orchard	restart, API edit in a base project	stage read	1	4312	6085	0	0	0	0	0
+orchard	restart, API edit in a base project	stage generate	1	36436	45969	0	0	0	0	0
+orchard	restart, API edit in a base project	stage declare	1	11828	21690	0	0	0	0	0
+orchard	restart, API edit in a base project	stage reference	1	3560	7857	0	0	0	0	0
+orchard	restart, API edit in a base project	stage bodies	1	6496	23349	0	0	0	0	0
+orchard	restart, API edit in a base project	generators of OrchardCore.Tests, 1 runs	1	11936	12839	0	0	0	0	0
