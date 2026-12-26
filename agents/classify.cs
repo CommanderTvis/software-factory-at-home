@@ -22,12 +22,12 @@ return Provenance.Run(() =>
         Second(args[1], sessions);
         return;
     }
-    var rows = sessions.SelectMany(s => Classes.Of([.. s], false).Select(b => (object?[])[s.Key, b.Call.N, b.Verb, b.Class, b.Why, b.Unchanged, b.CompileFailed, b.Call.Code, b.Call.Wall, b.Call.Cpu, b.Call.Peak, string.Join(", ", b.Cheaper), b.Said, b.Command?.Description, b.Next, Classes.Cut(b.Call.Text, 200)])).ToArray();
+    var rows = Classes.Rows(sessions);
     if (other is not null)
         foreach (var row in rows)
             Console.WriteLine(string.Join(" | ", row));
     else
-        Table.Write(Path.Combine(results, "builds.tsv"), ["session", "n", "verb", "class", "why", "unchanged", "compile_failed", "code", "wall_s", "cpu_s", "peak_mb", "cheaper", "said", "described", "next", "command"], rows);
+        Table.Write(Path.Combine(results, "builds.tsv"), Classes.Columns, rows);
     Console.WriteLine(string.Join(", ", rows.GroupBy(r => r[3]).Select(g => $"{g.Key} {g.Count()}")));
 });
 

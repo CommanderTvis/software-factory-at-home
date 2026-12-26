@@ -1,4 +1,4 @@
-<!-- Built by `dotnet run --file agents/report.cs` from agents/results. Do not edit by hand. -->
+<!-- Built by `mise run agents:report` from agents/results. Do not edit by hand. -->
 # How often do coding agents build when they only need to know whether the code compiles?
 
 Rarely: in 20 sessions of Claude Code on real tasks from three open C# repositories, 4 of 65 builds (6 %) only checked the code, and 58 were needed, almost always to run tests.

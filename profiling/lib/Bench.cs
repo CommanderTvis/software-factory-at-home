@@ -82,7 +82,7 @@ internal static class Bench
     public static void Measure(string[] what, Dictionary<string, string> options, string data, string command)
     {
         if (!Directory.Exists(s_orchard.Home))
-            throw new Refusal("сначала: dotnet run --file profiling/scheduling.cs -- prepare");
+            throw new Refusal("сначала: mise run scheduling -- prepare");
         if (what.FirstOrDefault(name => !All.Contains(name)) is { } unknown)
             throw new Refusal($"нет замера {unknown}, есть {string.Join(", ", All)}");
         if (options.TryGetValue("--config", out var own))
@@ -132,7 +132,7 @@ internal static class Bench
                     Trace(s_eshop, files[1]);
                     break;
             }
-            Console.WriteLine(Provenance.Write(files, "dotnet run --file profiling/scheduling.cs -- " + command,
+            Console.WriteLine(Provenance.Write(files, "mise run scheduling -- " + command,
                 [.. new[] { s_orchard, s_eshop }.Select(s => (s.Name, $"{s.Url}@{s.Commit}"))],
                 [("sdk", "11.0.100"), ("memory_cap_mb", GroupMegabytes.ToString(CultureInfo.InvariantCulture))], append: true));
         }

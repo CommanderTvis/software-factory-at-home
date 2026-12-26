@@ -12,9 +12,9 @@ Machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 15.7 GB, Linux 6.18.44-f
 
 ```shell
 mise run build
-dotnet run --file profiling/scheduling.cs -- prepare          # clones the projects and caches their MSBuild plans
-dotnet run --file profiling/scheduling.cs -- measure          # several hours; needs Linux, root and cgroup v1
-dotnet run --file profiling/scheduling.cs -- report           # rebuilds the tables, report --check only compares
+mise run scheduling -- prepare     # clones the projects and caches their MSBuild plans
+mise run scheduling -- measure     # several hours; needs Linux, root and cgroup v1
+mise run scheduling:report         # rebuilds the tables, -- --check only compares
 ```
 
 `measure` takes the names of single measurements too: `trace`, `headline`, `wakeups`, `real`, `memory`. A cold check here means a new daemon and an empty result cache. The project plan is cached, so MSBuild time is not included.

@@ -30,7 +30,7 @@ internal static class Tables
         if (!check)
             File.WriteAllText(document, result);
         else if (result != text)
-            throw new Refusal($"{document}: не соответствует данным, пересоздайте: dotnet run --file profiling/scheduling.cs -- report");
+            throw new Refusal($"{document}: не соответствует данным, пересоздайте: mise run scheduling:report");
         Console.WriteLine(check ? $"{document}: соответствует данным" : document);
     }
 

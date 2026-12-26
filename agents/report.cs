@@ -1,8 +1,10 @@
 #!/usr/bin/env dotnet
 // Строит docs/agent-builds.md и agents/results/tables.md по таблицам agents/results. Текст страницы в report/Page.cs.
 //
-//   dotnet run --file agents/report.cs                 пересоздать
-//   dotnet run --file agents/report.cs -- --check      сверить готовые документы и паспорта с данными
+//   mise run agents:report               пересоздать
+//   mise run agents:report -- --check    сверить готовые документы, builds.tsv и паспорта с данными
+//
+// У builds.tsv паспорта нет: это не замер, а классы, которые правила lib/Classes.cs дают по events.tsv. Здесь они считаются заново.
 #:property PublishAot=false
 #:include ../scripts/lib/Provenance.cs
 #:include lib/Common.cs
@@ -20,14 +22,29 @@ return Provenance.Run(() =>
     Provenance.Load(At("sessions.tsv"), At("events.tsv"));
     foreach (var name in new[] { "replay.tsv", "solved.tsv", "second.tsv" })
         Provenance.Load(At(name));
+    Classed(results, args.Contains("--check"));
     var pages = new[] { (Path: At("tables.md"), Text: Facts.Tables(results)), (Path: Path.Combine(Provenance.Root, "docs/agent-builds.md"), Text: Page.Render(results)) };
     foreach (var page in pages)
         if (!args.Contains("--check"))
             File.WriteAllText(page.Path, page.Text);
         else if (!File.Exists(page.Path) || File.ReadAllText(page.Path) != page.Text)
-            throw new Refusal($"{page.Path}: не соответствует данным, пересоздайте: dotnet run --file agents/report.cs");
+            throw new Refusal($"{page.Path}: не соответствует данным, пересоздайте: mise run agents:report");
     Console.WriteLine(args.Contains("--check") ? "документы соответствуют данным" : string.Join('\n', pages.Select(p => p.Path)));
 });
+
+// Сверяет builds.tsv с классами по events.tsv или переписывает его.
+static void Classed(string results, bool check)
+{
+    var file = Path.Combine(results, "builds.tsv");
+    var rows = Classes.Rows([.. Table.Read(Path.Combine(results, "events.tsv")).Select(r => new Event(r)).Where(e => !e.Session.StartsWith("ts")).GroupBy(e => e.Session)]);
+    var fresh = check ? Path.GetTempFileName() : file;
+    Table.Write(fresh, Classes.Columns, rows);
+    var same = !check || (File.Exists(file) && File.ReadAllText(file) == File.ReadAllText(fresh));
+    if (check)
+        File.Delete(fresh);
+    if (!same)
+        throw new Refusal($"{file}: не соответствует events.tsv, пересоздайте: mise run agents:report");
+}
 
 internal static class Facts
 {

@@ -35,6 +35,13 @@ internal sealed record Build(Event Call, Event? Command, string Verb, string Tar
 
 internal static partial class Classes
 {
+    /// <summary>Столбцы builds.tsv.</summary>
+    public static readonly string[] Columns = ["session", "n", "verb", "class", "why", "unchanged", "compile_failed", "code", "wall_s", "cpu_s", "peak_mb", "cheaper", "said", "described", "next", "command"];
+
+    /// <summary>Строки builds.tsv: сборки каждого сеанса с их классами.</summary>
+    public static object?[][] Rows(IGrouping<string, Event>[] sessions) =>
+        sessions.SelectMany(s => Of([.. s], false).Select(b => (object?[])[s.Key, b.Call.N, b.Verb, b.Class, b.Why, b.Unchanged, b.CompileFailed, b.Call.Code, b.Call.Wall, b.Call.Cpu, b.Call.Peak, string.Join(", ", b.Cheaper), b.Said, b.Command?.Description, b.Next, Cut(b.Call.Text, 200)])).ToArray();
+
     public const string Needed = "needed", Doubtful = "doubtful", Repeated = "repeated", Checking = "only checking";
 
     public static List<Build> Of(IReadOnlyList<Event> events, bool typescript)

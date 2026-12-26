@@ -163,6 +163,19 @@ description = "Построить profiling/AREAS.md по данным из prof
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build profiling/areas-doc.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/areas-doc", "dotnet artifacts/profiling/bin/areas-doc/areas-doc.dll"]
 
+[tasks.scheduling]
+description = "Замерить ядра и память воркера (Linux с cgroup v1, root, часы): -- prepare, затем -- measure [замер ...]"
+depends = ["build"]
+run = "dotnet run --file profiling/scheduling.cs --"
+
+[tasks."scheduling:report"]
+description = "Таблицы docs/scheduling.md по profiling/results/scheduling, -- --check сверяет готовые с данными"
+run = "dotnet run --file profiling/scheduling.cs -- report"
+
+[tasks."agents:report"]
+description = "docs/agent-builds.md, builds.tsv и tables.md по agents/results, -- --check сверяет готовые с данными"
+run = "dotnet run --file agents/report.cs --"
+
 [tasks.compat]
 description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
 env = { MSBUILDDISABLENODEREUSE = "1" }

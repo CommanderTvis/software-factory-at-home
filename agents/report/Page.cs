@@ -22,7 +22,7 @@ internal static class Page
         var w = new StringWriter { NewLine = "\n" };
 
         w.WriteLine("""
-            <!-- Built by `dotnet run --file agents/report.cs` from agents/results. Do not edit by hand. -->
+            <!-- Built by `mise run agents:report` from agents/results. Do not edit by hand. -->
             # How often do coding agents build when they only need to know whether the code compiles?
 
             """);

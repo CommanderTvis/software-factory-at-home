@@ -2,10 +2,10 @@
 // Замеры ядер и памяти воркера и таблицы docs/scheduling.md по ним. Нужны Linux с cgroup v1, root, git, сеть при подготовке
 // и собранный artifacts/dist.
 //
-//   dotnet run --file profiling/scheduling.cs -- prepare                 скачать проекты, создать worktree и планы MSBuild
-//   dotnet run --file profiling/scheduling.cs -- measure                 все замеры подряд, несколько часов
-//   dotnet run --file profiling/scheduling.cs -- measure memory --configs server,workstation --cores 4 --budgets 4000 --runs 1
-//   dotnet run --file profiling/scheduling.cs -- report [--check]        вписать таблицы в docs/scheduling.md или только сверить
+//   mise run scheduling -- prepare                 скачать проекты, создать worktree и планы MSBuild
+//   mise run scheduling -- measure                 все замеры подряд, несколько часов
+//   mise run scheduling -- measure memory --configs server,workstation --cores 4 --budgets 4000 --runs 1
+//   mise run scheduling:report [-- --check]        вписать таблицы в docs/scheduling.md или только сверить
 //
 // Замеры: memory (память по стадиям), headline (главные числа), wakeups (простой с настоящими сроками), real (время на 1, 2 и 4 ядрах),
 // trace (записи для расчёта). --config 'имя:ПЕРЕМЕННАЯ=значение,...' добавляет свои настройки рантайма, --data папка пишет не в проект.
