@@ -4,21 +4,21 @@ Two versions of Software Factory at Home on the same solutions, SDK 11.0.100. "B
 
 ## nopCommerce
 
-https://github.com/nopSolutions/nopCommerce, commit `3df6794`, src/NopCommerce.sln. Before: `6ced16e`. Runs: 3.
+https://github.com/nopSolutions/nopCommerce, commit `3df6794`, src/NopCommerce.sln. Before: `a7fa3bc`. Runs: 3.
 
 | Step | Before | After | Change |
 |---|---|---|---|
-| First check, empty cache | 36.0 (33.7–39.7) | 34.5 (34.5–35.0) | −4 % |
-| The same code in a second worktree | 0.2 (0.1–0.2) | 0.2 (0.1–0.3) | −17 % |
-| Check after an edit in a method body | 0.4 (0.3–0.6) | 0.4 (0.3–0.6) | −5 % |
-| Check after a new public method in a project others depend on | 5.2 (4.7–5.6) | 4.9 (4.6–5.4) | −5 % |
-| `dotnet build` after `sfah link`, first worktree | 54.0 (50.2–60.0) | 56.8 (54.1–56.9) | +5 % |
-| `dotnet build` after `sfah link`, second worktree | 53.1 (50.4–59.7) | 30.6 (29.5–30.9) | −42 % |
+| First check, empty cache | 34.5 (32.7–35.8) | 30.0 (29.1–30.5) | −13 % |
+| The same code in a second worktree | 0.1 (0.1–0.3) | 0.1 (0.1–0.2) | 0 % |
+| Check after an edit in a method body | 0.3 (0.3–0.5) | 0.3 (0.3–0.5) | −3 % |
+| Check after a new public method in a project others depend on | 4.9 (4.5–6.2) | 4.6 (4.4–5.7) | −7 % |
+| `dotnet build` after `sfah link`, first worktree | 51.3 (51.1–53.3) | 52.4 (52.2–53.8) | +2 % |
+| `dotnet build` after `sfah link`, second worktree | 28.1 (27.2–28.4) | 28.3 (27.2–29.1) | +1 % |
 
 Machine: Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64, 2026-12-26. Data and passport: `profiling/results/versions`.
 
 ```shell
-mise run profile:versions -- --before 6ced16e --runs 3
+mise run profile:versions -- --before a7fa3bc --project nopcommerce --runs 3
 ```
 
 ## OrchardCore
