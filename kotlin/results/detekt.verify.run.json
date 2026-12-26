@@ -1,20 +1,21 @@
 {
   "sessions": [
     {
-      "date": "2026-12-26T03:28Z",
+      "date": "2026-12-26T15:16Z",
       "command": "mise run kotlin:verify -- --save --subject detekt --steps 14",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
         "system": "Linux 6.18.44-fc-v5705 X64"
       },
       "code": {
-        "kotlin/verify.cs": "db8a4a195846e5d88f853eb422694f6550d480fc",
+        "scripts/lib/KotlinWorker.cs": "3a51b21b108e28557c13e7763c1cd4b88b7ddf82",
+        "kotlin/verify.cs": "47dbcc0ff3dc4078ea0b7c3d560e438fd8117d89",
         "kotlin/lib": "0669e3ffcd140395fef12a9f584f39a17cc48803",
         "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
-        "kotlin/worker": "75c19c09c411d6994fdc12dda445b5ed67e42a45",
-        "kotlin/sample": "a59f2567fe02ca97f986c6c8bdb1d5631c9ed093",
+        "kotlin/worker": "d33917d70ef493932d94732a4d57693d6d747081",
+        "kotlin/sample": "644d6143e566c00c6cba38eca8757e7f837863ad",
         "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
       },
       "sources": {},
