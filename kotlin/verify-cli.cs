@@ -208,7 +208,12 @@ internal static class Cases
     /// <summary>Второй worktree получает готовое, хотя сам ни разу не собирался.</summary>
     public static void Shared(Bench bench)
     {
-        var (one, two) = (bench.Sample("one"), bench.Sample("two"));
+        var one = bench.Sample("one");
+        var two = Path.Combine(Path.GetDirectoryName(one)!, "two");
+        Host.Run("git", ["init", "-q", one]);
+        Host.Run("git", ["-C", one, "add", "-A"]);
+        Host.Run("git", ["-C", one, "-c", "user.name=sfah", "-c", "user.email=sfah@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "sample"]);
+        Host.Run("git", ["-C", one, "worktree", "add", "-q", "--detach", two]);
         var stock = bench.Stock(one);
         var first = bench.Check(one, null, "--limit", "0");
         Same(stock, first, "первая проверка");
@@ -216,6 +221,8 @@ internal static class Cases
         var second = bench.Check(two, null, "--limit", "0");
         Same(stock, second, "второй worktree");
         True(Cached(second) == 3, $"из кэша {Cached(second)} модулей, а не 3");
+        // Скрипт примера читает .git, а в worktree это не папка, а файл.
+        True(bench.Asked == 1, $"план спрошен {bench.Asked} раз, а не один на оба worktree");
         Same(stock, bench.Check(one, null, "--no-cache", "--limit", "0"), "--no-cache");
     }
 

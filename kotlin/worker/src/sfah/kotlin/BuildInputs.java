@@ -49,8 +49,10 @@ final class BuildInputs {
     /** Их меняет любая команда в терминале. */
     private static final Set<String> RESTLESS = Set.of("_", "SHLVL", "PWD", "OLDPWD");
 
+    private static final String GIT = ".git";
+
     /** Сюда пишут сама сборка и git. */
-    private static final Set<String> OUTPUTS = Set.of("build", ".gradle", ".kotlin", ".git");
+    private static final Set<String> OUTPUTS = Set.of("build", ".gradle", ".kotlin", GIT);
 
     /**
      * Разбирает отчёт, в котором упомянут {@code mark}, и удаляет его. По времени отчёт не узнать: Gradle называет папку по содержимому
@@ -142,6 +144,10 @@ final class BuildInputs {
 
     /** Чему вход равен сейчас. */
     static String value(Input input, Path root, Hashes hashes, Map<String, String> environment) {
+        // В главной копии это папка, а в каждом worktree файл с его собственным путём. Сборке отсюда нужны ветка и коммит,
+        // а файлы с ними Gradle записывает отдельно.
+        if (input.name.equals(GIT) && (input.kind == Kind.FILE || input.kind == Kind.ENTRY))
+            return entry(root.resolve(GIT)).equals("absent") ? "absent" : "present";
         return switch (input.kind) {
             case VARIABLE -> environment.get(input.name) instanceof String text ? Hashes.of(text) : "absent";
             case PREFIX -> {
