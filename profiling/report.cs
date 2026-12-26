@@ -103,12 +103,12 @@ internal static class Page
         + $"<p class=\"answer\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon("sfah-")}</svg><span>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first worktree in memory and reuses them for everything that is the same in the others.</span></p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Setup = "<p>Two agents work on it one after the other. Each has its own worktree, and the worktrees differ by one line.</p>"
+    private const string Setup = "<p>Two agents work on it at the same time. Each has its own worktree. Both check the code, change one line and check again.</p><p>That often happens at the same moment: in 20 agent sessions that we measured, 40% of the time went to waiting for builds.</p>"
         + "<p>We compare three ways to find out whether the code still compiles:</p><ol>"
         + "<li>A full build.</li>"
         + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, and after an edit it skips the projects that the edit does not affect.</li>"
         + "<li>Software Factory at Home.</li></ol>";
-    private const double Pad = 4, Agents = 100, Axis = 72, Gap = 150, Width = 1100, Plot = 170;
+    private const double Pad = 4, Agents = 100, Axis = 72, Width = 1100, Plot = 170;
 
     // Снизу вверх.
     public static readonly OrderedDictionary<string, string> Areas = new()
@@ -118,16 +118,13 @@ internal static class Page
         ["rest"] = "Other processes",
     };
 
-    /// <summary>Способ работы двух агентов. Runs — их запуски по порядку. Frames — подписи рамок: у каждого агента своя работа или одна рамка на двоих, где работа общая.</summary>
-    private sealed record Way(string Title, string Note, string Short, string[] Runs, string Second, string[] Frames)
+    /// <summary>Способ работы двух агентов сразу. Frame — подпись рамки. Own — оба агента обращаются к одному процессу, у остальных способов у каждого свой.</summary>
+    private sealed record Way(string Title, string Note, string Short, string Name, string Frame, bool Own = false)
     {
-        public bool Shared => Frames.Length == 1;
+        public string[] Runs => [Step("both"), Step("both-again")];
 
-        /// <summary>Другой шаг того же способа.</summary>
-        public string Step(string step) => Runs[0][..^"first".Length] + step;
+        public string Step(string step) => $"{Name}-{step}";
     }
-
-    private const string Again = "second worktree: everything again";
 
     private sealed record Figure(string Title, string Note, Way[] Ways)
     {
@@ -138,9 +135,9 @@ internal static class Page
     [
         new("Does it still compile?", "After an edit, this is all an agent needs to know.",
         [
-            new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", ["dotnet-build-first", "dotnet-build-second"], Again, ["build of agent 1", "build of agent 2"]),
-            new("2. Standard compiler, errors only", "You still pay for every worktree.", "With a script", ["stock-errors-first", "stock-errors-second"], Again, ["check of agent 1", "check of agent 2"]),
-            new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", ["sfah-check-first", "sfah-check-second"], "second worktree", ["one daemon"]),
+            new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", "dotnet-build", "two builds"),
+            new("2. Standard compiler, errors only", "You still pay for every worktree.", "With a script", "stock-errors", "two checks"),
+            new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", "sfah-check", "one daemon", Own: true),
         ]),
     ];
 
@@ -295,9 +292,9 @@ internal static class Page
                 var (constant, each) = Load(part.Data, way);
                 // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
                 var (zero, open, again) = (Processor(part.Data, way.Step("first")), Processor(part.Data, way.Step("second")), Processor(part.Data, way.Step("second-again")));
-                return (JsonNode)new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = Curve(part.Data[way.Runs[0]]) };
+                return (JsonNode)new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = Curve(part.Data[way.Step("first")]) };
             })]);
-            return Column(i, way.Title, way.Shared, numbers);
+            return Column(i, way.Title, way.Own, numbers);
         }));
         var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"checkbox\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
@@ -365,11 +362,12 @@ internal static class Page
     {
         if (!Complete(data, Figures[0]))
             return "";
-        string[] Times(string step) => Colored(Seconds, [.. Figures[0].Ways.Select(way => data[way.Step(step)].Seconds)]);
-        var (first, second, again) = (Times("first"), Times("second"), Times("second-again"));
-        static string Row(string who, string[] times, string after = "") => $"<li>{who}: {times[0]} for a full build, {times[1]} with the script, <b>{times[2]} with Software Factory at Home</b>.{after}</li>";
-        return "<p>How long they wait for the answer:</p><ul>" + Row("The second agent, in its new worktree", second) + Row("The second agent, after its next edit", again)
-            + Row("The first agent", first, data[Figures[0].Ways[2].Step("first")].Seconds > data[Figures[0].Ways[1].Step("first")].Seconds ? " There is nothing to reuse yet, so the script is faster than we are." : " There is nothing to reuse yet.") + "</ul>";
+        string Row(string what, string step)
+        {
+            var times = Colored(Seconds, [.. Figures[0].Ways.Select(way => data[way.Step(step)].Seconds)]);
+            return $"<li>{what}: {times[0]} for a full build, {times[1]} with the script, <b>{times[2]} with Software Factory at Home</b>.</li>";
+        }
+        return "<p>How long they wait until both have the answer:</p><ul>" + Row("From zero", "both") + Row("After an edit in each worktree", "both-again") + Row("Another agent that joins later, in a new worktree", "second") + "</ul>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -430,12 +428,11 @@ internal static class Page
     private static (string Svg, JsonArray Zones) Draw(Dictionary<string, Scenario> data, Figure figure)
     {
         double Time(string name) => data.TryGetValue(name, out var scenario) ? scenario.Seconds : 0;
-        double Breaks(Way way) => way.Shared ? 0 : Gap * (way.Runs.Length - 1);
         var limit = figure.Scenarios.Where(data.ContainsKey).Max(name => data[name].Peak.Total) * 1.12;
         const double left = Pad + Agents + Axis;
         // Справа 40 точек на подписи короткого второго worktree.
         const double free = Width - Pad - left - 40;
-        var sx = figure.Ways.Where(way => way.Runs.Any(data.ContainsKey)).Min(way => (free - Breaks(way)) / way.Runs.Sum(Time));
+        var sx = figure.Ways.Where(way => way.Runs.Any(data.ContainsKey)).Min(way => free / way.Runs.Sum(Time));
         var sy = Plot / limit;
         var y = 18.0;
         var parts = new List<string>();
@@ -443,37 +440,21 @@ internal static class Page
         var marks = Marks(data, figure);
         foreach (var way in figure.Ways)
         {
-            parts.Add(Text(Pad, y, way.Title, way.Shared ? "way own" : "way"));
+            parts.Add(Text(Pad, y, way.Title, way.Own ? "way own" : "way"));
             parts.Add(Text(Pad, y + 23, way.Note, "lead"));
             double top = y + 74, middle = top + Plot / 2;
-            // Стрелка везде значит одно: агент просит скомпилировать. Где работа общая, оба агента сходятся в одну точку.
-            if (way.Shared)
+            Scale(left, left + Math.Max(way.Runs.Sum(Time) * sx, 150), top, sy, limit, parts);
+            Panel(data, way, left, top, sx, sy, parts, zones, marks);
+            // Стрелка везде значит одно: агент просит скомпилировать. У стока у каждого агента свой компилятор, у нас оба сходятся в одну точку.
+            foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
             {
-                Scale(left, left + Math.Max(way.Runs.Sum(Time) * sx, 150), top, sy, limit, parts, numbers: true);
-                Panel(data, way.Runs, left, top, sx, sy, parts, zones, ["first worktree", way.Second], way.Frames[0], left - Axis + 8, marks);
-                foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
-                {
-                    Agent(Pad + 20, middle + side * 44, label, parts);
-                    Flow(Pad + 44, middle + side * 44, left - Axis - 11, middle + side * 6, parts);
-                }
-                Compiler(left - Axis + 8, middle, way.Runs[0], parts);
+                Agent(Pad + 20, middle + side * 44, label, parts);
+                Flow(Pad + 44, middle + side * 44, left - Axis - 11, middle + side * (way.Own ? 6 : 44), parts);
+                if (!way.Own)
+                    Compiler(left - Axis + 8, middle + side * 44, way.Name, parts);
             }
-            else
-            {
-                var x = left;
-                foreach (var (run, i) in way.Runs.Select((run, i) => (run, i)))
-                {
-                    var span = Math.Max(Time(run) * sx, 150);
-                    var edge = i == 0 ? x - Axis + 8 : x - 24;
-                    Scale(x, x + span, top, sy, limit, parts, numbers: i == 0);
-                    Panel(data, [run], x, top, sx, sy, parts, zones, [i == 0 ? "first worktree" : way.Second], way.Frames[i], edge, marks);
-                    var from = i == 0 ? Pad + 20 : x - Gap + 44;
-                    Agent(from, middle, $"Agent {i + 1}", parts);
-                    Flow(from + 24, middle, edge - 19, middle, parts);
-                    Compiler(edge, middle, run, parts);
-                    x += span + Gap;
-                }
-            }
+            if (way.Own)
+                Compiler(left - Axis + 8, middle, way.Name, parts);
             y = top + Plot + 108;
         }
         var height = y - 24;
@@ -485,7 +466,7 @@ internal static class Page
     }
 
     /// <summary>Значок компилятора, 20 на 20 вокруг нуля: стандартный — шестерёнка, наш демон — дом с фабричной трубой.</summary>
-    private static string Icon(string run) => run.StartsWith("sfah-", StringComparison.Ordinal)
+    private static string Icon(string run) => run.StartsWith("sfah", StringComparison.Ordinal)
         ? "<path class=\"icon own\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
         : "<path class=\"icon\" d=\"M-1.9,-6.7L-1.7,-9.9L1.7,-9.9L1.9,-6.7L3.5,-6.1L5.8,-8.2L8.2,-5.8L6.1,-3.5L6.7,-1.9L9.9,-1.7L9.9,1.7L6.7,1.9L6.1,3.5L8.2,5.8L5.8,8.2L3.5,6.1L1.9,6.7L1.7,9.9L-1.7,9.9L-1.9,6.7L-3.5,6.1L-5.8,8.2L-8.2,5.8L-6.1,3.5L-6.7,1.9L-9.9,1.7L-9.9,-1.7L-6.7,-1.9L-6.1,-3.5L-8.2,-5.8L-5.8,-8.2L-3.5,-6.1ZM3,0A3,3 0 1 1 -3,0A3,3 0 1 1 3,0Z\"/>";
 
@@ -507,24 +488,23 @@ internal static class Page
         parts.Add($"<path class=\"flow\" d=\"M{x1:F1},{y1:F1}C{middle:F1},{y1:F1} {middle:F1},{y2:F1} {x2:F1},{y2:F1}\" marker-end=\"url(#head)\"/>");
     }
 
-    /// <summary>Линии шкалы памяти и, если нужно, её числа слева.</summary>
-    private static void Scale(double left, double right, double top, double sy, double limit, List<string> parts, bool numbers)
+    /// <summary>Линии шкалы памяти и её числа слева.</summary>
+    private static void Scale(double left, double right, double top, double sy, double limit, List<string> parts)
     {
         var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 4);
         for (var mb = 0; mb <= limit; mb += step)
         {
             parts.Add(Line("grid", left, top + Plot - mb * sy, right, top + Plot - mb * sy));
-            if (numbers)
-                parts.Add(Text(left - 6, top + Plot - mb * sy + 4, Number(mb), "tick", "end"));
+            parts.Add(Text(left - 6, top + Plot - mb * sy + 4, Number(mb), "tick", "end"));
         }
-        if (numbers)
-            parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
+        parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
     }
 
     /// <summary>График в подписанной рамке: сценарии идут подряд, под каждым выносная линия с временем.</summary>
-    private static void Panel(Dictionary<string, Scenario> data, string[] names, double left, double top, double sx, double sy, List<string> parts, JsonArray zones, string[] labels, string process, double edge, Dictionary<string, (string Time, string Peak)> marks)
+    private static void Panel(Dictionary<string, Scenario> data, Way way, double left, double top, double sx, double sy, List<string> parts, JsonArray zones, Dictionary<string, (string Time, string Peak)> marks)
     {
-        var floor = top + Plot;
+        string[] names = way.Runs, labels = ["from zero", "after an edit"];
+        var (floor, edge) = (top + Plot, left - Axis + 8);
         var known = names.Where(data.ContainsKey).ToArray();
         var width = known.Sum(name => data[name].Seconds) * sx;
         if (known.Length == 0)
@@ -536,8 +516,8 @@ internal static class Page
         // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
         var start = left + width - data[known[^1]].Seconds * sx;
         var last = Math.Max((start + left + width) / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7, start + 68);
-        parts.Add($"<rect class=\"process{(names.Length > 1 ? " own" : "")}\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
-        parts.Add(Text(left, top - 14, process, "name"));
+        parts.Add($"<rect class=\"process{(way.Own ? " own" : "")}\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
+        parts.Add(Text(left, top - 14, way.Frame, "name"));
         var x0 = left;
         foreach (var name in known)
         {
@@ -553,17 +533,10 @@ internal static class Page
                     parts.Add(Shape("area", $"var(--{area})", low, high));
                 low = high;
             }
-            // Что осталось от первого агента, бледнее: иначе кажется, что второй занял всё это сам.
-            if (names.Length == 1 && moments[0].Total > scenario.Peak.Total * .1)
-            {
-                var kept = moments[0].Total;
-                parts.Add(Shape("kept", "var(--bg)", new double[moments.Count], [.. moments.Select(m => Math.Min(m.Total, kept))]));
-                parts.Add(Text((x0 + x1) / 2, floor - kept * sy / 2 + 5, "left by agent 1", "name", "middle"));
-            }
             double px = x0 + scenario.Peak.At * sx, py = floor - scenario.Peak.Total * sy;
             parts.Add($"<circle class=\"peak\" cx=\"{px:F1}\" cy=\"{py:F1}\" r=\"3\"/>");
             // Подпись пика не выходит за свой сценарий, если он достаточно широк.
-            parts.Add(Text(Math.Min(Math.Max(px, x0 + 34), Math.Max(x1 - 34, x0 + 34)), py - 8, Number(scenario.Peak.Total) + " MB", "value " + marks.GetValueOrDefault(name).Peak, "middle"));
+            parts.Add(Text(Math.Min(Math.Max(px, x0 + 38), Math.Max(x1 - 38, x0 + 38)), py - 8, Number(scenario.Peak.Total) + " MB", "value " + marks.GetValueOrDefault(name).Peak, "middle"));
             // Выносная линия с временем.
             var dimension = floor + 14;
             parts.Add(Line("extension", x0, floor + 2, x0, dimension + 4));
@@ -596,7 +569,7 @@ internal static class Page
 
     /// <summary>Что значат цвета, в том же порядке, что и на графике сверху вниз.</summary>
     private static string Legend(Dictionary<string, Scenario> data, Figure figure) =>
-        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes. The faded part was in use before agent 2 started: the processes that worked for agent 1 are still running.</p>";
+        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes.</p>";
 
     /// <summary>Числа на пике каждого сценария: видно, какая область дала разницу.</summary>
     private static string Breakdown(Dictionary<string, Scenario> data, Figure figure)
@@ -604,7 +577,7 @@ internal static class Page
         string Row(string title, Func<Moment, double> value) =>
             $"<tr><td>{title}</td>{string.Concat(figure.Ways.SelectMany(way => way.Runs).Select(name => $"<td>{(data.TryGetValue(name, out var scenario) ? Number(value(scenario.Peak)) : "—")}</td>"))}</tr>";
         var ways = string.Concat(figure.Ways.Select(way => $"<th colspan=\"{way.Runs.Length}\">{Escape(way.Short)}</th>"));
-        var runs = string.Concat(figure.Ways.SelectMany(way => way.Runs.Select((_, i) => $"<th>{(i == 0 ? "1st worktree" : "2nd worktree")}</th>")));
+        var runs = string.Concat(figure.Ways.SelectMany(way => way.Runs.Select((_, i) => $"<th>{(i == 0 ? "from zero" : "after an edit")}</th>")));
         return $"<div class=\"table-wrap\"><table><thead><tr><th></th>{ways}</tr><tr><th>What the memory is spent on, MB</th>{runs}</tr></thead><tbody>"
             + string.Concat(Shown(data, figure).Select(area => Row(Swatch(area), moment => moment.Areas.GetValueOrDefault(area)))) + Row("<b>Total</b>", moment => moment.Total) + "</tbody></table></div>";
     }
@@ -666,7 +639,7 @@ internal static class Page
         .bench .tick{font-size:13px;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
-        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .kept{opacity:.6}.bench .way.own{fill:var(--own);font-weight:700}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
+        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .way.own{fill:var(--own);font-weight:700}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
