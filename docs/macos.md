@@ -35,9 +35,10 @@ A process started from a terminal, an IDE or an agent gets the default class, an
 
 ## Files
 
-On Linux, a check of OrchardCore (260 projects, 13,500 files) with no edits makes 112 thousand system calls; it used to make 319 thousand. Other worktrees do not add to this number: a check only looks at its own.
+<!-- begin noedit -->
+<!-- end noedit -->
 
-FSEvents is not worth it for now. It would save walking folders and reading file times, about 65 ms out of 330 on Linux. In exchange a check would have to wait for events to arrive: until an edit is delivered, the answer would be green for the old files. This is worth another look if «без правок» on a large solution takes more than a second on a Mac.
+FSEvents is not worth it for now. It would save walking folders and reading file times, which can be no more than the whole time above. In exchange a check would have to wait for events to arrive: until an edit is delivered, the answer would be green for the old files. This is worth another look if «без правок» on a large solution takes more than a second on a Mac.
 
 Copies between the cache and a worktree on APFS are clones and take no extra space: `File.Copy` in .NET and `fs::copy` in Rust call `clonefile`. A clone is only possible within one volume, so on another volume, such as an external disk, the copy is a real one.
 

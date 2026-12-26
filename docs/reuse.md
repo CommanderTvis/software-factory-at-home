@@ -4,26 +4,27 @@ A root is a checked compilation of a project. A worktree is described as the roo
 
 This is how the worker checks: the library is in `worker/src/Reuse/`, the choice of the root in `worker/src/Roots.cs`, and the order of a check is described in `docs/architecture.md`. `reuse/` still holds the meter and the comparison, which build the same library.
 
-The table shows the memory of its own that the second compilation needs and the share of objects taken from the root. Measured with a heap snapshot: own is what is reachable only from the second compilation. Newtonsoft.Json has 244 files and a root of 40 MB; the C# compiler has 1171 files and a root of 289 MB. "Before" is a second compilation built the ordinary way on shared trees and metadata: this is how the worker used to keep a worktree. Now the second compilation lives only during the check. The share includes metadata and syntax, so the megabytes matter more. Numbers for Polly and the Roslyn core are in `reuse/numbers/`.
+The tables show the memory of its own that the second compilation needs and the share of objects taken from the root. Measured with a heap snapshot: own is what is reachable only from the second compilation. "Before" is a second compilation built the ordinary way on shared trees and metadata: this is how the worker used to keep a worktree. Now the second compilation lives only during the check. The share includes metadata and syntax, so the megabytes matter more. The data is in `reuse/numbers/`.
 
-| What changed | Target | Newtonsoft.Json, before | after | C# compiler, before | after |
-|---|---|---|---|---|---|
-| Edit of a method body | ≥99% | 6.5 MB, 83.3% | 0.3 MB, 99.1% | 68.2 MB, 76.1% | 8.1 MB, 97.1% |
-| Edit of one type's API | ≥95% | 6.5 MB, 83.3% | 0.3 MB, 99.1% | 68.3 MB, 76.1% | 8.1 MB, 97.1% |
-| `NoWarn`, warning levels | everything | 10.5 MB, 72.9% | 0.0 MB, 99.9% | 118.2 MB, 58.7% | 0.0 MB, 99.9% |
-| Optimize, debug, output file | everything | 10.5 MB, 72.9% | 0.0 MB, 99.9% | 118.2 MB, 58.6% | 0.0 MB, 99.9% |
-| A preprocessor symbol nobody asks about | everything | 23.3 MB, 39.6% | 0.0 MB, 99.9% | 208.9 MB, 27.3% | 0.0 MB, 99.9% |
-| A preprocessor symbol that is asked about | except files with `#if` and dependents | 23.5 MB, 39.2% | 4.6 MB, 89.3% | 211.4 MB, 26.8% | 116.0 MB, 55.2% |
-| Another version of one dependency | everything except it and its dependents | 11.0 MB, 71.6% | 1.7 MB, 95.6% | 127.0 MB, 55.6% | 2.3 MB, 99.1% |
-| Language version | part of the syntax, metadata | 23.6 MB, 39.1% | 9.8 MB, 74.5% | 210.9 MB, 26.7% | 110.6 MB, 60.2% |
-| Nullable | trees, metadata, declarations | 10.5 MB, 72.9% | 5.8 MB, 85.0% | 117.6 MB, 58.8% | 59.7 MB, 78.5% |
-| Overflow checking | trees, metadata, declarations | 10.5 MB, 72.9% | 5.8 MB, 85.0% | 118.1 MB, 58.7% | 60.3 MB, 78.3% |
-| `unsafe` | trees, metadata, declarations | 10.4 MB, 73.0% | 0.1 MB, 99.6% | 118.3 MB, 58.6% | 2.5 MB, 99.1% |
-| Another target framework | syntax without `#if`, packages | 33.9 MB, 16.9% | 16.1 MB, 59.8% | 244.9 MB, 18.8% | 93.3 MB, 68.0% |
+<!-- begin main -->
+<!-- end main -->
 
-The target for bodies is met on an ordinary file: 99.1% and 99.4% (`OverloadResolutionResult.cs`). For the C# compiler the table shows a file of a partial class with 39 parts: they share members and are repeated together. The small Polly comes to 98.4%, which is 0.2 MB. The target for API is met in the table, but not always: dependent files are found by member name, and a new overload of a method with a common name in the C# compiler repeated 296 files, and the share fell to 87%.
+For the other two projects:
+
+<!-- begin other -->
+<!-- end other -->
+
+<!-- begin sizes -->
+<!-- end sizes -->
+
+<!-- begin origin -->
+<!-- end origin -->
+
+The targets are not always met. Dependent files are found by member name, so a new overload of a method with a common name repeats many files. The sizes are those of the live objects reachable only from the second compilation, so on a small project a fraction of a megabyte is already a few per cent.
 
 ## What came out in the worker
+
+The numbers in this section, and the counts of edits and tests under "How it was verified", were measured once by hand on 25 December 2026 on Linux x64 with 4 cores; their data is not in the repository.
 
 `src/Quartz` from Quartz.NET, 673 files, SDK 11.0.100, 4 cores, up to two target frameworks per check. Worktrees differ from the first by one edit: a body, a member, `NoWarn`, a preprocessor symbol or a new file. Live heap of the worker after a garbage collection:
 
@@ -64,7 +65,7 @@ The last three are checked in full. The next body edit in the same worktree take
 - The language version is stored in every tree and is visible to binding and analyzers. The internal nodes are shared; the tree wrappers and symbols are not.
 - Nullable and overflow checking change the binding of every body. A body is bound only on symbols of its own compilation, and the root has other options, so symbols are declared again. The target "declarations are shared" is not met here: it needs two owners of one symbol, which is no longer a small patch.
 - Another framework changes the base library, and with it `object`, `string` and every type that refers to them.
-- A preprocessor symbol on which a type needed by everyone depends affects almost the whole project: 766 of 1171 files in the C# compiler, 1032 of 1055 in the Roslyn core.
+- A preprocessor symbol on which a type needed by everyone depends affects most of the project; the table of sizes above counts the repeated files.
 - Wrappers are not fit for emitting an assembly. If the surface of a project has changed, a temporary compilation makes the reference assembly, and nobody keeps it after the emit.
 
 ## Why an overlay

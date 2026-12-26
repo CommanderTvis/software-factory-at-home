@@ -4,6 +4,8 @@ The question: does an agent with the skill run `sfah check` instead of a full bu
 
 ## How it was tested
 
+Every run and count on this page was made once by hand on 25 December 2026, with Claude Code on Linux x64. The logs are not in the repository, and no command repeats the test.
+
 Fresh Claude Code subagents on Linux x64, each run in its own git worktree of a training solution: four projects (the libraries `Domain` and `Pricing`, the console programs `Cli` and `Tests`), SDK 10.0.404. One test in `Tests` was broken in advance: a discount threshold of `> 10` instead of `>= 10`. Wrappers logged the calls of `dotnet` and `sfah`. With the skill, the agent received its description and the path to the file; without it, only the task. `sfah` was built without the incremental check and was not installed through `sfah link`.
 
 Tasks:

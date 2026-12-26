@@ -16,9 +16,11 @@
     ("profile:areas:doc", "profiling/AREAS.md", ["--check"]),
     ("profile:firstcheck:report", "docs/first-check.md", ["--check"]),
     ("profile:memory", "docs/memory-profile.md", ["check"]),
+    ("profile:noedit:report", "docs/macos.md", ["--check"]),
     ("profile:startup:report", "docs/precompiled-roslyn.md", ["--check"]),
     ("profile:versions:report", "docs/merged-speed.md", ["--check"]),
     ("report", "docs/memory-areas.html", ["--check"]),
+    ("reuse:report", "docs/reuse.md", ["--check"]),
     ("scheduling:report", "docs/scheduling.md", ["--check"]),
     ("typescript:report", "docs/typescript.md, typescript/results.md", ["--check"]),
 ];

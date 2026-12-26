@@ -176,6 +176,25 @@ run = "dotnet run --file profiling/scheduling.cs -- report"
 description = "docs/agent-builds.md, builds.tsv и tables.md по agents/results, -- --check сверяет готовые с данными"
 run = "dotnet run --file agents/report.cs --"
 
+[tasks."profile:noedit"]
+description = "Время и системные вызовы проверки без правок на OrchardCore (Linux, root, strace, несколько минут)"
+depends = ["build"]
+run = "dotnet run --file profiling/noedit.cs --"
+
+[tasks."profile:noedit:report"]
+description = "Числа раздела Files в docs/macos.md по данным замера, -- --check сверяет готовые с данными"
+run = "dotnet run --file profiling/noedit.cs -- report"
+
+[tasks."reuse:measure"]
+description = "Сколько памяти берёт у корня вторая компиляция, данные в reuse/numbers (Linux, 16 ГБ, около получаса)"
+depends = ["build:roslyn"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file reuse/measure.cs --"
+
+[tasks."reuse:report"]
+description = "Таблицы docs/reuse.md по reuse/numbers, -- --check сверяет готовые с данными"
+run = "dotnet run --file reuse/report.cs --"
+
 [tasks."docs:check"]
 description = "Сверить все документы с их данными, по строке на каждый, без замеров"
 run = "dotnet run --file scripts/docs-check.cs"
