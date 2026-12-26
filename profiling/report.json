@@ -28,7 +28,7 @@
   },
   "machines": {
     "devices": [
-      { "name": "Codespaces", "gb": 8 },
+      { "name": "Codespaces VM", "gb": 8 },
       { "name": "MacBook Air", "gb": 16 },
       { "name": "Mac mini", "gb": 24 },
       { "name": "ThinkPad T14", "gb": 32 },
