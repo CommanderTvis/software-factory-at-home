@@ -497,8 +497,8 @@ internal sealed class CompilerHost
         }
         if (files.IsAmbiguous)
             return null;
-        // Путь корня, который автор написал в исходнике, в готовом выводе стал бы путём этого worktree.
-        if (root.Worktree != request.Root && ResultCache.NamesRoot(compiler.Output, root.Worktree) && compiler.Final!.SyntaxTrees.Any(IsAuthored))
+        // Без Final сообщения только об анализаторах, до исходников дело не дошло. Путь корня, который автор написал в исходнике, в готовом выводе стал бы путём этого worktree.
+        if (root.Worktree != request.Root && ResultCache.NamesRoot(compiler.Output, root.Worktree) && compiler.Final?.SyntaxTrees.Any(IsAuthored) == true)
             return null;
         _roots.Serve(root, inputs, compiler.Repeated);
         return new Response

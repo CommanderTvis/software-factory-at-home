@@ -384,6 +384,8 @@ fn project_that_kills_the_worker_goes_to_the_stock_compiler() {
     Bench::each(|bench| {
         let (healthy, deadly) = (bench.worktree("healthy"), bench.worktree("deadly"));
         assert!(bench.check(&healthy).0);
+        // Результаты пишутся после ответа, и падение тут же потеряло бы последние. Повторный вопрос дожидается их.
+        assert!(bench.check(&healthy).0);
         kill(&deadly);
         let (ok, output) = bench.check(&deadly);
         assert!(ok, "{output}");
