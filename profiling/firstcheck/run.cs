@@ -456,7 +456,7 @@ internal static class Bench
     /// <summary>
     /// Первая проверка кода в прогретом процессе. Нашего воркера греет sfah check --no-cache: он не оставляет ни ответов, ни корней,
     /// ни общих метаданных, поэтому следующая обычная проверка действительно первая. Стоковая сторона повторяет одно и то же
-    /// и метаданные держит общими, как сервер компиляции.
+    /// и метаданные держит общими, как сервер компиляции, но перед последним повтором забывает их.
     /// </summary>
     private static void Warm(Subject subject, int runs, Action<string, string, int, Sample> add)
     {
@@ -466,13 +466,17 @@ internal static class Bench
         {
             if (run % 2 == 1)
                 RunStock(run);
-            var sfah = new Sfah("now");
-            sfah.Stop();
-            Sfah.Forget();
-            for (var i = 1; i < Repeats; i++)
-                add("full check without the cache, " + (i == 1 ? "cold" : "warm"), "now", run, sfah.Check(subject.Root, subject.Target, isFull: true));
-            add("first check, warm process", "now", run, sfah.Check(subject.Root, subject.Target));
-            sfah.Stop();
+            // Стоковый компилятор работает с динамическим PGO, а у нас оно выключено ради холодной проверки. Здесь видна цена.
+            foreach (var (side, environment) in new[] { ("now", ""), ("pgo", "DOTNET_TieredPGO=1") })
+            {
+                var sfah = new Sfah(side == "pgo" ? "now" : side, environment);
+                sfah.Stop();
+                Sfah.Forget();
+                for (var i = 1; i < Repeats; i++)
+                    add("full check without the cache, " + (i == 1 ? "cold" : "warm"), side, run, sfah.Check(subject.Root, subject.Target, isFull: true));
+                add("first check, warm process", side, run, sfah.Check(subject.Root, subject.Target));
+                sfah.Stop();
+            }
             if (run % 2 == 0)
                 RunStock(run);
         }

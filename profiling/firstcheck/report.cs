@@ -82,12 +82,13 @@ internal static class Tables
         }));
 
     private static string Warm(List<Row> rows) => Table(
-        ["", "stock, wall", "now, wall", "stock, CPU", "now, CPU", "runs"],
-        rows.GroupBy(row => (row.Subject, row.Case)).Select(group =>
+        ["", "stock, wall", "now, wall", "now with PGO on, wall", "stock, CPU", "now, CPU", "now with PGO on, CPU", "runs"],
+        rows.GroupBy(row => (row.Subject, row.Case)).OrderBy(group => Array.IndexOf([.. s_names.Keys], group.Key.Subject)).Select(group =>
         {
             List<Row> Side(string side) => [.. group.Where(row => row.Side == side)];
-            var (stock, now) = (Side("stock"), Side("now"));
-            return (string[])[$"{s_names[group.Key.Subject]}, {group.Key.Case}", Spread(stock, r => r.Wall), Spread(now, r => r.Wall), Spread(stock, r => r.Cpu), Spread(now, r => r.Cpu), now.Count.ToString()];
+            var (stock, now, pgo) = (Side("stock"), Side("now"), Side("pgo"));
+            return (string[])[$"{s_names[group.Key.Subject]}, {group.Key.Case}", Spread(stock, r => r.Wall), Spread(now, r => r.Wall), Spread(pgo, r => r.Wall),
+                Spread(stock, r => r.Cpu), Spread(now, r => r.Cpu), Spread(pgo, r => r.Cpu), now.Select(row => row.Run).Distinct().Count().ToString()];
         }));
 
     private static string Cases(List<Row> rows)

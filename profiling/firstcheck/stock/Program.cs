@@ -30,6 +30,7 @@ namespace StockCheck
     /// Сборки Roslyn прямо из SDK, один процесс, как у сервера компилятора. Стадии те же, что у sfah check: разбор, генераторы, объявления,
     /// связывание и понижение тел, документация, лишние using. IL не пишется, анализаторы не запускаются. Аргументы берутся из плана sfah:
     /// <c>stockcheck папка-roslyn кэш-sfah план.json корень-worktree число-проектов-сразу повторы</c>.
+    /// Метаданные живут между повторами, а перед последним забываются.
     /// На каждый повтор печатается строка: миллисекунды, процессорные миллисекунды, число ошибок.
     /// </summary>
     internal static class Program
@@ -52,6 +53,9 @@ namespace StockCheck
             var errors = 0;
             for (var i = 0; i < repeats; i++)
             {
+                // Последний повтор — первая проверка в прогретом процессе: этих пакетов он ещё не видел, как и наш воркер.
+                if (i > 0 && i == repeats - 1)
+                    solution.Forget();
                 // Первый повтор считается от запуска процесса: старт рантайма ждёт и пользователь.
                 using var process = Process.GetCurrentProcess();
                 var (began, cpu) = i == 0 ? (process.StartTime, TimeSpan.Zero) : (DateTime.Now, Environment.CpuUsage.TotalTime);
@@ -129,6 +133,8 @@ namespace StockCheck
         private readonly string _temporary = Directory.CreateTempSubdirectory("stockcheck-").FullName;
         private IAnalyzerAssemblyLoader? _loader;
         private int _round;
+
+        public void Forget() => _references.Clear();
 
         public int Check()
         {
