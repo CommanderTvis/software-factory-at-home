@@ -170,8 +170,9 @@ internal static class Page
         static string Why(string project) => project switch
         {
             "YamlDotNet" => "its own source generator puts random GUIDs into names",
-            "jint" or "scriban" => "the PolySharp generator emits its files in a random order",
+            "jint" or "scriban" or "serilog" or "MessagePack" => "the PolySharp generator emits its files in a random order",
             "orleans" => "the logging generator of Microsoft.Extensions orders classes at random",
+            "quartznet" => "the logging generator, and PolySharp in `Quartz.Analyzers`",
             _ => throw new Refusal($"не установлено, почему {project} компилируется каждый раз по-разному"),
         };
 
