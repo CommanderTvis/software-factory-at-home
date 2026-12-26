@@ -31,7 +31,8 @@ components:
     label: "Ways into the daemon"
     variant: multipleSelection
     options:
-      - {label: "sfah check — type check without code generation, useful from the first agent", value: check}
+      - {label: "sfah test — builds what the chosen tests need and runs them, without MSBuild where possible", value: test}
+      - {label: "sfah check — type check without code generation, for when the agent only asks about types", value: check}
       - {label: "Replacing csc in the ordinary build — dotnet build and tests use the same daemon", value: csc}
       - {label: "sfah verify — comparison with the stock compiler, the basis of trust", value: verify}
       - {label: "MCP server — add it if agents without a terminal become a noticeable share", value: mcp}
@@ -129,7 +130,7 @@ dataModel:
   compilers: [roslyn, kotlin]
   daemon_topology: [supervisor]
   core_language: [rust]
-  entry_points: [check, csc, verify]
+  entry_points: [test, check, csc, verify]
   roslyn_integration: [own_build]
   project_inputs: [design_time]
   build_substitution: [user_import]
@@ -146,9 +147,9 @@ dataModel:
 
 ## Goal
 
-One compile daemon for the whole machine and the `sfah` CLI, through which agents and builds talk to it. The user keeps many agents in git worktrees of one repository on a laptop. They need a fast type check after every edit and memory that barely grows with the number of worktrees.
+One compile daemon for the whole machine and the `sfah` CLI, through which agents and builds talk to it. The user keeps many agents in git worktrees of one repository on a laptop. What an agent wants is to run tests. So the main goal: change, build and a small number of tests fit in the lifetime of the language model's prompt cache, for a project of any size and any number of worktrees. The common lifetime is 5 minutes, and we plan for an answer within 4. Memory must barely grow with the number of worktrees.
 
-The product closes two gaps. C# has no counterpart to `tsc --noEmit`, although after an edit the front end is often all an agent needs: `sfah check` provides that button and is useful from the first agent. Existing reuse knows nothing about worktrees: MSBuild skips a project only if nothing in it has changed, and every worktree pays for everything again. A cache shared between worktrees is needed from the second agent on.
+The product closes two gaps. C# has no counterpart to `tsc --noEmit`: `sfah check` provides it for the moments when an agent only asks about types. Existing reuse knows nothing about worktrees: MSBuild skips a project only if nothing in it has changed, and every worktree pays for everything again. A cache shared between worktrees is needed from the second agent on.
 
 The CLI is designed only for agents. A person does one thing: adds the skill, for all their projects or for a single one. Everything else, from installing the program to removing it, the agent does by following the skill.
 
@@ -171,7 +172,7 @@ Kotlin is useful only if it works with what real projects have: compiler plugins
 
 ```mermaid
 flowchart LR
-    agent["Agent: sfah check"] --> daemon
+    agent["Agent: sfah test, sfah check"] --> daemon
     msbuild["MSBuild: Csc task"] --> shim["sfah csc"] --> daemon
     daemon["Daemon: routing, queue, memory budget"]
     daemon --> w10["Roslyn worker, SDK 10"]
@@ -209,11 +210,12 @@ Chosen: Rust, one binary for the CLI and the daemon — instant start and little
 <!-- A2UI object ref entry_points
 
 Ways into the daemon: any of
-sfah check — type check without code generation, useful from the first agent,
+sfah test — builds what the chosen tests need and runs them, without MSBuild where possible,
+sfah check — type check without code generation, for when the agent only asks about types,
 Replacing csc in the ordinary build — dotnet build and tests use the same daemon,
 sfah verify — comparison with the stock compiler, the basis of trust,
 MCP server — add it if agents without a terminal become a noticeable share
-Chosen: sfah check — type check without code generation, useful from the first agent, Replacing csc in the ordinary build — dotnet build and tests use the same daemon, sfah verify — comparison with the stock compiler, the basis of trust
+Chosen: sfah test — builds what the chosen tests need and runs them, without MSBuild where possible, sfah check — type check without code generation, for when the agent only asks about types, Replacing csc in the ordinary build — dotnet build and tests use the same daemon, sfah verify — comparison with the stock compiler, the basis of trust
 -->
 
 ## Roslyn
@@ -344,6 +346,7 @@ The architecture rests on three choices. An own Roslyn with targeted patches giv
 
 ## Invariants
 
+- A command answers before the prompt cache expires. Work that needs longer goes on in the daemon, and the answer says so and never looks like success.
 - A result with the cache equals the result without it and the result of the stock compiler: `csc` for C#, a clean Gradle build for Kotlin.
 - The cache key includes all declared inputs and the compiler version.
 - The patches do not change the compiler's checks, lowerings, passes or public API.
