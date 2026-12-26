@@ -1,0 +1,28 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T21:41Z",
+      "command": "mise run compat",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "scripts/lib/Build.cs": "c5a26b52257e2ef3aa9fef036cf90f2f1b292686",
+        "compat/src/Variants.cs": "f2a6f5fcee4be4d78116d12428251476e1e05d52",
+        "compat/src/Suites.cs": "b0fd3f759f967e31b5f6b2f10425462961165041",
+        "compat/suites.proj": "5a5eca238edb95b2589c073fca645d62226333de"
+      },
+      "sources": {
+        "dotnet 10.0.404": "https://github.com/dotnet/dotnet@2ab2854867733112c84ac12c4273d7970ac3afdf",
+        "dotnet 11.0.100": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      }
+    }
+  ],
+  "files": {
+    "suites.tsv": "3c909a81956cf013a20679a51ca795f1785f7bf9025160b7b7a0e1b0f9b67651"
+  }
+}

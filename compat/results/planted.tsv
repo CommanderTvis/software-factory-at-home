@@ -1,0 +1,5 @@
+sdk	bug	runs	project	command	edit	detail	ok
+10.0.404	unchecked-usings	192	orleans	DurableJobsJournaling.ServiceDefaults net10.0	Extensions.cs: line repeated	unchecked-usings: exit code 1 and 0, diagnostics, DurableJobsJournaling.ServiceDefaults.dll, ref/DurableJobsJournaling.ServiceDefaults.dll	1
+10.0.404	windows-manifest	20	Polly	Polly.Testing.Tests net8.0	TestCancellation.cs: comment added	windows-manifest: Polly.Testing.Tests.dll, ref/Polly.Testing.Tests.dll	1
+11.0.100	unchecked-usings	241	akka.net	Akka.DistributedData.Tests.MultiNode net10.0	AssemblyInfo.cs: line repeated+token deleted	unchecked-usings: diagnostics	1
+11.0.100	windows-manifest	5	CommunityToolkit	CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests net10.0	/preferreduilang:ru	windows-manifest: CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests.dll, ref/CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests.dll	1

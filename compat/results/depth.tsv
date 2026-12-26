@@ -1,0 +1,41 @@
+sdk	shape	variant	depth	end	ok
+10.0.404	parentheses	stock	16000		1
+10.0.404	parentheses	stock-il	9250	stack overflow	1
+10.0.404	parentheses	clean	9250	stack overflow	1
+10.0.404	parentheses	patched	9250	stack overflow	1
+10.0.404	negations	stock	16000		1
+10.0.404	negations	stock-il	8375	stack overflow	1
+10.0.404	negations	clean	8375	stack overflow	1
+10.0.404	negations	patched	8375	stack overflow	1
+10.0.404	conditional expressions	stock	11625	CS8078	1
+10.0.404	conditional expressions	stock-il	6187	stack overflow	1
+10.0.404	conditional expressions	clean	6187	stack overflow	1
+10.0.404	conditional expressions	patched	6187	stack overflow	1
+10.0.404	calls	stock	16000		1
+10.0.404	calls	stock-il	16000		1
+10.0.404	calls	clean	16000		1
+10.0.404	calls	patched	16000		1
+10.0.404	nested if	stock	10625	stack overflow	1
+10.0.404	nested if	stock-il	6375	stack overflow	1
+10.0.404	nested if	clean	6375	stack overflow	1
+10.0.404	nested if	patched	6375	stack overflow	1
+11.0.100	parentheses	stock	15000	CS8078	1
+11.0.100	parentheses	stock-il	9250	stack overflow	1
+11.0.100	parentheses	clean	9250	stack overflow	1
+11.0.100	parentheses	patched	9250	stack overflow	1
+11.0.100	negations	stock	16000		1
+11.0.100	negations	stock-il	8375	stack overflow	1
+11.0.100	negations	clean	8375	stack overflow	1
+11.0.100	negations	patched	8375	stack overflow	1
+11.0.100	conditional expressions	stock	14500	CS8078	1
+11.0.100	conditional expressions	stock-il	6187	stack overflow	1
+11.0.100	conditional expressions	clean	6187	stack overflow	1
+11.0.100	conditional expressions	patched	6187	stack overflow	1
+11.0.100	calls	stock	16000		1
+11.0.100	calls	stock-il	16000		1
+11.0.100	calls	clean	16000		1
+11.0.100	calls	patched	16000		1
+11.0.100	nested if	stock	10500	stack overflow	1
+11.0.100	nested if	stock-il	6375	stack overflow	1
+11.0.100	nested if	clean	6375	stack overflow	1
+11.0.100	nested if	patched	6375	stack overflow	1
