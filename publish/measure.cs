@@ -13,24 +13,26 @@ using System.Text.RegularExpressions;
 return Host.Script(() =>
 {
     var options = new Options(args, "mise run publish:measure -- <standin|sourcegit> [--rounds число] [--case имя ...] [--only stock|ours]", values: ["--rounds", "--case", "--only"]);
-    if (!OperatingSystem.IsLinux())
-        throw new Refusal("замер идёт на Linux: для Mac есть mise run publish:mac");
+    if (OperatingSystem.IsWindows())
+        throw new Refusal("замер идёт на Linux и macOS");
     var name = options.Rest is [var only] ? only : throw new Refusal("назовите одну программу: standin или sourcegit");
     var rounds = int.Parse(options["--rounds"] ?? "5");
     var subject = Subject.Prepare(name);
     using var screen = Screen.Start();
     var bench = new Bench(subject, Setup.Build(isPlanted: false), screen.Name);
     var chosen = options.All("--case");
+    if (OperatingSystem.IsMacOS() && name == "sourcegit")
+        throw new Refusal("SourceGit замеряется на Linux: его скрипт смотрит в /proc");
     if (chosen.FirstOrDefault(one => !Bench.Cases.Contains(one)) is { } stranger)
         throw new Refusal($"нет случая {stranger}, есть: {string.Join(", ", Bench.Cases)}");
-    var file = Host.At($"publish/results/{name}.tsv");
+    var file = Host.At($"publish/results/{name}{(OperatingSystem.IsMacOS() ? "-macos" : "")}.tsv");
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     var isNew = !File.Exists(file);
     var rows = isNew ? [Row.Header] : File.ReadAllLines(file).ToList();
     // Отказ до замера, а не после: незакоммиченный код паспорта не получит.
     Provenance.Require(Bench.Code);
     foreach (var variant in new[] { "ours", "stock" }.Where(variant => options["--only"] is not { } chosenVariant || chosenVariant == variant))
-        foreach (var one in Bench.Cases.Where(one => chosen.Length == 0 || chosen.Contains(one)))
+        foreach (var one in Bench.Cases.Where(one => chosen.Length == 0 ? OperatingSystem.IsLinux() || one != "cold-disk" : chosen.Contains(one)))
         {
             rows.RemoveAll(row => row.StartsWith($"{variant}\t{one}\t", StringComparison.Ordinal));
             foreach (var row in bench.Run(variant, one, rounds))
@@ -118,7 +120,7 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
                     File.WriteAllText("/proc/sys/vm/drop_caches", "3");
                     break;
             }
-            var load = double.Parse(File.ReadAllText("/proc/loadavg").Split(' ')[0]);
+            var load = OperatingSystem.IsLinux() ? double.Parse(File.ReadAllText("/proc/loadavg").Split(' ')[0]) : 0;
             var row = Chain(place) with { Variant = variant, Case = one, Round = round, Load = load };
             row = row with { Same = Compare(Path.Combine(place, "out"), one) };
             Console.WriteLine($"{variant,-6}{one,-11}{round}: {row.Total,7:0.00} с, restore {row.Restore:0.00}, publish {row.Publish:0.00}, {row.By}, тех же файлов {row.Same}");
@@ -179,12 +181,15 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
 }
 
 /// <summary>Экран для программ с окном. Он один на весь замер и во время не входит.</summary>
-internal sealed class Screen(Process process, string name) : IDisposable
+internal sealed class Screen(Process? process, string name) : IDisposable
 {
     public string Name => name;
 
     public static Screen Start()
     {
+        // На Mac окно откроется на настоящем экране.
+        if (OperatingSystem.IsMacOS())
+            return new Screen(null, "");
         var number = Enumerable.Range(90, 100).First(number => !File.Exists($"/tmp/.X{number}-lock"));
         var process = Process.Start(new ProcessStartInfo("Xvfb", [$":{number}", "-screen", "0", "1280x1024x24", "-nolisten", "tcp"]) { RedirectStandardError = true })!;
         while (!File.Exists($"/tmp/.X11-unix/X{number}"))
@@ -194,7 +199,7 @@ internal sealed class Screen(Process process, string name) : IDisposable
 
     public void Dispose()
     {
-        process.Kill();
-        process.Dispose();
+        process?.Kill();
+        process?.Dispose();
     }
 }

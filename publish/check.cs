@@ -3,6 +3,7 @@
 //   mise run publish:check                 все случаи
 //   mise run publish:check -- <имя> ...    названные
 //   mise run publish:prove                 каждый случай ещё раз с известной ошибкой: он обязан её найти
+//   mise run publish:check -- --record     записать итог в publish/results с паспортом, вместе с --prove и --random тоже
 //   mise run publish:check -- --random 20 [--seed 1]    случайные правки подряд
 #:include lib/Trial.cs
 #:include ../scripts/lib/Options.cs
@@ -12,9 +13,12 @@ using System.Diagnostics;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run publish:check -- [случай ...] [--prove] [--random число] [--seed число] [--jobs число]",
-        values: ["--random", "--seed", "--jobs"], flags: ["--prove"]);
+    var options = new Options(args, "mise run publish:check -- [случай ...] [--prove] [--random число] [--seed число] [--jobs число] [--record]",
+        values: ["--random", "--seed", "--jobs"], flags: ["--prove", "--record"]);
     var isProof = options.Has("--prove");
+    string[] code = ["src", "publish/src", "publish/logger", "publish/mini", "publish/lib"];
+    if (options.Has("--record"))
+        Provenance.Require(code);
     var setup = Setup.Build(isPlanted: true);
     var folder = Directory.CreateTempSubdirectory("sfah-publish-").FullName;
     try
@@ -25,6 +29,7 @@ return Host.Script(() =>
         if (cases.Length == 0)
             throw new Refusal($"нет такого случая, есть: {string.Join(", ", Cases.All.Select(one => one.Name))}");
         var failures = new ConcurrentBag<string>();
+        var lines = new ConcurrentBag<string>();
         Parallel.ForEach(cases, new ParallelOptions { MaxDegreeOfParallelism = int.Parse(options["--jobs"] ?? "3") }, one =>
         {
             var watch = Stopwatch.StartNew();
@@ -40,11 +45,21 @@ return Host.Script(() =>
             }
             var isGood = isProof == found is not null;
             Console.WriteLine($"{(isGood ? "ок    " : "ОШИБКА")} {one.Name,-18} {watch.Elapsed.TotalSeconds,5:0.0} с{(isProof ? $"  ошибка {one.Bug} {(isGood ? "найдена" : "НЕ найдена")}: {found?.Split('\n')[0]}" : found is null ? "" : $"\n{found}")}");
+            lines.Add($"{one.Name}\t{(isProof ? one.Bug : "")}\t{(isGood ? "good" : "bad")}\t{watch.Elapsed.TotalSeconds:0.0}");
             if (!isGood)
                 failures.Add(one.Name);
         });
         if (!failures.IsEmpty)
             throw new Refusal($"не прошли: {string.Join(", ", failures.Order())}");
+        if (options.Has("--record"))
+        {
+            var kind = options["--random"] is not null ? "random" : isProof ? "planted" : "cases";
+            var file = Host.At($"publish/results/checks-{kind}.tsv");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, string.Join("\n", ["case\tplanted\tresult\tseconds", .. Cases.Steps.IsEmpty ? lines.Order(StringComparer.Ordinal) : Cases.Steps.Order(StringComparer.Ordinal)]) + "\n");
+            Provenance.Write([file], $"mise run publish:check -- {string.Join(' ', args)}", [("example", "publish/mini")], [("sdk", Host.Output("dotnet", "--version").Trim())], code);
+            Console.WriteLine(file);
+        }
         Console.WriteLine($"{(isProof ? "найдены все известные ошибки" : "все случаи прошли")}: {cases.Length}");
     }
     finally
@@ -58,6 +73,9 @@ internal sealed record Case(string Name, string Bug, bool IsNative, Action<Trial
 
 internal static class Cases
 {
+    /// <summary>Шаги случайных правок для записи: каждый сверен с чистой сборкой.</summary>
+    public static readonly ConcurrentBag<string> Steps = [];
+
     public static readonly Case[] All =
     [
         new("same", "present", false, trial =>
@@ -291,41 +309,41 @@ internal static class Cases
             {
                 case 0:
                     trial.Write("Lib/Value.cs", System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(trial.At("Lib/Value.cs")), "=> \\d+", $"=> {1000 + random.Next(4)}"));
-                    done = "значение в коде";
+                    done = "a constant in C#";
                     break;
                 case 1:
                     trial.Write("Lib/text.res", $"embedded {random.Next(3)}");
-                    done = "ресурс";
+                    done = "an embedded file";
                     break;
                 case 2:
                     trial.Write("native/hash.c", $"int Hash(int value) {{ return value * 31 + {random.Next(3)}; }}\n");
-                    done = "код на C";
+                    done = "C code";
                     break;
                 case 3:
                     trial.Write($"Data/extra{random.Next(2)}.txt", $"{random.Next(3)}");
-                    done = "новый файл";
+                    done = "a new or changed content file";
                     break;
                 case 4:
                     foreach (var file in Directory.GetFiles(trial.At("Data"), "extra*"))
                         File.Delete(file);
-                    done = "удалены файлы";
+                    done = "content files deleted";
                     break;
                 case 5:
                     trial.Commit($"step {step}");
-                    done = "коммит";
+                    done = "an empty commit";
                     break;
                 case 6:
                     trial.Clean(withOutput: random.Next(2) == 0);
-                    done = "удалены obj";
+                    done = "obj and bin deleted";
                     break;
                 case 7:
                     trial.Environment["FLAVOR"] = $"flavor {random.Next(2)}";
-                    done = "переменная";
+                    done = "an environment variable";
                     break;
                 default:
                     foreach (var file in Host.Sources(trial.Root).Where(file => !file.Contains("/.git/") && !file.Contains("/out/")).ToList())
                         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-random.Next(100)));
-                    done = "время файлов";
+                    done = "all file times";
                     break;
             }
             var answer = trial.Both();
@@ -334,6 +352,7 @@ internal static class Cases
             Console.WriteLine($"  {step}: {done}, {(isHit ? "готовое" : "сборка")}");
             // Чистая сборка для сверки ставит на место папок obj свои, и следующий шаг идёт от них.
             trial.Verify(answer);
+            Steps.Add($"{step:000} {done}\t{(isHit ? "store" : "build")}\tgood\t{answer.Seconds:0.0}");
         }
         Console.WriteLine($"  готовое отдано {hits} раз из {steps}");
     }

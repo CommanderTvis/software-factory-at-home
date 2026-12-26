@@ -1,0 +1,66 @@
+# Publish cache
+
+`dotnet restore` and `dotnet publish` take the finished result from a store on this machine when nothing they depend on has changed. The user's commands, scripts and projects stay as they are. The numbers are in [docs/publish.md](../docs/publish.md).
+
+## Use
+
+```sh
+eval "$(sfah front)"     # a folder with a program named dotnet comes first in PATH
+dotnet run --file run.cs # the usual command
+```
+
+`restore` and `publish` are looked up in the store. Every other command goes to the real `dotnet` unchanged. `SFAH_PUBLISH=off` turns the store off for one command, `sfah front --remove` removes the folder.
+
+A publish is stored when it names its output folder with `-o` and succeeds. Each miss names its reason:
+
+```
+Software Factory at Home: running dotnet publish: the sources differ: src/App/Program.cs changed
+```
+
+## What must be equal
+
+A stored result is used only if all of this equals the state in which it was built:
+
+- the command with its options, and the folder it runs in
+- every file of the worktree except `.git`, `bin`, `obj` and the output folder: names, content, execute permission. Files that git ignores count if they lie inside a project or a project names their folder
+- what restore left in `obj`, for `--no-restore`
+- the .NET SDK folder and every package folder the projects use, with the ILCompiler package: all files by content
+- linker programs, system libraries (the package database of the system, `/usr/local`), user-wide NuGet and MSBuild files, and build files in the folders above the worktree
+- environment variables, apart from a list of those that describe the terminal. A variable that a project names always counts
+- the processor, because `IlcInstructionSet=native` depends on it
+- the commit, if the build runs git or an unknown program, or if the commit id is in the result
+- the worktree path, if it is in the result outside of debug information
+
+Files are compared by content. A hash is remembered with size, inode, mode and both times of the file, so an edit that puts the old time back is still seen. The sources are read again after the files are in place.
+
+## Version stamps
+
+A script may pass today's date and the commit as a property. No stored result would ever fit again. The new value is written into the finished program instead, if this is safe:
+
+- no project and no imported file uses the property except as the value of `AssemblyMetadata` or `InformationalVersion`, or to compare it with an empty string
+- the new value has the same length
+- the old value is in the result only as the text of the attribute in a native program
+
+Otherwise the publish runs in full. The module id, the build id and the checksum of the `.dbg` file stay those of the build that made the code, so debuggers still find the symbols.
+
+## A script with more steps
+
+`sfah keep --from out --to App.app -- ./bundle.sh out App.app` runs a command once and later puts its result back while the `--from` folders, the program and its arguments are the same. On macOS the copy is a clone, and the signature stays valid because no byte changes. Nothing can prove that a command depends only on the named folders: whoever writes the line answers for it.
+
+## Tasks
+
+| Task | What it does |
+|---|---|
+| `mise run publish:standin` | creates the stand-in application |
+| `mise run publish:check` | compares each reuse rule with a clean stock build of a small example |
+| `mise run publish:prove` | plants a known bug in each rule and requires that a check finds it |
+| `mise run publish:measure -- standin` | measures the whole chain, stock and with the store |
+| `mise run publish:report` | builds `docs/publish.md` from the data, `-- --check` verifies it |
+
+## Files
+
+- `src/`: the cache, a module of the `sfah` program
+- `logger/`: an MSBuild logger that records which projects, programs, tasks and copies took part
+- `standin/`, `lib/Standin.cs`: the stand-in, with ControlCatalog from Avalonia as its real part
+- `mini/`: the example for the checks
+- `results/`: measured data with its passports
