@@ -30,6 +30,8 @@ internal static class BuildSketch
     private static readonly Func<Random, State, string, State>[] Traits =
     [
         (_, state, project) => Property(state, project, "<DebugType>embedded</DebugType>"),
+        // Дважды: сжатый PDB зависит от каждого байта, и редкую ошибку видно только на многих разных.
+        (_, state, project) => Property(state, project, "<DebugType>embedded</DebugType>"),
         (_, state, project) => Property(state, project, "<EmbedAllSources>true</EmbedAllSources>"),
         (_, state, project) => Property(state, project, "<GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591;CS1587</NoWarn>"),
         (random, state, project) => Property(state, project, $"<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../signing.snk</AssemblyOriginatorKeyFile>{(random.Next(3) == 0 ? "<PublicSign>true</PublicSign>" : "")}"),
