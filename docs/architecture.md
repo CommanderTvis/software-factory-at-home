@@ -3,7 +3,7 @@
 Described from the code. The contract is `BLUEPRINT.md`.
 ## Who is who
 
-On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C#. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
+On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C# or Kotlin. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
 
 The worker gets the `csc` arguments from MSBuild (a design-time build) and stores them as the plan of the solution. When project files or the set of files in a worktree change, the plan is updated only for the affected projects; the next section covers this. Assembly attributes are stored in the plan without the commit hash and without foreign paths, and the check does not touch the file in `obj`. Assemblies that an MSBuild target put into `obj` and added to the references are stored in the shared cache: a new worktree does not have them yet. Projects are checked in dependency order: instead of a built DLL, a dependent project gets a reference assembly computed on the spot. That is why `sfah check` needs no build.
 
@@ -123,3 +123,19 @@ A project is compiled as before if the path is anywhere else in the assembly or 
 When several worktrees build the same project at once, the first one compiles and the others wait for its result without holding a place in the worker. If it fails, they all compile. `sfah verify` in a second worktree compares relocated files with the stock `csc` too, and says how many there were.
 
 Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. When building `Microsoft.CodeAnalysis.CSharp` the worker's peak fell from 1256–1289 to 882–890 MB, with the same time and the same bytes of the assembly. The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.
+
+## Kotlin
+
+A Gradle build with Kotlin gets one more worker, a Java process that hosts the Kotlin compiler of the project. The daemon starts it on the first check of such a build and treats it like the others: the same memory and core budget (the heap may take five eighths of the memory), the same reaction to memory pressure, the same stop when idle. The archives contain the worker but no JDK. The CLI looks for one in `JAVA_HOME`, `PATH`, the folders of sdkman, mise, asdf and Gradle, and the usual system folders. It takes 25 if it can, otherwise the nearest version from 21 up, and the same one for all agents, so that they share a worker. The JDK a project compiles against is not this one: Gradle names it in the plan.
+
+`sfah check` takes the Gradle build and the C# solution at or below the current folder, or the nearest one above. If there are both, it checks both. Only main sources are compiled, not tests.
+
+The worker asks Gradle how each module is compiled and keeps the answer as a plan. Next to it are the files, folders and environment variables the build scripts read, which Gradle records for its configuration cache. Gradle is asked again when one of them changes, or when a file that is not a Kotlin source appears or disappears: Gradle does not record every listing of files. If something was read that cannot be checked, any change to a file that is not a source is enough to ask again.
+
+For each module the worker keeps states: the compiled classes with the incremental data of the compiler, under a hash of everything that went into them. An edit starts from the nearest state, whichever worktree made it. How that works and where the incremental answer is not trusted is described in [kotlin/README.md](../kotlin/README.md).
+
+Plans and states are written to `~/.sfah` and survive a restart. A state is written to a temporary folder and renamed when complete, and its description holds a checksum of every file; what does not match is deleted, not used. States not used for 14 days go, and so do the oldest ones above 8 GB (`SFAH_LIMITS=kotlin-disk-mb=N`).
+
+When an edit breaks other files, the compiler has the first errors long before all of them. The check returns those with a note that the list may be incomplete. `--limit 0` waits for the full list. Exit code 1 is certain in both cases.
+
+The worker refuses what it cannot check exactly as Gradle would: Java next to Kotlin, KSP and kapt, sources generated from other sources, compiler options that point inside the worktree, Android and Multiplatform. Then the CLI runs Gradle in the worktree and says in one line that it was slow and why. Gradle prints warnings only for the files it compiles again; `--no-cache` compiles them all. On Windows and without a JDK 21 or newer Gradle always answers.

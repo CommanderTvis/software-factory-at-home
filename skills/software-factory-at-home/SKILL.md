@@ -1,16 +1,16 @@
 ---
 name: software-factory-at-home
 description: >-
-  Type-check C# / .NET with `sfah check` after every edit instead of running
-  `dotnet build`. A full build is only for running tests or the program and for
-  producing an artifact. Use it before you build, type-check or test a C#
-  project, including in a new git worktree, and before you split C# work across
-  subagents.
+  Type-check C# / .NET and Kotlin / Gradle with `sfah check` after every edit
+  instead of running `dotnet build` or `./gradlew`. A full build is only for
+  running tests or the program and for producing an artifact. Use it before you
+  build, type-check or test a C# or Kotlin project, including in a new git
+  worktree, and before you split such work across subagents.
 ---
 
 # Software factory at home
 
-`sfah check` answers "does this C# compile?" without building. It runs the
+`sfah check` answers "does this C# or Kotlin compile?" without building. It runs the
 project's own compiler in a daemon whose cache is shared by all git worktrees.
 
 ## Find sfah
@@ -21,7 +21,7 @@ If only the second one finds it, `~/.local/bin` is not in PATH: write
 `~/.local/bin/sfah` instead of `sfah` in every command, and do not edit shell
 files. If neither does, install it now, before the first check, by following
 [setup.md](setup.md) next to this file. The user agreed to that by adding this
-skill. If that is refused or fails, work with `dotnet build` and tell the user
+skill. If that is refused or fails, work with `dotnet build` or `./gradlew` and tell the user
 in one line; do not try other ways to install.
 
 ## Check instead of build
@@ -30,7 +30,7 @@ Only type-check while you work. Do not run `dotnet build` to see whether the
 code is correct. Build only when you need the result: to run tests or the
 program, or to publish an artifact.
 
-After each edit that touches C# or project files, run from the repository root:
+After each edit that touches C#, Kotlin or project files, run from the repository root:
 
     sfah check
 
@@ -51,7 +51,24 @@ still in Russian; rely on the exit code, or use `--json`.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` |
+| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` or `./gradlew classes` |
+
+### Kotlin
+
+The same command checks a Gradle build with Kotlin. In a repository with both
+languages it checks both. The rest of this file about `dotnet`, `sfah link` and
+`sfah verify` is for C# only.
+
+- It compiles main sources, not tests. After editing tests run them, or
+  `./gradlew testClasses`.
+- "These are the first errors" means that other files may have more. Fix what is
+  printed and check again; `sfah check --limit 0` waits for all of them.
+- "slow, because Gradle did this check" is a correct answer. The line says why;
+  do not change the project to avoid it. Unless you pass `--no-cache`, warnings
+  are only from the files that were compiled again.
+- The first check in a repository, and the first after a change to build scripts
+  or what they read, asks Gradle and is slow. Then edits are fast, in every
+  worktree.
 
 In a git worktree, do not use `git stash` to compare with the old code: all
 worktrees share one stash, and another agent can take your changes. Make a

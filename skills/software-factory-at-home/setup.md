@@ -6,7 +6,8 @@ shell files, and do not connect repositories you are not working in.
 
 ## Install
 
-It needs a .NET SDK, which you do not install. On macOS (Apple Silicon) and
+It needs a .NET SDK for C# or a JDK 21 or newer for Kotlin, which you do not
+install. On macOS (Apple Silicon) and
 Linux:
 
     curl -fsSL "${SFAH_URL_BASE:-@URL_BASE@}/install.sh" | sh && ~/.local/bin/sfah --version
@@ -23,7 +24,8 @@ On Windows:
 If winget does not know this source, stop: adding a source needs administrator
 rights and is up to the user.
 
-If any of this fails or is refused, use `dotnet build` and say so in one line.
+If any of this fails or is refused, use `dotnet build` or `./gradlew` and
+say so in one line.
 An address or id that still looks like `@...@` means that nothing is published
 yet.
 

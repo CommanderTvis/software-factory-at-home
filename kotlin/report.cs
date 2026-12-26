@@ -239,13 +239,13 @@ internal static class Page
         Say("One long-living process hosts the compiler for all worktrees. It asks Gradle once how each module is compiled and remembers the answer until a build file changes. For each module it keeps the compiled classes and the compiler's incremental state, stored by content. A new worktree starts from the nearest state, whichever worktree made it: the process copies that state and lets the compiler's own incremental mode compile the difference.");
         Text.Table(text, ["Reused between worktrees", "Not reused"],
         [
-            ["The compiler process: warm code, open library files, compiler plugins", "The answer from Gradle, when any file other than a Kotlin or Java source changes"],
-            ["Compiled classes and incremental state of every module", "States after the process restarts: the prototype does not keep them"],
-            ["Answers for modules with the same content, including errors", "A module whose edit breaks other files: it is compiled whole"],
+            ["The compiler process: warm code, open library files, compiler plugins", "The answer from Gradle, when something the build scripts read changes"],
+            ["Compiled classes and incremental state of every module", "Which files the compiler has open: a restarted process starts with cold code"],
+            ["Answers for modules with the same content, including errors", "A module whose edit breaks other files: the full list of errors needs a full compile"],
             ["Warnings of files that were not recompiled", "Parsed and analysed sources in memory: the compiler has no public way to share them"],
         ]);
-        Say($"Asking Gradle is slow: it took {Text.Seconds(service.Value(prototype, "first", "before_s"))} for the service and {Text.Seconds(detekt.Value(prototype, "first", "before_s"))} for detekt. The prototype cannot know which files the build scripts read, so it asks again after a change to any of them, even a README. A product would need a finer rule.");
-        Say($"An edit that breaks other files is the one measured case where the prototype can be slower than Gradle: {Text.Seconds(service.Seconds(prototype, "break"))} against {Text.Seconds(service.Seconds(shared, "break"))} in the service. The incremental compiler stops at the first round with errors and may not have seen the rest. Gradle stops there too. The prototype compiles the module whole, so its list is the same as a clean build's. In small modules this costs little: {Text.Seconds(detekt.Seconds(prototype, "break"))} in detekt.");
+        Say($"Asking Gradle is slow: it took {Text.Seconds(service.Value(prototype, "first", "before_s"))} for the service and {Text.Seconds(detekt.Value(prototype, "first", "before_s"))} for detekt. When this was measured, it asked again after a change to any file that is not a source, even a README. Now it takes the inputs of the build scripts from the report of Gradle's configuration cache and asks again only when one of them changes, or when a file appears or disappears.");
+        Say($"An edit that breaks other files is the one measured case where the prototype can be slower than Gradle: {Text.Seconds(service.Seconds(prototype, "break"))} against {Text.Seconds(service.Seconds(shared, "break"))} in the service. The incremental compiler stops at the first round with errors and may not have seen the rest. Gradle stops there too. The prototype compiles the module whole, so its list is the same as a clean build's. `sfah check` now gives the first errors at once and says so when the list may be incomplete; `--limit 0` gives the full one. In small modules this costs little: {Text.Seconds(detekt.Seconds(prototype, "break"))} in detekt.");
 
         Say("## Is the answer the same as the stock compiler's?");
         Say($"Yes in every comparison made. A checker edits three worktrees in turn and after each step compares the exit code and all errors and warnings with a clean Gradle build. The edits cover function bodies, signatures, new, deleted and moved files, dependencies and compiler options.");
@@ -254,9 +254,10 @@ internal static class Page
         string Fault(string name) => name switch
         {
             "options" => "compiler options left out of the key", "upstream" => "changes in other modules left out of the key", "warnings" => "old warnings kept for a recompiled file",
-            "red" => "errors of a partial compilation trusted", "library" => "a library replaced under the same name", _ => throw new Refusal($"у нарочной ошибки {name} нет описания"),
+            "red" => "errors of a partial compilation trusted", "library" => "a library replaced under the same name", "inputs" => "a file the build scripts read left out",
+            "damaged" => "damaged states on disk used", "hasty" => "the first errors called the full list", _ => throw new Refusal($"у нарочной ошибки {name} нет описания"),
         };
-        Say($"To test the checker itself, {sample.Faults.Length} bugs were planted in the cache one at a time. It found all of them: {string.Join("; ", sample.Faults.Select(f => $"{Fault(f.Fault)}, at step {f.First}"))}. The last one showed itself as a compiler crash, not as a wrong answer. Some steps return to an earlier content, so the steps are not all different.");
+        Say($"To test the checker itself, {sample.Faults.Length} bugs were planted in the cache one at a time. It found all of them: {string.Join("; ", sample.Faults.Select(f => $"{Fault(f.Fault)}, at step {f.First}"))}. The replaced library showed itself as a compiler crash, not as a wrong answer. Some steps return to an earlier content, so the steps are not all different.");
         Say("This does not prove that no difference exists. The compiler's incremental mode is the same code Gradle users rely on, and any bug in it would reach us too.");
 
         Say("## What the prototype refuses or does not see");
@@ -266,21 +267,19 @@ internal static class Page
             - Android and Multiplatform, which were not studied. Android adds resource classes, a variant for each build type, and usually KSP. Multiplatform compiles shared source sets for several targets, and only the JVM part has this kind of incremental state.
             - Sources generated by the build are taken from the first worktree. If a generator writes the worktree's own path into them, the prototype does not notice.
             - Dependencies that change without a change in any file, such as snapshot versions, are noticed only when the plan is asked for again.
+            - A build whose scripts start other programs or read something Gradle does not name: the plan is asked for again after any change to a file that is not a source.
             """);
         Say("The prototype only answers the question. It does not put classes into the worktree's `build` folder, so running tests still needs Gradle.");
 
         Say("## What a real product takes");
         Say("""
-            The worker already speaks the protocol of our Roslyn worker, with the same frames and the same meaning of `error`: the caller runs the stock tool. Integration is still a separate piece of work, roughly in this order:
+            The worker is now part of Software Factory at Home: the daemon starts it, `sfah check` recognises a Gradle build and runs Gradle when the worker refuses, and states survive a restart. How this works is in [architecture.md](architecture.md). What is left, roughly in this order:
 
-            - The daemon starts a second kind of worker with a pinned JDK, and gives it a share of the memory and core limits.
-            - `sfah check` recognises a Gradle project and falls back to Gradle on a refusal.
-            - States survive a restart and have a size limit on disk.
             - Java next to Kotlin, then KSP. Many real projects need these, so without them the product covers few users.
             - The plan depends on internal members of the Kotlin Gradle plugin. Each plugin version needs a test, or JetBrains has to offer a public way.
             - Full builds: a Gradle plugin that takes classes from the worker, so that tests start sooner.
 
-            As a rough estimate, not a measurement: the first three are weeks of work for one developer, Java and KSP are months.
+            As a rough estimate, not a measurement: Java and KSP are months of work for one developer.
             """);
 
         Say("## Upstream");
@@ -290,7 +289,6 @@ internal static class Page
         Say("""
             - Is it enough to build each new worktree once before handing it to an agent? This costs almost nothing and helps projects with large modules. It does not help with memory or with several agents at once.
             - If not, should Java and KSP support come before anything else? The measured projects need neither, which flatters the prototype.
-            - When an edit breaks other files, should the agent get the first errors at once with a note that the list may be incomplete, or wait for the full list as now?
             - Should the idea be proposed to JetBrains for the Gradle plugin? Nothing has been posted.
             """);
         return text.ToString().TrimEnd('\n') + "\n";
