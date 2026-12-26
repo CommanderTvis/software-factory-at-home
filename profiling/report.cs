@@ -258,7 +258,7 @@ internal static class Page
         return $"{project}, C#, .NET {((string)session["sdk"]!).Split('.')[0]}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
     }
 
-    /// <summary>Слайдер: сколько памяти займут n задач сразу, сколько это в памяти знакомых устройств и сколько стоят их компиляции на AWS.</summary>
+    /// <summary>Слайдер: сколько памяти займут n задач сразу, с какой рабочей машиной это сравнимо и сколько стоят их компиляции на AWS.</summary>
     private static string Game(Dictionary<string, Scenario> data, Figure figure, JsonNode machines, string conditions)
     {
         var rows = string.Concat(figure.Ways.Select((way, i) =>
@@ -274,10 +274,10 @@ internal static class Page
         }));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">" + Escape(conditions) + "</p>" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
-            + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that device, for the MacBook Pro in its largest configuration.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
+            + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
-            + $"<li>the memory of the agents themselves is not counted;</li>"
+            + $"<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
     }
 
@@ -612,7 +612,7 @@ internal static class Page
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,open:+l.dataset.open,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
         const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
-        // Слои кладутся друг на друга, график у всех трёх общий: шкала слева, справа для сравнения вся память знакомых устройств. Слои тоньше пяти точек рисуются без линий, иначе линии их закрывают.
+        // Слои кладутся друг на друга, график у всех трёх общий: шкала слева, справа для сравнения вся память рабочих машин. Слои тоньше пяти точек рисуются без линий, иначе линии их закрывают.
         const draw=n=>{const y=gb=>H-gb/scale*H,step=[.2,.5,1,2,5,10,20,50].find(s=>scale/s<=6)||50;let back='',front='',layers='',seen=1e9;
         for(let gb=step;gb<scale*.97;gb+=step)back+='<line x1="'+LEFT+'" x2="'+RIGHT+'" y1="'+y(gb)+'" y2="'+y(gb)+'"/><text x="'+(LEFT-8)+'" y="'+(y(gb)+5)+'" text-anchor="end">'+(+gb.toFixed(1))+' GB</text>';
         for(const m of MACHINES.devices){if(m.gb>scale*.94||seen-y(m.gb)<20)continue;seen=y(m.gb);

@@ -11,24 +11,26 @@
   ],
   "machines": {
     "devices": [
-      { "name": "iPhone 17 Pro", "gb": 12 },
-      { "name": "PlayStation 5", "gb": 16 },
-      { "name": "RTX 4090", "gb": 24 },
-      { "name": "RTX 5090", "gb": 32 },
-      { "name": "NVIDIA H100", "gb": 80 },
-      { "name": "MacBook Pro", "gb": 128 }
+      { "name": "Codespaces", "gb": 8 },
+      { "name": "MacBook Air", "gb": 16 },
+      { "name": "Mac mini", "gb": 24 },
+      { "name": "ThinkPad T14", "gb": 32 },
+      { "name": "Hetzner AX42", "gb": 64 },
+      { "name": "Framework PC", "gb": 128 },
+      { "name": "Mac Studio", "gb": 256 }
     ],
     "aws": { "name": "r8g.xlarge", "cores": 4, "hour": 0.23564 },
     "aws_region": "US East",
     "aws_date": "2026-12-24",
     "compilations_per_task": 10,
     "sources": [
-      "https://support.apple.com/en-mk/126318",
-      "https://www.macrumors.com/2025/09/09/iphone-17-pro-iphone-air-ram-amounts/",
-      "https://en.wikipedia.org/wiki/PlayStation_5",
-      "https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/",
-      "https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/",
-      "https://www.nvidia.com/en-us/data-center/h100.html",
+      "https://docs.github.com/en/codespaces/about-codespaces/what-are-codespaces",
+      "https://support.apple.com/en-al/126320",
+      "https://support.apple.com/en-ae/121555",
+      "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_6_Intel/ThinkPad_T14_Gen_6_Intel_Spec.html",
+      "https://docs.hetzner.com/robot/dedicated-server/server-lines/ax-server",
+      "https://frame.work/blog/introducing-the-framework-desktop",
+      "https://support.apple.com/122211",
       "https://aws.amazon.com/ec2/pricing/on-demand/"
     ]
   }
