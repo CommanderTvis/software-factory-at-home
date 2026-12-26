@@ -123,6 +123,11 @@ internal sealed class Smoke(string package, string sample, string work, string h
             throw Failure($"сумма gradle-{Gradle}-bin.zip не совпала с закреплённой");
         ZipFile.ExtractToDirectory(archive, work);
         Environment.SetEnvironmentVariable("JAVA_HOME", java);
+        // Свой домашний каталог Gradle, с зеркалом: сам Maven Central отказывает общим адресам облачных машин.
+        var home = Path.Combine(work, "gradle-home");
+        Directory.CreateDirectory(Path.Combine(home, "init.d"));
+        File.Copy(Host.At("kotlin/gradle/repositories.init.gradle"), Path.Combine(home, "init.d", "repositories.init.gradle"));
+        Environment.SetEnvironmentVariable("GRADLE_USER_HOME", home);
         Environment.SetEnvironmentVariable("PATH", $"{Path.Combine(work, $"gradle-{Gradle}", "bin")}:{Environment.GetEnvironmentVariable("PATH")}");
         File.SetUnixFileMode(Path.Combine(work, $"gradle-{Gradle}", "bin", "gradle"), (UnixFileMode)0b111_101_101);
 
@@ -139,6 +144,9 @@ internal sealed class Smoke(string package, string sample, string work, string h
         Expect(0, "", Sfah(first, "stop"));
         Worker(Expect(0, "no errors", Sfah(first, "check")));
         Worker(Expect(0, "from cache 3", Sfah(second, "check")));
+        // Состояния пишутся уже после ответа, а остановка этого не ждёт.
+        for (var i = 0; i < 60 && Directory.GetFiles(work, "state.json", SearchOption.AllDirectories).Length < 3; i++)
+            Thread.Sleep(500);
         Expect(0, "", Sfah(second, "stop"));
         Worker(Expect(0, "from cache 3", Sfah(second, "check")));
         var source = Path.Combine(second, "app/src/main/kotlin/app/Main.kt");

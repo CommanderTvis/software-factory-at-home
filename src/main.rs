@@ -382,7 +382,14 @@ fn check_gradle(root: &Path, args: &CheckArgs) -> io::Result<Gradle> {
         }
     };
     let started = std::time::Instant::now();
-    let reason = refusal.lines().next().unwrap_or_default();
+    // Сбой компилятора приходит со всем его описанием, а здесь нужна одна строка.
+    let reason: String = refusal
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(300)
+        .collect();
     // Не отвечает и Gradle: тогда важно, почему отказался воркер.
     let built = kotlin::build(root, args.build.no_cache).map_err(|error| {
         let next = advice::next(&error).unwrap_or("./gradlew classes");
@@ -541,7 +548,11 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
         (code == EXIT_FAILED).then(|| {
             let build = match (has(Language::CSharp), has(Language::Kotlin)) {
                 (true, true) => "dotnet build and ./gradlew classes",
-                (false, true) => "./gradlew classes",
+                // Gradle уже запускалась и ответила этим, повтор без кэша ничего не даст.
+                (false, true) => {
+                    return "next: fix what Gradle reports above; ./gradlew classes shows it in full"
+                        .to_owned();
+                }
                 _ => "dotnet build",
             };
             format!("next: sfah check --no-cache, and if that does not help, {build}")

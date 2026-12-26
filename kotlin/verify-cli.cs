@@ -245,15 +245,23 @@ internal static class Cases
         foreach (var state in states)
         {
             foreach (var file in Directory.GetFiles(Path.GetDirectoryName(state)!, "*.class", SearchOption.AllDirectories))
-                File.WriteAllBytes(file, File.ReadAllBytes(file)[..^20]);
+                File.WriteAllBytes(file, File.ReadAllBytes(file)[..20]);
         }
         File.AppendAllText(Path.Combine(root, Main), "\nval added = 1\n");
-        Same(bench.Stock(root), bench.Check(root, null, "--limit", "0"), "испорченные состояния");
+        Compare("испорченные состояния");
         states = bench.States();
         bench.Stop();
         foreach (var state in states)
             File.WriteAllText(state, File.ReadAllText(state)[..40]);
-        Same(bench.Stock(root), bench.Check(root, null, "--limit", "0"), "недописанные состояния");
+        Compare("недописанные состояния");
+
+        void Compare(string when)
+        {
+            var said = bench.Check(root, null, "--limit", "0");
+            Same(bench.Stock(root), said, when);
+            // Упавший на них воркер заменила бы Gradle, и ответ всё равно был бы верный.
+            True(!said.Slow, $"{when}: ответил не воркер: {said.Notes}");
+        }
     }
 
     /// <summary>Файл, который прочёл скрипт сборки, меняет ответ: с -Werror предупреждение становится ошибкой.</summary>
@@ -343,6 +351,12 @@ internal static class Cases
     /// <summary>Подходящей Java нет нигде: ответ — код 2 и что сделать, а не «ошибок нет».</summary>
     public static void NoJdk(Bench bench)
     {
+        // Общую папку Java от sfah не спрятать без прав администратора: sudo unshare -m и mount -t tmpfs none /usr/lib/jvm.
+        if (Directory.Exists("/usr/lib/jvm") && Directory.EnumerateFileSystemEntries("/usr/lib/jvm").Any())
+        {
+            Console.WriteLine("no-jdk     пропущен: на машине есть Java в /usr/lib/jvm");
+            return;
+        }
         var root = bench.Sample("one");
         var bin = Path.Combine(bench.Home, "bin");
         Directory.CreateDirectory(bin);
