@@ -105,7 +105,7 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
         {
             var search = new Dictionary<string, string>
             {
-                ["--sdk"] = sdk, ["--quiet"] = "", ["--steps"] = "15", ["--max-cases"] = "1", ["--seed"] = (seed * 1000).ToString(),
+                ["--sdk"] = sdk, ["--quiet"] = "", ["--steps"] = "15", ["--max-cases"] = "1", ["--seed"] = ((seed + 1) * 1000).ToString(),
                 ["--shrink-time"] = options.GetValueOrDefault("--shrink-time", "1m"), ["--time"] = options.GetValueOrDefault("--time", "5m"),
                 ["--out"] = Path.Combine(work, "cases" + seed),
             };
@@ -122,7 +122,7 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
             int Again(string sfah) => new Builds(search, repository, sfah, Path.Combine(temporary, $"{bug}{seed}r"), replay).Replay(found);
             var (bad, good) = (Again(broken), Again(clean));
             if (bad == 1 && good == 0)
-                return (true, $"найдена, seed {seed * 1000}. {Trials().Match(File.ReadAllText(log)).Value}. Случай: {found}");
+                return (true, $"найдена, seed {(seed + 1) * 1000}. {Trials().Match(File.ReadAllText(log)).Value}. Случай: {found}");
             problem = $"случай не повторяется (испорченный sfah: код {bad}, исправный: код {good}), журнал {work}/repro.log";
         }
         return (false, problem);
