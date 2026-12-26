@@ -1,0 +1,39 @@
+{
+  "Sdk": "10.0.404",
+  "Target": "Patterns.slnx",
+  "Seed": 8006,
+  "Difference": {
+    "Kind": "ложный зелёный",
+    "Against": "полная проверка внутри воркера",
+    "Missing": [
+      "{root}/Use/Tasks.cs(10,36): error CS4027: 'Waiter2' does not implement 'INotifyCompletion'"
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS4027"
+    ],
+    "Signature": "ложный зелёный, полная проверка внутри воркера, CS4027"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "прежнее состояние",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "базовый тип",
+      "Note": "Kit/Work.cs: Waiter2: без базовых типов",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

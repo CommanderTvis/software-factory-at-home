@@ -212,7 +212,8 @@ internal sealed class Overlaid(
     }
 
     /// <summary>
-    /// Разница версий зависимостей. В <paramref name="outside"/> типы сборок, которые сами не менялись, но ссылаются на изменённые.
+    /// Разница версий зависимостей. В <paramref name="outside"/> прежние типы изменённых сборок и тех, что на них ссылаются:
+    /// тип, который изменился, приходит и через нетронутый член его же сборки.
     /// </summary>
     private bool AddReferences(CSharpCompilation compilation, Surface surface, out IEnumerable<NamedTypeSymbol> outside)
     {
@@ -234,7 +235,8 @@ internal sealed class Overlaid(
             surface.Add(AssemblySurfaces.Get(
                 name, from?.Assembly, to?.Assembly, () => Surface.Compare(old.Value.GetValueOrDefault(name), current.Value.GetValueOrDefault(name))));
         }
-        outside = changed[false].Select(pair => pair.Name).SelectMany(name => Surface.TopLevel(old.Value[name].Modules[0].GlobalNamespace));
+        outside = before.Keys.Intersect(changed.SelectMany(group => group).Select(pair => pair.Name), StringComparer.OrdinalIgnoreCase)
+            .SelectMany(name => Surface.TopLevel(old.Value[name].Modules[0].GlobalNamespace));
         return true;
 
         static CSharpCompilation Throwaway(CSharpCompilation compilation, HashSet<string> replaced) => CSharpCompilation.Create(
