@@ -84,6 +84,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Читает проверку с диска вместо того, чтобы её выполнять.</summary>
     public Func<CSharpCompilation, CSharpParseOptions, RootCheck>? Saved { get; init; }
 
+    /// <summary>Уже прочитанные ключи подписи по путям, которые видит компиляция.</summary>
+    public IReadOnlyDictionary<string, byte[]> Keys { get; init; } = ImmutableDictionary<string, byte[]>.Empty;
+
     public StageTrace? Trace { get; init; }
 
     /// <summary>
@@ -232,7 +235,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
                 .WithXmlReferenceResolver(
                     _check ? new CheckedDocuments(Arguments.BaseDirectory, files: null) : new LoggingXmlFileResolver(Arguments.BaseDirectory, touchedFilesLogger))
                 .WithStrongNameProvider(Arguments.GetStrongNameProvider(
-                    _check ? new KeyFiles(_tempDirectory) : new LoggingStrongNameFileSystem(touchedFilesLogger, _tempDirectory)))
+                    _check ? new KeyFiles(_tempDirectory, Keys) : new LoggingStrongNameFileSystem(touchedFilesLogger, _tempDirectory)))
                 .WithSourceReferenceResolver(new LoggingSourceFileResolver([], Arguments.BaseDirectory, Arguments.PathMap, touchedFilesLogger))
                 .WithSyntaxTreeOptionsProvider(provider));
     }
@@ -299,7 +302,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (Saved is not null)
         {
             if (_isPlain && Inputs is not null)
-                Checked = new Root(_worktree, Inputs, Saved((CSharpCompilation)compilation, Arguments.ParseOptions), (CSharpCompilation)compilation, new((string?)null));
+            {
+                var saved = Saved((CSharpCompilation)compilation, Arguments.ParseOptions) with { IncludedNames = Inputs.IncludedNames };
+                Checked = new Root(_worktree, Inputs, saved, (CSharpCompilation)compilation, new((string?)null));
+            }
             return Succeeded;
         }
         using var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -441,7 +447,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
         }
         else if (Base is { Tools: null } && Base.Inputs.Analyzers == Inputs!.Analyzers)
         {
-            Base.Tools = NewTools();
+            // Дополнительные файлы здесь этого worktree, а корню годятся только те, что у него такие же.
+            var own = NewTools();
+            Base.Tools = own with { Texts = own.Texts.WhereAsArray(text => IsUnchanged(text.Path)) };
         }
         return !failed;
 

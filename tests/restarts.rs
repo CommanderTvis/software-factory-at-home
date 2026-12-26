@@ -366,3 +366,152 @@ fn changed_settings_after_a_restart() {
         assert!(!output.0 && output.1.contains("CS0649"), "{}", output.1);
     }
 }
+
+impl Bench {
+    /// Корни измененного решения пишутся заново, а прежние записи не мешают этого дождаться.
+    fn renew(&self, count: usize) {
+        self.restart();
+        for record in self.records() {
+            fs::remove_file(record).unwrap();
+        }
+        let (ok, output) = self.run(&["check"]);
+        assert!(ok, "{output}");
+        self.saved(count);
+        self.restart();
+    }
+}
+
+/// На имя ссылается только документация из XML. Запись об этом должна пережить перезапуск.
+#[test]
+fn a_name_from_included_documentation_survives_a_restart() {
+    for sdk in SDKS {
+        let bench = Bench::new(sdk, true);
+        let write = |file: &str, text: &str| fs::write(bench.root.join(file), text).unwrap();
+        write(
+            "Root/docs.xml",
+            r#"<doc><a><summary><see cref="Target.One"/></summary></a></doc>"#,
+        );
+        write(
+            "Root/Target.cs",
+            "namespace Root; public static class Target { public static int One() => 1; }\n",
+        );
+        write(
+            "Root/Documented.cs",
+            "namespace Root;\n\n/// <include file=\"docs.xml\" path=\"doc/a/*\"/>\npublic static class Documented { }\n",
+        );
+        bench.replace(
+            "Root/Root.csproj",
+            "</PropertyGroup>",
+            "<WarningsAsErrors>CS1574</WarningsAsErrors></PropertyGroup>",
+        );
+        bench.renew(3);
+        bench.replace("Root/Target.cs", "One()", "Two()");
+        let (ok, output) = bench.run(&["check", "-v"]);
+        assert!(!ok && output.contains("CS1574"), "{output}");
+        assert!(output.contains("тела  Root "), "{output}");
+    }
+}
+
+/// Первая проверка по корню с диска видит изменённый дополнительный файл. Когда его вернули, генератор должен получить прежний.
+#[test]
+fn a_restored_additional_file_is_not_replaced_by_the_changed_one() {
+    const GENERATOR: &str = r#"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+[Generator]
+public class Named : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.AdditionalTextsProvider.Collect(), (output, texts) => output.AddSource("Named.cs",
+            "namespace Root; public static class Named { public static int " + texts.Single().GetText().ToString().Trim() + "() => 1; }"));
+}"#;
+    for sdk in SDKS {
+        let bench = Bench::new(sdk, false);
+        let write = |file: &str, text: &str| {
+            let path = bench.root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("Gen/Gen.cs", GENERATOR);
+        write("Gen/Gen.csproj", include_str!("sample/Gen/Gen.csproj"));
+        write(
+            "Layers.slnx",
+            r#"<Solution><Project Path="Gen/Gen.csproj" /><Project Path="Root/Root.csproj" /><Project Path="Direct/Direct.csproj" /><Project Path="Far/Far.csproj" /></Solution>"#,
+        );
+        write("Root/name.txt", "One");
+        write(
+            "Root/UsesNamed.cs",
+            "namespace Root; public static class UsesNamed { public static int Run() => Named.One(); }\n",
+        );
+        bench.replace(
+            "Root/Root.csproj",
+            "</Project>",
+            r#"<ItemGroup><AdditionalFiles Include="name.txt" /><ProjectReference Include="../Gen/Gen.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#,
+        );
+        bench.renew(3);
+        write("Root/name.txt", "Two");
+        let (ok, output) = bench.run(&["check", "-v"]);
+        assert!(!ok && output.contains("CS0117"), "{output}");
+        write("Root/name.txt", "One");
+        // Готовый ответ скрыл бы ошибку, поэтому меняется и тело.
+        bench.replace("Root/Api.cs", "=> 1;", "=> 2;");
+        let (ok, output) = bench.run(&["check", "-v"]);
+        assert!(ok, "{output}");
+        assert!(output.contains("тела  Root "), "{output}");
+        let (_, status) = bench.run(&["status"]);
+        assert!(!status.contains("расхождени"), "{status}");
+    }
+}
+
+/// Ключ подписи лежал в папке, которой больше нет, а подписать нужно ссылочную сборку соседа.
+#[test]
+fn a_signed_project_in_another_worktree_after_a_restart() {
+    for sdk in SDKS {
+        let bench = Bench::new(sdk, true);
+        fs::write(
+            bench.root.join("signing.snk"),
+            include_bytes!("signing.snk"),
+        )
+        .unwrap();
+        bench.replace("Root/Root.csproj", "</PropertyGroup>", "<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>../signing.snk</AssemblyOriginatorKeyFile></PropertyGroup>");
+        bench.renew(3);
+        let other = bench.root.with_file_name("other");
+        copy(&bench.root, &other);
+        fs::remove_dir_all(&bench.root).unwrap();
+        let api = other.join("Root/Api.cs");
+        let text = fs::read_to_string(&api).unwrap();
+        fs::write(&api, text.replace("Spare()", "Spare(int value = 0)")).unwrap();
+        bench.compare(&other, &["Root", "Direct", "Far"], None);
+        fs::create_dir_all(&bench.root).unwrap();
+    }
+}
+
+/// Путь первого worktree написан в исходнике. Во втором предупреждение должно назвать его же, хотя проверка идёт по корню первого.
+#[test]
+fn an_authored_path_stays_as_written() {
+    for sdk in SDKS {
+        for restart in [false, true] {
+            let bench = Bench::new(sdk, false);
+            let warning = format!("#warning see {}/notes\n", bench.root.display());
+            fs::write(bench.root.join("Root/Noted.cs"), &warning).unwrap();
+            bench.renew(1);
+            if !restart {
+                bench.replace("Root/Api.cs", "=> 1;", "=> 3;");
+                assert!(bench.run(&["check"]).0);
+            }
+            let other = bench.root.with_file_name("other");
+            copy(&bench.root, &other);
+            let api = other.join("Root/Api.cs");
+            let text = fs::read_to_string(&api).unwrap();
+            fs::write(&api, text.replace("=> text.Length;", "=> text.Length + 1;")).unwrap();
+            let quick = bench.run_in(&other, &["check"]);
+            let full = bench.run_in(&other, &["check", "--no-cache"]);
+            assert_eq!(diagnostics(&quick.1), diagnostics(&full.1), "{restart}");
+            assert!(
+                quick.1.contains(&format!("{}/notes", bench.root.display())),
+                "{}",
+                quick.1
+            );
+        }
+    }
+}

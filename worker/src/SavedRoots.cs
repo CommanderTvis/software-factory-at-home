@@ -195,7 +195,12 @@ internal sealed class SavedRoots(string directory, string objects, string compil
         var library = libDir.Length == 0 ? null : libDir;
         var parsed = CSharpCommandLineParser.Default.Parse(args, cwd, sdkDirectory: roslyn, library);
         var inputs = new CheckInputs(
-            family, variant, home, identity, analyzers, parsed.ParseOptions, parsed.CompilationOptions.WithCryptoKeyFile(null), [.. references], hashed) { Worktree = origin };
+            family, variant, home, identity, analyzers, parsed.ParseOptions, parsed.CompilationOptions.WithCryptoKeyFile(null), [.. references], hashed)
+        {
+            Worktree = origin,
+            // Содержимое включённых файлов входит в имя записи, поэтому и имена в них те же.
+            IncludedNames = next.IncludedNames,
+        };
         // Для далёкого корня полная проверка дешевле, и разбирать его файлы незачем.
         if (!Roots.IsNear(next, inputs))
             return null;
@@ -224,7 +229,7 @@ internal sealed class SavedRoots(string directory, string objects, string compil
             args, new BuildPaths(roslyn, cwd, roslyn, request.TempDir), library, AnalyzerStore.Nothing,
             (path, properties) => metadata.GetReference(path, properties, found[path]), check: true, worktree)
         {
-            FileSystem = files, Trees = trees, Inputs = inputs,
+            FileSystem = files, Trees = trees, Inputs = inputs, Keys = ReadKeys(parsed, worktree, request.Root),
             Saved = (compilation, options) =>
             {
                 using var saved = new BinaryReader(new MemoryStream(described, writable: false));
@@ -239,6 +244,17 @@ internal sealed class SavedRoots(string directory, string objects, string compil
         foreach (var external in root.Input.ExternalReferences)
             ((PortableExecutableReference)external).GetMetadataNoCopy();
         return linked.All(pair => hashes.Get(found[pair.Key]).Hash == pair.Value) ? root with { Reference = new(stored) } : null;
+    }
+
+    /// <summary>
+    /// Ключ подписи под путём корня. Самой папки корня может уже не быть, а у того, кто спросил, ключ такой же: его хеш входит в имя записи.
+    /// </summary>
+    private static Dictionary<string, byte[]> ReadKeys(CSharpCommandLineArguments parsed, string from, string to)
+    {
+        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (CheckInputs.KeyFiles(parsed).FirstOrDefault(path => File.Exists(WorktreeFiles.Move(path, from, to))) is { } key)
+            keys[key] = File.ReadAllBytes(WorktreeFiles.Move(key, from, to));
+        return keys;
     }
 
     /// <summary>Файл с тем же содержимым: на прежнем месте, в этом worktree или в хранилище.</summary>

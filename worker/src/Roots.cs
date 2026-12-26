@@ -27,7 +27,7 @@ internal sealed record CheckInputs(
     public string Worktree { get; init; } = "";
 
     /// <summary>Имена в файлах, которые включает документация. В тексте исходников их не видно.</summary>
-    public ImmutableHashSet<string> IncludedNames { get; private init; } = [];
+    public ImmutableHashSet<string> IncludedNames { get; init; } = [];
 
     /// <summary>Путь файла без worktree.</summary>
     public string Portable(string path) => WorktreeFiles.Move(path, Worktree, RootMark);
@@ -38,9 +38,7 @@ internal sealed record CheckInputs(
         string Portable(string? path) => WorktreeFiles.Move(path ?? "", request.Root, RootMark);
 
         var options = parsed.CompilationOptions;
-        var key = options.CryptoKeyFile is { } keyFile
-            ? parsed.KeyFileSearchPaths.Prepend("").Select(directory => Path.GetFullPath(Path.Combine(directory, keyFile), request.Cwd)).FirstOrDefault(File.Exists)
-            : null;
+        var key = KeyFiles(parsed).FirstOrDefault(File.Exists);
         var identity = string.Join('\n', (string[])
         [
             parsed.CompilationName ?? "", Portable(parsed.BaseDirectory), Portable(options.CryptoKeyFile), key is null ? "" : hashes.Get(key).Hash,
@@ -62,6 +60,10 @@ internal sealed record CheckInputs(
             parsed.ParseOptions, options.WithCryptoKeyFile(null),
             [.. parsed.MetadataReferences.Select(r => Portable(r.Reference))], files) { Worktree = request.Root, IncludedNames = included.Names };
     }
+
+    /// <summary>Места, где компилятор ищет ключ подписи, по порядку.</summary>
+    public static IEnumerable<string> KeyFiles(CSharpCommandLineArguments parsed) => parsed.CompilationOptions.CryptoKeyFile is { } file
+        ? parsed.KeyFileSearchPaths.Prepend("").Select(directory => Path.GetFullPath(Path.Combine(directory, file), parsed.BaseDirectory ?? "/")) : [];
 
     /// <summary>
     /// Сколько файлов, ссылок и символов отличается. null, если общих символов у проектов не будет. Отличия в символах

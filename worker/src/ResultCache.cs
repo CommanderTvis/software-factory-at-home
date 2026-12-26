@@ -325,7 +325,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     /// </summary>
     public static bool HasAuthoredRoot(string output, string root, CSharpCommandLineArguments parsed)
     {
-        if (root.Length == 0 || output.Split('\n').All(line => line.LastIndexOf(root, StringComparison.Ordinal) <= 0))
+        if (!NamesRoot(output, root))
             return false;
         try
         {
@@ -336,6 +336,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             return true;
         }
     }
+
+    /// <summary>Стоит ли путь worktree где-нибудь, кроме начала строки, где он называет файл сообщения.</summary>
+    public static bool NamesRoot(string output, string root) =>
+        root.Length > 0 && output.Split('\n').Any(line => line.LastIndexOf(root, StringComparison.Ordinal) > 0);
 
     private string EntryPath(string key) => Path.Combine(directory, "results", key[..2], key + ".json");
 

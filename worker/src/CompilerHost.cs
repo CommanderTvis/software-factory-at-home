@@ -251,7 +251,7 @@ internal sealed class CompilerHost
                 {
                     watch.Restart();
                     trace?.Mark("wait");
-                    return CompileNow(request, args, parsed, key, kindred is null ? null : (kindred, moved), inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                    return CompileNow(request, args, parsed, project, key, kindred is null ? null : (kindred, moved), inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
                 }
                 finally
                 {
@@ -289,7 +289,7 @@ internal sealed class CompilerHost
     }
 
     private Response CompileNow(
-        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, (ResultCache.Key Key, IReadOnlySet<string> Paths)? kindred, CheckInputs? inputs,
+        Request request, string[] args, CSharpCommandLineArguments parsed, string project, ResultCache.Key? key, (ResultCache.Key Key, IReadOnlySet<string> Paths)? kindred, CheckInputs? inputs,
         Relocation? relocation, string[]? outputs, StageTrace? trace, Action<string>? publish, Action defer, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
@@ -377,8 +377,15 @@ internal sealed class CompilerHost
             _trees.Remember(added.Trees.Values);
             _roots.Add(added);
             if (_saved.Capture(request, args, parsed) is { } captured)
-                _later.Add(() => _saved.Save(added, captured));
+                Postpone(() => _saved.Save(added, captured));
         }
+
+        // Выпуск сборки связывает символы заново и может исчерпать стек. Без отметки упавший после ответа воркер падал бы и дальше.
+        void Postpone(Action work, string? name = null) => _later.Add(() =>
+        {
+            using var mark = _deadly.Watch(project);
+            work();
+        }, name);
 
         // Привязан ли ответ к worktree, решается сразу: к записи после ответа исходники уже могли измениться.
         string[]? Store(Response ready, bool mentionsRoot = false)
@@ -395,7 +402,7 @@ internal sealed class CompilerHost
             {
                 if (ready.LateReference is not { } late)
                     return _results.Store(name, dependsOnRoot, request, ready, outputs!);
-                _later.Add(() =>
+                Postpone(() =>
                 {
                     if (late.Value is { } reference)
                         _results.Store(name, dependsOnRoot, request, ready with { Reference = reference }, outputs!);
@@ -490,6 +497,9 @@ internal sealed class CompilerHost
         }
         if (files.IsAmbiguous)
             return null;
+        // Путь корня, который автор написал в исходнике, в готовом выводе стал бы путём этого worktree.
+        if (root.Worktree != request.Root && ResultCache.NamesRoot(compiler.Output, root.Worktree) && compiler.Final!.SyntaxTrees.Any(IsAuthored))
+            return null;
         _roots.Serve(root, inputs, compiler.Repeated);
         return new Response
         {
@@ -499,6 +509,10 @@ internal sealed class CompilerHost
             LateReference = Late(compiler, root),
             Errors = ErrorsOf(compiler, files.ToWorktree),
         };
+
+        bool IsAuthored(SyntaxTree tree) =>
+            inputs.Files.ContainsKey(root.Inputs.Portable(tree.FilePath)) && !ResultCache.IsIntermediate(tree.FilePath, root.Worktree)
+            && tree.GetText(cancellationToken).ToString().Contains(root.Worktree, StringComparison.Ordinal);
     }
 
     private AnalyzerStore.StoredLoader GetLoader(CSharpCommandLineArguments parsed, string cwd) =>
@@ -519,6 +533,8 @@ internal sealed class CompilerHost
     private void DropCaches()
     {
         Interlocked.Increment(ref _mismatches);
+        // Ждущая запись положила бы на диск то, чему больше нет веры.
+        _later.Clear();
         _trees.Forget();
         _roots.Clear();
         _metadata.Forget();

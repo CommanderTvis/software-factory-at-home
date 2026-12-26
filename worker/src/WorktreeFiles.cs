@@ -62,11 +62,12 @@ internal sealed class WorktreeFiles(string worktree, string root) : ICommonCompi
 }
 
 /// <summary>Ключи подписи. Корню и его worktree они нужны и тогда, когда папки, из которой их прочитали, уже нет.</summary>
-internal sealed class KeyFiles(string? tempDirectory) : StrongNameFileSystem(tempDirectory)
+internal sealed class KeyFiles(string? tempDirectory, IReadOnlyDictionary<string, byte[]> known) : StrongNameFileSystem(tempDirectory)
 {
-    private readonly ConcurrentDictionary<string, byte[]> _known = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte[]> _known = new(known, StringComparer.Ordinal);
 
-    public override bool FileExists(string? fullPath) => fullPath is not null && _known.ContainsKey(fullPath) || base.FileExists(fullPath);
+    // Компилятор спрашивает о пути вроде «Core/../signing.snk», а читает уже приведённый.
+    public override bool FileExists(string? fullPath) => fullPath is not null && _known.ContainsKey(Path.GetFullPath(fullPath)) || base.FileExists(fullPath);
 
     public override byte[] ReadAllBytes(string fullPath) => _known.GetOrAdd(fullPath, base.ReadAllBytes);
 }
