@@ -191,7 +191,8 @@ internal static class Page
         Holds(sample.Faults.Length > 0 && sample.Faults.All(f => f.First > 0), "все нарочные ошибки найдены");
 
         Say("# Kotlin with many worktrees: what can be reused?");
-        Say($"A new worktree with one changed line can be checked in {Range(p => p.Seconds(prototype, "second"), Text.Seconds)} instead of {Range(p => p.Best("second"), Text.Seconds)}, {Text.Times(projects.Min(p => p.Gain("second")))} to {Text.Times(projects.Max(p => p.Gain("second")))} faster than Gradle with its best settings. That is a prototype, but it needs no changes to the Kotlin compiler. Existing tools can get close if one rule is followed: build a new worktree once before the first edit.");
+        Say($"A new worktree with one changed line can be checked in {Range(p => p.Seconds(prototype, "second"), Text.Seconds)} instead of {Range(p => p.Best("second"), Text.Seconds)}, {Text.Times(projects.Min(p => p.Gain("second")))} to {Text.Times(projects.Max(p => p.Gain("second")))} faster than Gradle with its best settings. That is a prototype, but it needs no changes to the Kotlin compiler. For a project with large modules, existing tools can win back much of the time if a new worktree is built once before the first edit.");
+        Say($"One case got worse: when an edit breaks other files of a large module, the prototype needs {Text.Seconds(service.Seconds(prototype, "break"))} where Gradle needs {Text.Seconds(service.Seconds(shared, "break"))}. The reason and the choice it leaves are explained below.");
         Say("The question measured here is \"does it compile\": the errors and warnings an agent needs after an edit. Tests and packaging are left out. Thirty agents in thirty git worktrees of one repository ask it all day, and their worktrees are almost identical.");
 
         Say("## What users pay today");
@@ -213,6 +214,7 @@ internal static class Page
             """);
 
         Say("## Where the existing setups stop helping");
+        Holds(service.Seconds("isolated", "second") > 0.9 * service.Seconds(shared, "second"), "isolated projects ничего не даёт сервису");
         Holds(detekt.Fails("isolated") && !service.Fails("isolated"), "isolated projects не работает в detekt");
         Holds(service.Seconds("inprocess", "pair") > 1.3 * service.Seconds(shared, "pair"), "компилятор внутри Gradle замедляет двух агентов");
         Holds(service.Value(shared, "edit", "warnings") < service.Value(shared, "first", "warnings") / 10, "частичная сборка теряет предупреждения");
@@ -228,8 +230,9 @@ internal static class Page
 
         Say("## The free improvement");
         double Primed(Project p) => p.Seconds(shared, "prime") + p.Seconds(shared, "primed-edit");
+        Holds(Primed(service) < 0.5 * service.Seconds(shared, "second") && Math.Abs(Primed(detekt) / detekt.Seconds(shared, "second") - 1) < 0.1, "сборка заранее помогает сервису, а для detekt ничего не меняет");
         Holds(projects.All(p => p.Seconds(shared, "prime") < 10), "сборка нетронутого worktree быстрая");
-        Say($"If the base commit is in the shared build cache, building the new worktree before the first edit takes {Text.Seconds(service.Seconds(shared, "prime"))} for the service and {Text.Seconds(detekt.Seconds(shared, "prime"))} for detekt. Gradle then has the compiler's state in place, and the first edit takes {Text.Seconds(service.Seconds(shared, "primed-edit"))} and {Text.Seconds(detekt.Seconds(shared, "primed-edit"))}. Together that is {Text.Seconds(Primed(service))} instead of {Text.Seconds(service.Seconds(shared, "second"))} for the service and {Text.Seconds(Primed(detekt))} instead of {Text.Seconds(detekt.Seconds(shared, "second"))} for detekt. Whatever creates worktrees for agents can do this today, without any new code of ours. It stops working when the base commit was never built or the agent edits first.");
+        Say($"If the base commit is in the shared build cache, building the new worktree before the first edit takes {Text.Seconds(service.Seconds(shared, "prime"))} for the service and {Text.Seconds(detekt.Seconds(shared, "prime"))} for detekt. Gradle then has the compiler's state in place, and the first edit takes {Text.Seconds(service.Seconds(shared, "primed-edit"))} and {Text.Seconds(detekt.Seconds(shared, "primed-edit"))}. Together that is {Text.Seconds(Primed(service))} instead of {Text.Seconds(service.Seconds(shared, "second"))} for the service. For detekt the sum does not change, {Text.Seconds(Primed(detekt))} against {Text.Seconds(detekt.Seconds(shared, "second"))}, but the first part can be done before the agent starts waiting. Whatever creates worktrees for agents can do this today, without any new code of ours. It stops working when the base commit was never built or the agent edits first.");
         Say($"Against that recipe the prototype is {Text.Times(projects.Min(p => Primed(p) / p.Seconds(prototype, "second")))} to {Text.Times(projects.Max(p => Primed(p) / p.Seconds(prototype, "second")))} faster in a new worktree. Its larger advantage is with several agents: two at once peak at {Text.Memory(service.Memory(prototype, "pair"))} against {Text.Memory(service.Memory(shared, "pair"))} for the service and {Text.Memory(detekt.Memory(prototype, "pair"))} against {Text.Memory(detekt.Memory(shared, "pair"))} for detekt, because Gradle needs a process of its own for each parallel build.");
 
         Say("## How the prototype works");
@@ -241,7 +244,8 @@ internal static class Page
             ["Answers for modules with the same content, including errors", "A module whose edit breaks other files: it is compiled whole"],
             ["Warnings of files that were not recompiled", "Parsed and analysed sources in memory: the compiler has no public way to share them"],
         ]);
-        Say($"An edit that breaks other files is the one case where the prototype can be slower than Gradle: {Text.Seconds(service.Seconds(prototype, "break"))} against {Text.Seconds(service.Seconds(shared, "break"))} in the service. The incremental compiler stops at the first round with errors and may not have seen the rest. Gradle shows that partial list. The prototype compiles the module whole, so its list is the same as a clean build's. In small modules this costs little: {Text.Seconds(detekt.Seconds(prototype, "break"))} in detekt.");
+        Say($"Asking Gradle is slow: it took {Text.Seconds(service.Value(prototype, "first", "before_s"))} for the service and {Text.Seconds(detekt.Value(prototype, "first", "before_s"))} for detekt. The prototype cannot know which files the build scripts read, so it asks again after a change to any of them, even a README. A product would need a finer rule.");
+        Say($"An edit that breaks other files is the one measured case where the prototype can be slower than Gradle: {Text.Seconds(service.Seconds(prototype, "break"))} against {Text.Seconds(service.Seconds(shared, "break"))} in the service. The incremental compiler stops at the first round with errors and may not have seen the rest. Gradle stops there too. The prototype compiles the module whole, so its list is the same as a clean build's. In small modules this costs little: {Text.Seconds(detekt.Seconds(prototype, "break"))} in detekt.");
 
         Say("## Is the answer the same as the stock compiler's?");
         Say($"Yes in every comparison made. A checker edits three worktrees in turn and after each step compares the exit code and all errors and warnings with a clean Gradle build. The edits cover function bodies, signatures, new, deleted and moved files, dependencies and compiler options.");
@@ -252,14 +256,15 @@ internal static class Page
             "options" => "compiler options left out of the key", "upstream" => "changes in other modules left out of the key", "warnings" => "old warnings kept for a recompiled file",
             "red" => "errors of a partial compilation trusted", "library" => "a library replaced under the same name", _ => throw new Refusal($"у нарочной ошибки {name} нет описания"),
         };
-        Say($"To test the checker itself, {sample.Faults.Length} bugs were planted in the cache one at a time. It found all of them: {string.Join("; ", sample.Faults.Select(f => $"{Fault(f.Fault)}, at step {f.First}"))}.");
+        Say($"To test the checker itself, {sample.Faults.Length} bugs were planted in the cache one at a time. It found all of them: {string.Join("; ", sample.Faults.Select(f => $"{Fault(f.Fault)}, at step {f.First}"))}. The last one showed itself as a compiler crash, not as a wrong answer. Some steps return to an earlier content, so the steps are not all different.");
         Say("This does not prove that no difference exists. The compiler's incremental mode is the same code Gradle users rely on, and any bug in it would reach us too.");
 
-        Say("## What the prototype refuses");
+        Say("## What the prototype refuses or does not see");
         Say("""
             - Modules where Java and Kotlin are compiled together, and modules with KSP or kapt. Those need Java compilation or a source generator first, and Gradle has to answer. Sources generated only from build files, as in detekt, work.
             - Compiler options that point at a file inside the worktree, and library files stored inside the repository.
             - Android and Multiplatform, which were not studied. Android adds resource classes, a variant for each build type, and usually KSP. Multiplatform compiles shared source sets for several targets, and only the JVM part has this kind of incremental state.
+            - Sources generated by the build are taken from the first worktree. If a generator writes the worktree's own path into them, the prototype does not notice.
             - Dependencies that change without a change in any file, such as snapshot versions, are noticed only when the plan is asked for again.
             """);
         Say("The prototype only answers the question. It does not put classes into the worktree's `build` folder, so running tests still needs Gradle.");
@@ -283,7 +288,7 @@ internal static class Page
 
         Say("## Decisions for the architect");
         Say("""
-            - Is it enough to build each new worktree once before handing it to an agent? This costs almost nothing and gives most of the gain in time, though not in memory.
+            - Is it enough to build each new worktree once before handing it to an agent? This costs almost nothing and helps projects with large modules. It does not help with memory or with several agents at once.
             - If not, should Java and KSP support come before anything else? The measured projects need neither, which flatters the prototype.
             - When an edit breaks other files, should the agent get the first errors at once with a note that the list may be incomplete, or wait for the full list as now?
             - Should the idea be proposed to JetBrains for the Gradle plugin? Nothing has been posted.
