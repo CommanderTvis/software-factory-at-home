@@ -388,7 +388,15 @@ fn stop_ends_the_check_and_lets_the_build_finish_with_stock_csc() {
 
         let output = text(&bench.sfah(&checked.root, &["stop"]).output().unwrap());
         assert!(output.contains("the daemon is stopped"), "{output}");
-        assert!(!pids.iter().any(|pid| alive(*pid)), "процессы остались");
+        // Соединение закрывается чуть раньше, чем система заканчивает процесс.
+        let started = Instant::now();
+        while pids.iter().any(|pid| alive(*pid)) {
+            assert!(
+                started.elapsed() < Duration::from_secs(1),
+                "процессы остались"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
         let (code, output) = finish(check);
         assert!(
             code == Some(2) && output.contains("the daemon is stopped"),
