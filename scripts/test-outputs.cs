@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 // Сверяет папки, которые sfah test собрал без MSBuild, с чистой стоковой сборкой тех же исходников на том же месте после каждой случайной правки.
 //   mise run test:outputs -- [--steps 12] [--seed 1] [--jobs 4] [--sdk версия] [--keep]
-//   mise run test:outputs -- --url адрес --commit коммит --target путь [--restore путь]   вместо примера из tests/outputs
+//   mise run test:outputs -- --url адрес --commit коммит --target путь [--restore путь] [--filter выражение]   вместо примера из tests/outputs
 //   mise run test:outputs -- --bugs [имя ...]   внести в воркер ошибки из tests/outputs-bugs и убедиться, что сверка находит каждую
 // После правки сравниваются имена и содержимое всех файлов в bin и obj, результаты каждого теста и код выхода. Время от времени за sfah
 // идёт обычная dotnet build: она не должна ни пересобрать, ни изменить ни одной сборки.
@@ -18,7 +18,7 @@ return Host.Script(() =>
     string Value(string name, string otherwise) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : otherwise;
     var sdk = Value("--sdk", Build.Versions()[^1].Version);
     var setup = new Setup(
-        Value("--url", ""), Value("--commit", ""), Value("--target", ""), sdk, int.Parse(Value("--steps", "12")), args.Contains("--keep"),
+        Value("--url", ""), Value("--commit", ""), Value("--target", ""), Value("--filter", ""), sdk, int.Parse(Value("--steps", "12")), args.Contains("--keep"),
         Host.At($"artifacts/dist/bin/sfah{Host.Exe}"));
     var seed = int.Parse(Value("--seed", "1"));
     var work = Host.At("artifacts/outputs");
@@ -106,7 +106,7 @@ static void Prove(Setup setup, string[] bugs, string work)
         throw new Refusal($"сверка не нашла: {string.Join(", ", missed)}");
 }
 
-internal sealed record Setup(string Url, string Commit, string Target, string Sdk, int Steps, bool Keep, string Sfah)
+internal sealed record Setup(string Url, string Commit, string Target, string Filter, string Sdk, int Steps, bool Keep, string Sfah)
 {
     public string[] Targets => Url.Length > 0 ? [Target] : ["XTests", "NTests", "MTests", "PTests"];
 }
@@ -188,7 +188,8 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
 
     private void Step(string edits, string target)
     {
-        var ours = Probe.Run(setup.Sfah, ["test", target, "-v"], _tree, Environment(own: true), seconds: 1200);
+        string[] filter = setup.Filter.Length > 0 ? ["--filter", setup.Filter] : [];
+        var ours = Probe.Run(setup.Sfah, ["test", target, "-v", .. filter], _tree, Environment(own: true), seconds: 1200);
         var handed = Handed().Match(ours.Text);
         if (handed.Success)
             Reasons.Add(Regex.Replace(handed.Groups[1].Value.Trim(), @"\d+", "N"));
@@ -209,7 +210,7 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
             // Приложение Microsoft.Testing.Platform файла с результатами без расширения не пишет, там сравниваются числа тестов и код выхода.
             var isPlatform = target == "PTests" || File.Exists(Path.Combine(_tree, "global.json")) && File.ReadAllText(Path.Combine(_tree, "global.json")).Contains("Microsoft.Testing.Platform", StringComparison.Ordinal);
             string[] test = isPlatform && target != "PTests" ? ["test", "--project", target, "--no-build"] : ["test", target, "--no-build", "--logger", "trx", "--results-directory", folder];
-            var tested = Probe.Run("dotnet", test, _tree, Environment(own: false), seconds: 1800);
+            var tested = Probe.Run("dotnet", [.. test, .. filter], _tree, Environment(own: false), seconds: 1800);
             expected = tested.Code == 0 ? 0 : 3;
             var stock = Trx(folder);
             // dotnet test считает успехом и запуск, где не нашлось ни одного теста, а sfah test — нет.

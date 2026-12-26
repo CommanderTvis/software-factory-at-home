@@ -136,6 +136,12 @@ When several worktrees build the same project at once, the first one compiles an
 
 Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. What this saves in memory and time when a large project is built, and that the result stays the same, is measured in [profiling/LINKBUILD.md](../profiling/LINKBUILD.md). The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.
 
+## Tests after an edit
+
+`sfah test` builds what the chosen tests need and runs them. The build has one contract: a project, a configuration and a worktree go in; complete output folders come out, or the errors of the compiler, or a refusal with a reason. `worker/src/Outputs` implements it by repeating a recorded ordinary build: the first `dotnet build` runs with a logger, and from its log the worker knows which compiler, `Copy` task or text of the SDK made each file. After an edit it compiles the changed projects through the same `CompilerHost` as `sfah link` does and repeats the copies. When the record does not explain a file or an input that MSBuild interprets has changed, `dotnet build` runs and is recorded again. Another build engine can take this place without a change in the command.
+
+The command starts a job, a process of its own that outlives the deadline of the command. Patch `0005` lets the compiler write the files before the analyzers finish; the tests start at that moment and are stopped if an analyzer finds an error. The rules of refusal, file times and exit codes are in [test-command.md](test-command.md), the measurements in [test-command-times.md](test-command-times.md).
+
 ## Kotlin
 
 A Gradle build with Kotlin gets one more worker, a Java process that hosts the Kotlin compiler of the project. The daemon starts it on the first check of such a build and treats it like the others: the same memory and core budget (the heap may take five eighths of the memory), the same reaction to memory pressure, the same stop when idle. The archives contain the worker but no JDK. The CLI looks for one in `JAVA_HOME`, `PATH`, the folders of sdkman, mise, asdf and Gradle, and the usual system folders. It takes 25 if it can, otherwise the nearest version from 21 up, and the same one for all agents, so that they share a worker. The JDK a project compiles against is not this one: Gradle names it in the plan.

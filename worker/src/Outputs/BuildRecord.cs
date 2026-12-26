@@ -52,6 +52,9 @@ internal sealed record RecordedProject
 
     /// <summary>В PDB вложены файлы, о которых не знает git, и новый исходник меняет аргументы.</summary>
     public bool EmbedsUntracked { get; init; }
+
+    /// <summary>Цель, которая переписала сборку после компилятора. Собрать такой проект может только MSBuild, а готовым он годится, пока ничего под ним не менялось.</summary>
+    public string? FinishedBy { get; init; }
 }
 
 /// <summary>Сборка-спутник с переводами. Её атрибуты SDK берёт у главной сборки, а в них бывает и коммит.</summary>
@@ -67,7 +70,7 @@ internal sealed record TestProject(string Project, string Framework, Dictionary<
 /// </summary>
 internal sealed record BuildRecord
 {
-    public const string CurrentFormat = "6";
+    public const string CurrentFormat = "7";
 
     public string Format { get; init; } = CurrentFormat;
     public required string Root { get; init; }
@@ -83,6 +86,9 @@ internal sealed record BuildRecord
 
     /// <summary>Объект со списком файлов worktree.</summary>
     public required string Files { get; init; }
+
+    /// <summary>Хеш файлов, которые мог прочитать шаг после компилятора. Пусто, если таких шагов нет.</summary>
+    public string Around { get; init; } = "";
 
     public required SideFile[] Sides { get; init; }
 

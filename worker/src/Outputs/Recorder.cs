@@ -71,6 +71,8 @@ internal sealed class Recorder(
         var compiled = captured.Where(project => project.Plan is not null).ToArray();
         var made = new Dictionary<string, int>(StringComparer.Ordinal);
         var results = new Emitted[compiled.Length];
+        // Проекты, сборку которых после компилятора переписал шаг сборки. Что он сделал, знает только MSBuild.
+        var finished = new Dictionary<int, string>();
         for (var index = 0; index < compiled.Length; index++)
         {
             var assembly = compiled[index].Plan!.Args.Where(arg => arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase))
@@ -80,11 +82,17 @@ internal sealed class Recorder(
             results[index] = result;
             foreach (var (output, hash) in result.Outputs.Zip(result.Hashes))
             {
-                if (!File.Exists(output) || hashes.Get(output).Hash != hash)
-                    throw new RefusedException($"a step after the compiler changed {Shown(output)}");
                 made[output] = index;
+                if (File.Exists(output) && hashes.Get(output).Hash == hash)
+                    continue;
+                if (!File.Exists(output) || FinisherOf(compiled[index].Project, assembly) is not { } finisher)
+                    throw new RefusedException($"a step after the compiler changed {Shown(output)}");
+                finished[index] = finisher;
             }
+            if (finished.ContainsKey(index))
+                results[index] = result with { Hashes = [.. result.Outputs.Select(output => hashes.Get(output).Hash)] };
         }
+        var closed = finished.Keys.Select(index => compiled[index].Project).ToHashSet(StringComparer.Ordinal);
 
         var copies = Copies(made);
         Copied = copies;
@@ -126,7 +134,7 @@ internal sealed class Recorder(
             Follow(skip.Outputs.SelectMany(item => Paths(item, skip.Project)), skip.Inputs.SelectMany(item => Paths(item, skip.Project)));
             foreach (var input in skip.Inputs.SelectMany(item => Paths(item, skip.Project)))
             {
-                if (IsCompiled(input) && skip.Target != "_CreateAppHost" && !IsSdk(skip.TargetFile))
+                if (IsCompiled(input) && skip.Target != "_CreateAppHost" && !IsSdk(skip.TargetFile) && !closed.Contains(skip.Project))
                     throw new RefusedException($"target {skip.Target} processes the compiled {Path.GetFileName(input)}");
                 // Входы CoreCompile читает только компилятор, а Copy повторяется.
                 if (skip.Target != "CoreCompile" && !skip.Target.StartsWith("_Copy", StringComparison.Ordinal))
@@ -172,11 +180,11 @@ internal sealed class Recorder(
                 if (foreign is null && (TaskReach.MayReadGit(task.Assembly, task.Name) || task.Inputs.Values.Any(items => items.Any(item => commit.Length > 0 && item.Contains(commit, StringComparison.OrdinalIgnoreCase)))))
                     foreign = $"task {task.Name} of target {task.Target}";
                 // Папка с исходниками вместо списка файлов: задача могла прочитать любой из них.
-                if (paths.FirstOrDefault(path => !IsZone(path) && path.StartsWith(_inside, StringComparison.Ordinal) && Directory.Exists(path) && wrote) is { } folder
+                if (!closed.Contains(task.Project) && paths.FirstOrDefault(path => !IsZone(path) && path.StartsWith(_inside, StringComparison.Ordinal) && Directory.Exists(path) && wrote) is { } folder
                     && !task.Inputs.Any(pair => pair.Key.Contains("ProjectDir", StringComparison.OrdinalIgnoreCase)))
                     throw new RefusedException($"task {task.Name} may read any file in {Shown(folder)}");
             }
-            if ((returns || wrote) && !(isOwn && (IdentityOnly.Contains(name) || name == "GenerateResource" && HasOnlyTexts(task))) && paths.FirstOrDefault(IsCompiled) is { } assembly && (!isOwn || wrote))
+            if ((returns || wrote) && !closed.Contains(task.Project) && !(isOwn && (IdentityOnly.Contains(name) || name == "GenerateResource" && HasOnlyTexts(task))) && paths.FirstOrDefault(IsCompiled) is { } assembly && (!isOwn || wrote))
                 throw new RefusedException($"task {task.Name} of target {task.Target} processes the compiled {Path.GetFileName(assembly)}");
             if (returns || wrote)
             {
@@ -276,13 +284,13 @@ internal sealed class Recorder(
 
         return new BuildRecord
         {
-            Root = root, Commit = commit,
+            Root = root, Commit = commit, Around = finished.Count == 0 ? "" : Around(files, results.Select(result => (result.Args, result.Cwd)), root, hashes),
             Projects = [.. order.Select((index, place) => new RecordedProject
             {
                 Project = Portable(compiled[index].Project), Framework = compiled[index].Framework, Cwd = Portable(results[index].Cwd),
                 Args = [.. results[index].Args.Select(Portable)], Outputs = [.. results[index].Outputs.Select(Portable)], Hashes = results[index].Hashes,
                 Copies = [.. byProject[place].Select(Portable)], Identity = IdentityOf(results[index].Outputs[0]),
-                EmbedsUntracked = EmbedsUntracked(compiled[index]),
+                EmbedsUntracked = EmbedsUntracked(compiled[index]), FinishedBy = finished.GetValueOrDefault(index),
             })],
             Satellites = [.. satellites.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new Satellite(
                 position[pair.Value.Follows], Portable(pair.Value.Cwd), [.. pair.Value.Args.Select(Portable)], [.. pair.Value.Outputs.Select(Portable)], pair.Value.Hashes))],
@@ -537,6 +545,25 @@ internal sealed class Recorder(
         task.Inputs.GetValueOrDefault(name) ?? task.Outputs.GetValueOrDefault(name) ?? [];
 
     private bool IsZone(string path) => _zones.Any(zone => path.StartsWith(zone, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Чужой шаг проекта, который назвал эту сборку своим входом. Без такого шага неизвестно, кто изменил файл, и верить ему нельзя.
+    /// </summary>
+    private string? FinisherOf(string project, string assembly) =>
+        log.Tasks.FirstOrDefault(task => task.Project == project && !IsOwn(task.Assembly) && task.Assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+            && !task.Name.EndsWith("CollectInputs", StringComparison.Ordinal) && task.Inputs.Values.Any(items => items.Any(item => Paths(item, project).Contains(assembly))))?.Target
+        ?? log.Skips.FirstOrDefault(skip => skip.Project == project && skip.Target != "_CreateAppHost" && !IsSdk(skip.TargetFile) && skip.Inputs.Any(item => Paths(item, project).Contains(assembly)))?.Target;
+
+    /// <summary>
+    /// Хеш всех файлов worktree, которые не видел ни один компилятор. Шаг после компилятора мог прочитать любой из них: настройки он ищет
+    /// и в папке проекта, и выше.
+    /// </summary>
+    public static string Around(PlanFiles files, IEnumerable<(string[] Args, string Cwd)> compilations, string root, FileHashes hashes)
+    {
+        var read = compilations.SelectMany(one => FilesIn(one.Args, one.Cwd)).ToHashSet(StringComparer.Ordinal);
+        return HashOf(string.Join('\n', files.Paths.Select(path => (path, Full: ProjectPlans.Expand(path, root))).Where(file => !read.Contains(file.Full) && File.Exists(file.Full))
+            .Select(file => file.path + "\t" + hashes.Get(file.Full).Hash).Order(StringComparer.Ordinal)));
+    }
 
     /// <summary>Просит ли аргумент компилятора записать файлы генераторов.</summary>
     public static bool IsGeneratedFolder(string arg) => arg.StartsWith("/generatedfilesout:", StringComparison.OrdinalIgnoreCase);

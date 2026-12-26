@@ -323,6 +323,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             foreach (var path in record.Projects[index].Outputs.Concat(record.Projects[index].Copies.Select(copy => copy.Target)))
                 makers[Local(path, request.Root, commit)] = index;
         }
+        int[] Below(int index) => [.. requests[index].Args.Where(arg => ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg))
+            .Select(arg => makers.GetValueOrDefault(Path.GetFullPath(ProjectPlans.ReferencePath(arg), requests[index].Cwd), index)).Where(maker => maker < index).Distinct()];
+        CheckFinished();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var failures = new ConcurrentDictionary<int, string>();
         // Файлы записаны, а анализаторы ещё работают.
@@ -332,8 +335,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         for (var number = 0; number < count; number++)
         {
             var index = number;
-            var dependencies = requests[index].Args.Where(arg => ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg))
-                .Select(arg => makers.GetValueOrDefault(Path.GetFullPath(ProjectPlans.ReferencePath(arg), requests[index].Cwd), index)).Where(maker => maker < index).Distinct().Select(maker => tasks[maker]).ToArray();
+            var dependencies = Below(index).Select(maker => tasks[maker]).ToArray();
             tasks[index] = Task.Run(async () =>
             {
                 foreach (var dependency in dependencies)
@@ -419,6 +421,39 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 foreach (var path in verdict.Files.Where(File.Exists))
                     File.SetLastWriteTimeUtc(path, s_distrusted);
             }
+        }
+
+        // Сборку, которую после компилятора переписал другой шаг, можно только взять готовой, и только если ни она, ни всё, что шаг мог
+        // прочитать, не изменилось. Пока под ней ничего не собрано, ключи всех проектов под ней известны заранее.
+        void CheckFinished()
+        {
+            foreach (var index in Enumerable.Range(0, count).Where(index => record.Projects[index].FinishedBy is not null))
+            {
+                var (project, name) = (record.Projects[index], NameOf(record.Projects[index]));
+                var rule = $"target {project.FinishedBy} changes {name} after the compiler";
+                if (state is null)
+                    throw new RefusedException($"{rule}, and this worktree has no finished {name}");
+                var under = new HashSet<int> { index };
+                for (var added = new Queue<int>(under); added.TryDequeue(out var next);)
+                {
+                    foreach (var maker in Below(next).Where(under.Add))
+                        added.Enqueue(maker);
+                }
+                foreach (var one in under)
+                {
+                    if (KeyOf(NameOf(record.Projects[one]), requests[one]) != state.Keys[one])
+                        throw new RefusedException($"{rule}, and {(one == index ? "its sources" : NameOf(record.Projects[one]) + " below it")} changed");
+                }
+                var files = project.Outputs.Select(path => Local(path, request.Root, commit)).ToArray();
+                if (files.Zip(state.Hashes[index]).Any(pair => !File.Exists(pair.First) || hashes.Get(pair.First).Hash != pair.Second))
+                    throw new RefusedException($"{rule}, and its files are not those of the last build");
+                // Новое время сборки заставило бы MSBuild повторить этот шаг над готовой сборкой.
+                var newest = Recorder.FilesIn(requests[index].Args, requests[index].Cwd).Except(files).Concat(record.Inputs[index].Imports.Select(path => Local(path, request.Root, commit))).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max();
+                if (files.Any(path => File.GetLastWriteTimeUtc(path) < newest))
+                    throw new RefusedException($"{rule}, and an input is newer than its files");
+            }
+            if (record.Around.Length > 0 && Recorder.Around(files, requests.Select(one => (one.Args, one.Cwd)), request.Root, hashes) != record.Around)
+                throw new RefusedException($"target {record.Projects.First(project => project.FinishedBy is not null).FinishedBy} changes an assembly after the compiler and may read a file that changed");
         }
 
         bool Build(int index)
