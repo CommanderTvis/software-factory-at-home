@@ -223,9 +223,17 @@ impl Work {
 
     fn chosen<'a>(&self, built: &'a Built) -> Vec<&'a TestProject> {
         let framework = self.task.args.framework.as_ref();
+        // Проект с тестами может ссылаться на другой такой же, а dotnet test запускает только названный.
+        let target = self
+            .task
+            .target
+            .extension()
+            .is_some_and(|name| name.to_string_lossy().ends_with("proj"))
+            .then_some(&self.task.target);
         built
             .tests
             .iter()
+            .filter(|test| target.is_none_or(|target| *target == test.project))
             .filter(|test| framework.is_none_or(|framework| *framework == test.framework))
             .collect()
     }
@@ -519,13 +527,17 @@ impl Work {
             runs_on_platform(&self.task.target) || test.is("TestingPlatformDotnetTestSupport");
         let directory = test.project.parent().unwrap_or(&self.task.cwd);
         let coverage = !test.value("VSTestOther").is_empty() || test.is("CollectCoverage");
-        let profile =
-            platform && wanted && directory.join("Properties/launchSettings.json").is_file();
-        if coverage || profile || wanted && !platform {
+        // Профиль запуска читает только dotnet test, который сам запускает приложения.
+        let profile = if platform && runs_on_platform(&self.task.target) {
+            Profile::of(directory)
+        } else {
+            Some(Profile::default())
+        };
+        if coverage || profile.is_none() || wanted && !platform {
             let reason = if coverage {
                 "the project sets options of the test run"
-            } else if profile {
-                "the project has launchSettings.json"
+            } else if profile.is_none() {
+                "launchSettings.json asks for something else than running the project"
             } else {
                 "the project is not an application of Microsoft.Testing.Platform"
             };
@@ -534,7 +546,7 @@ impl Work {
             return self.dotnet_test(&test.project, &test.framework, output);
         }
         if wanted {
-            self.test_on_platform(test, directory, output)
+            self.test_on_platform(test, directory, &profile.unwrap_or_default(), output)
         } else {
             self.test_on_vstest(test, index, directory, output)
         }
@@ -545,11 +557,23 @@ impl Work {
         &self,
         test: &TestProject,
         directory: &Path,
+        profile: &Profile,
         output: &File,
     ) -> io::Result<u8> {
         let args = &self.task.args;
         let mut command = Command::new(&self.sdk.dotnet);
         command.arg("exec").arg(test.value("TargetPath"));
+        command.args(&profile.args).envs(&profile.variables);
+        // dotnet test запускает приложение там, где вызвали его самого, а задача MSBuild — в папке проекта.
+        let place = test.value("RunWorkingDirectory");
+        let directory = if !runs_on_platform(&self.task.target) {
+            directory.to_path_buf()
+        } else if place.is_empty() {
+            command.env("DOTNET_CLI_TEST_COMMAND_WORKING_DIRECTORY", &self.task.cwd);
+            self.task.cwd.clone()
+        } else {
+            directory.join(place)
+        };
         command.args(split(test.value("TestingPlatformCommandLineArguments")));
         if let Some(filter) = &args.filter {
             command.arg("--filter").arg(filter);
@@ -566,7 +590,7 @@ impl Work {
             command.arg("--list-tests");
         }
         command.args(&args.rest);
-        let status = self.spawn(command, directory, output)?;
+        let status = self.spawn(command, &directory, output)?;
         Ok(match status {
             Some(0) => 0,
             Some(2) => EXIT_TESTS_FAILED,
@@ -752,9 +776,19 @@ impl Work {
             .stdin(Stdio::null())
             .stdout(output.try_clone()?)
             .stderr(output.try_clone()?);
-        // Тесты запускает настоящий dotnet, а testhost ищет его папку по переменной.
+        // Эти переменные ставит dotnet test. По ним testhost ищет dotnet, а тесты, которые сами вызывают MSBuild, — его файлы.
+        let sdk = self.sdk.directory();
+        command
+            .env("MSBuildSDKsPath", sdk.join("Sdks"))
+            .env("MSBuildExtensionsPath", &sdk)
+            .env("MSBUILDFAILONDRIVEENUMERATINGWILDCARD", "1");
         if let Some(root) = self.sdk.dotnet.parent() {
-            command.env("DOTNET_ROOT", root);
+            let machine = if cfg!(target_arch = "aarch64") {
+                "DOTNET_ROOT_ARM64"
+            } else {
+                "DOTNET_ROOT_X64"
+            };
+            command.env("DOTNET_ROOT", root).env(machine, root);
         }
         let mut child = command.spawn()?;
         loop {
@@ -822,6 +856,116 @@ fn describe(built: &Built) -> String {
     )
 }
 
+/// Что профиль из `launchSettings.json` добавляет к запуску приложения с тестами.
+#[derive(Debug, Default, PartialEq)]
+struct Profile {
+    args: Vec<String>,
+    variables: BTreeMap<String, String>,
+}
+
+impl Profile {
+    /// `None`: такой запуск повторит только `dotnet test`.
+    fn of(directory: &Path) -> Option<Self> {
+        match fs::read_to_string(directory.join("Properties/launchSettings.json")) {
+            Ok(text) => Self::parse(&text, |name| env::var(name).ok()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        }
+    }
+
+    /// Берётся первый профиль, который запускает сам проект, как это делает SDK.
+    fn parse(text: &str, variable: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let settings: serde_json::Value = serde_json::from_str(&plain_json(text)).ok()?;
+        let profiles = settings.get("profiles")?.as_object()?;
+        let known = |profile: &&serde_json::Value| {
+            let command = profile.get("commandName").and_then(|name| name.as_str());
+            command.is_some_and(|name| ["Project", "Executable"].contains(&name))
+        };
+        let Some(profile) = profiles.values().find(known) else {
+            return Some(Self::default());
+        };
+        if profile["commandName"] != "Project" {
+            return None;
+        }
+        let variables = profile
+            .get("environmentVariables")
+            .and_then(|variables| variables.as_object())
+            .into_iter()
+            .flatten()
+            .map(|(name, value)| Some((name.clone(), expand(value.as_str()?, &variable))))
+            .collect::<Option<_>>()?;
+        let args = profile
+            .get("commandLineArgs")
+            .map_or(Some(""), |args| args.as_str())?;
+        // Обратную черту и одинарные кавычки SDK разбирает по своим правилам.
+        (!args.contains(['\\', '\'', '%'])).then(|| Self {
+            args: split(args),
+            variables,
+        })
+    }
+}
+
+/// `%ИМЯ%` внутри значения. Неизвестное имя остаётся как есть.
+fn expand(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
+    let mut parts = text.split('%');
+    let mut result = parts.next().unwrap_or_default().to_owned();
+    let mut rest: Vec<_> = parts.collect();
+    rest.reverse();
+    while let Some(name) = rest.pop() {
+        match variable(name).filter(|_| !rest.is_empty() && !name.is_empty()) {
+            Some(value) => {
+                result.push_str(&value);
+                result.push_str(rest.pop().unwrap_or_default());
+            }
+            None => {
+                result.push('%');
+                result.push_str(name);
+            }
+        }
+    }
+    result
+}
+
+/// SDK разрешает в своих файлах JSON комментарии и запятую в конце списка.
+fn plain_json(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text.trim_start_matches('\u{feff}');
+    let mut comma = None;
+    while let Some(c) = rest.chars().next() {
+        let length = match c {
+            '"' => {
+                let mut escaped = false;
+                let end = rest[1..].find(|c| {
+                    let is_end = c == '"' && !escaped;
+                    escaped = c == '\\' && !escaped;
+                    is_end
+                });
+                end.map_or(rest.len(), |end| end + 2)
+            }
+            '/' if rest.starts_with("//") => {
+                rest = rest.find('\n').map_or("", |end| &rest[end..]);
+                continue;
+            }
+            '/' if rest.starts_with("/*") => {
+                rest = rest.find("*/").map_or("", |end| &rest[end + 2..]);
+                continue;
+            }
+            c => c.len_utf8(),
+        };
+        if c == ',' {
+            comma = Some(result.len());
+        } else if !c.is_whitespace() {
+            if let (Some(at), ']' | '}') = (comma, c) {
+                result.remove(at);
+            }
+            comma = None;
+        }
+        result.push_str(&rest[..length]);
+        rest = &rest[length..];
+    }
+    result
+}
+
 /// `global.json` просит `dotnet test` запускать тесты через Microsoft.Testing.Platform.
 fn runs_on_platform(target: &Path) -> bool {
     target
@@ -830,14 +974,8 @@ fn runs_on_platform(target: &Path) -> bool {
         .map(|folder| folder.join("global.json"))
         .find(|path| path.is_file())
         .and_then(|path| fs::read_to_string(path).ok())
-        .is_some_and(|text| {
-            // В global.json бывают комментарии, поэтому имя ищется в тексте без них.
-            let text: String = text
-                .lines()
-                .map(|line| line.split("//").next().unwrap_or(""))
-                .collect();
-            text.contains("\"runner\"") && text.contains("Microsoft.Testing.Platform")
-        })
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&plain_json(&text)).ok())
+        .is_some_and(|settings| settings["test"]["runner"] == "Microsoft.Testing.Platform")
 }
 
 /// Аргументы из свойства MSBuild: пробелы разделяют, кавычки объединяют.
@@ -908,6 +1046,31 @@ mod tests {
             })
         );
         assert_eq!(Counters::parse("<TestRun>"), None);
+    }
+
+    #[test]
+    fn the_first_profile_of_the_project_is_used() {
+        let text = r#"{ // comment
+            "profiles": { "Web": { "commandName": "IISExpress" },
+            "Run": { "commandName": "Project", "commandLineArgs": "--a \"b c\"", "applicationUrl": "http://localhost",
+                "environmentVariables": { "ONE": "x%HOME%y", "TWO": "50%", /* no */ "THREE": "%NO%", }, },
+            "Another": { "commandName": "Project", "commandLineArgs": "--other" } } }"#;
+        let home = |name: &str| (name == "HOME").then(|| "/h".to_owned());
+        let profile = Profile::parse(text, home);
+        let Some(profile) = profile else {
+            panic!("the profile was refused");
+        };
+        assert_eq!(profile.args, ["--a", "b c"]);
+        let variables: Vec<_> = profile
+            .variables
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        assert_eq!(variables, ["ONE=x/hy", "THREE=%NO%", "TWO=50%"]);
+        let other = r#"{ "profiles": { "A": { "commandName": "Executable" } } }"#;
+        assert_eq!(Profile::parse(other, home), None);
+        let none = r#"{ "profiles": { "A": { "commandName": "Docker" } } }"#;
+        assert_eq!(Profile::parse(none, home), Some(Profile::default()));
     }
 
     #[test]

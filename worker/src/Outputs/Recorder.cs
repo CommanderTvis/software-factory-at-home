@@ -52,6 +52,13 @@ internal sealed class Recorder(
     /// <summary>Файлы, которые нужно удалить и собрать снова: их источник назвала бы только сборка, которая их копирует.</summary>
     public List<string> Unknown { get; } = [];
 
+    /// <summary>
+    /// Копии, которые назвала предыдущая сборка тех же исходников. Устаревшую часть копий MSBuild делает заново, а про остальные молчит.
+    /// </summary>
+    public IReadOnlyList<CopiedFile> Earlier { get; init; } = [];
+
+    public IReadOnlyList<CopiedFile> Copied { get; private set; } = [];
+
     public BuildRecord Record(PlanFiles files, IReadOnlyDictionary<string, string> environment, IEnumerable<string> tree)
     {
         if (!log.Succeeded)
@@ -80,6 +87,7 @@ internal sealed class Recorder(
         }
 
         var copies = Copies(made);
+        Copied = copies;
         var origin = copies.ToDictionary(copy => copy.Target, copy => copy.Source, StringComparer.Ordinal);
         // Копия копии собранной сборки — тоже собранная сборка.
         int MakerOf(string path)
@@ -143,7 +151,7 @@ internal sealed class Recorder(
                 }
                 continue;
             }
-            var isOwn = IsSdk(task.Assembly) && name != "Exec";
+            var isOwn = IsOwn(task.Assembly) && name != "Exec";
             var paths = task.Inputs.Concat(task.Outputs)
                 // Список всех файлов сборки пишет одна задача, а записала она только File.
                 .Where(pair => name != "WriteLinesToFile" || pair.Key == "File")
@@ -161,7 +169,8 @@ internal sealed class Recorder(
             {
                 if (name == "Exec" || !task.Assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     throw new RefusedException($"target {task.Target} runs a command and uses its result: {Shorten(task.Command.Length > 0 ? task.Command : task.Name)}");
-                foreign ??= $"task {task.Name} of target {task.Target}";
+                if (foreign is null && (TaskReach.MayReadGit(task.Assembly, task.Name) || task.Inputs.Values.Any(items => items.Any(item => commit.Length > 0 && item.Contains(commit, StringComparison.OrdinalIgnoreCase)))))
+                    foreign = $"task {task.Name} of target {task.Target}";
                 // Папка с исходниками вместо списка файлов: задача могла прочитать любой из них.
                 if (paths.FirstOrDefault(path => !IsZone(path) && path.StartsWith(_inside, StringComparison.Ordinal) && Directory.Exists(path) && wrote) is { } folder
                     && !task.Inputs.Any(pair => pair.Key.Contains("ProjectDir", StringComparison.OrdinalIgnoreCase)))
@@ -188,15 +197,18 @@ internal sealed class Recorder(
             list.Add(task);
         }
 
-        CheckTree(tree, origin);
         var read = results.SelectMany(result => FilesIn(result.Args, result.Cwd)).ToHashSet(StringComparer.Ordinal);
+        // Сюда компилятор пишет файлы генераторов сам, при каждой компиляции. Если их читает кто-то ещё, порядок знает только MSBuild.
+        var generated = results.SelectMany(result => result.Args.Where(IsGeneratedFolder).Select(arg => Path.TrimEndingDirectorySeparator(Path.GetFullPath(arg[(arg.IndexOf(':') + 1)..].Trim('"'), result.Cwd)) + Path.DirectorySeparatorChar)).ToArray();
+        bool IsGenerated(string path) => generated.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)) && !read.Contains(path);
+        CheckTree(tree.Where(path => !IsGenerated(path)), origin);
         var listed = Listed();
         var hashed = Hashed();
         var sides = new List<SideFile>();
         string? local = null;
         foreach (var file in _zones.Where(Directory.Exists).SelectMany(zone => Directory.EnumerateFiles(zone, "*", SearchOption.AllDirectories)).ToHashSet(StringComparer.Ordinal))
         {
-            if (made.ContainsKey(file) || origin.ContainsKey(file) || satellites.ContainsKey(file))
+            if (made.ContainsKey(file) || origin.ContainsKey(file) || satellites.ContainsKey(file) || IsGenerated(file))
                 continue;
             if (Path.GetFileName(file).EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase) && file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
@@ -206,12 +218,12 @@ internal sealed class Recorder(
             }
             var written = File.GetLastWriteTimeUtc(file).Ticks >= log.Start - TimeSpan.TicksPerMillisecond * 20;
             var mentions = writers.GetValueOrDefault(file) ?? [];
-            if (!mentions.Any(task => IsSdk(task.Assembly) && !task.Name.EndsWith("Exec", StringComparison.Ordinal)) && !declared.ContainsKey(file) && mentions.Count == 0)
+            if (!mentions.Any(task => IsOwn(task.Assembly) && !task.Name.EndsWith("Exec", StringComparison.Ordinal)) && !declared.ContainsKey(file) && mentions.Count == 0)
             {
                 // Файл прошлой сборки, который ни одна цель не назвала. Без него обходятся все, кроме компилятора.
                 if (!listed.Contains(file) && !written && !read.Contains(file))
                     continue;
-                if (written && log.Tasks.FirstOrDefault(task => !IsSdk(task.Assembly) && !task.Name.EndsWith("CollectInputs", StringComparison.Ordinal) || task.Name == "Exec") is { } suspect)
+                if (written && log.Tasks.FirstOrDefault(task => !IsOwn(task.Assembly) && !task.Name.EndsWith("CollectInputs", StringComparison.Ordinal) || task.Name == "Exec") is { } suspect)
                     throw new RefusedException($"nobody told MSBuild who wrote {Shown(file)}; target {suspect.Target} runs code of its own");
                 // Копию, которую эта сборка не делала, потому что та уже лежала на месте, опознает следующая.
                 if (!written && !file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -290,6 +302,9 @@ internal sealed class Recorder(
         foreach (var arg in args)
         {
             var value = arg;
+            // Ключ без значения, как /noconfig.
+            if (arg.Length > 1 && arg[0] == '/' && arg.AsSpan(1).IndexOfAny('/', ':') < 0)
+                continue;
             if (arg.StartsWith('/') && arg.IndexOf(':') is > 0 and var colon)
             {
                 if (!FileOptions.Contains(arg[1..colon]))
@@ -326,6 +341,8 @@ internal sealed class Recorder(
             if (source != target)
                 pairs[target] = (source, order++);
         }
+        foreach (var copy in Earlier.Where(copy => File.Exists(copy.Source) && File.Exists(copy.Target) && hashes.Get(copy.Source).Hash == hashes.Get(copy.Target).Hash))
+            Take(copy.Source, copy.Target);
         foreach (var skip in log.Skips.Where(skip => skip.Target.Contains("Copy", StringComparison.Ordinal) && skip.Inputs.Length == skip.Outputs.Length))
         {
             var (inputs, outputs) = (skip.Inputs.SelectMany(item => Paths(item, skip.Project)).ToArray(), skip.Outputs.SelectMany(item => Paths(item, skip.Project)).ToArray());
@@ -514,6 +531,36 @@ internal sealed class Recorder(
         task.Inputs.GetValueOrDefault(name) ?? task.Outputs.GetValueOrDefault(name) ?? [];
 
     private bool IsZone(string path) => _zones.Any(zone => path.StartsWith(zone, StringComparison.Ordinal));
+
+    /// <summary>Просит ли аргумент компилятора записать файлы генераторов.</summary>
+    public static bool IsGeneratedFolder(string arg) => arg.StartsWith("/generatedfilesout:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Задача из SDK или из пакета, который приносит другую версию той же сборки SDK: имя и ключ подписи у них одни.</summary>
+    private bool IsOwn(string assembly)
+    {
+        if (IsSdk(assembly))
+            return true;
+        if (_own.TryGetValue(assembly, out var known))
+            return known;
+        _tools ??= Directory.EnumerateDirectories(Path.Combine(dotnetRoot, "sdk")).Select(sdk => Path.Combine(sdk, "Sdks")).Where(Directory.Exists)
+            .SelectMany(sdks => Directory.EnumerateFiles(sdks, "*.dll", SearchOption.AllDirectories)).ToLookup(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+        return _own[assembly] = File.Exists(assembly) && KeyOf(assembly) is { Length: > 0 } key && _tools[Path.GetFileName(assembly)].Any(path => KeyOf(path) == key);
+
+        static string? KeyOf(string path)
+        {
+            try
+            {
+                return System.Reflection.AssemblyName.GetAssemblyName(path) is var name && name.GetPublicKeyToken() is { Length: > 0 } token ? $"{name.Name} {Convert.ToHexString(token)}" : null;
+            }
+            catch (Exception e) when (e is IOException or BadImageFormatException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private readonly Dictionary<string, bool> _own = new(StringComparer.Ordinal);
+    private ILookup<string, string>? _tools;
 
     private bool IsSdk(string path) => path.StartsWith(dotnetRoot, StringComparison.OrdinalIgnoreCase);
 

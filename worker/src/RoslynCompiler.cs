@@ -112,7 +112,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сборка: выходные файлы записаны, а анализаторы ещё работают. Ошибку они найти ещё могут.</summary>
     public Action? Emitted { get; init; }
 
-    protected override Action? EmittedBeforeAnalyzers => Emitted;
+    protected override Action? EmittedBeforeAnalyzers => Emitted is null ? null : () =>
+    {
+        Trace?.Mark("emit");
+        Emitted();
+    };
 
     private bool _hasReference;
 
@@ -305,6 +309,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
         ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken, out object? cacheState)
     {
         cacheState = null;
+        if (!_check)
+            Trace?.Mark("read");
         if (!_check)
             return Relocate is not null && Relocate(Generate((CSharpCompilation)compilation, generators, additionalTexts, cancellationToken), Arguments.SourceFiles.Length) ? Succeeded : null;
 

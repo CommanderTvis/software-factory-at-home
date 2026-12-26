@@ -20,6 +20,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     private readonly ConcurrentDictionary<string, Emitted> _emitted = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _busy = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (BuildRecord Record, PlanFiles Files)> _records = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<CopiedFile>> _earlier = new(StringComparer.Ordinal);
     private readonly string _directory = Path.Combine(cacheDirectory, "outputs");
     private readonly string _dotnetRoot = Path.GetDirectoryName(Path.GetFullPath(dotnet))! + Path.DirectorySeparatorChar;
 
@@ -96,7 +97,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             if (captured.Length == 0)
                 return Answer(BuildAnswer.Refuse("the build did not tell about any project"), watch);
             var commit = SideText.Commit(request.Root);
-            var recorder = new Recorder(request.Root, commit, _dotnetRoot, log, captured, _emitted, hashes, Store);
+            var recorder = new Recorder(request.Root, commit, _dotnetRoot, log, captured, _emitted, hashes, Store) { Earlier = request.NoCache && _earlier.TryRemove(request.Root, out var earlier) ? earlier : [] };
             var tests = captured.Where(Recorder.IsTest).Select(project => new TestProject(project.Project, project.Framework, project.Values)).ToArray();
             try
             {
@@ -106,6 +107,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                     // Эти копии остались от прежних сборок. Без них следующая сборка назовёт источник каждой.
                     foreach (var path in recorder.Unknown)
                         File.Delete(path);
+                    _earlier[request.Root] = recorder.Copied;
                     return Answer(new BuildAnswer { Status = "again", Reason = $"{recorder.Unknown.Count} files of an older build, for example {Path.GetFileName(recorder.Unknown[0])}", Tests = tests }, watch);
                 }
                 if (recorder.Unknown.Count > 0)
@@ -171,9 +173,18 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         Args = [.. args.Select(arg => Local(arg, request.Root, commit))],
     };
 
-    private string KeyOf(string name, Request compilation) => host.KeyOf(compilation)
-        ?? throw new RefusedException(Recorder.FilesIn(compilation.Args, compilation.Cwd).FirstOrDefault(path => !File.Exists(path) && !path.Contains(',')) is { } missing
-            ? $"{Path.GetFileName(missing)}, which {name} needs, is missing" : $"{name} is not compiled deterministically");
+    /// <summary>
+    /// Ключ входов компиляции. Кэшу сборок он нужен строже: файлы генераторов туда не попадают, а /deterministic- каждый раз даёт другие байты.
+    /// Здесь же важно одно — изменились ли входы, как и для MSBuild.
+    /// </summary>
+    private string KeyOf(string name, Request compilation)
+    {
+        string[] args = [.. compilation.Args.Where(arg => !Recorder.IsGeneratedFolder(arg) && !arg.StartsWith("/deterministic", StringComparison.OrdinalIgnoreCase)), "/deterministic+"];
+        if (host.KeyOf(compilation with { Args = args }) is { } key)
+            return Digest([key, .. compilation.Args.Except(args)]);
+        throw new RefusedException(Recorder.FilesIn(compilation.Args, compilation.Cwd).FirstOrDefault(path => !File.Exists(path) && !path.Contains(',')) is { } missing
+            ? $"{Path.GetFileName(missing)}, which {name} needs, is missing" : $"{name} is compiled with options whose result sfah does not track");
+    }
 
     public Response Prepare(Request request, CancellationToken cancellationToken)
     {
