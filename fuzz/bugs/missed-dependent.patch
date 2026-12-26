@@ -1,17 +1,17 @@
 diff --git a/worker/src/ResultCache.cs b/worker/src/ResultCache.cs
-index c6f0832..73ee82d 100644
+index 0852c2c..5e62392 100644
 --- a/worker/src/ResultCache.cs
 +++ b/worker/src/ResultCache.cs
-@@ -54,6 +54,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
-             hash.AppendData(Encoding.UTF8.GetBytes(value));
-         }
+@@ -73,6 +73,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+         // Замены в переносимом ключе не зависят от того, скрывает ли корень PathMap.
+         void Add(string value) => AddBoth(value, place?.ToPortable(value) ?? value);
  
 +        bool IsStored(string value) => request.Check && value.Contains(Path.Combine(directory, "objects"), StringComparison.Ordinal);
 +
          Add(Format);
          Add(request.WantReference ? "reference" : "");
          Add(compilerVersion);
-@@ -66,13 +68,15 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+@@ -85,7 +87,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
              // Без PDB место, куда пишется сборка, на её содержимое не влияет.
              var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
              // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
@@ -19,8 +19,9 @@ index c6f0832..73ee82d 100644
 +            Add(isOutput ? "/out:" + Path.GetFileName(arg) : IsStored(arg) ? "/reference" : Portable(arg));
          }
  
-         try
-         {
+         var sourceLink = parsed.SourceLink is { } link ? Path.GetFullPath(link, parsed.BaseDirectory ?? "/") : null;
+@@ -96,6 +98,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+                 return null;
              foreach (var path in Inputs(parsed, request.LibDir))
              {
 +                if (IsStored(path))
