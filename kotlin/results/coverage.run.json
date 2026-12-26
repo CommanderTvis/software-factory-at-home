@@ -1,0 +1,21 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T14:37Z",
+      "command": "mise run kotlin:coverage",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "kotlin/coverage.cs": "585688b8a1407e4b611146b46cfb1fdb4a03f122"
+      },
+      "sources": {}
+    }
+  ],
+  "files": {
+    "coverage.tsv": "d1d4e34634203050730d4b248ef327249c2b97ff5fa512316770a39140cc7072"
+  }
+}
