@@ -14,6 +14,7 @@ internal static partial class Projects
 
     public static void Prepare(string sdk)
     {
+        var empty = new List<string>();
         foreach (var project in All().Where(p => p.Sdk == "*" || p.Sdk == sdk))
         {
             var (tree, commands) = (Work.At("projects", sdk, project.Name), Work.At("commands", sdk, project.Name));
@@ -39,9 +40,12 @@ internal static partial class Projects
             Prune(tree, recorded);
             Console.WriteLine($"{sdk} {project.Name}: команд {recorded.Count}{(build.Code == 0 ? "" : $", сборка с ошибками, см. {commands}/build.log")}");
             if (recorded.Count == 0)
-                throw new Refusal($"{project.Name}: не записано ни одной команды");
-            File.WriteAllText(done, project.ToString());
+                empty.Add(project.Name);
+            else
+                File.WriteAllText(done, project.ToString());
         }
+        if (empty.Count > 0)
+            throw new Refusal($"{sdk}: не записано ни одной команды у {string.Join(", ", empty)}");
     }
 
     /// <summary>Проекты, их пакеты и команды больше не нужны: для SDK это десятки гигабайт.</summary>

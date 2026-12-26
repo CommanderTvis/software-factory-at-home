@@ -6,7 +6,7 @@
 * CsvHelper JoshClose/CsvHelper b4151b6dbafc90de35a3016ba96218ecc4e6f88c CsvHelper.sln
 * Dapper DapperLib/Dapper 188094784256da61d7a37c43ea54c64213c2ce7c Dapper.slnx
 * FluentValidation FluentValidation/FluentValidation 299ef377bde844af7d28b7aa21786a6853f930e3 FluentValidation.sln
-* Humanizer Humanizr/Humanizer 90f0cb1d7427635f38b46350bb1dc5fca2164f2d src/Humanizer.slnx
+* Humanizer Humanizr/Humanizer 90f0cb1d7427635f38b46350bb1dc5fca2164f2d tests/Humanizer.Tests/Humanizer.Tests.csproj
 * MemoryPack Cysharp/MemoryPack 239ffa0df2f7ccad63d276457557b49e88acae4b MemoryPack.sln
 10.0.404 MessagePack MessagePack-CSharp/MessagePack-CSharp cf9dec50412158123114a3ffddb0115884a58424 MessagePack.sln
 11.0.100 MessagePack MessagePack-CSharp/MessagePack-CSharp 03a9ced9a7900f403f64e0de2a380c66245a8e9d MessagePack.slnx
