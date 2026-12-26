@@ -5,6 +5,8 @@
 #:property SfahDisabled=true
 #:property UseSharedCompilation=false
 #:property FileBasedProgramCanSkipMSBuild=false
+// Host.cs подключают и программа, и несколько её частей, и компилятор видит его дважды.
+#:property NoWarn=$(NoWarn);CS2002
 #:include Provenance.cs
 
 using System.Diagnostics;
