@@ -415,7 +415,7 @@ fn uninstall_removes_the_program_and_every_link() {
     assert!(!user.join(".local/share/Microsoft").exists());
 }
 
-/// SFAH_HOME указывает на папку, где уже есть чужое: ни одна команда в ней ничего не меняет, а сборка идёт через стоковый csc.
+/// SFAH_HOME указывает на папку, где уже есть чужое: ни одна команда в ней ничего не меняет.
 #[test]
 fn a_folder_with_other_files_is_never_the_state_folder() {
     let bench = Bench::built();

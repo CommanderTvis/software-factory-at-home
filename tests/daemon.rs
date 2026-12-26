@@ -1026,6 +1026,16 @@ fn build_passes_when_the_daemon_cannot_start() {
     }
 }
 
+/// Папку с чужими файлами sfah не занимает, но сборке это не мешает.
+#[test]
+fn build_passes_when_the_state_folder_holds_other_files() {
+    let bench = Bench::new();
+    fs::create_dir(bench.path("home")).unwrap();
+    bench.write("home/notes", "foreign");
+    assert_eq!(bench.compile("ok"), "stock ok\n");
+    assert_eq!(fs::read_dir(bench.path("home")).unwrap().count(), 1);
+}
+
 #[test]
 fn hung_daemon_delays_only_the_first_compilation() {
     let bench = Bench::with("2", "shim-answer=1000");
