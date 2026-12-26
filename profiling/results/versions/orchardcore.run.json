@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T21:12Z",
+      "command": "mise run profile:versions -- --before a7fa3bc --project orchardcore --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "b5a06cd387469ddf7ab84329cf3180850f9ec86b",
+        "roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc"
+      },
+      "sources": {
+        "orchardcore": "https://github.com/OrchardCMS/OrchardCore@61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+      },
+      "sdk": "11.0.100",
+      "runs": "3",
+      "solution": "OrchardCore.slnx",
+      "before": "a7fa3bc",
+      "before src": "477e5d87062e24ccb5d6878c6be33b7294c956e2",
+      "before worker": "b30d492d1f11d5b09b108c2fd0429aad1e7e2d84",
+      "before roslyn": "3c896ed3fca4fb15fcaf913795e6089dda7479cc"
+    }
+  ],
+  "files": {
+    "orchardcore.tsv": "7041bbfaeb3d09a9b429659cb5eccabb54dc7a643767ff130b58c2c369708de6"
+  }
+}
