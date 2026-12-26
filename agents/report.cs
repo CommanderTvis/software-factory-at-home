@@ -1,13 +1,14 @@
 #!/usr/bin/env dotnet
-// Строит docs/agent-builds.md и таблицы agents/results/tables.md по таблицам agents/results.
+// Строит docs/agent-builds.md и agents/results/tables.md по таблицам agents/results. Текст страницы в report/Page.cs.
 //
 //   dotnet run --file agents/report.cs                 пересоздать
-//   dotnet run --file agents/report.cs -- --check      сверить готовые документы, паспорта и builds.tsv с данными
+//   dotnet run --file agents/report.cs -- --check      сверить готовые документы и паспорта с данными
 #:property PublishAot=false
 #:include ../scripts/lib/Provenance.cs
 #:include lib/Common.cs
 #:include lib/Classes.cs
-#:include lib/Numbers.cs
+#:include report/Numbers.cs
+#:include report/Page.cs
 
 using System.Globalization;
 
@@ -15,12 +16,17 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 return Provenance.Run(() =>
 {
     var results = Path.Combine(Study.Folder, "results");
-    foreach (var name in new[] { "sessions.tsv", "replay.tsv", "solved.tsv", "second.tsv" })
-        if (File.Exists(Path.Combine(results, name)))
-            Provenance.Load(name == "sessions.tsv" ? [Path.Combine(results, name), Path.Combine(results, "events.tsv")] : [Path.Combine(results, name)]);
-        else
-            Console.WriteLine($"нет {name}");
-    Console.WriteLine(Facts.Tables(results));
+    string At(string name) => Path.Combine(results, name);
+    Provenance.Load(At("sessions.tsv"), At("events.tsv"));
+    foreach (var name in new[] { "replay.tsv", "solved.tsv", "second.tsv" })
+        Provenance.Load(At(name));
+    var pages = new[] { (Path: At("tables.md"), Text: Facts.Tables(results)), (Path: Path.Combine(Provenance.Root, "docs/agent-builds.md"), Text: Page.Render(results)) };
+    foreach (var page in pages)
+        if (!args.Contains("--check"))
+            File.WriteAllText(page.Path, page.Text);
+        else if (!File.Exists(page.Path) || File.ReadAllText(page.Path) != page.Text)
+            throw new Refusal($"{page.Path}: не соответствует данным, пересоздайте: dotnet run --file agents/report.cs");
+    Console.WriteLine(args.Contains("--check") ? "документы соответствуют данным" : string.Join('\n', pages.Select(p => p.Path)));
 });
 
 internal static class Facts
@@ -64,8 +70,13 @@ internal static class Facts
             w.WriteLine("\n### With\n");
             Classed(w, [.. pairs.Select(p => p.With)]);
             foreach (var (name, side) in new[] { ("without", pairs.Select(p => p.Without).ToArray()), ("with", pairs.Select(p => p.With).ToArray()) })
-                w.WriteLine($"\n{name}: `sfah check` {side.Sum(s => Checks(s).Length)} calls, {side.Sum(s => Checks(s).Sum(c => c.Cpu)):0} CPU s; session time {side.Sum(s => s.Wall) / 60:0} min; all calls {side.Sum(s => s.Events.Where(e => e.Kind == "call").Sum(e => e.Cpu)):0} CPU s");
+                w.WriteLine($"\n{name}: `sfah check` {side.Sum(s => Numbers.Checks(s).Length)} calls, {side.Sum(s => Numbers.Checks(s).Sum(c => c.Cpu)):0} CPU s; session time {side.Sum(s => s.Wall) / 60:0} min; all calls {side.Sum(s => s.Events.Where(e => e.Kind == "call").Sum(e => e.Cpu)):0} CPU s");
         }
+        w.WriteLine("\n## Second pass\n");
+        var second = Numbers.Second(results, plain);
+        w.WriteLine($"{second.Count(p => p.First.Class == p.Second)} of {second.Length} builds got the same class.\n");
+        foreach (var (build, name, other, why) in second.Where(p => p.First.Class != p.Second))
+            w.WriteLine($"- {name} [{build.Call.N}]: first {build.Class} ({build.Why}), second {other} ({why})");
         if (File.Exists(Path.Combine(results, "solved.tsv")))
         {
             w.WriteLine("\n## Solved\n");
@@ -80,8 +91,6 @@ internal static class Facts
         }
         return w.ToString();
     }
-
-    public static Event[] Checks(Session s) => [.. s.Events.Where(e => e.Kind == "call" && e.Tool == "sfah" && e.Text.StartsWith("sfah check"))];
 
     private static void Classed(TextWriter w, Session[] sessions)
     {
@@ -100,36 +109,21 @@ internal static class Facts
     private static void Replayed(TextWriter w, Session[] plain, Replay[] replays)
     {
         w.WriteLine("\n## Would a check have given the same answer\n\n| Class of the build | Builds | Same answer | Same next step | Not enough |\n|---|---|---|---|---|");
-        var list = new List<string>();
+        var answers = Numbers.Answers(plain, replays);
         foreach (var kind in Kinds)
         {
-            var outcomes = new List<string>();
-            foreach (var s in plain)
-                foreach (var b in s.Of(kind))
-                {
-                    var build = replays.FirstOrDefault(r => r.Session == s.Name && r.N == b.Call.N && !r.Second && r.Way == "build");
-                    var check = replays.FirstOrDefault(r => r.Session == s.Name && r.N == b.Call.N && !r.Second && r.Way == "sfah");
-                    if (build is null || check is null)
-                        continue;
-                    if ((build.Code == 0) != (b.Call.Code == "0"))
-                    {
-                        list.Add($"{s.Name} [{b.Call.N}] {kind}: the replayed build ended with {build.Code}, in the session with {b.Call.Code}; not counted ({string.Join(", ", build.Errors.Take(2))})");
-                        continue;
-                    }
-                    var (outcome, reason) = Numbers.Compare(build, check);
-                    outcomes.Add(outcome);
-                    if (outcome != "same answer")
-                        list.Add($"{s.Name} [{b.Call.N}] {kind}: {outcome}, {reason}; build {build.Errors.Length} errors, check {check.Errors.Length}: {Classes.Cut(string.Join(", ", check.Errors), 250)}");
-                }
-            w.WriteLine($"| {kind} | {outcomes.Count} | {outcomes.Count(o => o == "same answer")} | {outcomes.Count(o => o == "same next step")} | {outcomes.Count(o => o == "not enough")} |");
+            var own = answers.Where(a => a.Build.Class == kind && a.Outcome != Numbers.Unlike).ToArray();
+            w.WriteLine($"| {kind} | {own.Length} | {own.Count(o => o.Outcome == "same answer")} | {own.Count(o => o.Outcome == "same next step")} | {own.Count(o => o.Outcome == "not enough")} |");
         }
         w.WriteLine();
-        foreach (var line in list)
-            w.WriteLine("- " + line);
+        foreach (var a in answers.Where(a => a.Outcome != "same answer"))
+            w.WriteLine($"- {a.Session} [{a.Build.Call.N}] {a.Build.Class}: {a.Outcome} {a.Reason}\n  - build, exit {a.Replayed.Code}: {string.Join(", ", a.Replayed.Errors)}\n  - check, exit {a.Check.Code}: {string.Join(", ", a.Check.Errors)}");
+        var paired = Numbers.Paired(replays);
+        w.WriteLine($"\n{replays.Where(r => r.Way.StartsWith("stock")).Select(r => (r.Session, r.N, r.Second)).Distinct().Count() - paired.Select(r => (r.Session, r.N, r.Second)).Distinct().Count()} states are left out of the next table: their project had never been restored, so `--no-restore` could not run.");
         w.WriteLine("\n| Way | First check in the first worktree | Later checks | First check in the second worktree |\n|---|---|---|---|");
         foreach (var way in new[] { "build", "stock", "stock-compile", "sfah" })
         {
-            string Cell(Func<Replay, bool> which) => replays.Where(r => r.Way == way && which(r)).ToArray() is { Length: > 0 } some ? $"{Numbers.Median(some.Select(r => r.Wall)):0.0} s, {Numbers.Median(some.Select(r => r.Cpu)):0.0} CPU s ({some.Length})" : "";
+            string Cell(Func<Replay, bool> which) => paired.Where(r => r.Way == way && which(r)).ToArray() is { Length: > 0 } some ? $"{Numbers.Median(some.Select(r => r.Wall)):0.0} s, {Numbers.Median(some.Select(r => r.Cpu)):0.0} CPU s ({some.Length})" : "";
             w.WriteLine($"| {way} | {Cell(r => r.First && !r.Second)} | {Cell(r => !r.First && !r.Second)} | {Cell(r => r.Second)} |");
         }
     }
