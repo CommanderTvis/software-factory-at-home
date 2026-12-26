@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T04:26Z",
+      "command": "mise run kotlin:measure -- --subject service --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "kotlin/measure.cs": "76a7c188834e23f476075d63a527a2a11f02e155",
+        "kotlin/lib": "0669e3ffcd140395fef12a9f584f39a17cc48803",
+        "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
+        "kotlin/worker": "75c19c09c411d6994fdc12dda445b5ed67e42a45",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "service": "https://github.com/ministryofjustice/hmpps-approved-premises-api@86570b99f3f0b082d08cd2e979f29668c6aef363"
+      },
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "gradle_jdk": "temurin-25.0.5.1+2.0.LTS",
+      "runs": "5",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "service.runs.tsv": "9e2ba35fa9909686a8876fac9c87c3727256ada6843efaa31d2b0b615f099ee3",
+    "service.size.tsv": "21a6bfef15247a89fed234cc3182e74544e6814fda80d54e4f2e133e83665bbf"
+  }
+}
