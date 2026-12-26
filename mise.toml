@@ -50,6 +50,11 @@ description = "Случайные операции с файлами: обнов
 depends = ["build"]
 run = "dotnet run --file scripts/test-plans.cs --"
 
+[tasks."test:outputs"]
+description = "Папки, которые собрал sfah test, против чистой стоковой сборки после случайных правок: -- [--steps 12] [--seed 1], -- --bugs проверяет саму сверку"
+depends = ["build"]
+run = "dotnet run --file scripts/test-outputs.cs --"
+
 # Zig приносит системные библиотеки чужих платформ, поэтому архивы для Linux и Windows собираются на любой системе.
 [tasks.release]
 description = "Релизные архивы, SHA256SUMS, install.sh, скилл и формула в artifacts/release"
