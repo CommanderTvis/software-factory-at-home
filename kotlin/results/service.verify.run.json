@@ -1,0 +1,27 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T03:33Z",
+      "command": "mise run kotlin:verify -- --save --subject service --steps 14",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "kotlin/verify.cs": "db8a4a195846e5d88f853eb422694f6550d480fc",
+        "kotlin/lib": "0669e3ffcd140395fef12a9f584f39a17cc48803",
+        "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
+        "kotlin/worker": "75c19c09c411d6994fdc12dda445b5ed67e42a45",
+        "kotlin/sample": "a59f2567fe02ca97f986c6c8bdb1d5631c9ed093",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {},
+      "jdk": "temurin-25.0.5.1+2.0.LTS"
+    }
+  ],
+  "files": {
+    "service.verify.tsv": "d31bf4f69753e19b16eb2de45adde88561d734e85609621e8aa94786622b7039"
+  }
+}

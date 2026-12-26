@@ -1,0 +1,7 @@
+fault	seed	steps	compared	green	refused	mismatches	first
+	1	200	200	87	0	0	0
+options	1	43	43	22	0	1	43
+upstream	1	8	8	6	0	1	8
+warnings	1	2	2	2	0	1	2
+red	1	27	27	13	0	1	27
+library	1	200	199	86	1	0	200
