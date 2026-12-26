@@ -73,7 +73,7 @@ internal sealed partial class PlanJson : JsonSerializerContext;
 /// </summary>
 internal sealed partial class ProjectPlans(string directory, string dotnet, string sdkVersion, FileHashes hashes, Slots slots)
 {
-    private const string Format = "8";
+    private const string Format = "9";
     public const string RootMark = "{sfah-root}";
 
     // Сколько последних планов решения сравнивать с worktree в поисках самого похожего.
@@ -96,7 +96,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     public (ProjectPlan? Plan, string Error) Get(string target, string root, string configuration, bool refresh, CancellationToken cancellationToken)
     {
         var files = Snapshot(root);
-        var family = Hash([Format, sdkVersion, Path.GetRelativePath(root, target), configuration])[..16];
+        var family = Hash([Format, sdkVersion, Path.GetRelativePath(root, target), configuration, .. Above(root)])[..16];
         var key = $"{family}-{Hash(files.Paths.Select(path => files.Hashes.TryGetValue(path, out var hash) ? path + "\t" + hash : path))[..40]}";
         // Готовый план не ждёт соседа, который пересчитывает такой же с --no-cache.
         if (!refresh && TryLoad(key, root) is { } ready)
@@ -264,6 +264,33 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         return $"{key}.{Hash(inputs)[..16]}";
     }
 
+    /// <summary>
+    /// Файлы над worktree, которые MSBuild находит по имени: у worktree внутри основного репозитория это файлы самого репозитория.
+    /// Полные пути к ним стоят в аргументах, поэтому план годится только там, где над корнем лежит то же самое.
+    /// </summary>
+    private IEnumerable<string> Above(string root)
+    {
+        var isShadowed = IsShadowed(root);
+        for (var directory = Path.GetDirectoryName(root); directory is not null; directory = Path.GetDirectoryName(directory))
+        {
+            foreach (var name in PlanFiles.ConfigNames.Where(name => !isShadowed || name != ".editorconfig"))
+            {
+                if (File.Exists(Path.Combine(directory, name)))
+                    yield return Path.Combine(directory, name);
+            }
+            // Такой файл MSBuild берёт один, ближайший.
+            foreach (var name in new[] { "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "Directory.Build.rsp" })
+            {
+                if (File.Exists(Path.Combine(directory, name)) && !File.Exists(Path.Combine(root, name)))
+                    yield return Path.Combine(directory, name) + "\t" + hashes.Get(Path.Combine(directory, name)).Hash;
+            }
+        }
+    }
+
+    /// <summary>Корневой <c>.editorconfig</c> с <c>root = true</c> отменяет все, что лежат выше.</summary>
+    private static bool IsShadowed(string root) =>
+        Path.Combine(root, ".editorconfig") is var path && File.Exists(path) && AnalyzerConfig.Parse(File.ReadAllText(path), path).IsRoot;
+
     private PlanFiles Snapshot(string root)
     {
         var contents = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -391,6 +418,13 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         var args = values["arg"].Select(parts => string.Join('\t', parts)).ToList();
         if (args.Count == 0)
             return null;
+        // Отменённые настройки ни на что не влияют, а план с путём к ним не подошёл бы самому репозиторию: там это его собственный файл.
+        if (IsShadowed(root))
+        {
+            const string Option = "/analyzerconfig:";
+            args.RemoveAll(arg => arg.StartsWith(Option, StringComparison.OrdinalIgnoreCase) && arg[Option.Length..].Trim('"') is var path
+                && Path.GetFileName(path) == ".editorconfig" && Path.IsPathRooted(path) && root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        }
 
         var project = values["project"].First()[0];
         var directory = Path.GetDirectoryName(project)!;

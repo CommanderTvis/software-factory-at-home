@@ -1421,6 +1421,49 @@ fn second_worktree_does_not_copy_when_its_own_path_is_in_the_source() {
     });
 }
 
+/// Агенты держат worktree внутри репозитория, и MSBuild передаёт компилятору ещё и `.editorconfig` из папок над ним.
+/// План такого worktree не годится самому репозиторию, где это его собственный файл, если корневой файл их не отменяет.
+#[test]
+fn worktree_inside_a_repository_sees_its_editorconfig() {
+    Bench::each(|bench| {
+        let settings = "[*.cs]\ndotnet_diagnostic.CS0219.severity = error\n";
+        let create = |name: &str, config: Option<String>| {
+            let root = bench.worktree(name);
+            fs::write(
+                root.join("Core/Unused.cs"),
+                "class Unused { void Run() { int spare = 1; } }",
+            )
+            .unwrap();
+            if let Some(config) = config {
+                fs::write(root.join(".editorconfig"), config).unwrap();
+            }
+            root
+        };
+        let main = create("main", Some(settings.to_owned()));
+        let inner = create("main/.trees/inner", None);
+        let other = create("other", None);
+        let (ok, output) = bench.check(&inner);
+        assert!(!ok && output.contains("CS0219"), "{output}");
+        let (ok, output) = bench.check(&other);
+        assert!(ok, "{output}");
+        let (ok, output) = bench.check(&main);
+        assert!(
+            !ok && output.contains("CS0219") && !output.contains("CS8700"),
+            "{output}"
+        );
+
+        // С root = true верхний файл ничего не меняет, и результаты общие.
+        let quiet = "root = true\n[*.cs]\ndotnet_diagnostic.CS0219.severity = none\n";
+        for root in [&main, &inner] {
+            fs::write(root.join(".editorconfig"), quiet).unwrap();
+        }
+        let (ok, output) = bench.check(&inner);
+        assert!(ok, "{output}");
+        let (ok, output) = bench.check(&main);
+        assert!(ok && output.contains("from cache 3"), "{output}");
+    });
+}
+
 #[test]
 fn build_falls_back_to_stock_compiler() {
     Bench::each(|bench| {
