@@ -133,9 +133,9 @@ internal static class Page
 
     private static readonly Figure[] Figures =
     [
-        new("Does it still compile?", "After an edit, this is all an agent needs to know.",
+        new("Does it still compile?", "The type check alone, without tests.",
         [
-            new("1. Standard compiler, full build", "You pay for what the agent does not need.", "Full build", "dotnet-build", "two builds"),
+            new("1. Standard compiler, full build", "You also pay for the files needed to run the program.", "Full build", "dotnet-build", "two builds"),
             new("2. Standard compiler, errors only", "You still pay for every worktree.", "With a script", "stock-errors", "two checks"),
             new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", "sfah-check", "one daemon", Own: true),
         ]),
@@ -170,7 +170,7 @@ internal static class Page
                 var (svg, found) = Draw(data, figure);
                 zones.Add(found);
                 var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
-                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
+                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}{Important(data)}";
                 if (contents["machines"] is { } machines && Complete(data, figure))
                 {
                     body += Game([.. contents["parts"]!.AsArray().Select(part => Part.Load(part!, directory))], figure, machines);
@@ -189,6 +189,15 @@ internal static class Page
             + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
             + main + "</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
+    }
+
+    /// <summary>Допущение архитектора и то, чего проверка не даёт: тестам нужна сборка, а она у нас пока почти не быстрее.</summary>
+    private static string Important(Dictionary<string, Scenario> data)
+    {
+        var text = "<p><b>Important: we assume that most of the time agents only need to typecheck and run a small number of tests.</b></p>";
+        if (data.TryGetValue("dotnet-build-second-again", out var stock) && data.TryGetValue("sfah-build-second-again", out var own))
+            text += $"<p>Even one test needs a real build, and the numbers above are only for the type check. In the same run a build after an edit took {Seconds(stock.Seconds)} with the standard compiler and {Seconds(own.Seconds)} through Software Factory at Home, so there is no gain yet. We are working on it.</p>";
+        return text;
     }
 
     /// <summary>Главное из скилла его же словами. Абзацы берутся из файла, пропуски отмечены.</summary>
