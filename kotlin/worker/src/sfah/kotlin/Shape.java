@@ -68,21 +68,28 @@ record Shape(String outside) {
     }
 
     static Shape of(Lexer lexer, String text) {
-        var tokens = lexer.tokens(text);
         var outside = new StringBuilder();
+        for (var token : visible(lexer, text))
+            outside.append(token.key()).append(' ');
+        return new Shape(Hashes.of(outside.toString()));
+    }
+
+    /** Слова файла без содержимого тел обычных функций. */
+    static List<Token> visible(Lexer lexer, String text) {
+        var tokens = lexer.tokens(text);
+        var outside = new ArrayList<Token>();
         for (var i = 0; i < tokens.size(); i++) {
             var token = tokens.get(i);
             // Тело прячем, только если от него ничего не зависит снаружи.
             if (token.text.equals("fun") && body(tokens, i) instanceof int[] body && !isInline(tokens, i) && !hasContract(tokens, body)) {
-                for (var j = i; j <= body[0]; j++)
-                    outside.append(tokens.get(j).key()).append(' ');
-                outside.append("} ");
+                outside.addAll(tokens.subList(i, body[0] + 1));
+                outside.add(new Token("RBRACE", "}", false));
                 i = body[1];
                 continue;
             }
-            outside.append(token.key()).append(' ');
+            outside.add(token);
         }
-        return new Shape(Hashes.of(outside.toString()));
+        return outside;
     }
 
     /** Границы блока-тела функции или null, если тела нет, оно задано через «=» или разбор не уверен. */
