@@ -434,7 +434,7 @@ internal static class Bench
         new Sfah("now").Stop();
         File.WriteAllText(file, string.Join('\n', [Header, .. rows]) + "\n");
         Provenance.Write([file], "dotnet run --file profiling/firstcheck/run.cs -- " + command, subjects.Select(subject => (subject.Name, subject.Source)),
-            [("sdk", Setup.Sdk), ("runs", runs.ToString()), ("memory_budget_mb", "6000")], ["src", "worker", "roslyn", "scripts/precompile.cs", "profiling/firstcheck"], append: rows.Count > 0 && File.Exists(Provenance.PathOf(file)));
+            [("sdk", Setup.Sdk), ("runs", runs.ToString()), ("memory_budget_mb", "6000")], ["src", "worker", "roslyn", "scripts/precompile.cs", "scripts/lib/Precompile.cs", "profiling/firstcheck"], append: rows.Count > 0 && File.Exists(Provenance.PathOf(file)));
     }
 
     /// <summary>Первая проверка новым процессом. План проектов известен обеим сторонам.</summary>
@@ -574,7 +574,7 @@ internal static class Bench
         }
     }
 
-    /// <summary>Расчёт для других машин по записи, где проекты шли по одному. Считает profiling/schedule.py.</summary>
+    /// <summary>Расчёт для других машин по записи, где проекты шли по одному. Считает profiling/schedule.cs.</summary>
     private static void Calculated(Subject subject, int runs, Action<string, string, int, Sample> add)
     {
         var sfah = new Sfah("now", "SFAH_PARALLEL=1");
@@ -589,7 +589,7 @@ internal static class Bench
             edit();
             var watch = sfah.Check(subject.Root, subject.Target, isTraced: true);
             sfah.Stop();
-            using var process = Process.Start(new ProcessStartInfo("python3", ["-I", Path.Combine(Provenance.Root, "profiling/schedule.py"), Sfah.Trace, "--cores", s_cores.ToString()]) { RedirectStandardOutput = true })!;
+            using var process = Process.Start(new ProcessStartInfo("dotnet", ["run", "--file", Path.Combine(Provenance.Root, "profiling/schedule.cs"), "--", Sfah.Trace, "--cores", s_cores.ToString()]) { RedirectStandardOutput = true })!;
             var row = process.StandardOutput.ReadToEnd().Split('\n').Last(line => line.Contains("тела позже объявлений", StringComparison.Ordinal));
             process.WaitForExit();
             var seconds = Regex.Matches(row, @"(\d+\.\d) \(").Select(match => double.Parse(match.Groups[1].Value)).ToArray();

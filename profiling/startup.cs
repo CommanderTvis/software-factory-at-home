@@ -27,6 +27,8 @@ using System.Text.RegularExpressions;
 
 const string Sdk = "11.0.100";
 const int Trees = 3;
+// Воркеры в IL, какими их оставляет сборка.
+var Workers = Path.Combine(Provenance.Root, "artifacts/workers");
 const string Columns = "subject\tscenario\tvariant\tround\tstep\tkind\ttree\texit\twall_s\tcpu_s\tmsbuild_cpu_s\tpeak_mb\tcached";
 
 Subject[] subjects =
@@ -93,7 +95,7 @@ return Provenance.Run(() =>
     Directory.CreateDirectory(work);
 
     if (scenarios.Contains("sizes"))
-        Sizes(dist, Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "-sizes.tsv"), command);
+        Sizes(Path.Combine(Path.GetDirectoryName(output)!, Path.GetFileNameWithoutExtension(output) + "-sizes.tsv"), command);
     string[] series = [.. scenarios.Where(s => s != "sizes")];
     if (series.Length == 0)
         return;
@@ -242,6 +244,10 @@ void Prepare(string dist, string variant, bool serverGc)
     Copy(dist, target);
     File.SetUnixFileMode(Path.Combine(target, "bin/sfah"), (UnixFileMode)0b111_101_101);
     var worker = Path.Combine(target, "libexec/sfah/workers/roslyn-" + Sdk);
+    // В artifacts/dist воркеры уже в машинном коде, а сравнивать его надо с IL.
+    var il = Path.Combine(Workers, "roslyn-" + Sdk);
+    foreach (var name in assemblies)
+        File.Copy(Path.Combine(il, name + ".dll"), Path.Combine(worker, name + ".dll"), overwrite: true);
     var config = Path.Combine(worker, "sfah-worker-roslyn.runtimeconfig.json");
     // Что бы ни стояло в проекте воркера, вариант задаёт оба значения сам. Остальные настройки как у выпускаемого.
     var settings = JsonNode.Parse(File.ReadAllText(config))!;
@@ -250,12 +256,12 @@ void Prepare(string dist, string variant, bool serverGc)
     properties["System.GC.Server"] = serverGc;
     File.WriteAllText(config, settings.ToJsonString(), plain);
     if (variant.StartsWith("r2r", StringComparison.Ordinal))
-        Precompile(Path.Combine(dist, "libexec/sfah/workers/roslyn-" + Sdk), worker, Sdk, "linux",
+        Precompile(il, worker, Sdk, "linux",
             System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64");
 }
 
 // Сколько места занимают воркеры всех SDK после gzip, без отладочных файлов.
-void Sizes(string dist, string output, string command)
+void Sizes(string output, string command)
 {
     static long Packed(string file)
     {
@@ -266,7 +272,7 @@ void Sizes(string dist, string output, string command)
     }
 
     var rows = new StringBuilder("platform\tsdk\til_gzip_bytes\tprecompiled_gzip_bytes\n");
-    foreach (var worker in Directory.GetDirectories(Path.Combine(dist, "libexec/sfah/workers")).Order(StringComparer.Ordinal))
+    foreach (var worker in Directory.GetDirectories(Workers).Order(StringComparer.Ordinal))
     {
         var sdk = Path.GetFileName(worker)["roslyn-".Length..];
         var others = Directory.GetFiles(worker).Where(f => Path.GetExtension(f) is not (".pdb" or ".dll")).Sum(Packed);

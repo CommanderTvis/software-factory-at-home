@@ -13,7 +13,7 @@ dotnet run --file profiling/firstcheck/run.cs -- measure    # all tables, about 
 dotnet run --file profiling/firstcheck/report.cs            # rebuilds the tables on this page; --check only compares
 ```
 
-Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and OrchardCore. In the first one, references to neighbours are replaced with a finished assembly, and in two comments the word `<include` is broken up, because with it the worker keeps no root (`profiling/firstcheck/roslyn.patch`).
+Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and OrchardCore. In the first one, references to neighbours are replaced with a finished assembly, and in two comments the word `<include` is broken up, because with it the worker kept no root when this was measured (`profiling/firstcheck/roslyn.patch`).
 
 "Stock" is the compiler of SDK 11.0.100 as shipped, with its own runtime settings. It gets the same arguments, checks four projects at once in one process, shares metadata between them like the compiler server, and stops at the same point: diagnostics and reference assemblies, no IL. It does not start MSBuild. Neither do we in the comparison: the project plan is known to both sides. "Before" is the worker of commit `156a1d6`.
 
@@ -169,7 +169,7 @@ Three more savings are not in the table, because they are changes of the code an
 
 ## Other machines, calculated
 
-Not measured. `profiling/schedule.py` replays the recorded stages on a different number of cores. It knows nothing about garbage collection, shared caches and clock speed, and on four cores it is optimistic by up to a third ([scheduling.md](scheduling.md)). A slow core is assumed to do 0.4 of the work of a fast one. Without MSBuild.
+Not measured. `profiling/schedule.cs` replays the recorded stages on a different number of cores. It knows nothing about garbage collection, shared caches and clock speed, and on four cores it is optimistic by up to a third ([scheduling.md](scheduling.md)). A slow core is assumed to do 0.4 of the work of a fast one. Without MSBuild.
 
 <!-- table calculated -->
 | calculated, s | 1 cores | 2 cores | 4 cores | 8 cores | 12 cores | 8 fast and 4 slow |
