@@ -1113,7 +1113,7 @@ public sealed class PathGenerator : IIncrementalGenerator
                     public static async System.Threading.Tasks.Task<int> Run(int seed)
                     {
                         var before = seed + 1;
-                        System.Func<int, int> first = x => x + before;
+                        System.Func<int, int> first = x => x + before; // {{path}}(5,1)
                 #line 5 "{{path}}"
                         var middle = first(before);
                 #line default
@@ -1217,7 +1217,7 @@ impl Bench {
 }
 
 /// Пути второго worktree другой длины, и коммит у него свой, но заново он ничего не компилирует: в PDB, вложенных исходниках,
-/// `#line`, именах file-типов и отметках ссылок пути и хеши заменяются, а сборки подписываются заново.
+/// `#line`, именах file-типов, отметках ссылок, `CallerFilePath` и атрибутах пути и хеши заменяются, а сборки подписываются заново.
 #[test]
 fn second_worktree_reuses_the_build_and_matches_stock() {
     Bench::each(|bench| {
@@ -1234,6 +1234,17 @@ fn second_worktree_reuses_the_build_and_matches_stock() {
                 &root.join("Core/Core.csproj"),
                 "<ItemGroup>",
                 "<PropertyGroup><SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>../signing.snk</AssemblyOriginatorKeyFile></PropertyGroup><ItemGroup>",
+            );
+            fs::write(
+                root.join("App/Where.cs"),
+                "public static class Where { public static string Am(int i, [System.Runtime.CompilerServices.CallerFilePath] string path = \"\") => path; public static string I() => Am(1); }\n",
+            )
+            .unwrap();
+            // Так тестовые проекты запоминают свою папку, например WebApplicationFactory.
+            replace(
+                &root.join("App/App.csproj"),
+                "<ItemGroup>",
+                "<ItemGroup><AssemblyMetadata Include=\"Folder\" Value=\"$(MSBuildProjectDirectory)/data\" /><AssemblyMetadata Include=\"Root\" Value=\"$(MSBuildProjectDirectory)\" />",
             );
             replace(&root.join("App/App.csproj"), "<OutputType>", "<DebugType>embedded</DebugType><EmbedAllSources>true</EmbedAllSources><OutputType>");
             fs::write(
@@ -1283,8 +1294,8 @@ fn second_worktree_reuses_razor_pages() {
     });
 }
 
-/// Путь попал в сам код App, а в PDB Core вложен файл из `#line`, которого нет среди входов. Перенести такие сборки точно нельзя,
-/// поэтому они компилируются, а Gen переносится.
+/// Путь попал в сам код App посреди строки, а в PDB Core вложен файл из `#line`, которого нет среди входов. Перенести такие сборки
+/// точно нельзя, поэтому они компилируются, а Gen переносится.
 #[test]
 fn second_worktree_compiles_code_that_contains_its_path() {
     Bench::each(|bench| {
@@ -1292,11 +1303,10 @@ fn second_worktree_compiles_code_that_contains_its_path() {
             fs::write(root.join("Core/map.txt"), root.to_str().unwrap()).unwrap();
             replace(&root.join("Core/Core.csproj"), "<ItemGroup>", "<PropertyGroup><EmbedAllSources>true</EmbedAllSources></PropertyGroup><ItemGroup>");
             replace(&root.join("Core/Text.cs"), "    public static", "#line 1 \"map.txt\"\n    public static");
-            fs::write(
-                root.join("App/Where.cs"),
-                "public static class Where { public static string Am(int i, [System.Runtime.CompilerServices.CallerFilePath] string path = \"\") => path; public static string I() => Am(1); }\n",
-            )
-            .unwrap();
+            // Код из obj, который склеивает путь с другой строкой.
+            fs::create_dir_all(root.join("App/obj")).unwrap();
+            fs::write(root.join("App/obj/Where.cs"), format!("public static class Where {{ public static string Am() => \"in \" + \"{}/x\"; }}\n", root.display())).unwrap();
+            replace(&root.join("App/App.csproj"), "<ItemGroup>", "<ItemGroup><Compile Include=\"obj/Where.cs\" />");
         });
         assert!(
             cached.starts_with("1 of 3"),

@@ -42,7 +42,7 @@ internal sealed class MovedText
 
     private readonly SyntaxTree _tree;
     private readonly List<Edit> _edits = [];
-    private readonly List<(int Position, string Old, string New)> _ids = [];
+    private readonly List<(string Old, string New)> _strings = [];
 
     /// <param name="ids">Номера тегов Razor на прежнем месте.</param>
     /// <exception cref="NotMovableException">Сдвиг затронул то, что точно пересчитать нельзя.</exception>
@@ -50,15 +50,23 @@ internal sealed class MovedText
     {
         _tree = tree;
         var text = tree.GetText().ToString();
+        var root = tree.GetRoot();
         foreach (var (old, moved) in from.Folders.Zip(to.Folders))
         {
             for (var found = text.IndexOf(moved, StringComparison.Ordinal); found >= 0; found = text.IndexOf(moved, found + moved.Length, StringComparison.Ordinal))
             {
-                // Путь другой длины сдвигает всё, что стоит на строке за ним. Безопасны директива и комментарий до конца строки.
-                var line = text.AsSpan((text.LastIndexOf('\n', found) + 1)..found).TrimStart();
-                if (!line.StartsWith("#") && !line.StartsWith("//"))
-                    throw new NotMovableException("путь worktree посреди созданного кода");
-                Add(found, old.Length, moved.Length);
+                // Путь другой длины сдвигает всё, что стоит на строке за ним. За директивой и комментарием до конца строки не стоит ничего.
+                var trivia = root.FindTrivia(found);
+                var isCode = !trivia.IsDirective && !trivia.IsKind(SyntaxKind.SingleLineCommentTrivia);
+                if (isCode)
+                {
+                    // Дойдёт ли строка до сборки целиком, видно только по самой сборке.
+                    var token = root.FindToken(found);
+                    if (!token.IsKind(SyntaxKind.StringLiteralToken))
+                        throw new NotMovableException("путь worktree посреди созданного кода");
+                    _strings.Add((to.MoveTo(from, token.ValueText), token.ValueText));
+                }
+                Add(found, old.Length, moved.Length, isCode);
             }
         }
         var matches = RazorIds.Pattern().Matches(text);
@@ -68,27 +76,29 @@ internal sealed class MovedText
             var old = ids[index].ToString();
             if (old == id.Value)
                 continue;
-            _ids.Add((id.Index, hash.Value + old, hash.Value + id.Value));
-            Add(id.Index, old.Length, id.Length);
+            _strings.Add((hash.Value + old, hash.Value + id.Value));
+            Add(id.Index, old.Length, id.Length, isCode: true);
         }
         _edits.Sort((x, y) => x.Position.CompareTo(y.Position));
 
-        void Add(int position, int old, int moved)
+        void Add(int position, int old, int moved, bool isCode)
         {
-            if (old != moved)
-                _edits.Add(new Edit(position, old, moved));
+            if (old == moved)
+                return;
+            _edits.Add(new Edit(position, old, moved));
+            HasMovedColumns |= isCode;
         }
     }
 
     public string Path => _tree.FilePath;
 
     /// <summary>Строки, которые стали другими: прежняя и новая.</summary>
-    public IEnumerable<(string Old, string New)> Strings => _ids.Select(id => (id.Old, id.New));
+    public IReadOnlyList<(string Old, string New)> Strings => _strings;
 
     public ImmutableArray<byte> Checksum => _tree.GetText().GetChecksum();
 
-    /// <summary>Сдвинулись ли колонки. На строке с путём кода нет, поэтому двигают их только номера тегов.</summary>
-    public bool HasMovedColumns => _ids.Any(id => id.Old.Length != id.New.Length);
+    /// <summary>Сдвинулись ли колонки кода. Путь в директиве и комментарии их не двигает.</summary>
+    public bool HasMovedColumns { get; private set; }
 
     /// <summary>Место в новом тексте по месту в прежнем.</summary>
     private int Move(int old)

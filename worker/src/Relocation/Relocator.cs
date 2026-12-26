@@ -144,11 +144,7 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
     /// <param name="HasPath">Путь worktree попал в сам код.</param>
     /// <param name="IsProven">Перенос на прежнее место уже дал те же байты.</param>
     /// <param name="Refusal">Почему результат не переносится или null.</param>
-    internal sealed record Entry(string[] Files, string Output, Places Place, string Generated, int[][] Ids, ReferenceStamp[] References, bool HasPath, bool IsProven, string? Refusal)
-    {
-        /// <summary>Стоит ли пробовать перенос сюда. Из кода с путём он возможен только в тот же worktree, например после нового коммита.</summary>
-        public bool CanMoveTo(Places place) => Refusal is null && (!HasPath || Place.Folders.SequenceEqual(place.Folders));
-    }
+    internal sealed record Entry(string[] Files, string Output, Places Place, string Generated, int[][] Ids, ReferenceStamp[] References, bool HasPath, bool IsProven, string? Refusal);
 
     /// <summary>
     /// Ждёт, пока такой же проект соберёт другой worktree. Если его никто не собирает, возвращает право собирать первым:
@@ -257,7 +253,12 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         {
             relocation.Describe(compilation, sources);
             if (entry.Generated != relocation.Generated)
-                throw new NotMovableException("генераторы создали здесь другие файлы");
+            {
+                // Входы те же, значит, генератор неповторим или зависит от пути. В следующий раз будет то же самое.
+                const string Reason = "генераторы создали здесь другие файлы";
+                Write(relocation.Key.Movable!, entry with { Refusal = Reason });
+                throw new NotMovableException(Reason);
+            }
             var stamps = Stamps(parsed, place);
             if (stamps.Length != entry.References.Length || entry.Files.Length != outputs.Count)
                 throw new NotMovableException("другие ссылки или выходные файлы");
@@ -369,10 +370,23 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         var resolver = compilation.Options.SourceReferenceResolver;
         var texts = documents.ToDictionary(document => resolver?.NormalizePath(document.Text!.Path, null) ?? document.Text!.Path, StringComparer.Ordinal);
         var strings = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (entry.HasPath)
+        {
+            // Такой же путь мог написать в исходнике и автор, а тогда он везде один.
+            if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
+                .Any(tree => entry.Place.Folders.Any(folder => tree.GetText().ToString().Contains(folder, StringComparison.Ordinal))))
+                throw new NotMovableException("путь worktree написан в исходнике");
+            // CallerFilePath подставляет путь файла целиком.
+            foreach (var path in relocation.Paths)
+            {
+                if (place.MoveTo(entry.Place, path) is var old && old != path)
+                    strings[old] = path;
+            }
+        }
         foreach (var (old, moved) in documents.SelectMany(document => document.Text!.Strings))
         {
             if (!strings.TryAdd(old, moved) && strings[old] != moved)
-                throw new NotMovableException("одинаковые номера тегов Razor стали разными");
+                throw new NotMovableException("одинаковые строки стали разными");
         }
         var bodies = documents.AsParallel().SelectMany(document => document.Text!.FindBodies(compilation)).ToList();
         if (bodies.DistinctBy(body => body.Key).Count() != bodies.Count)

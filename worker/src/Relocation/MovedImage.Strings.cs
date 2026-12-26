@@ -12,14 +12,20 @@ namespace Sfah.Worker;
 internal static partial class MovedImage
 {
     /// <summary>
-    /// Меняет строковые константы кода. Длина строки может стать другой, тогда сдвигаются остальные строки, номера в инструкциях
-    /// <c>ldstr</c> и всё, что лежит в сборке за этой кучей.
+    /// Меняет строковые константы кода и атрибутов. Длина строки может стать другой, тогда сдвигаются остальные строки, номера в инструкциях
+    /// <c>ldstr</c>, номера блобов в таблицах и всё, что лежит в сборке за этими кучами. Меняются только строки целиком: если путь
+    /// остался где-то ещё, например внутри склеенной строки, перенос невозможен.
     /// </summary>
     /// <returns>Начало секции до отладочной папки и насколько оно выросло.</returns>
-    private static (byte[] Section, int Growth) MoveStrings(byte[] section, PEReader pe, MetadataReader reader, SectionHeader text, IReadOnlyDictionary<string, string> changes)
+    private static (byte[] Section, int Growth) MoveStrings(byte[] section, PEReader pe, MetadataReader reader, SectionHeader text, ImageChanges image)
     {
+        var changes = image.Strings;
         var cor = pe.PEHeaders.CorHeader!;
         var metadata = cor.MetadataDirectory.RelativeVirtualAddress - text.VirtualAddress;
+        var folders = image.From.Folders.Except(image.To.Folders).ToList();
+        var left = folders.Sum(folder => CountOf(section.AsSpan(0, metadata + cor.MetadataDirectory.Size), folder));
+        if (changes.Count == 0 && left == 0)
+            return (section, 0);
         CheckBlobs(section.AsSpan(metadata + reader.GetHeapMetadataOffset(HeapIndex.Blob), reader.GetHeapSize(HeapIndex.Blob)), changes);
 
         var heap = new BlobBuilder();
@@ -34,7 +40,10 @@ internal static partial class MovedImage
                 break;
             var value = reader.GetUserString(handle);
             if (changes.TryGetValue(value, out var moved))
+            {
+                left -= folders.Sum(folder => CountOf(value, folder));
                 value = moved;
+            }
             else if (RazorIds.Mention().EnumerateMatches(value) is var mentions && mentions.MoveNext() && Mentioned(value, changes))
                 throw new NotMovableException("номер тега Razor внутри другой строки");
             if (!known.Add(value))
@@ -46,22 +55,115 @@ internal static partial class MovedImage
             throw new NotMovableException("слишком много строк");
         heap.Align(4);
 
+        (section, var blobGrowth, var found) = MoveBlobs(section, metadata, reader, changes, folders);
+        if (left != found)
+            throw new NotMovableException("путь worktree попал в код");
         MoveTokens(section, pe, reader, text, tokens);
         var start = metadata + reader.GetHeapMetadataOffset(HeapIndex.UserString);
         var end = start + reader.GetHeapSize(HeapIndex.UserString);
         var growth = heap.Count - (end - start);
         byte[] result = [.. section.AsSpan(..start), .. heap.ToArray(), .. section.AsSpan(end..)];
-        if (growth == 0)
-            return (result, 0);
-
         var header = pe.PEHeaders.CorHeaderStartOffset - text.PointerToRawData;
-        Add(result, header + 12, growth);
+        var total = growth + blobGrowth;
+        Add(result, header + 12, total);
         if (cor.ResourcesDirectory.Size != 0)
-            Add(result, header + 24, growth);
+            Add(result, header + 24, total);
         if (cor.StrongNameSignatureDirectory.Size != 0)
-            Add(result, header + 32, growth);
+            Add(result, header + 32, total);
         MoveStreams(result.AsSpan(metadata), reader.GetHeapMetadataOffset(HeapIndex.UserString), growth);
-        return (result, growth);
+        return (result, total);
+    }
+
+    private static int CountOf(ReadOnlySpan<byte> bytes, string text) =>
+        System.MemoryExtensions.Count(bytes, Encoding.UTF8.GetBytes(text)) + System.MemoryExtensions.Count(bytes, Encoding.Unicode.GetBytes(text));
+
+    private static int CountOf(string value, string text) => value.AsSpan().Count(text);
+
+    /// <summary>Строки в значениях атрибутов: перед каждой стоит её длина.</summary>
+    /// <returns>Начало секции, насколько оно выросло и сколько путей заменено.</returns>
+    private static (byte[] Section, int Growth, int Found) MoveBlobs(
+        byte[] section, int metadata, MetadataReader reader, IReadOnlyDictionary<string, string> changes, List<string> folders)
+    {
+        var start = metadata + reader.GetHeapMetadataOffset(HeapIndex.Blob);
+        var size = reader.GetHeapSize(HeapIndex.Blob);
+        if (folders.All(folder => CountOf(section.AsSpan(start, size), folder) == 0))
+            return (section, 0, 0);
+
+        // Длинные строки идут первыми: короткая может оказаться частью длинной.
+        var strings = changes.Where(change => folders.Any(folder => change.Key.Contains(folder, StringComparison.Ordinal)))
+            .OrderByDescending(change => change.Key.Length).Select(change => (Old: Serialized(change.Key), New: Serialized(change.Value), change.Key)).ToList();
+        var attributes = reader.CustomAttributes.Select(handle => reader.GetCustomAttribute(handle).Value).ToHashSet();
+        var heap = new BlobBuilder();
+        heap.WriteByte(0);
+        var moved = new Dictionary<int, int> { [0] = 0 };
+        var found = 0;
+        for (var handle = reader.GetNextHandle(default(BlobHandle)); !handle.IsNil; handle = reader.GetNextHandle(handle))
+        {
+            // Содержимое берётся из секции: хеш коммита в ней уже заменён.
+            var length = reader.GetBlobReader(handle).Length;
+            if (length == 0)
+                break;
+            var offset = MetadataTokens.GetHeapOffset(handle);
+            var content = section.AsSpan(start + offset + (length < 0x80 ? 1 : length < 0x4000 ? 2 : 4), length).ToArray();
+            if (attributes.Contains(handle))
+            {
+                foreach (var (old, value, text) in strings)
+                {
+                    for (int next; (next = content.AsSpan().IndexOf(old)) >= 0;)
+                    {
+                        content = [.. content.AsSpan(..next), .. value, .. content.AsSpan(next + old.Length)];
+                        found += folders.Sum(folder => CountOf(text, folder));
+                    }
+                }
+            }
+            moved[offset] = heap.Count;
+            heap.WriteCompressedInteger(content.Length);
+            heap.WriteBytes(content);
+        }
+        heap.Align(4);
+        if (size > ushort.MaxValue != heap.Count > ushort.MaxValue)
+            throw new NotMovableException("номера блобов стали другого размера");
+
+        section = section.ToArray();
+        MoveBlobColumns(section, metadata, reader, moved, size > ushort.MaxValue ? 4 : 2);
+        var growth = heap.Count - size;
+        MoveStreams(section.AsSpan(metadata), reader.GetHeapMetadataOffset(HeapIndex.Blob), growth);
+        return ([.. section.AsSpan(..start), .. heap.ToArray(), .. section.AsSpan(start + size)], growth, found);
+
+        static byte[] Serialized(string value)
+        {
+            var builder = new BlobBuilder();
+            builder.WriteSerializedString(value);
+            return builder.ToArray();
+        }
+    }
+
+    /// <summary>Столбцы с номерами блобов. Почти во всех таблицах такой столбец последний.</summary>
+    private static void MoveBlobColumns(byte[] section, int metadata, MetadataReader reader, Dictionary<int, int> moved, int size)
+    {
+        var name = reader.GetHeapSize(HeapIndex.String) > ushort.MaxValue ? 4 : 2;
+        foreach (var table in new[]
+                 {
+                     TableIndex.Field, TableIndex.MemberRef, TableIndex.Constant, TableIndex.CustomAttribute, TableIndex.FieldMarshal, TableIndex.DeclSecurity,
+                     TableIndex.StandAloneSig, TableIndex.Property, TableIndex.TypeSpec, TableIndex.MethodSpec, TableIndex.File, TableIndex.AssemblyRef,
+                 })
+            Move(table, reader.GetTableRowSize(table) - size);
+        Move(TableIndex.AssemblyRef, 12);
+        Move(TableIndex.Assembly, 16);
+        Move(TableIndex.MethodDef, 8 + name);
+
+        void Move(TableIndex table, int column)
+        {
+            for (var row = 0; row < reader.GetTableRowCount(table); row++)
+            {
+                var position = metadata + reader.GetTableMetadataOffset(table) + row * reader.GetTableRowSize(table) + column;
+                var old = size == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(section.AsSpan(position)) : Read(section, position);
+                if (size == 2)
+                    BinaryPrimitives.WriteUInt16LittleEndian(section.AsSpan(position), (ushort)moved[old]);
+                else
+                    Write(section, position, moved[old]);
+            }
+        }
     }
 
     private static bool Mentioned(string text, IReadOnlyDictionary<string, string> changes) =>

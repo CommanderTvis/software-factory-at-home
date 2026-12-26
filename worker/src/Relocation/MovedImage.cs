@@ -53,8 +53,8 @@ internal static partial class MovedImage
         var prefix = image.AsSpan(text.PointerToRawData, debugOffset).ToArray();
         MoveMetadata(prefix, reader, cor, text, changes);
         var growth = 0;
-        if (changes.Strings.Count > 0)
-            (prefix, growth) = MoveStrings(prefix, pe, reader, text, changes.Strings);
+        if (changes.From != changes.To)
+            (prefix, growth) = MoveStrings(prefix, pe, reader, text, changes);
 
         var (directory, movedPdb) = MoveDebugDirectory(pe, entries, reader, pdb, changes);
         var debug = new BlobBuilder();
@@ -122,10 +122,6 @@ internal static partial class MovedImage
     {
         var metadata = cor.MetadataDirectory.RelativeVirtualAddress - text.VirtualAddress;
         Span<byte> Heap(HeapIndex index) => section.AsSpan(metadata + reader.GetHeapMetadataOffset(index), reader.GetHeapSize(index));
-
-        // Путь в коде появляется из CallerFilePath и ему подобных. Его длина другая, и всё содержимое сборки сдвинулось бы.
-        if (changes.From.Folders.Except(changes.To.Folders).Any(folder => Mentions(section.AsSpan(0, metadata + cor.MetadataDirectory.Size), folder)))
-            throw new NotMovableException("путь worktree попал в код");
 
         if (changes.From.Commit != changes.To.Commit)
         {

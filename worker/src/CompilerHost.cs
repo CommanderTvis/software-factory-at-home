@@ -210,7 +210,7 @@ internal sealed class CompilerHost
                 // Прежний такой же запрос мог закончиться между двумя вопросами.
                 movable = _relocator.Find(key.Movable);
             }
-            var relocation = key?.Movable is null ? null : new Relocation(key, movable?.CanMoveTo(key.Place!) == true ? movable : null, outputs!);
+            var relocation = key?.Movable is null ? null : new Relocation(key, movable is { Refusal: null } ? movable : null, outputs!);
 
             var inputs = request.Check && key is not null ? ReadInputs(request, parsed) : null;
             using var building = inputs is null ? null : _roots.Build(inputs, cancellationToken);
