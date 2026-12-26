@@ -136,6 +136,7 @@ internal static class Contents
         if (modified.Where(name => !files.ContainsKey(name)).ToList() is { Count: > 0 } missing)
             throw new Refusal($"нет изменённых сборок Roslyn: {string.Join(", ", missing)}");
         AddRoslynLicenses(files, modified);
+        AddKotlinLicenses(files);
         AddRuntimeLicenses(files, platform);
         files["licenses/rust-crates.txt"] = Encoding.UTF8.GetBytes(CrateLicenses(platform.Target));
         // Лицензии самого sfah в репозитории пока нет. Появится файл LICENSE*, и он попадёт в архив.
@@ -144,8 +145,9 @@ internal static class Contents
         var sdks = workers.Select(worker => worker[(worker.LastIndexOf("roslyn-", StringComparison.Ordinal) + 7)..]).Order(StringComparer.Ordinal);
         files["README.txt"] = Encoding.UTF8.GetBytes(
             $"sfah {Manifests.Version}, {platform.Name}\n\n"
-            + $"Нужен .NET SDK {string.Join(" или ", sdks)}.\n"
-            + "Папки bin и libexec должны лежать рядом, как здесь. Дальше: bin/sfah check в папке с C#.\n"
+            + $"Для C# нужен .NET SDK {string.Join(" или ", sdks)}. Для Kotlin нужен JDK 21 или новее, лучше 25"
+            + (platform.Windows ? "; на Windows проекты Kotlin проверяет сама Gradle.\n" : ".\n")
+            + "Папки bin и libexec должны лежать рядом, как здесь. Дальше: bin/sfah check в папке с C# или со сборкой Gradle.\n"
             + "Перед обновлением остановите демон: sfah stop.\n");
         return files;
     }
@@ -175,6 +177,18 @@ internal static class Contents
         }
         notice.Append($"\nИзменённые сборки: {string.Join(", ", modified)}\n");
         files["licenses/roslyn/NOTICE.txt"] = Encoding.UTF8.GetBytes(notice.ToString());
+    }
+
+    /// <summary>Воркер Kotlin и две библиотеки рядом с ним. Компилятора Kotlin в архиве нет, его берут из кэша Gradle.</summary>
+    private static void AddKotlinLicenses(Dictionary<string, byte[]> files)
+    {
+        string[] jars = [.. files.Keys.Where(name => name.Contains("/workers/kotlin/", StringComparison.Ordinal) && name.EndsWith(".jar", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        if (!jars.Any(name => name.EndsWith("/sfah-worker-kotlin.jar", StringComparison.Ordinal)))
+            throw new Refusal("в сборке нет воркера Kotlin");
+        files["licenses/kotlin/LICENSE.txt"] = File.ReadAllBytes(Path.Combine(RustDocuments(), "licenses", "Apache-2.0.txt"));
+        files["licenses/kotlin/NOTICE.txt"] = Encoding.UTF8.GetBytes(
+            "Kotlin, https://github.com/JetBrains/kotlin, лицензия Apache-2.0: LICENSE.txt. Файлы взяты из Maven Central без изменений:\n"
+            + string.Concat(jars.Where(name => Path.GetFileName(name).StartsWith("kotlin-", StringComparison.Ordinal)).Select(name => $"  {name}\n")));
     }
 
     /// <summary>Стандартная библиотека Rust и то, что вместе с ней статически попадает в бинарник.</summary>

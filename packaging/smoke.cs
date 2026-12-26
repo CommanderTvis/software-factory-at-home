@@ -1,9 +1,11 @@
 #!/usr/bin/env dotnet
 // Проверка готового архива: mise run release:smoke -- <архив, распакованная папка или artifacts/dist> [пример]
-// Нужен только .NET SDK. Кладёт импорт MSBuild в папку пользователя и убирает в конце,
+// Нужен только .NET SDK, а для примера на Kotlin ещё JDK 21 или новее: без него этот пример пропускается. Кладёт импорт MSBuild в папку пользователя и убирает в конце,
 // поэтому запускается в контейнере или на CI, а не на рабочей машине.
 #:include ../scripts/lib/Probe.cs
 
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 return Host.Script(() =>
@@ -91,6 +93,78 @@ internal sealed class Smoke(string package, string sample, string work, string h
         }
         if (tested == 0)
             throw Failure("нет ни одного SDK из архива");
+        TryKotlin();
+    }
+
+    private const string Gradle = "9.9.4", GradleHash = "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b";
+
+    /// <summary>Три модуля Kotlin: ответ, кэш между worktree, состояния на диске после остановки демона и ошибка.</summary>
+    private void TryKotlin()
+    {
+        var worker = Path.Combine(package, "libexec", "sfah", "workers", "kotlin");
+        foreach (var name in new[] { "sfah-worker-kotlin.jar", "plan.init.gradle", "inputs.init.gradle", "check.init.gradle" })
+            if (new FileInfo(Path.Combine(worker, name)) is not { Exists: true, Length: > 0 })
+                throw Failure($"в архиве нет kotlin/{name}");
+        if (OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("Kotlin: на Windows воркер не работает, пропущен");
+            return;
+        }
+        if (Java() is not { } java)
+        {
+            Console.WriteLine("Kotlin: в JAVA_HOME и PATH нет JDK 21 или новее, пропущен");
+            return;
+        }
+        // У примера нет обёртки Gradle, поэтому заодно проверяется и запуск из PATH.
+        var archive = Path.Combine(work, "gradle.zip");
+        using (var client = new HttpClient())
+            File.WriteAllBytes(archive, client.GetByteArrayAsync($"https://services.gradle.org/distributions/gradle-{Gradle}-bin.zip").GetAwaiter().GetResult());
+        if (Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(archive))) != GradleHash)
+            throw Failure($"сумма gradle-{Gradle}-bin.zip не совпала с закреплённой");
+        ZipFile.ExtractToDirectory(archive, work);
+        Environment.SetEnvironmentVariable("JAVA_HOME", java);
+        Environment.SetEnvironmentVariable("PATH", $"{Path.Combine(work, $"gradle-{Gradle}", "bin")}:{Environment.GetEnvironmentVariable("PATH")}");
+        File.SetUnixFileMode(Path.Combine(work, $"gradle-{Gradle}", "bin", "gradle"), (UnixFileMode)0b111_101_101);
+
+        string Tree(string name)
+        {
+            var target = Path.Combine(work, "kotlin", name);
+            Host.Copy(Host.At("kotlin/sample"), target, "edits.json");
+            Host.Run("git", ["init", "-q", target]);
+            return target;
+        }
+        var (first, second) = (Tree("first"), Tree("second"));
+        // Памяти, которой хватает C#, воркеру на Java мало.
+        Environment.SetEnvironmentVariable("SFAH_MEMORY_MB", "3072");
+        Expect(0, "", Sfah(first, "stop"));
+        Worker(Expect(0, "no errors", Sfah(first, "check")));
+        Worker(Expect(0, "from cache 3", Sfah(second, "check")));
+        Expect(0, "", Sfah(second, "stop"));
+        Worker(Expect(0, "from cache 3", Sfah(second, "check")));
+        var source = Path.Combine(second, "app/src/main/kotlin/app/Main.kt");
+        File.AppendAllText(source, "\nval broken: Int = \"\"\n");
+        Worker(Expect(1, "Main.kt(", Sfah(second, "check")));
+        Expect(0, "", Sfah(second, "stop"));
+        Console.WriteLine($"Kotlin на {java}: check, кэш между worktree, состояния после остановки, ошибка — прошли");
+
+        // Верный ответ даёт и Gradle, но здесь проверяется воркер.
+        static void Worker(Answer answer)
+        {
+            if (answer.Text.Contains("instead of the worker", StringComparison.Ordinal))
+                throw Failure($"вместо воркера ответила Gradle\n{answer.Text}");
+        }
+    }
+
+    private static string? Java()
+    {
+        string?[] homes =
+        [
+            Environment.GetEnvironmentVariable("JAVA_HOME"),
+            .. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(folder => Path.Combine(folder, "java")).Where(File.Exists)
+                .Select(file => Path.GetDirectoryName(Path.GetDirectoryName(new FileInfo(file).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? file))),
+        ];
+        return homes.FirstOrDefault(home => home is { Length: > 0 } && File.Exists(Path.Combine(home, "release"))
+            && Regex.Match(File.ReadAllText(Path.Combine(home, "release")), "JAVA_VERSION=\"(\\d+)") is { Success: true } match && int.Parse(match.Groups[1].Value) >= 21);
     }
 
     private void Try(string sdk)
@@ -137,10 +211,11 @@ internal sealed class Smoke(string package, string sample, string work, string h
         return reader.ReadToEnd();
     }
 
-    private static void Expect(int code, string text, Answer answer)
+    private static Answer Expect(int code, string text, Answer answer)
     {
         if (answer.Code != code || !answer.Text.Contains(text, StringComparison.Ordinal))
             throw Failure($"{answer.Command} (код {answer.Code}, ждали {code} и «{text}»)\n{answer.Text}");
+        return answer;
     }
 
     private static Refusal Failure(string what) => new($"НЕ ПРОШЛО: {what}");
