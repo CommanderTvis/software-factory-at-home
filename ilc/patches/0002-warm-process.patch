@@ -1,0 +1,2597 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs b/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
+index 18bd95a227087ae1d88655a75993c6a8827fd467..dd7619750ad6e248f61658ab2a33c89a5ecc6716 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
+@@ -182,6 +182,33 @@ public static unsafe PEReader OpenPEFile(string filePath, out MemoryMappedViewAc
+             }
+         }
+ 
++        private bool IsInput(string filePath)
++        {
++            foreach (string input in InputFilePaths.Values)
++            {
++                if (Path.GetFullPath(input) == filePath)
++                    return true;
++            }
++            return false;
++        }
++
++        // Тёплый компилятор сравнивает новую сборку с прошлой, а отображённый в память файл csc перезаписал бы.
++        private static unsafe PEReader OpenCopy(string filePath)
++        {
++            byte[] bytes = File.ReadAllBytes(filePath);
++            byte* copy = (byte*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)Math.Max(bytes.Length, 1));
++            bytes.CopyTo(new Span<byte>(copy, bytes.Length));
++            return new PEReader(copy, bytes.Length);
++        }
++
++        /// <summary>Новая версия уже загруженной сборки, см. <see cref="EcmaModule.OpenVersion"/>.</summary>
++        public EcmaModule OpenVersion(EcmaModule module, string filePath)
++        {
++            filePath = Path.GetFullPath(filePath);
++            PEReader peReader = OpenCopy(filePath);
++            return module.OpenVersion(peReader, PortablePdbSymbolReader.TryOpenEmbedded(peReader, GetMetadataStringDecoder()) ?? OpenAssociatedSymbolFile(filePath, peReader, copy: true));
++        }
++
+         private EcmaModule AddModule(string filePath, string expectedSimpleName, bool useForBinding, ModuleData oldModuleData = null, bool throwOnFailureToLoad = true)
+         {
+             PEReader peReader = null;
+@@ -192,7 +219,8 @@ private EcmaModule AddModule(string filePath, string expectedSimpleName, bool us
+                 if (oldModuleData == null)
+                 {
+                     filePath = Path.GetFullPath(filePath);
+-                    peReader = OpenPEFile(filePath, out mappedViewAccessor);
++                    bool copy = Warm.Enabled && IsInput(filePath);
++                    peReader = copy ? OpenCopy(filePath) : OpenPEFile(filePath, out mappedViewAccessor);
+ 
+                     try
+                     {
+@@ -205,7 +233,7 @@ private EcmaModule AddModule(string filePath, string expectedSimpleName, bool us
+ #endif
+ 
+                         pdbReader = PortablePdbSymbolReader.TryOpenEmbedded(peReader, GetMetadataStringDecoder())
+-                                    ?? OpenAssociatedSymbolFile(filePath, peReader);
++                                    ?? OpenAssociatedSymbolFile(filePath, peReader, copy);
+                     }
+                     catch (BadImageFormatException ex)
+                     {
+@@ -329,7 +357,7 @@ public MetadataStringDecoder GetMetadataStringDecoder()
+         // Symbols
+         //
+ 
+-        private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peReader)
++        private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peReader, bool copy)
+         {
+             string pdbFileName = null;
+             BlobContentId pdbContentId = default;
+@@ -358,6 +386,9 @@ private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peR
+             if (pdbFileName == null)
+                 return null;
+ 
++            if (copy)
++                return PortablePdbSymbolReader.TryOpenCopy(pdbFileName, GetMetadataStringDecoder(), pdbContentId) ?? throw new CleanBuildRequiredException("symbols do not match the assembly");
++
+             // Try to open the symbol file as portable pdb first
+             PdbSymbolReader reader = PortablePdbSymbolReader.TryOpen(pdbFileName, GetMetadataStringDecoder(), pdbContentId);
+             // Fallback to the diasymreader for non-portable pdbs
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+index 35ac6afaf1b62ad16353bd484cbbc7bd334ddbeb..eb7186c22989813d17a6a1aca6dc706ac2ecf1f2 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+@@ -88,6 +88,9 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+             for (int i = firstNode; i < markedNodes.Count; i++)
+             {
+                 DependencyNodeCore<NodeFactory> entry = markedNodes[i];
++#if !READYTORUN
++                int firstDependency = dynamicDependencies.Count;
++#endif
+ 
+ #if !READYTORUN
+                 // This method is often called with a long list of ScannedMethodNode
+@@ -259,6 +262,14 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+                     }
+                     while (currentType != null);
+                 }
++
++                // Тёплому компилятору нужна причина каждой зависимости.
++                for (int d = firstDependency; Warm.Enabled && d < dynamicDependencies.Count; d++)
++                {
++                    if (dynamicDependencies[d].OtherReasonNode is not null)
++                        Warm.Unsupported = "conditional dynamic dependency";
++                    dynamicDependencies[d] = new CombinedDependencyListEntry(dynamicDependencies[d].Node, entry, dynamicDependencies[d].Reason);
++                }
+ #endif
+             }
+ 
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
+index ba0b8280fb0b30c1abb503ed9b7586670f6c1f98..c3a0628bf1ee5042bdd704acf2b9bb05da9d10ad 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
+@@ -42,6 +42,8 @@ public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         public override bool StaticDependenciesAreComputed
+             => CanonicalMethodNode.StaticDependenciesAreComputed;
+ 
++        public override DependencyNodeCore<NodeFactory> ComputedWith => (DependencyNodeCore<NodeFactory>)CanonicalMethodNode;
++
+         public ShadowMethodNode(MethodDesc method, IMethodNode canonicalMethod)
+         {
+             Debug.Assert(!method.IsRuntimeDeterminedExactMethod);
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DevirtualizationManager.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DevirtualizationManager.cs
+index 840dc86281783ef94ffc2acb74bce2903f3b8f31..8e388147a4e676e968842f05613f53e947366f6b 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DevirtualizationManager.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DevirtualizationManager.cs
+@@ -248,6 +248,11 @@ protected virtual MethodDesc ResolveVirtualMethod(MethodDesc declMethod, DefType
+ 
+         public virtual TypeDesc[] GetImplementingClasses(TypeDesc type) => null;
+ 
++#if !READYTORUN
++        /// <summary>Тёплый компилятор: типы программы прежние, порядок их обхода другой. Прошлые ответы должны остаться верными.</summary>
++        internal virtual void Refresh(DependencyAnalysis.NodeFactory factory, System.Collections.Immutable.ImmutableArray<DependencyAnalysisFramework.DependencyNodeCore<DependencyAnalysis.NodeFactory>> markedNodes) { }
++#endif
++
+         public virtual bool CanHaveDynamicInterfaceImplementations(TypeDesc type) => true;
+ #endif
+     }
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+index 607b6ee66d78718e86e143612dc2825b7a240c19..6c0284a7135659c0a2be9700ccf77878023fd355 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+@@ -49,7 +49,9 @@ private sealed class CycleInfoHashtable : LockFreeReaderHashtable<EcmaModule, Mo
+ 
+             protected override ModuleCycleInfo CreateValueFromKey(EcmaModule key)
+             {
++                object reader = Warm.Enter(Warm.GenericCycles);
+                 GraphBuilder gb = new GraphBuilder(key);
++                Warm.Leave(reader);
+                 Graph<EcmaGenericParameter> graph = gb.Graph;
+ 
+                 var formalsNeedingLazyGenerics = graph.ComputeVerticesInvolvedInAFlaggedCycle();
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+index d986e238ad394301f65af1eef5a666b80723c31b..3712d46075aaf881d51c234daf2b57494b68cf28 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+@@ -57,6 +57,18 @@ private void EnsureMap(NodeFactory factory)
+             _symbolRemapping = symbolRemapping;
+         }
+ 
++        /// <summary>Тёплый компилятор: код изменился, но набор одинаковых тел должен остаться прежним.</summary>
++        internal void Refresh(NodeFactory factory)
++        {
++            if (_deduplicators == null)
++                return;
++            Dictionary<ISymbolNode, ISymbolNode> before = _symbolRemapping;
++            _symbolRemapping = null;
++            EnsureMap(factory);
++            if (!MappingsEqual(before, _symbolRemapping))
++                throw new CleanBuildRequiredException("set of methods with equal code changed");
++        }
++
+         private static bool MappingsEqual(Dictionary<ISymbolNode, ISymbolNode> a, Dictionary<ISymbolNode, ISymbolNode> b)
+         {
+             if (a is null)
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+index cff2800d2c2674f364e5f2d41a90a1366165eeb6..ef7b3805870633c78e5d6354013144e56c55eafa 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+@@ -303,6 +303,9 @@ private protected virtual void EmitSectionsAndLayout()
+ 
+         private protected abstract void EmitObjectFile(Stream outputFileStream);
+ 
++        /// <summary>Тёплый компилятор берёт отсюда содержимое узлов с прошлой записи.</summary>
++        partial void GetKeptContents(ObjectNode node, ref ObjectData contents);
++
+         partial void EmitDebugInfo(IReadOnlyCollection<DependencyNode> nodes, Logger logger);
+ 
+         private SortedSet<Utf8String> GetUndefinedSymbols()
+@@ -388,7 +391,9 @@ public virtual void EmitObject(Stream outputFileStream, IReadOnlyCollection<Depe
+                     }
+                 }
+ 
+-                ObjectData nodeContents = node.GetData(_nodeFactory);
++                ObjectData nodeContents = null;
++                GetKeptContents(node, ref nodeContents);
++                nodeContents ??= node.GetData(_nodeFactory);
+ 
+                 dumper?.DumpObjectNode(_nodeFactory, node, nodeContents);
+ 
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
+index 30d0d180b9ec7ba3e4a1651f0b0b6f28d4a05641..e2d0de672c84bfbfe9f3f76e5f71f5a78b9a5e9b 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
+@@ -9,15 +9,14 @@ namespace Internal.TypeSystem.Ecma
+     // Pluggable file that adds PDB handling functionality to EcmaModule
+     public partial class EcmaModule
+     {
+-        public PdbSymbolReader PdbReader
+-        {
+-            get;
+-        }
++        private readonly PdbSymbolReader _pdbReader;
++
++        public PdbSymbolReader PdbReader => Latest._pdbReader;
+ 
+         internal EcmaModule(TypeSystemContext context, PEReader peReader, MetadataReader metadataReader, IAssemblyDesc containingAssembly, PdbSymbolReader pdbReader, IModuleResolver customModuleResolver)
+             : this(context, peReader, metadataReader, containingAssembly, customModuleResolver)
+         {
+-            PdbReader = pdbReader;
++            _pdbReader = pdbReader;
+         }
+ 
+         public static EcmaModule Create(TypeSystemContext context, PEReader peReader, IAssemblyDesc containingAssembly, PdbSymbolReader pdbReader, IModuleResolver customModuleResolver = null)
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+index d1c4ba9d4e30601325f8cc9d63477297cbb0c0af..378443fbfd57064189112ab754c02668876b22f5 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+@@ -22,6 +22,22 @@ public partial class EcmaModule : ModuleDesc
+         private volatile bool _isWrapNonExceptionThrowsComputed;
+         private volatile bool _isWrapNonExceptionThrows;
+ 
++        // Тёплый компилятор: сборку пересобрали, но изменились только тела методов. Определения типов, методов и полей
++        // остаются в этом модуле, а тела, ссылки, строки и отладочные данные читаются из нового файла.
++        private EcmaModule _original;
++        private EcmaModule _latest;
++
++        public EcmaModule Latest => _latest ?? this;
++
++        /// <summary>Открывает новую версию этого же модуля. Она начинает действовать после <see cref="UseVersion"/>.</summary>
++        public EcmaModule OpenVersion(PEReader peReader, PdbSymbolReader pdbReader)
++        {
++            MetadataReader metadataReader = CreateMetadataReader(Context, peReader);
++            return new EcmaModule(Context, peReader, metadataReader, Assembly, pdbReader, _moduleResolver) { _original = this };
++        }
++
++        public void UseVersion(EcmaModule version) => _latest = version;
++
+         internal interface IEntityHandleObject
+         {
+             EntityHandle Handle
+@@ -93,6 +109,19 @@ protected override bool CompareValueToValue(IEntityHandleObject value1, IEntityH
+             protected override IEntityHandleObject CreateValueFromKey(EntityHandle handle)
+             {
+                 object item;
++                if (_module._original != null)
++                {
++                    switch (handle.Kind)
++                    {
++                        case HandleKind.TypeDefinition:
++                        case HandleKind.MethodDefinition:
++                        case HandleKind.FieldDefinition:
++                            return _module._original._resolvedTokens.GetOrCreateValue(handle);
++                        case HandleKind.ModuleDefinition:
++                            return new EcmaObjectLookupWrapper(handle, _module._original);
++                    }
++                }
++
+                 switch (handle.Kind)
+                 {
+                     case HandleKind.TypeDefinition:
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
+index 36752e1ae968bac2dc267628f96f978081db687f..555cbc5f1ca3af1d003aa0fe281c4462751bcf53 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
+@@ -79,6 +79,18 @@ public static PdbSymbolReader TryOpen(string pdbFilename, MetadataStringDecoder
+             return new PortablePdbSymbolReader(reader, mappedViewAccessor);
+         }
+ 
++        /// <summary>Читает файл в память целиком: тёплому компилятору нужна прошлая версия, а файл на диске перезаписывают.</summary>
++        public static unsafe PdbSymbolReader TryOpenCopy(string pdbFilename, MetadataStringDecoder stringDecoder, BlobContentId expectedContentId)
++        {
++            byte[] bytes = File.ReadAllBytes(pdbFilename);
++            if (bytes.Length < 4 || bytes[0] != 'B' || bytes[1] != 'S' || bytes[2] != 'J' || bytes[3] != 'B')
++                return null;
++            byte* copy = (byte*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)bytes.Length);
++            bytes.CopyTo(new Span<byte>(copy, bytes.Length));
++            var reader = new MetadataReader(copy, bytes.Length, MetadataReaderOptions.Default, stringDecoder);
++            return new BlobContentId(reader.DebugMetadataHeader.Id) == expectedContentId ? new PortablePdbSymbolReader(reader, null) : null;
++        }
++
+         public static PdbSymbolReader TryOpenEmbedded(PEReader peReader, MetadataStringDecoder stringDecoder)
+         {
+             foreach (DebugDirectoryEntry debugEntry in peReader.SafeReadDebugDirectory())
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
+index f910a24ba94f43c35fbedec50c0dacfb10677edf..1be38c615fcf7c45627a64acc6f6721c236ced09 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
+@@ -25,16 +25,21 @@ public sealed partial class EcmaMethodIL : MethodIL
+ 
+         public static EcmaMethodIL Create(EcmaMethod method)
+         {
+-            var rva = method.MetadataReader.GetMethodDefinition(method.Handle).RelativeVirtualAddress;
++            EcmaModule module = method.Module.Latest;
++            var rva = module.MetadataReader.GetMethodDefinition(method.Handle).RelativeVirtualAddress;
+             if (rva == 0)
+                 return null;
+-            return new EcmaMethodIL(method, rva);
++            Reading?.Invoke(method);
++            return new EcmaMethodIL(method, module, rva);
+         }
+ 
+-        private EcmaMethodIL(EcmaMethod method, int rva)
++        /// <summary>Тёплый компилятор записывает здесь, кто читает тело метода.</summary>
++        public static Action<EcmaMethod> Reading;
++
++        private EcmaMethodIL(EcmaMethod method, EcmaModule module, int rva)
+         {
+             _method = method;
+-            _module = method.Module;
++            _module = module;
+             _methodBody = _module.PEReader.GetMethodBody(rva);
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+index 9a2ffae5c102e3145ab2eaca2f4d240ee8c7e4a1..e38303e3b4920b71add188cd86468dc4b9d76d8c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+@@ -82,9 +82,23 @@ public virtual MethodIL GetMethodIL(MethodDesc method)
+             if (_methodILCache.Count > 1000)
+                 _methodILCache = new ILCache(_methodILCache.ILProvider);
+ 
+-            return _methodILCache.GetOrCreateValue(method).MethodIL;
++            ILCache.MethodILData data = _methodILCache.GetOrCreateValue(method);
++            if (Warm.Enabled)
++                Warm.Repeat(data.Reads);
++            return data.MethodIL;
+         }
+ 
++        internal DependencyAnalyzerBase<NodeFactory> Graph => _dependencyGraph;
++
++        /// <summary>Тёплый компилятор: тела методов изменились, прочитать их заново.</summary>
++        internal void ForgetMethodIL() => _methodILCache = new ILCache(_methodILCache.ILProvider);
++
++        /// <summary>Записывает объектный файл по уже построенному графу.</summary>
++        public virtual void WriteObject(string outputFile, ObjectDumper dumper) => throw new NotSupportedException();
++
++        /// <summary>Тёплый компилятор: код метода прежний, строки исходника другие.</summary>
++        public virtual void RefreshDebugInfo(DependencyNodeCore<NodeFactory> node) => throw new NotSupportedException();
++
+         protected abstract void ComputeDependencyNodeDependencies(List<DependencyNodeCore<NodeFactory>> obj);
+ 
+         protected abstract void CompileInternal(string outputFile, ObjectDumper dumper);
+@@ -584,6 +598,21 @@ protected override bool CompareValueToValue(MethodILData value1, MethodILData va
+             }
+             protected override MethodILData CreateValueFromKey(MethodDesc key)
+             {
++                if (Warm.Enabled)
++                {
++                    List<object> outer = Warm.StartReads();
++                    MethodIL methodIL = null;
++                    object[] reads = null;
++                    try
++                    {
++                        methodIL = ILProvider.GetMethodIL(key);
++                    }
++                    finally
++                    {
++                        reads = Warm.StopReads(outer);
++                    }
++                    return new MethodILData() { Method = key, MethodIL = methodIL, Reads = reads };
++                }
+                 return new MethodILData() { Method = key, MethodIL = ILProvider.GetMethodIL(key) };
+             }
+ 
+@@ -591,6 +620,7 @@ internal sealed class MethodILData
+             {
+                 public MethodDesc Method;
+                 public MethodIL MethodIL;
++                public object[] Reads;
+             }
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
+index fd6a96b50a1b3578c0e8ad8705a0bc10b9552556..18eaf89a7d7b2dcf87d69a107d9c73add90594cd 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
+@@ -58,7 +58,12 @@ private sealed class TypeCacheHashtable : LockFreeReaderHashtable<MetadataType,
+             protected override int GetValueHashCode(TypeCache value) => value.Type.GetHashCode();
+ 
+             protected override TypeCache CreateValueFromKey(MetadataType key)
+-                => new TypeCache(key, _ilProvider);
++            {
++                object? reader = Warm.Enter(Warm.GeneratedCode);
++                var cache = new TypeCache(key, _ilProvider);
++                Warm.Leave(reader);
++                return cache;
++            }
+ 
+             public TypeCache GetOrCreateValue(MetadataType key, out bool created)
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
+index 3d2f5db67f0696c2552f759e76bf9ad0aeaf365b..561b0682bca3dd0ff0e6cdeec7700c8cd0e8756e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
+@@ -331,6 +331,19 @@ private static DynamicallyAccessedMemberTypes GetMemberTypesForConstraints(Gener
+             protected override int GetValueHashCode(TypeAnnotations value) => value.Type.GetHashCode();
+ 
+             protected override TypeAnnotations CreateValueFromKey(TypeDesc key)
++            {
++                object? reader = Warm.Enter(Warm.Annotations);
++                try
++                {
++                    return CreateAnnotations(key);
++                }
++                finally
++                {
++                    Warm.Leave(reader);
++                }
++            }
++
++            private TypeAnnotations CreateAnnotations(TypeDesc key)
+             {
+                 // We scan the entire type at this point; the reason for doing that is properties.
+                 //
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
+index 07533b6b60092162c4f468a6abf69c823b88add9..f47de415c13eda9738b8204afdd95b45b1e320b8 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
+@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis
+     /// </summary>
+     public class DataflowAnalyzedMethodNode : DependencyNodeCore<NodeFactory>
+     {
+-        private readonly MethodIL _methodIL;
++        private MethodIL _methodIL;
+         private List<(MethodDesc OwningMethod, INodeWithRuntimeDeterminedDependencies Dependency)> _runtimeDependencies;
+ 
+         public DataflowAnalyzedMethodNode(MethodIL methodIL)
+@@ -28,6 +28,18 @@ public DataflowAnalyzedMethodNode(MethodIL methodIL)
+             _methodIL = methodIL;
+         }
+ 
++        public MethodDesc Method => _methodIL.OwningMethod;
++
++        /// <summary>Тёплый компилятор: у метода новое тело.</summary>
++        public void Update(MethodIL methodIL)
++        {
++            if (_runtimeDependencies is { Count: > 0 })
++                throw new CleanBuildRequiredException("changed method has reflection use that depends on type arguments");
++            if (methodIL == null || methodIL.OwningMethod != _methodIL.OwningMethod || methodIL.GetMethodILDefinition() != methodIL)
++                throw new CleanBuildRequiredException("changed method has no plain body");
++            _methodIL = methodIL;
++        }
++
+         public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+         {
+             var mdManager = (UsageBasedMetadataManager)factory.MetadataManager;
+@@ -64,7 +76,7 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+ 
+                     foreach (var d in n.Dependency.InstantiateDependencies(factory, method.OwningType.Instantiation, method.Instantiation, isConcreteInstantiation: !method.IsSharedByGenericInstantiations))
+                     {
+-                        yield return new CombinedDependencyListEntry(d.Node, null, d.Reason);
++                        yield return new CombinedDependencyListEntry(d.Node, Warm.Enabled ? markedNodes[i] : null, d.Reason);
+                     }
+                 }
+             }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
+index 33b7594383c49adaaba0547230d50665699ea65a..a767ea1e6f9bd4a6ffedd756564cf4d6a7531984 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
+@@ -42,7 +42,7 @@ public int IndexFromBeginningOfArray
+ 
+         public void InitializeOffsetFromBeginningOfArray(int offset)
+         {
+-            Debug.Assert(_offset == InvalidOffset || _offset == offset);
++            Debug.Assert(_offset == InvalidOffset || _offset == offset || Warm.Enabled);
+             _offset = offset;
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+index cd4dd351393edf65ae690bad30a3d93e7589536a..eac83e877a8cd0fb0f0b5bf0668e9ab0c551b4c5 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis
+     /// Represents a method that should be scanned by an IL scanner and its dependencies
+     /// analyzed.
+     /// </summary>
+-    public class ScannedMethodNode : DependencyNodeCore<NodeFactory>, IMethodBodyNode
++    public class ScannedMethodNode : DependencyNodeCore<NodeFactory>, IMethodBodyNode, IWarmMethodNode
+     {
+         private readonly MethodDesc _method;
+         private DependencyList _dependencies;
+@@ -47,6 +47,15 @@ public ScannedMethodNode(MethodDesc method)
+ 
+         public override bool StaticDependenciesAreComputed => _dependencies != null;
+ 
++        public override DependencyNodeCore<NodeFactory> ComputedWith => this;
++
++        /// <summary>Тёплый компилятор: тело метода изменилось, его надо разобрать заново.</summary>
++        public void Reset()
++        {
++            _dependencies = null;
++            _conditionalDependencies = null;
++        }
++
+         public void InitializeDependencies(NodeFactory factory, (DependencyList, CombinedDependencyList) dependencies, TypeSystemException scanningException = null)
+         {
+             _dependencies = dependencies.Item1;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+index 7348e9164f2da2e6ce12ceae19fc30c9eacc2ca2..9939d464b74fc922395a6379127dc2706a7c0025 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+@@ -118,6 +118,7 @@ private void CompileSingleThreaded(List<ScannedMethodNode> methodsToCompile)
+         private void CompileSingleMethod(ScannedMethodNode methodCodeNodeNeedingCode)
+         {
+             MethodDesc method = methodCodeNodeNeedingCode.Method;
++            object reader = Warm.Enter(methodCodeNodeNeedingCode);
+ 
+             try
+             {
+@@ -135,6 +136,10 @@ private void CompileSingleMethod(ScannedMethodNode methodCodeNodeNeedingCode)
+             {
+                 throw new CodeGenerationFailedException(method, ex);
+             }
++            finally
++            {
++                Warm.Leave(reader);
++            }
+         }
+ 
+         ILScanResults IILScanner.Scan()
+@@ -801,11 +806,27 @@ public override TypeDesc[] GetImplementingClasses(TypeDesc type)
+                     {
+                         types[index++] = implementation;
+                     }
++                    // Порядок ответа зависит от порядка обхода графа.
++                    if (Warm.Enabled && types.Length > 1)
++                        _answers[type] = types;
+                     return types;
+                 }
+                 return null;
+             }
+ 
++            private readonly System.Collections.Concurrent.ConcurrentDictionary<TypeDesc, TypeDesc[]> _answers = new();
++
++            internal override void Refresh(NodeFactory factory, ImmutableArray<DependencyNodeCore<NodeFactory>> markedNodes)
++            {
++                var fresh = new ScannedDevirtualizationManager(factory, markedNodes);
++                foreach ((TypeDesc type, TypeDesc[] answer) in _answers.ToArray())
++                {
++                    if (fresh.GetImplementingClasses(type) is not TypeDesc[] now || !now.AsSpan().SequenceEqual(answer))
++                        throw new CleanBuildRequiredException($"order of classes that implement {type} changed");
++                }
++                _implementators = fresh._implementators;
++            }
++
+             public override bool CanHaveDynamicInterfaceImplementations(TypeDesc type) => _canHaveDynamicInterfaceImplementations;
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+index dddb51e758e218a99da041ba60922ac8d5dfe453..340d4b32c72efa1d00d3b8ab5ef8fa3c36a5bc3e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+@@ -84,8 +84,11 @@ public Logger(TextWriter writer, ILProvider ilProvider, bool isVerbose, bool dis
+         {
+         }
+ 
++        private static object? Definition(TypeSystemEntity? origin) => origin is MethodDesc method ? method.GetTypicalMethodDefinition() : origin;
++
+         public void LogMessage(string message)
+         {
++            Warm.Logged(null);
+             MessageContainer? messageContainer = MessageContainer.CreateInfoMessage(message);
+             if (messageContainer.HasValue)
+                 _logWriter.WriteMessage(messageContainer.Value);
+@@ -93,6 +96,7 @@ public void LogMessage(string message)
+ 
+         public void LogWarning(string text, int code, MessageOrigin origin, string subcategory = MessageSubCategory.None)
+         {
++            Warm.Logged(Definition(origin.MemberDefinition));
+             MessageContainer? warning = MessageContainer.CreateWarningMessage(this, text, code, origin, subcategory);
+             if (warning.HasValue)
+             {
+@@ -104,6 +108,7 @@ public void LogWarning(string text, int code, MessageOrigin origin, string subca
+ 
+         public void LogWarning(MessageOrigin origin, DiagnosticId id, params string[] args)
+         {
++            Warm.Logged(Definition(origin.MemberDefinition));
+             MessageContainer? warning = MessageContainer.CreateWarningMessage(this, origin, id, args);
+             if (warning.HasValue)
+             {
+@@ -145,6 +150,7 @@ public void LogWarning(string origin, DiagnosticId id, params string[] args)
+ 
+         public void LogError(string text, int code, string subcategory = MessageSubCategory.None, MessageOrigin? origin = null)
+         {
++            Warm.Logged(Definition(origin?.MemberDefinition));
+             MessageContainer? error = MessageContainer.CreateErrorMessage(text, code, subcategory, origin);
+             if (error.HasValue)
+             {
+@@ -155,6 +161,7 @@ public void LogError(string text, int code, string subcategory = MessageSubCateg
+ 
+         public void LogError(MessageOrigin? origin, DiagnosticId id, params string[] args)
+         {
++            Warm.Logged(Definition(origin?.MemberDefinition));
+             MessageContainer? error = MessageContainer.CreateErrorMessage(origin, id, args);
+             if (error.HasValue)
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+index 7de1176f3cbbe489de594e78c8a8d4c185e67c2c..e3dcaed922718068dd8d17bdf12b6f71a3d513b9 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+@@ -121,6 +121,30 @@ internal ObjectNode.ObjectData PrepareForDehydration(DehydratableObjectNode node
+                 hydratedData.DefinedSymbols);
+         }
+ 
++        internal int DehydratableCount => _dehydratableData.Count;
++
++        internal ObjectNode.ObjectData LastDehydratable => _dehydratableData[^1].Data;
++
++        internal void RepeatDehydration(DehydratableObjectNode node, ObjectNode.ObjectData hydratedData) => _dehydratableData.Add((node, hydratedData));
++
++        internal void ResetDehydration() => _dehydratableData.Clear();
++
++        internal void RemoveFrozenObject(FrozenObjectNode node)
++        {
++            if (!_frozenObjects.Remove(node))
++                throw new CleanBuildRequiredException("object is not in the list of frozen objects");
++        }
++
++        /// <summary>Тёплый компилятор: у пересобранной сборки новый MVID, остальные метаданные прежние.</summary>
++        internal void ReplaceModuleIdentity(byte[] before, byte[] after)
++        {
++            Span<byte> blob = _metadataBlob;
++            int at = blob.IndexOf(before);
++            if (at < 0 || blob.Slice(at + 1).IndexOf(before) >= 0)
++                throw new CleanBuildRequiredException("module identity is not unique in metadata");
++            after.CopyTo(blob.Slice(at));
++        }
++
+         public IEnumerable<ObjectNode.ObjectData> GetDehydratableData()
+         {
+ #if DEBUG
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+index 8de39ce951787b4e16cab6bc2e0d269b280603f7..f9c3c053aa57805ad5bd99db056b4c5edbd43a58 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+@@ -70,6 +70,12 @@ private protected uint GetVarTypeIndex(bool isStateMachineMoveNextMethod, DebugV
+ 
+         private protected abstract void EmitDebugSections(IDictionary<Utf8String, SymbolDefinition> definedSymbols);
+ 
++        partial void GetKeptContents(ObjectNode node, ref ObjectData contents)
++        {
++            if (Warm.Enabled)
++                contents = WarmObjects.Get(node, _nodeFactory);
++        }
++
+         partial void EmitDebugInfo(IReadOnlyCollection<DependencyNode> nodes, Logger logger)
+         {
+             if (logger.IsVerbose)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
+index f885f77bc608944c50c57e18e4fec571843327d6..a1f4c5ecca4eac438bc00a42d49fe3b4c1c491b0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
+@@ -160,7 +160,9 @@ public PreinitializationInfoHashtable(CompilationModuleGroup compilationGroup, I
+ 
+             protected override TypePreinit.PreinitializationInfo CreateValueFromKey(MetadataType key)
+             {
++                object reader = Warm.Enter(Warm.Preinitialization);
+                 var info = TypePreinit.ScanType(_compilationGroup, _ilProvider, _policy, _readOnlyPolicy, _flowAnnotations, key);
++                Warm.Leave(reader);
+ 
+                 // We either successfully preinitialized or
+                 // the type doesn't have a canonical form or
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/ModuleComparer.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/ModuleComparer.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4db89b4acca63f1d9b6dfbc450d39fb68aed0f67
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/ModuleComparer.cs
+@@ -0,0 +1,361 @@
++// Чем новая версия сборки отличается от прошлой. Тёплая сборка допускает разницу только в телах методов.
++using System;
++using System.Collections.Generic;
++using System.Collections.Immutable;
++using System.Linq;
++using System.Reflection.Metadata;
++using System.Reflection.Metadata.Ecma335;
++using System.Reflection.PortableExecutable;
++using System.Text;
++
++using Internal.IL;
++using Internal.TypeSystem.Ecma;
++
++namespace ILCompiler
++{
++    /// <summary>Сравнивает два файла одной сборки по содержимому: номера ссылок и строк могли сдвинуться, имена нет.</summary>
++    internal sealed class ModuleComparer
++    {
++        private readonly Side _old;
++        private readonly Side _new;
++        private readonly Dictionary<(int, int), bool> _sameToken = new();
++
++        private ModuleComparer(EcmaModule before, EcmaModule after)
++        {
++            _old = new Side(before.PEReader, before.MetadataReader);
++            _new = new Side(after.PEReader, after.MetadataReader);
++        }
++
++        /// <summary>Методы с изменившимся телом. Любая другая разница требует чистой сборки.</summary>
++        /// <param name="interceptors">Атрибуты InterceptsLocation с другим значением: допустимы, пока не попали в метаданные программы.</param>
++        public static List<MethodDefinitionHandle> ChangedBodies(EcmaModule before, EcmaModule after, List<CustomAttributeHandle> interceptors)
++        {
++            var comparer = new ModuleComparer(before, after);
++            comparer.CompareDefinitions(interceptors);
++            var changed = new List<MethodDefinitionHandle>();
++            foreach (MethodDefinitionHandle method in before.MetadataReader.MethodDefinitions)
++            {
++                if (!comparer.SameBody(method))
++                    changed.Add(method);
++            }
++            return changed;
++        }
++
++        private void CompareDefinitions(List<CustomAttributeHandle> interceptors)
++        {
++            Expect("file header", _old.Header(), _new.Header());
++            Expect("assembly", _old.Assembly(), _new.Assembly());
++            foreach (TableIndex table in Enum.GetValues<TableIndex>())
++            {
++                // Ссылки и подписи сравниваются по имени там, где использованы, таблицы отладки бывают только в PDB.
++                if (table is TableIndex.TypeRef or TableIndex.MemberRef or TableIndex.TypeSpec or TableIndex.MethodSpec or TableIndex.StandAloneSig || table >= TableIndex.Document)
++                    continue;
++                Expect($"{table} count", _old.Reader.GetTableRowCount(table).ToString(), _new.Reader.GetTableRowCount(table).ToString());
++            }
++            foreach (TypeDefinitionHandle type in _old.Reader.TypeDefinitions)
++                Expect("type", _old.Type(type), _new.Type(type));
++            foreach (FieldDefinitionHandle field in _old.Reader.FieldDefinitions)
++            {
++                Expect("field", _old.Field(field), _new.Field(field));
++                if (!_old.FieldData(field).SequenceEqual(_new.FieldData(field)))
++                    throw new CleanBuildRequiredException("constant data changed");
++            }
++            foreach (MethodDefinitionHandle method in _old.Reader.MethodDefinitions)
++                Expect("method", _old.Method(method), _new.Method(method));
++            foreach (CustomAttributeHandle attribute in _old.Reader.CustomAttributes)
++            {
++                Expect("attribute", _old.Attribute(attribute), _new.Attribute(attribute));
++                string value = _new.AttributeValue(attribute);
++                if (_old.AttributeValue(attribute) == value)
++                    continue;
++                // Генераторы кода пишут сюда хеш исходного файла, и он меняется от любой правки. Компилятору значение не нужно.
++                // Тип у генераторов объявлен как file, поэтому перед его именем стоит имя файла: <Файл>хеш__InterceptsLocationAttribute.
++                string type = _new.AttributeType(attribute);
++                if (type != "System.Runtime.CompilerServices.InterceptsLocationAttribute"
++                    && !(type.StartsWith("System.Runtime.CompilerServices.<", StringComparison.Ordinal) && type.EndsWith("__InterceptsLocationAttribute", StringComparison.Ordinal)))
++                    throw new CleanBuildRequiredException($"attribute value changed: {_new.Attribute(attribute)} {value}");
++                interceptors.Add(attribute);
++            }
++            foreach (ManifestResourceHandle resource in _old.Reader.ManifestResources)
++            {
++                Expect("resource", _old.Resource(resource), _new.Resource(resource));
++                if (!_old.ResourceData(resource).SequenceEqual(_new.ResourceData(resource)))
++                    throw new CleanBuildRequiredException("resource changed");
++            }
++        }
++
++        private static void Expect(string what, string before, string after)
++        {
++            if (before == after)
++                return;
++            string line = after.Split('\n').Except(before.Split('\n')).FirstOrDefault() ?? "order or removal";
++            throw new CleanBuildRequiredException($"{what} changed: {line}");
++        }
++
++        private bool SameBody(MethodDefinitionHandle method)
++        {
++            int before = _old.Reader.GetMethodDefinition(method).RelativeVirtualAddress;
++            int after = _new.Reader.GetMethodDefinition(method).RelativeVirtualAddress;
++            if (before == 0 || after == 0)
++            {
++                if (before != after)
++                    throw new CleanBuildRequiredException("method body appeared or disappeared");
++                return true;
++            }
++            MethodBodyBlock a = _old.File.GetMethodBody(before), b = _new.File.GetMethodBody(after);
++            if (a.MaxStack != b.MaxStack || a.LocalVariablesInitialized != b.LocalVariablesInitialized || a.ExceptionRegions.Length != b.ExceptionRegions.Length
++                || a.LocalSignature.IsNil != b.LocalSignature.IsNil || (!a.LocalSignature.IsNil && !SameToken(MetadataTokens.GetToken(a.LocalSignature), MetadataTokens.GetToken(b.LocalSignature))))
++                return false;
++            for (int i = 0; i < a.ExceptionRegions.Length; i++)
++            {
++                ExceptionRegion x = a.ExceptionRegions[i], y = b.ExceptionRegions[i];
++                if (x.Kind != y.Kind || x.TryOffset != y.TryOffset || x.TryLength != y.TryLength || x.HandlerOffset != y.HandlerOffset || x.HandlerLength != y.HandlerLength
++                    || x.FilterOffset != y.FilterOffset || x.CatchType.IsNil != y.CatchType.IsNil || (!x.CatchType.IsNil && !SameToken(MetadataTokens.GetToken(x.CatchType), MetadataTokens.GetToken(y.CatchType))))
++                    return false;
++            }
++            return SameCode(a.GetILBytes(), b.GetILBytes());
++        }
++
++        private bool SameCode(byte[] a, byte[] b)
++        {
++            if (a.Length != b.Length)
++                return false;
++            var x = new ILReader(a);
++            var y = new ILReader(b);
++            while (x.HasNext)
++            {
++                ILOpcode opcode = x.ReadILOpcode();
++                if (y.ReadILOpcode() != opcode)
++                    return false;
++                int start = x.Offset;
++                if (HasToken(opcode))
++                {
++                    if (!SameToken(x.ReadILToken(), y.ReadILToken()))
++                        return false;
++                    continue;
++                }
++                x.Skip(opcode);
++                y.Skip(opcode);
++                if (x.Offset != y.Offset || !a.AsSpan(start, x.Offset - start).SequenceEqual(b.AsSpan(start, x.Offset - start)))
++                    return false;
++            }
++            return true;
++        }
++
++        internal static bool HasToken(ILOpcode opcode) => opcode is ILOpcode.jmp or ILOpcode.call or ILOpcode.calli or ILOpcode.callvirt or ILOpcode.cpobj or ILOpcode.ldobj or ILOpcode.ldstr
++            or ILOpcode.newobj or ILOpcode.castclass or ILOpcode.isinst or ILOpcode.unbox or ILOpcode.ldfld or ILOpcode.ldflda or ILOpcode.stfld or ILOpcode.ldsfld or ILOpcode.ldsflda
++            or ILOpcode.stsfld or ILOpcode.stobj or ILOpcode.box or ILOpcode.newarr or ILOpcode.ldelema or ILOpcode.ldelem or ILOpcode.stelem or ILOpcode.unbox_any or ILOpcode.refanyval
++            or ILOpcode.mkrefany or ILOpcode.ldtoken or ILOpcode.ldftn or ILOpcode.ldvirtftn or ILOpcode.initobj or ILOpcode.constrained or ILOpcode.sizeof_;
++
++        private bool SameToken(int a, int b)
++        {
++            if (!_sameToken.TryGetValue((a, b), out bool same))
++                _sameToken.Add((a, b), same = _old.Token(a) == _new.Token(b));
++            return same;
++        }
++
++        /// <summary>Одна версия файла, изложенная текстом: каждая ссылка заменена полным именем.</summary>
++        private sealed class Side : ISignatureTypeProvider<string, object>
++        {
++            public readonly PEReader File;
++            public readonly MetadataReader Reader;
++
++            public Side(PEReader file, MetadataReader reader) => (File, Reader) = (file, reader);
++
++            private string Text(StringHandle handle) => Quote(Reader.GetString(handle));
++
++            // Имена бывают с любыми знаками, длина не даёт двум разным наборам имён слиться в одну строку.
++            private static string Quote(string text) => $"{text.Length}'{text}'";
++
++            private string Bytes(BlobHandle handle) => handle.IsNil ? "-" : Convert.ToHexString(Reader.GetBlobBytes(handle));
++
++            public string Token(int token)
++            {
++                if ((token & 0xFF000000) == 0x70000000)
++                    return "string " + Reader.GetUserString(MetadataTokens.UserStringHandle(token & 0xFFFFFF));
++                return Name(MetadataTokens.EntityHandle(token));
++            }
++
++            private string Name(EntityHandle handle)
++            {
++                if (handle.IsNil)
++                    return "-";
++                switch (handle.Kind)
++                {
++                    case HandleKind.TypeReference:
++                        TypeReference type = Reader.GetTypeReference((TypeReferenceHandle)handle);
++                        return $"ref[{Name(type.ResolutionScope)}]{Text(type.Namespace)}.{Text(type.Name)}";
++                    case HandleKind.TypeSpecification:
++                        return "spec " + Reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(this, null);
++                    case HandleKind.MemberReference:
++                        MemberReference member = Reader.GetMemberReference((MemberReferenceHandle)handle);
++                        return $"member[{Name(member.Parent)}]{Text(member.Name)} " + (member.GetKind() == MemberReferenceKind.Field
++                            ? member.DecodeFieldSignature(this, null) : Signature(member.DecodeMethodSignature(this, null)));
++                    case HandleKind.MethodSpecification:
++                        MethodSpecification method = Reader.GetMethodSpecification((MethodSpecificationHandle)handle);
++                        return $"instance[{Name(method.Method)}]<{string.Join(',', method.DecodeSignature(this, null))}>";
++                    case HandleKind.StandaloneSignature:
++                        StandaloneSignature signature = Reader.GetStandaloneSignature((StandaloneSignatureHandle)handle);
++                        return signature.GetKind() == StandaloneSignatureKind.LocalVariables
++                            ? "locals " + string.Join(',', signature.DecodeLocalSignature(this, null)) : "call " + Signature(signature.DecodeMethodSignature(this, null));
++                    case HandleKind.AssemblyReference:
++                        AssemblyReference assembly = Reader.GetAssemblyReference((AssemblyReferenceHandle)handle);
++                        return $"assembly {Text(assembly.Name)} {assembly.Version} {Text(assembly.Culture)} {(int)assembly.Flags} {Bytes(assembly.PublicKeyOrToken)}";
++                    case HandleKind.ModuleReference:
++                        return "module " + Text(Reader.GetModuleReference((ModuleReferenceHandle)handle).Name);
++                    default:
++                        // Строки определений одинаковы в обоих файлах, поэтому номера достаточно.
++                        return $"{handle.Kind} {MetadataTokens.GetRowNumber(handle)}";
++                }
++            }
++
++            private static string Signature(MethodSignature<string> signature) =>
++                $"{signature.Header.RawValue} {signature.GenericParameterCount} {signature.RequiredParameterCount} {signature.ReturnType}({string.Join(',', signature.ParameterTypes)})";
++
++            public string Header()
++            {
++                PEHeaders headers = File.PEHeaders;
++                CorHeader cor = headers.CorHeader;
++                return $"{headers.IsExe} {headers.CoffHeader.Machine} {cor.Flags} {cor.EntryPointTokenOrRelativeVirtualAddress} {Reader.MetadataVersion}";
++            }
++
++            public string Assembly()
++            {
++                AssemblyDefinition assembly = Reader.GetAssemblyDefinition();
++                return $"{Text(Reader.GetModuleDefinition().Name)} {Text(assembly.Name)} {assembly.Version} {Text(assembly.Culture)} {(int)assembly.Flags} {(int)assembly.HashAlgorithm} {Bytes(assembly.PublicKey)}\n"
++                    + string.Join('\n', Reader.AssemblyReferences.Select(r => Name(r))) + "\n"
++                    + string.Join('\n', Reader.ExportedTypes.Select(h => Reader.GetExportedType(h)).Select(t => $"{(int)t.Attributes} {Text(t.Namespace)}.{Text(t.Name)} {Name(t.Implementation)}")) + "\n"
++                    + string.Join('\n', Reader.AssemblyFiles.Select(h => Reader.GetAssemblyFile(h)).Select(f => $"{Text(f.Name)} {Bytes(f.HashValue)}"));
++            }
++
++            private string Generics(GenericParameterHandleCollection parameters) => string.Join(';', parameters.Select(h => Reader.GetGenericParameter(h)).Select(p =>
++                $"{p.Index} {(int)p.Attributes} {Text(p.Name)}:{string.Join(',', p.GetConstraints().Select(c => Name(Reader.GetGenericParameterConstraint(c).Type)))}"));
++
++            public string Type(TypeDefinitionHandle handle)
++            {
++                TypeDefinition type = Reader.GetTypeDefinition(handle);
++                TypeLayout layout = type.GetLayout();
++                var text = new StringBuilder();
++                text.Append($"{(int)type.Attributes} {Text(type.Namespace)}.{Text(type.Name)} : {Name(type.BaseType)} in {Name(type.GetDeclaringType())} {layout.Size} {layout.PackingSize} <{Generics(type.GetGenericParameters())}>");
++                foreach (InterfaceImplementationHandle h in type.GetInterfaceImplementations())
++                    text.Append("\n interface ").Append(Name(Reader.GetInterfaceImplementation(h).Interface));
++                foreach (MethodImplementationHandle h in type.GetMethodImplementations())
++                {
++                    MethodImplementation implementation = Reader.GetMethodImplementation(h);
++                    text.Append($"\n override {Name(implementation.MethodDeclaration)} = {Name(implementation.MethodBody)}");
++                }
++                text.Append("\n fields ").AppendJoin(',', type.GetFields().Select(h => MetadataTokens.GetRowNumber(h))).Append(" methods ").AppendJoin(',', type.GetMethods().Select(h => MetadataTokens.GetRowNumber(h)));
++                foreach (PropertyDefinitionHandle h in type.GetProperties())
++                {
++                    PropertyDefinition property = Reader.GetPropertyDefinition(h);
++                    PropertyAccessors accessors = property.GetAccessors();
++                    text.Append($"\n property {(int)property.Attributes} {Text(property.Name)} {Signature(property.DecodeSignature(this, null))} {Name(accessors.Getter)} {Name(accessors.Setter)} {string.Join(',', accessors.Others.Select(o => Name(o)))} {Constant(property.GetDefaultValue())}");
++                }
++                foreach (EventDefinitionHandle h in type.GetEvents())
++                {
++                    EventDefinition definition = Reader.GetEventDefinition(h);
++                    EventAccessors accessors = definition.GetAccessors();
++                    text.Append($"\n event {(int)definition.Attributes} {Text(definition.Name)} {Name(definition.Type)} {Name(accessors.Adder)} {Name(accessors.Remover)} {Name(accessors.Raiser)} {string.Join(',', accessors.Others.Select(o => Name(o)))}");
++                }
++                foreach (DeclarativeSecurityAttributeHandle h in type.GetDeclarativeSecurityAttributes())
++                    text.Append("\n security ").Append(Bytes(Reader.GetDeclarativeSecurityAttribute(h).PermissionSet));
++                return text.ToString();
++            }
++
++            private string Constant(ConstantHandle handle)
++            {
++                if (handle.IsNil)
++                    return "-";
++                Constant constant = Reader.GetConstant(handle);
++                return $"{constant.TypeCode} {Bytes(constant.Value)}";
++            }
++
++            public string Field(FieldDefinitionHandle handle)
++            {
++                FieldDefinition field = Reader.GetFieldDefinition(handle);
++                return $"{(int)field.Attributes} {Text(field.Name)} {field.DecodeSignature(this, null)} {Constant(field.GetDefaultValue())} {field.GetOffset()} {Bytes(field.GetMarshallingDescriptor())}";
++            }
++
++            public byte[] FieldData(FieldDefinitionHandle handle)
++            {
++                FieldDefinition field = Reader.GetFieldDefinition(handle);
++                if ((field.Attributes & System.Reflection.FieldAttributes.HasFieldRVA) == 0)
++                    return Array.Empty<byte>();
++                string signature = field.DecodeSignature(this, null);
++                int size = signature switch
++                {
++                    "Boolean" or "SByte" or "Byte" => 1,
++                    "Int16" or "UInt16" or "Char" => 2,
++                    "Int32" or "UInt32" or "Single" => 4,
++                    "Int64" or "UInt64" or "Double" => 8,
++                    _ when signature.StartsWith("TypeDefinition ", StringComparison.Ordinal) =>
++                        Reader.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(int.Parse(signature.AsSpan("TypeDefinition ".Length)))).GetLayout().Size,
++                    _ => 0,
++                };
++                if (size == 0)
++                    throw new CleanBuildRequiredException($"constant data of unknown size: {signature}");
++                return File.GetSectionData(field.GetRelativeVirtualAddress()).GetContent(0, size).ToArray();
++            }
++
++            public string Method(MethodDefinitionHandle handle)
++            {
++                MethodDefinition method = Reader.GetMethodDefinition(handle);
++                MethodImport import = method.GetImport();
++                string parameters = string.Join(';', method.GetParameters().Select(h => Reader.GetParameter(h)).Select(p => $"{p.SequenceNumber} {(int)p.Attributes} {Text(p.Name)} {Constant(p.GetDefaultValue())} {Bytes(p.GetMarshallingDescriptor())}"));
++                return $"{(int)method.Attributes} {(int)method.ImplAttributes} {Text(method.Name)} {Signature(method.DecodeSignature(this, null))} <{Generics(method.GetGenericParameters())}> ({parameters})"
++                    + $" {(int)import.Attributes} {(import.Name.IsNil ? "-" : Text(import.Name))} {Name(import.Module)} {string.Join(',', method.GetDeclarativeSecurityAttributes().Select(h => Bytes(Reader.GetDeclarativeSecurityAttribute(h).PermissionSet)))}";
++            }
++
++            public string Attribute(CustomAttributeHandle handle)
++            {
++                CustomAttribute attribute = Reader.GetCustomAttribute(handle);
++                return $"{Name(attribute.Parent)} {Name(attribute.Constructor)}";
++            }
++
++            public string AttributeValue(CustomAttributeHandle handle) => Bytes(Reader.GetCustomAttribute(handle).Value);
++
++            /// <summary>Имя атрибута, описанного в этой же сборке, у остальных пусто.</summary>
++            public string AttributeType(CustomAttributeHandle handle)
++            {
++                EntityHandle constructor = Reader.GetCustomAttribute(handle).Constructor;
++                if (constructor.Kind != HandleKind.MethodDefinition)
++                    return "";
++                TypeDefinition type = Reader.GetTypeDefinition(Reader.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType());
++                return Reader.GetString(type.Namespace) + "." + Reader.GetString(type.Name);
++            }
++
++            public string Resource(ManifestResourceHandle handle)
++            {
++                ManifestResource resource = Reader.GetManifestResource(handle);
++                return $"{(int)resource.Attributes} {Text(resource.Name)} {Name(resource.Implementation)}";
++            }
++
++            public ReadOnlySpan<byte> ResourceData(ManifestResourceHandle handle)
++            {
++                ManifestResource resource = Reader.GetManifestResource(handle);
++                if (!resource.Implementation.IsNil)
++                    return default;
++                BlobReader data = File.GetSectionData(File.PEHeaders.CorHeader.ResourcesDirectory.RelativeVirtualAddress).GetReader();
++                data.Offset = checked((int)resource.Offset);
++                int length = data.ReadInt32();
++                return data.ReadBytes(length);
++            }
++
++            // Имена типов в подписях.
++            public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
++            public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => Name(handle);
++            public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => rawTypeKind + Name(handle);
++            public string GetTypeFromSpecification(MetadataReader reader, object genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => Name(handle);
++            public string GetSZArrayType(string elementType) => elementType + "[]";
++            public string GetArrayType(string elementType, ArrayShape shape) => $"{elementType}[{shape.Rank};{string.Join(',', shape.Sizes)};{string.Join(',', shape.LowerBounds)}]";
++            public string GetByReferenceType(string elementType) => elementType + "&";
++            public string GetPointerType(string elementType) => elementType + "*";
++            public string GetPinnedType(string elementType) => elementType + " pinned";
++            public string GetFunctionPointerType(MethodSignature<string> signature) => $"function({Signature(signature)})";
++            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => $"{genericType}<{string.Join(',', typeArguments)}>";
++            public string GetGenericMethodParameter(object genericContext, int index) => "!!" + index;
++            public string GetGenericTypeParameter(object genericContext, int index) => "!" + index;
++            public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $"{unmodifiedType} {(isRequired ? "required" : "optional")}({modifier})";
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmObjects.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmObjects.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ba0804b0a25aa29cb15bb8aad17886ee1860d0d
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmObjects.cs
+@@ -0,0 +1,42 @@
++// Содержимое узлов объектного файла с прошлой записи. Второй раз спросить узлы нельзя: часть таблиц строится однократно.
++using System;
++using System.Collections.Generic;
++
++using ILCompiler.DependencyAnalysis;
++
++namespace ILCompiler
++{
++    internal static class WarmObjects
++    {
++        private readonly record struct Contents(ObjectNode.ObjectData Data, ObjectNode.ObjectData Hydrated);
++
++        private static readonly Dictionary<ObjectNode, Contents> s_contents = new();
++
++        /// <summary>Содержимое узла для записи. Запись правит байты на месте, поэтому отдаётся копия.</summary>
++        public static ObjectNode.ObjectData Get(ObjectNode node, NodeFactory factory)
++        {
++            if (!s_contents.TryGetValue(node, out Contents contents))
++            {
++                int before = factory.MetadataManager.DehydratableCount;
++                ObjectNode.ObjectData data = node.GetData(factory);
++                int added = factory.MetadataManager.DehydratableCount - before;
++                if (added > 1)
++                    Warm.Unsupported = "node with several dehydrated parts";
++                contents = new Contents(data, added == 1 ? factory.MetadataManager.LastDehydratable : null);
++                // Этот узел собирает содержимое остальных и строится заново каждый раз.
++                if (node is not DehydratedDataNode)
++                    s_contents.Add(node, contents);
++            }
++            else if (contents.Hydrated != null)
++            {
++                factory.MetadataManager.RepeatDehydration((DehydratableObjectNode)node, contents.Hydrated);
++            }
++
++            ObjectNode.ObjectData result = contents.Data;
++            return result.Relocs is { Length: > 0 }
++                ? new ObjectNode.ObjectData((byte[])result.Data.Clone(), result.Relocs, result.Alignment, result.DefinedSymbols) : result;
++        }
++
++        public static void Forget(ObjectNode node) => s_contents.Remove(node);
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..56a4613f781e9e84704dc381b2a6974131422ede
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Warm/WarmSession.cs
+@@ -0,0 +1,331 @@
++// Повторная сборка в том же процессе: сравнить сборки, заново обработать затронутое, повторить обход графов и записать файл.
++// Итог обязан совпасть с чистой сборкой до байта, поэтому каждое сомнение здесь это CleanBuildRequiredException.
++using System;
++using System.Collections.Concurrent;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Reflection.Metadata;
++
++using ILCompiler.DependencyAnalysis;
++using ILCompiler.DependencyAnalysisFramework;
++
++using Internal.IL;
++using Internal.TypeSystem;
++using Internal.TypeSystem.Ecma;
++
++namespace ILCompiler
++{
++    /// <summary>Узел с телом метода, которое можно вычислить заново.</summary>
++    public interface IWarmMethodNode
++    {
++        MethodDesc Method { get; }
++        void Reset();
++    }
++
++    public sealed class WarmSession
++    {
++        private readonly CompilerTypeSystemContext _context;
++        private readonly Compilation _scanner;
++        private readonly Compilation _compilation;
++        private readonly string _output;
++        private readonly string _exports;
++        private readonly Dictionary<EcmaModule, Input> _inputs = new();
++
++        private sealed record Input(string Path, DateTime Written, long Size);
++
++        public WarmSession(CompilerTypeSystemContext context, IILScanner scanner, ICompilation compilation, string output, string exports)
++        {
++            _context = context;
++            _scanner = (Compilation)scanner;
++            _compilation = (Compilation)compilation;
++            _output = output;
++            _exports = exports;
++        }
++
++        /// <summary>Включает журнал чтений для входных сборок. Вызывается до первой работы с ними.</summary>
++        public static void Track(CompilerTypeSystemContext context)
++        {
++            var names = context.InputFilePaths.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
++            var tracked = new ConcurrentDictionary<EcmaModule, bool>();
++            EcmaMethodIL.Reading = method =>
++            {
++                if (tracked.GetOrAdd(method.Module, module => names.Contains(module.Assembly.GetName().Name)))
++                    Warm.Read(method);
++            };
++        }
++
++        /// <summary>Запоминает, из каких файлов собрано. Отметки времени сняты до чтения файлов.</summary>
++        public void SetInputs(IReadOnlyDictionary<string, (DateTime Written, long Size)> stamps)
++        {
++            foreach ((string name, string path) in _context.InputFilePaths)
++            {
++                (DateTime written, long size) = stamps[path];
++                _inputs.Add(_context.GetModuleForSimpleName(name), new Input(path, written, size));
++            }
++        }
++
++        public void Update()
++        {
++            if (Warm.Unsupported != null)
++                throw new CleanBuildRequiredException(Warm.Unsupported);
++            // Список экспорта зависит только от определений: тёплая сборка его не пишет, он обязан быть на месте.
++            if (_exports != null && !File.Exists(_exports))
++                throw new CleanBuildRequiredException("exports file is missing");
++
++            long start = PhaseTimes.Start();
++            var changed = new HashSet<EcmaMethod>();
++            var relocated = new HashSet<EcmaMethod>();
++            var identities = new List<(byte[] Before, byte[] After)>();
++            foreach ((EcmaModule module, Input input) in _inputs.ToArray())
++            {
++                var file = new FileInfo(input.Path);
++                if (file.LastWriteTimeUtc == input.Written && file.Length == input.Size)
++                    continue;
++                Compare(module, input.Path, changed, relocated, identities);
++                _inputs[module] = new Input(input.Path, file.LastWriteTimeUtc, file.Length);
++            }
++            PhaseTimes.Stop("warm.compare", start);
++
++            foreach (EcmaMethod method in changed.Concat(relocated))
++            {
++                if (Warm.HasLogged(method))
++                    throw new CleanBuildRequiredException($"there is a warning in {method}");
++            }
++
++            start = PhaseTimes.Start();
++            var scanned = new HashSet<DependencyNodeCore<NodeFactory>>();
++            var compiled = new HashSet<DependencyNodeCore<NodeFactory>>();
++            foreach (EcmaMethod method in changed)
++                AddReaders(method, scanned, compiled);
++            _scanner?.ForgetMethodIL();
++            _compilation.ForgetMethodIL();
++            int logged = Warm.LogCount;
++
++            if (_scanner != null)
++                Scan(changed, scanned);
++            PhaseTimes.Stop("warm.scan", start);
++            start = PhaseTimes.Start();
++            Compile(relocated, compiled);
++            if (Warm.LogCount != logged)
++                throw new CleanBuildRequiredException("new warnings");
++            if (Warm.Unsupported != null)
++                throw new CleanBuildRequiredException(Warm.Unsupported);
++            PhaseTimes.Stop("warm.compile", start);
++
++            foreach ((byte[] before, byte[] after) in identities)
++                _compilation.NodeFactory.MetadataManager.ReplaceModuleIdentity(before, after);
++            foreach (MetadataNode node in _compilation.Graph.MarkedNodeList.OfType<MetadataNode>())
++                WarmObjects.Forget(node);
++            _compilation.NodeFactory.MetadataManager.ResetDehydration();
++
++            string temporary = _output + ".tmp";
++            _compilation.WriteObject(temporary, null);
++            File.Move(temporary, _output, overwrite: true);
++        }
++
++        private void Compare(EcmaModule module, string path, HashSet<EcmaMethod> changed, HashSet<EcmaMethod> relocated, List<(byte[], byte[])> identities)
++        {
++            EcmaModule before = module.Latest;
++            EcmaModule after = _context.OpenVersion(module, path);
++            var interceptors = new List<CustomAttributeHandle>();
++            List<MethodDefinitionHandle> bodies = ModuleComparer.ChangedBodies(before, after, interceptors);
++            if (interceptors.Count > 0 && Nodes().OfType<CustomAttributeMetadataNode>().Any(n => n.CustomAttribute.Module == module && interceptors.Contains(n.CustomAttribute.CustomAttributeHandle)))
++                throw new CleanBuildRequiredException("value of an attribute that is visible to reflection changed");
++
++            if ((before.PdbReader == null) != (after.PdbReader == null))
++                throw new CleanBuildRequiredException("symbols appeared or disappeared");
++            var methods = bodies.ToHashSet();
++            foreach (MethodDefinitionHandle handle in module.MetadataReader.MethodDefinitions)
++            {
++                var method = (EcmaMethod)module.GetMethod(handle);
++                if (methods.Contains(handle))
++                {
++                    if (!SameGeneratedCode(before, after, handle) && Warm.Readers(method).Contains(Warm.GeneratedCode))
++                        throw new CleanBuildRequiredException($"use of lambdas or local functions changed in {method}");
++                    changed.Add(method);
++                }
++                if (before.PdbReader != null && !SameSymbols(before.PdbReader, after.PdbReader, MetadataTokensOf(handle)))
++                    relocated.Add(method);
++            }
++
++            identities.Add((Identity(before), Identity(after)));
++            module.UseVersion(after);
++        }
++
++        private IEnumerable<DependencyNodeCore<NodeFactory>> Nodes() => _scanner == null ? _compilation.Graph.AllNodes : _scanner.Graph.AllNodes.Concat(_compilation.Graph.AllNodes);
++
++        private static int MetadataTokensOf(MethodDefinitionHandle handle) => System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
++
++        private static byte[] Identity(EcmaModule module) => module.MetadataReader.GetGuid(module.MetadataReader.GetModuleDefinition().Mvid).ToByteArray();
++
++        private static bool SameSymbols(PdbSymbolReader before, PdbSymbolReader after, int token)
++            => before.GetStateMachineKickoffMethod(token) == after.GetStateMachineKickoffMethod(token)
++                && before.GetSequencePointsForMethod(token).Select(p => (p.Offset, p.Document, p.LineNumber))
++                    .SequenceEqual(after.GetSequencePointsForMethod(token).Select(p => (p.Offset, p.Document, p.LineNumber)))
++                && (before.GetLocalVariableNamesForMethod(token) ?? []).Select(v => (v.Slot, v.Name, v.CompilerGenerated))
++                    .SequenceEqual((after.GetLocalVariableNamesForMethod(token) ?? []).Select(v => (v.Slot, v.Name, v.CompilerGenerated)));
++
++        /// <summary>Одинакова ли последовательность обращений метода к лямбдам, автоматам состояний и их классам.</summary>
++        private static bool SameGeneratedCode(EcmaModule before, EcmaModule after, MethodDefinitionHandle method)
++            => GeneratedCode(before, method).SequenceEqual(GeneratedCode(after, method));
++
++        private static List<(ILOpcode, object)> GeneratedCode(EcmaModule module, MethodDefinitionHandle method)
++        {
++            var found = new List<(ILOpcode, object)>();
++            var reader = new ILReader(module.PEReader.GetMethodBody(module.MetadataReader.GetMethodDefinition(method).RelativeVirtualAddress).GetILBytes());
++            while (reader.HasNext)
++            {
++                ILOpcode opcode = reader.ReadILOpcode();
++                if (!ModuleComparer.HasToken(opcode))
++                {
++                    reader.Skip(opcode);
++                    continue;
++                }
++                int token = reader.ReadILToken();
++                if (opcode is ILOpcode.ldstr or ILOpcode.calli)
++                    continue;
++                object target = module.GetObject(System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token), NotFoundBehavior.ReturnNull);
++                if (target == null || IsGenerated(target))
++                    found.Add((opcode, target));
++            }
++            return found;
++        }
++
++        private static bool IsGenerated(object entity) => entity switch
++        {
++            MethodDesc method => method.GetName().Contains('<') || IsGenerated(method.OwningType),
++            FieldDesc field => field.GetName().Contains('<') || IsGenerated(field.OwningType),
++            ParameterizedType type => IsGenerated(type.ParameterType),
++            MetadataType type => type.GetName().Contains('<') || (type.ContainingType is MetadataType outer && IsGenerated(outer)),
++            _ => false,
++        };
++
++        private void AddReaders(EcmaMethod method, HashSet<DependencyNodeCore<NodeFactory>> scanned, HashSet<DependencyNodeCore<NodeFactory>> compiled)
++        {
++            foreach (object reader in Warm.Readers(method))
++            {
++                if (reader == Warm.GeneratedCode)
++                    continue;
++                if (reader == Warm.GenericCycles && !method.HasInstantiation && !method.OwningType.HasInstantiation)
++                    continue;
++                if (reader is not DependencyNodeCore<NodeFactory> node)
++                    throw new CleanBuildRequiredException($"{method} is read by: {reader}");
++                if (Warm.HasLogged(node))
++                    throw new CleanBuildRequiredException($"there were warnings about {node.GetType().Name} that reads {method}");
++                if (_scanner != null && _scanner.Graph.Contains(node))
++                    scanned.Add(node);
++                else if (_compilation.Graph.Contains(node))
++                    compiled.Add(node);
++                else
++                    throw new CleanBuildRequiredException($"{method} is read by {node.GetType().Name} that is not in a graph");
++            }
++        }
++
++        private void Scan(HashSet<EcmaMethod> changed, HashSet<DependencyNodeCore<NodeFactory>> affected)
++        {
++            // Анализ потока данных получает тело готовым, поэтому его узел ищется по методу, а не по журналу чтений.
++            var bodies = new HashSet<MethodDesc>(changed);
++            foreach (DependencyNodeCore<NodeFactory> node in affected)
++            {
++                if (node is ScannedMethodNode method)
++                    bodies.Add(method.Method.GetTypicalMethodDefinition());
++            }
++            foreach (DependencyNodeCore<NodeFactory> node in _scanner.Graph.AllNodes)
++            {
++                if (node is DataflowAnalyzedMethodNode dataflow && (affected.Contains(node) || bodies.Contains(dataflow.Method)))
++                {
++                    if (Warm.HasLogged(node))
++                        throw new CleanBuildRequiredException($"there were warnings about {dataflow.Method}");
++                    dataflow.Update(_scanner.GetMethodIL(dataflow.Method));
++                    affected.Add(node);
++                }
++            }
++
++            foreach (DependencyNodeCore<NodeFactory> node in affected)
++            {
++                switch (node)
++                {
++                    case ScannedMethodNode method:
++                        if (method.Exception != null)
++                            throw new CleanBuildRequiredException($"{method.Method} always throws");
++                        method.Reset();
++                        break;
++                    case DataflowAnalyzedMethodNode:
++                        break;
++                    default:
++                        throw new CleanBuildRequiredException($"method body is read by {node.GetType().Name}");
++                }
++                _scanner.Graph.Invalidate(node);
++            }
++
++            GraphChange<NodeFactory> change = Replay(_scanner, affected);
++            foreach (DependencyNodeCore<NodeFactory> node in affected.Concat(change.Added))
++            {
++                if (node is ScannedMethodNode { Exception: not null } method)
++                    throw new CleanBuildRequiredException($"{method.Method} always throws");
++                if (node is DataflowAnalyzedMethodNode { HasDynamicDependencies: true } dataflow)
++                    throw new CleanBuildRequiredException($"{dataflow.Method} has reflection use that depends on type arguments");
++            }
++            // По итогам разбора всей программы принимаются решения о других методах. Эти узлы на них не влияют.
++            foreach (DependencyNodeCore<NodeFactory> node in change.Added.Concat(change.Removed))
++            {
++                if (node is not FrozenStringNode)
++                    throw new CleanBuildRequiredException($"program contents changed: {node.GetType().Name} {node}");
++            }
++            if (change.OrderChanged)
++                _compilation.NodeFactory.DevirtualizationManager.Refresh(_scanner.NodeFactory, _scanner.Graph.MarkedNodeList);
++        }
++
++        private static GraphChange<NodeFactory> Replay(Compilation compilation, HashSet<DependencyNodeCore<NodeFactory>> affected)
++        {
++            GraphChange<NodeFactory> change = compilation.Graph.Replay();
++            if (affected.Count == 0 && change.OrderChanged)
++                throw new CleanBuildRequiredException("replay of an unchanged graph gave another result");
++            return change;
++        }
++
++        private void Compile(HashSet<EcmaMethod> relocated, HashSet<DependencyNodeCore<NodeFactory>> affected)
++        {
++            foreach (DependencyNodeCore<NodeFactory> node in affected)
++            {
++                if (node is not IWarmMethodNode method)
++                    throw new CleanBuildRequiredException($"method body is read by {node.GetType().Name}");
++                method.Reset();
++                _compilation.Graph.Invalidate(node);
++                WarmObjects.Forget((ObjectNode)node);
++            }
++
++            GraphChange<NodeFactory> change = Replay(_compilation, affected);
++            bool strings = false;
++            foreach (DependencyNodeCore<NodeFactory> node in change.Added.Concat(change.Removed))
++            {
++                if (node is FrozenStringNode)
++                    strings = true;
++                else if (node is not (MethodReadOnlyDataNode or MethodExceptionHandlingInfoNode))
++                    throw new CleanBuildRequiredException($"program contents changed: {node.GetType().Name} {node}");
++            }
++            foreach (DependencyNodeCore<NodeFactory> node in change.Removed)
++            {
++                if (node is FrozenStringNode text)
++                    _compilation.NodeFactory.MetadataManager.RemoveFrozenObject(text);
++                else
++                    WarmObjects.Forget((ObjectNode)node);
++            }
++            if (affected.Count > 0)
++                _compilation.NodeFactory.ObjectInterner.Refresh(_compilation.NodeFactory);
++
++            foreach (DependencyNodeCore<NodeFactory> node in _compilation.Graph.MarkedNodeList)
++            {
++                if (node is ArrayOfFrozenObjectsNode objects && strings)
++                    WarmObjects.Forget(objects);
++                else if (node is IWarmMethodNode method && relocated.Contains(method.Method.GetTypicalMethodDefinition()))
++                {
++                    if (Warm.HasLogged(node))
++                        throw new CleanBuildRequiredException($"there were messages about {method.Method}");
++                    _compilation.RefreshDebugInfo(node);
++                }
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+index e26214457ac8c375ee353c53fcb92f3fbf9f4eb8..2f7a3247b5c125fb5cb73e7bb93682eadb214cf7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+@@ -523,6 +523,9 @@
+     <Compile Include="Compiler\ExpectedIsaFeaturesRootProvider.cs" />
+     <Compile Include="Compiler\ExternSymbolMappedField.cs" />
+     <Compile Include="Compiler\MethodBodyDeduplicator.cs" />
++    <Compile Include="Compiler\Warm\ModuleComparer.cs" />
++    <Compile Include="Compiler\Warm\WarmObjects.cs" />
++    <Compile Include="Compiler\Warm\WarmSession.cs" />
+     <Compile Include="..\..\Common\Compiler\ObjectDataInterner.cs" Link="Compiler\ObjectDataInterner.cs" />
+     <Compile Include="Compiler\ReachabilityInstrumentationFilter.cs" />
+     <Compile Include="Compiler\ReachabilityInstrumentationProvider.cs" />
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.Warm.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.Warm.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..09dbcc221df11b07f7e119f84aa646739cbae15c
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.Warm.cs
+@@ -0,0 +1,402 @@
++// Запись обхода графа и его точный повтор. Обход целиком определяется списками зависимостей, поэтому повтор по записанным
++// номерам узлов даёт тот же порядок, что чистая сборка, а настоящий код вызывается только для новых и изменившихся узлов.
++using System;
++using System.Collections.Generic;
++using System.Collections.Immutable;
++
++namespace ILCompiler.DependencyAnalysisFramework
++{
++    public sealed partial class DependencyAnalyzer<MarkStrategy, DependencyContextType>
++    {
++        // Номер узла это место в _nodes, ноль означает «нет».
++        private readonly List<DependencyNodeCore<DependencyContextType>> _nodes = new() { null };
++        // Зависимости узла: число безусловных, они сами, затем пары «узел, при каком узле».
++        private readonly List<int[]> _edges = new() { null };
++        private readonly List<int> _roots = new();
++        private int[] _order;
++        // Динамические зависимости: для узла пары «из-за какого узла, какой узел».
++        private readonly Dictionary<int, List<(int Cause, int Target)>> _dynamicEdges = new();
++        private readonly List<int> _scratch = new();
++
++        private int Number(DependencyNodeCore<DependencyContextType> node)
++        {
++            if (node.Number == 0)
++            {
++                node.Number = _nodes.Count;
++                _nodes.Add(node);
++                _edges.Add(null);
++            }
++            return node.Number;
++        }
++
++        private void RecordEdges(DependencyNodeCore<DependencyContextType> node, List<int> statics, List<int> conditional)
++        {
++            int[] edges = new int[1 + statics.Count + (conditional?.Count ?? 0)];
++            edges[0] = statics.Count;
++            statics.CopyTo(edges, 1);
++            conditional?.CopyTo(edges, 1 + statics.Count);
++            _edges[Number(node)] = edges;
++        }
++
++        private void RecordDynamic(DependencyNodeCore<DependencyContextType> node, DependencyNodeCore<DependencyContextType>.CombinedDependencyListEntry dependency)
++        {
++            if (dependency.OtherReasonNode is null)
++            {
++                Warm.Unsupported = "dynamic dependency without a cause";
++                return;
++            }
++            DynamicEdges(Number(node)).Add((Number(dependency.OtherReasonNode), Number(dependency.Node)));
++        }
++
++        private List<(int Cause, int Target)> DynamicEdges(int node)
++        {
++            if (!_dynamicEdges.TryGetValue(node, out var edges))
++                _dynamicEdges.Add(node, edges = new());
++            return edges;
++        }
++
++        /// <summary>Зависимости узла изменились: при повторе они вычисляются заново.</summary>
++        public override void Invalidate(DependencyNodeCore<DependencyContextType> node)
++        {
++            if (!Contains(node))
++                throw new CleanBuildRequiredException("changed node is not in the graph");
++            _edges[node.Number] = null;
++        }
++
++        public override bool Contains(DependencyNodeCore<DependencyContextType> node) => node.Number > 0 && node.Number < _nodes.Count && _nodes[node.Number] == node;
++
++        public override IEnumerable<DependencyNodeCore<DependencyContextType>> AllNodes
++        {
++            get
++            {
++                for (int i = 1; i < _nodes.Count; i++)
++                    yield return _nodes[i];
++            }
++        }
++
++        public override GraphChange<DependencyContextType> Replay()
++        {
++            var replay = new GraphReplay(this);
++            replay.Run();
++
++            int[] order = replay.Order.ToArray();
++            var change = new GraphChange<DependencyContextType> { OrderChanged = !order.AsSpan().SequenceEqual(_order) };
++            if (change.OrderChanged)
++            {
++                bool[] before = new bool[_nodes.Count];
++                foreach (int number in _order)
++                    before[number] = true;
++                foreach (int number in order)
++                {
++                    if (!before[number])
++                        change.Added.Add(_nodes[number]);
++                }
++                foreach (int number in _order)
++                {
++                    if (!replay.IsMarked(number))
++                        change.Removed.Add(_nodes[number]);
++                }
++                foreach (DependencyNodeCore<DependencyContextType> node in change.Removed)
++                {
++                    // Для ушедших узлов не записано, что они нашли бы среди узлов, пришедших после них.
++                    if (node.InterestingForDynamicDependencyAnalysis || node.HasDynamicDependencies)
++                        throw new CleanBuildRequiredException($"node with dynamic dependencies is gone: {node.GetType().Name}");
++                    node.ClearMark();
++                }
++                _order = order;
++                UpdateMarkedNodes(change);
++            }
++            return change;
++        }
++
++        private void UpdateMarkedNodes(GraphChange<DependencyContextType> change)
++        {
++            var result = ImmutableArray.CreateBuilder<DependencyNodeCore<DependencyContextType>>(_order.Length);
++            if (_resultSorter == null)
++            {
++                foreach (int number in _order)
++                    result.Add(_nodes[number]);
++            }
++            else if (change.Added.Count + change.Removed.Count == 0)
++            {
++                return;
++            }
++            else
++            {
++                var added = new List<DependencyNodeCore<DependencyContextType>>(change.Added);
++                added.Sort(_resultSorter);
++                int next = 0;
++                foreach (DependencyNodeCore<DependencyContextType> node in _markedNodesFinal)
++                {
++                    if (!node.Marked)
++                        continue;
++                    while (next < added.Count && _resultSorter.Compare(added[next], node) < 0)
++                        result.Add(added[next++]);
++                    result.Add(node);
++                }
++                while (next < added.Count)
++                    result.Add(added[next++]);
++            }
++            _markedNodesFinal = result.ToImmutable();
++        }
++
++        /// <summary>Повторяет ComputeMarkedNodes шаг за шагом, порядок действий должен совпадать с ним.</summary>
++        private sealed class GraphReplay
++        {
++            private readonly DependencyAnalyzer<MarkStrategy, DependencyContextType> _graph;
++            private bool[] _marked;
++            private bool[] _computed;
++            private int[] _position;
++            private readonly bool[] _known;
++            private readonly List<int> _stack = new();
++            private readonly Dictionary<int, List<int>> _deferred = new();
++            private readonly Dictionary<int, List<int>> _conditional = new();
++            private readonly List<int> _interesting = new();
++            private readonly List<(int Node, int Next, bool New)> _dynamic = new();
++            private bool _newDynamic;
++            private int _phase;
++
++            public List<int> Order { get; }
++
++            public GraphReplay(DependencyAnalyzer<MarkStrategy, DependencyContextType> graph)
++            {
++                _graph = graph;
++                int size = graph._nodes.Count + 1024;
++                _marked = new bool[size];
++                _computed = new bool[size];
++                _position = new int[size];
++                _known = new bool[graph._nodes.Count];
++                foreach (int number in graph._order)
++                    _known[number] = true;
++                Order = new List<int>(graph._order.Length + 1024);
++            }
++
++            public bool IsMarked(int number) => number < _marked.Length && _marked[number];
++
++            private int Number(DependencyNodeCore<DependencyContextType> node)
++            {
++                int number = _graph.Number(node);
++                if (number >= _marked.Length)
++                {
++                    Array.Resize(ref _marked, number * 2);
++                    Array.Resize(ref _computed, number * 2);
++                    Array.Resize(ref _position, number * 2);
++                }
++                return number;
++            }
++
++            private bool IsKnown(int number) => number < _known.Length && _known[number];
++
++            private void Mark(int number)
++            {
++                if (_marked[number])
++                    return;
++                _marked[number] = true;
++                _stack.Add(number);
++                Order.Add(number);
++                DependencyNodeCore<DependencyContextType> node = _graph._nodes[number];
++                if (!node.Marked)
++                {
++                    _graph._marker.MarkNode(node, null, null, "warm");
++                    object reader = Warm.Enter(null);
++                    node.CallOnMarked(_graph._dependencyContext);
++                    _graph.NewMarkedNode?.Invoke(node);
++                    Warm.Leave(reader);
++                }
++            }
++
++            private void Follow(int number)
++            {
++                int[] edges = _graph._edges[number];
++                if (edges == null)
++                {
++                    Evaluate(_graph._nodes[number]);
++                    return;
++                }
++                int statics = edges[0];
++                for (int i = 1; i <= statics; i++)
++                    Mark(edges[i]);
++                for (int i = 1 + statics; i < edges.Length; i += 2)
++                    MarkConditional(edges[i], edges[i + 1]);
++            }
++
++            private void MarkConditional(int target, int other)
++            {
++                if (other == 0 || _marked[other])
++                {
++                    Mark(target);
++                    return;
++                }
++                if (!_conditional.TryGetValue(other, out List<int> targets))
++                    _conditional.Add(other, targets = new());
++                targets.Add(target);
++            }
++
++            private void Evaluate(DependencyNodeCore<DependencyContextType> node)
++            {
++                object reader = Warm.Enter(node);
++                List<int> statics = new();
++                List<int> conditional = null;
++                IEnumerable<DependencyNodeCore<DependencyContextType>.DependencyListEntry> dependencies = node.GetStaticDependencies(_graph._dependencyContext);
++                if (dependencies != null)
++                {
++                    foreach (DependencyNodeCore<DependencyContextType>.DependencyListEntry dependency in dependencies)
++                    {
++                        int target = Number(dependency.Node);
++                        statics.Add(target);
++                        Mark(target);
++                    }
++                }
++                if (node.HasConditionalStaticDependencies)
++                {
++                    conditional = new();
++                    foreach (DependencyNodeCore<DependencyContextType>.CombinedDependencyListEntry dependency in node.GetConditionalStaticDependencies(_graph._dependencyContext))
++                    {
++                        int target = Number(dependency.Node);
++                        int other = dependency.OtherReasonNode is null ? 0 : Number(dependency.OtherReasonNode);
++                        conditional.Add(target);
++                        conditional.Add(other);
++                        MarkConditional(target, other);
++                    }
++                }
++                Warm.Leave(reader);
++                _graph.RecordEdges(node, statics, conditional);
++            }
++
++            private void ProcessStack()
++            {
++                do
++                {
++                    while (_stack.Count > 0)
++                    {
++                        int number = _stack[_stack.Count - 1];
++                        _stack.RemoveAt(_stack.Count - 1);
++                        DependencyNodeCore<DependencyContextType> node = _graph._nodes[number];
++
++                        if (node.InterestingForDynamicDependencyAnalysis)
++                        {
++                            _interesting.Add(number);
++                            _position[number] = _interesting.Count;
++                            _newDynamic = true;
++                        }
++
++                        DependencyNodeCore<DependencyContextType> computedWith = node.ComputedWith;
++                        if (computedWith == null || _computed[Number(computedWith)])
++                        {
++                            Follow(number);
++                        }
++                        else
++                        {
++                            int phase = Math.Max(node.DependencyPhaseForDeferredStaticComputation, _phase);
++                            if (!_deferred.TryGetValue(phase, out List<int> nodes))
++                                _deferred.Add(phase, nodes = new());
++                            nodes.Add(number);
++                        }
++
++                        if (node.HasDynamicDependencies)
++                        {
++                            _newDynamic = true;
++                            _dynamic.Add((number, 0, !IsKnown(number)));
++                        }
++
++                        if (_conditional.Remove(number, out List<int> targets))
++                        {
++                            foreach (int target in targets)
++                                Mark(target);
++                        }
++                    }
++
++                    if (_newDynamic)
++                    {
++                        _newDynamic = false;
++                        for (int i = 0; i < _dynamic.Count; i++)
++                        {
++                            (int node, int next, bool isNew) = _dynamic[i];
++                            int count = _interesting.Count;
++                            MarkDynamic(node, next, isNew);
++                            _dynamic[i] = (node, count, isNew);
++                        }
++                    }
++                } while (_stack.Count != 0);
++            }
++
++            // Известный узел спрашивают только о новых, новый обо всех. Порядок общий: по месту причины в списке.
++            private void MarkDynamic(int number, int next, bool isNew)
++            {
++                int count = _interesting.Count;
++                if (next == count)
++                    return;
++                List<(int Cause, int Target)> edges = _graph.DynamicEdges(number);
++                List<(int Position, int Index, int Target)> found = new();
++                if (!isNew)
++                {
++                    foreach ((int cause, int target) in edges)
++                    {
++                        int position = _position[cause];
++                        if (IsKnown(cause) && _marked[cause] && position > next && position <= count)
++                            found.Add((position, found.Count, target));
++                    }
++                }
++                List<DependencyNodeCore<DependencyContextType>> ask = new();
++                for (int i = next; i < count; i++)
++                {
++                    if (isNew || !IsKnown(_interesting[i]))
++                        ask.Add(_graph._nodes[_interesting[i]]);
++                }
++                if (ask.Count > 0)
++                {
++                    DependencyNodeCore<DependencyContextType> node = _graph._nodes[number];
++                    object reader = Warm.Enter(node);
++                    foreach (DependencyNodeCore<DependencyContextType>.CombinedDependencyListEntry dependency in node.SearchDynamicDependencies(ask, 0, _graph._dependencyContext))
++                    {
++                        if (dependency.OtherReasonNode is null)
++                            throw new CleanBuildRequiredException("dynamic dependency without a cause");
++                        int cause = Number(dependency.OtherReasonNode);
++                        int target = Number(dependency.Node);
++                        edges.Add((cause, target));
++                        found.Add((_position[cause], found.Count, target));
++                    }
++                    Warm.Leave(reader);
++                }
++                found.Sort();
++                foreach ((_, _, int target) in found)
++                    Mark(target);
++            }
++
++            public void Run()
++            {
++                foreach (int root in _graph._roots)
++                    Mark(root);
++
++                do
++                {
++                    ProcessStack();
++
++                    if (_deferred.TryGetValue(_phase, out List<int> batch))
++                    {
++                        List<DependencyNodeCore<DependencyContextType>> missing = new();
++                        foreach (int number in batch)
++                        {
++                            if (!_graph._nodes[number].StaticDependenciesAreComputed)
++                                missing.Add(_graph._nodes[number]);
++                        }
++                        if (missing.Count > 0)
++                            _graph.ComputeDependencies(missing);
++                        foreach (int number in batch)
++                            _computed[Number(_graph._nodes[number].ComputedWith)] = true;
++                        foreach (int number in batch)
++                            Follow(number);
++                        batch.Clear();
++                    }
++
++                    if (_stack.Count == 0)
++                    {
++                        if (batch != null)
++                            _deferred.Remove(_phase);
++                        _phase++;
++                    }
++                } while (_stack.Count != 0 || _deferred.Count != 0);
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
+index 796e96c62cab6c1420b3856041de697a1afa1c8d..993701af619f6dd895a63ac8a4b7f9d7f216e048 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
+@@ -22,7 +22,7 @@ namespace ILCompiler.DependencyAnalysisFramework
+     /// is configurable via the MarkStrategy
+     ///
+     /// </summary>
+-    public sealed class DependencyAnalyzer<MarkStrategy, DependencyContextType> : DependencyAnalyzerBase<DependencyContextType> where MarkStrategy : struct, IDependencyAnalysisMarkStrategy<DependencyContextType>
++    public sealed partial class DependencyAnalyzer<MarkStrategy, DependencyContextType> : DependencyAnalyzerBase<DependencyContextType> where MarkStrategy : struct, IDependencyAnalysisMarkStrategy<DependencyContextType>
+     {
+ #pragma warning disable SA1129 // Do not use default value type constructor
+         private MarkStrategy _marker = new MarkStrategy();
+@@ -91,6 +91,8 @@ public void MarkNewDynamicDependencies(DependencyAnalyzer<MarkStrategy, Dependen
+                 foreach (DependencyNodeCore<DependencyContextType>.CombinedDependencyListEntry dependency in
+                     _node.SearchDynamicDependencies(analyzer._dynamicDependencyInterestingList, _next, analyzer._dependencyContext))
+                 {
++                    if (ILCompiler.Warm.Enabled)
++                        analyzer.RecordDynamic(_node, dependency);
+                     Debug.Assert(dependency.OtherReasonNode is null || dependency.OtherReasonNode.Marked);
+                     analyzer.AddToMarkStack(dependency.Node, dependency.Reason, _node, dependency.OtherReasonNode);
+                 }
+@@ -120,6 +122,8 @@ public DependencyAnalyzer(DependencyContextType dependencyContext, IComparer<Dep
+         /// </summary>
+         public sealed override void AddRoot(DependencyNodeCore<DependencyContextType> rootNode, string reason)
+         {
++            if (ILCompiler.Warm.Enabled)
++                _roots.Add(Number(rootNode));
+             if (AddToMarkStack(rootNode, reason, null, null))
+             {
+                 _rootNodes.Add(rootNode);
+@@ -180,11 +184,15 @@ private void ComputeDependencies(List<DependencyNodeCore<DependencyContextType>>
+         // Internal details
+         private void GetStaticDependenciesImpl(DependencyNodeCore<DependencyContextType> node)
+         {
++            object reader = ILCompiler.Warm.Enabled ? ILCompiler.Warm.Enter(node) : null;
++            List<int> conditional = null;
+             IEnumerable<DependencyNodeCore<DependencyContextType>.DependencyListEntry> staticDependencies = node.GetStaticDependencies(_dependencyContext);
+             if (staticDependencies != null)
+             {
+                 foreach (DependencyNodeCore<DependencyContextType>.DependencyListEntry dependency in staticDependencies)
+                 {
++                    if (ILCompiler.Warm.Enabled)
++                        _scratch.Add(Number(dependency.Node));
+                     AddToMarkStack(dependency.Node, dependency.Reason, node, null);
+                 }
+             }
+@@ -193,6 +201,12 @@ private void GetStaticDependenciesImpl(DependencyNodeCore<DependencyContextType>
+             {
+                 foreach (DependencyNodeCore<DependencyContextType>.CombinedDependencyListEntry dependency in node.GetConditionalStaticDependencies(_dependencyContext))
+                 {
++                    if (ILCompiler.Warm.Enabled)
++                    {
++                        conditional ??= new List<int>();
++                        conditional.Add(Number(dependency.Node));
++                        conditional.Add(dependency.OtherReasonNode is null ? 0 : Number(dependency.OtherReasonNode));
++                    }
+                     if (dependency.OtherReasonNode is null || dependency.OtherReasonNode.Marked)
+                     {
+                         AddToMarkStack(dependency.Node, dependency.Reason, node, dependency.OtherReasonNode);
+@@ -212,6 +226,13 @@ private void GetStaticDependenciesImpl(DependencyNodeCore<DependencyContextType>
+                     }
+                 }
+             }
++
++            if (ILCompiler.Warm.Enabled)
++            {
++                ILCompiler.Warm.Leave(reader);
++                RecordEdges(node, _scratch, conditional);
++                _scratch.Clear();
++            }
+         }
+ 
+         private int _currentDependencyPhase;
+@@ -348,6 +369,13 @@ public override void ComputeMarkedNodes()
+                     }
+                 } while ((_markStack.Count != 0) || (_deferredStaticDependencies.Count != 0));
+ 
++                if (ILCompiler.Warm.Enabled)
++                {
++                    _order = new int[_markedNodes.Count];
++                    for (int i = 0; i < _order.Length; i++)
++                        _order[i] = Number(_markedNodes[i]);
++                }
++
+                 long sortStart = ILCompiler.PhaseTimes.Start();
+                 if (_resultSorter != null)
+                     _markedNodes.MergeSortAllowDuplicates(_resultSorter);
+@@ -370,9 +398,12 @@ private bool AddToMarkStack(DependencyNodeCore<DependencyContextType> node, stri
+                 _markStack.Push(node);
+                 _markedNodes.Add(node);
+ 
++                object reader = ILCompiler.Warm.Enabled ? ILCompiler.Warm.Enter(null) : null;
+                 node.CallOnMarked(_dependencyContext);
+ 
+                 NewMarkedNode?.Invoke(node);
++                if (ILCompiler.Warm.Enabled)
++                    ILCompiler.Warm.Leave(reader);
+ 
+                 return true;
+             }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
+index 38d3e7c7023586070f0f221cfaae53eb8538ea6f..1f9f1c257a534a012ccac68881eebee8836f3b19 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
+@@ -51,6 +51,18 @@ public void AddRoot(object rootNode, string reason)
+         /// </summary>
+         public abstract void ComputeMarkedNodes();
+ 
++        /// <summary>Тёплый компилятор: встречался ли узел при обходе.</summary>
++        public abstract bool Contains(DependencyNodeCore<DependencyContextType> node);
++
++        /// <summary>Тёплый компилятор: все узлы, что когда-либо встретились, в том числе ушедшие из графа.</summary>
++        public abstract IEnumerable<DependencyNodeCore<DependencyContextType>> AllNodes { get; }
++
++        /// <summary>Тёплый компилятор: зависимости узла надо вычислить заново.</summary>
++        public abstract void Invalidate(DependencyNodeCore<DependencyContextType> node);
++
++        /// <summary>Тёплый компилятор: повторяет обход графа и возвращает, чем итог отличается от прошлого.</summary>
++        public abstract GraphChange<DependencyContextType> Replay();
++
+         /// <summary>
+         /// This event is triggered when a node is added to the graph.
+         /// </summary>
+@@ -81,4 +93,11 @@ public void AddRoot(object rootNode, string reason)
+         /// <param name="logEdgeVisitor"></param>
+         public abstract void VisitLogEdges(IDependencyAnalyzerLogEdgeVisitor<DependencyContextType> logEdgeVisitor);
+     }
++
++    public sealed class GraphChange<DependencyContextType>
++    {
++        public List<DependencyNodeCore<DependencyContextType>> Added { get; } = new();
++        public List<DependencyNodeCore<DependencyContextType>> Removed { get; } = new();
++        public bool OrderChanged { get; init; }
++    }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
+index d8913b8022c48d9b7d988aa9aefe59182f8954f2..6514696e45863b113c7ebfa5b0a22f664870b39b 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
+@@ -20,6 +20,11 @@ internal void SetMark(object mark)
+             _mark = mark;
+         }
+ 
++        /// <summary>Номер в журнале тёплого компилятора, ноль — узла там нет.</summary>
++        internal int Number;
++
++        internal void ClearMark() => _mark = null;
++
+         internal object GetMark()
+         {
+             return _mark;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
+index 8c8e37893cc3332fed5d6d140f1508892aabf765..2ca6c5f36ee3a6b9997a3eef01540110df453a8e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
+@@ -121,6 +121,9 @@ public bool Equals(CombinedDependencyListEntry other)
+             get;
+         }
+ 
++        /// <summary>Узел, вместе с которым вычисляются зависимости этого, или null, если они готовы всегда.</summary>
++        public virtual DependencyNodeCore<DependencyContextType> ComputedWith => null;
++
+         public virtual int DependencyPhaseForDeferredStaticComputation { get; }
+ 
+         public abstract IEnumerable<DependencyListEntry> GetStaticDependencies(DependencyContextType context);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
+index eceb862694479c96adbf0e64f8b87053630e7505..425102543dde2fd6eb9425aa6e0e76e5b61a513d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
+@@ -32,6 +32,8 @@
+     <Compile Include="NoLogStrategy.cs" />
+     <Compile Include="PerfEventSource.cs" />
+     <Compile Include="PhaseTimes.cs" />
++    <Compile Include="Warm.cs" />
++    <Compile Include="DependencyAnalyzer.Warm.cs" />
+     <Compile Include="..\..\Common\Sorting\ArrayAccessor.cs">
+       <Link>Sorting\ArrayAccessor.cs</Link>
+     </Compile>
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+index 39614ab5abde29202d008e38b78952fc05e01370..ab94c5749d6d8cd5389dfa42c8392c7c30561eef 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+@@ -17,6 +17,9 @@ private sealed class Cell { public long Ticks, Count; }
+         /// <summary>Чья сейчас работа: разбор программы (scan) или компиляция (compile).</summary>
+         public static string Stage = "scan";
+ 
++        /// <summary>Тёплый компилятор: новая сборка в том же процессе.</summary>
++        public static void Reset() => s_cells.Clear();
++
+         public static long Start() => Enabled || s_nodes != null ? Stopwatch.GetTimestamp() : 0;
+ 
+         public static void Stop(string name, long start)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/Warm.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/Warm.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5865939092c35d583ecec589730d6d6da62f7275
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/Warm.cs
+@@ -0,0 +1,94 @@
++// Тёплый компилятор: процесс остаётся в памяти и после правки повторяет только изменившееся.
++// Здесь журнал: кто читал тело метода и кто писал сообщения. Работает только при Enabled, иначе ничего не меняет.
++using System;
++using System.Collections.Concurrent;
++using System.Collections.Generic;
++
++namespace ILCompiler
++{
++    /// <summary>Повторить нельзя или есть сомнение: нужна обычная чистая сборка.</summary>
++    public sealed class CleanBuildRequiredException : Exception
++    {
++        public CleanBuildRequiredException(string reason) : base(reason) { }
++    }
++
++    public static class Warm
++    {
++        public static bool Enabled;
++
++        /// <summary>Читатель, который не представился. Правка прочитанного им метода требует чистой сборки.</summary>
++        public static readonly object Unknown = "unknown reader";
++        /// <summary>Поиск бесконечно вложенных обобщений: метод без параметров типа на него не влияет.</summary>
++        public static readonly object GenericCycles = "generic cycles";
++        /// <summary>Связь лямбд и автоматов состояний с методом пользователя.</summary>
++        public static readonly object GeneratedCode = "compiler-generated code";
++        public static readonly object Preinitialization = "preinitialized static data";
++        public static readonly object Annotations = "annotated properties";
++
++        [ThreadStatic] private static object t_reader;
++        [ThreadStatic] private static List<object> t_reads;
++
++        private static readonly ConcurrentDictionary<object, ConcurrentDictionary<object, bool>> s_readers = new();
++        private static readonly ConcurrentDictionary<object, bool> s_loggers = new();
++        private static int s_logCount;
++
++        /// <summary>Причина, по которой этот запуск нельзя продолжать как тёплый.</summary>
++        public static volatile string Unsupported;
++
++        public static object Enter(object reader)
++        {
++            object previous = t_reader;
++            t_reader = reader;
++            return previous;
++        }
++
++        public static void Leave(object previous) => t_reader = previous;
++
++        /// <summary>Прочитано тело метода из отслеживаемой сборки.</summary>
++        public static void Read(object method)
++        {
++            t_reads?.Add(method);
++            s_readers.GetOrAdd(method, _ => new()).TryAdd(t_reader ?? Unknown, true);
++        }
++
++        /// <summary>Собирает чтения для кеша: при попадании в него их повторяет <see cref="Repeat"/>.</summary>
++        public static List<object> StartReads()
++        {
++            List<object> outer = t_reads;
++            t_reads = new List<object>();
++            return outer;
++        }
++
++        public static object[] StopReads(List<object> outer)
++        {
++            object[] reads = t_reads.Count == 0 ? null : t_reads.ToArray();
++            t_reads = outer;
++            return reads;
++        }
++
++        public static void Repeat(object[] reads)
++        {
++            if (reads != null)
++            {
++                foreach (object method in reads)
++                    Read(method);
++            }
++        }
++
++        public static IEnumerable<object> Readers(object method) => s_readers.TryGetValue(method, out var readers) ? readers.Keys : Array.Empty<object>();
++
++        /// <summary>Есть предупреждение о <paramref name="origin"/>, возможно подавленное.</summary>
++        public static void Logged(object origin)
++        {
++            System.Threading.Interlocked.Increment(ref s_logCount);
++            s_loggers.TryAdd(t_reader ?? Unknown, true);
++            if (origin != null)
++                s_loggers.TryAdd(origin, true);
++        }
++
++        public static int LogCount => s_logCount;
++
++        /// <summary>Писал ли сообщения этот читатель или было ли сообщение об этом методе.</summary>
++        public static bool HasLogged(object readerOrOrigin) => s_loggers.ContainsKey(readerOrOrigin);
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+index f8418a8d67befc2d3291ae2ad956f0ddd0f94552..8f98f9dd9f963243b0b0464f90885397650297a3 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+@@ -6,6 +6,8 @@
+ using System.Diagnostics;
+ using System.Text;
+ 
++using ILCompiler.DependencyAnalysisFramework;
++
+ using Internal.IL;
+ using Internal.Text;
+ using Internal.TypeSystem;
+@@ -15,7 +17,7 @@
+ namespace ILCompiler.DependencyAnalysis
+ {
+     [DebuggerTypeProxy(typeof(MethodCodeNodeDebugView))]
+-    public class MethodCodeNode : ObjectNode, IMethodBodyNode, INodeWithCodeInfo, INodeWithDebugInfo, INodeWithFunclets, ISpecialUnboxThunkNode, IMethodCodeNodeWithTypeSignature
++    public class MethodCodeNode : ObjectNode, IMethodBodyNode, INodeWithCodeInfo, INodeWithDebugInfo, INodeWithFunclets, ISpecialUnboxThunkNode, IMethodCodeNodeWithTypeSignature, IWarmMethodNode
+     {
+         private MethodDesc _method;
+         private ObjectData _methodCode;
+@@ -55,6 +57,23 @@ public override ObjectNodeSection GetSection(NodeFactory factory)
+ 
+         public override bool StaticDependenciesAreComputed => _methodCode != null;
+ 
++        public override DependencyNodeCore<NodeFactory> ComputedWith => this;
++
++        /// <summary>Тёплый компилятор: метод надо скомпилировать заново.</summary>
++        public void Reset()
++        {
++            _methodCode = null;
++            _frameInfos = null;
++            _gcInfo = null;
++            _ehInfo = null;
++            _debugLocInfos = null;
++            _debugVarInfos = null;
++            _debugEHClauseInfos = null;
++            _nonRelocationDependencies = null;
++            _debugInfo = null;
++            _localTypes = null;
++        }
++
+         public override bool InterestingForDynamicDependencyAnalysis => _method.HasInstantiation || _method.OwningType.HasInstantiation;
+ 
+         public virtual void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+@@ -172,6 +191,9 @@ public void InitializeDebugInfo(MethodDebugInformation debugInfo)
+             _debugInfo = debugInfo;
+         }
+ 
++        /// <summary>Тёплый компилятор: код прежний, но в новом файле символов у него другие строки.</summary>
++        public void RefreshDebugInfo(MethodDebugInformation debugInfo) => _debugInfo = debugInfo;
++
+         public void InitializeLocalTypes(TypeDesc[] localTypes)
+         {
+             Debug.Assert(_localTypes == null);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index b17d0f1501797dc43ee06bcc3b224b01a9cbcf49..e6f022c55757ea8729e09ac1218fdba3396ecd2c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -100,6 +100,17 @@ public FrozenRuntimeTypeNode NecessaryRuntimeTypeIfPossible(TypeDesc type)
+         protected override void CompileInternal(string outputFile, ObjectDumper dumper)
+         {
+             _dependencyGraph.ComputeMarkedNodes();
++            WriteObject(outputFile, dumper);
++        }
++
++        public override void RefreshDebugInfo(DependencyNodeCore<NodeFactory> node)
++        {
++            var code = (MethodCodeNode)node;
++            code.RefreshDebugInfo(GetDebugInfo(GetMethodIL(code.Method)));
++        }
++
++        public override void WriteObject(string outputFile, ObjectDumper dumper)
++        {
+             var nodes = _dependencyGraph.MarkedNodeList;
+ 
+             nodes = _fileLayoutOptimizer.ApplyProfilerGuidedMethodSort(nodes);
+@@ -197,6 +208,19 @@ private void CompileSingleMethod(MethodCodeNode methodCodeNodeNeedingCode)
+         }
+ 
+         private void CompileSingleMethod(CorInfoImpl corInfo, MethodCodeNode methodCodeNodeNeedingCode)
++        {
++            object reader = Warm.Enter(methodCodeNodeNeedingCode);
++            try
++            {
++                CompileMethodOrThrowingBody(corInfo, methodCodeNodeNeedingCode);
++            }
++            finally
++            {
++                Warm.Leave(reader);
++            }
++        }
++
++        private void CompileMethodOrThrowingBody(CorInfoImpl corInfo, MethodCodeNode methodCodeNodeNeedingCode)
+         {
+             MethodDesc method = methodCodeNodeNeedingCode.Method;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index ac90e08abe452ac1e69c4c42859335ac4ceed341..544b39fd5d62769cd8024815e7a10a28fdfbba8c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -136,6 +136,19 @@ public int Run()
+ 
+             typeSystemContext.SetSystemModule(typeSystemContext.GetModuleForSimpleName(systemModuleName));
+ 
++            Dictionary<string, (DateTime, long)> warmInputs = null;
++            IILScanner warmScanner = null;
++            if (Warm.Enabled)
++            {
++                warmInputs = new Dictionary<string, (DateTime, long)>();
++                foreach (string input in typeSystemContext.InputFilePaths.Values)
++                {
++                    var file = new FileInfo(input);
++                    warmInputs[input] = (file.LastWriteTimeUtc, file.Length);
++                }
++                WarmSession.Track(typeSystemContext);
++            }
++
+             if (typeSystemContext.InputFilePaths.Count == 0)
+                 throw new CommandLineException("No input files specified");
+ 
+@@ -526,6 +539,8 @@ void RunScanner()
+                             DependencyTrackingLevel.All : DependencyTrackingLevel.First);
+ 
+                 IILScanner scanner = scannerBuilder.ToILScanner();
++                if (Warm.Enabled)
++                    warmScanner = scanner;
+ 
+                 ILScanResults scanResults = scanner.Scan();
+ 
+@@ -750,11 +765,26 @@ static bool IsRelatedToInvalidInput(MethodDesc method)
+ 
+             // Rename the temporary file to the final output file
+             File.Move(tempOutputFilePath, outputFilePath, overwrite: true);
++            if (Warm.Enabled && CanStayWarm())
++            {
++                WarmServer.Session = new WarmSession(typeSystemContext, warmScanner, compilation, outputFilePath, Get(_command.ExportsFile));
++                WarmServer.Session.SetInputs(warmInputs);
++            }
+             PhaseTimes.Write();
+ 
+             return 0;
+         }
+ 
++        /// <summary>Режимы, в которых сборка пишет что-то кроме объектного файла или читает исходники иначе, тёплыми не бывают.</summary>
++        private bool CanStayWarm() =>
++            !Get(_command.MultiFile) && !Get(_command.IsVerbose) && !Get(_command.InstrumentReachability) && !Get(_command.WaitForDebugger)
++            && Get(_command.StackTraceData) != "lines"
++            && Get(_command.UseReachability) == null && Get(_command.MapFileName) == null && Get(_command.MstatFileName) == null
++            && Get(_command.SourceLinkFileName) == null && Get(_command.MetadataLogFileName) == null && Get(_command.DgmlLogFileName) == null
++            && Get(_command.ScanDgmlLogFileName) == null && Get(_command.IlDump) == null && Get(_command.MakeReproPath) == null
++            && Get(_command.SingleMethodName) == null && Get(_command.OrderFile) == null && Get(_command.MibcFilePaths).Length == 0
++            && string.IsNullOrEmpty(Get(_command.Guard));
++
+         private static void DiffCompilationResults<T>(ref bool result, IEnumerable<T> set1, IEnumerable<T> set2, string prefix,
+             string set1name, string set2name, Predicate<T> filter)
+         {
+@@ -845,7 +875,7 @@ private static IEnumerable<int> ProcessWarningCodes(IEnumerable<string> warningC
+         private T Get<T>(Option<T> option) => _command.Result.GetValue(option);
+ 
+         private static int Main(string[] args) =>
+-            new ILCompilerRootCommand(args)
++            WarmServer.Run(args, () => new ILCompilerRootCommand(args)
+                 .UseVersion()
+                 .UseExtendedHelp(ILCompilerRootCommand.PrintExtendedHelp)
+                 .Parse(args, new()
+@@ -855,6 +885,6 @@ private static IEnumerable<int> ProcessWarningCodes(IEnumerable<string> warningC
+                 .Invoke(new()
+                 {
+                     EnableDefaultExceptionHandler = false
+-                });
++                }));
+     }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/WarmServer.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/WarmServer.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..24695ca7e73f9ad2814f5afdeef2ba7679dbeef4
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/WarmServer.cs
+@@ -0,0 +1,280 @@
++// Тёплый режим, ILC_WARM=1. Первая сборка идёт в отдельном процессе, который остаётся в памяти и при следующем запуске
++// с теми же аргументами повторяет только изменившееся. Сам запуск это клиент: передаёт запрос и печатает ответ.
++using System;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.IO;
++using System.Linq;
++using System.Net.Sockets;
++using System.Runtime.InteropServices;
++using System.Security.Cryptography;
++using System.Text;
++using System.Threading;
++
++namespace ILCompiler
++{
++    internal static partial class WarmServer
++    {
++        private const string Variable = "ILC_WARM";
++        private const string ServerPrefix = "server:";
++        // Код ответа «нужна чистая сборка».
++        private const int CleanRequired = int.MinValue;
++        private static readonly TimeSpan s_idle = TimeSpan.FromMinutes(15);
++
++        /// <summary>Готовая к повтору сборка. Нет её — процесс завершается сразу после ответа.</summary>
++        public static WarmSession Session;
++
++        public static int Run(string[] args, Func<int> build)
++        {
++            string mode = Environment.GetEnvironmentVariable(Variable);
++            if (string.IsNullOrEmpty(mode) || mode == "0" || OperatingSystem.IsWindows())
++                return build();
++            if (mode.StartsWith(ServerPrefix, StringComparison.Ordinal))
++                return Serve(mode.Substring(ServerPrefix.Length), args, build);
++            try
++            {
++                if (Request(args) is int code)
++                    return code;
++            }
++            catch (Exception e) when (e is IOException or SocketException or UnauthorizedAccessException or InvalidOperationException)
++            {
++                Log("clean", "server is not available: " + e.Message);
++            }
++            return build();
++        }
++
++        // Клиент.
++
++        private static int? Request(string[] args)
++        {
++            string socket = SocketPath(args);
++            for (int attempt = 0; attempt < 2; attempt++)
++            {
++                using Socket connection = Connect(socket, args, start: attempt > 0) ?? Connect(socket, args, start: true);
++                if (connection == null)
++                    return null;
++                using var stream = new NetworkStream(connection);
++                using var reader = new BinaryReader(stream);
++                using var writer = new BinaryWriter(stream);
++                writer.Write(Identity(args));
++                writer.Flush();
++                int code;
++                string output, errors;
++                try
++                {
++                    code = reader.ReadInt32();
++                    output = reader.ReadString();
++                    errors = reader.ReadString();
++                }
++                catch (IOException)
++                {
++                    Log("clean", "server stopped");
++                    return null;
++                }
++                if (code == CleanRequired)
++                {
++                    Log("clean", output);
++                    continue;
++                }
++                Console.Out.Write(output);
++                Console.Error.Write(errors);
++                return code;
++            }
++            return null;
++        }
++
++        private static Socket Connect(string path, string[] args, bool start)
++        {
++            if (start)
++            {
++                var info = new ProcessStartInfo(Environment.ProcessPath) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
++                foreach (string arg in args)
++                    info.ArgumentList.Add(arg);
++                info.Environment[Variable] = ServerPrefix + path;
++                using Process server = Process.Start(info);
++                for (var wait = Stopwatch.StartNew(); wait.Elapsed < TimeSpan.FromSeconds(20) && !server.HasExited; Thread.Sleep(10))
++                {
++                    if (TryConnect(path) is Socket started)
++                        return started;
++                }
++                return null;
++            }
++            return TryConnect(path);
++        }
++
++        private static Socket TryConnect(string path)
++        {
++            if (!File.Exists(path))
++                return null;
++            var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
++            try
++            {
++                socket.Connect(new UnixDomainSocketEndPoint(path));
++                return socket;
++            }
++            catch (SocketException)
++            {
++                socket.Dispose();
++                return null;
++            }
++        }
++
++        // Каталог доступен только владельцу: сервер исполняет запросы с его правами.
++        private static string SocketPath(string[] args)
++        {
++            string directory = Path.Combine(Path.GetTempPath(), "ilc-warm-" + Environment.UserName);
++            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
++            if (File.GetUnixFileMode(directory) != (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
++                throw new UnauthorizedAccessException($"{directory} is open to other users");
++            return Path.Combine(directory, Hash(Environment.CurrentDirectory + "\n" + string.Join('\n', args)).Substring(0, 24));
++        }
++
++        private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
++
++        private static IEnumerable<string> Expand(string[] args) => args.SelectMany(a => a.StartsWith('@') && File.Exists(a.Substring(1)) ? File.ReadAllLines(a.Substring(1)) : [a]);
++
++        /// <summary>Всё, от чего зависит результат, кроме самих входных сборок: аргументы, компилятор, окружение, остальные файлы.</summary>
++        private static string Identity(string[] args)
++        {
++            var text = new StringBuilder();
++            text.AppendLine(Environment.CurrentDirectory);
++            foreach (System.Collections.DictionaryEntry variable in Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().OrderBy(v => (string)v.Key, StringComparer.Ordinal))
++            {
++                var name = (string)variable.Key;
++                if (name is not (Variable or "ILC_WARM_LOG" or "ILC_PHASES" or "ILC_NODES") && (name.StartsWith("DOTNET_", StringComparison.Ordinal) || name.StartsWith("COMPlus_", StringComparison.Ordinal) || name.StartsWith("ILC_", StringComparison.Ordinal)))
++                    text.AppendLine($"{name}={variable.Value}");
++            }
++            foreach (string file in Directory.GetFiles(AppContext.BaseDirectory).Order(StringComparer.Ordinal))
++                AppendStamp(text, file);
++            string[] arguments = Expand(args).ToArray();
++            // Входная сборка бывает и среди ссылок.
++            var inputs = arguments.Where(a => !a.StartsWith('-')).Select(Path.GetFullPath).ToHashSet(StringComparer.Ordinal);
++            foreach (string argument in arguments)
++            {
++                text.AppendLine(argument);
++                // Позиционные аргументы это входные сборки: их сервер сравнивает сам. Остальное здесь пишет сам компилятор.
++                if (!argument.StartsWith('-') || argument.StartsWith("-o:", StringComparison.Ordinal) || argument.StartsWith("--out:", StringComparison.Ordinal)
++                    || argument.StartsWith("--exportsfile:", StringComparison.Ordinal))
++                    continue;
++                string path = argument.Substring(argument.IndexOf(':') + 1);
++                if (path.Contains('*'))
++                {
++                    string directory = Path.GetDirectoryName(path);
++                    if (Directory.Exists(directory))
++                    {
++                        foreach (string file in Directory.GetFiles(directory, Path.GetFileName(path)).Order(StringComparer.Ordinal))
++                            AppendStamp(text, file);
++                    }
++                }
++                else if (!inputs.Contains(Path.GetFullPath(path, Environment.CurrentDirectory)))
++                {
++                    AppendStamp(text, path);
++                    if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
++                        AppendStamp(text, Path.ChangeExtension(path, ".pdb"));
++                }
++            }
++            return Hash(text.ToString());
++        }
++
++        private static void AppendStamp(StringBuilder text, string path)
++        {
++            var file = new FileInfo(path);
++            if (file.Exists)
++                text.AppendLine($"{path} {file.LastWriteTimeUtc.Ticks} {file.Length}");
++        }
++
++        /// <summary>ILC_WARM_LOG=файл: чем закончился каждый запуск, для проверок и замеров.</summary>
++        private static void Log(string outcome, string details)
++        {
++            string path = Environment.GetEnvironmentVariable("ILC_WARM_LOG");
++            if (path != null)
++                File.AppendAllText(path, $"{outcome}\t{details.ReplaceLineEndings(" ")}\n");
++        }
++
++        // Сервер.
++
++        private static int Serve(string path, string[] args, Func<int> build)
++        {
++            _ = setsid();
++            Warm.Enabled = true;
++            string identity = Identity(args);
++
++            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
++            File.Delete(path);
++            listener.Bind(new UnixDomainSocketEndPoint(path));
++            listener.Listen();
++
++            // Ответ чистой сборки: предупреждения повторяются и при тёплых, их набор там обязан быть тем же.
++            string output = null, errors = null;
++            while (true)
++            {
++                if (!listener.Poll(s_idle, SelectMode.SelectRead))
++                {
++                    File.Delete(path);
++                    return 0;
++                }
++                using Socket connection = listener.Accept();
++                using var stream = new NetworkStream(connection);
++                using var reader = new BinaryReader(stream);
++                using var writer = new BinaryWriter(stream);
++                string requested = reader.ReadString();
++
++                int code;
++                if (requested != identity)
++                {
++                    code = CleanRequired;
++                    output = "arguments, compiler or referenced files changed";
++                }
++                else if (output == null)
++                {
++                    var outputText = new StringWriter();
++                    var errorText = new StringWriter();
++                    Console.SetOut(outputText);
++                    Console.SetError(errorText);
++                    code = build();
++                    output = outputText.ToString();
++                    errors = errorText.ToString();
++                }
++                else
++                {
++                    code = Update(ref output);
++                }
++
++                bool stop = code != 0 || Session == null;
++                // Место освобождается до ответа: клиент сразу запустит на нём новый сервер.
++                if (stop)
++                    File.Delete(path);
++                writer.Write(code);
++                writer.Write(output);
++                writer.Write(code == CleanRequired ? "" : errors);
++                writer.Flush();
++                if (stop)
++                    return 0;
++                GC.Collect();
++            }
++        }
++
++        private static int Update(ref string output)
++        {
++            long start = Stopwatch.GetTimestamp();
++            PhaseTimes.Reset();
++            try
++            {
++                Session.Update();
++            }
++            catch (Exception e)
++            {
++                // Любая ошибка здесь это повод собрать начисто, а не ошибка сборки.
++                Exception cause = e is AggregateException { InnerException: Exception inner } ? inner : e;
++                output = cause is CleanBuildRequiredException ? cause.Message : cause.ToString();
++                return CleanRequired;
++            }
++            PhaseTimes.Write();
++            Log("warm", ((int)Stopwatch.GetElapsedTime(start).TotalMilliseconds).ToString());
++            return 0;
++        }
++
++        [LibraryImport("libc")]
++        private static partial int setsid();
++    }
++}

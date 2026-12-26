@@ -164,3 +164,7 @@ run = ["dotnet build ilc/measure.cs -p:UseSharedCompilation=false -v q -c Releas
 [tasks."ilc:report"]
 description = "docs/incremental-ilc.md по ilc/results, -- --check сверяет готовый с данными"
 run = "dotnet run --file ilc/report.cs --"
+
+[tasks."ilc:check"]
+description = "Сверить тёплый ILC с чистой сборкой опубликованным ILC на наборе правок: -- [--subject lab] [--ilc папка] [--planted]"
+run = "dotnet run --file ilc/check.cs --"

@@ -82,16 +82,23 @@ internal static class Ilc
             return;
         if (!Directory.Exists(Stock))
             Restore(Prepare(Subject.Find("hello")), Subject.Find("hello"));
+        Compile("artifacts/ilc/bin", "ilc");
+        Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
+        File.WriteAllText(stamp, state);
+    }
+
+    /// <summary>Собирает исходники как есть в папку <paramref name="output"/>, промежуточные файлы в artifacts/obj/<paramref name="name"/>.</summary>
+    public static string Compile(string output, string name)
+    {
         Host.Run("dotnet",
         [
             "publish", "-m:3", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:SfahDisabled=true", "-noAutoResponse", "-v", "q", "-clp:ErrorsOnly", "-c", "Release",
             "-r", "linux-x64", Path.Combine(Source, "src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompiler.csproj"),
             $"-p:DirectoryBuildPropsPath={Host.At("ilc/build/Ilc.props")}", $"-p:DirectoryBuildTargetsPath={Host.At("ilc/build/Ilc.targets")}",
             "-p:ImportDirectoryPackagesProps=false", "-p:DotNetBuildSourceOnly=true", "-p:PublishAot=true",
-            $"-p:OutputPath={Host.At("artifacts/obj/ilc/bin/")}", $"-p:PublishDir={Tools}/",
+            $"-p:IlcObj={Host.At($"artifacts/obj/{name}/")}", $"-p:OutputPath={Host.At($"artifacts/obj/{name}/bin/")}", $"-p:PublishDir={Host.At(output)}/",
         ]);
-        Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
-        File.WriteAllText(stamp, state);
+        return Host.At(output);
     }
 
     private static IEnumerable<string> Sources() =>
