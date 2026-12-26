@@ -1095,6 +1095,217 @@ fn build_is_byte_identical_to_stock_and_notices_resources() {
     });
 }
 
+/// Генератор, который видит пути: пишет их в `#line` внутри метода с лямбдами и await, как это делает Razor.
+const PATHS_GENERATOR: &str = r##"using System.Linq;
+using Microsoft.CodeAnalysis;
+
+[Generator]
+public sealed class PathGenerator : IIncrementalGenerator
+{
+    public void Initialize(IncrementalGeneratorInitializationContext context) =>
+        context.RegisterSourceOutput(context.CompilationProvider, static (output, compilation) =>
+        {
+            var path = compilation.SyntaxTrees.First(tree => tree.FilePath.EndsWith("Core.cs")).FilePath;
+            output.AddSource("Paths.g.cs", $$"""
+                namespace Core;
+                public static class Mapped
+                {
+                    public static async System.Threading.Tasks.Task<int> Run(int seed)
+                    {
+                        var before = seed + 1;
+                        System.Func<int, int> first = x => x + before;
+                #line 5 "{{path}}"
+                        var middle = first(before);
+                #line default
+                        await System.Threading.Tasks.Task.Yield();
+                #line 7 "{{path}}"
+                        System.Func<int, int> second = x => { var inner = x * middle; return inner + before; };
+                #line hidden
+                        await System.Threading.Tasks.Task.Delay(0);
+                        return second(middle);
+                    }
+                }
+                file static class LocalInGenerated { public static int Value => 1; }
+                """);
+        });
+}
+"##;
+
+impl Bench {
+    /// Всё, что пишет компилятор: сборки, ссылочные сборки, PDB и документация.
+    fn outputs(&self, root: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut files = Vec::new();
+        for project in fs::read_dir(root).unwrap() {
+            let project = project.unwrap().path();
+            let folder = project.join("obj/Debug").join(self.framework);
+            for folder in [folder.join("ref"), folder] {
+                let Ok(entries) = fs::read_dir(&folder) else {
+                    continue;
+                };
+                for path in entries.map(|entry| entry.unwrap().path()) {
+                    if ["dll", "pdb", "xml"]
+                        .iter()
+                        .any(|kind| path.extension().is_some_and(|found| found == *kind))
+                    {
+                        files.push((
+                            path.strip_prefix(root).unwrap().display().to_string(),
+                            fs::read(&path).unwrap(),
+                        ));
+                    }
+                }
+            }
+        }
+        files.sort();
+        assert!(!files.is_empty());
+        files
+    }
+
+    /// Собирает решение в двух worktree с путями разной длины и сверяет второй со стоковым csc на том же месте.
+    /// Возвращает, сколько его проектов не пришлось компилировать.
+    fn build_in_second_worktree(&self, prepare: impl Fn(&Path)) -> String {
+        let create = |name: &str| {
+            let root = self.worktree(name);
+            prepare(&root);
+            root
+        };
+        let second = create("the-second-worktree");
+        let output = self.stock_build(&second);
+        assert!(output.status.success(), "{}", text(&output));
+        let stock = self.outputs(&second);
+        fs::remove_dir_all(&second).unwrap();
+
+        let first = create("a");
+        let output = self.build(&first, None);
+        assert!(output.status.success(), "{}", text(&output));
+        create("the-second-worktree");
+        let output = self.build(&second, None);
+        assert!(output.status.success(), "{}", text(&output));
+        let ours = self.outputs(&second);
+        let names = |files: &[(String, Vec<u8>)]| {
+            files.iter().map(|file| file.0.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&stock), names(&ours));
+        let different: Vec<_> = stock
+            .iter()
+            .zip(&ours)
+            .filter(|(stock, ours)| stock != ours)
+            .map(|(stock, _)| &stock.0)
+            .collect();
+        assert!(
+            different.is_empty(),
+            "отличаются от стоковых: {different:?}"
+        );
+        let status = text(&self.sfah(&second, &["status"]));
+        let line = status
+            .lines()
+            .find(|line| line.contains("the-second-worktree:"))
+            .unwrap_or_else(|| panic!("{status}"));
+        // Почему проект не перенесён, воркер пишет в журнал.
+        let logs: String = fs::read_dir(self.temp.path().join("home/logs"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("roslyn")
+            })
+            .map(|path| fs::read_to_string(path).unwrap())
+            .collect();
+        format!("{}\n{logs}", line.split("from cache ").nth(1).unwrap())
+    }
+}
+
+/// Пути второго worktree другой длины, и коммит у него свой, но заново он ничего не компилирует: в PDB, вложенных исходниках,
+/// `#line`, именах file-типов и отметках ссылок пути и хеши заменяются, а сборки подписываются заново.
+#[test]
+fn second_worktree_reuses_the_build_and_matches_stock() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_second_worktree(|root| {
+            let commit = if root.ends_with("a") { "1" } else { "2" }.repeat(40);
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                &format!("<SourceRevisionId>{commit}</SourceRevisionId><GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>CS1591</NoWarn><Nullable>"),
+            );
+            fs::write(root.join("Gen/Paths.cs"), PATHS_GENERATOR).unwrap();
+            fs::write(root.join("signing.snk"), include_bytes!("signing.snk")).unwrap();
+            replace(
+                &root.join("Core/Core.csproj"),
+                "<ItemGroup>",
+                "<PropertyGroup><SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>../signing.snk</AssemblyOriginatorKeyFile></PropertyGroup><ItemGroup>",
+            );
+            replace(&root.join("App/App.csproj"), "<OutputType>", "<DebugType>embedded</DebugType><EmbedAllSources>true</EmbedAllSources><OutputType>");
+            fs::write(
+                root.join("Core/Local.cs"),
+                "namespace Core;\nfile sealed class Local { public int Value = 7; }\npublic static class UsesLocal\n{\n    private static readonly int[] s_table = [1, 2, 3, 4, 5, 6, 7, 8, 9];\n    public static int Get(int index)\n    {\n#line 100 \"virtual.txt\"\n        return new Local().Value + s_table[index];\n#line default\n    }\n}\n",
+            )
+            .unwrap();
+        });
+        assert!(
+            cached.starts_with("3 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
+/// Настоящий Razor: номера тегов в созданном коде зависят от длины пути.
+#[test]
+fn second_worktree_reuses_razor_pages() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_second_worktree(|root| {
+            fs::write(root.join("Sample.slnx"), r#"<Solution><Project Path="Web/Web.csproj" /></Solution>"#).unwrap();
+            for folder in ["App", "Core", "Gen"] {
+                fs::remove_dir_all(root.join(folder)).unwrap();
+            }
+            let views = root.join("Web/Views");
+            fs::create_dir_all(&views).unwrap();
+            fs::write(root.join("Web/Web.csproj"), r#"<Project Sdk="Microsoft.NET.Sdk.Web" />"#).unwrap();
+            fs::write(root.join("Web/Program.cs"), "public static class Program { public static void Main() { } }\n").unwrap();
+            fs::write(root.join("Web/Shared.razor"), "@foreach (var item in new[] { 1, 2 })\n{\n    <p @onclick=\"() => _count += item\">@item @_count</p>\n}\n@code { private int _count; }\n").unwrap();
+            fs::write(views.join("_ViewImports.cshtml"), "@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers\n@inject IServiceProvider Services\n").unwrap();
+            for page in 0..12 {
+                // Страницы разной длины: у части номеров меняется и число цифр.
+                let forms = "<form asp-action=\"Save\" class=\"@name\"><a asp-action=\"@name\">@Services.GetHashCode()</a></form>\n".repeat(page * 3 + 1);
+                fs::write(
+                    views.join(format!("Page{page}.cshtml")),
+                    format!("@{{ var name = \"n\"; Func<int, string> f = x => x + name; }}\n{forms}@f(1)\n@foreach (var c in name) {{ <script src=\"/x.js\" asp-append-version=\"true\"></script> }}\n"),
+                )
+                .unwrap();
+            }
+        });
+        assert!(
+            cached.starts_with("1 of 1"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
+/// Путь попал в сам код App, а в PDB Core вложен файл из `#line`, которого нет среди входов. Перенести такие сборки точно нельзя,
+/// поэтому они компилируются, а Gen переносится.
+#[test]
+fn second_worktree_compiles_code_that_contains_its_path() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_second_worktree(|root| {
+            fs::write(root.join("Core/map.txt"), root.to_str().unwrap()).unwrap();
+            replace(&root.join("Core/Core.csproj"), "<ItemGroup>", "<PropertyGroup><EmbedAllSources>true</EmbedAllSources></PropertyGroup><ItemGroup>");
+            replace(&root.join("Core/Text.cs"), "    public static", "#line 1 \"map.txt\"\n    public static");
+            fs::write(
+                root.join("App/Where.cs"),
+                "public static class Where { public static string Am(int i, [System.Runtime.CompilerServices.CallerFilePath] string path = \"\") => path; public static string I() => Am(1); }\n",
+            )
+            .unwrap();
+        });
+        assert!(
+            cached.starts_with("1 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
 #[test]
 fn build_falls_back_to_stock_compiler() {
     Bench::each(|bench| {

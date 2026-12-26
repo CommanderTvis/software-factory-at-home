@@ -78,8 +78,9 @@ internal sealed class FileHashes
     private readonly ConcurrentDictionary<string, (Stamp Stamp, FileContent Content)> _known = new(StringComparer.Ordinal);
 
     /// <param name="MayInclude">В тексте есть <c>&lt;include</c>. Элемент ли это документации, решает <see cref="IncludedFiles"/>.</param>
+    /// <param name="MayNameFiles">В тексте есть директива <c>#line</c>. Файл, который она называет, компилятор может вложить в PDB.</param>
     /// <param name="WriteTicks">Время записи до чтения.</param>
-    public readonly record struct FileContent(string Hash, bool MayInclude, long WriteTicks);
+    public readonly record struct FileContent(string Hash, bool MayInclude, bool MayNameFiles, long WriteTicks);
 
     public FileContent Get(string path)
     {
@@ -89,17 +90,27 @@ internal sealed class FileHashes
             return known.Content;
 
         var bytes = File.ReadAllBytes(path);
+        var isCode = path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        // В UTF-16 те же буквы записаны иначе.
+        var isWide = isCode && bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
         var content = new FileContent(
-            Convert.ToHexStringLower(SHA256.HashData(bytes)),
-            path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && (bytes.AsSpan().IndexOf("<include"u8) >= 0
-                // В UTF-16 те же буквы записаны иначе.
-                || bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..]),
-            stamp.WriteTicks);
+            Convert.ToHexStringLower(SHA256.HashData(bytes)), isWide || isCode && bytes.AsSpan().IndexOf("<include"u8) >= 0,
+            isWide || isCode && HasLineDirective(bytes), stamp.WriteTicks);
 
         // Файл, записанный только что, может измениться ещё раз с той же меткой времени, такой хеш не запоминается.
         if (bytes.Length == stamp.Length && DateTime.UtcNow.Ticks - stamp.WriteTicks > TimeSpan.TicksPerSecond)
             _known[path] = (stamp, content);
         return content;
+    }
+
+    private static bool HasLineDirective(ReadOnlySpan<byte> bytes)
+    {
+        for (int next; (next = bytes.IndexOf("line"u8)) >= 0; bytes = bytes[(next + 4)..])
+        {
+            if (bytes[..next].TrimEnd(" \t"u8) is [.., (byte)'#'])
+                return true;
+        }
+        return false;
     }
 
     // Сколько бы раз файл ни проверяли, путь worktree в нём ищется однажды.

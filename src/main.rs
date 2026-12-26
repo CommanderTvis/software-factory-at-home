@@ -402,9 +402,10 @@ fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
         _ => (EXIT_FAILED, "not done"),
     };
     println!(
-        "{outcome}; checked {}; projects {}, {:.1} s",
+        "{outcome}; checked {}; projects {}, relocated from another build {}, {:.1} s",
         report::relative(&target.to_string_lossy(), &cwd, &root),
         response.projects,
+        response.cached_projects,
         response.milliseconds / 1000.0
     );
     match code {

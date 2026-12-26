@@ -54,7 +54,7 @@ internal sealed class MovedPdb
     /// <param name="rows">Число строк в таблицах самой сборки.</param>
     /// <param name="algorithm">Чем посчитана контрольная сумма PDB.</param>
     /// <exception cref="NotMovableException">Точный результат получить нельзя.</exception>
-    public static (byte[] Content, BlobContentId Id, ImmutableArray<byte> Hash) Move(
+    public static (BlobBuilder Content, BlobContentId Id, ImmutableArray<byte> Hash) Move(
         MetadataReader reader, PdbChanges changes, Func<MethodDefinitionHandle, Func<int, int>?> offsets, ImmutableArray<int> rows, HashAlgorithmName algorithm)
     {
         var pdb = new MovedPdb(reader, changes, offsets);
@@ -72,7 +72,7 @@ internal sealed class MovedPdb
             hash = [.. incremental.GetHashAndReset()];
             return BlobContentId.FromHash(hash);
         }).Serialize(content);
-        return (content.ToArray(), id, hash);
+        return (content, id, hash);
     }
 
     /// <summary>

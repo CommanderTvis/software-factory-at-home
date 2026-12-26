@@ -92,7 +92,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                 assembly = BuildAnalyzer(request, node, args, cancellationToken).Reference;
             if (request.Verbose)
                 report.Insert(0, $"{name}: {string.Join(", ", times)}\n");
-            var response = new Response { ExitCode = mismatched ? 1 : 0, Output = report.ToString() };
+            var response = new Response { ExitCode = mismatched ? 1 : 0, Output = report.ToString(), FromCache = fresh.FromCache };
             return (response, new Built(check.Reference, assembly));
         }
         finally

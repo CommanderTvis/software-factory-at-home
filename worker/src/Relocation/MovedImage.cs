@@ -202,7 +202,7 @@ internal static partial class MovedImage
     private static (DebugDirectoryBuilder Directory, byte[]? Pdb) MoveDebugDirectory(
         PEReader pe, ImmutableArray<DebugDirectoryEntry> entries, MetadataReader reader, byte[]? pdb, ImageChanges changes)
     {
-        (byte[] Content, BlobContentId Id, ImmutableArray<byte> Hash)? moved = null;
+        (BlobBuilder Content, BlobContentId Id, ImmutableArray<byte> Hash)? moved = null;
         var algorithm = new HashAlgorithmName(entries.Where(entry => entry.Type == DebugDirectoryEntryType.PdbChecksum)
             .Select(entry => pe.ReadPdbChecksumDebugDirectoryData(entry).AlgorithmName).FirstOrDefault("SHA256"));
         var embedded = entries.Where(entry => entry.Type == DebugDirectoryEntryType.EmbeddedPortablePdb).ToList();
@@ -241,15 +241,14 @@ internal static partial class MovedImage
                     directory.AddReproducibleEntry();
                     break;
                 case DebugDirectoryEntryType.EmbeddedPortablePdb:
-                    var content = new BlobBuilder();
-                    content.WriteBytes(moved!.Value.Content);
-                    directory.AddEmbeddedPortablePdbEntry(content, entry.MajorVersion);
+                    // Сжатый результат зависит от того, какими частями подан PDB, поэтому подаётся он сам, а не его копия.
+                    directory.AddEmbeddedPortablePdbEntry(moved!.Value.Content, entry.MajorVersion);
                     break;
                 default:
                     throw new NotMovableException($"запись {entry.Type} в отладочной папке");
             }
         }
-        return (directory, pdb is null ? null : moved?.Content);
+        return (directory, pdb is null ? null : moved?.Content.ToArray());
     }
 
     private static void MoveFieldAddresses(MemoryStream section, MetadataReader reader, CorHeader cor, SectionHeader text, int shift)

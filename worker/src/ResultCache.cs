@@ -90,6 +90,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         var sourceLink = parsed.SourceLink is { } link ? Path.GetFullPath(link, parsed.BaseDirectory ?? "/") : null;
         try
         {
+            // Вместе с исходником компилятор вкладывает в PDB и файлы из его #line, а в аргументах их нет.
+            if (!request.Check && parsed.EmbeddedFiles.Any(file => hashes.Get(file.Path).MayNameFiles))
+                return null;
             foreach (var path in Inputs(parsed, request.LibDir))
             {
                 Add(Portable(path));
