@@ -58,7 +58,7 @@ The worker was warmed with `sfah check --no-cache`, which leaves no results, no 
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/warm.tsv`, passport next to it.
 <!-- end -->
 
-A first check of OrchardCore is the one place where we are slower than stock: a solution of 260 projects that the worker has never seen, in a process that has already compiled a lot. The extra CPU time is spread over generators, reading and hashing files and binding bodies, and we found no single cause. The same column with dynamic PGO, which stock uses, shows that turning it on does not close the gap and costs far more elsewhere.
+A first check of OrchardCore is the one place where we are slower than stock: a solution of 260 projects that the worker has never seen, in a process that has already compiled a lot. The extra CPU time is spread over generators, reading and hashing files and binding bodies, and there is no single cause. The longest stretch is one generator of OrchardCore itself, `ShapeFactoryGenerator`: it runs over `OrchardCore.Tests` after everything else is done, so the other cores wait for it. It is slow with stock as well. The same column with dynamic PGO, which stock uses, shows that turning it on does not close the gap and costs far more elsewhere.
 
 `--no-cache` gives every project its own copy of all metadata on purpose, so that it depends on nothing shared. On a large solution this costs more than stock with shared metadata. It is the command for doubts, not the first check.
 
