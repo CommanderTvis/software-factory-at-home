@@ -5,7 +5,7 @@
 //   mise run profile:versions -- --before 6ced16e --runs 1   пробный прогон, данные не записываются
 //   mise run profile:versions:report [-- --check]            построить docs/merged-speed.md по данным или сверить его
 //
-// Круг одной версии: пустой кэш и новый демон, проверка первого дерева, проверка второго, правка тела, правка API, sfah link и dotnet build
+// Круг одной версии: пустой кэш и новый демон, проверка первого дерева, проверка второго, пять правок тела, пять правок API, sfah link и dotnet build
 // в обоих деревьях. Между кругами деревья возвращаются к виду после git clone и dotnet restore. Порядок версий в кругах чередуется.
 #:include ../scripts/lib/Probe.cs
 using System.Diagnostics;
@@ -14,6 +14,7 @@ using System.Globalization;
 using System.Text;
 
 const string Url = "https://github.com/nopSolutions/nopCommerce", Commit = "3df67943621acec9ce23a6067a0e720c698cc566", Solution = "src/NopCommerce.sln", Sdk = "11.0.100";
+const int Edits = 5;
 const string File_ = "src/Libraries/Nop.Services/Catalog/ProductService.cs";
 const string Method = "    public virtual async Task DeleteProductAsync(Product product)\n    {\n";
 (string Name, string Title)[] steps =
@@ -121,10 +122,17 @@ List<(string Step, double Seconds)> Round(string sfah)
     {
         Timed("first", sfah, ["check", Solution], trees[0]);
         Timed("second", sfah, ["check", Solution], trees[1]);
-        Insert(trees[0], Method, Method + "        ArgumentNullException.ThrowIfNull(product);\n");
-        Timed("body", sfah, ["check", Solution], trees[0]);
-        Insert(trees[0], Method, "    public virtual Task ProbeProductAsync(Product product) => Task.CompletedTask;\n\n" + Method);
-        Timed("api", sfah, ["check", Solution], trees[0]);
+        // Правка короткая, и один замер на круг тонет в шуме.
+        for (var edit = 1; edit <= Edits; edit++)
+        {
+            Insert(trees[0], Method, Method + "        ArgumentNullException.ThrowIfNull(product);\n");
+            Timed("body", sfah, ["check", Solution], trees[0]);
+        }
+        for (var edit = 1; edit <= Edits; edit++)
+        {
+            Insert(trees[0], Method, $"    public virtual Task Probe{edit}ProductAsync(Product product) => Task.CompletedTask;\n\n{Method}");
+            Timed("api", sfah, ["check", Solution], trees[0]);
+        }
         Probe.Run("git", ["checkout", "-q", "--", File_], trees[0]).Require();
         Probe.Run(sfah, ["link"], trees[0], environment).Require();
         Timed("build", "dotnet", ["build", Solution, "-v:q", "-clp:NoSummary"], trees[0]);
@@ -162,7 +170,7 @@ string Report()
     var text = new StringBuilder($"""
         # Speed of the merged version
 
-        Two versions of Software Factory at Home on nopCommerce ({Url}, commit `{Commit[..7]}`, {Solution}), SDK {session["sdk"]}. "Before" is commit `{session["before"]}`, the last one without relocated builds. "After" is the code of the passport. Times are seconds of the whole command: the median of {session["runs"]} runs, the smallest and the largest in parentheses. The versions take turns; every round starts with an empty cache and a new daemon, and the packages are already restored.
+        Two versions of Software Factory at Home on nopCommerce ({Url}, commit `{Commit[..7]}`, {Solution}), SDK {session["sdk"]}. "Before" is commit `{session["before"]}`, the last one without relocated builds. "After" is the code of the passport. Times are seconds of the whole command: the median of {session["runs"]} runs, the smallest and the largest in parentheses. Every run makes {Edits} edits of each kind, and all of them count. The versions take turns; every round starts with an empty cache and a new daemon, and the packages are already restored.
 
         | Step | Before | After | Change |
         |---|---|---|---|

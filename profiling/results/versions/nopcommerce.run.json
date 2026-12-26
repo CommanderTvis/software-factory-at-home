@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-26T17:10Z",
+      "date": "2026-12-26T17:30Z",
       "command": "mise run profile:versions -- --before 6ced16e --runs 3",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -27,6 +27,6 @@
     }
   ],
   "files": {
-    "nopcommerce.tsv": "2bcdf0d91ce237a1840237e29e0b08805566e2b03bdc0f8f0597906f60d24767"
+    "nopcommerce.tsv": "1e6d9c3a04b49a04c28fa1a14752266323fdfcf698aba0f76c925fa0c6de32be"
   }
 }
