@@ -1,0 +1,163 @@
+session	n	position	worktree	way	command	code	wall_s	cpu_s	peak_mb	error_count	errors	warning_codes
+cs01	26	first	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	104.38	200.398	1397	0		
+cs01	31	later	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	17.459	33.998	1318	0		
+cs01	34	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -f net10.0 -v:minimal -tl:off	0	35.559	68.964	1662	0		
+cs01	26	first	second	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	46.744	90.536	1940	0		
+cs01	26	first	first	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	53.958	98.834	1147	0		
+cs01	31	later	first	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	22.705	44.536	1140	0		
+cs01	34	later	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -f net10.0 -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.307	0.555	1155	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/11.0.100/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs01	26	first	second	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	27.47	52.408	1487	0		
+cs01	26	first	first	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	49.634	90.335	1181	0		
+cs01	31	later	first	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	20.904	40.736	1247	0		
+cs01	34	later	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -f net10.0 -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.225	0.384	1253	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/11.0.100/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs01	26	first	second	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	23.522	44.428	1416	0		
+cs01	26	first	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	35.414	63.429	1052	0		
+cs01	31	later	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	6.494	11.438	1502	0		
+cs01	34	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	18.966	34.637	1604	0		
+cs01	26	first	second	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	6.761	13.42	1377	0		
+cs03	6	first	first	build	dotnet build src/Spectre.Console/Spectre.Console.csproj -v:minimal -tl:off	0	34.759	64.93	723	0		
+cs03	11	later	first	build	dotnet build src/Spectre.Console.Tests/Spectre.Console.Tests.csproj -clp:ErrorsOnly -v:minimal -tl:off	0	18.869	37.08	970	0		
+cs03	6	first	second	build	dotnet build src/Spectre.Console/Spectre.Console.csproj -v:minimal -tl:off	0	21.99	42.589	1058	0		
+cs03	6	first	first	sfah	sfah check src/Spectre.Console/Spectre.Console.csproj --limit 0	0	16.735	27.161	485	0		
+cs03	11	later	first	sfah	sfah check src/Spectre.Console.Tests/Spectre.Console.Tests.csproj --limit 0	0	15.122	28.512	1063	0		
+cs03	6	first	second	sfah	sfah check src/Spectre.Console/Spectre.Console.csproj --limit 0	0	0.605	1.175	580	0		
+cs04	23	first	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	84.46	161.125	1025	0		
+cs04	27	later	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	11.236	22.188	1021	0		
+cs04	31	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	33.31	65.171	1318	0		
+cs04	39	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	3.912	7.693	1334	0		
+cs04	40	later	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	2.905	5.728	1280	0		
+cs04	23	first	second	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	33.399	64.625	1619	0		
+cs04	23	first	first	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	30.368	53.325	844	0		
+cs04	27	later	first	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	11.534	22.659	837	0		
+cs04	31	later	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.539	1.05	732	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs04	39	later	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.54	1.041	732	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs04	40	later	first	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	2.604	5.083	888	0		
+cs04	23	first	second	stock	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	20.661	38.977	996	0		
+cs04	23	first	first	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	30.049	52.716	774	0		
+cs04	27	later	first	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	10.073	19.816	776	0		
+cs04	31	later	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.666	1.261	675	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs04	39	later	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.679	1.312	675	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs04	40	later	first	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	2.447	4.619	819	0		
+cs04	23	first	second	stock-compile	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	19.864	37.684	974	0		
+cs04	23	first	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	24.117	38.825	545	0		
+cs04	27	later	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	0.479	0.585	541	0		
+cs04	31	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	17.661	32.392	995	0		
+cs04	39	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	4.022	7.551	1082	0		
+cs04	40	later	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	0.024	0.027	0	0		
+cs04	23	first	second	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	3.84	7.242	808	0		
+cs05	17	first	first	build	dotnet build Jellyfin.slnx -m -clp:NoSummary -v:minimal -tl:off	0	162.685	314.985	1467	0		CA1002 CA1008 CA1027 CA1033 CA1036 CA1069 CA1711 CA1721 CA1819 CA2100 CA2227
+cs05	17	first	second	build	dotnet build Jellyfin.slnx -m -clp:NoSummary -v:minimal -tl:off	0	95.944	183.654	1491	0		CA1002 CA1008 CA1027 CA1033 CA1036 CA1069 CA1711 CA1721 CA1819 CA2100 CA2227
+cs05	17	first	first	sfah	sfah check Jellyfin.slnx --limit 0	0	37.738	66.898	836	0		
+cs05	17	first	second	sfah	sfah check Jellyfin.slnx --limit 0	0	0.17	0.318	935	0		
+cs07	16	first	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	166.949	321.302	1753	0		
+cs07	16	first	second	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	73.822	143.479	2115	0		
+cs07	16	first	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	50.523	91.243	1380	0		
+cs07	16	first	second	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	13.498	26.591	1736	0		
+cs09	17	first	first	build	dotnet build src/Spectre.Console.Tests -f net11.0 -clp:ErrorsOnly -v:minimal -tl:off	0	18.322	35.046	972	0		
+cs09	23	later	first	build	dotnet build src/Spectre.Console.Tests -clp:ErrorsOnly -v:minimal -tl:off	0	35.41	70.421	1248	0		
+cs09	24	later	first	build	dotnet build src/Spectre.Console -f netstandard2.0 -clp:ErrorsOnly -v:minimal -tl:off	0	9.806	17.651	1239	0		
+cs09	28	later	first	build	dotnet build src/Spectre.Console.Ansi.Tests -clp:ErrorsOnly -v:minimal -tl:off	0	2.201	4.193	1266	0		
+cs09	17	first	second	build	dotnet build src/Spectre.Console.Tests -f net11.0 -clp:ErrorsOnly -v:minimal -tl:off	0	21.74	43.012	1607	0		
+cs09	17	first	first	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	18.962	31.278	741	0		
+cs09	23	later	first	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	1.451	2.39	739	0		
+cs09	24	later	first	sfah	sfah check src/Spectre.Console --limit 0	0	3.396	6.471	1089	0		
+cs09	28	later	first	sfah	sfah check src/Spectre.Console.Ansi.Tests --limit 0	0	3.558	6.852	1049	0		
+cs09	17	first	second	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	2.338	4.676	899	0		
+cs10	23	first	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	99.168	188.621	1210	0		
+cs10	26	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	1	46.005	89.667	1415	2	CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:188 | CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:202	
+cs10	30	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --no-restore -v:minimal -tl:off	0	17.183	33.368	1369	0		
+cs10	37	later	first	build	dotnet build src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj -m:1 -v:minimal -tl:off	0	5.282	9.821	1433	0		
+cs10	23	first	second	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	34.79	66.505	1714	0		
+cs10	23	first	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	48.457	88.281	1045	0		
+cs10	26	later	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	34.004	64.896	1205	2	CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:188 | CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:202	
+cs10	30	later	first	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --no-restore -p:RunAnalyzers=false -v:minimal -tl:off	0	14.053	27.503	1223	0		
+cs10	37	later	first	stock	dotnet build src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj -m:1 -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.673	1.282	748	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs10	23	first	second	stock	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	24.487	47.518	1131	0		
+cs10	23	first	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	42.038	75.961	1021	0		
+cs10	26	later	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	29.064	55.629	1250	2	CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:188 | CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:202	
+cs10	30	later	first	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --no-restore -p:RunAnalyzers=false -t:Compile -v:minimal -tl:off	0	14.492	28.082	1295	0		
+cs10	37	later	first	stock-compile	dotnet build src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj -m:1 -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.736	1.412	1158	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs10	23	first	second	stock-compile	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	25.816	49.842	1326	0		
+cs10	23	first	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	34.123	56.394	741	0		
+cs10	26	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	1	12.76	22.961	1056	2	CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:188 | CS1739@src/Quartz.Tests.Unit/Impl/AdoJobStore/SerialJobReservationSqliteTest.cs:202	
+cs10	30	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	1.55	2.863	920	0		
+cs10	37	later	first	sfah	sfah check src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj --limit 0	0	4.683	8.564	1234	0		
+cs10	23	first	second	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	7.379	13.258	1044	0		
+cs11	11	first	first	build	dotnet build Jellyfin.Server -v:minimal -tl:off	0	92.672	179.952	1121	0		
+cs11	14	later	first	build	dotnet build tests/Jellyfin.Server.Tests -v:minimal -tl:off	0	7.832	15.355	1226	0		
+cs11	19	later	first	build	dotnet build tests/Jellyfin.Server.Integration.Tests -v:minimal -tl:off	0	6.465	12.638	1238	0		
+cs11	33	later	first	build	dotnet build tests/Jellyfin.Server.Tests -v:minimal -tl:off	0	8.258	16.21	1201	0		
+cs11	11	first	second	build	dotnet build Jellyfin.Server -v:minimal -tl:off	0	36.779	72.033	1216	0		
+cs11	11	first	first	stock	dotnet build Jellyfin.Server -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	33.812	62.837	920	0		
+cs11	14	later	first	stock	dotnet build tests/Jellyfin.Server.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	5.284	10.411	987	0		
+cs11	19	later	first	stock	dotnet build tests/Jellyfin.Server.Integration.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	5.141	10.095	1001	0		
+cs11	33	later	first	stock	dotnet build tests/Jellyfin.Server.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	5.052	9.865	1037	0		
+cs11	11	first	second	stock	dotnet build Jellyfin.Server -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	0	15.564	29.518	1031	0		
+cs11	11	first	first	stock-compile	dotnet build Jellyfin.Server -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	32.779	61.654	1058	0		
+cs11	14	later	first	stock-compile	dotnet build tests/Jellyfin.Server.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	6.788	13.188	1092	0		
+cs11	19	later	first	stock-compile	dotnet build tests/Jellyfin.Server.Integration.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	4.023	7.858	1134	0		
+cs11	33	later	first	stock-compile	dotnet build tests/Jellyfin.Server.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	5.527	10.83	1149	0		
+cs11	11	first	second	stock-compile	dotnet build Jellyfin.Server -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	0	17.172	32.614	1175	0		
+cs11	11	first	first	sfah	sfah check --limit 0	0	31.34	52.671	782	0		
+cs11	14	later	first	sfah	sfah check tests/Jellyfin.Server.Tests --limit 0	0	6.98	13.423	1283	0		
+cs11	19	later	first	sfah	sfah check tests/Jellyfin.Server.Integration.Tests --limit 0	0	5.642	10.806	1313	0		
+cs11	33	later	first	sfah	sfah check tests/Jellyfin.Server.Tests --limit 0	0	0.236	0.295	800	0		
+cs11	11	first	second	sfah	sfah check --limit 0	0	0.159	0.27	927	0		
+cs12	9	first	first	build	dotnet build Spectre.Console.Tests -f net10.0 -v:minimal -tl:off	0	16.185	30.401	779	0		
+cs12	13	later	first	build	dotnet build Spectre.Console.Tests -v:minimal -tl:off	0	29.855	58.915	1105	0		
+cs12	9	first	second	build	dotnet build Spectre.Console.Tests -f net10.0 -v:minimal -tl:off	0	18.896	37.17	1082	0		
+cs12	9	first	first	sfah	sfah check --limit 0	0	17.648	30.147	846	0		
+cs12	13	later	first	sfah	sfah check --limit 0	0	7.05	13.341	1351	0		
+cs12	9	first	second	sfah	sfah check --limit 0	0	3.16	6.318	952	0		
+cs13	14	first	first	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	75.853	144.339	1206	0		
+cs13	15	later	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	35.792	69.972	1425	0		
+cs13	14	first	second	build	dotnet build src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj -v:minimal -tl:off	0	41.155	80.276	1574	0		
+cs13	14	first	first	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	22.515	36.879	550	0		
+cs13	15	later	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	17.308	31.877	1073	0		
+cs13	14	first	second	sfah	sfah check src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj --limit 0	0	3.56	6.615	803	0		
+cs14	6	first	first	build	dotnet build src/Jellyfin.LiveTv -v:minimal -tl:off	1	33.205	64.01	606	3	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410 | SA1612@MediaBrowser.Controller/Entities/BaseItem.cs:1407	
+cs14	8	later	first	build	dotnet build src/Jellyfin.LiveTv -v:minimal -tl:off	1	22.13	43.736	864	1	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260	
+cs14	11	later	first	build	dotnet build tests/Jellyfin.Controller.Tests -v:minimal -tl:off	0	3.727	7.108	832	0		
+cs14	12	later	first	build	dotnet build tests/Jellyfin.XbmcMetadata.Tests -v:minimal -tl:off	0	9.432	18.267	951	0		
+cs14	13	later	first	build	dotnet build tests/Jellyfin.Providers.Tests -v:minimal -tl:off	0	5.35	10.379	965	0		
+cs14	14	later	first	build	dotnet build tests/Jellyfin.LiveTv.Tests -v:minimal -tl:off	0	5.469	10.676	976	0		
+cs14	15	later	first	build	dotnet build tests/Jellyfin.Server.Implementations.Tests -v:minimal -tl:off	0	26.446	51.158	1133	0		
+cs14	6	first	second	build	dotnet build src/Jellyfin.LiveTv -v:minimal -tl:off	1	10.265	19.877	1038	3	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410 | SA1612@MediaBrowser.Controller/Entities/BaseItem.cs:1407	
+cs14	6	first	first	stock	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	10.639	19.723	547	2	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs14	8	later	first	stock	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	6.593	12.77	701	1	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260	
+cs14	11	later	first	stock	dotnet build tests/Jellyfin.Controller.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.516	0.927	606	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	12	later	first	stock	dotnet build tests/Jellyfin.XbmcMetadata.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.525	0.989	606	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	13	later	first	stock	dotnet build tests/Jellyfin.Providers.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.483	0.913	603	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	14	later	first	stock	dotnet build tests/Jellyfin.LiveTv.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.462	0.886	605	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	15	later	first	stock	dotnet build tests/Jellyfin.Server.Implementations.Tests -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	0.621	1.185	608	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	6	first	second	stock	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -v:minimal -tl:off	1	8.454	16.3	742	2	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs14	6	first	first	stock-compile	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	11.81	22.211	504	2	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs14	8	later	first	stock-compile	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	7.06	13.291	689	1	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260	
+cs14	11	later	first	stock-compile	dotnet build tests/Jellyfin.Controller.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.503	0.858	581	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	12	later	first	stock-compile	dotnet build tests/Jellyfin.XbmcMetadata.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.5	0.939	582	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	13	later	first	stock-compile	dotnet build tests/Jellyfin.Providers.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.56	1.055	584	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	14	later	first	stock-compile	dotnet build tests/Jellyfin.LiveTv.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.664	1.268	585	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	15	later	first	stock-compile	dotnet build tests/Jellyfin.Server.Implementations.Tests -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	0.529	1.005	587	1	NETSDK1004@../../../../../root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets:266	
+cs14	6	first	second	stock-compile	dotnet build src/Jellyfin.LiveTv -p:RunAnalyzers=false --no-restore -t:Compile -v:minimal -tl:off	1	8.465	16.226	799	2	CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs14	6	first	first	sfah	sfah check src/Jellyfin.LiveTv --limit 0	1	13.575	20.826	456	3	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260 | CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs14	8	later	first	sfah	sfah check src/Jellyfin.LiveTv --limit 0	1	1.299	1.968	532	1	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260	
+cs14	11	later	first	sfah	sfah check tests/Jellyfin.Controller.Tests --limit 0	0	4.143	7.675	885	0		
+cs14	12	later	first	sfah	sfah check tests/Jellyfin.XbmcMetadata.Tests --limit 0	0	5.197	10.048	951	0		
+cs14	13	later	first	sfah	sfah check tests/Jellyfin.Providers.Tests --limit 0	0	3.609	5.809	937	0		
+cs14	14	later	first	sfah	sfah check tests/Jellyfin.LiveTv.Tests --limit 0	0	3.173	4.607	952	0		
+cs14	15	later	first	sfah	sfah check tests/Jellyfin.Server.Implementations.Tests --limit 0	0	12.647	21.602	1133	0		
+cs14	6	first	second	sfah	sfah check src/Jellyfin.LiveTv --limit 0	1	1.683	3.189	713	3	CS0266@src/Jellyfin.LiveTv/Listings/XmlTvListingsProvider.cs:260 | CS1572@MediaBrowser.Controller/Entities/BaseItem.cs:1407 | CS1573@MediaBrowser.Controller/Entities/BaseItem.cs:1410	
+cs15	9	first	first	build	dotnet build src/Spectre.Console.Tests --nologo -v:minimal -tl:off	0	35.632	68.787	969	0		
+cs15	14	later	first	build	dotnet build src/Spectre.Console.Tests --no-restore --nologo -v:minimal -tl:off	0	10.481	20.851	1109	0		
+cs15	9	first	second	build	dotnet build src/Spectre.Console.Tests --nologo -v:minimal -tl:off	0	30.245	59.366	1186	0		
+cs15	9	first	first	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	18.541	30.834	814	0		
+cs15	14	later	first	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	0.342	0.382	702	0		
+cs15	9	first	second	sfah	sfah check src/Spectre.Console.Tests --limit 0	0	3.011	6.021	850	0		
+cs16	12	first	first	build	dotnet build src/Quartz.Examples.AspNetCore -v:minimal -tl:off	0	89.869	171.062	1194	0		
+cs16	12	first	second	build	dotnet build src/Quartz.Examples.AspNetCore -v:minimal -tl:off	0	46.687	90.592	1312	0		
+cs16	12	first	first	sfah	sfah check src/Quartz.Examples.AspNetCore --limit 0	0	27.936	45.11	557	0		
+cs16	12	first	second	sfah	sfah check src/Quartz.Examples.AspNetCore --limit 0	0	2.132	3.779	614	0		
+cs19	13	first	first	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	134.101	258.486	1564	0		
+cs19	13	first	second	build	dotnet build src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj -v:minimal -tl:off	0	71.225	139.03	1553	0		
+cs19	13	first	first	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	45.593	77.966	823	0		
+cs19	13	first	second	sfah	sfah check src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj --limit 0	0	14.949	28.451	1076	0		

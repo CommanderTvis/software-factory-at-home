@@ -1,0 +1,33 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T00:21Z",
+      "command": "dotnet run --file agents/replay.cs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "agents/replay.cs": "7387e908079b727fadccf845e07a05998c0b02ed",
+        "agents/shim.cs": "da9bc78467430869c00dc2108dc98be55a1cad76",
+        "agents/lib": "fe67eb7729f23b2531116710311872547a797cda",
+        "agents/tasks": "63263c636a236b3ad4fe71e28915a21e46f16f71",
+        "src": "a449b8146983d595738378d5e3f7e604483462dd",
+        "worker": "3faf3df4a7115904d37fa4fac30f3c23552cc687",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d"
+      },
+      "sources": {
+        "quartznet/quartznet": "https://github.com/quartznet/quartznet",
+        "jellyfin/jellyfin": "https://github.com/jellyfin/jellyfin",
+        "spectreconsole/spectre.console": "https://github.com/spectreconsole/spectre.console"
+      },
+      "limits": "2 cores, 12 GB, nothing else running",
+      "sfah": "sfah 0.1.0"
+    }
+  ],
+  "files": {
+    "replay.tsv": "f97296b74b8447f61d597c4200d4b2a439d6cc7b2417184c644f2d126268cd6c"
+  }
+}
