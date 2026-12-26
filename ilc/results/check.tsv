@@ -1,0 +1,39 @@
+subject	edit	same	outcome
+api	nothing	1	clean
+api	method body	1	warm
+api	back to the start	1	warm
+lab	nothing	1	clean
+lab	nothing	1	clean
+lab	nothing	1	clean
+lab	small method, inlined into its caller	1	warm
+lab	same method again	1	warm
+lab	large method	1	warm
+lab	large method calls a known method	1	warm
+lab	text	1	warm
+lab	two texts become one	1	warm
+lab	comment moves lines	1	warm
+lab	comment moves lines of a method with a removed branch	1	warm
+lab	renamed local	1	warm
+lab	property that switches a branch	1	warm
+lab	virtual method body	1	warm
+lab	generic method body	1	warm
+lab	async method body	1	warm
+lab	iterator body	1	warm
+lab	exception filter	1	warm
+lab	another exception type	1	warm
+lab	lambda body	1	warm
+lab	new lambda	1	clean
+lab	static initializer, array	1	clean
+lab	static initializer, text	1	clean
+lab	new method	1	clean
+lab	new type	1	clean
+lab	new generic instantiation	1	clean
+lab	new override	1	clean
+lab	another allocated type	1	clean
+lab	new framework call	1	clean
+lab	reflection on another type	1	clean
+lab	reflection with a warning	1	clean
+lab	attribute	1	clean
+lab	back to the start	1	warm
+lab	back to the start	1	warm
+lab	back to the start	1	warm

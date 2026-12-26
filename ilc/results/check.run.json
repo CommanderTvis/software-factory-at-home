@@ -1,0 +1,30 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T04:17Z",
+      "command": "mise run ilc:check -- --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "ilc/build": "e21de3f015d2c7808ebf78202aad2c0d81512db9",
+        "ilc/lib": "8174662d1af330e56af58670349c835796412527",
+        "ilc/patches": "3aa7a8f1f11cbec7951fc92c8cb426f15f034ff0",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/check.cs": "67111988341861da5ed6b5e83168763e8261f192",
+        "ilc/warm": "777854786971f1d2b563aa9354e410b0db854a6a",
+        "ilc/lab": "14ba2e2716b7c0fd5990d484c34a9e18673b48ad",
+        "ilc/planted": "58438e451dbc2034cefffea7c7015daeefd16f2a"
+      },
+      "sources": {},
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "check.tsv": "2f6182c358b4a74b052b085c6d96bf781ba7e3b4757cdf1d76d787861d32eb83"
+  }
+}

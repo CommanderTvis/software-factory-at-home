@@ -1,0 +1,4 @@
+bug	edit
+inlined-callers	small method, inlined into its caller
+stale-lines	comment moves lines of a method with a removed branch
+stale-strings	text
