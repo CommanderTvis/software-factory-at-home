@@ -1205,3 +1205,60 @@ fn worker_over_budget_is_asked_again_before_it_is_stopped() {
     assert_eq!(bench.compile("ok"), "compiled ok\n");
     assert_eq!(bench.count("worker "), 1);
 }
+
+/// Воркер Kotlin запускается только ради сборки с Kotlin, с кучей из бюджета, и живёт рядом с воркером Roslyn.
+/// На macOS настоящая Java 25 из общей папки оказалась бы раньше поддельной, поэтому только Linux.
+#[cfg(target_os = "linux")]
+#[test]
+fn kotlin_worker_starts_beside_the_other_with_a_share_of_the_budget() {
+    let bench = Bench::new();
+    for path in ["jdk/bin", "jdk/lib", "workers/kotlin", "trees/server/.git"] {
+        fs::create_dir_all(bench.path(path)).unwrap();
+    }
+    bench.write("jdk/release", "JAVA_VERSION=\"25.0.1\"\n");
+    bench.write("jdk/lib/modules", "");
+    bench.write("workers/kotlin/worker.jar", "");
+    bench.write("trees/server/settings.gradle.kts", "");
+    bench.write("trees/server/Main.kt", "");
+    let script = format!(
+        "#!/bin/sh\necho \"java $*\" >> '{root}/events'\nFAKE_DIR='{root}' FAKE_ARGS=\"$*\" exec '{program}' --ignored --exact fake_worker --nocapture\n",
+        root = bench.temp.path().display(),
+        program = env::current_exe().unwrap().display(),
+    );
+    bench.write("script", &script);
+    install(&bench.path("script"), &bench.path("jdk/bin/java"));
+    let check = |tree: &str| {
+        let output = bench
+            .sfah(&["check"])
+            .current_dir(bench.path("trees").join(tree))
+            .env("JAVA_HOME", bench.path("jdk"))
+            .env("HOME", bench.temp.path())
+            .env_remove("MISE_DATA_DIR")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", text(output));
+    };
+    check("main");
+    assert_eq!(bench.count("java "), 0);
+    check("server");
+    check("server");
+    assert_eq!(bench.count("worker "), 2);
+    let events = bench.events();
+    let started: Vec<_> = events.iter().filter(|e| e.starts_with("java ")).collect();
+    assert_eq!(started.len(), 1);
+    // 5/8 от 100 МБ.
+    assert!(started[0].contains(" -Xmx62m ") || started[0].starts_with("java -Xmx62m "));
+    assert!(started[0].contains("--disk "));
+    // Воркер отказал: Gradle здесь нет, поэтому ответа нет, а не «ошибок нет».
+    bench.write("trees/server/directive", "crash");
+    let output = bench
+        .sfah(&["check"])
+        .current_dir(bench.path("trees/server"))
+        .env("JAVA_HOME", bench.path("jdk"))
+        .env("HOME", bench.temp.path())
+        .env_remove("MISE_DATA_DIR")
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{}", text(output));
+}

@@ -947,15 +947,15 @@ impl Daemon {
                 return;
             }
             if worker.exited() {
-                break Some("завершился при запуске");
+                break Some("exited while starting");
             }
             if started.elapsed() > self.limits.worker_start {
-                break Some("не ответил после запуска");
+                break Some("did not answer after starting");
             }
             thread::sleep(Duration::from_millis(10));
         };
         if let Some(error) = error {
-            let message = format!("воркер {} {error}, журнал: logs/{0}.log", worker.id);
+            let message = format!("worker {} {error}, its log: logs/{0}.log", worker.id);
             self.log(&message);
             lock(&self.failures).insert(worker.id.clone(), (Instant::now(), message));
             self.retire(worker);

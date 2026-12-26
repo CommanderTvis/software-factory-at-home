@@ -382,8 +382,12 @@ fn check_gradle(root: &Path, args: &CheckArgs) -> io::Result<Gradle> {
         }
     };
     let started = std::time::Instant::now();
-    let built = kotlin::build(root, args.build.no_cache)?;
     let reason = refusal.lines().next().unwrap_or_default();
+    // Не отвечает и Gradle: тогда важно, почему отказался воркер.
+    let built = kotlin::build(root, args.build.no_cache).map_err(|error| {
+        let next = advice::next(&error).unwrap_or("./gradlew classes");
+        advice::advise(format!("{reason}; {error}"), next)
+    })?;
     let mut notes = vec![format!(
         "slow, because Gradle did this check instead of the worker: {reason}{}",
         if args.build.no_cache {
