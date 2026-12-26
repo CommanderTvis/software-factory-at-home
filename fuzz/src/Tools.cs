@@ -346,7 +346,7 @@ internal sealed partial class StockBuild(Settings settings, string directory) : 
         bool IsBlocked(string line) =>
             line.StartsWith(Outcome.Root, StringComparison.Ordinal)
                 ? state.Projects.Owner(line[(Outcome.Root.Length + 1)..]) is not { } owner ? stock.Blocked.Count > 0 : stock.Blocked.Contains(owner)
-                : stock.Blocked.Count > 0;
+                : stock.Blocked.Count > 0 && !stock.Lines.Contains(line);
     }
 
     [GeneratedRegex(@"^(?<at>.*?)(?<what>\b(?<level>error|warning) (?<id>[A-Z]+\d+):.*?)(?: \[(?<project>[^\]]*?)(?:::[^\]]*)?\])?$")]

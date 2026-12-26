@@ -1,29 +1,29 @@
 diff --git a/worker/src/ResultCache.cs b/worker/src/ResultCache.cs
-index 0f8c1d0..f6fba03 100644
+index 7cdad27..e68bcda 100644
 --- a/worker/src/ResultCache.cs
 +++ b/worker/src/ResultCache.cs
-@@ -73,6 +73,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+@@ -96,6 +96,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
          // Замены в переносимом ключе не зависят от того, скрывает ли корень PathMap.
          void Add(string value) => AddBoth(value, place?.ToPortable(value) ?? value);
  
 +        bool IsStored(string value) => request.Check && value.Contains(Path.Combine(directory, "objects"), StringComparison.Ordinal);
 +
-         Add(Format);
-         Add(request.WantReference ? "reference" : "");
-         Add(compilerVersion);
-@@ -85,7 +87,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+         // Путь в хранилище содержит хеш самой сборки.
+         string Common(string arg) => kindred is null || !ProjectPlans.IsReference(arg)
+             ? arg : kindred.Aggregate(arg, (text, pair) => text.Replace(pair.Key, "{portable}" + pair.Value, StringComparison.Ordinal));
+@@ -114,7 +116,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
              // Без PDB место, куда пишется сборка, на её содержимое не влияет.
              var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
              // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
--            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
-+            Add(isOutput ? "/out:" + Path.GetFileName(arg) : IsStored(arg) ? "/reference" : Portable(arg));
+-            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(Common(arg)));
++            Add(isOutput ? "/out:" + Path.GetFileName(arg) : IsStored(arg) ? "/reference" : Portable(Common(arg)));
          }
  
          // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
-@@ -98,6 +100,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
-                 return null;
-             foreach (var path in Inputs(parsed, request.LibDir))
-             {
+@@ -132,6 +134,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+                     Add(common);
+                     continue;
+                 }
 +                if (IsStored(path))
 +                    continue;
                  Add(Portable(path));
