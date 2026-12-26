@@ -98,7 +98,9 @@ internal sealed partial class State(ImmutableSortedDictionary<string, string> fi
             var file = Path.Combine(root, path);
             if (text is null)
             {
-                File.Delete(file);
+                // При сжатии файла могло не быть с самого начала, а вместе с ним и его папки.
+                if (File.Exists(file))
+                    File.Delete(file);
                 continue;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
