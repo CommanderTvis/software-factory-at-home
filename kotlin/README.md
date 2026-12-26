@@ -11,6 +11,7 @@ The worker is part of Software Factory at Home: `sfah check` uses it. Everything
 | `mise run kotlin:check -- <worktree>` | Checks a Kotlin/JVM project with the worker alone, without the daemon. The worker stays running; `-- --stop` ends it. Exit code 2 means "not supported, run Gradle" |
 | `mise run kotlin:verify` | Applies a series of edits in three worktrees and compares every answer with a clean Gradle build, then repeats it with each planted bug. The worker is restarted on the way and its states on disk are damaged |
 | `mise run kotlin:verify-cli` | Compares the built `sfah check` with a clean Gradle build: restarts, damaged states, refusals, C# next to Kotlin |
+| `mise run kotlin:coverage` | Counts how many popular projects each refusal hits |
 | `mise run kotlin:measure` | Repeats the measurement, several hours. Linux x64 with cgroup v1, root and 16 GB |
 | `mise run kotlin:report` | Rebuilds both documents from `results/`; `-- --check` only compares them |
 
@@ -37,4 +38,27 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 - If a library file is replaced under the same name, a new compiler instance is started: the old one keeps the previous file open.
 - If a source changes while it is being compiled, the answer is thrown away and the check starts again.
 
-The worker refuses, and Gradle has to answer, when a module has Java sources next to Kotlin, KSP or kapt, sources generated from other sources, or compiler options that point inside the worktree.
+## What still goes to Gradle
+
+Every line here is a defect to fix, not a boundary of the product. Until it is fixed, the worker refuses, `sfah check` runs Gradle and says so. One module of this kind sends the whole build to Gradle.
+
+The counts are from `mise run kotlin:coverage`: 96 Gradle builds among the 100 most starred Kotlin repositories on GitHub ([data](results/coverage.tsv)). They come from file lists and build files, without running the builds, so they are estimates, and one project can have several causes.
+
+| Cause | Projects | The only counted cause in | Why the worker refuses |
+|---|---|---|---|
+| Android | 86 | 10 | Tasks are named after build variants, and resource classes are generated |
+| KSP | 48 | 2 | The generator reads sources, so its output cannot be part of the plan |
+| Java next to Kotlin | 44 | 1 | Nothing compiles the Java files or tracks what Kotlin sees of them |
+| Multiplatform | 28 | 0 | Shared source sets are compiled for several targets, and only the JVM one has this incremental state |
+| kapt | 13 | 0 | As KSP, and it needs Java stubs first |
+
+None of these causes applies to 3 of the 96 projects. With Java, KSP and kapt done it would be 8, with Android too 68, with Multiplatform all 96. So Android comes first: without it the rest reaches few projects.
+
+These causes are not counted, because file lists do not show them:
+
+- Sources generated from other sources by any other task.
+- A compiler option with a path inside the worktree: nobody watches the file it names.
+- A library file or an unusual jar inside the repository on the class path.
+- Sources that Gradle filters, so that they are not every `.kt` file of the source folders.
+- A Gradle build in a subfolder that uses files of the repository outside that folder: its plan would hold full paths of one worktree.
+- Windows, where the worker does not run, and machines without a JDK 21 or newer.
