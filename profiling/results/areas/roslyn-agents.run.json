@@ -1,0 +1,38 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-25T21:19Z",
+      "command": "mise run profile:areas -- --subject roslyn --edit agents --runs 1 --shots 10",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
+        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
+        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas": "c0f8e65a207d91a68075da1afe093082b3afdf5a",
+        "profiling/lib": "e8dbefcdd137eeafa927f594519ea8e9f5f25ca8",
+        "profiling/tool": "9829b9ab12830f2f5c6ce9d5a92deda4df5138aa",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      },
+      "sdk": "11.0.100",
+      "runs": "1",
+      "files": "1173",
+      "edit": "second worktree: Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;; agent 1: Binder/LookupResult.cs: _ = _symbolList.Count;; agent 2: Symbols/ConstraintsHelper.cs: _ = builder.Count;"
+    }
+  ],
+  "files": {
+    "roslyn-agents.tsv": "11a3e6b1d556dfe97e91b9ff7849d07fb07a6361adc96950ad69cf51ac441c76",
+    "roslyn-agents.summary.tsv": "85688fa3481f74cd1da5d7009c05c3e1301ba21ac0e8275f3b8a8d8b68425cdc",
+    "roslyn-agents.requests.tsv": "d70e5c5f69d384a83fea8ec67fa202702d0d7909c3e18d571aa065348053bfea",
+    "roslyn-agents.processes.tsv": "2c35134e5a9b0281d54eeb07a7ab2ed34d42cd8f36323d70e2125cb55455d891",
+    "roslyn-agents.runs.tsv": "c4cb0871da91ba2d050aacaea010dde108dfd74b58d5c50ff8093f46e8fe858f"
+  }
+}

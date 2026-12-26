@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace MemProfile;
 
 /// <summary>
-/// Запускает команду несколько раз, каждый раз в новой cgroup, и записывает пик памяти и время.
+/// Запускает csc на одном проекте (<c>--case</c>) или сервер компиляции на решении (<c>--server</c>) несколько раз, каждый раз в новой cgroup, и записывает пик памяти и время.
 /// Пик cgroup включает страницы ядра и файлов, поэтому рядом пишется пик анонимной памяти процесса: его уже не отнять без свопа.
 /// </summary>
 internal static class Measure
@@ -48,26 +48,34 @@ internal static class Measure
         var cpuGroup = group.Replace("/memory/", "/cpuacct/");
         Directory.CreateDirectory(group);
         Directory.CreateDirectory(cpuGroup);
+        var pipe = $"memprofile-{Environment.ProcessId}-{Path.GetFileName(group)}";
+        var environment = options.All("--env").Select(pair => pair.Split('=', 2)).ToArray();
+        ProcessStartInfo With(ProcessStartInfo start)
+        {
+            start.RedirectStandardOutput = start.RedirectStandardError = true;
+            foreach (var pair in environment)
+                start.Environment[pair[0]] = pair[1];
+            return start;
+        }
         try
         {
             File.WriteAllText(Path.Combine(group, "memory.limit_in_bytes"), limit.ToString(CultureInfo.InvariantCulture));
             // Процесс входит в группу до запуска команды, поэтому учитывается вся его память.
-            var start = new ProcessStartInfo("/bin/sh") { RedirectStandardOutput = true, RedirectStandardError = true };
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add($"echo $$ > {group}/cgroup.procs; echo $$ > {cpuGroup}/cgroup.procs; exec \"$@\"");
-            start.ArgumentList.Add("sh");
-            foreach (var argument in options.Command)
-                start.ArgumentList.Add(argument);
-            foreach (var pair in options.All("--env"))
-                start.Environment[pair[..pair.IndexOf('=')]] = pair[(pair.IndexOf('=') + 1)..];
+            var folder = options.Get("--case");
+            string[] command = folder is not null ? Compiler(options, folder) : ["dotnet", "exec", Path.Combine(options.Get("--roslyn")!, "VBCSCompiler.dll"), $"-pipename:{pipe}"];
+            var start = With(new ProcessStartInfo("/bin/sh", ["-c", $"echo $$ > {group}/cgroup.procs; echo $$ > {cpuGroup}/cgroup.procs; exec \"$@\"", "sh", .. command]));
+            if (folder is not null)
+                start.WorkingDirectory = Target(folder);
 
             var watch = Stopwatch.StartNew();
             using var process = Process.Start(start)!;
             var output = process.StandardOutput.ReadToEndAsync();
             var errors = process.StandardError.ReadToEndAsync();
+            // Клиенты сервера остаются вне cgroup: интересна память сервера, а не запускающих процессов.
+            var clients = folder is null ? Task.Run(() => Solution(options, pipe, process, With)) : null;
             long anonymous = 0;
             var stat = Path.Combine(group, "memory.stat");
-            while (!process.WaitForExit(5))
+            while (!process.WaitForExit(5) && clients?.IsCompleted != true)
             {
                 foreach (var line in File.ReadLines(stat))
                 {
@@ -79,8 +87,16 @@ internal static class Measure
                 }
             }
             var elapsed = watch.Elapsed.TotalSeconds;
-            if (process.ExitCode != 0)
+            if (clients is not null)
+            {
+                clients.GetAwaiter().GetResult();
+                process.Kill();
+                process.WaitForExit();
+            }
+            else if (process.ExitCode != 0)
                 throw new InvalidOperationException($"код {process.ExitCode}: {output.Result}{errors.Result}");
+            else
+                File.WriteAllText(Path.Combine(File.ReadAllText(Path.Combine(folder!, "out")), "diagnostics.txt"), output.Result);
             var peak = long.Parse(File.ReadAllText(Path.Combine(group, "memory.max_usage_in_bytes")));
             var cpu = long.Parse(File.ReadAllText(Path.Combine(cpuGroup, "cpuacct.usage"))) / 1e9;
             return (peak / 1048576.0, anonymous / 1048576.0, elapsed, cpu);
@@ -92,6 +108,46 @@ internal static class Measure
                 try { Directory.Delete(group); Directory.Delete(cpuGroup); break; }
                 catch (Exception e) when (attempt < 50 && e is IOException) { Thread.Sleep(100); }
             }
+        }
+    }
+
+    /// <summary>Команда обычного csc для сохранённой компиляции.</summary>
+    private static string[] Compiler(Options options, string folder, params string[] extra) =>
+        ["dotnet", "exec", Path.Combine(options.Get("--roslyn")!, "csc.dll"), .. extra, "/noconfig", $"@{folder}/args.rsp"];
+
+    /// <summary>Готовит папку результата и возвращает рабочую папку компиляции.</summary>
+    private static string Target(string folder)
+    {
+        Directory.CreateDirectory(Path.Combine(File.ReadAllText(Path.Combine(folder, "out")), "ref"));
+        return File.ReadAllText(Path.Combine(folder, "cwd"));
+    }
+
+    /// <summary>Компилирует все проекты решения через один сервер компиляции, по <c>--parallel</c> сразу.</summary>
+    private static void Solution(Options options, string pipe, Process server, Func<ProcessStartInfo, ProcessStartInfo> with)
+    {
+        Thread.Sleep(1000);
+        Parallel.ForEach(Directory.GetDirectories(options.Get("--server")!), new ParallelOptions { MaxDegreeOfParallelism = options.Int("--parallel", 4) }, folder =>
+        {
+            var command = Compiler(options, folder, $"/shared:{pipe}", "/keepalive:600");
+            var start = with(new ProcessStartInfo(command[0], command[1..]) { WorkingDirectory = Target(folder) });
+            using var client = Process.Start(start)!;
+            var errors = client.StandardError.ReadToEndAsync();
+            var output = client.StandardOutput.ReadToEnd();
+            client.WaitForExit();
+            if (client.ExitCode != 0)
+                throw new InvalidOperationException($"ошибка в {folder}: {output}{errors.Result}");
+            File.WriteAllText(Path.Combine(File.ReadAllText(Path.Combine(folder, "out")), "diagnostics.txt"), output);
+        });
+        // Клиент, который не дождался сервера, компилирует сам, и замер теряет смысл.
+        if (server.HasExited)
+            throw new InvalidOperationException("сервер компиляции завершился");
+        // Остаток после решения: сразу и после простоя, когда сервер сам собирает мусор (через 30 секунд без запросов).
+        if (options.Get("--idle") is { } seconds)
+        {
+            string Anonymous() => File.ReadLines($"/proc/{server.Id}/status").First(line => line.StartsWith("RssAnon", StringComparison.Ordinal));
+            var now = Anonymous();
+            Thread.Sleep(TimeSpan.FromSeconds(int.Parse(seconds, CultureInfo.InvariantCulture)));
+            File.WriteAllText(options.Get("--idle-log")!, $"сразу: {now}\nчерез {seconds} с: {Anonymous()}\n");
         }
     }
 

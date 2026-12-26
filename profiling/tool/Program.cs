@@ -22,8 +22,13 @@ namespace MemProfile
             memprofile prepare <папка capture> <папка cases> <папка результатов компиляции>
             memprofile compile --roslyn <папка> [--parallel N] [--timeline файл] [--live файл] [--dump фаза,..] [--dump-inside фаза=мс] [--dump-dir папка]
                                [--touch фаза --touch-out файл] [--no-gc МБ] <папка case>...
-            memprofile measure --label <имя> --runs <N> --out <файл> [--env K=V]... [--check <папка> --sums <файл> [--random проект]...] -- <команда>
+            memprofile measure --label <имя> --runs <N> --out <файл> --roslyn <папка> (--case <папка> | --server <папка cases> --parallel N [--idle с --idle-log файл])
+                               [--env K=V]... [--check <папка> --sums <файл> [--random проект]...]
             memprofile heap <дамп> [--touched файл] [--top N]
+            memprofile areas <дамп> [--types файл] | --probe <дамп>
+            memprofile methods <pid> <Тип.Метод>...
+            memprofile noemit --roslyn <папка>
+            memprofile errors --roslyn <папка>
             memprofile chart <файл.svg> (<заголовок> <timeline.tsv> <live.tsv>)...
             memprofile alloc <трасса.nettrace> [--dump дамп] [--top N]
             """;
@@ -36,9 +41,13 @@ namespace MemProfile
                 case "prepare": return Cases.Prepare(options.Rest[0], options.Rest[1], options.Rest[2]);
                 case "measure": return Measure.Run(options);
                 case "heap": return HeapReport.Run(options);
+                case "areas": return Areas.Run(options);
+                case "methods": return Methods.Run(options);
                 case "chart": return Chart.Run(options);
                 case "alloc": return AllocReport.Run(options);
                 case "compile":
+                case "noemit":
+                case "errors":
                     // Сборки компилятора лежат вне папки инструмента, поэтому варианты Roslyn меняются аргументом.
                     var roslyn = Path.GetFullPath(options.Get("--roslyn")!);
                     AssemblyLoadContext.Default.Resolving += (context, name) =>
@@ -46,7 +55,7 @@ namespace MemProfile
                         var path = Path.Combine(roslyn, name.CultureName ?? "", name.Name + ".dll");
                         return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
                     };
-                    return CompileHost.Run(options, roslyn);
+                    return args[0] == "noemit" ? NoEmit.Run(roslyn) : args[0] == "errors" ? ErrorsOnly.Run(roslyn) : CompileHost.Run(options, roslyn);
                 default:
                     Console.Error.WriteLine(Usage);
                     return 2;

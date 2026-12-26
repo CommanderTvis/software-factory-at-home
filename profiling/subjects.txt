@@ -3,3 +3,4 @@
 roslyn - - -
 mudblazor https://github.com/MudBlazor/MudBlazor 20bd9d70faf0d3f47a26dec0afc1f13a0da7ac4f src/MudBlazor/MudBlazor.csproj -f net11.0
 orchard https://github.com/OrchardCMS/OrchardCore b9c4b2f23e56ef11fbdbd28603c871d1b0fc9deb src/OrchardCore.Cms.Web/OrchardCore.Cms.Web.csproj
+quartz https://github.com/quartznet/quartznet 12c8a2598aa9c7862061d31b4658cba970853526 src/Quartz/Quartz.csproj -f net10.0

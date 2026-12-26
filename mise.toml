@@ -104,8 +104,26 @@ description = "Построить docs/precompiled-roslyn.md по данным �
 run = "dotnet run --file profiling/startup-report.cs --"
 
 [tasks."profile:memory"]
-description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure chart)"
-run = "profiling/run.sh"
+description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure variants chart, сверка документа: check)"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/memory.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/memory", "dotnet artifacts/profiling/bin/memory/memory.dll"]
+
+[tasks."profile:areas"]
+description = "Чем занята память по ходу компиляции: сток, worktree, sfah (Linux, root): [-- --subject roslyn --edit body [шаг ...]]"
+depends = ["build"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/areas.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/areas", "dotnet artifacts/profiling/bin/areas/areas.dll"]
+
+[tasks."profile:solution"]
+description = "Сколько стоит ответ «компилируется ли» на решении nopCommerce: dotnet build, сток «только ошибки», sfah check (Linux, root): [-- --runs 5 [шаг ...]]"
+depends = ["build"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/solution.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/solution", "dotnet artifacts/profiling/bin/solution/solution.dll"]
+
+[tasks."profile:areas:doc"]
+description = "Построить profiling/AREAS.md по данным из profiling/results/areas, -- --check только сверяет"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/areas-doc.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/areas-doc", "dotnet artifacts/profiling/bin/areas-doc/areas-doc.dll"]
 
 [tasks.compat]
 description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
