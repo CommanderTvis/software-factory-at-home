@@ -1,6 +1,7 @@
 // Четыре способа узнать, компилируется ли решение, и шаги одного круга.
 // Подряд: первое дерево с нуля, второе дерево, снова второе после правки. Затем с нуля оба агента сразу и оба сразу после правок.
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 internal sealed class Round
 {
@@ -13,27 +14,78 @@ internal sealed class Round
 
 internal static class Rounds
 {
+    /// <summary>Меньше кругов — пробный прогон, так он и назван в паспорте.</summary>
+    public const int Final = 5;
+
     public static readonly string[] Ways = ["dotnet-build", "stock-errors", "sfah-check", "sfah-build"];
     public static readonly string[] Steps = ["first", "second", "second-again", "both", "both-again"];
 
     /// <summary>Код, от которого зависят числа.</summary>
     public static readonly string[] Code = [.. Provenance.Code, "profiling/solution.cs", "profiling/solution", "profiling/areas", "profiling/lib", "profiling/tool", "profiling/capture-csc.cs"];
 
-    private static readonly string s_sfah = Path.Combine(Toolchain.Repo, "artifacts/dist/bin/sfah");
+    public static readonly string Sfah = Path.Combine(Toolchain.Repo, "artifacts/dist/bin/sfah");
     // Путь короткий: адрес сокета в Linux не длиннее 108 знаков, а клон может лежать глубоко.
-    private const string Home = "/var/tmp/sfah-profile";
+    public const string Home = "/var/tmp/sfah-profile";
 
     /// <summary>Настройки как у разработчика: ничего от mise и от самого замера. Телеметрия выключена, чтобы не мерить сеть.</summary>
-    private static readonly (string, string)[] s_environment =
+    public static readonly (string, string)[] Settings =
     [
         .. Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name => name.StartsWith("SFAH_", StringComparison.Ordinal) || name.StartsWith("MSBUILD", StringComparison.Ordinal)).Select(name => (name, "")),
         ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("SFAH_HOME", Home),
     ];
 
     /// <summary>sfah link пишет импорт в папку расширений MSBuild. Здесь она своя, поэтому прочие способы и настройки пользователя его не видят.</summary>
-    private static readonly (string, string)[] s_linked = [.. s_environment, ("XDG_DATA_HOME", Home + "/data")];
+    private static readonly (string, string)[] s_linked = [.. Settings, ("XDG_DATA_HOME", Home + "/data")];
 
     private static string FileOf(string way, int run) => Path.Combine(Shop.Base, "runs", way, $"run{run}.json");
+
+    /// <summary>Правка с ошибкой типа в методе, который правит первый агент.</summary>
+    private static Edit Wrong => new(Shop.Project.File, Shop.Project.Again[0].Before, Shop.Project.Again[0].Before + "        int wrong = \"text\";\n");
+
+    /// <summary>
+    /// Справляется ли скрипт «только ошибки»: чистое решение проходит целиком, после правки в методе компилируется один проект,
+    /// после нового открытого метода ещё и зависимые, а ошибки те же, что у dotnet build.
+    /// </summary>
+    public static void HandlesStock()
+    {
+        Shop.Clean();
+        Shop.AddGenerated();
+        var (tree, method) = (Shop.Trees[0], Shop.Project.Difference.Before);
+        string[] found;
+        using (var side = new Side())
+        {
+            var host = new ErrorsHost(Shop.Project.Sdk, Settings, side.Inside);
+            (bool Failed, string Errors, int Projects, int Compiled, int Images) Check(string what)
+            {
+                Thread.Sleep(50);
+                var start = Clock.Now;
+                var result = host.Check(Path.Combine(Shop.Cases, "first"));
+                Console.WriteLine($"только ошибки, {what}: {Numbers.Two(Clock.Now - start)} с, скомпилировано {result.Compiled} из {result.Projects}{(result.Failed ? ", есть ошибки" : "")}");
+                return result;
+            }
+            if (Check("чистое решение") is var clean && (clean.Failed || clean.Compiled != Shop.Projects()))
+                throw new Refusal($"скрипт «только ошибки» не справился с решением:\n{Shell.Tail(clean.Errors)}");
+            Shop.Apply(Shop.Project.Again[0], tree);
+            if (Check("правка в методе") is var body && (body.Failed || body.Compiled != 1))
+                throw new Refusal($"после правки в методе нужен один проект:\n{Shell.Tail(body.Errors)}");
+            Shop.Apply(new Edit(Shop.Project.File, method, "public static int SfahAdded(int value) => value + 1;\n" + method), tree);
+            if (Check("новый открытый метод") is var surface && (surface.Failed || surface.Compiled < 2))
+                throw new Refusal($"новый метод должен дойти до зависимых:\n{Shell.Tail(surface.Errors)}");
+            Shell.Run("git", ["-C", tree, "checkout", "-q", "--", Shop.Project.File]);
+            Shop.Apply(Wrong, tree);
+            found = Errors(Check("ошибка типа").Errors);
+        }
+        Shop.Clean();
+        Shop.Apply(Wrong, tree);
+        var (_, output, errors) = Shell.Capture("dotnet", ["build", "--disable-build-servers", Shop.Project.Solution], tree, Settings);
+        var expected = Errors(output + errors);
+        Console.WriteLine($"ошибки dotnet build: {string.Join("; ", expected)}\nошибки скрипта: {string.Join("; ", found)}");
+        if (expected.Length == 0 || !expected.SequenceEqual(found))
+            throw new Refusal("ошибки скрипта и dotnet build разные");
+    }
+
+    private static string[] Errors(string text) =>
+        [.. Regex.Matches(text, @"([^/\s(]+\.cs\(\d+,\d+\)): error (CS\d+)").Select(m => $"{m.Groups[1].Value} {m.Groups[2].Value}").Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>Справляется ли sfah с решением: сколько проектов проверил, что нашёл, звал ли стоковый компилятор, видит ли ошибку.</summary>
     public static void Handles()
@@ -44,15 +96,15 @@ internal static class Rounds
         using (var side = new Side())
         {
             var start = Clock.Now;
-            var (code, text, errors) = Shell.Capture("sh", side.Inside(s_sfah, "check", Shop.Solution, "-v", "--json"), Shop.Trees[0], s_environment);
+            var (code, text, errors) = Shell.Capture("sh", side.Inside(Sfah, "check", Shop.Project.Solution, "-v", "--json"), Shop.Trees[0], Settings);
             output = text + errors;
             var kinds = side.Between(start, Clock.Now).SelectMany(s => s.Kinds).Select(k => k.Name).Distinct().ToArray();
             Console.WriteLine($"код {code}, {Numbers.Two(Clock.Now - start)} с, процессы: {string.Join(", ", kinds)}; у стока проектов {Shop.Projects()}");
             // Ошибка в сервисе должна найтись, иначе «чисто» ничего не значит.
-            Shop.Apply(new Edit(Shop.File, Shop.Again[0].Before, Shop.Again[0].Before + "        int wrong = \"text\";\n"), Shop.Trees[0]);
-            var broken = Shell.Capture("sh", side.Inside(s_sfah, "check", Shop.Solution), Shop.Trees[0], s_environment);
+            Shop.Apply(Wrong, Shop.Trees[0]);
+            var broken = Shell.Capture("sh", side.Inside(Sfah, "check", Shop.Project.Solution), Shop.Trees[0], Settings);
             Console.WriteLine($"с ошибкой: код {broken.Code}\n{Shell.Tail(broken.Output)}");
-            Shell.Capture(s_sfah, ["stop"], env: s_environment);
+            Shell.Capture(Sfah, ["stop"], env: Settings);
             File.WriteAllText(Path.Combine(Shop.Base, "handles.json"), output);
             if (code != 0 || JsonDocument.Parse(text).RootElement.GetProperty("projects").GetInt32() != Shop.Projects() || kinds.Any(k => k is "compiler server" or "csc"))
                 throw new Refusal($"sfah не справился с решением:\n{Shell.Tail(output)}");
@@ -67,11 +119,11 @@ internal static class Rounds
         {
             var round = new Round();
             Console.WriteLine($"{way} {run + 1}");
-            Series(way, round, [("first", [1], null), ("second", [2], null), ("second-again", [2], () => Shop.Apply(Shop.Again[1], Shop.Trees[1]))]);
+            Series(way, round, [("first", [1], null), ("second", [2], null), ("second-again", [2], () => Shop.Apply(Shop.Project.Again[1], Shop.Trees[1]))]);
             Series(way, round, [("both", [1, 2], null), ("both-again", [1, 2], () =>
             {
-                Shop.Apply(Shop.Again[0], Shop.Trees[0]);
-                Shop.Apply(Shop.Again[1], Shop.Trees[1]);
+                Shop.Apply(Shop.Project.Again[0], Shop.Trees[0]);
+                Shop.Apply(Shop.Project.Again[1], Shop.Trees[1]);
             })]);
             Directory.CreateDirectory(Path.GetDirectoryName(FileOf(way, run))!);
             File.WriteAllText(FileOf(way, run), JsonSerializer.Serialize(round, Json.Options));
@@ -87,9 +139,9 @@ internal static class Rounds
         if (way == "stock-errors")
             Shop.AddGenerated();
         if (way == "sfah-build")
-            Shell.Output(s_sfah, ["link"], Shop.Trees[0], s_linked);
+            Shell.Output(Sfah, ["link"], Shop.Trees[0], s_linked);
         using var side = new Side();
-        var hosts = new NoEmitHost?[2];
+        var hosts = new ErrorsHost?[2];
         foreach (var (step, agents, edit) in steps)
         {
             edit?.Invoke();
@@ -113,32 +165,35 @@ internal static class Rounds
             if (way.StartsWith("sfah-", StringComparison.Ordinal) && (kinds.Any(k => k is "compiler server" or "csc") || !kinds.Contains("worker")))
                 throw new Refusal("компилировал не sfah, а стоковый компилятор");
             if (way == "sfah-build")
-                Console.WriteLine($"    {Shell.Output(s_sfah, ["status"], Shop.Trees[0], s_environment).ReplaceLineEndings("; ")}");
+                Console.WriteLine($"    {Shell.Output(Sfah, ["status"], Shop.Trees[0], Settings).ReplaceLineEndings("; ")}");
         }
         if (way.StartsWith("sfah-", StringComparison.Ordinal))
-            Shell.Capture(s_sfah, ["stop"], env: s_environment);
+            Shell.Capture(Sfah, ["stop"], env: Settings);
     }
 
-    private static void Ask(string way, string step, int agent, Side side, NoEmitHost?[] hosts, Round round)
+    private static void Ask(string way, string step, int agent, Side side, ErrorsHost?[] hosts, Round round)
     {
         var tree = Shop.Trees[agent - 1];
         switch (way)
         {
             case "dotnet-build":
-                Shell.Output("sh", side.Inside("dotnet", "build", Shop.Solution), tree, s_environment);
+                Shell.Output("sh", side.Inside("dotnet", "build", Shop.Project.Solution), tree, Settings);
                 break;
             case "sfah-build":
-                Shell.Output("sh", side.Inside("dotnet", "build", Shop.Solution), tree, s_linked);
+                Shell.Output("sh", side.Inside("dotnet", "build", Shop.Project.Solution), tree, s_linked);
                 break;
             case "stock-errors":
                 // Свой процесс у каждого агента, у деревьев ничего общего. Процесс остаётся жить и помнит, с каким входом проект прошёл.
-                var host = hosts[agent - 1] ??= new NoEmitHost(s_environment, side.Inside, "errors");
-                int[] counts = [.. host.Compile(Path.Combine(Shop.Cases, Path.GetFileName(tree)))[2..].Select(int.Parse)];
+                var host = hosts[agent - 1] ??= new ErrorsHost(Shop.Project.Sdk, Settings, side.Inside);
+                var result = host.Check(Path.Combine(Shop.Cases, Path.GetFileName(tree)));
+                if (result.Failed)
+                    throw new Refusal($"скрипт «только ошибки» нашёл ошибки в чистом коде:\n{Shell.Tail(result.Errors)}");
+                Console.WriteLine($"    агент {agent}: проектов {result.Projects}, скомпилировано {result.Compiled}");
                 lock (round)
-                    round.Checked.Add([Array.IndexOf(Steps, step), agent, counts[0], counts[0] - counts[1], counts[2]]);
+                    round.Checked.Add([Array.IndexOf(Steps, step), agent, result.Projects, result.Projects - result.Compiled, result.Images]);
                 break;
             default:
-                var answer = JsonDocument.Parse(Shell.Output("sh", side.Inside(s_sfah, "check", Shop.Solution, "--json"), tree, s_environment)).RootElement;
+                var answer = JsonDocument.Parse(Shell.Output("sh", side.Inside(Sfah, "check", Shop.Project.Solution, "--json"), tree, Settings)).RootElement;
                 var (projects, cached, errors) = (answer.GetProperty("projects").GetInt32(), answer.GetProperty("cachedProjects").GetInt32(), answer.GetProperty("errors").GetInt32());
                 lock (round)
                     round.Checked.Add([Array.IndexOf(Steps, step), agent, projects, cached, 0]);
@@ -150,7 +205,7 @@ internal static class Rounds
     }
 
     /// <summary>Чужой сервер компиляции или узел MSBuild занял бы память и ядра.</summary>
-    private static void Quiet()
+    public static void Quiet()
     {
         var busy = Proc.All().Where(pid => Proc.Command(pid).Any(a => a.Contains("VBCSCompiler") || a.Contains("nodemode:") || a.Contains("sfah-worker-roslyn"))).ToArray();
         if (busy.Length > 0)
@@ -164,7 +219,11 @@ internal static class Rounds
     {
         var folder = Path.Combine(Toolchain.Repo, "profiling/results/solution");
         Directory.CreateDirectory(folder);
-        string At(string suffix) => Path.Combine(folder, "nopcommerce" + suffix);
+        // Пробный прогон не затирает окончательные данные, если они уже есть: он ложится рядом.
+        var file = Path.Combine(folder, Shop.Project.Name);
+        if (runs < Final && File.Exists(file + ".run.json") && !File.ReadAllText(file + ".run.json").Contains("\"stage\": \"pilot"))
+            file += ".pilot";
+        string At(string suffix) => file + suffix;
         List<object[]> course = [], summary = [], each = [], answers = [], alive = [];
         foreach (var way in ways)
         {

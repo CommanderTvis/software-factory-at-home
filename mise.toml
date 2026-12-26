@@ -115,7 +115,7 @@ env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build profiling/areas.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/areas", "dotnet artifacts/profiling/bin/areas/areas.dll"]
 
 [tasks."profile:solution"]
-description = "Сколько стоит ответ «компилируется ли» на решении nopCommerce: dotnet build, сток «только ошибки», sfah check (Linux, root): [-- --runs 5 [шаг ...]]"
+description = "Сколько стоит ответ «компилируется ли» на целом решении: dotnet build, сток «только ошибки», sfah check (Linux, root): [-- --project nopcommerce|osu|wasabi --runs 5 [шаг ...]] или [-- --pair nopcommerce,wasabi]"
 depends = ["build"]
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build profiling/solution.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/solution", "dotnet artifacts/profiling/bin/solution/solution.dll"]
