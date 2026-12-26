@@ -30,7 +30,7 @@ The version is the last commit that changed `src`, `worker`, `roslyn` or `Cargo.
 
 Next to each data file lies `<data>.run.json`. The bench writes it together with the rows: the command, date, machine, hashes of the code and the bench, project commits, SDK, number of runs and SHA-256 of the data. Rows reach the file one whole run at a time, so an interrupted measurement loses only the current run. The reports skip a file without a passport and refuse a file that has changed since it was measured.
 
-`"reconstructed": "yes"` marks data measured before passports existed; `evidence` lists what proves its origin. `stock.tsv` has no passport: its header names a commit that is not in this repository, so no document uses it.
+`"reconstructed": "yes"` marks data measured before passports existed; `evidence` lists what proves its origin. `stock.tsv` was measured by an earlier version of this bench, written in Python, which is no longer in the repository. The steps it has in common with the current bench are the same.
 
 `sfah-<version>.worker.tsv` holds the memory of the daemon's worker after each step.
 
@@ -92,3 +92,7 @@ The bench stops with a nonzero code if a step returned the wrong exit code, a ch
 Numbers from different VMs are not compared: the .NET garbage collector picks its heap size by the CPU cache. That is why the report prints a table per machine, and `stock-control.tsv` repeats stock on the VM where Software Factory at Home was measured.
 
 The bench is built before it runs, without a compiler server or MSBuild nodes: otherwise its own would live next to the measured ones (`bench/tool.sh`).
+
+## The stock compiler's output cache
+
+`mise run bench:cache` measures the file cache that the stock compiler has but leaves off (`ROSLYN_CACHE_PATH`), with and without `PathMap`, in two worktrees one after the other. It takes about three hours; `-- --repos eshop:1 --out /tmp/try.tsv` is a short trial. The data go to `bench/results/stock-cache/`. `mise run bench:cache:report` builds [docs/stock-cache.md](../docs/stock-cache.md) from them, and `-- --check` compares the document with the data.

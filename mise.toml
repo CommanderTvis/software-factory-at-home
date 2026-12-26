@@ -188,3 +188,15 @@ run = "dotnet run --file kotlin/check.cs --"
 [tasks."kotlin:report"]
 description = "docs/kotlinc-worktrees.md и kotlin/results.md по kotlin/results, -- --check сверяет готовые с данными"
 run = "dotnet run --file kotlin/report.cs --"
+
+[tasks."bench:cache"]
+description = "Замерить файловый кэш стокового компилятора (Linux, root), параметры после --"
+run = [
+  "dotnet build --disable-build-servers -v:q -nologo bench/stock-cache.cs",
+  # Своя подпапка: bench:report читает все таблицы прямо в bench/results.
+  '''sh -c 'case " $* " in *" --out "*) ;; *) set -- "$@" --out bench/results/stock-cache/stock-cache.tsv ;; esac; exec dotnet run --no-build --file bench/stock-cache.cs -- "$@"' bench''',
+]
+
+[tasks."bench:cache:report"]
+description = "Построить docs/stock-cache.md по готовым данным, --check сверяет"
+run = "dotnet run --file bench/stock-cache-report.cs --"

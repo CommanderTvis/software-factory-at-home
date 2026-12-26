@@ -1,0 +1,33 @@
+repo	mode	check	exit	result
+eshop	default	error-w1	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	default	error-w2	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	default	warning-w1	0	warning CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	default	warning-w2	0	warning CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	default	editorconfig	1	error CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	cache	error-w1	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	cache	error-w2	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	cache	warning-w1	0	warning CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	cache	warning-w2	0	warning CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	cache	editorconfig	0	nothing
+eshop	cache-pathmap	files	0	79 of 83; Identity.API.dll WebApp.dll WebAppComponents.dll WebhookClient.dll
+eshop	cache-pathmap	error-w1	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	cache-pathmap	error-w2	1	error CS0029 src/WebApp/Services/BasketService.cs(22,21)
+eshop	cache-pathmap	warning-w1	0	warning CS0219 src/WebApp/Services/BasketService.cs(22,13)
+eshop	cache-pathmap	warning-w2	0	nothing
+eshop	cache-pathmap	editorconfig	0	nothing
+quartz	default	error-w1	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	default	error-w2	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	default	warning-w1	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	default	warning-w2	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	default	editorconfig	1	error CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	cache	error-w1	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	cache	error-w2	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	cache	warning-w1	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	cache	warning-w2	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	cache	editorconfig	0	nothing
+quartz	cache-pathmap	files	0	188 of 198; Quartz.Dashboard.dll Quartz.Dashboard.pdb Quartz.Examples.AspNetCore.dll Quartz.Examples.AspNetCore.pdb Quartz.Jobs.dll Quartz.Jobs.pdb Quartz.Plugins.dll Quartz.Plugins.pdb Quartz.dll Quartz.pdb
+quartz	cache-pathmap	error-w1	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	cache-pathmap	error-w2	1	error CS0029 src/Quartz.Tests.Unit/CronFieldTest.cs(33,21)
+quartz	cache-pathmap	warning-w1	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	cache-pathmap	warning-w2	0	warning CS0219 src/Quartz.Tests.Unit/CronFieldTest.cs(33,13)
+quartz	cache-pathmap	editorconfig	0	nothing

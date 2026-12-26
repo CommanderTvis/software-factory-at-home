@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T05:48Z",
+      "command": "mise run bench:cache -- --repos eshop:3,quartz:2",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "bench/stock-cache.cs": "49435a209da3f59eca40632db1b3b5209a65ac1e",
+        "bench/repos.toml": "9dd718845f2bc83511ac662a8450803c6317bd04",
+        "scripts/lib/Provenance.cs": "740b43b987deffc247e374e0159b18930ba0978c"
+      },
+      "sources": {
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "quartz": "https://github.com/quartznet/quartznet@12c8a2598aa9c7862061d31b4658cba970853526"
+      },
+      "sdk_eshop": "11.0.100",
+      "sessions_eshop": "3 + 1 with the server log",
+      "sdk_quartz": "11.0.100",
+      "sessions_quartz": "2 + 1 with the server log",
+      "memory_cap_mb": "13312"
+    }
+  ],
+  "files": {
+    "stock-cache.tsv": "362ea1bdac083192ae7d4bd2b7ffa140cb6112acc0be68c013845aa5a8ce49ca",
+    "stock-cache-check.tsv": "76fce39124faf5a2fc9b4369d919fd8dc7d9fd869374c3c3b93c3ac61d6ef3e7"
+  }
+}

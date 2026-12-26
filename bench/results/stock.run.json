@@ -1,0 +1,53 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T02:55Z",
+      "command": "mise run bench -- --repos eshop --n 1 --sessions 2; mise run bench -- --repos eshop --n 2,4,8,16,30; mise run bench -- --repos quartz --n 1,2,4,8,16; mise run bench -- --repos orchard --n 1,2,4,8",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "bench/bench.py": "e0f8ab5fc63e5927e3ea96cd7e29def51788ae6e",
+        "bench/repos.toml": "9dd718845f2bc83511ac662a8450803c6317bd04"
+      },
+      "sources": {
+        "eshop": "https://github.com/dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "quartz": "https://github.com/quartznet/quartznet@12c8a2598aa9c7862061d31b4658cba970853526",
+        "orchard": "https://github.com/OrchardCMS/OrchardCore@61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+      },
+      "reconstructed": "yes",
+      "measured_from": "2026-12-25T11:25:27Z",
+      "measured_to": "2026-12-26T02:54:40Z",
+      "sdk": "10.0.404, 11.0.100",
+      "runs": "one row per run in the data; every worktree separately in walls_s"
+    },
+    {
+      "date": "2026-12-26T07:07Z",
+      "command": "mise run bench -- --repos orchard --variants project --n 8,16",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "bench/bench.py": "e0f8ab5fc63e5927e3ea96cd7e29def51788ae6e",
+        "bench/repos.toml": "9dd718845f2bc83511ac662a8450803c6317bd04"
+      },
+      "sources": {
+        "orchard": "https://github.com/OrchardCMS/OrchardCore@61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+      },
+      "reconstructed": "yes",
+      "measured_from": "2026-12-26T05:49:22Z",
+      "measured_to": "2026-12-26T06:25:13Z",
+      "sdk": "11.0.100",
+      "runs": "one row per run in the data; every worktree separately in walls_s"
+    }
+  ],
+  "files": {
+    "stock.tsv": "74cd36c8c92b64999ae0ab4667413add4fefbb1c4c487664ee083fd02150195d"
+  }
+}
