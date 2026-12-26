@@ -2,6 +2,8 @@
 // Подключается через #:include, команды даёт scripts/provenance.cs. Паспорт лежит рядом с первым файлом: данные.run.json.
 // Имён пользователя, машины и путей в нём нет. Код узнаётся по хешу папок в git, а не по коммиту: хеш папки не меняется,
 // когда коммит переносят на другую ветку.
+// Сама программа замера тоже записывается: её файл и всё, что он подключает через #:include. Изменения в них видны без того,
+// чтобы каждый замер называл свои файлы. В паспортах без этой записи сверяются только папки из code, они остаются годными.
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -44,10 +46,11 @@ internal static class Provenance
     /// <param name="sources">Имя и адрес с коммитом каждого измеренного проекта.</param>
     /// <param name="details">Остальное, без чего замер не повторить: SDK, число запусков.</param>
     public static string Write(IReadOnlyList<string> files, string command, IEnumerable<(string Name, string Value)> sources,
-        IEnumerable<(string Name, string Value)> details, string[]? code = null, bool append = false)
+        IEnumerable<(string Name, string Value)> details, string[]? code = null, bool append = false, [CallerFilePath] string caller = "")
     {
         code ??= Code;
-        if (Git(["status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
+        var program = Program(AppContext.GetData("EntryPointFilePath") as string ?? caller);
+        if (Git(["status", "--porcelain", "--", .. code, .. program]) is { Length: > 0 } changed)
             throw new Refusal($"замер на незакоммиченном коде не повторить:\n{changed}");
         var path = PathOf(files[0]);
         var sessions = append && File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path))!["sessions"]!.DeepClone().AsArray() : [];
@@ -59,6 +62,9 @@ internal static class Provenance
             ["code"] = Object(code.Select(name => (name, Git(["rev-parse", $"HEAD:{name}"])))),
             ["sources"] = Object(sources),
         };
+        // Паспорт из командной строки пишут за другую программу, и о ней здесь ничего не известно.
+        if (program.Length > 0)
+            session["program"] = Object(program.Select(name => (name, Git(["rev-parse", $"HEAD:{name}"]))));
         foreach (var (name, value) in details)
             session[name] = value;
         sessions.Add(session);
@@ -84,12 +90,42 @@ internal static class Provenance
             if (!File.Exists(file) || Hash(file) != (string?)hash)
                 throw new Refusal($"{file}: файл не тот, что получен замером");
         }
+        // Отчёты не обязаны спрашивать об устаревании, а об изменённой программе замера читатель должен узнать от любого из них.
+        if (Changed(passport, "program") is { Length: > 0 } program && s_warned.Add(path))
+            Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменилась программа замера: {string.Join(", ", program)}");
         return passport;
     }
 
-    /// <summary>Папки, код которых изменился после последнего захода.</summary>
-    public static string[] Outdated(JsonObject passport) =>
-        [.. passport["sessions"]!.AsArray()[^1]!["code"]!.AsObject().Where(p => Git(["rev-parse", $"HEAD:{p.Key}"], orEmpty: true) != (string?)p.Value).Select(p => p.Key)];
+    /// <summary>Папки и файлы программы замера, изменившиеся после последнего захода.</summary>
+    public static string[] Outdated(JsonObject passport) => [.. Changed(passport, "code").Union(Changed(passport, "program"))];
+
+    private static string[] Changed(JsonObject passport, string key) =>
+        passport["sessions"]!.AsArray()[^1]![key] is JsonObject known
+            ? [.. known.Where(p => Git(["rev-parse", $"HEAD:{p.Key}"], orEmpty: true) != (string?)p.Value).Select(p => p.Key)]
+            : [];
+
+    /// <summary>
+    /// Файл программы и всё, что он подключает, пути от корня. Без самого паспорта: он ничего не измеряет.
+    /// Пусто для scripts/provenance.cs и для файла вне репозитория.
+    /// </summary>
+    private static string[] Program(string entry)
+    {
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>();
+        var queue = new Queue<string>([Path.GetFullPath(entry)]);
+        while (queue.TryDequeue(out var file))
+        {
+            var name = Path.GetRelativePath(Root, file).Replace('\\', '/');
+            if (!seen.Add(file) || name.StartsWith("..", StringComparison.Ordinal) || !File.Exists(file) || name is "scripts/provenance.cs" or "scripts/lib/Provenance.cs")
+                continue;
+            found.Add(name);
+            foreach (var line in File.ReadLines(file).Where(line => line.StartsWith("#:include ", StringComparison.Ordinal)))
+                queue.Enqueue(Path.GetFullPath(line["#:include ".Length..].Trim(), Path.GetDirectoryName(file)!));
+        }
+        return [.. found];
+    }
+
+    private static readonly HashSet<string> s_warned = [];
 
     private static JsonObject Object(IEnumerable<(string Name, string Value)> pairs) => new(pairs.Select(p => KeyValuePair.Create(p.Name, (JsonNode?)p.Value)));
 
