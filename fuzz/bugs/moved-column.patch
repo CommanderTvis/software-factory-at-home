@@ -1,0 +1,13 @@
+diff --git a/worker/src/Relocation/MovedPdb.cs b/worker/src/Relocation/MovedPdb.cs
+index 4c9e259..799d940 100644
+--- a/worker/src/Relocation/MovedPdb.cs
++++ b/worker/src/Relocation/MovedPdb.cs
+@@ -257,7 +257,7 @@ internal sealed class MovedPdb
+             AddDocuments(MetadataTokens.GetRowNumber(point.Document));
+             if (point.IsHidden || SourceOf(point.Document)?.Text is not { HasMovedColumns: true } text)
+                 continue;
+-            var (start, end) = (text.MoveColumn(point.StartLine, point.StartColumn), text.MoveColumn(point.EndLine, point.EndColumn));
++            var (start, end) = (text.MoveColumn(point.StartLine, point.StartColumn), point.EndColumn);
+             if (start == point.StartColumn && end == point.EndColumn)
+                 continue;
+             isMoved = true;

@@ -14,6 +14,7 @@ mise run fuzz replay artifacts/fuzz/cases/<case>   # several cases or a whole fo
 mise run fuzz shrink artifacts/fuzz/cases/<case> --shrink-time 20m   # keep shrinking
 mise run fuzz public --self-check --time 30m   # a public solution with NuGet packages, pinned to a commit
 mise run fuzz repro fuzz/found fuzz/fixed   # write every repro.cs again from its case.json
+mise run fuzz builds --time 1h     # builds after `sfah link` against the stock csc, byte for byte
 mise run fuzz:prove                # test the fuzzer itself
 ```
 
@@ -45,6 +46,16 @@ With `--self-check` the worker gets `SFAH_VERIFY_INCREMENTAL=1` and compares eve
 
 The seed determines the edits, the branches and the steps chosen for the stock build. It does not determine the order of threads within a round: a case that did not repeat in three attempts is saved whole and marked as a probable race.
 
+## Builds
+
+`builds` checks the files that a build writes. It creates real git worktrees whose paths differ in length, contain one another, have spaces or letters outside ASCII, or are long enough to move a length in the metadata over 128 or 16384 bytes. All of them build the same code at once after `sfah link`, so most results are relocated from a neighbour. The solution gets random settings and code that bring the path into the files: embedded PDB and sources, documentation, signing, `PathMap`, resources, `CallerFilePath`, `#line`, a generator that writes the path in different places, Razor pages, and paths written by the author.
+
+The first build of a sequence is a real `dotnet build`, once with `sfah link` and once without. It also records the arguments of `csc`. The later steps start the compiler with these arguments directly, which is many times faster. Every step compares the assembly, the PDB, the reference assembly, the documentation, the messages and the exit code. Some worktrees run `sfah check` during the build, and its colour must be the same.
+
+The summary says how many results were relocated, copied and compiled, and why some were not relocated. If too few were relocated, or some builds went past the worker, the run is invalid: exit code 2.
+
+A difference is repeated with two builds on an empty cache and shrunk by files. The case holds `build.json`, `start` and both versions of the files in `files`. It has no `repro.cs`; `mise run fuzz replay` repeats it.
+
 ## A case
 
 A sequence that shows a difference is shrunk: first the steps, then projects, files, members and expressions. A quick compilation inside the fuzzer filters the candidates, and the real sfah with an empty cache accepts them. The result is in `artifacts/fuzz/cases`:
@@ -68,8 +79,11 @@ A case found in the real sfah and not fixed yet goes to `found`. Once fixed, it 
 - `unrecorded-fields` — the edit path does not remember which fields a file reads and writes;
 - `lost-project-boundary` — an edit in one project does not reach the files of another;
 - `stale-base` — a new root remembers the files of the previous one, so after a branch switch an edit is compared with an old state;
+- `moved-author-path` — a relocated build replaces a path that the author wrote in the source;
+- `moved-long-blob` — a relocated build reads blobs of 128 to 255 bytes at a wrong offset, as if their length took one byte;
+- `moved-column` — in a relocated PDB the end of a statement stays in the old column;
 - `no-incremental` — the edit path is not used at all, the run must become invalid.
 
-Bugs in `worker/src/Reuse/` and `Roots.cs` are searched for with `--self-check`. `mise run fuzz:prove <name>` tests one bug, `--jobs` sets how many are tested at once, `--time` how long one search may take and `--tries` how many seeds are tried.
+Bugs in `worker/src/Reuse/` and `Roots.cs` are searched for with `--self-check`, bugs in `worker/src/Relocation/` with `builds`. `mise run fuzz:prove <name>` tests one bug, `--jobs` sets how many are tested at once, `--time` how long one search may take and `--tries` how many seeds are tried.
 
 If the worker sources changed and a patch no longer applies, it has to be made again.

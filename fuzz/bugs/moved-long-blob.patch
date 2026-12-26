@@ -1,0 +1,13 @@
+diff --git a/worker/src/Relocation/MovedImage.Strings.cs b/worker/src/Relocation/MovedImage.Strings.cs
+index 91811a3..e0a91ea 100644
+--- a/worker/src/Relocation/MovedImage.Strings.cs
++++ b/worker/src/Relocation/MovedImage.Strings.cs
+@@ -104,7 +104,7 @@ internal static partial class MovedImage
+             if (length == 0)
+                 break;
+             var offset = MetadataTokens.GetHeapOffset(handle);
+-            var content = section.AsSpan(start + offset + (length < 0x80 ? 1 : length < 0x4000 ? 2 : 4), length).ToArray();
++            var content = section.AsSpan(start + offset + (length < 0x100 ? 1 : length < 0x4000 ? 2 : 4), length).ToArray();
+             if (attributes.Contains(handle))
+             {
+                 foreach (var (old, value, text) in strings)

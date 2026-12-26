@@ -33,14 +33,13 @@ internal static class BuildSketch
         (_, state, project) => Property(state, project, "<EmbedAllSources>true</EmbedAllSources>"),
         (_, state, project) => Property(state, project, "<GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591;CS1587</NoWarn>"),
         (random, state, project) => Property(state, project, $"<SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)../signing.snk</AssemblyOriginatorKeyFile>{(random.Next(3) == 0 ? "<PublicSign>true</PublicSign>" : "")}"),
-        (random, state, _) => Property(state, "Directory.Build.props", $"<PathMap>{Pick(random, "$(MSBuildThisFileDirectory)=/_/", "$(MSBuildProjectDirectory)=/src", "$(MSBuildThisFileDirectory)=./", "$(MSBuildThisFileDirectory)obj=/o,$(MSBuildThisFileDirectory)=/r/")}</PathMap>"),
         (_, state, project) => Property(state, project, "<ContinuousIntegrationBuild>true</ContinuousIntegrationBuild><DeterministicSourcePaths>true</DeterministicSourcePaths>"),
         (random, state, project) => Property(state, project, Pick(random, "<Optimize>true</Optimize>", "<PlatformTarget>x86</PlatformTarget>", "<PlatformTarget>x64</PlatformTarget>", "<ProduceReferenceAssembly>false</ProduceReferenceAssembly>", "<ChecksumAlgorithm>SHA1</ChecksumAlgorithm>", "<DebugType>none</DebugType>", "<FileAlignment>4096</FileAlignment>", "<HighEntropyVA>false</HighEntropyVA>")),
         // Так тестовые проекты запоминают свою папку, например WebApplicationFactory.
         (random, state, project) =>
         {
             var path = Pick(random, "$(MSBuildProjectDirectory)", "$(MSBuildThisFileDirectory)", "$(MSBuildProjectDirectory)/data/файл.txt");
-            var value = string.Concat(Enumerable.Repeat(path + Pick(random, "", ":"), Pick(random, 1, 2, 30, 160)));
+            var value = string.Concat(Enumerable.Repeat(path + Pick(random, "", ":"), Pick(random, 1, 3, 60, 450)));
             return Item(state, project, $"<AssemblyMetadata Include=\"Folder\" Value=\"{value}\" /><AssemblyMetadata Include=\"Project\" Value=\"{project}\" />");
         },
         // Ресурс с путём: написанным автором и созданным при сборке.
@@ -57,7 +56,10 @@ internal static class BuildSketch
 
     public static State Decorate(Random random, State state)
     {
-        for (var count = random.Next(2, 7); count > 0; count--)
+        // PathMap один на всё решение и почти отменяет перенос, поэтому он бывает реже остальных настроек.
+        if (random.Next(7) == 0)
+            state = Property(state, "Directory.Build.props", $"<PathMap>{Pick(random, "$(MSBuildThisFileDirectory)=/_/", "$(MSBuildProjectDirectory)=/src", "$(MSBuildThisFileDirectory)=./", "$(MSBuildThisFileDirectory)obj=/o,$(MSBuildThisFileDirectory)=/r/")}</PathMap>");
+        for (var count = random.Next(3, 8); count > 0; count--)
         {
             state = Pick(random, Traits)(random, state, Choose(random, state));
         }
@@ -87,25 +89,31 @@ internal static class BuildSketch
     {
         var text = new StringBuilder();
         if (attribute && random.Next(3) == 0)
-            text.Append($"[assembly: System.Reflection.AssemblyMetadata(\"{name}\", \"$path$\")]\n");
+            text.Append($"[assembly: System.Reflection.AssemblyMetadata(\"{name}\", \"{string.Join(':', Enumerable.Repeat("$path$", Pick(random, 1, 2, 3, 3, 450)))}\")]\n");
         text.Append($"namespace Generated {{\npublic static partial class {name} {{\n");
         string[] members =
         [
             "    public static string Whole() => \"$path$\";\n",
             "    public static string Tail() { var first = 1; var text = \"$path$/x\"; System.Func<int, int> next = x => x + first; return text + next(1); }\n",
             "    public static string Twice() { return \"$path$:$path$\" + \"$path$\"; }\n",
-            "    public static readonly string Field = \"$path$\";\n",
-            "    public const string Constant = \"$path$\";\n",
-            "    public static string Property { get { var x = 5; return \"$path$\" + x; } }\n",
             "    public static string Glued(int x) => \"in \" + \"$path$\" + x;\n",
-            "    public static string Interpolated(int x) => $\"{x} $path$ {x + 1}\";\n",
             "    public static string Verbatim() => @\"$path$\";\n",
-            "    public static int Commented(int x) => /* $path$ */ x + 1;\n",
             "    public static async System.Threading.Tasks.Task<int> Later(int seed)\n    {\n        var before = seed + 1; // $path$\n#line 5 \"$path$/Core.cs\"\n        System.Func<int, int> first = x => x + before;\n#line default\n        await System.Threading.Tasks.Task.Yield();\n#line hidden\n        return first(before);\n#line default\n    }\n",
             "    public static System.Collections.Generic.IEnumerable<string> Each() { yield return \"$path$\"; int kept = 3; yield return \"b\" + kept; }\n",
             "    public static string Caller([System.Runtime.CompilerServices.CallerFilePath] string path = \"\") => path;\n    public static string Here() => Caller();\n",
             "    public static string Local() { string Inner(string x) { var y = x; System.Func<string> z = () => y; return z(); } return Inner(\"$path$\") + Inner(\"b\"); }\n",
         ];
+        // Такие места перенос не берёт, и вместе с ними весь файл: их нужно немного.
+        string[] refused =
+        [
+            "    public static readonly string Field = \"$path$\";\n",
+            "    public const string Constant = \"$path$\";\n",
+            "    public static string Property { get { var x = 5; return \"$path$\" + x; } }\n",
+            "    public static string Interpolated(int x) => $\"{x} $path$ {x + 1}\";\n",
+            "    public static int Commented(int x) => /* $path$ */ x + 1;\n",
+        ];
+        if (random.Next(5) == 0)
+            text.Append(Pick(random, refused));
         random.Shuffle(members);
         foreach (var member in members.Take(random.Next(1, 5)))
             text.Append(member);
@@ -183,6 +191,8 @@ internal static class BuildSketch
     /// <summary>Добавляет в случайный проект файл, в котором пути что-то значат.</summary>
     public static (State State, string Note) Add(Random random, State state, int number)
     {
+        if (state.Files.ContainsKey("Gen/PathGenerator.cs") && random.Next(4) == 0)
+            return (Generator(state, Code(random)), "другой код генератора");
         var project = Choose(random, state);
         // Со всеми исходниками компилятор вкладывает в PDB и файл из #line, а его здесь нет.
         var kinds = Enumerable.Range(0, Files.Length).Where(kind => !Files[kind].Contains("#line", StringComparison.Ordinal) || !state.Files[project].Contains("EmbedAllSources", StringComparison.Ordinal)).ToArray();

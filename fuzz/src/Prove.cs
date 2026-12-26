@@ -46,6 +46,8 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
             return (false, failure);
 
         var patch = File.ReadAllText(Patch(bug));
+        if (patch.Contains("+++ b/worker/src/Relocation/", StringComparison.Ordinal))
+            return FindInBuilds(bug, work, broken);
         var search = new Dictionary<string, string>
         {
             ["--sdk"] = sdk, ["--quiet"] = "", ["--builds"] = "0", ["--steps"] = "100", ["--max-cases"] = "1",
@@ -94,6 +96,38 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
         return (false, problem);
     }
 
+    /// <summary>Ошибки переноса между worktree видны только в файлах, которые записала сборка.</summary>
+    private (bool Found, string Text) FindInBuilds(string bug, string work, string broken)
+    {
+        var problem = "";
+        var first = int.Parse(options.GetValueOrDefault("--seed", "1"));
+        for (var seed = first; seed < first + int.Parse(options.GetValueOrDefault("--tries", "3")); seed++)
+        {
+            var search = new Dictionary<string, string>
+            {
+                ["--sdk"] = sdk, ["--quiet"] = "", ["--steps"] = "15", ["--max-cases"] = "1", ["--seed"] = (seed * 1000).ToString(),
+                ["--shrink-time"] = options.GetValueOrDefault("--shrink-time", "1m"), ["--time"] = options.GetValueOrDefault("--time", "5m"),
+                ["--out"] = Path.Combine(work, "cases" + seed),
+            };
+            var log = Path.Combine(work, $"fuzz{seed}.log");
+            int code;
+            using (var file = new StreamWriter(log) { AutoFlush = true })
+                code = new Builds(search, repository, broken, Path.Combine(temporary, $"{bug}{seed}"), TextWriter.Synchronized(file)).Run();
+            if (code != 1 || Directory.GetDirectories(search["--out"]) is not [var found, ..])
+            {
+                problem = $"НЕ НАЙДЕНА, журнал {log}";
+                continue;
+            }
+            using var replay = new StreamWriter(Path.Combine(work, "repro.log")) { AutoFlush = true };
+            int Again(string sfah) => new Builds(search, repository, sfah, Path.Combine(temporary, $"{bug}{seed}r"), replay).Replay(found);
+            var (bad, good) = (Again(broken), Again(clean));
+            if (bad == 1 && good == 0)
+                return (true, $"найдена, seed {seed * 1000}. {Trials().Match(File.ReadAllText(log)).Value}. Случай: {found}");
+            problem = $"случай не повторяется (испорченный sfah: код {bad}, исправный: код {good}), журнал {work}/repro.log";
+        }
+        return (false, problem);
+    }
+
     /// <summary>Собирает sfah с ошибкой в <paramref name="work"/>. Возвращает причину неудачи.</summary>
     private string? Build(string bug, string work, out string broken)
     {
@@ -109,6 +143,8 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
         if (!File.ReadAllText(Patch(bug)).Contains("+++ b/roslyn/", StringComparison.Ordinal) && Directory.Exists(Path.Combine(source, ".roslyn")) && Directory.Exists(ready))
         {
             Copy(ready, Path.Combine(tree, "artifacts/roslyn"));
+            // Без отметок Roslyn собирался бы ещё раз, а через ссылку на .roslyn он выходит без ресурсов, и любая программа не собралась бы.
+            Copy(Path.Combine(source, "artifacts/stamps"), Path.Combine(tree, "artifacts/stamps"));
             try
             {
                 Directory.CreateSymbolicLink(Path.Combine(tree, ".roslyn"), Path.Combine(source, ".roslyn"));
@@ -153,6 +189,9 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
         foreach (var folder in Directory.GetDirectories(from).Where(folder => Path.GetFileName(folder) is not ("bin" or "obj")))
             Copy(folder, Path.Combine(to, Path.GetFileName(folder)));
     }
+
+    [GeneratedRegex("Сжато за [0-9]+ запусков")]
+    private static partial Regex Trials();
 
     [GeneratedRegex("расхождение на правке [0-9]+")]
     private static partial Regex Edit();
