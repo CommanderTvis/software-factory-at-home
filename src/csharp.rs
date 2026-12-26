@@ -360,14 +360,18 @@ pub fn which(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Компилятор, вместо которого запущена подмена. Переменную задаёт файл, который создаёт `sfah link`.
+/// Компилятор, вместо которого запущена подмена. Переменную задаёт файл, который создаёт `sfah link`. Сборкам-спутникам
+/// с переводами SDK её не передаёт, и там остаётся переменная, которую команда dotnet задаёт всей сборке.
 pub struct Replaced {
     pub sdk: Sdk,
 }
 
 impl Replaced {
     pub fn from_env() -> Option<Self> {
-        let directory = PathBuf::from(env::var_os("SFAH_SDK_DIR")?);
+        let directory =
+            env::var_os("SFAH_SDK_DIR").or_else(|| env::var_os("MSBuildExtensionsPath"))?;
+        // Второе значение кончается разделителем, а у первого это не гарантировано: компоненты пути его отбросят.
+        let directory: PathBuf = PathBuf::from(directory).components().collect();
         let version = directory.file_name()?.to_string_lossy().into_owned();
         let dotnet = directory.parent()?.parent()?.join(if cfg!(windows) {
             "dotnet.exe"
