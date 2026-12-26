@@ -1034,6 +1034,10 @@ fn changes_of_the_file_set_are_answered_by_the_root() {
         }
         assert!(bench.run(&["stop"]).0);
         bench.check(true);
+        // Объявления те же, но файл встал раньше других, а с ним и его тип в ссылочной сборке.
+        fs::rename(file("Other7.cs"), file("Another.cs")).unwrap();
+        by_root("файл встал на другое место", true, own);
+        fs::rename(file("Another.cs"), file("Other7.cs")).unwrap();
         let added = "namespace Root; public static class Added { public static int One() => 1; }";
         fs::write(file("Added.cs"), added).unwrap();
         by_root("новый файл", true, own);

@@ -148,8 +148,11 @@ internal sealed class Overlaid(
         }
         if (surface.Broad.Count > 0)
             new MentionGraph(Surface.TopLevel(root.Compilation).Concat(outside)).Close(surface);
+        // Порядок файлов задаёт порядок типов в сборке, и переезд файла меняет её, даже когда объявления те же.
+        var isSame = surface.IsSame && sameReferences
+            && next.SyntaxTrees.Select(tree => tree.FilePath).SequenceEqual(root.Compilation.SyntaxTrees.Select(tree => tree.FilePath), StringComparer.Ordinal);
         if (surface.Names.Count == 0 && surface.Changed.Count == 0)
-            return ([], surface.IsSame && sameReferences);
+            return ([], isSame);
 
         var heirs = Heirs(surface);
         var dependents = _shared.AsParallel().WithCancellation(cancellationToken).Where(tree => heirs.Contains(tree) || Depends(tree, surface)).ToList();
@@ -158,7 +161,7 @@ internal sealed class Overlaid(
             Refuse("отличия затронули файл с общими using или атрибутами сборки");
             return null;
         }
-        return (dependents, surface.IsSame && sameReferences);
+        return (dependents, isSame);
     }
 
     private bool Depends(SyntaxTree tree, Surface surface) =>
