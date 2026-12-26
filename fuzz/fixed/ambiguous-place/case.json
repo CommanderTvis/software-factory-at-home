@@ -1,0 +1,49 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Shop.slnx",
+  "Seed": 40003,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "sfah check --no-cache",
+    "Missing": [
+      "{root}/App/Program.cs(11,24): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/App/Program.cs(8,49): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/Core/Rules.cs(17,42): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/_sfah/Core/Extensions.cs(11)]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]'",
+      "{root}/Services/Checkout.cs(13,27): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/Services/Checkout.cs(49,44): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/oracle0/full/home0/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'"
+    ],
+    "Extra": [
+      "{root}/App/Program.cs(11,24): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/App/Program.cs(8,49): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/Core/Rules.cs(17,42): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/_sfah/Core/Extensions.cs(11)]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]'",
+      "{root}/Services/Checkout.cs(13,27): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Total(Shop.Contracts.Order) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'",
+      "{root}/Services/Checkout.cs(49,44): error CS0121: The call is ambiguous between the following methods or properties: 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/12/1265b25d1bffd01ec8043234eae5c69af5d1c6795dc60b3dcc2fb8ad8b6e49e1]' and 'Shop.Core.OrderExtensions.Short(string, int) [/tmp/sfah-fuzz-YHOZgy/shrink/try105/home/cache/objects/cd/cd25f1c57cebb77353b0798f1e1113f6f3baf778a64aa8fa2bc46a1e804ad7d5]'"
+    ],
+    "Ids": [
+      "CS0121"
+    ],
+    "Signature": "другие диагностики, sfah check --no-cache, CS0121"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "прежнее состояние",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "файл: переместить",
+      "Note": "Contracts/Extensions.cs: копия Core/Extensions.cs",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

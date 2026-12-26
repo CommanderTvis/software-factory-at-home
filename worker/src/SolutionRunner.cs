@@ -170,7 +170,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             return host.OnCompilerThread<(Response, Built?)>(() =>
             {
                 var (response, built) = step(node, args, publish is null ? null : reference => publish(new Built(reference, null)));
-                return (response with { Output = RestoreAnalyzers(response.Output, node, args, request.Root) }, built);
+                return (response with { Output = RestorePaths(response.Output, node, args, request.Root) }, built);
             });
         }
 
@@ -355,18 +355,19 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     }
 
     /// <summary>
-    /// Анализаторы из того же решения и те, что цель MSBuild положила в obj, загружены из хранилища,
+    /// Сборки из того же решения и те, что цель MSBuild положила в obj, взяты из хранилища,
     /// а сообщения о них называют путь, который дал MSBuild.
     /// </summary>
-    private static string RestoreAnalyzers(string output, Node node, string[] args, string root)
+    private static string RestorePaths(string output, Node node, string[] args, string root)
     {
-        foreach (var (from, to) in args.Zip(node.Stated).Where(pair => pair.First != pair.Second && ProjectPlans.IsAnalyzer(pair.Second)))
+        foreach (var (from, to) in args.Zip(node.Stated).Where(pair => pair.First != pair.Second && (ProjectPlans.IsAnalyzer(pair.Second) || ProjectPlans.IsReference(pair.Second))))
             output = output.Replace(ProjectPlans.ReferencePath(from), Path.GetFullPath(ProjectPlans.ReferencePath(to), node.Directory), StringComparison.Ordinal);
-        return output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        // Первое — место в стеке упавшего генератора, второе — место объявления, если два имени одинаковы.
+        return output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            .Replace("[" + BuiltRoot, "[" + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    // Путь worktree в отладочной информации анализаторов.
-    private const string BuiltRoot = "/_sfah/";
+    private const string BuiltRoot = RoslynCompiler.BuiltRoot;
 
     /// <summary>Анализатор из того же решения нужен настоящей сборкой: он выполняется внутри компилятора.</summary>
     private Response BuildAnalyzer(Request request, Node node, string[] args, CancellationToken cancellationToken)

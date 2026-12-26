@@ -137,6 +137,11 @@ internal sealed class Overlaid(
         // Генераторы часто добавляют типы с ним, и без этой строки изменения видели бы почти все файлы.
         surface.Names.Remove(WellKnownMemberNames.StaticConstructorName);
 
+        if (surface.HasAssemblyAttributes)
+        {
+            Refuse("сменились атрибуты сборки, от которой зависит проект");
+            return null;
+        }
         if (surface.HasWellKnown)
         {
             Refuse("изменился тип, известный компилятору");
@@ -347,6 +352,13 @@ internal sealed class Overlaid(
     private ImmutableArray<Diagnostic>? Join(CSharpCompilation compilation, ImmutableArray<Diagnostic> known, ImmutableArray<Diagnostic> fresh)
     {
         var kept = known.WhereAsArray(IsShared);
+        var located = kept.Where(NamesPlace).Select(d => d.Location.SourceTree!).ToList();
+        if (located.Count > 0)
+        {
+            _shared.ExceptWith(located);
+            _grown = true;
+            return null;
+        }
         var unplaced = known.WhereAsArray(d => d.Location.SourceTree is null);
         var found = fresh.Where(d => d.Location.SourceTree is null).Select(d => d.ToString()).ToHashSet(StringComparer.Ordinal);
         var lost = unplaced.WhereAsArray(d => !found.Contains(d.ToString()));
@@ -368,6 +380,21 @@ internal sealed class Overlaid(
         }
         return [.. kept, .. lost, .. fresh.Where(d => !IsShared(d))];
     }
+
+    /// <summary>
+    /// Одинаковые имена сообщение различает местом: строкой объявления или файлом сборки. Место могло сдвинуться, хотя объявление прежнее.
+    /// </summary>
+    private bool NamesPlace(Diagnostic diagnostic)
+    {
+        var text = diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        return text.Contains('[' + Worker.RoslynCompiler.BuiltRoot, StringComparison.Ordinal) || _gone.Value.Any(path => text.Contains(path, StringComparison.Ordinal));
+    }
+
+    /// <summary>Файлы сборок, на которые ссылался корень, а worktree уже нет.</summary>
+    private readonly Lazy<string[]> _gone = new(() => [.. Files(root.Compilation).Except(Files(next), StringComparer.Ordinal)]);
+
+    private static IEnumerable<string> Files(CSharpCompilation compilation) =>
+        compilation.ExternalReferences.OfType<PortableExecutableReference>().Select(reference => reference.FilePath).OfType<string>();
 
     private bool IsVisible(CSharpCompilation compilation, ImmutableArray<Diagnostic> diagnostics)
     {

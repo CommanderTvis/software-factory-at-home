@@ -1,0 +1,45 @@
+{
+  "Sdk": "11.0.100",
+  "Target": "Patterns.slnx",
+  "Seed": 42000,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "полная проверка внутри воркера",
+    "Missing": [],
+    "Extra": [
+      "{root}/Use/Limits.cs(9,35): warning CS3001: Argument type 'Level' is not CLS-compliant",
+      "{root}/Use/Players.cs(19,43): warning CS3001: Argument type 'Sequence' is not CLS-compliant",
+      "{root}/Use/Players.cs(8,37): warning CS3001: Argument type 'Sequence' is not CLS-compliant",
+      "{root}/Use/Shapes.cs(16,30): warning CS3001: Argument type 'Shape' is not CLS-compliant",
+      "{root}/Use/Shapes.cs(25,37): warning CS3001: Argument type 'Shape' is not CLS-compliant",
+      "{root}/Use/Shapes.cs(5,14): warning CS3009: 'Oval': base type 'Shape' is not CLS-compliant"
+    ],
+    "Ids": [
+      "CS3001",
+      "CS3009"
+    ],
+    "Signature": "другие диагностики, полная проверка внутри воркера, CS3001 CS3009"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "прежнее состояние",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "атрибут",
+      "Note": "Kit/Friends.cs: [assembly: CLSCompliant(true)]",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

@@ -31,6 +31,9 @@ internal sealed class Surface
     /// <summary>Изменился тип, который компилятор находит сам, без упоминания в тексте.</summary>
     public bool HasWellKnown { get; private set; }
 
+    /// <summary>У зависимости сменились атрибуты самой сборки: доступ к internal, CLS, Experimental. От них зависит любое обращение к ней.</summary>
+    public bool HasAssemblyAttributes { get; private set; }
+
     /// <summary>Тексты объявлений совпадают вместе с порядком.</summary>
     public bool IsSame { get; private set; } = true;
 
@@ -48,7 +51,15 @@ internal sealed class Surface
         var namespaces = Spaces(before);
         namespaces.SymmetricExceptWith(Spaces(after));
         result.Names.UnionWith(namespaces.Select(name => name[(name.LastIndexOf('.') + 1)..]));
+        result.HasAssemblyAttributes = before is not null && after is not null && !Attributes(before).SequenceEqual(Attributes(after), StringComparer.Ordinal);
         return result;
+
+        // Версия, название и настройки сборки на проверку зависимых не влияют, а меняются часто. О расширениях скажут сами типы.
+        static IEnumerable<string> Attributes(AssemblySymbol assembly) =>
+            assembly.GetAttributes().Concat(assembly.Modules[0].GetAttributes())
+                .Where(attribute => attribute.AttributeClass is not { } type || type.Name is not ("ExtensionAttribute" or "DebuggableAttribute" or "TargetFrameworkAttribute")
+                    && type.ContainingNamespace?.ToDisplayString() != "System.Reflection")
+                .Select(attribute => attribute.ToString() ?? "").Order(StringComparer.Ordinal);
 
         static List<NamedTypeSymbol> Types(AssemblySymbol? assembly) => assembly is null ? [] : [.. TopLevel(assembly.Modules[0].GlobalNamespace)];
 
@@ -70,6 +81,7 @@ internal sealed class Surface
         }
         HasNewNames |= other.HasNewNames;
         HasWellKnown |= other.HasWellKnown;
+        HasAssemblyAttributes |= other.HasAssemblyAttributes;
         IsSame &= other.IsSame;
     }
 

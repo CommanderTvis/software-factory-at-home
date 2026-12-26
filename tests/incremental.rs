@@ -427,6 +427,85 @@ fn api_changes_reach_dependent_projects() {
     });
 }
 
+/// Атрибуты сборки меняют то, что о её типах узнают зависимые, хотя сами типы прежние.
+#[test]
+fn assembly_attributes_reach_dependent_projects() {
+    Bench::each(|bench| {
+        let (root, direct) = ("Root/Friends.cs", "Direct/Friends.cs");
+        let (compliant, other, friend) = (
+            "[assembly: System.CLSCompliant(true)]\n",
+            "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Other\")]\n",
+            "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"Direct\")]\n",
+        );
+        fs::write(
+            bench.root.join(root),
+            format!("{other}namespace Root; public class Plain; internal static class Hidden {{ public static int Get() => 1; }}\n"),
+        )
+        .unwrap();
+        fs::write(
+            bench.root.join(direct),
+            format!("{compliant}namespace Direct; public class User {{ public void Take(Root.Plain plain) {{ }} }}\n"),
+        )
+        .unwrap();
+        let output = bench.check(true);
+        assert!(output.contains("CS3001"), "{output}");
+        let output = bench.edit(root, other, &format!("{compliant}{other}"), &[], &[]);
+        assert!(!output.contains("CS3001"), "{output}");
+        bench.edit(root, compliant, "", &[], &[]);
+
+        bench.edit(direct, "{ }", "{ Root.Hidden.Get(); }", &[], &["CS0122"]);
+        bench.edit(root, other, friend, &[], &[]);
+        bench.edit(root, friend, other, &[], &["CS0122"]);
+    });
+}
+
+/// Когда кандидаты называются одинаково, компилятор добавляет, откуда каждый взят. Пути должны быть путями проекта, а не кэша.
+#[test]
+fn ambiguous_members_are_located_in_the_worktree() {
+    Bench::each(|bench| {
+        let twin = "namespace Twins; public static class Twin { public static int Get(this int value) => 1; }\n";
+        fs::write(bench.root.join("Root/Twin.cs"), twin).unwrap();
+        fs::write(bench.root.join("Direct/Twin.cs"), "// пусто\n").unwrap();
+        fs::write(
+            bench.root.join("Direct/Use.cs"),
+            "using Twins; namespace Direct; static class Use { static int Run() => 1.Get(); }\n",
+        )
+        .unwrap();
+        bench.check(true);
+        let located = |output: &str, line: usize| {
+            let output = output.replace('\\', "/");
+            for place in [
+                &format!("[Direct/Twin.cs({line})]"),
+                "[Root/obj/Debug/net",
+                "/ref/Root.dll]",
+            ] {
+                assert!(output.contains(place), "нет {place}\n{output}");
+            }
+        };
+        let file = "Direct/Twin.cs";
+        located(
+            &bench.edit(file, "// пусто\n", twin, &["Direct"], &["CS0121"]),
+            1,
+        );
+        // Файл с ошибкой не тронут, а место объявления сдвинулось.
+        located(
+            &bench.edit(file, "", "// выше\n", &["Direct"], &["CS0121"]),
+            2,
+        );
+        // У зависимости другая ссылочная сборка, но спорный член прежний.
+        located(
+            &bench.edit(
+                "Root/Api.cs",
+                "int Spare()",
+                "int Spare(int value = 0)",
+                &["Direct"],
+                &["CS0121"],
+            ),
+            2,
+        );
+    });
+}
+
 /// Правка тела в Root не меняет ссылочную сборку, и дальше него проверка не идёт.
 #[test]
 fn unchanged_reference_assembly_stops_the_check() {

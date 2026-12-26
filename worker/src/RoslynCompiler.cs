@@ -29,6 +29,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Деревья созданы нами: у каждого файла один путь, и настройки находятся по нему.</summary>
     private bool _isPlain;
 
+    /// <summary>Чем заменён путь worktree там, где он вошёл бы в сборку.</summary>
+    public const string BuiltRoot = "/_sfah/";
+
     /// <param name="worktree">Корень worktree в тех путях, которые видит компиляция.</param>
     public RoslynCompiler(
         string[] args, BuildPaths paths, string? libDirectory, AnalyzerStore.StoredLoader loader,
@@ -44,9 +47,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (check)
             Arguments.DisplayLogo = false;
         // Имя file-типа содержит хеш пути к файлу. Без подмены корня метаданные одного и того же проекта различались бы
-        // между worktree, и правка в нём перекомпилировала бы всех зависимых. На пути в диагностиках PathMap не влияет.
+        // между worktree, и правка в нём перекомпилировала бы всех зависимых. В текст диагностик подмена попадает редко, её убирает SolutionRunner.
         if (check && worktree.Length > 0)
-            Arguments.PathMap = CommandLineParser.SortPathMap(Arguments.PathMap.Add(new(worktree.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, "/_sfah/")));
+            Arguments.PathMap = CommandLineParser.SortPathMap(Arguments.PathMap.Add(new(worktree.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, BuiltRoot)));
     }
 
     /// <summary>Общий кэш деревьев. Без него проверка ни с кем ничего не делит и корнем не станет.</summary>
