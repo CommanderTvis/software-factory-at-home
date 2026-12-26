@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <PublishAot>true</PublishAot>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <VersionStamp Condition="'$(VersionStamp)' == ''">development</VersionStamp>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <!-- references -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="VersionStamp" Value="$(VersionStamp)" />
+  </ItemGroup>
+
+  <!-- The helper is an ordinary .NET program. It is built after the application and lies beside it. -->
+  <Target Name="PublishHelper" AfterTargets="Publish">
+    <PropertyGroup>
+      <HelperProject>$(MSBuildThisFileDirectory)../../tools/Helper/Helper.csproj</HelperProject>
+    </PropertyGroup>
+    <MSBuild Projects="$(HelperProject)" Targets="Build" Properties="Configuration=$(Configuration)"
+             RemoveProperties="RuntimeIdentifier;PublishDir;SelfContained;PublishAot;VersionStamp;IlcInstructionSet;OptimizationPreference;NoBuild;OutputPath;_IsPublishing" />
+    <ItemGroup>
+      <HelperFile Include="$(MSBuildThisFileDirectory)../../tools/Helper/bin/$(Configuration)/net11.0/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HelperFile)" DestinationFolder="$(PublishDir)helper/%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

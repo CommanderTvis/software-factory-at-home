@@ -1,0 +1,367 @@
+//! Исходное состояние рабочей копии: содержимое всех файлов, которые могла прочитать сборка. Берётся всё подряд, а не перечень из прошлой
+//! сборки: новый файл, условный импорт и файл, который читает незнакомая программа, иначе остались бы незамеченными.
+//!
+//! Не входят: папки obj и bin рядом с проектом, папки с результатом публикации, .git и папки, которые git не хранит целиком и о которых
+//! не сказано ни в одном файле проекта. Файл, который git хранит, входит всегда, где бы он ни лежал.
+
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+
+use crate::publish::hashes::{Hashes, hex, text_hash};
+
+pub struct Entry {
+    /// Путь от корня с прямыми чертами.
+    pub name: String,
+    pub value: String,
+}
+
+pub struct Tree {
+    pub entries: Vec<Entry>,
+    /// Папки, где лежит файл проекта, полными путями.
+    pub projects: Vec<PathBuf>,
+    /// Текст всех файлов проектов строчными буквами.
+    pub text: String,
+}
+
+/// Файлы, которые читает компилятор, а не MSBuild: восстановлению важны их имена, но не содержимое.
+const CODE: &[&str] = &[
+    "cs", "fs", "vb", "xaml", "axaml", "razor", "cshtml", "resx", "png", "jpg", "jpeg", "gif",
+    "ico", "svg", "ttf", "otf", "md", "css", "js", "ts", "html", "c", "cc", "cpp", "h", "hpp", "m",
+    "mm",
+];
+
+const PROJECTS: &[&str] = &["csproj", "fsproj", "vbproj"];
+const RULES: &[&str] = &[
+    "csproj",
+    "fsproj",
+    "vbproj",
+    "props",
+    "targets",
+    "proj",
+    "projitems",
+    "shproj",
+    "rsp",
+];
+
+pub fn extension(path: &Path) -> String {
+    path.extension()
+        .map(|text| text.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+struct Walk<'a> {
+    root: &'a Path,
+    skipped: &'a [PathBuf],
+    ignored: HashSet<PathBuf>,
+    files: BTreeSet<PathBuf>,
+    projects: Vec<PathBuf>,
+    left: Vec<PathBuf>,
+}
+
+impl Walk<'_> {
+    fn directory(&mut self, directory: &Path) -> io::Result<()> {
+        let mut nested = Vec::new();
+        let mut has_project = false;
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_name() == ".git" {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                nested.push(path);
+            } else {
+                has_project |= PROJECTS.contains(&extension(&path).as_str());
+                self.files.insert(path);
+            }
+        }
+        if has_project {
+            self.projects.push(directory.to_path_buf());
+        }
+        for path in nested {
+            let is_output = has_project
+                && matches!(
+                    path.file_name().and_then(|name| name.to_str()),
+                    Some("obj" | "bin")
+                );
+            if is_output || self.skipped.contains(&path) {
+                continue;
+            }
+            if self.ignored.contains(&path) {
+                self.left.push(path);
+                continue;
+            }
+            self.directory(&path)?;
+        }
+        Ok(())
+    }
+}
+
+impl Tree {
+    /// `skipped` — папки с результатами публикаций этой рабочей копии.
+    pub fn scan(root: &Path, skipped: &[PathBuf], hashes: &mut Hashes) -> io::Result<Self> {
+        let (tracked, ignored) = thread::scope(|scope| {
+            let tracked =
+                scope.spawn(|| git_list(root, &["ls-files", "-z", "--recurse-submodules"]));
+            let ignored = git_ignored(root);
+            (tracked.join().unwrap(), ignored)
+        });
+        let tracked = tracked?;
+        let mut walk = Walk {
+            root,
+            skipped,
+            ignored: ignored?,
+            files: BTreeSet::new(),
+            projects: Vec::new(),
+            left: Vec::new(),
+        };
+        walk.directory(root)?;
+        let mut text = rules(&walk.files)?;
+        // Названная в проекте папка могла попасть в сборку, даже если git её не хранит. В ней могут найтись новые правила, отсюда повтор.
+        while let Some(at) = walk.left.iter().position(|path| {
+            path.file_name()
+                .is_some_and(|name| text.contains(&name.to_string_lossy().to_lowercase()))
+        }) {
+            let path = walk.left.swap_remove(at);
+            let before = walk.files.clone();
+            walk.directory(&path)?;
+            text.push_str(&rules(&walk.files.difference(&before).cloned().collect())?);
+        }
+        for path in tracked {
+            // Удалённый, но ещё не закоммиченный файл git перечисляет, а на диске его нет.
+            if fs::symlink_metadata(&path).is_ok_and(|data| !data.is_dir()) {
+                walk.files.insert(path);
+            }
+        }
+        let files: Vec<PathBuf> = walk.files.into_iter().collect();
+        let mut links = HashSet::new();
+        let mut real = Vec::with_capacity(files.len());
+        for path in &files {
+            let is_link = fs::symlink_metadata(path)?.is_symlink();
+            if is_link {
+                links.insert(path.clone());
+            }
+            // Ссылка на папку или в никуда: достаточно того, куда она ведёт. Содержимое чужой папки проверить нечем, поэтому это отказ.
+            if is_link && !fs::metadata(path).is_ok_and(|data| data.is_file()) {
+                if let Ok(target) = fs::canonicalize(path)
+                    && !target.starts_with(walk.root)
+                {
+                    return Err(io::Error::other(format!(
+                        "{} leads to a folder outside of the repository",
+                        path.display()
+                    )));
+                }
+                real.push(None);
+            } else {
+                real.push(Some(path.clone()));
+            }
+        }
+        let known: Vec<PathBuf> = real.iter().flatten().cloned().collect();
+        let mut found = hashes.of(&known)?.into_iter();
+        let mut entries = Vec::with_capacity(files.len());
+        for (path, real) in files.iter().zip(&real) {
+            let mut value = String::new();
+            if links.contains(path) {
+                value = format!("-> {} ", fs::read_link(path)?.display());
+            }
+            if real.is_some() {
+                let Some(found) = found.next().flatten() else {
+                    return Err(io::Error::other(format!(
+                        "{} disappeared just now",
+                        path.display()
+                    )));
+                };
+                value.push_str(&hex(&found.hash));
+                if found.stat.is_executable() {
+                    value.push('x');
+                }
+            }
+            entries.push(Entry {
+                name: name_from(root, path),
+                value,
+            });
+        }
+        walk.projects.sort();
+        Ok(Self {
+            entries,
+            projects: walk.projects,
+            text,
+        })
+    }
+
+    pub fn listing(&self) -> String {
+        self.entries
+            .iter()
+            .map(|entry| format!("{}\t{}\n", entry.name, entry.value))
+            .collect()
+    }
+
+    /// То же для восстановления пакетов: содержимое кода ему безразлично, если проекты не читают этот файл сами.
+    pub fn listing_for_restore(&self) -> String {
+        self.entries
+            .iter()
+            .map(|entry| {
+                let path = Path::new(&entry.name);
+                let is_code = CODE.contains(&extension(path).as_str())
+                    && !path.file_name().is_some_and(|name| {
+                        self.text.contains(&name.to_string_lossy().to_lowercase())
+                    });
+                format!(
+                    "{}\t{}\n",
+                    entry.name,
+                    if is_code { "code" } else { &entry.value }
+                )
+            })
+            .collect()
+    }
+}
+
+/// Чем отличаются два перечня, первые несколько имён.
+pub fn difference(before: &str, after: &str) -> Vec<String> {
+    let old: std::collections::HashMap<&str, &str> = before
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect();
+    let new: std::collections::HashMap<&str, &str> = after
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .collect();
+    let mut result: Vec<String> = new
+        .iter()
+        .filter(|(name, value)| old.get(*name) != Some(value))
+        .map(|(name, _)| {
+            if old.contains_key(name) {
+                format!("{name} changed")
+            } else {
+                format!("{name} is new")
+            }
+        })
+        .chain(
+            old.keys()
+                .filter(|name| !new.contains_key(*name))
+                .map(|name| format!("{name} is gone")),
+        )
+        .collect();
+    result.sort();
+    result
+}
+
+fn rules(files: &BTreeSet<PathBuf>) -> io::Result<String> {
+    let mut text = String::new();
+    for path in files
+        .iter()
+        .filter(|path| RULES.contains(&extension(path).as_str()))
+    {
+        if fs::metadata(path).is_ok_and(|data| data.is_file()) {
+            text.push_str(&String::from_utf8_lossy(&fs::read(path)?).to_lowercase());
+            text.push('\n');
+        }
+    }
+    Ok(text)
+}
+
+pub fn name_from(root: &Path, path: &Path) -> String {
+    let name = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned();
+    if cfg!(windows) {
+        name.replace('\\', "/")
+    } else {
+        name
+    }
+}
+
+fn git(root: &Path, arguments: &[&str]) -> io::Result<Vec<u8>> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(arguments)
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!(
+            "git {} failed in {}",
+            arguments.join(" "),
+            root.display()
+        )));
+    }
+    Ok(output.stdout)
+}
+
+fn git_list(root: &Path, arguments: &[&str]) -> io::Result<Vec<PathBuf>> {
+    Ok(git(root, arguments)?
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| root.join(String::from_utf8_lossy(name).trim_end_matches('/')))
+        .collect())
+}
+
+/// Папки, которые git не хранит целиком. У подмодуля свои правила, поэтому он спрашивается отдельно.
+fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
+    let mut trees = vec![root.to_path_buf()];
+    if root.join(".gitmodules").is_file() {
+        let list = String::from_utf8_lossy(&git(
+            root,
+            &[
+                "submodule",
+                "foreach",
+                "-q",
+                "--recursive",
+                "echo \"$toplevel/$sm_path\"",
+            ],
+        )?)
+        .into_owned();
+        trees.extend(list.lines().map(PathBuf::from));
+    }
+    let mut result = HashSet::new();
+    for tree in trees {
+        result.extend(
+            git_list(
+                &tree,
+                &[
+                    "ls-files",
+                    "-z",
+                    "-o",
+                    "-i",
+                    "--exclude-standard",
+                    "--directory",
+                ],
+            )?
+            .into_iter()
+            .filter(|path| path.is_dir()),
+        );
+    }
+    Ok(result)
+}
+
+/// Что git может сказать программе о версии.
+pub struct Commit {
+    pub head: String,
+    /// Коммит и метки: от них зависит `git describe`.
+    pub tags: String,
+    /// Ещё и ветка с адресом сервера.
+    pub all: String,
+}
+
+impl Commit {
+    pub fn read(root: &Path) -> io::Result<Self> {
+        let say = |arguments: &[&str]| {
+            git(root, arguments).map(|text| String::from_utf8_lossy(&text).trim().to_owned())
+        };
+        let head = say(&["rev-parse", "HEAD"])?;
+        let tags =
+            text_hash(format!("{head}\n{}", say(&["for-each-ref", "refs/tags"])?).as_bytes());
+        let branch = say(&["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
+        let remote = say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
+        let all = text_hash(format!("{tags}\n{branch}\n{remote}").as_bytes());
+        Ok(Self { head, tags, all })
+    }
+}

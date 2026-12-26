@@ -10,6 +10,8 @@ mod link;
 mod machine;
 mod paths;
 mod protocol;
+#[path = "../publish/src/mod.rs"]
+mod publish;
 mod queue;
 mod relief;
 mod report;
@@ -88,6 +90,23 @@ enum Commands {
     /// Stop the daemon and the workers
     #[command(help_template = TEMPLATE)]
     Stop,
+    /// Take the result of a command from the store if its inputs are the same
+    #[command(help_template = TEMPLATE, override_usage = "sfah keep --from <PATH>... --to <PATH> -- <COMMAND>...", after_help = "The command must depend only on the folders in --from and on its own arguments.\n\nExample: sfah keep --from out --to App.app -- ./bundle.sh out App.app")]
+    Keep {
+        /// Files or folders that the command reads
+        #[arg(long, required = true, value_name = "PATH", help_heading = "Options")]
+        from: Vec<PathBuf>,
+        /// File or folder that it writes
+        #[arg(long, value_name = "PATH", help_heading = "Options")]
+        to: PathBuf,
+        #[arg(
+            last = true,
+            required = true,
+            value_name = "COMMAND",
+            help_heading = "Arguments"
+        )]
+        command: Vec<String>,
+    },
     /// Remove the program, its cache and the links of all repositories
     #[command(help_template = TEMPLATE)]
     Uninstall,
@@ -156,9 +175,11 @@ struct Format {
 
 fn main() -> ExitCode {
     let mut args = env::args_os();
-    let called_as_shim = args
-        .next()
-        .is_some_and(|name| Path::new(&name).file_name() == Some(link::SHIM.as_ref()));
+    let name = args.next().unwrap_or_default();
+    if Path::new(&name).file_stem() == Some(publish::NAME.as_ref()) {
+        return publish::front(args.collect());
+    }
+    let called_as_shim = Path::new(&name).file_name() == Some(link::SHIM.as_ref());
     // Демон, запущенный из подмены, носит её имя. Приняв себя за csc, он запускал бы следующий демон без конца.
     if called_as_shim && env::var_os(client::DAEMON_MARK).is_none() {
         return compile(&args.collect::<Vec<_>>());
@@ -183,6 +204,7 @@ fn main() -> ExitCode {
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
         Commands::Status(format) => status(format),
+        Commands::Keep { from, to, command } => publish::keep(&from, &to, &command),
         Commands::Stop => stop(),
         Commands::Uninstall => uninstall(),
         Commands::Csc { args } => return compile(&args),

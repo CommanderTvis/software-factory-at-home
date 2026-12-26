@@ -1,0 +1,1111 @@
+//! `dotnet restore` и `dotnet publish` из хранилища готового. Программа стоит в PATH под именем dotnet: эти две команды она узнаёт,
+//! остальные сразу передаёт настоящему dotnet. Если всё, от чего зависит результат, уже встречалось на этой машине, он берётся готовым.
+//! Иначе работает настоящая команда, а её результат запоминается. Описание: docs/publish.md.
+
+mod command;
+mod facts;
+mod hashes;
+mod keep;
+mod outside;
+mod stamp;
+mod store;
+mod tree;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::{env, fs, io, thread};
+
+use serde::{Deserialize, Serialize};
+
+use crate::paths;
+use command::{Order, Verb};
+use facts::Facts;
+use hashes::{Hashes, hash_file, hex, now, text_hash, write_whole};
+use outside::Needs;
+use store::{Record, Stamp, Store, Stored};
+use tree::{Commit, Tree, name_from};
+
+pub use keep::keep;
+
+/// Под этим именем программа стоит в PATH.
+pub const NAME: &str = "dotnet";
+
+/// Выключатель: off передаёт всё настоящему dotnet.
+const SWITCH: &str = "SFAH_PUBLISH";
+/// Стоит у процессов настоящей команды: вложенные вызовы dotnet в них не запоминаются.
+const INSIDE: &str = "SFAH_PUBLISH_INSIDE";
+/// Куда писать, на что ушло время.
+const TIMES: &str = "SFAH_PUBLISH_TIMES";
+
+const PREFIX: &str = "Software Factory at Home:";
+
+/// Что известно об одной рабочей копии: куда она публикует и после какой сборки её папки obj заведомо свежие.
+#[derive(Serialize, Deserialize, Default)]
+struct State {
+    /// Папки результатов и что мы в них видели: имя и хеш.
+    outputs: BTreeMap<PathBuf, BTreeMap<String, String>>,
+    observed: Option<Observed>,
+}
+
+/// Последняя удачная сборка. MSBuild верит временам файлов, поэтому всё, что изменилось после неё с прежним временем, он бы пропустил.
+#[derive(Serialize, Deserialize, PartialEq, Clone)]
+struct Observed {
+    ended: i64,
+    /// Команда, окружение и всё внешнее: с другими старым obj верить нельзя.
+    state: String,
+}
+
+struct Times(Instant, Vec<(&'static str, f64)>);
+
+impl Times {
+    fn mark(&mut self, name: &'static str) {
+        self.1.push((name, self.0.elapsed().as_secs_f64() * 1000.0));
+    }
+
+    fn write(&self) {
+        if let Some(file) = env::var_os(TIMES) {
+            let line: String = self
+                .1
+                .iter()
+                .map(|(name, time)| format!("{name}={time:.1} "))
+                .collect();
+            let _ = fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(file)
+                .and_then(|mut file| {
+                    io::Write::write_all(&mut file, format!("{}\n", line.trim_end()).as_bytes())
+                });
+        }
+    }
+}
+
+/// Вызов под именем dotnet.
+pub fn front(args: Vec<OsString>) -> ExitCode {
+    let Some(real) = real_dotnet() else {
+        eprintln!("{PREFIX} there is no other dotnet in PATH");
+        return ExitCode::from(127);
+    };
+    let is_off = env::var(SWITCH).is_ok_and(|value| value == "off" || value == "0")
+        || env::var_os(INSIDE).is_some();
+    let words: Option<Vec<String>> = args
+        .iter()
+        .map(|word| word.to_str().map(str::to_owned))
+        .collect();
+    let current = env::current_dir().unwrap_or_default();
+    if let Some(order) = words
+        .filter(|_| !is_off)
+        .and_then(|words| Order::parse(&words, &current))
+    {
+        match Session::open(order, real.clone(), current) {
+            Ok(Some(session)) => return session.run(&args),
+            Ok(None) => {}
+            Err(error) => eprintln!("{PREFIX} not used for this command: {error}"),
+        }
+    }
+    pass(&real, &args)
+}
+
+/// Дальше работает настоящий dotnet, на месте этого процесса.
+fn pass(real: &Path, args: &[OsString]) -> ExitCode {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let error = Command::new(real).args(args).exec();
+        eprintln!("{PREFIX} {}: {error}", real.display());
+        ExitCode::from(126)
+    }
+    #[cfg(not(unix))]
+    match Command::new(real).args(args).status() {
+        Ok(status) => code(status),
+        Err(error) => {
+            eprintln!("{PREFIX} {}: {error}", real.display());
+            ExitCode::from(126)
+        }
+    }
+}
+
+fn code(status: std::process::ExitStatus) -> ExitCode {
+    ExitCode::from(
+        status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .unwrap_or(1),
+    )
+}
+
+/// Следующий dotnet в PATH после нашего.
+fn real_dotnet() -> Option<PathBuf> {
+    let mine = env::current_exe().and_then(fs::canonicalize).ok();
+    env::split_paths(&env::var_os("PATH")?)
+        .map(|folder| {
+            folder.join(if cfg!(windows) {
+                "dotnet.exe"
+            } else {
+                "dotnet"
+            })
+        })
+        .filter(|path| path.is_file())
+        .find_map(|path| {
+            fs::canonicalize(path)
+                .ok()
+                .filter(|real| Some(real) != mine.as_ref())
+        })
+}
+
+/// Состояние всех входов в один момент.
+struct Snapshot {
+    tree: Tree,
+    listing: String,
+    packages: String,
+    commit: Commit,
+}
+
+struct Session {
+    order: Order,
+    real: PathBuf,
+    root: PathBuf,
+    folder: PathBuf,
+    store: Store,
+    state_file: PathBuf,
+    state: State,
+    hashes: Hashes,
+    environment: BTreeMap<String, String>,
+    stamps: Vec<Stamp>,
+    key: String,
+    before: Snapshot,
+    times: Times,
+    _lock: fs::File,
+}
+
+impl Session {
+    /// `None`: здесь запоминать нечего, пусть работает dotnet.
+    fn open(order: Order, real: PathBuf, current: PathBuf) -> io::Result<Option<Self>> {
+        let mut times = Times(Instant::now(), Vec::new());
+        let Some(root) = current
+            .ancestors()
+            .find(|folder| folder.join(".git").exists())
+            .map(Path::to_path_buf)
+        else {
+            return Ok(None);
+        };
+        let folder = paths::home()?.join("cache/publish");
+        paths::private_dir(&folder)?;
+        let place = &text_hash(root.as_os_str().as_encoded_bytes())[..24];
+        let state_file = folder.join("roots").join(format!("{place}.json"));
+        fs::create_dir_all(state_file.parent().unwrap())?;
+        // Две команды в одной рабочей копии идут по очереди: вторая видит готовое первой.
+        let lock = fs::File::create(state_file.with_extension("lock"))?;
+        lock.lock()?;
+        let state: State = fs::read(&state_file)
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        let mut hashes = Hashes::load(folder.join("hashes"));
+        let environment = outside::environment();
+        times.mark("load");
+
+        let before = Snapshot::take(&root, &order, &state, &mut hashes)?;
+        times.mark("inputs");
+        let stamps = stamp::among(&order.properties, &before.commit.head);
+        let key = key_of(&order, &root, &current, &stamps);
+        Ok(Some(Self {
+            order,
+            real,
+            root,
+            store: Store {
+                folder: folder.clone(),
+            },
+            folder,
+            state_file,
+            state,
+            hashes,
+            environment,
+            stamps,
+            key,
+            before,
+            times,
+            _lock: lock,
+        }))
+    }
+
+    fn run(mut self, args: &[OsString]) -> ExitCode {
+        let reason = match self.look_up() {
+            Ok(None) => {
+                if let Err(error) = self.hashes.save() {
+                    eprintln!("{PREFIX} {error}");
+                }
+                self.times.mark("total");
+                self.times.write();
+                return ExitCode::SUCCESS;
+            }
+            Ok(Some(reason)) => reason,
+            Err(error) => error.to_string(),
+        };
+        let verb = if self.order.verb == Verb::Restore {
+            "restore"
+        } else {
+            "publish"
+        };
+        eprintln!("{PREFIX} running dotnet {verb}: {reason}");
+        self.build(args)
+    }
+
+    /// `None`: готово, результат на месте. Иначе причина, почему нужна настоящая команда.
+    fn look_up(&mut self) -> io::Result<Option<String>> {
+        let mut first: Option<(usize, String)> = None;
+        // Чем дальше сравнение дошло, тем понятнее причина.
+        let mut miss = |depth: usize, reason: String| {
+            if first.as_ref().is_none_or(|(known, _)| *known < depth) {
+                first = Some((depth, reason));
+            }
+        };
+        let mut outside: Vec<(Needs, String)> = Vec::new();
+        let (tree, packages) = (
+            text_hash(self.before.listing.as_bytes()),
+            text_hash(self.before.packages.as_bytes()),
+        );
+        let mut candidates = self.store.find(&self.key);
+        if candidates.is_empty() {
+            return Ok(Some(
+                "no earlier run of this command on this machine".into(),
+            ));
+        }
+        // Запись с тем же штампом отдаётся как есть, поэтому такие первыми.
+        candidates.sort_by_key(|(_, record)| record.stamps != self.stamps);
+        for (path, record) in candidates {
+            if record.tree != tree {
+                let old = fs::read_to_string(path.with_extension("tree")).unwrap_or_default();
+                miss(
+                    0,
+                    named(
+                        &tree::difference(&old, &self.before.listing),
+                        "the sources differ",
+                    ),
+                );
+                continue;
+            }
+            if record.packages != packages {
+                let old = fs::read_to_string(path.with_extension("packages")).unwrap_or_default();
+                miss(
+                    1,
+                    named(
+                        &tree::difference(&old, &self.before.packages),
+                        "the restored packages differ",
+                    ),
+                );
+                continue;
+            }
+            if record.environment != self.environment {
+                let changed: BTreeSet<&String> = record
+                    .environment
+                    .iter()
+                    .filter(|(name, value)| self.environment.get(*name) != Some(value))
+                    .map(|(name, _)| name)
+                    .chain(
+                        self.environment
+                            .keys()
+                            .filter(|name| !record.environment.contains_key(*name)),
+                    )
+                    .collect();
+                miss(
+                    2,
+                    format!(
+                        "the environment differs: {}",
+                        changed
+                            .into_iter()
+                            .take(3)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                );
+                continue;
+            }
+            if !record.bound.is_empty() && record.root != self.root {
+                miss(
+                    4,
+                    format!("built in {}, and {}", record.root.display(), record.bound),
+                );
+                continue;
+            }
+            if record.commit.as_ref().is_some_and(|commit| {
+                *commit != self.before.commit.tags && *commit != self.before.commit.all
+            }) {
+                miss(3, format!("another commit, and {}", record.commit_reason));
+                continue;
+            }
+            let state = match outside.iter().find(|(needs, _)| *needs == record.needs) {
+                Some((_, state)) => state.clone(),
+                None => {
+                    let state =
+                        outside::listing(&self.root, &self.real, &record.needs, &mut self.hashes)?;
+                    outside.push((record.needs.clone(), state.clone()));
+                    state
+                }
+            };
+            self.times.mark("outside");
+            if record.outside != text_hash(state.as_bytes()) {
+                let old = fs::read_to_string(path.with_extension("outside")).unwrap_or_default();
+                miss(
+                    5,
+                    named(
+                        &tree::difference(&old, &state),
+                        "the tools or packages differ",
+                    ),
+                );
+                continue;
+            }
+            let mut record = record;
+            if record.stamps != self.stamps {
+                if !record.stamp_refusal.is_empty() {
+                    miss(
+                        6,
+                        format!(
+                            "the property {} has a new value, and {}",
+                            self.stamps.first().map_or("", |stamp| stamp.name.as_str()),
+                            record.stamp_refusal
+                        ),
+                    );
+                    continue;
+                }
+                match stamp::apply(&self.store, &record, &self.stamps, &mut self.hashes) {
+                    Ok(stamped) => record = stamped,
+                    Err(error) => {
+                        miss(
+                            6,
+                            format!(
+                                "the new stamp cannot be written into the finished program: {error}"
+                            ),
+                        );
+                        continue;
+                    }
+                }
+                self.times.mark("stamp");
+                self.store.remember(
+                    &self.key,
+                    &record,
+                    &[
+                        ("tree", &self.before.listing),
+                        ("packages", &self.before.packages),
+                        ("outside", &state),
+                    ],
+                )?;
+            }
+            let count = match self.deliver(&record) {
+                Ok(count) => count,
+                Err(error) => {
+                    miss(7, error.to_string());
+                    continue;
+                }
+            };
+            // Пока файлы раскладывались, исходники могли измениться: отвечать надо о том, что на диске сейчас.
+            let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
+            if after.listing != self.before.listing || after.packages != self.before.packages {
+                return Ok(Some("the sources changed during the command".into()));
+            }
+            // Время записи — время последнего использования.
+            let _ = fs::File::options()
+                .append(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now()));
+            self.say(&record, count);
+            return Ok(None);
+        }
+        Ok(first.map(|(_, reason)| reason))
+    }
+
+    fn say(&self, record: &Record, count: usize) {
+        let (from, to) = (record.root.to_string_lossy(), self.root.to_string_lossy());
+        for warning in &record.warnings {
+            println!("{}", warning.replace(from.as_ref(), &to));
+        }
+        let place = if count == 0 {
+            "everything is in place".into()
+        } else {
+            format!("{count} files put in place")
+        };
+        let clock = if record.reads_clock {
+            ", and so is any build time that the project writes into the program"
+        } else {
+            ""
+        };
+        match self.order.verb {
+            Verb::Restore => println!("{PREFIX} packages are restored, {place}"),
+            Verb::Publish => println!(
+                "{PREFIX} published to {}, {place}; built {} ago in {:.0} s, by the same command from the same inputs{clock}",
+                self.output(record).display(),
+                ago(record.built),
+                record.took
+            ),
+        }
+    }
+
+    fn output(&self, record: &Record) -> PathBuf {
+        let _ = record;
+        self.order
+            .output
+            .clone()
+            .unwrap_or_else(|| self.root.clone())
+    }
+
+    /// Раскладывает результат. Файлы прошлого результата, которых в этом нет, уходят, а чужие остаются.
+    fn deliver(&mut self, record: &Record) -> io::Result<usize> {
+        if self.order.verb == Verb::Restore {
+            return self.deliver_restore(record);
+        }
+        let output = self.output(record);
+        let files: Vec<(PathBuf, Stored)> = record
+            .files
+            .iter()
+            .map(|file| (output.join(&file.name), file.clone()))
+            .collect();
+        let count = self.store.deliver(&files, &mut self.hashes)?;
+        let names: BTreeMap<String, String> = record
+            .files
+            .iter()
+            .map(|file| (file.name.clone(), file.hash.clone()))
+            .collect();
+        let mut removed = 0;
+        for (name, hash) in self
+            .state
+            .outputs
+            .get(&output)
+            .into_iter()
+            .flatten()
+            .filter(|(name, _)| !names.contains_key(*name))
+        {
+            let path = output.join(name);
+            if path.is_file() && hex(&hash_file(&path)?) == *hash {
+                fs::remove_file(&path)?;
+                removed += 1;
+            }
+        }
+        if self.state.outputs.get(&output) != Some(&names) {
+            self.state.outputs.insert(output, names);
+            self.save_state()?;
+        }
+        Ok(count + removed)
+    }
+
+    /// Файлы восстановления называют полные пути. В другой рабочей копии корень в них заменяется, а отпечаток NuGet остаётся соседским:
+    /// он не совпадёт, и настоящее восстановление, если до него дойдёт, проверит всё заново.
+    fn deliver_restore(&mut self, record: &Record) -> io::Result<usize> {
+        if record.root == self.root {
+            let files: Vec<(PathBuf, Stored)> = record
+                .files
+                .iter()
+                .map(|file| (self.root.join(&file.name), file.clone()))
+                .collect();
+            return self.store.deliver(&files, &mut self.hashes);
+        }
+        let (from, to) = (json_path(&record.root), json_path(&self.root));
+        let mut count = 0;
+        for file in &record.files {
+            let data = fs::read(self.store.blob(&file.hash))?;
+            if text_hash(&data) != file.hash {
+                return Err(io::Error::other(format!(
+                    "the stored copy of {} is damaged",
+                    file.name
+                )));
+            }
+            let text = replace_root(
+                &String::from_utf8(data).map_err(io::Error::other)?,
+                &from,
+                &to,
+            );
+            let path = self.root.join(&file.name);
+            if fs::read(&path).is_ok_and(|now| now == text.as_bytes()) {
+                continue;
+            }
+            write_whole(&path, text.as_bytes())?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    fn save_state(&self) -> io::Result<()> {
+        write_whole(
+            &self.state_file,
+            serde_json::to_string(&self.state)?.as_bytes(),
+        )
+    }
+
+    // Настоящая команда
+
+    fn build(mut self, args: &[OsString]) -> ExitCode {
+        let log = self
+            .folder
+            .join("tmp")
+            .join(format!("{}.log", std::process::id()));
+        let logger = logger();
+        let mut words = args.to_vec();
+        if let Err(error) = self.refresh() {
+            eprintln!("{PREFIX} {error}");
+        }
+        if let Some(logger) = &logger {
+            let _ = fs::create_dir_all(log.parent().unwrap());
+            words.push(
+                format!(
+                    "-logger:Sfah.Publish.PublishLogger,{};{}",
+                    logger.display(),
+                    log.display()
+                )
+                .into(),
+            );
+        }
+        let (began, clock) = (now(), Instant::now());
+        // Ctrl+C получают оба: dotnet завершается сам, а мы дожидаемся его ответа.
+        let status = match Command::new(&self.real)
+            .args(&words)
+            .env(INSIDE, "1")
+            .status()
+        {
+            Ok(status) => status,
+            Err(error) => {
+                eprintln!("{PREFIX} {}: {error}", self.real.display());
+                return ExitCode::from(126);
+            }
+        };
+        let took = clock.elapsed().as_secs_f64();
+        if status.success() {
+            let result = match logger {
+                Some(_) => self.record(&log, began, took),
+                None => Err(io::Error::other("the logger is missing beside the program")),
+            };
+            if let Err(error) = result {
+                eprintln!("{PREFIX} the result is not kept: {error}");
+            }
+        }
+        let _ = fs::remove_file(&log);
+        let _ = self.hashes.save();
+        code(status)
+    }
+
+    /// Обновляет время файлам, правку которых MSBuild по времени не заметил бы: иначе в хранилище попал бы устаревший результат.
+    fn refresh(&mut self) -> io::Result<()> {
+        if self.order.verb == Verb::Restore
+            || !self
+                .before
+                .tree
+                .projects
+                .iter()
+                .any(|project| has_results(&project.join("obj")))
+        {
+            return Ok(());
+        }
+        let state = self.observed_state(None)?;
+        let observed = self
+            .state
+            .observed
+            .clone()
+            .filter(|observed| observed.state == state);
+        let mut count = 0;
+        for entry in &self.before.tree.entries {
+            let path = self.root.join(&entry.name);
+            let Ok(data) = fs::metadata(&path) else {
+                continue;
+            };
+            let stat = hashes::Stat::of(&data);
+            if data.is_file()
+                && observed.as_ref().is_none_or(|observed| {
+                    stat.changed > observed.ended && stat.modified <= observed.ended
+                })
+            {
+                store::set_modified(&path, now())?;
+                count += 1;
+            }
+        }
+        if count > 0 && observed.is_none() {
+            eprintln!(
+                "{PREFIX} it is not known what the present obj folders were built from, so everything is compiled once"
+            );
+        }
+        Ok(())
+    }
+
+    /// Команда без штампов, окружение и внешнее. Внешнее берётся с нуждами последней записи: до сборки свои ещё неизвестны.
+    fn observed_state(&mut self, needs: Option<&Needs>) -> io::Result<String> {
+        let last = needs
+            .cloned()
+            .or_else(|| {
+                self.store
+                    .find(&self.key)
+                    .into_iter()
+                    .next()
+                    .map(|(_, record)| record.needs)
+            })
+            .unwrap_or_default();
+        let outside = outside::listing(&self.root, &self.real, &last, &mut self.hashes)?;
+        Ok(text_hash(
+            format!("{}\n{:?}\n{outside}", self.key, self.environment).as_bytes(),
+        ))
+    }
+
+    fn record(&mut self, log: &Path, began: i64, took: f64) -> io::Result<()> {
+        let refuse = |reason: String| Err(io::Error::other(reason));
+        let facts = Facts::read(log)?;
+        if !facts.is_finished {
+            return refuse("the record of the build is incomplete".into());
+        }
+        let is_restore = self.order.verb == Verb::Restore;
+        let output = self.order.output.clone();
+        if !is_restore {
+            let Some(output) = &output else {
+                return refuse("the output folder is not named with -o".into());
+            };
+            if output == &self.root || self.root.starts_with(output) {
+                return refuse("the output folder contains the sources".into());
+            }
+            self.state.outputs.entry(output.clone()).or_default();
+        }
+        let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
+        if after.listing != self.before.listing {
+            return refuse(named(
+                &tree::difference(&self.before.listing, &after.listing),
+                "the sources changed during the build",
+            ));
+        }
+        if !is_restore && after.packages != self.before.packages {
+            return refuse("packages were restored during the build".into());
+        }
+        let involved: Vec<PathBuf> = facts
+            .projects
+            .iter()
+            .filter_map(|project| project.parent())
+            .filter(|folder| folder.starts_with(&self.root))
+            .map(Path::to_path_buf)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if let Some(stranger) = facts.projects.iter().find(|project| {
+            !project.starts_with(&self.root)
+                && project
+                    .extension()
+                    .is_some_and(|name| name.to_string_lossy().ends_with("proj"))
+                && !project.starts_with(self.real.parent().unwrap())
+        }) {
+            return refuse(format!(
+                "{} lies outside of the repository",
+                stranger.display()
+            ));
+        }
+        let needs = facts.needs(&self.root, &self.real, &involved, &self.before.tree.text)?;
+        let outside = outside::listing(&self.root, &self.real, &needs, &mut self.hashes)?;
+
+        let (base, names) = match &output {
+            Some(output) if !is_restore => (output.clone(), self.published(output, &facts, began)?),
+            _ => (self.root.clone(), restored(&self.root, &involved)?),
+        };
+        if names.is_empty() {
+            return refuse("it wrote nothing that is known".into());
+        }
+        let paths: Vec<PathBuf> = names.iter().map(|name| base.join(name)).collect();
+        let mut files = Vec::with_capacity(names.len());
+        for ((name, path), found) in names.iter().zip(&paths).zip(self.hashes.of(&paths)?) {
+            let found =
+                found.ok_or_else(|| io::Error::other(format!("{} disappeared", path.display())))?;
+            files.push(Stored {
+                name: name.clone(),
+                hash: hex(&found.hash),
+                mode: found.stat.mode & 0o777,
+                modified: found.stat.modified,
+            });
+        }
+
+        let mut record = Record {
+            version: store::VERSION,
+            root: self.root.clone(),
+            built: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |time| time.as_secs()),
+            took,
+            tree: text_hash(self.before.listing.as_bytes()),
+            packages: text_hash(self.before.packages.as_bytes()),
+            outside: text_hash(outside.as_bytes()),
+            environment: self.environment.clone(),
+            needs,
+            commit: None,
+            commit_reason: String::new(),
+            stamps: self.stamps.clone(),
+            stamp_refusal: String::new(),
+            bound: String::new(),
+            reads_clock: [
+                "datetime]::",
+                "datetimeoffset]::",
+                "guid]::newguid",
+                "[system.random]",
+            ]
+            .iter()
+            .any(|clock| self.before.tree.text.contains(clock)),
+            files,
+            warnings: facts.warnings.clone(),
+        };
+        if !is_restore {
+            self.trace(&mut record, &facts, &base)?;
+            record.stamp_refusal = stamp::refusal(
+                &self.stamps,
+                &record,
+                &self.before.tree.text,
+                &base,
+                &self.root,
+            );
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        thread::scope(|scope| {
+            let (next, record, store, paths) = (&next, &record, &self.store, &paths);
+            let workers: Vec<_> = (0..hashes::threads(paths.len() * 16))
+                .map(|_| {
+                    scope.spawn(move || {
+                        loop {
+                            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(path) = paths.get(at) else {
+                                return Ok::<_, io::Error>(());
+                            };
+                            store.put(path, &record.files[at].hash)?;
+                        }
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().unwrap())
+                .collect::<io::Result<Vec<()>>>()
+        })?;
+        self.store.remember(
+            &self.key,
+            &record,
+            &[
+                ("tree", &self.before.listing),
+                ("packages", &self.before.packages),
+                ("outside", &outside),
+            ],
+        )?;
+        if !is_restore {
+            let state = self.observed_state(Some(&record.needs))?;
+            self.state.observed = Some(Observed {
+                ended: now(),
+                state,
+            });
+            self.state.outputs.insert(
+                base,
+                record
+                    .files
+                    .iter()
+                    .map(|file| (file.name.clone(), file.hash.clone()))
+                    .collect(),
+            );
+            self.save_state()?;
+        }
+        let _ = self.store.clean();
+        for (what, why) in [
+            ("in other worktrees", &record.bound),
+            ("for another commit", &record.commit_reason),
+            ("with another stamp", &record.stamp_refusal),
+        ] {
+            if !why.is_empty() {
+                eprintln!("{PREFIX} the result is kept, but not {what}: {why}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Файлы результата. То, что лежало в папке раньше и чего эта сборка не касалась, может быть остатком прошлой.
+    fn published(&self, output: &Path, facts: &Facts, began: i64) -> io::Result<Vec<String>> {
+        let mut files = Vec::new();
+        list(output, &mut files)?;
+        files.sort();
+        let earlier = self
+            .state
+            .outputs
+            .get(output)
+            .filter(|known| !known.is_empty());
+        let mut names = Vec::new();
+        for path in files {
+            if fs::symlink_metadata(&path)?.is_symlink() {
+                return Err(io::Error::other(format!("{} is a link", path.display())));
+            }
+            let name = name_from(output, &path);
+            if hashes::Stat::of(&fs::metadata(&path)?).changed >= began
+                || facts.copies.contains(&path)
+            {
+                names.push(name);
+            } else if earlier.is_none_or(|known| known.contains_key(&name)) {
+                return Err(io::Error::other(format!(
+                    "{} was there before this publish, delete the output folder once",
+                    path.display()
+                )));
+            }
+        }
+        Ok(names)
+    }
+
+    /// Ищет в готовых файлах путь рабочей копии и коммит.
+    fn trace(&self, record: &mut Record, facts: &Facts, base: &Path) -> io::Result<()> {
+        let root = self.root.to_string_lossy();
+        let head = &self.before.commit.head[..7];
+        let mut has_commit = None;
+        for file in &record.files {
+            let data = fs::read(base.join(&file.name))?;
+            if record.bound.is_empty() && !facts::is_symbols(&file.name) {
+                let debug = facts::debug_paths(&data);
+                if facts::places(&data, &root)
+                    .iter()
+                    .any(|place| !debug.iter().any(|range| range.contains(place)))
+                {
+                    record.bound = format!("{} contains the path of its worktree", file.name);
+                }
+            }
+            if has_commit.is_none() && stamp::outside_of_stamps(&data, head, &self.stamps) {
+                has_commit = Some(file.name.clone());
+            }
+        }
+        let commit = &self.before.commit;
+        let (value, reason) = if record.needs.is_opaque {
+            (
+                Some(&commit.all),
+                "a program or task of the build may have read it".to_owned(),
+            )
+        } else if let Some(is_simple) = facts.git() {
+            (
+                Some(if is_simple { &commit.tags } else { &commit.all }),
+                "the build runs git".to_owned(),
+            )
+        } else if let Some(name) = has_commit {
+            (Some(&commit.tags), format!("{name} contains the commit id"))
+        } else {
+            (None, String::new())
+        };
+        record.commit = value.cloned();
+        record.commit_reason = reason;
+        Ok(())
+    }
+}
+
+impl Snapshot {
+    fn take(root: &Path, order: &Order, state: &State, hashes: &mut Hashes) -> io::Result<Self> {
+        let mut skipped: Vec<PathBuf> = state.outputs.keys().cloned().collect();
+        skipped.extend(order.output.clone());
+        let (tree, commit) = thread::scope(|scope| {
+            let commit = scope.spawn(|| Commit::read(root));
+            (Tree::scan(root, &skipped, hashes), commit.join().unwrap())
+        });
+        let tree = tree?;
+        let listing = match order.verb {
+            Verb::Restore => tree.listing_for_restore(),
+            Verb::Publish => tree.listing(),
+        };
+        // С --no-restore сборка верит тому, что восстановление оставило в obj, какими бы ни были его ключи.
+        let packages = if order.verb == Verb::Publish && order.no_restore {
+            restored_listing(root, &tree.projects, hashes)?
+        } else {
+            String::new()
+        };
+        Ok(Self {
+            listing,
+            packages,
+            commit: commit?,
+            tree,
+        })
+    }
+}
+
+/// Команда, её место в рабочей копии и свойства, без корня и без значений штампов.
+fn key_of(order: &Order, root: &Path, current: &Path, stamps: &[Stamp]) -> String {
+    let root_text = root.to_string_lossy();
+    let mut text = format!(
+        "{:?}\n{}\n{}\n",
+        order.verb,
+        store::VERSION,
+        name_from(root, current)
+    );
+    for word in &order.args {
+        let mut word = word.replace(root_text.as_ref(), "{root}");
+        for stamp in stamps {
+            word = word.replace(
+                &format!("{}={}", stamp.name, stamp.value),
+                &format!("{}={{stamp {}}}", stamp.name, stamp.value.len()),
+            );
+        }
+        text.push_str(&word);
+        text.push('\n');
+    }
+    text_hash(text.as_bytes())[..24].to_owned()
+}
+
+const RESTORED: &[&str] = &["project.assets.json", "project.nuget.cache"];
+
+fn restore_files(project: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut result = Vec::new();
+    let Ok(entries) = fs::read_dir(project.join("obj")) else {
+        return Ok(result);
+    };
+    for entry in entries {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if RESTORED.contains(&name.as_str()) || name.contains(".nuget.") && !name.starts_with('.') {
+            result.push(path);
+        }
+    }
+    result.sort();
+    Ok(result)
+}
+
+fn restored(root: &Path, projects: &[PathBuf]) -> io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for project in projects {
+        names.extend(
+            restore_files(project)?
+                .iter()
+                .map(|path| name_from(root, path)),
+        );
+    }
+    Ok(names)
+}
+
+/// Что из файлов восстановления читает сборка. Отпечатки для самого NuGet сюда не входят: в них хеш от полных путей.
+fn restored_listing(root: &Path, projects: &[PathBuf], hashes: &mut Hashes) -> io::Result<String> {
+    let mut paths = Vec::new();
+    for project in projects {
+        paths.extend(restore_files(project)?.into_iter().filter(|path| {
+            !path.to_string_lossy().ends_with(".nuget.dgspec.json")
+                && !path.ends_with("project.nuget.cache")
+        }));
+    }
+    let found = hashes.of(&paths)?;
+    // Хеш текста без корня помнится по хешу самого файла: читать десятки мегабайт при каждом вызове незачем.
+    let memory = paths::home()?
+        .join("cache/publish/restored")
+        .join(&text_hash(root.as_os_str().as_encoded_bytes())[..24]);
+    let known: HashMap<String, String> = fs::read_to_string(&memory)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(from, to)| (from.to_owned(), to.to_owned()))
+        .collect();
+    let mut fresh = HashMap::new();
+    let mut listing = String::new();
+    for (path, found) in paths.iter().zip(found) {
+        let found = found
+            .ok_or_else(|| io::Error::other(format!("{} disappeared just now", path.display())))?;
+        let own = hex(&found.hash);
+        let general = match known.get(&own) {
+            Some(general) => general.clone(),
+            None => {
+                let text = replace_root(&fs::read_to_string(path)?, &json_path(root), "{root}");
+                text_hash(text.as_bytes())
+            }
+        };
+        listing.push_str(&format!("{}\t{general}\n", name_from(root, path)));
+        fresh.insert(own, general);
+    }
+    if fresh != known {
+        let mut lines: Vec<String> = fresh
+            .iter()
+            .map(|(from, to)| format!("{from} {to}\n"))
+            .collect();
+        lines.sort();
+        write_whole(&memory, lines.concat().as_bytes())?;
+    }
+    Ok(listing)
+}
+
+fn json_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "\\\\")
+}
+
+/// Заменяет корень только там, где он кончается: `/w/app` не должен найтись внутри `/w/app2`.
+fn replace_root(text: &str, from: &str, to: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(from) {
+        let end = at + from.len();
+        let ends = rest[end..]
+            .chars()
+            .next()
+            .is_none_or(|next| !next.is_alphanumeric() && !matches!(next, '-' | '_' | '.'));
+        result.push_str(&rest[..at]);
+        result.push_str(if ends { to } else { from });
+        rest = &rest[end..];
+    }
+    result.push_str(rest);
+    result
+}
+
+fn list(folder: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
+    if !folder.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            list(&entry.path(), files)?;
+        } else {
+            files.push(entry.path());
+        }
+    }
+    Ok(())
+}
+
+/// В obj есть что-то кроме файлов восстановления.
+fn has_results(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+    })
+}
+
+/// Приёмник событий лежит рядом с воркерами.
+fn logger() -> Option<PathBuf> {
+    if let Some(path) = env::var_os("SFAH_PUBLISH_LOGGER") {
+        return Some(path.into());
+    }
+    let program = paths::program().ok()?;
+    let path = program
+        .parent()?
+        .parent()?
+        .join("libexec/sfah/publish/Sfah.Publish.Logger.dll");
+    path.is_file().then_some(path)
+}
+
+fn named(names: &[String], what: &str) -> String {
+    match names.len() {
+        0 => what.to_owned(),
+        count if count > 3 => format!("{what}: {} and {} more", names[..3].join(", "), count - 3),
+        _ => format!("{what}: {}", names.join(", ")),
+    }
+}
+
+fn ago(built: u64) -> String {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+        .saturating_sub(built);
+    match seconds {
+        0..120 => format!("{seconds} s"),
+        120..7200 => format!("{} min", seconds / 60),
+        7200..172_800 => format!("{} h", seconds / 3600),
+        _ => format!("{} days", seconds / 86400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_root_is_not_found_inside_of_a_longer_name() {
+        assert_eq!(
+            replace_root("/w/app/x /w/app2/x \"/w/app\"", "/w/app", "/n"),
+            "/n/x /w/app2/x \"/n\""
+        );
+    }
+}

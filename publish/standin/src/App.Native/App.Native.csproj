@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeOutput>$(MSBuildThisFileDirectory)obj/native/</NativeOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <NativeLibrary Include="apphash;appwave;apptext" />
+  </ItemGroup>
+
+  <!-- Three libraries in C, compiled by commands. -->
+  <Target Name="BuildNative" BeforeTargets="AssignTargetPaths" Inputs="native/%(NativeLibrary.Identity).c;native/common.h" Outputs="$(NativeOutput)lib%(NativeLibrary.Identity).so">
+    <MakeDir Directories="$(NativeOutput)" />
+    <Exec Command="clang -O2 -shared -fPIC -Wl,--build-id=none -o &quot;$(NativeOutput)lib%(NativeLibrary.Identity).so&quot; %(NativeLibrary.Identity).c" WorkingDirectory="native" />
+  </Target>
+
+  <Target Name="AddNative" AfterTargets="BuildNative" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="$(NativeOutput)lib%(NativeLibrary.Identity).so" Link="lib%(NativeLibrary.Identity).so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

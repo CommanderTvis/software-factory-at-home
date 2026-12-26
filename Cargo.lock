@@ -373,6 +373,7 @@ dependencies = [
  "clap",
  "interprocess",
  "libc",
+ "memchr",
  "serde",
  "serde_json",
  "sha2",
