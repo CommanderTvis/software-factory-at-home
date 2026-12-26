@@ -133,10 +133,25 @@ internal sealed class FileHashes
         return result;
     }
 
+    private readonly ConcurrentDictionary<string, (string Hash, bool Names)> _naming = new(StringComparer.Ordinal);
+
+    /// <summary>Назвал ли автор в файле папку этого worktree или то, что лежит за её пределами.</summary>
+    /// <param name="hash">Хеш самого файла.</param>
+    public bool NamesRoot(string path, string hash, string root)
+    {
+        if (_naming.TryGetValue(path, out var known) && known.Hash == hash)
+            return known.Names;
+        var text = File.ReadAllText(path);
+        var names = text.Contains(root, StringComparison.Ordinal) || PlaceFinder.LeavesRoot(text, path, root);
+        _naming[path] = (hash, names);
+        return names;
+    }
+
     public void Clear()
     {
         _known.Clear();
         _portable.Clear();
+        _naming.Clear();
     }
 }
 

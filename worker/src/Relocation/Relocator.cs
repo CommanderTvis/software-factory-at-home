@@ -54,6 +54,22 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
         }
     }
 
+    /// <summary>
+    /// Называет ли директива файл за пределами worktree. Относительный путь считается от исходника, поэтому из worktree, которые лежат
+    /// на разной глубине, он ведёт в разные места, а из соседнего может вести внутрь него.
+    /// </summary>
+    public static bool LeavesRoot(string text, string path, string root)
+    {
+        if (!text.Contains("..", StringComparison.Ordinal))
+            return false;
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        return Directive().Matches(text).Any(match => match.Groups[1].Value is var named && named.Contains("..", StringComparison.Ordinal)
+            && !Path.GetFullPath(named, directory).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+    }
+
+    [GeneratedRegex("""^[ \t]*#[ \t]*(?:line|pragma[ \t]+checksum)\b[^"\r\n]*"([^"\r\n]*)""", RegexOptions.Multiline)]
+    private static partial Regex Directive();
+
     [GeneratedRegex("""AssemblyInformationalVersionAttribute\("[^"]*\+([0-9a-f]{40})"\)""")]
     private static partial Regex Version();
 
@@ -360,7 +376,8 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         // в тексте предупреждения, в атрибуте. Путь нового места опасен тем, что совпал бы с перенесённым.
         string[] marks = [.. new[] { entry.Place, place }.SelectMany(each => each.Folders.Append(each.Commit)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
         if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
-            .Any(tree => tree.GetText().ToString() is var text && marks.Any(mark => text.Contains(mark, StringComparison.Ordinal))))
+            .Any(tree => tree.GetText().ToString() is var text
+                && (marks.Any(mark => text.Contains(mark, StringComparison.Ordinal)) || PlaceFinder.LeavesRoot(text, tree.FilePath, place.Root))))
             throw new NotMovableException("путь worktree или хеш коммита написан в исходнике");
         var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var documents = compilation.SyntaxTrees.Select((tree, index) => (Tree: tree, Index: index - sources))

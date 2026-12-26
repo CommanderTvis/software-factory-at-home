@@ -1394,6 +1394,33 @@ fn second_worktree_does_not_copy_a_path_that_path_map_missed() {
     });
 }
 
+/// Исходники называют второй worktree, полным путём и от своей папки. `PathMap` заменяет такой путь только в нём самом,
+/// поэтому сборка первого, где он остался как есть, второму не годится.
+#[test]
+fn second_worktree_does_not_copy_when_its_own_path_is_in_the_source() {
+    Bench::each(|bench| {
+        let answer = bench.build_in_second_worktree(|root| {
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                "<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap><Nullable>",
+            );
+            let second = root.with_file_name("the-second-worktree");
+            for (file, path) in [
+                ("Core/Full.cs", second.display().to_string()),
+                ("App/Relative.cs", "../../the-second-worktree".to_owned()),
+            ] {
+                fs::write(
+                    root.join(file),
+                    format!("class Grammar\n{{\n    public static int Get(int x)\n    {{\n#line 10 \"{path}/grammar.y\"\n        return x + 1;\n#line default\n    }}\n}}\n"),
+                )
+                .unwrap();
+            }
+        });
+        assert!(answer.starts_with("1 of 3"), "{answer}");
+    });
+}
+
 #[test]
 fn build_falls_back_to_stock_compiler() {
     Bench::each(|bench| {

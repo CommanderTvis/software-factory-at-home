@@ -88,6 +88,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
         }
 
+        // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
+        var namesRoot = false;
         var sourceLink = parsed.SourceLink is { } link ? Path.GetFullPath(link, parsed.BaseDirectory ?? "/") : null;
         try
         {
@@ -111,6 +113,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                     request.Check && IsIntermediate(path) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
                     place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path) || path == sourceLink, place));
                 times.AppendData(BitConverter.GetBytes(content.WriteTicks));
+                if (!request.Check && portable && !namesRoot && !IsIntermediate(path) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    namesRoot = hashes.NamesRoot(path, content.Hash, request.Root);
             }
             foreach (var file in included.Get(parsed, request.Files).Files)
             {
@@ -128,6 +132,11 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return null;
+        }
+        if (namesRoot)
+        {
+            portable = false;
+            Append(hash, request.Root);
         }
         var common = Convert.ToHexStringLower(hash.GetHashAndReset());
         return new Key(
