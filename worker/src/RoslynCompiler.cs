@@ -67,7 +67,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     public bool IsReferenceLate { get; init; }
 
     /// <summary>Выпускает сборку уже после ответа. null, если подходит сборка корня или выпускать нечего.</summary>
-    public Func<byte[]?>? LateReference { get; private set; }
+    public Func<ReferenceImages?>? LateReference { get; private set; }
 
     /// <summary>Файлы, ошибки в которых нужно подтвердить. Остальные тела не связываются.</summary>
     public IReadOnlySet<string>? Suspects { get; init; }
@@ -90,7 +90,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// Получает ссылочную сборку сразу после объявлений, до проверки тел, или null, если подходит сборка корня. Может быть вызвано
     /// ещё раз. Не задано, если сборки никто не ждёт.
     /// </summary>
-    public Action<byte[]?>? Publish { get; init; }
+    public Action<ReferenceImages?>? Publish { get; init; }
 
     /// <summary>
     /// Сборка: пробует обойтись переносом готового результата. Получает компиляцию вместе с созданными файлами и число исходников,
@@ -109,7 +109,13 @@ internal sealed class RoslynCompiler : CSharpCompiler
     private string? _checkOutput;
 
     /// <summary>Сборка без тел методов, на которую смогут сослаться зависимые проекты.</summary>
-    public byte[]? ReferenceImage { get; private set; }
+    public ReferenceImages? ReferenceImage { get; private set; }
+
+    /// <summary>Корень worktree, чьи исходники проверяются: проверка по корню идёт в чужих путях.</summary>
+    public string SourceRoot { get; init; } = "";
+
+    /// <summary>Проверенная компиляция. По ней видно, о чём спрашивали символы ссылок.</summary>
+    public CSharpCompilation? Final { get; private set; }
 
     /// <summary>Подходит ссылочная сборка корня.</summary>
     public bool SameReference { get; private set; }
@@ -407,6 +413,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             result = reused;
         }
         Repeated = result.Repeated;
+        Final = result.Compilation;
         Trace?.Mark("bodies");
 
         var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor);
@@ -494,15 +501,18 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (IsReferenceLate)
         {
             SameReference = check.SameReference;
-            LateReference = SameReference ? null : () => check.EmitReference();
+            LateReference = SameReference ? null : () => Emit(check, default);
             return;
         }
         var same = check.SameReference && Base?.Reference.Value is not null;
         if (_hasReference && same == SameReference)
             return;
         (_hasReference, SameReference) = (true, same);
-        ReferenceImage = same ? null : check.EmitReference(cancellationToken);
+        ReferenceImage = same ? null : Emit(check, cancellationToken);
     }
+
+    private ReferenceImages? Emit(ProjectCheck check, CancellationToken cancellationToken) =>
+        check.EmitReference(cancellationToken) is { } image ? new(image, PortableReference.Emit(check.Compilation, SourceRoot, cancellationToken)) : null;
 
     private GeneratorDriver RunGenerators(
         CSharpCompilation input, ImmutableArray<ISourceGenerator> generators, AnalyzerConfigOptionsProvider options, ImmutableArray<AdditionalText> additionalTexts,

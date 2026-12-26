@@ -79,6 +79,10 @@ internal sealed record Response
     [JsonIgnore]
     public Lazy<string?>? LateReference { get; init; }
 
+    /// <summary>Атрибутов сборок с путём worktree никто не спрашивал: ответ годится и там, где этот путь другой.</summary>
+    [JsonIgnore]
+    public bool IsPortable { get; init; }
+
     /// <summary>Ошибки компилятора: по ним решается, что подтверждать.</summary>
     [JsonIgnore]
     public CheckErrors? Errors { get; init; }

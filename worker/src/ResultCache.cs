@@ -14,8 +14,8 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "10";
-    private const string RootMark = "{sfah-root}";
+    private const string Format = "11";
+    public const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
 
@@ -42,7 +42,27 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     }
 
     /// <summary>Ключ компиляции или null, если её результат зависит не только от объявленных входов.</summary>
-    public Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request)
+    public Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request) => GetKey(args, parsed, request, kindred: null);
+
+    /// <summary>
+    /// Второй ключ проверки, где ссылочные сборки с путём worktree в атрибуте заменены тем, что у них общего. Под ним лежат только
+    /// ответы, на которые этот атрибут повлиять не мог. null, если таких ссылок нет.
+    /// </summary>
+    /// <param name="paths">Эти ссылки.</param>
+    public Key? GetPortableKey(string[] args, CSharpCommandLineArguments parsed, Request request, out IReadOnlySet<string> paths)
+    {
+        var kindred = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var reference in parsed.MetadataReferences)
+        {
+            if (FindPortable(reference.Reference) is { } common)
+                kindred[reference.Reference] = common;
+        }
+        paths = kindred.Keys.ToHashSet(StringComparer.Ordinal);
+        return kindred.Count == 0 ? null : GetKey(args, parsed, request, kindred);
+    }
+
+    /// <param name="kindred">Ссылки с путём worktree в атрибуте и то, что у них общего с такими же из других worktree.</param>
+    private Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request, Dictionary<string, string>? kindred)
     {
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
             || parsed.ErrorLogPath is not null || parsed.TouchedFilesPath is not null || parsed.AppConfigPath is not null
@@ -76,7 +96,13 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         // Замены в переносимом ключе не зависят от того, скрывает ли корень PathMap.
         void Add(string value) => AddBoth(value, place?.ToPortable(value) ?? value);
 
+        // Путь в хранилище содержит хеш самой сборки.
+        string Common(string arg) => kindred is null || !ProjectPlans.IsReference(arg)
+            ? arg : kindred.Aggregate(arg, (text, pair) => text.Replace(pair.Key, "{portable}" + pair.Value, StringComparison.Ordinal));
+
         Add(Format);
+        if (kindred is not null)
+            Add("portable");
         Add(request.WantReference ? "reference" : "");
         Add(compilerVersion);
         Add(request.Check ? "check" : "emit");
@@ -88,7 +114,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             // Без PDB место, куда пишется сборка, на её содержимое не влияет.
             var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
             // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
-            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
+            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(Common(arg)));
         }
 
         // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
@@ -101,6 +127,11 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 return null;
             foreach (var path in Inputs(parsed, request.LibDir))
             {
+                if (kindred?.GetValueOrDefault(path) is { } common)
+                {
+                    Add(common);
+                    continue;
+                }
                 Add(Portable(path));
                 if (IsConfig(path))
                 {
@@ -141,9 +172,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             portable = false;
             Append(hash, request.Root);
         }
-        var common = Convert.ToHexStringLower(hash.GetHashAndReset());
+        var value = Convert.ToHexStringLower(hash.GetHashAndReset());
         return new Key(
-            common, portable && request.Root.Length > 0 ? PlaceFinder.Digest(common + "\n" + request.Root) : null, Convert.ToHexStringLower(times.GetHashAndReset()),
+            value, portable && request.Root.Length > 0 ? PlaceFinder.Digest(value + "\n" + request.Root) : null, Convert.ToHexStringLower(times.GetHashAndReset()),
             place is null ? null : Convert.ToHexStringLower(movable.GetHashAndReset()), place);
     }
 
@@ -233,6 +264,34 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             Publish(path, partial => File.WriteAllBytes(partial, bytes));
         return path;
     }
+
+    /// <summary>Кладёт в хранилище ссылочную сборку, а рядом запоминает, что у неё общего с такими же из других worktree.</summary>
+    /// <param name="portable">Она же без пути worktree в атрибуте или null, если этого пути там нет.</param>
+    public string StoreReference(byte[] image, byte[]? portable)
+    {
+        var path = StoreObject(image);
+        if (portable is not null && !File.Exists(PortablePath(path)))
+            Publish(PortablePath(path), partial => File.WriteAllText(partial, Convert.ToHexStringLower(SHA256.HashData(portable))));
+        return path;
+    }
+
+    private string PortablePath(string reference) => Path.Combine(directory, "portable", Path.GetFileName(reference)[..2], Path.GetFileName(reference));
+
+    private string? FindPortable(string reference)
+    {
+        if (!reference.StartsWith(Path.Combine(directory, "objects") + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return null;
+        try
+        {
+            return File.Exists(PortablePath(reference)) && File.ReadAllText(PortablePath(reference)) is { Length: 64 } common ? common : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public bool Has(Key key) => File.Exists(EntryPath(key.Value)) || key.Local is not null && File.Exists(EntryPath(key.Local));
 
     /// <param name="dependsOnRoot">Корень worktree попал в результат, хотя ключ этого не обещал: другому worktree он не годится.</param>
     /// <returns>Хеши записанных файлов или null, если запись не удалась.</returns>

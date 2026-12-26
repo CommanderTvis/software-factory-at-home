@@ -207,6 +207,10 @@ internal sealed class CompilerHost
             // Ответ уже дан другому worktree, но на диск ещё не попал.
             if (ready is null && key is not null && (_later.Finish(key.Value) || key.Local is not null && _later.Finish(key.Local)))
                 ready = _results.TryRestore(key, request, outputs!);
+            IReadOnlySet<string> moved = new HashSet<string>();
+            var kindred = key is null || ready is not null || !request.Check ? null : _results.GetPortableKey(args, parsed, request, out moved);
+            if (kindred is not null && (_results.Has(kindred) || _later.Finish(kindred.Value)))
+                ready = _results.TryRestore(kindred, request, outputs!);
             trace?.Mark(ready is null ? "key" : request.Check ? "cached" : "copied");
             if (ready is { } restored)
                 return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
@@ -247,7 +251,7 @@ internal sealed class CompilerHost
                 {
                     watch.Restart();
                     trace?.Mark("wait");
-                    return CompileNow(request, args, parsed, key, inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                    return CompileNow(request, args, parsed, key, kindred is null ? null : (kindred, moved), inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
                 }
                 finally
                 {
@@ -285,8 +289,8 @@ internal sealed class CompilerHost
     }
 
     private Response CompileNow(
-        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, CheckInputs? inputs, Relocation? relocation, string[]? outputs, StageTrace? trace,
-        Action<string>? publish, Action defer, CancellationToken requested)
+        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, (ResultCache.Key Key, IReadOnlySet<string> Paths)? kindred, CheckInputs? inputs,
+        Relocation? relocation, string[]? outputs, StageTrace? trace, Action<string>? publish, Action defer, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
         // поэтому у каждой токен свой.
@@ -325,7 +329,7 @@ internal sealed class CompilerHost
         {
             publish(reference);
             defer();
-        }, cancellationToken, relocation, compiled);
+        }, cancellationToken, relocation, compiled, moved: kindred?.Paths);
         if (!request.Check)
             trace?.Mark(relocation?.IsMoved == true ? "moved" : "built");
         if (relocation?.IsMoved == true)
@@ -380,14 +384,24 @@ internal sealed class CompilerHost
         string[]? Store(Response ready, bool mentionsRoot = false)
         {
             var dependsOnRoot = mentionsRoot || ResultCache.HasAuthoredRoot(ready.Output, request.Root, parsed);
-            if (ready.LateReference is not { } late)
-                return _results.Store(key!, dependsOnRoot, request, ready, outputs!);
-            _later.Add(() =>
+            var files = StoreAs(key!);
+            // Отмечен только ответ полной проверки: по корню генераторы могли взять прочитанное раньше. Ответ с путём такой ссылки или
+            // своего worktree другому не годится: пути ссылок возвращаются по аргументам того, кто спросил.
+            if (ready.IsPortable && !dependsOnRoot && kindred is { } common && !common.Paths.Any(path => ready.Output.Contains(path, StringComparison.Ordinal)))
+                StoreAs(common.Key);
+            return files;
+
+            string[]? StoreAs(ResultCache.Key name)
             {
-                if (late.Value is { } reference)
-                    _results.Store(key!, dependsOnRoot, request, ready with { Reference = reference }, outputs!);
-            }, key!.EntryFor(dependsOnRoot));
-            return null;
+                if (ready.LateReference is not { } late)
+                    return _results.Store(name, dependsOnRoot, request, ready, outputs!);
+                _later.Add(() =>
+                {
+                    if (late.Value is { } reference)
+                        _results.Store(name, dependsOnRoot, request, ready with { Reference = reference }, outputs!);
+                }, name.EntryFor(dependsOnRoot));
+                return null;
+            }
         }
 
         // Ложная ошибка заставит агента чинить правильный код. Чтобы отличить её от настоящей, без кэша повторяется только то место,
@@ -419,7 +433,7 @@ internal sealed class CompilerHost
 
     /// <summary>Что положить в ответ вместо сборки, которую никто не ждал.</summary>
     private Lazy<string?>? Late(RoslynCompiler compiler, Root? root) =>
-        compiler.LateReference is { } emit ? new(() => emit() is { } image ? _results.StoreObject(image) : null)
+        compiler.LateReference is { } emit ? new(() => emit() is { } images ? _results.StoreReference(images.Image, images.Portable) : null)
         : compiler is { IsReferenceLate: true, SameReference: true } ? root!.Reference
         : null;
 
@@ -464,7 +478,7 @@ internal sealed class CompilerHost
         {
             FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference, Trace = trace,
             IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental,
-            Publish = publish is null ? null : image => publish(image is null ? root.Reference.Value! : _results.StoreObject(image)),
+            Publish = publish is null ? null : images => publish(images is null ? root.Reference.Value! : _results.StoreReference(images.Image, images.Portable)), SourceRoot = request.Root,
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");
@@ -481,7 +495,7 @@ internal sealed class CompilerHost
         {
             ExitCode = exitCode,
             Output = files.ToWorktree(compiler.Output),
-            Reference = Late(compiler, root) is not null ? null : compiler.SameReference ? root.Reference.Value : compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null,
+            Reference = Late(compiler, root) is not null ? null : compiler.SameReference ? root.Reference.Value : compiler.ReferenceImage is { } images ? _results.StoreReference(images.Image, images.Portable) : null,
             LateReference = Late(compiler, root),
             Errors = ErrorsOf(compiler, files.ToWorktree),
         };
@@ -525,18 +539,20 @@ internal sealed class CompilerHost
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
     private Response Run(
         Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, StageTrace? trace, out Root? root, Action<string>? publish,
-        CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null, CheckErrors? suspects = null)
+        CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null, CheckErrors? suspects = null,
+        IReadOnlySet<string>? moved = null)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
         var own = request.Check && !shared ? new OwnMetadata() : null;
+        var loader = GetLoader(parsed, request.Cwd);
         var compiler = new RoslynCompiler(
-            args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, GetLoader(parsed, request.Cwd),
+            args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
             shared ? (path, properties) => _metadata.GetReference(path, properties, path) : own is not null ? own.GetReference : null, request.Check, request.Root)
         {
             Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference && suspects is null, Trace = trace,
             IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental, Suspects = suspects?.Files, SuspectsDeclarations = suspects?.IsDeclared == true,
-            Publish = publish is null ? null : image => publish(_results.StoreObject(image!)),
+            Publish = publish is null ? null : images => publish(_results.StoreReference(images!.Image, images.Portable)), SourceRoot = request.Root,
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
             Compiled = compiled,
         };
@@ -551,7 +567,10 @@ internal sealed class CompilerHost
             root = null;
             return new Response { ExitCode = exitCode, Output = relocation.Key.Place!.FromPortable(entry.Output), FromCache = true };
         }
-        var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
+        // Наблюдение возможно, только пока компиляция жива и генераторы уже отработали.
+        var isPortable = moved is not null && shared && exitCode == 0 && compiler.Final is { } final
+            && !PortableReference.IsObserved(final, moved) && !PortableReference.HasRawAccess(loader.Files);
+        var reference = compiler.ReferenceImage is { } images ? _results.StoreReference(images.Image, images.Portable) : null;
         var late = Late(compiler, root: null);
         root = compiler.Checked is { } known ? known with { Reference = late ?? new(reference) } : null;
         if (shared && inputs is not null && root is null)
@@ -563,6 +582,7 @@ internal sealed class CompilerHost
             Unexplained = exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
             Reference = reference,
             LateReference = late,
+            IsPortable = isPortable,
             Errors = ErrorsOf(compiler, static text => text),
         };
     }

@@ -127,6 +127,9 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
             return new DiagnosticInfo(provider, info.Code, [.. info.Arguments.Select(argument => argument is string text ? Restored(text) : argument)]);
         }
 
+        /// <summary>Копии всех сборок в хранилище.</summary>
+        public IEnumerable<string> Files => stored.Values;
+
         private string Resolve(string path) => stored.GetValueOrDefault(path, path);
 
         private AnalyzerAssemblyLoader LoaderOf(string path) => loaders.GetValueOrDefault(path, _strays);

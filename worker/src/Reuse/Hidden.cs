@@ -1,6 +1,9 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Symbols;
+using Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE;
 
 namespace Sfah.Reuse;
 
@@ -18,4 +21,8 @@ internal static class Hidden
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetArgumentsToUse")]
     public static extern object[]? Arguments(DiagnosticInfo info, IFormatProvider? provider);
+
+    /// <summary>Атрибуты сборки по ссылке. Пусто (default), пока их никто не спрашивал.</summary>
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_lazyCustomAttributes")]
+    public static extern ref ImmutableArray<CSharpAttributeData> ReadAttributes(PEAssemblySymbol symbol);
 }
