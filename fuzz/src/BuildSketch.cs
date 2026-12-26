@@ -49,9 +49,9 @@ internal static class BuildSketch
             : Item(state, project, "<EmbeddedResource Include=\"obj/place.txt\" />", """<Target Name="WritePlace" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/place.txt" Lines="$(MSBuildProjectDirectory)" Overwrite="true" /></Target>"""),
         // Код из obj, который написала цель MSBuild.
         (random, state, project) => Item(state, project, "<Compile Include=\"obj/Place.cs\" />",
-            $"""<Target Name="WritePlace2" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/Place.cs" Lines="{Code(random).Replace("$path$", "$(MSBuildProjectDirectory)", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace("\n", "&#10;", StringComparison.Ordinal)}" Overwrite="true" /></Target>"""),
+            $"""<Target Name="WritePlace2" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/Place.cs" Lines="{Code(random).Replace("$path$", "$(MSBuildProjectDirectory)", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace("\n", "&#10;", StringComparison.Ordinal)}" Overwrite="true" /></Target>"""),
         (random, state, _) => Generator(state, Code(random)),
-        (random, state, _) => Generator(state, Code(random) + Code(random, "Second")),
+        (random, state, _) => Generator(state, Code(random) + Code(random, "Second", attribute: false)),
         (random, state, _) => Razor(state, random.Next(1, 12)),
     ];
 
@@ -83,10 +83,10 @@ internal static class BuildSketch
     private static State Append(State state, string file, string text) => state.With(file, state.Files[file].Replace("</Project>", text + "</Project>", StringComparison.Ordinal));
 
     /// <summary>Созданный код, в котором путь (<c>$path$</c>) стоит в разных местах.</summary>
-    private static string Code(Random random, string name = "Mapped")
+    private static string Code(Random random, string name = "Mapped", bool attribute = true)
     {
         var text = new StringBuilder();
-        if (random.Next(3) == 0)
+        if (attribute && random.Next(3) == 0)
             text.Append($"[assembly: System.Reflection.AssemblyMetadata(\"{name}\", \"$path$\")]\n");
         text.Append($"namespace Generated {{\npublic static partial class {name} {{\n");
         string[] members =
@@ -184,7 +184,11 @@ internal static class BuildSketch
     public static (State State, string Note) Add(Random random, State state, int number)
     {
         var project = Choose(random, state);
-        var kind = random.Next(Files.Length);
+        // Со всеми исходниками компилятор вкладывает в PDB и файл из #line, а его здесь нет.
+        var kinds = Enumerable.Range(0, Files.Length).Where(kind => !Files[kind].Contains("#line", StringComparison.Ordinal) || !state.Files[project].Contains("EmbedAllSources", StringComparison.Ordinal)).ToArray();
+        var namesPlace = random.Next(4) == 0;
+        // Проект, где автор назвал один из worktree, переносить между ними нельзя, и таких файлов нужно немного.
+        var kind = Pick(random, [.. kinds.Where(kind => (Files[kind].Contains("{tree", StringComparison.Ordinal) || Files[kind].Contains("{commit}", StringComparison.Ordinal)) == namesPlace)]);
         // Папка разной глубины и имя, меньшее и большее остальных: от них зависит порядок документов.
         var path = Projects.Folder(project) + Pick(random, "", "", "Папка/", "z z/") + Pick(random, "Extra", "_extra", "Файл") + number + ".cs";
         return (state.With(path, Files[kind].Replace("$$", "Extra" + number, StringComparison.Ordinal)), $"{path}: вид {kind}");

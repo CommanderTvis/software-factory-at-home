@@ -102,11 +102,16 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
         {
             var lead = BuildSketch.Decorate(random, start);
             var built = 0;
+            string? reason = null;
             Arena.OnThreads(trees.Length, tree =>
             {
                 trees[tree].Write(lead, binary);
                 if (trees[tree].Build(out var count, out var stock, out var ours) is not { } different)
+                {
+                    lock (gate)
+                        reason ??= stock.Lines.FirstOrDefault(line => line.Contains("error", StringComparison.Ordinal)) ?? $"код {stock.ExitCode}";
                     return;
+                }
                 Interlocked.Increment(ref built);
                 Interlocked.Increment(ref solutions);
                 Compare(lead, tree, "dotnet build", count, trees[tree].Units.Sum(unit => unit.Outputs.Length), different, stock, ours);
@@ -119,7 +124,7 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
                 break;
             }
             // Придуманные вместе настройки могли не собраться: тогда нужны другие.
-            Log($"  решение не собралось в {trees.Length - built} worktree из {trees.Length}, другой набор настроек");
+            Log($"  решение не собралось в {trees.Length - built} worktree из {trees.Length}, другой набор настроек: {reason}");
             if (attempt == 5)
                 return null;
         }
