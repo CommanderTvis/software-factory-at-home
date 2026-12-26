@@ -136,9 +136,12 @@ internal sealed partial record Difference(string Kind, string Against, string[] 
         return missing.Length + extra.Length > 0 ? new Difference("другие диагностики", against, missing, extra) : null;
     }
 
-    /// <summary>В каком из файлов частичного типа сообщить CS0261, стоковый csc решает по порядку файлов, а порядок не обещает никто.</summary>
+    /// <summary>В каком из файлов частичного типа сообщить о несогласии частей, стоковый csc решает по порядку файлов, а порядок не обещает никто.</summary>
     private static string[] WithoutPlace(string[] lines) =>
-        [.. lines.Select(line => line.IndexOf("error CS0261:", StringComparison.Ordinal) is > 0 and var at ? line[at..] : line).Distinct()];
+        [.. lines.Select(line => Partial().Match(line) is { Success: true, Index: var at } ? line[at..] : line).Distinct()];
+
+    [GeneratedRegex(@"error (CS0261|CS0262|CS0263|CS0264|CS0265|CS1067):")]
+    private static partial Regex Partial();
 
     [GeneratedRegex(@"\b(CS|MSB|NETSDK|NU)\d+\b")]
     private static partial Regex Id();
