@@ -27,8 +27,8 @@
     <MSBuildDir>$(NetCoreRoot)/sdk/$([System.IO.Path]::GetFileName('$(PublicizedDir)'))</MSBuildDir>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Стек потоков пула, 24 МБ: см. CompilerStackBytes в src/CompilerHost.cs. -->
-    <RuntimeHostConfigurationOption Include="System.Threading.DefaultStackSize" Value="25165824" />
+    <!-- Стек потоков пула, 64 МБ: см. CompilerStackBytes в src/CompilerHost.cs. -->
+    <RuntimeHostConfigurationOption Include="System.Threading.DefaultStackSize" Value="67108864" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />

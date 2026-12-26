@@ -8,9 +8,9 @@ namespace Sfah.Worker;
 /// <summary>Выполняет запросы на компиляцию и владеет общими кэшами воркера.</summary>
 internal sealed class CompilerHost
 {
-    // Глубоко вложенные выражения компилируются рекурсивно, а у Roslyn без ReadyToRun кадры больше, чем у csc. Память занимает только
-    // пройденная часть стека. Потокам пула, где связываются тела методов, тот же размер задаёт файл проекта.
-    private const int CompilerStackBytes = 24 * 1024 * 1024;
+    // Глубоко вложенные выражения компилируются рекурсивно. У Roslyn без ReadyToRun кадры больше, чем у csc, а пока код не оптимизирован —
+    // намного больше. Память занимает только пройденная часть стека. Потокам пула, где связываются тела методов, тот же размер задаёт файл проекта.
+    private const int CompilerStackBytes = 64 * 1024 * 1024;
 
     private const long TrimPauseMilliseconds = 10_000;
     private const long TreeCacheChars = 200_000_000;
