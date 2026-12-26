@@ -140,7 +140,7 @@ internal sealed partial record Difference(string Kind, string Against, string[] 
     private static string[] WithoutPlace(string[] lines) =>
         [.. lines.Select(line => Partial().Match(line) is { Success: true, Index: var at } ? line[at..] : line).Distinct()];
 
-    [GeneratedRegex(@"error (CS0261|CS0262|CS0263|CS0264|CS0265|CS1067):")]
+    [GeneratedRegex(@"(error|warning) (CS0261|CS0262|CS0263|CS0264|CS0265|CS0282|CS1067):")]
     private static partial Regex Partial();
 
     [GeneratedRegex(@"\b(CS|MSB|NETSDK|NU)\d+\b")]
