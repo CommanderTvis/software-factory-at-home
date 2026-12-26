@@ -1,0 +1,145 @@
+# end.dmp: живых объектов 420349, 34.5 МБ
+
+## Категории
+категория	объектов	МБ
+прочее	194683	23.0
+зелёные узлы	216285	10.3
+Roslyn, прочее	6235	0.8
+диагностики	2262	0.2
+метаданные и IL на выходе	298	0.1
+чтение и запись метаданных (SRM)	65	0.0
+символы исходников	228	0.0
+таблица объявлений	12	0.0
+анализаторы и семантические модели	128	0.0
+тела методов и модуль на выходе	51	0.0
+связанные деревья	36	0.0
+метаданные ссылок	22	0.0
+биндеры	17	0.0
+символы из ссылок	11	0.0
+символы подставленные и синтезированные	8	0.0
+деревья: сами объекты	2	0.0
+красные узлы	3	0.0
+тексты файлов	3	0.0
+
+## Типы по собственному размеру
+тип	объектов	МБ	удерживают, МБ
+System.String	120176	8.3	8.3
+Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue	65515	2.0	5.6
+Roslyn.Utilities.StringTable+Entry[]	31	1.5	3.4
+System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Object>+Entry[]	13	1.3	1.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrivia	19766	1.2	2.0
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[]	1	1.0	6.8
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia>+SharedEntryValue>[]	1	1.0	1.0
+System.Int32[]	1154	0.9	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifier	30479	0.9	1.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	19853	0.9	1.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	28889	0.9	1.8
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrailingTrivia	17758	0.7	0.9
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>[]	13	0.6	0.6
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax	11828	0.5	1.0
+Microsoft.CodeAnalysis.CSharp.DecisionDagBuilder+StateForCase[]	128	0.5	0.5
+Microsoft.CodeAnalysis.GreenNode[]	2	0.5	6.7
+MemProfile.Sampler+Row[]	1	0.5	0.5
+System.Collections.Generic.Dictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.Collections.OrderPreservingMultiDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.CSharp.BoundNode>+ValueSet>+Entry[]	5	0.5	0.5
+System.Collections.Generic.Dictionary<Microsoft.CodeAnalysis.CSharp.BoundDecisionDagNode, System.ValueTuple<Microsoft.CodeAnalysis.CSharp.NullableWalker+PossiblyConditionalState, System.Boolean>>+Entry[]	4	0.5	0.5
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax	10098	0.4	1.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentListSyntax	7277	0.3	0.8
+System.Collections.Generic.Dictionary<Microsoft.CodeAnalysis.CSharp.DecisionDagBuilder+DagState, Microsoft.CodeAnalysis.CSharp.DecisionDagBuilder+DagState>+Entry[]	4	0.3	0.3
+System.Byte[]	1642	0.3	0.3
+System.Collections.Generic.Dictionary<Microsoft.CodeAnalysis.CSharp.BoundDecisionDagNode, System.Int32>+Entry[]	3	0.3	0.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.BinaryExpressionSyntax	5987	0.3	0.5
+
+## Типы по удерживаемому
+тип	объектов	МБ	удерживают, МБ
+System.Object[]	111	0.2	33.9
+System.String	120176	8.3	8.3
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[]	1	1.0	6.8
+Microsoft.CodeAnalysis.GreenNode[]	2	0.5	6.7
+Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue	65515	2.0	5.6
+Roslyn.Utilities.StringTable+Entry[]	31	1.5	3.4
+Microsoft.CodeAnalysis.Collections.SegmentedArray<Roslyn.Utilities.StringTable+Entry>	1	0.0	2.9
+Roslyn.Utilities.StringTable+Entry[][]	1	0.0	2.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrivia	19766	1.2	2.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	28889	0.9	1.8
+Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>	1	0.0	1.5
+Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>	13	0.0	1.5
+Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>+Element[]	1	0.0	1.5
+System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Object>+Entry[]	13	1.3	1.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	19853	0.9	1.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax	10098	0.4	1.1
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia>+SharedEntryValue>[]	1	1.0	1.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax	11828	0.5	1.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifier	30479	0.9	1.0
+System.Int32[]	1154	0.9	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrailingTrivia	17758	0.7	0.9
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.GreenNode>[]	1584	0.2	0.9
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentListSyntax	7277	0.3	0.8
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia	4823	0.1	0.7
+Microsoft.CodeAnalysis.ArrayElement<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>[]	13	0.6	0.6
+
+## Кто держит крупные типы
+тип	владелец по дереву доминаторов	МБ
+System.String	System.Object[] < (корень)	3.2
+System.String	Roslyn.Utilities.StringTable+Entry[] < Roslyn.Utilities.StringTable+Entry[][] < Microsoft.CodeAnalysis.Collections.SegmentedArray<Roslyn.Utilities.StringTable+Entry>	1.9
+System.String	Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue < System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[] < System.Object[]	1.4
+Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue	System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[] < System.Object[] < (корень)	2.0
+Roslyn.Utilities.StringTable+Entry[]	Roslyn.Utilities.StringTable+Entry[][] < Microsoft.CodeAnalysis.Collections.SegmentedArray<Roslyn.Utilities.StringTable+Entry> < System.Object[]	1.0
+Roslyn.Utilities.StringTable+Entry[]	Roslyn.Utilities.StringTable < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Roslyn.Utilities.StringTable>+Element[] < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Roslyn.Utilities.StringTable>	0.2
+Roslyn.Utilities.StringTable+Entry[]	Roslyn.Utilities.StringTable < Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>>+Element[]	0.1
+System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Object>+Entry[]	Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>+Element[] < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>	1.3
+System.Collections.Generic.Dictionary<System.ReadOnlyMemory<System.Char>, System.Object>+Entry[]	Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>> < System.Object[]	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrivia	Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue < System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[] < System.Object[]	0.7
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrivia	System.Object[] < (корень)	0.3
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrivia	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.1
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[]	System.Object[] < (корень)	1.0
+System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxTrivia>+SharedEntryValue>[]	System.Object[] < (корень)	1.0
+System.Int32[]	Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>+Element[] < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<System.ReadOnlyMemory<System.Char>, System.Object>>	0.2
+System.Int32[]	System.Object[] < (корень)	0.1
+System.Int32[]	Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.Collections.OrderPreservingMultiDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.CSharp.BoundNode>+ValueSet> < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.Collections.OrderPreservingMultiDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.CSharp.BoundNode>+ValueSet>>+Element[] < Microsoft.CodeAnalysis.PooledObjects.ObjectPool<Microsoft.CodeAnalysis.PooledObjects.PooledDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.Collections.OrderPreservingMultiDictionary<Microsoft.CodeAnalysis.SyntaxNode, Microsoft.CodeAnalysis.CSharp.BoundNode>+ValueSet>>	0.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifier	Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue < System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[] < System.Object[]	0.5
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifier	System.Object[] < (корень)	0.4
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifier	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	Microsoft.CodeAnalysis.GreenNode[] < System.Object[] < (корень)	0.5
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.GreenNode[] < System.Object[] < (корень)	0.5
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.1
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.ArgumentSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.0
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrailingTrivia	Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue < System.ValueTuple<System.Int32, Roslyn.Utilities.TextKeyedCache<Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken>+SharedEntryValue>[] < System.Object[]	0.5
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrailingTrivia	System.Object[] < (корень)	0.2
+Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.SyntaxToken+SyntaxIdentifierWithTrailingTrivia	Microsoft.CodeAnalysis.CSharp.Syntax.InternalSyntax.IdentifierNameSyntax < Microsoft.CodeAnalysis.GreenNode[] < System.Object[]	0.0
+
+## Повторы и пустоты
+строк 120176, 8.3 МБ, из них повторы 1.1 МБ
+  0.0 МБ	173 раз	/// </summary>
+  0.0 МБ	174 раз	/// <summary>
+  0.0 МБ	9 раз	Microsoft.CodeAnalysis.CSharp.ExpressionEvaluator.Expression…
+  0.0 МБ	9 раз	Microsoft.CodeAnalysis.CSharp.ExpressionEvaluator.Expression…
+  0.0 МБ	9 раз	Microsoft.CodeAnalysis.CSharp.Emit2.UnitTests, PublicKey=002…
+  0.0 МБ	9 раз	Microsoft.CodeAnalysis.Test.Utilities, PublicKey=00240000048…
+  0.0 МБ	9 раз	Microsoft.CodeAnalysis.UnitTests, PublicKey=0024000004800000…
+  0.0 МБ	8 раз	Microsoft.CodeAnalysis.CSharp.Scripting.Desktop.UnitTests, P…
+  0.0 МБ	9 раз	csc, PublicKey=002400000480000094000000060200000024000052534…
+  0.0 МБ	8 раз	Microsoft.CodeAnalysis.CSharp.IOperation.UnitTests, PublicKe…
+словари и множества: 38, ячейки 0.0 МБ, из них пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, Microsoft.CodeAnalysis.WellKnownType>	1	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.HashSet<Microsoft.CodeAnalysis.CSharp.Symbols.AssemblySymbol>	8	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, System.String>	2	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.HashSet<System.String>	8	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, System.ValueTuple<Microsoft.CodeAnalysis.IAnalyzerPathResolver, System.String, System.Reflection.AssemblyName>>	1	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, System.Resources.ResourceLocator>	2	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, System.Collections.Generic.HashSet<System.String>>	1	0.0 МБ	пусто 0.0 МБ
+  System.Collections.Generic.Dictionary<System.String, System.Object>	1	0.0 МБ	пусто 0.0 МБ
+массивы ссылок от 64 байт: 1.0 МБ, пустых ячеек 0.4 МБ
+  System.Object[]	101	0.2 МБ	пусто 0.1 МБ
+  Microsoft.CodeAnalysis.CSharp.Symbols.AssemblySymbol[]	12	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass+LocalState, Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass+LocalFunctionState>+PendingBranch[]	126	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.ControlFlowPass+LocalState, Microsoft.CodeAnalysis.CSharp.ControlFlowPass+LocalFunctionState>+PendingBranch[]	123	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.AbstractFlowPass<Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalState, Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalFunctionState>+PendingBranch[]	125	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.ClosureConversion+Analysis+Scope[]	128	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.BoundStatement[]	103	0.0 МБ	пусто 0.0 МБ
+  System.Lazy<Microsoft.CodeAnalysis.CSharp.RootSingleNamespaceDeclaration>[]	1	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE.PENamedTypeSymbol[]	115	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.SingleTypeDeclaration[]	125	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.SyntaxNode[]	3	0.0 МБ	пусто 0.0 МБ
+  Microsoft.CodeAnalysis.CSharp.BoundNode[]	125	0.0 МБ	пусто 0.0 МБ

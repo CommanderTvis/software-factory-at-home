@@ -1,0 +1,53 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T22:58Z",
+      "command": "PROFILE_RUNS=3 mise run profile:memory -- profile",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "profiling/memory.cs": "b93925463cd31bbf878ecc2fb078de6b3956e1ad",
+        "profiling/lib": "192f14a39e9e4819183f516c33b64166a0a219c8",
+        "profiling/tool": "4401f509aca310e7ba5a18714d0654c26e68fc3e",
+        "profiling/patches": "8f3e80a7ab3937e432464326ae01523fcf64170e",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "mudblazor": "https://github.com/MudBlazor/MudBlazor@20bd9d70faf0d3f47a26dec0afc1f13a0da7ac4f",
+        "orchard": "https://github.com/OrchardCMS/OrchardCore@b9c4b2f23e56ef11fbdbd28603c871d1b0fc9deb"
+      },
+      "sdk": "11.0.100",
+      "runs": "3",
+      "orchard_projects": "192"
+    }
+  ],
+  "files": {
+    "roslyn-stock-timeline.tsv": "1bdf1b28de417d2f79bea7306b89bd0572a1088834568ce40f971776f6712626",
+    "roslyn-stock-timeline.steps.tsv": "4a74ac87012af42b58f4cf18c5fa198cd5b23bbe05fdf65a3b0424ab763e6054",
+    "roslyn-stock-live.tsv": "709c9715b35e8e06ac9e38389a346fe59a4ad2922b19181f9c8cc520a4112d1f",
+    "roslyn-stock-heap-methods.txt": "9a31f05b23100ac2bfac86d02071e8614502d86a82dfcafd39faa63124b5f70b",
+    "roslyn-patched-timeline.tsv": "4d2a0855ec437ff6bd01faeb81127952a008e3c3a60efb64644da1a9eabec30b",
+    "roslyn-patched-timeline.steps.tsv": "aff1a1acdb9d7a700c637344ee8a42b218176d767dafaac5883eeb68b29dea7c",
+    "roslyn-patched-live.tsv": "4ae5890d336d791b0d9295855d4cae7e10c3cf524983e0238b3a24d1336268ee",
+    "roslyn-patched-heap-methods.txt": "e5611cf3762e68c7277e832e2e8863ce95466883aec226b575ce04782de9c9cf",
+    "mudblazor-stock-timeline.tsv": "4e179d0684445f9090825ff522742ebf090986268c666885ae7ae9240b644f09",
+    "mudblazor-stock-timeline.steps.tsv": "96bb0acdacd82f2ceffab9e0ce5e85d12e5db515f8ff29c7ee0244fc14e5bd22",
+    "mudblazor-stock-live.tsv": "c54a0911ac4c01da8e34f44560a3aa094c1a4cfcae0a353662ecfca9d139b8c3",
+    "mudblazor-stock-heap-methods.txt": "77098d6278ff95b2b3442bacbcf7b067f0490cefeb65e4aa5ec8dbfa0b0dfbac",
+    "mudblazor-patched-timeline.tsv": "ff92a5868252a3804953f052ddf8e72e698c373c9bc3f0472763902ccb2b892c",
+    "mudblazor-patched-timeline.steps.tsv": "2cc979118bd863f4c3df69a27083b1be926225b1b3225880ef67a163d0f5aaf6",
+    "mudblazor-patched-live.tsv": "822b46a35f4f49122a469466edc44b8c4c170f8416a71bc5b9b68d76fe29bd41",
+    "mudblazor-patched-heap-methods.txt": "8366708351a5de503af3be4babfc7ece32c289af0acb0b9afb871a83672b40ee",
+    "roslyn-stock-repeat-timeline.tsv": "963d9d5f07e5cbefed8500330aa3a423ef7791d332f13f1799fba3197f9b38e0",
+    "roslyn-stock-repeat-timeline.steps.tsv": "6a3c90cf97ace19b04298b39fbd75298d0e57be892131d242cf0361ef952aaf8",
+    "roslyn-stock-heap-end.txt": "511f28d78b377b29a24bdd98c642f115b30350db63ab3ff4e00b9586ef228375",
+    "orchard-stock-end-live.tsv": "e1c7a3e03bb841b1ca461e643c97affa516f700a89d616131f19bcc0f7b5fab9",
+    "roslyn-stock-allocations.txt": "cda4be013cc5464ef7d44c895a3a8c649ae9508003d2dc8951ea73b42c4c844b"
+  }
+}

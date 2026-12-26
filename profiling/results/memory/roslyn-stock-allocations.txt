@@ -1,0 +1,126 @@
+# выборок 19622, выделено 2063.5 МБ, дожило 783.7 МБ, сборок мусора 1
+
+## Шаг
+имя	МБ	дожило, МБ
+связывание	913.5	416.8
+запись сборки и PDB	219.6	0.0
+разбор	179.8	152.4
+вне шагов	170.8	67.1
+генерация IL	163.0	28.4
+ловеринг	147.3	7.1
+остальное в типе	113.2	78.0
+анализ потоков	75.3	0.6
+символы и их диагностики	28.8	14.9
+анализаторы	26.8	6.1
+ссылки	12.9	9.2
+анализ nullable	7.9	0.4
+генераторы	4.7	2.6
+
+## Тип
+имя	МБ	дожило, МБ
+System.ValueTuple`2[System.Int32,System.Int32][]	62.3	0.0
+System.String	51.4	37.0
+LocalStateSnapshot	50.2	27.6
+Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	46.1	13.1
+System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.BoundExpression,System.ValueTuple`2[Microsoft.CodeAnalysis.NullabilityInfo,Microsoft.CodeAnalysis.CSharp.Symbols.TypeSymbol]]]	44.2	0.0
+System.Byte[]	43.3	4.6
+Microsoft.CodeAnalysis.CSharp.BoundCall	43.1	14.8
+Entry[Microsoft.CodeAnalysis.SyntaxNode,Microsoft.CodeAnalysis.Collections.OneOrMany`1[Microsoft.CodeAnalysis.CSharp.BoundNode]][]	42.2	42.2
+System.Char[]	36.1	34.7
+Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	33.7	33.7
+AvlNode[Microsoft.CodeAnalysis.CSharp.Symbols.TypeParameterSymbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]	33.1	8.9
+Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	30.9	7.6
+Node[System.Collections.Generic.KeyValuePair`2[System.Int32,Microsoft.CodeAnalysis.CSharp.NullableWalker+Snapshot]]	30.7	0.0
+System.Int32[]	28.1	9.9
+Microsoft.CodeAnalysis.CSharp.Symbols.SubstitutedMethodSymbol	26.9	6.4
+StateForCase[]	24.1	0.5
+Microsoft.CodeAnalysis.SourceLocation	21.8	4.4
+Microsoft.CodeAnalysis.CSharp.NullableWalker	21.4	0.0
+Microsoft.CodeAnalysis.CSharp.BoundBlock	19.7	6.3
+System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxNode,Microsoft.CodeAnalysis.CSharp.MemberSemanticModel]]	18.1	2.0
+Microsoft.CodeAnalysis.CSharp.BoundStatement[]	16.1	2.1
+VisitResult[]	15.8	0.0
+Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass	15.5	0.0
+Microsoft.CodeAnalysis.SyntaxReference[]	14.7	0.2
+Microsoft.CodeAnalysis.CSharp.BoundExpression[]	13.9	3.4
+
+## Место вызова
+имя	МБ	дожило, МБ
+CSharp.ValueSetFactory+NumericValueSet`1[System.Int32].Add → System.ValueTuple`2[System.Int32,System.Int32][]	42.8	0.0
+CSharp.MemberSemanticModel+NodeMapBuilder.AddToMap → Entry[Microsoft.CodeAnalysis.SyntaxNode,Microsoft.CodeAnalysis.Collections.OneOrMany`1[Microsoft.CodeAnalysis.CSharp.BoundNode]][]	42.2	42.2
+CSharp.NullableWalker.SetAnalyzedNullability → System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.BoundExpression,System.ValueTuple`2[Microsoft.CodeAnalysis.NullabilityInfo,Microsoft.CodeAnalysis.CSharp.Symbols.TypeSymbol]]]	39.7	0.0
+Text.LargeText.ReadChunksFromTextReader → System.Char[]	34.7	34.4
+CSharp.Symbols.NamedTypeSymbol.ConstructCore → Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	34.4	12.1
+CSharp.Syntax.InternalSyntax.IdentifierNameSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	33.7	33.7
+CSharp.Symbols.MethodSymbol.AsMember → Microsoft.CodeAnalysis.CSharp.Symbols.SubstitutedMethodSymbol	26.9	6.4
+SmallDictionary`2[System.__Canon,CSharp.Symbols.TypeWithAnnotations].Insert → AvlNode[Microsoft.CodeAnalysis.CSharp.Symbols.TypeParameterSymbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]	26.5	8.9
+CSharp.NullableWalker+LocalState.CreateSnapshot → LocalStateSnapshot	23.8	13.0
+CSharp.DecisionDagBuilder.SplitCases → StateForCase[]	23.6	0.5
+CSharp.NullableWalker.Analyze → Microsoft.CodeAnalysis.CSharp.NullableWalker	21.4	0.0
+Compilation.SerializePeToStream → System.Byte[]	19.6	0.0
+CSharp.BoundCall.Update → Microsoft.CodeAnalysis.CSharp.BoundCall	19.3	2.7
+CSharp.MethodCompiler.CompileMethod → System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxNode,Microsoft.CodeAnalysis.CSharp.MemberSemanticModel]]	18.1	2.0
+Text.SourceText.From → System.String	16.7	16.7
+CSharp.DefiniteAssignmentPass.<Analyze>g__analyze|38_1 → Microsoft.CodeAnalysis.CSharp.DefiniteAssignmentPass	15.5	0.0
+CSharp.NullableWalker.VisitArgumentsEvaluate → VisitResult[]	14.4	0.0
+CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax	13.4	13.4
+CSharp.Syntax.InternalSyntax.ArgumentSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	13.2	13.2
+CSharp.NullableWalker+SnapshotManager+Builder.ToManagerAndFree → System.ValueTuple`2[System.Int32,Microsoft.CodeAnalysis.CSharp.NullableWalker+Snapshot][]	13.2	13.2
+CSharp.Binder.BindInvocationExpressionContinued → Microsoft.CodeAnalysis.CSharp.BoundCall	13.1	11.8
+CSharp.CSharpSyntaxTree.GetLocation → Microsoft.CodeAnalysis.SourceLocation	12.3	1.0
+CSharp.Symbol.GetCustomAttributesToEmitIterator → <GetCustomAttributesToEmitIterator>d__15	11.2	0.0
+CSharp.Symbols.ArrayTypeSymbol.GetSZArrayInterfaces → Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	11.0	0.4
+CSharp.ValueSetFactory+NumericValueSet`1[System.Int32].Intersect → System.ValueTuple`2[System.Int32,System.Int32][]	10.5	0.0
+CSharp.Symbols.AbstractTypeMap.SubstituteNamedType → Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations[]	10.0	3.4
+AnalyzerConfigSet.GetOptionsForSourcePath → System.String	9.7	0.0
+CSharp.NullableWalker+SnapshotManager+Builder.TakeIncrementalSnapshot → LocalStateSnapshot	9.6	5.7
+CSharp.BoundCall.Synthesized → Microsoft.CodeAnalysis.CSharp.BoundCall	9.6	0.0
+CSharp.Syntax.InternalSyntax.SlidingTextWindow.GetText → System.String	9.5	9.5
+CSharp.NullableWalker+SnapshotManager+Builder.TakeIncrementalSnapshot → Node[System.Collections.Generic.KeyValuePair`2[System.Int32,Microsoft.CodeAnalysis.CSharp.NullableWalker+Snapshot]]	9.4	0.0
+CSharp.NullableWalker.VisitArgumentsEvaluate → Node[System.Collections.Generic.KeyValuePair`2[System.Int32,Microsoft.CodeAnalysis.CSharp.NullableWalker+Snapshot]]	9.4	0.0
+Compilation.SerializePeToStream → Entry[System.Int32,System.Collections.Generic.KeyValuePair`2[System.Collections.Immutable.ImmutableArray`1[System.Byte],System.Reflection.Metadata.BlobHandle]][]	9.3	0.0
+Text.EncodedStringText.TryGetBytesFromFileStream → System.Byte[]	8.8	0.0
+CSharp.NullableWalker.VisitArgumentsEvaluate → LocalStateSnapshot	8.7	4.9
+CSharp.Symbols.TypeMap.ForType → Microsoft.CodeAnalysis.SmallDictionary`2[Microsoft.CodeAnalysis.CSharp.Symbols.TypeParameterSymbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]	8.6	2.6
+CSharp.NullableWalker+Variables.CreateSnapshot → System.Collections.Generic.KeyValuePair`2[Microsoft.CodeAnalysis.CSharp.LocalDataFlowPass`2+VariableIdentifier[Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalState,Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalFunctionState],System.Int32][]	8.2	6.6
+Compilation.SerializePeToStream → System.Int32[]	8.0	0.0
+CSharp.Binder.ConstructBoundMemberGroupAndReportOmittedTypeArguments → Microsoft.CodeAnalysis.CSharp.BoundMethodGroup	7.9	0.0
+CSharp.MethodCompiler.GenerateMethodBody → Microsoft.CodeAnalysis.CodeGen.MethodBody	7.9	7.9
+AnalyzerAssemblyLoader+StreamResolver.Resolve → System.Byte[]	7.8	0.0
+CSharp.Binder.<CreateConversion>g__createConversion|223_0 → Microsoft.CodeAnalysis.CSharp.BoundConversion	7.6	6.6
+CSharp.ValueSetFactory+NumericValueSet`1[System.Int32].Union → System.ValueTuple`2[System.Int32,System.Int32][]	7.4	0.0
+CSharp.Binder.BindFieldAccess → Microsoft.CodeAnalysis.CSharp.BoundFieldAccess	7.4	6.1
+DiagnosticBag.get_Bag → Slot[Microsoft.CodeAnalysis.Diagnostic][]	7.3	0.0
+CSharp.Symbols.FunctionTypeSymbol.CreateIfFeatureEnabled → Microsoft.CodeAnalysis.CSharp.Symbols.FunctionTypeSymbol	7.3	0.0
+CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax	7.2	7.2
+CSharp.BoundBinaryOperator+UncommonData.CreateIfNeeded → UncommonData	7.2	3.3
+CSharp.Symbols.SubstitutedMethodSymbol.SubstituteParameters → Microsoft.CodeAnalysis.CSharp.Symbols.SubstitutedParameterSymbol	7.1	2.8
+CSharp.NullableWalker+Variables.CreateSnapshot → System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.Symbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]]	7.0	5.7
+
+## Места вызова по дожившему
+место	МБ	дожило, МБ
+CSharp.MemberSemanticModel+NodeMapBuilder.AddToMap → Entry[Microsoft.CodeAnalysis.SyntaxNode,Microsoft.CodeAnalysis.Collections.OneOrMany`1[Microsoft.CodeAnalysis.CSharp.BoundNode]][]	42.2	42.2
+Text.LargeText.ReadChunksFromTextReader → System.Char[]	34.7	34.4
+CSharp.Syntax.InternalSyntax.IdentifierNameSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax	33.7	33.7
+Text.SourceText.From → System.String	16.7	16.7
+CSharp.Syntax.InternalSyntax.MemberAccessExpressionSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax	13.4	13.4
+CSharp.Syntax.InternalSyntax.ArgumentSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentSyntax	13.2	13.2
+CSharp.NullableWalker+SnapshotManager+Builder.ToManagerAndFree → System.ValueTuple`2[System.Int32,Microsoft.CodeAnalysis.CSharp.NullableWalker+Snapshot][]	13.2	13.2
+CSharp.NullableWalker+LocalState.CreateSnapshot → LocalStateSnapshot	23.8	13.0
+CSharp.Symbols.NamedTypeSymbol.ConstructCore → Microsoft.CodeAnalysis.CSharp.Symbols.ConstructedNamedTypeSymbol	34.4	12.1
+CSharp.Binder.BindInvocationExpressionContinued → Microsoft.CodeAnalysis.CSharp.BoundCall	13.1	11.8
+CSharp.Syntax.InternalSyntax.SlidingTextWindow.GetText → System.String	9.5	9.5
+SmallDictionary`2[System.__Canon,CSharp.Symbols.TypeWithAnnotations].Insert → AvlNode[Microsoft.CodeAnalysis.CSharp.Symbols.TypeParameterSymbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]	26.5	8.9
+CSharp.MethodCompiler.GenerateMethodBody → Microsoft.CodeAnalysis.CodeGen.MethodBody	7.9	7.9
+CSharp.Syntax.InternalSyntax.InvocationExpressionSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax	7.2	7.2
+CSharp.NullableWalker+Variables.CreateSnapshot → System.Collections.Generic.KeyValuePair`2[Microsoft.CodeAnalysis.CSharp.LocalDataFlowPass`2+VariableIdentifier[Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalState,Microsoft.CodeAnalysis.CSharp.NullableWalker+LocalFunctionState],System.Int32][]	8.2	6.6
+CSharp.Binder.<CreateConversion>g__createConversion|223_0 → Microsoft.CodeAnalysis.CSharp.BoundConversion	7.6	6.6
+CSharp.LocalBinderFactory.VisitBlock → Microsoft.CodeAnalysis.CSharp.BlockBinder	6.5	6.5
+CSharp.Binder.BindNonMethod → Microsoft.CodeAnalysis.CSharp.BoundParameter	6.6	6.5
+CSharp.Symbols.MethodSymbol.AsMember → Microsoft.CodeAnalysis.CSharp.Symbols.SubstitutedMethodSymbol	26.9	6.4
+CSharp.MemberSemanticModel+NodeMapBuilder.AddToMap → Microsoft.CodeAnalysis.CSharp.BoundNode[]	6.3	6.3
+CSharp.Syntax.InternalSyntax.ArgumentListSyntax.CreateRed → Microsoft.CodeAnalysis.CSharp.Syntax.ArgumentListSyntax	6.2	6.2
+CSharp.Binder.BindFieldAccess → Microsoft.CodeAnalysis.CSharp.BoundFieldAccess	7.4	6.1
+CSharp.Binder.BindNonMethod → Microsoft.CodeAnalysis.CSharp.BoundTypeExpression	6.5	5.8
+CSharp.NullableWalker+Variables.CreateSnapshot → System.Collections.Immutable.SortedInt32KeyNode`1[System.Collections.Immutable.ImmutableDictionary`2+HashBucket[Microsoft.CodeAnalysis.CSharp.Symbol,Microsoft.CodeAnalysis.CSharp.Symbols.TypeWithAnnotations]]	7.0	5.7
+CSharp.NullableWalker+SnapshotManager+Builder.TakeIncrementalSnapshot → LocalStateSnapshot	9.6	5.7
