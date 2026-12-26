@@ -48,7 +48,7 @@ internal static class BuildSketch
             : Item(state, project, "<EmbeddedResource Include=\"obj/place.txt\" />", """<Target Name="WritePlace" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/place.txt" Lines="$(MSBuildProjectDirectory)" Overwrite="true" /></Target>"""),
         // Код из obj, который написала цель MSBuild.
         (random, state, project) => Item(state, project, "<Compile Include=\"obj/Place.cs\" />",
-            $"""<Target Name="WritePlace2" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/Place.cs" Lines="{Code(random).Replace("$path$", "$(MSBuildProjectDirectory)", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace("\n", "&#10;", StringComparison.Ordinal)}" Overwrite="true" /></Target>"""),
+            $"""<Target Name="WritePlace2" BeforeTargets="BeforeBuild"><WriteLinesToFile File="obj/Place.cs" Lines="{Code(random, "Placed").Replace("$path$", "$(MSBuildProjectDirectory)", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace("\n", "&#10;", StringComparison.Ordinal)}" Overwrite="true" /></Target>"""),
         (random, state, _) => Generator(state, Code(random)),
         (random, state, _) => Generator(state, Code(random) + Code(random, "Second", attribute: false)),
         (random, state, _) => Razor(state, random.Next(1, 12)),
@@ -172,6 +172,7 @@ internal static class BuildSketch
         "public static class $$ { public static int Get(int x)\n    {\n#line 10 \"{tree0}/grammar.y\"\n        return x + 1;\n#line default\n    } }\n",
         "#line 1 \"{tree1}/Core/$$.cs\"\npublic static class $$ { public static int Get(int x) { var y = x; return y; } }\n",
         "#pragma checksum \"{tree0}/x.cshtml\" \"{ff1816ec-aa5e-4d10-87f7-6f4963833460}\" \"0123456789abcdef0123456789abcdef01234567\"\npublic static class $$ { public static int Get(int x)\n    {\n#line 3 \"{tree0}/x.cshtml\"\n        return x;\n#line default\n    } }\n",
+        "public static class $$ { public static int Get(int x)\n    {\n#line 3 \"../../../outside.y\"\n        return x;\n#line 4 \"../../ab/neighbour.y\"\n    } }\n",
         "#warning собрано в {tree0}/x\npublic static class $$ { }\n",
         "public static class $$ { [System.Obsolete(\"{tree0}/x\")] public static void Old() { } public static void Use() => Old(); }\n",
         "public static class $$ { public const string Place = \"{tree0}/Core\"; public static string Get() => \"{tree1}/Core\" + Place.Length; }\n",
