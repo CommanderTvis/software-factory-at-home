@@ -156,7 +156,7 @@ internal sealed partial class Sfah : IDisposable
     /// <summary>Сборка в том же worktree видит те же свойства MSBuild, что и sfah.</summary>
     public IReadOnlyDictionary<string, string?> Environment => environment;
 
-    public Sfah(Settings settings, string home, int? parallel, bool shortLived = false, bool selfCheck = false)
+    public Sfah(Settings settings, string home, int? parallel, bool shortLived = false, bool selfCheck = false, string? trace = null)
     {
         this.settings = settings;
         this.home = home;
@@ -168,6 +168,8 @@ internal sealed partial class Sfah : IDisposable
         // Эталон почти всё время проводит в MSBuild, который каждый раз стартует заново: профилирование там не окупается.
         if (shortLived)
             environment["DOTNET_TieredPGO"] = "0";
+        if (trace is not null)
+            environment["SFAH_TRACE"] = trace;
         if (selfCheck)
         {
             environment["SFAH_VERIFY_INCREMENTAL"] = "1";

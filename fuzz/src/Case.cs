@@ -55,7 +55,7 @@ internal static class Case
         [.. folders.Select(folder => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)))
             .SelectMany(folder => IsCase(folder) ? (string[])[folder] : [.. Directory.GetDirectories(folder).Where(IsCase).Order(StringComparer.Ordinal)])];
 
-    private static bool IsCase(string folder) => File.Exists(Path.Combine(folder, "case.json"));
+    private static bool IsCase(string folder) => File.Exists(Path.Combine(folder, "case.json")) || Builds.IsCase(folder);
 
     private static Info Load(string directory) =>
         JsonSerializer.Deserialize<Info>(File.ReadAllText(Path.Combine(directory, "case.json")), Json)!;

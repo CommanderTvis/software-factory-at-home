@@ -13,6 +13,8 @@ internal sealed partial class State(ImmutableSortedDictionary<string, string> fi
 
     private static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    public static readonly State Empty = new(ImmutableSortedDictionary<string, string>.Empty.WithComparers(StringComparer.Ordinal));
+
     private string? hash;
     private Projects? projects;
 

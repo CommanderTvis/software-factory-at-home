@@ -38,6 +38,8 @@ const string Help = """
         --tries <число>         сколько seed пробовать, по умолчанию 3
         --jobs <число>          сколько ошибок проверять одновременно, по умолчанию 2
         --shrink-time <время>   сколько сжимать находку, по умолчанию 3m
+      builds                    сборки после sfah link в соседних worktree против стокового csc, побайтно
+        --trees, --steps, --episodes, --time, --seed, --sdk, --max-cases, --out как выше, worktree по умолчанию 4
       replay <папка...>         повторить записанные случаи: сам случай или папка, где они лежат
       shrink <случай>           сжимать записанный случай дальше, результат рядом с окончанием -min
       repro <папка...>          записать repro.cs случаев заново по их case.json
@@ -119,6 +121,7 @@ try
     {
         "run" when words.Count <= 1 => new Search(options, repository, program, temporary, Console.Out).Run(),
         "public" when words.Count == 1 => new Search(PublicSolution.Prepare(options, repository), repository, program, temporary, Console.Out).Run(),
+        "builds" when words.Count == 1 => new Builds(options, repository, program, temporary, Console.Out).Run(),
         "prove" => new Prove(options, repository, program, temporary).Run([.. words.Skip(1)]),
         "replay" when words.Count >= 2 => ReplayAll(Case.Find(words.Skip(1))),
         "shrink" when words.Count == 2 => Shrink(Path.GetFullPath(words[1]).TrimEnd('/')),
@@ -173,6 +176,8 @@ int ReplayAll(string[] folders)
 
 int Replay(string folder, string temporary)
 {
+    if (Builds.IsCase(folder))
+        return new Builds(options, repository, program, temporary, Console.Out).Replay(folder);
     var text = new System.Text.StringBuilder();
     var (scenario, binary, sdk, target, wanted) = Case.Read(folder);
     var settings = new Settings(program, sdk, target, memory, wanted.Against == Difference.Worker);
