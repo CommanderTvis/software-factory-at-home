@@ -1,6 +1,7 @@
 #!/usr/bin/env dotnet
 // Запускает сеансы Claude Code на задачах из tasks/tasks.json, по два сразу, каждый на своих двух ядрах. Готовые не повторяет.
 //
+//   dotnet run --file agents/run.cs -- all          всё исследование целиком, от зеркал репозиториев до страницы; многие часы
 //   dotnet run --file agents/run.cs -- pilot        две пробные задачи
 //   dotnet run --file agents/run.cs -- counted      двадцать задач на C# без скилла
 //   dotnet run --file agents/run.cs -- skill N      первые N задач со скиллом и sfah в PATH
@@ -20,7 +21,12 @@ using System.Text.Json.Nodes;
 
 return Provenance.Run(() =>
 {
-    var group = args.FirstOrDefault() ?? throw new Refusal("нужно: pilot, counted, skill N или control");
+    var group = args.FirstOrDefault() ?? throw new Refusal("нужно: all, pilot, counted, skill N или control");
+    if (group == "all")
+    {
+        All();
+        return;
+    }
     var skill = group == "skill";
     var role = skill ? "counted" : group;
     var tasks = Study.Tasks().Where(t => t.Role == role).ToArray();
@@ -123,3 +129,23 @@ return Provenance.Run(() =>
         return "";
     }
 });
+
+static void All()
+{
+    // Готовые строки replay и solve не повторяют, а относились бы они к прежним сеансам.
+    foreach (var old in new[] { "replay.tsv", "solved.tsv" })
+        if (File.Exists(Path.Combine(Study.Folder, "results", old)))
+            throw new Refusal($"agents/results/{old} от прежнего исследования: уберите его и папку {Study.Work}, чтобы измерить заново");
+    if (!File.Exists(Path.Combine(Study.Dist, "dist/bin/sfah")))
+        throw new Refusal("сначала соберите sfah: mise run build");
+    // second.tsv остаётся: второй проход делает отдельный агент, его задание печатает classify.cs -- second ПАПКА.
+    foreach (var step in new[] { "draw", "draw tasks", "run counted", "run skill 10", "run control", "reduce", "classify", "replay", "solve", "report" })
+    {
+        var words = step.Split(' ');
+        Console.WriteLine($"== {step}");
+        using var process = Process.Start(new ProcessStartInfo("dotnet", ["run", "--file", Path.Combine(Study.Folder, words[0] + ".cs"), "--", .. words[1..]]) { WorkingDirectory = Provenance.Root })!;
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new Refusal($"{step}: код {process.ExitCode}");
+    }
+}
