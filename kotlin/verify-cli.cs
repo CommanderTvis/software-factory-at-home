@@ -184,6 +184,9 @@ internal sealed class Bench : IDisposable
     {
         if (Home != "")
             Stop();
+        // Иначе демоны Gradle ещё три часа пишут в эту папку и мешают следующему запуску её удалить.
+        if (Directory.Exists(work) && Directory.GetFiles(work, "gradlew", SearchOption.AllDirectories).FirstOrDefault() is { } gradlew)
+            Probe.Run(gradlew, ["--stop"], Path.GetDirectoryName(gradlew), environment);
     }
 }
 
