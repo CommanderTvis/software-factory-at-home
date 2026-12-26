@@ -42,9 +42,10 @@ final class Compiler {
     /**
      * @param messages    сообщения по порядку, для частичной компиляции — от последнего прохода каждого файла
      * @param recompiled  какие файлы компилировались; null — все
+     * @param last        файлы последнего прохода: у красной сборки все ошибки оттуда
      * @param rebuild     частичная компиляция не удалась, компилятор сам пересобрал всё; здесь причина
      */
-    record Outcome(CompilationResult result, List<Message> messages, Set<String> recompiled, String rebuild) {
+    record Outcome(CompilationResult result, List<Message> messages, Set<String> recompiled, Set<String> last, String rebuild) {
         boolean green() {
             return result == CompilationResult.COMPILATION_SUCCESS;
         }
@@ -76,6 +77,7 @@ final class Compiler {
 
     /** Что в папке классов или в jar видно тем, кто от них зависит. По этому компилятор решает, что пересобрать. */
     void snapshot(Path entry, Path target) throws IOException {
+        Files.deleteIfExists(target);
         var operation = jvm.classpathSnapshottingOperationBuilder(entry).build();
         var temp = Files.createTempFile(target.getParent(), "snapshot", ".tmp");
         session.executeOperation(operation, toolchains.createInProcessExecutionPolicy(), new Log()).saveSnapshot(temp);
@@ -107,7 +109,16 @@ final class Compiler {
             JvmSnapshotBasedIncrementalCompilationConfiguration built = configuration.build();
             builder.set(JvmCompilationOperation.INCREMENTAL_COMPILATION, built);
         }
-        var result = session.executeOperation(builder.build(), toolchains.createInProcessExecutionPolicy(), log);
+        var operation = builder.build();
+        CompilationResult result;
+        try (var turn = Turn.take(sources.size(), operation::cancel)) {
+            result = session.executeOperation(operation, toolchains.createInProcessExecutionPolicy(), log);
+        } catch (RuntimeException error) {
+            // Прерванный компилятор сообщает об этом по-своему.
+            Call.current().check();
+            throw error;
+        }
+        Call.current().check();
         return log.outcome(result, changes != null);
     }
 
@@ -200,9 +211,9 @@ final class Compiler {
 
         Outcome outcome(CompilationResult result, boolean incremental) {
             if (broken != null || result == CompilationResult.COMPILATION_OOM_ERROR || result == CompilationResult.COMPILER_INTERNAL_ERROR)
-                throw new Broken("компилятор сломался: " + (broken == null ? result : broken));
+                throw new Broken("the compiler failed: " + (broken == null ? result : broken));
             if (!incremental || rebuild != null)
-                return new Outcome(result, rounds.stream().flatMap(List::stream).distinct().toList(), null, incremental ? rebuild : null);
+                return new Outcome(result, rounds.stream().flatMap(List::stream).distinct().toList(), null, null, incremental ? rebuild : null);
             var recompiled = new LinkedHashSet<String>();
             var messages = new ArrayList<Message>();
             for (var i = files.size() - 1; i >= 0; i--) {
@@ -212,11 +223,11 @@ final class Compiler {
                         messages.add(message);
                     // Сообщение о файле, которого в проходе не было: разобрали что-то не так, верить нельзя.
                     if (message.path != null && !files.get(i).contains(message.path))
-                        return new Outcome(CompilationResult.COMPILATION_ERROR, List.of(), Set.of(), "непонятный журнал компилятора");
+                        return new Outcome(CompilationResult.COMPILATION_ERROR, List.of(), Set.of(), Set.of(), "непонятный журнал компилятора");
                 }
                 recompiled.addAll(files.get(i));
             }
-            return new Outcome(result, messages.stream().distinct().toList(), recompiled, null);
+            return new Outcome(result, messages.stream().distinct().toList(), recompiled, files.getLast(), null);
         }
     }
 }

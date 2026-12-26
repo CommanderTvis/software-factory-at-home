@@ -1,0 +1,48 @@
+// Второй вопрос к Gradle, вместе с plan.init.gradle: от чего ещё зависит план и чего в нём не хватает. Ответы лежат рядом с модулями
+// в файлах build-*.json. Прочитанные скриптами файлы здесь не ищутся: их записывает сам Gradle, см. BuildInputs.java.
+import groovy.json.JsonOutput
+
+if (gradle.parent == null) {
+    allprojects { project ->
+        project.tasks.matching { it.name == 'sfahPlan' }.configureEach { plan ->
+            // Иначе Gradle сохранил бы задачу и прочёл обратно, уже без проекта. Входы он при этом записывает всё равно.
+            plan.notCompatibleWithConfigurationCache('asks the build about itself')
+            plan.doLast {
+                def answer = [folders: builds(project.gradle)*.path.unique(), inputs: consumed(project, plan)*.path, missing: missing(project)]
+                new File(project.property('sfah.plan').toString(), 'build-' + project.path.replace(':', '_') + '.json').text = JsonOutput.toJson(answer)
+            }
+        }
+    }
+}
+
+/** Папки включённых сборок: их исходники — часть сборки, а не проверяемого кода. */
+def builds(gradle) {
+    return gradle.includedBuilds*.projectDir
+}
+
+/** Файлы, которые читали задачи, выполненные ради плана: генераторы исходников и всё, что им нужно. */
+def consumed(project, plan) {
+    def seen = [] as Set
+    def files = [] as Set
+    def queue = [plan]
+    while (!queue.isEmpty()) {
+        def task = queue.remove(0)
+        if (!seen.add(task.path)) continue
+        if (task != plan) files.addAll(task.inputs.files.files.findAll { it.path.startsWith(project.rootDir.path + '/') })
+        // Задачи включённых сборок сюда не входят: их папки учтены целиком.
+        queue.addAll(task.taskDependencies.getDependencies(task).findAll { it.project.gradle == project.gradle })
+    }
+    return files
+}
+
+/** Модуль, который сборка компилирует, а план не описывает. null — таких здесь нет. */
+def missing(project) {
+    def kotlin = project.extensions.findByName('kotlin')
+    if (project.extensions.findByName('android') != null) return "${project.path} is an Android module".toString()
+    if (kotlin != null) {
+        def jvm = kotlin.hasProperty('target') && kotlin.target.compilations.any { it.platformType.name() == 'jvm' }
+        return jvm ? null : "${project.path} is not a Kotlin/JVM module".toString()
+    }
+    def main = project.extensions.findByName('sourceSets')?.findByName('main')
+    return main != null && main.allJava.files.any { it.name.endsWith('.java') } ? "${project.path} has only Java sources".toString() : null
+}

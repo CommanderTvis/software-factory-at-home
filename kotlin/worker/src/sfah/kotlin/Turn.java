@@ -52,6 +52,12 @@ final class Turn implements AutoCloseable {
         }
     }
 
+    static int running() {
+        synchronized (QUEUE) {
+            return running;
+        }
+    }
+
     /** Ждёт места для компиляции стольких файлов. {@code cancel} прервёт её, если клиент уйдёт. */
     static Turn take(int files, Runnable cancel) {
         var call = Call.current();

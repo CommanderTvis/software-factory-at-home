@@ -23,7 +23,7 @@ internal static class Worker
         "-XX:+UseStringDeduplication", "--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow",
     ];
 
-    public static string Script => Host.At("kotlin/worker/plan.init.gradle");
+    private static string[] Scripts => [Host.At("kotlin/worker/plan.init.gradle"), Host.At("kotlin/worker/inputs.init.gradle")];
 
     /// <summary>Компилирует воркер, если его исходники изменились. Возвращает путь классов.</summary>
     public static string Build()
@@ -64,7 +64,7 @@ internal static class Worker
     /// <summary>Команда запуска. Воркер живёт, пока открыт его stdin.</summary>
     public static (string Program, string[] Arguments, (string, string)[] Environment) Command(string classpath, string cache, string pipe, params string[] extra) =>
         (Path.Combine(Subject.Java(Subject.GradleJdk), "bin/java"),
-            [.. Jvm, "-cp", classpath, "sfah.kotlin.Main", "--pipe", pipe, "--cache", cache, "--script", Script, .. extra],
+            [.. Jvm, "-cp", classpath, "sfah.kotlin.Main", "--pipe", pipe, "--cache", cache, .. Scripts.SelectMany(s => new[] { "--script", s }), .. extra],
             [("GRADLE_USER_HOME", Path.Combine(Subject.Work, "gradle"))]);
 
     public static Reply Check(string pipe, string root, IEnumerable<string> gradle, bool verbose = false) => Send(pipe, new JsonObject

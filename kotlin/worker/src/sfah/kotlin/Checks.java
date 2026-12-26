@@ -42,12 +42,20 @@ final class Checks {
         RED,
         /** Библиотеку подменили под тем же именем, а компилятор держит открытой прежнюю. */
         LIBRARY,
+        /** Входы, которые записал Gradle, не сверяются. */
+        INPUTS,
+        /** Состояния с диска берутся без сверки с описанием. */
+        DAMAGED,
+        /** Первым ошибкам верят, даже если нетронутые файлы могли устареть. */
+        HASTY,
     }
 
-    private static final int STATES_KEPT = 8, REDS_KEPT = 64, SHAPES_KEPT = 100_000;
+    private static final int STATES_KEPT = 8, REDS_KEPT = 64, LOOKS_KEPT = 30_000;
+    /** Как часто искать состояния, оставшиеся от завершившихся воркеров, мс. */
+    private static final long ADOPT_PAUSE = 60_000;
 
     /** @param externals внешние файлы пути классов; {@code upstream} — видимая часть соседних модулей по порядку */
-    private record Inputs(Map<String, String> sources, String options, String externals, List<String> upstream) {
+    record Inputs(Map<String, String> sources, String options, String externals, List<String> upstream) {
         String key() {
             var parts = new ArrayList<>(List.of(options, externals));
             parts.addAll(upstream);
@@ -67,65 +75,99 @@ final class Checks {
         /** Содержимое снимка классов: пока он тот же, зависящие модули ничего не заметят. */
         String abi;
         List<Message> warnings;
+        /** Описание с диска, пока файлы с ним не сверены. */
+        States.Entry unchecked;
+        long bytes;
         int users;
-        long used;
+        long used, touched;
+        /** Из модуля уже убрано; папку удалит последний, кто им пользуется. */
+        boolean gone;
 
         State(Module module) {
             this.module = module;
         }
     }
 
-    /** Состояния одного модуля при одном компиляторе. */
+    /** Состояния одного модуля при одном компиляторе и одних настройках. */
     private static final class Module {
+        final String name;
         final Map<String, State> states = new HashMap<>();
-        final Map<String, List<Message>> reds = new LinkedHashMap<>();
+        final Map<String, Red> reds = new LinkedHashMap<>();
         final Object root = new Object();
+
+        Module(String name) {
+            this.name = name;
+        }
     }
 
-    private record Answer(State state, List<Message> messages, String how) {
+    /** @param incomplete это только первые ошибки, могут быть и другие */
+    private record Red(List<Message> messages, boolean incomplete) {
+    }
+
+    private record Answer(State state, List<Message> messages, String how, boolean incomplete) {
         boolean red() {
             return state == null;
         }
     }
 
-    private final Path cache;
+    /** @param reach null — разобрать объявления не удалось */
+    private record Look(Shape shape, Reach.File reach) {
+    }
+
     private final Set<Fault> faults;
     private final Hashes hashes = new Hashes();
     private final Projects projects;
     private final ExecutorService pool;
     private final Map<String, Compiler> compilers = new HashMap<>();
     private final Map<String, Module> modules = new ConcurrentHashMap<>();
-    private final Map<String, Shape> shapes = new ConcurrentHashMap<>();
+    private final Map<String, Look> looks = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> generators = new ConcurrentHashMap<>();
     private final Map<String, String> libraries = new ConcurrentHashMap<>();
     private final Map<String, Object> snapshotLocks = new ConcurrentHashMap<>();
-    private final AtomicLong folders = new AtomicLong(), clock = new AtomicLong();
+    private final AtomicLong clock = new AtomicLong();
+    private final States states;
+    private final ExecutorService publisher = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "publish");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private long adopted;
     private final Map<String, AtomicLong> counts = new ConcurrentHashMap<>();
 
-    Checks(Path cache, Path script, int cores, Set<Fault> faults) throws IOException {
-        this.cache = cache;
+    /**
+     * @param format версия программы: с другой версией сохранённое не годится
+     * @param limit  сколько байт могут занимать состояния на диске
+     */
+    Checks(Path cache, String format, List<Path> scripts, long limit, int cores, Set<Fault> faults) throws IOException {
         this.faults = faults;
-        projects = new Projects(cache, script, hashes);
-        Files.createDirectories(cache.resolve("snapshots"));
-        Files.createDirectories(cache.resolve("states"));
+        projects = new Projects(cache, format, scripts, hashes, faults);
+        states = new States(cache, format, limit, faults.contains(Fault.DAMAGED), hashes);
+        // Потоков больше, чем ядер: сколько из них компилирует, решает Turn, остальные ждут.
         // Компилятор рекурсивный, обычного стека ему мало на длинных выражениях.
-        pool = Executors.newFixedThreadPool(cores, task -> {
+        pool = Executors.newFixedThreadPool(cores * 4, task -> {
             var thread = new Thread(null, task, "check", 64L << 20);
             thread.setDaemon(true);
             return thread;
         });
     }
 
-    Map<String, Object> check(Path given, List<String> gradle, String javaHome, boolean verbose) throws IOException, InterruptedException {
+    /** Окружение, отмену и желаемую полноту ответа несёт {@link Call#current}. */
+    Map<String, Object> check(Path given, List<String> gradle, boolean verbose) throws IOException, InterruptedException {
         var started = System.nanoTime();
         var root = given.toRealPath();
-        var plan = projects.find(root, gradle, javaHome);
+        adopt();
+        var call = Call.current();
+        var plan = projects.find(root, gradle, call.environment);
         var planned = System.nanoTime();
         var held = Collections.synchronizedList(new ArrayList<State>());
         var futures = new LinkedHashMap<String, CompletableFuture<Answer>>();
         try {
             for (var unit : plan.units) {
                 var needs = unit.needs().stream().map(futures::get).toArray(CompletableFuture[]::new);
-                futures.put(unit.path(), CompletableFuture.allOf(needs).thenApplyAsync(done -> check(unit, root, futures, held), pool));
+                futures.put(unit.path(), CompletableFuture.allOf(needs).thenApplyAsync(done -> {
+                    call.enter();
+                    return check(unit, root, futures, held);
+                }, pool));
             }
             CompletableFuture.allOf(futures.values().toArray(CompletableFuture[]::new)).join();
             return response(root, futures, verbose, started, planned);
@@ -136,14 +178,14 @@ final class Checks {
                 throw cause;
             throw error;
         } finally {
-            held.forEach(Checks::release);
+            held.forEach(this::release);
         }
     }
 
     private Map<String, Object> response(Path root, Map<String, CompletableFuture<Answer>> futures, boolean verbose, long started, long planned) {
         var output = new StringBuilder();
         int checked = 0, cached = 0, red = 0;
-        var incremental = false;
+        boolean incremental = false, incomplete = false;
         for (var entry : futures.entrySet()) {
             var answer = entry.getValue().join();
             if (answer == null)
@@ -152,6 +194,7 @@ final class Checks {
             if (answer.how.equals("кэш"))
                 cached++;
             incremental |= answer.how.startsWith("частично");
+            incomplete |= answer.incomplete;
             if (answer.red())
                 red++;
             for (var message : answer.messages)
@@ -166,6 +209,7 @@ final class Checks {
         result.put("projects", checked);
         result.put("cachedProjects", cached);
         result.put("incremental", incremental);
+        result.put("incomplete", incomplete);
         result.put("milliseconds", (System.nanoTime() - started) / 1e6);
         result.put("planMilliseconds", (planned - started) / 1e6);
         return result;
@@ -180,11 +224,11 @@ final class Checks {
                 return null;
             upstream.put(need, answer.state);
         }
-        var module = modules.computeIfAbsent(unit.path() + " " + Hashes.of(unit.compiler()), k -> new Module());
         try {
             generate(unit, root);
             for (var attempt = 0; attempt < 3; attempt++) {
                 var inputs = inputs(unit, root, upstream);
+                var module = module(unit.path() + " " + Hashes.of(unit.compiler()) + " " + inputs.options);
                 // Только после inputs: там выясняется, годится ли прежний компилятор.
                 var answer = answer(unit, root, upstream, compiler(unit), module, inputs);
                 if (answer != null) {
@@ -197,7 +241,7 @@ final class Checks {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
-        throw new Plan.Unsupported(unit.path() + ": исходники меняются быстрее, чем идёт проверка");
+        throw new Plan.Unsupported(unit.path() + ": the sources change faster than they are checked");
     }
 
     private Inputs inputs(Plan.Unit unit, Path root, Map<String, State> upstream) {
@@ -208,6 +252,12 @@ final class Checks {
         var options = new ArrayList<>(faults.contains(Fault.OPTIONS) ? List.of() : unit.args());
         for (var file : unit.plugins())
             options.add(external(unit, file));
+        // Состояния живут неделями, а под тем же именем за это время может оказаться другой компилятор или JDK.
+        for (var file : unit.compiler())
+            options.add(external(unit, file));
+        var jdk = unit.args().indexOf("-jdk-home");
+        if (jdk >= 0)
+            options.add(hashes.file(Path.of(unit.args().get(jdk + 1), "release")));
         options.addAll(unit.friends());
         var externals = new ArrayList<String>();
         var near = new ArrayList<String>();
@@ -249,18 +299,26 @@ final class Checks {
                 }
             return hash;
         }
-        throw new Plan.Unsupported(unit.path() + ": на пути классов папка или пропавший файл " + file);
+        throw new Plan.Unsupported(unit.path() + ": a folder or a missing file on the class path: " + file);
     }
 
     /** null — исходники изменились, пока шла компиляция: ответ относится неизвестно к чему. */
     private Answer answer(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs) throws IOException {
+        var call = Call.current();
         var key = inputs.key();
+        if (call.noCache) {
+            forget(module, key);
+            return full(unit, root, upstream, compiler, module, inputs, "полностью: по просьбе");
+        }
         if (known(module, key) instanceof Answer answer)
             return answer;
+        if (!call.hasty && isIncomplete(module, key))
+            return confirm(unit, root, upstream, compiler, module, inputs);
         if (nearest(compiler, root, module, inputs) instanceof State base)
             return incremental(unit, root, upstream, compiler, module, inputs, base);
         // Первое состояние модуля собирает кто-то один, остальные потом берут его за основу.
         synchronized (module.root) {
+            call.check();
             if (known(module, key) instanceof Answer answer)
                 return answer;
             if (!(nearest(compiler, root, module, inputs) instanceof State base))
@@ -269,20 +327,139 @@ final class Checks {
         }
     }
 
+    private Module module(String name) {
+        return modules.computeIfAbsent(name, Module::new);
+    }
+
     private Answer known(Module module, String key) {
-        synchronized (module) {
-            if (module.states.get(key) instanceof State state) {
+        while (true) {
+            State state;
+            synchronized (module) {
+                state = module.states.get(key);
+                if (state == null) {
+                    if (module.reds.get(key) instanceof Red red && (!red.incomplete || Call.current().hasty))
+                        return new Answer(null, red.messages, "кэш", red.incomplete);
+                    return null;
+                }
                 hold(state);
-                return new Answer(state, state.warnings, "кэш");
             }
-            if (module.reds.get(key) instanceof List<Message> messages)
-                return new Answer(null, messages, "кэш");
-            return null;
+            if (isIntact(state))
+                return new Answer(state, state.warnings, "кэш", false);
+            release(state);
         }
+    }
+
+    private static boolean isIncomplete(Module module, String key) {
+        synchronized (module) {
+            return module.reds.get(key) instanceof Red red && red.incomplete;
+        }
+    }
+
+    private void forget(Module module, String key) {
+        synchronized (module) {
+            module.reds.remove(key);
+            if (module.states.get(key) instanceof State state)
+                drop(state);
+        }
+    }
+
+    /** Состояние с диска сверяется с описанием один раз. Испорченное выбрасывается. */
+    private boolean isIntact(State state) {
+        synchronized (state) {
+            if (state.unchecked == null)
+                return true;
+            if (states.intact(state.folder, state.unchecked)) {
+                state.unchecked = null;
+                return true;
+            }
+        }
+        count("испорчено");
+        synchronized (state.module) {
+            drop(state);
+        }
+        return false;
+    }
+
+    /** Вызывается под блокировкой модуля. */
+    private void drop(State state) {
+        if (state.gone)
+            return;
+        state.gone = true;
+        state.module.states.remove(state.inputs.key(), state);
+        if (state.users == 0)
+            Projects.delete(state.folder);
+    }
+
+    /** Забирает состояния завершившихся воркеров. Прежний мог закончиться уже после запуска этого. */
+    private synchronized void adopt() throws IOException {
+        if (adopted != 0 && System.currentTimeMillis() - adopted < ADOPT_PAUSE)
+            return;
+        adopted = System.currentTimeMillis();
+        for (var found : states.adopt()) {
+            var entry = found.entry();
+            var module = module(entry.module());
+            var state = new State(module);
+            state.folder = found.folder();
+            state.inputs = entry.inputs();
+            state.abi = entry.abi();
+            state.warnings = entry.warnings();
+            state.unchecked = new States.Entry(entry.format(), entry.module(), entry.inputs(), entry.abi(), entry.warnings(), Map.of(), Map.of(), entry.files(), entry.bytes());
+            state.bytes = entry.bytes();
+            state.used = found.used();
+            remember(entry);
+            synchronized (module) {
+                if (states.isOld(found.used()) || module.states.putIfAbsent(state.inputs.key(), state) != null)
+                    Projects.delete(state.folder);
+            }
+        }
+        trim();
+    }
+
+    /** Удаляет старые состояния и давно не нужные, пока остальные не уместятся в предел. */
+    private void trim() throws IOException {
+        var room = states.room();
+        var all = new ArrayList<State>();
+        for (var module : modules.values())
+            synchronized (module) {
+                all.addAll(module.states.values());
+            }
+        all.sort(Comparator.comparingLong(s -> s.used));
+        var taken = all.stream().mapToLong(s -> s.bytes).sum();
+        for (var state : all)
+            synchronized (state.module) {
+                if (state.users == 0 && !state.gone && (taken > room || states.isOld(state.used))) {
+                    drop(state);
+                    taken -= state.bytes;
+                }
+            }
     }
 
     /** Самое близкое состояние с теми же настройками и библиотеками; его нельзя удалять, пока не вызван {@link #release}. */
     private State nearest(Compiler compiler, Path root, Module module, Inputs inputs) {
+        while (true) {
+            var found = closest(compiler, root, module, inputs);
+            if (found == null)
+                return null;
+            if (isIntact(found)) {
+                recall(found, inputs);
+                return found;
+            }
+            release(found);
+        }
+    }
+
+    /** Возвращает с диска разбор прежних исходников, если он вытеснен из памяти: самих исходников уже нет. */
+    private void recall(State state, Inputs inputs) {
+        var lost = state.inputs.sources.entrySet().stream().anyMatch(e -> !e.getValue().equals(inputs.sources.get(e.getKey())) && !looks.containsKey(e.getValue()));
+        if (lost && States.read(state.folder) instanceof States.Entry entry)
+            remember(entry);
+    }
+
+    private void remember(States.Entry entry) {
+        entry.shapes().forEach((file, shape) -> looks.putIfAbsent(entry.inputs().sources().get(file), new Look(new Shape(shape), entry.reach().get(file))));
+    }
+
+    private State closest(Compiler compiler, Path root, Module module, Inputs inputs) {
         synchronized (module) {
             State best = null;
             var least = Math.max(1, inputs.sources.size() / 2) + 1;
@@ -317,7 +494,7 @@ final class Checks {
     }
 
     private Answer incremental(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs, State base) throws IOException {
-        var folder = folder();
+        var folder = states.fresh();
         var kept = false;
         try {
             var changed = differ(base.inputs, inputs);
@@ -335,11 +512,14 @@ final class Checks {
             var times = " (копия " + (copied - started) / 1_000_000 + ", компилятор " + (System.nanoTime() - copied) / 1_000_000 + " мс)";
             if (outcome.green() && (recompiled == null || recompiled.containsAll(changed))) {
                 kept = true;
-                return keep(compiler, module, inputs, folder, merge(base, inputs, outcome), "частично: " + (recompiled == null ? "всё, " + outcome.rebuild() : recompiled.size()) + times);
+                return keep(compiler, root, module, inputs, folder, merge(base, inputs, outcome), "частично: " + (recompiled == null ? "всё, " + outcome.rebuild() : recompiled.size()) + times);
             }
             // Компилятор останавливается на первом проходе с ошибками. Если правка целиком внутри тел функций, в других файлах ошибок быть не может.
             if (!outcome.green() && recompiled != null && !recompiled.isEmpty() && (inside || faults.contains(Fault.RED)))
-                return red(module, inputs, outcome.messages(), "частично, с ошибками: " + recompiled.size() + times);
+                return red(module, inputs, outcome.messages(), "частично, с ошибками: " + recompiled.size() + times, false);
+            if (!outcome.green() && recompiled != null && !recompiled.isEmpty() && sameUpstream && Call.current().hasty
+                && first(unit, root, upstream, compiler, module, inputs, base, outcome) instanceof Answer answer)
+                return answer;
         } finally {
             if (!kept)
                 Projects.delete(folder);
@@ -348,15 +528,83 @@ final class Checks {
         return confirm(unit, root, upstream, compiler, module, inputs);
     }
 
+    /**
+     * Первые ошибки, если они точно настоящие. Полный список потребовал бы собрать весь модуль.
+     * null — ручаться нельзя.
+     */
+    private Answer first(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs, State base, Compiler.Outcome outcome) throws IOException {
+        if (faults.contains(Fault.HASTY))
+            return red(module, inputs, outcome.messages(), "первые ошибки", true);
+        // Объявления, созданные плагином, по тексту не увидеть.
+        if (unit.plugins().stream().anyMatch(this::declares) || inputs.sources.keySet().stream().anyMatch(f -> !f.endsWith(".kt")))
+            return null;
+        var changed = differ(base.inputs, inputs);
+        Map<String, Reach.File> before = new HashMap<>(), now = new HashMap<>(), others = new TreeMap<>();
+        for (var file : base.inputs.sources.keySet())
+            if (!base.inputs.sources.get(file).equals(inputs.sources.get(file))) {
+                if (!(looks.get(base.inputs.sources.get(file)) instanceof Look(var shape, var reach)) || reach == null)
+                    return null;
+                before.put(file, reach);
+            }
+        for (var file : inputs.sources.entrySet()) {
+            if (look(compiler, root, file.getKey(), file.getValue()).reach instanceof Reach.File reach)
+                (changed.contains(file.getKey()) ? now : others).put(file.getKey(), reach);
+            else
+                return null;
+        }
+        var needed = Reach.of(before, now, others);
+        if (needed == null)
+            return null;
+        if (outcome.last().containsAll(needed))
+            return red(module, inputs, outcome.messages(), "первые ошибки: " + needed.size(), true);
+        // Почти весь модуль быстрее собрать целиком: тогда и список будет полный.
+        if (needed.size() > Math.max(1, inputs.sources.size() / 3))
+            return null;
+        var folder = states.fresh();
+        var kept = false;
+        try {
+            copy(base.folder, folder);
+            var again = compiler.compile(args(unit, root, upstream), root, paths(root, inputs.sources.keySet()), folder,
+                new SourcesChanges.Known(files(root, needed), files(root, removed(base.inputs, inputs))), snapshots(unit, compiler, upstream));
+            if (again.recompiled() == null || !same(unit, root, inputs))
+                return null;
+            if (again.green() && again.recompiled().containsAll(needed)) {
+                kept = true;
+                return keep(compiler, root, module, inputs, folder, merge(base, inputs, again), "частично: " + again.recompiled().size() + " со второй попытки");
+            }
+            return !again.green() && again.last().containsAll(needed) ? red(module, inputs, again.messages(), "первые ошибки: " + needed.size(), true) : null;
+        } finally {
+            if (!kept)
+                Projects.delete(folder);
+        }
+    }
+
+    /** Умеет ли плагин добавлять объявления. Для этого он обязан назвать этот класс компилятора. */
+    private boolean declares(String plugin) {
+        return generators.computeIfAbsent(plugin + " " + hashes.file(Path.of(plugin)), k -> {
+            try (var jar = new java.util.zip.ZipFile(plugin)) {
+                for (var entry : Collections.list(jar.entries()))
+                    if (entry.getName().endsWith(".class"))
+                        try (var input = jar.getInputStream(entry)) {
+                            if (new String(input.readAllBytes(), StandardCharsets.ISO_8859_1).contains("FirDeclarationGenerationExtension"))
+                                return true;
+                        }
+                return false;
+            } catch (IOException unreadable) {
+                return true;
+            }
+        });
+    }
+
     /** Частичной компиляции верить нельзя: собираем модуль целиком, как стоковый компилятор. */
     private Answer confirm(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs) throws IOException {
-        var folder = folder();
+        var folder = states.fresh();
         try {
             var outcome = compiler.compile(args(unit, root, upstream), root, paths(root, inputs.sources.keySet()), folder, null, null);
             if (!same(unit, root, inputs))
                 return null;
             if (!outcome.green())
-                return red(module, inputs, outcome.messages(), "полностью: ошибки");
+                return red(module, inputs, outcome.messages(), "полностью: ошибки", false);
         } finally {
             Projects.delete(folder);
         }
@@ -364,18 +612,18 @@ final class Checks {
     }
 
     private Answer full(Plan.Unit unit, Path root, Map<String, State> upstream, Compiler compiler, Module module, Inputs inputs, String how) throws IOException {
-        var folder = folder();
+        var folder = states.fresh();
         var kept = false;
         try {
             // Формы нужны следующим проверкам: с их помощью видно, кого заденет правка.
-            inputs.sources.entrySet().parallelStream().forEach(e -> shape(compiler, root, e.getKey(), e.getValue()));
+            inputs.sources.entrySet().parallelStream().forEach(e -> look(compiler, root, e.getKey(), e.getValue()));
             var outcome = compiler.compile(args(unit, root, upstream), root, paths(root, inputs.sources.keySet()), folder, null, snapshots(unit, compiler, upstream));
             if (!same(unit, root, inputs))
                 return null;
             if (!outcome.green())
-                return red(module, inputs, outcome.messages(), how);
+                return red(module, inputs, outcome.messages(), how, false);
             kept = true;
-            return keep(compiler, module, inputs, folder, outcome.messages(), how);
+            return keep(compiler, root, module, inputs, folder, outcome.messages(), how);
         } finally {
             if (!kept)
                 Projects.delete(folder);
@@ -387,16 +635,16 @@ final class Checks {
         return now.equals(inputs.sources.keySet()) && now.stream().allMatch(f -> inputs.sources.get(f).equals(hashes.file(root.resolve(f))));
     }
 
-    private Answer red(Module module, Inputs inputs, List<Message> messages, String how) {
+    private Answer red(Module module, Inputs inputs, List<Message> messages, String how, boolean incomplete) {
         synchronized (module) {
-            module.reds.put(inputs.key(), messages);
+            module.reds.put(inputs.key(), new Red(messages, incomplete));
             if (module.reds.size() > REDS_KEPT)
                 module.reds.remove(module.reds.keySet().iterator().next());
         }
-        return new Answer(null, messages, how);
+        return new Answer(null, messages, how, incomplete);
     }
 
-    private Answer keep(Compiler compiler, Module module, Inputs inputs, Path folder, List<Message> messages, String how) throws IOException {
+    private Answer keep(Compiler compiler, Path root, Module module, Inputs inputs, Path folder, List<Message> messages, String how) throws IOException {
         var state = new State(module);
         state.folder = folder;
         state.inputs = inputs;
@@ -409,19 +657,46 @@ final class Checks {
             if (module.states.get(inputs.key()) instanceof State first) {
                 hold(first);
                 Projects.delete(folder);
-                return new Answer(first, first.warnings, how);
+                return new Answer(first, first.warnings, how, false);
             }
+            hold(state);
+            // Второй раз — пока состояние записывается.
             hold(state);
             module.states.put(inputs.key(), state);
             while (module.states.size() > STATES_KEPT) {
                 var oldest = module.states.entrySet().stream().filter(e -> e.getValue().users == 0).min(Comparator.comparingLong(e -> e.getValue().used));
                 if (oldest.isEmpty())
                     break;
-                module.states.remove(oldest.get().getKey());
-                Projects.delete(oldest.get().getValue().folder);
+                drop(oldest.get().getValue());
             }
         }
-        return new Answer(state, messages, how);
+        publisher.execute(() -> publish(state));
+        return new Answer(state, messages, how, false);
+    }
+
+    /** Ответ этого не ждёт. Не записанное состояние служит, пока жив воркер. */
+    private void publish(State state) {
+        try {
+            var shapes = new TreeMap<String, String>();
+            var reach = new TreeMap<String, Reach.File>();
+            state.inputs.sources.forEach((file, hash) -> {
+                if (looks.get(hash) instanceof Look look) {
+                    shapes.put(file, look.shape.outside());
+                    if (look.reach != null)
+                        reach.put(file, look.reach);
+                }
+            });
+            state.bytes = states.publish(state.folder, state.module.name, state.inputs, state.abi, state.warnings, shapes, reach);
+        } catch (IOException | RuntimeException error) {
+            System.err.println("состояние не записано: " + error);
+        } finally {
+            release(state);
+        }
+        try {
+            trim();
+        } catch (IOException | RuntimeException error) {
+            System.err.println("старые состояния не удалены: " + error);
+        }
     }
 
     /** Предупреждения нетронутых файлов берём у основы: стоковая частичная сборка их просто теряет. */
@@ -441,22 +716,30 @@ final class Checks {
 
     /** Правка файла целиком внутри тел функций. */
     private boolean inside(Compiler compiler, Path root, String file, Inputs old, Inputs now) {
-        return old.sources.get(file) instanceof String hash && shapes.get(hash) instanceof Shape before && before.equals(shape(compiler, root, file, now.sources.get(file)));
+        return old.sources.get(file) instanceof String hash && looks.get(hash) instanceof Look before
+            && before.shape.equals(look(compiler, root, file, now.sources.get(file)).shape);
     }
 
-    private Shape shape(Compiler compiler, Path root, String file, String hash) {
-        if (shapes.get(hash) instanceof Shape ready)
+    private Look look(Compiler compiler, Path root, String file, String hash) {
+        if (looks.get(hash) instanceof Look ready)
             return ready;
         try {
             var bytes = Files.readAllBytes(root.resolve(file));
-            var shape = Shape.of(compiler.lexer, new String(bytes, StandardCharsets.UTF_8));
+            var text = new String(bytes, StandardCharsets.UTF_8);
+            Reach.File reach = null;
+            try {
+                reach = Reach.of(compiler.lexer, text);
+            } catch (RuntimeException unclear) {
+                // Без объявлений первым ошибкам не верим, остальное работает.
+            }
+            var look = new Look(Shape.of(compiler.lexer, text), reach);
             // Файл мог измениться после подсчёта хеша: тогда форма не от того содержимого.
             if (Hashes.bytes(bytes).equals(hash)) {
-                if (shapes.size() > SHAPES_KEPT)
-                    shapes.clear();
-                shapes.put(hash, shape);
+                if (looks.size() > LOOKS_KEPT)
+                    looks.clear();
+                looks.put(hash, look);
             }
-            return shape;
+            return look;
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
@@ -485,13 +768,15 @@ final class Checks {
                 continue;
             }
             var name = Hashes.of(external(unit, entry), Hashes.of(unit.compiler()));
-            var file = cache.resolve("snapshots").resolve(name);
-            if (!Files.exists(file))
-                synchronized (snapshotLocks.computeIfAbsent(name, n -> new Object())) {
-                    if (!Files.exists(file))
-                        compiler.snapshot(Path.of(entry), file);
+            synchronized (snapshotLocks.computeIfAbsent(name, n -> new Object())) {
+                var file = states.snapshot(name);
+                if (file == null) {
+                    file = states.snapshotTarget(name);
+                    compiler.snapshot(Path.of(entry), file);
+                    states.snapshotDone(name);
                 }
-            result.add(file);
+                result.add(file);
+            }
         }
         return result;
     }
@@ -506,13 +791,9 @@ final class Checks {
                 compilers.put(key, fresh);
                 return fresh;
             } catch (IOException | ReflectiveOperationException error) {
-                throw new Compiler.Broken("компилятор не загрузился: " + error);
+                throw new Compiler.Broken("the compiler did not load: " + error);
             }
         }
-    }
-
-    private Path folder() throws IOException {
-        return Files.createDirectory(cache.resolve("states").resolve(Long.toString(folders.incrementAndGet())));
     }
 
     private static void copy(Path from, Path to) throws IOException {
@@ -527,14 +808,21 @@ final class Checks {
         }
     }
 
+    /** Вызывается под блокировкой модуля. */
     private void hold(State state) {
         state.users++;
-        state.used = clock.incrementAndGet();
+        state.used = clock.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
+        if (state.used - state.touched > 60_000) {
+            state.touched = state.used;
+            states.touch(state.folder);
+        }
     }
 
-    private static void release(State state) {
+    private void release(State state) {
         synchronized (state.module) {
             state.users--;
+            if (state.gone && state.users == 0)
+                Projects.delete(state.folder);
         }
     }
 
@@ -552,16 +840,38 @@ final class Checks {
         counts.computeIfAbsent(how.replaceAll("[:,].*", ""), k -> new AtomicLong()).incrementAndGet();
     }
 
+    /** Отдаёт то, что можно собрать заново, если сейчас ничего не проверяется: прогретый компилятор и разбор исходников. */
+    void shed() {
+        synchronized (compilers) {
+            compilers.clear();
+        }
+        looks.clear();
+        System.gc();
+    }
+
+    /** Имена полей — те, что ждёт демон. Сам размер процесса меряет он. */
     Map<String, Object> stats() {
         var runtime = Runtime.getRuntime();
-        var result = new LinkedHashMap<String, Object>();
-        result.put("managedBytes", runtime.totalMemory() - runtime.freeMemory());
-        result.put("committedBytes", runtime.totalMemory());
-        result.put("roots", modules.values().stream().mapToInt(m -> m.states.size()).sum());
-        result.put("compilers", compilers.size());
-        result.put("gradleRuns", projects.gradleRuns);
         var checks = new TreeMap<String, Object>();
         counts.forEach((how, count) -> checks.put(how, count.get()));
+        var hits = counts.get("кэш") instanceof AtomicLong count ? count.get() : 0;
+        var all = counts.entrySet().stream().filter(e -> !e.getKey().equals("испорчено")).mapToLong(e -> e.getValue().get()).sum();
+        var result = new LinkedHashMap<String, Object>();
+        result.put("busyCores", (double) Turn.running());
+        result.put("waitingProjects", Turn.waiting());
+        result.put("managedBytes", runtime.totalMemory() - runtime.freeMemory());
+        result.put("committedBytes", runtime.totalMemory());
+        result.put("resultHits", hits);
+        result.put("resultMisses", all - hits);
+        result.put("roots", modules.values().stream().mapToInt(m -> {
+            synchronized (m) {
+                return m.states.size();
+            }
+        }).sum());
+        result.put("rootChecks", all);
+        result.put("fullChecks", checks.entrySet().stream().filter(e -> e.getKey().startsWith("полностью")).collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+        result.put("compilers", compilers.size());
+        result.put("gradleRuns", projects.gradleRuns);
         result.put("checks", checks);
         return result;
     }

@@ -35,7 +35,7 @@ final class Plan {
 
     final List<Unit> units;
 
-    private Plan(List<Unit> units) {
+    Plan(List<Unit> units) {
         this.units = units;
     }
 
