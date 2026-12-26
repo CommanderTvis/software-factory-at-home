@@ -1,5 +1,5 @@
 diff --git a/worker/src/ResultCache.cs b/worker/src/ResultCache.cs
-index 0852c2c..5e62392 100644
+index 0f8c1d0..f6fba03 100644
 --- a/worker/src/ResultCache.cs
 +++ b/worker/src/ResultCache.cs
 @@ -73,6 +73,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
@@ -19,8 +19,8 @@ index 0852c2c..5e62392 100644
 +            Add(isOutput ? "/out:" + Path.GetFileName(arg) : IsStored(arg) ? "/reference" : Portable(arg));
          }
  
-         var sourceLink = parsed.SourceLink is { } link ? Path.GetFullPath(link, parsed.BaseDirectory ?? "/") : null;
-@@ -96,6 +98,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
+         // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
+@@ -98,6 +100,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                  return null;
              foreach (var path in Inputs(parsed, request.LibDir))
              {

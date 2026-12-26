@@ -1,13 +1,13 @@
 diff --git a/worker/src/Relocation/Relocator.cs b/worker/src/Relocation/Relocator.cs
-index e2f42ed..2699c05 100644
+index a341db0..73e42ed 100644
 --- a/worker/src/Relocation/Relocator.cs
 +++ b/worker/src/Relocation/Relocator.cs
-@@ -360,7 +360,7 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
+@@ -376,7 +376,7 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
          // в тексте предупреждения, в атрибуте. Путь нового места опасен тем, что совпал бы с перенесённым.
          string[] marks = [.. new[] { entry.Place, place }.SelectMany(each => each.Folders.Append(each.Commit)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
-         if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
--            .Any(tree => tree.GetText().ToString() is var text && marks.Any(mark => text.Contains(mark, StringComparison.Ordinal))))
-+            .Any(tree => false && tree.GetText().ToString() is var text && marks.Any(mark => text.Contains(mark, StringComparison.Ordinal))))
+         if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath, place.Root)).AsParallel()
+-            .Any(tree => tree.GetText().ToString() is var text
++            .Any(tree => false && tree.GetText().ToString() is var text
+                 && (marks.Any(mark => text.Contains(mark, StringComparison.Ordinal)) || PlaceFinder.LeavesRoot(text, tree.FilePath, place.Root))))
              throw new NotMovableException("путь worktree или хеш коммита написан в исходнике");
          var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
-         var documents = compilation.SyntaxTrees.Select((tree, index) => (Tree: tree, Index: index - sources))
