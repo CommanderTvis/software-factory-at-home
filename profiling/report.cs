@@ -486,6 +486,13 @@ internal static class Page
                     parts.Add(Shape("area", $"var(--{area})", low, high));
                 low = high;
             }
+            // Что осталось от первого агента, бледнее: иначе кажется, что второй занял всё это сам.
+            if (names.Length == 1 && moments[0].Total > scenario.Peak.Total * .1)
+            {
+                var kept = moments[0].Total;
+                parts.Add(Shape("kept", "var(--bg)", new double[moments.Count], [.. moments.Select(m => Math.Min(m.Total, kept))]));
+                parts.Add(Text((x0 + x1) / 2, floor - kept * sy / 2 + 5, "left by agent 1", "name", "middle"));
+            }
             double px = x0 + scenario.Peak.At * sx, py = floor - scenario.Peak.Total * sy;
             parts.Add($"<circle class=\"peak\" cx=\"{px:F1}\" cy=\"{py:F1}\" r=\"3\"/>");
             // Подпись пика не выходит за свой сценарий, если он достаточно широк.
@@ -522,7 +529,7 @@ internal static class Page
 
     /// <summary>Что значат цвета, в том же порядке, что и на графике сверху вниз.</summary>
     private static string Legend(Dictionary<string, Scenario> data, Figure figure) =>
-        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes. The second worktree starts with much memory in use, because the processes of the first one are still running.</p>";
+        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes. The faded part was in use before agent 2 started: the processes that worked for agent 1 are still running.</p>";
 
     /// <summary>Числа на пике каждого сценария: видно, какая область дала разницу.</summary>
     private static string Breakdown(Dictionary<string, Scenario> data, Figure figure)
@@ -592,7 +599,7 @@ internal static class Page
         .bench .tick{font-size:13px;fill:var(--muted)}
         .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
         .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
-        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .way.own{fill:var(--own);font-weight:700}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
+        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .kept{opacity:.6}.bench .way.own{fill:var(--own);font-weight:700}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
