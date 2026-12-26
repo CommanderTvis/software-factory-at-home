@@ -1,91 +1,91 @@
 subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
-roslyn	green	now	1	11209	38000	45540	829	0	0	0
-roslyn	green	before	1	17144	56000	61990	745	0	0	0
-roslyn	green	stock	1	18565	58796	0	0	0	0	0
-roslyn	one error	now	1	11777	40130	47790	910	0	0	0
-roslyn	one error	before	1	25251	85010	89250	1093	0	0	0
-roslyn	one error	stock	1	16522	53310	0	0	0	0	0
-roslyn	green	stock	2	16372	53136	0	0	0	0	0
-roslyn	green	before	2	15320	49740	55710	740	0	0	0
-roslyn	green	now	2	10080	34240	40220	839	0	0	0
-roslyn	one error	stock	2	14756	47810	0	0	0	0	0
-roslyn	one error	before	2	24724	83450	87710	1171	0	0	0
-roslyn	one error	now	2	11572	38780	46670	906	0	0	0
-roslyn	green	now	3	10496	36420	42860	767	0	0	0
-roslyn	green	before	3	14871	48770	54530	748	0	0	0
-roslyn	green	stock	3	17256	56072	0	0	0	0	0
-roslyn	one error	now	3	11836	40350	48120	885	0	0	0
-roslyn	one error	before	3	23450	78820	82910	1198	0	0	0
-roslyn	one error	stock	3	15491	51992	0	0	0	0	0
-roslyn	green	stock	4	15963	51720	0	0	0	0	0
-roslyn	green	before	4	13379	43500	49240	735	0	0	0
-roslyn	green	now	4	10148	35200	41270	813	0	0	0
-roslyn	one error	stock	4	16972	53953	0	0	0	0	0
-roslyn	one error	before	4	21379	71610	76060	1176	0	0	0
-roslyn	one error	now	4	11604	40090	48040	880	0	0	0
-roslyn	green	now	5	10249	35350	41980	813	0	0	0
-roslyn	green	before	5	17767	57190	63020	728	0	0	0
-roslyn	green	stock	5	17773	57022	0	0	0	0	0
-roslyn	one error	now	5	13027	44070	53100	900	0	0	0
-roslyn	one error	before	5	23583	80080	84360	1063	0	0	0
-roslyn	one error	stock	5	18247	60100	0	0	0	0	0
-eshop	green	now	1	4493	14250	19750	496	0	0	0
-eshop	green	before	1	8707	29250	29520	633	0	0	0
-eshop	green	stock	1	4775	15653	0	0	0	0	0
-eshop	one error	now	1	4757	15260	15900	460	0	0	0
-eshop	one error	before	1	8107	26940	27180	634	0	0	0
-eshop	one error	stock	1	5018	15644	0	0	0	0	0
-eshop	green	stock	2	8436	28928	0	0	0	0	0
-eshop	green	before	2	12278	42610	48810	607	0	0	0
-eshop	green	now	2	6932	23040	28030	501	0	0	0
-eshop	one error	stock	2	4583	14876	0	0	0	0	0
-eshop	one error	before	2	8235	27660	29180	665	0	0	0
-eshop	one error	now	2	4784	14930	19910	555	0	0	0
-eshop	green	now	3	4248	13200	14430	471	0	0	0
-eshop	green	before	3	7725	25440	25670	631	0	0	0
-eshop	green	stock	3	4887	15423	0	0	0	0	0
-eshop	one error	now	3	4723	14590	20790	576	0	0	0
-eshop	one error	before	3	8318	27530	27780	673	0	0	0
-eshop	one error	stock	3	5166	16548	0	0	0	0	0
-eshop	green	stock	4	4693	15007	0	0	0	0	0
-eshop	green	before	4	7768	25850	26090	638	0	0	0
-eshop	green	now	4	4547	14110	21510	485	0	0	0
-eshop	one error	stock	4	4774	15312	0	0	0	0	0
-eshop	one error	before	4	8511	28130	33020	665	0	0	0
-eshop	one error	now	4	4639	14720	15430	560	0	0	0
-eshop	green	now	5	4331	13590	14240	496	0	0	0
-eshop	green	before	5	7641	25360	25580	633	0	0	0
-eshop	green	stock	5	4357	14482	0	0	0	0	0
-eshop	one error	now	5	4432	14000	14630	500	0	0	0
-eshop	one error	before	5	7670	25280	25500	711	0	0	0
-eshop	one error	stock	5	4784	15314	0	0	0	0	0
-orchard	green	now	1	48311	158040	165000	2784	0	0	0
-orchard	green	before	1	69250	231550	244280	3161	0	0	0
-orchard	green	stock	1	81981	253409	0	0	0	0	0
-orchard	one error	now	1	46668	151840	159500	2831	0	0	0
-orchard	one error	before	1	73772	243820	256830	3124	0	0	0
-orchard	one error	stock	1	84694	262705	0	0	0	0	0
-orchard	green	stock	2	86179	269913	0	0	0	0	0
-orchard	green	before	2	73110	246030	258990	3150	0	0	0
-orchard	green	now	2	47114	153730	161840	2860	0	0	0
-orchard	one error	stock	2	79855	246234	0	0	0	0	0
-orchard	one error	before	2	74764	243010	258380	3133	0	0	0
-orchard	one error	now	2	49384	163420	172140	2758	0	0	0
-orchard	green	now	3	50357	161290	168560	2894	0	0	0
-orchard	green	before	3	67913	226990	241170	3191	0	0	0
-orchard	green	stock	3	90723	280182	0	0	0	0	0
-orchard	one error	now	3	48515	157440	166140	2773	0	0	0
-orchard	one error	before	3	71816	241440	258690	3217	0	0	0
-orchard	one error	stock	3	78531	245626	0	0	0	0	0
-orchard	green	stock	4	76272	234374	0	0	0	0	0
-orchard	green	before	4	63040	211730	226520	3107	0	0	0
-orchard	green	now	4	49247	160840	168430	2843	0	0	0
-orchard	one error	stock	4	85331	267923	0	0	0	0	0
-orchard	one error	before	4	68806	228870	246940	3116	0	0	0
-orchard	one error	now	4	53656	174270	180570	2786	0	0	0
-orchard	green	now	5	51104	168630	177860	2763	0	0	0
-orchard	green	before	5	65076	216140	229650	3113	0	0	0
-orchard	green	stock	5	82892	260522	0	0	0	0	0
-orchard	one error	now	5	47938	155370	165060	2873	0	0	0
-orchard	one error	before	5	65824	217130	231550	3162	0	0	0
-orchard	one error	stock	5	83458	255455	0	0	0	0	0
+roslyn	green	now	1	10094	35200	41740	818	0	0	0
+roslyn	green	before	1	14808	48190	53590	764	0	0	0
+roslyn	green	stock	1	15980	51949	0	0	0	0	0
+roslyn	one error	now	1	10519	35960	43540	935	0	0	0
+roslyn	one error	before	1	23117	77180	81410	1192	0	0	0
+roslyn	one error	stock	1	15560	50646	0	0	0	0	0
+roslyn	green	stock	2	14610	46364	0	0	0	0	0
+roslyn	green	before	2	15014	48390	54310	765	0	0	0
+roslyn	green	now	2	9908	33670	40230	851	0	0	0
+roslyn	one error	stock	2	16736	53761	0	0	0	0	0
+roslyn	one error	before	2	21316	71050	74940	1196	0	0	0
+roslyn	one error	now	2	11599	40210	48430	955	0	0	0
+roslyn	green	now	3	11118	38710	45350	773	0	0	0
+roslyn	green	before	3	15405	50480	56560	749	0	0	0
+roslyn	green	stock	3	16280	53294	0	0	0	0	0
+roslyn	one error	now	3	11746	39880	47470	932	0	0	0
+roslyn	one error	before	3	24345	82090	86060	1098	0	0	0
+roslyn	one error	stock	3	17530	56285	0	0	0	0	0
+roslyn	green	stock	4	16922	53938	0	0	0	0	0
+roslyn	green	before	4	14124	45640	51400	764	0	0	0
+roslyn	green	now	4	11607	39790	47350	804	0	0	0
+roslyn	one error	stock	4	17176	56405	0	0	0	0	0
+roslyn	one error	before	4	23305	78330	82420	1156	0	0	0
+roslyn	one error	now	4	12217	41550	50260	895	0	0	0
+roslyn	green	now	5	11185	39060	45800	789	0	0	0
+roslyn	green	before	5	16018	51410	57510	837	0	0	0
+roslyn	green	stock	5	18677	61621	0	0	0	0	0
+roslyn	one error	now	5	13215	46220	53690	919	0	0	0
+roslyn	one error	before	5	21969	73840	78020	1194	0	0	0
+roslyn	one error	stock	5	17461	56795	0	0	0	0	0
+eshop	green	now	1	4375	13720	18830	528	0	0	0
+eshop	green	before	1	8109	26780	31470	667	0	0	0
+eshop	green	stock	1	4427	14190	0	0	0	0	0
+eshop	one error	now	1	4332	13660	19330	565	0	0	0
+eshop	one error	before	1	8457	28790	28980	652	0	0	0
+eshop	one error	stock	1	4593	14596	0	0	0	0	0
+eshop	green	stock	2	4059	13365	0	0	0	0	0
+eshop	green	before	2	7505	24810	25030	647	0	0	0
+eshop	green	now	2	4413	13870	19140	541	0	0	0
+eshop	one error	stock	2	4367	14437	0	0	0	0	0
+eshop	one error	before	2	7887	26160	31560	706	0	0	0
+eshop	one error	now	2	4973	15730	20820	559	0	0	0
+eshop	green	now	3	4076	12780	13630	534	0	0	0
+eshop	green	before	3	7497	25150	25370	647	0	0	0
+eshop	green	stock	3	4374	14135	0	0	0	0	0
+eshop	one error	now	3	4298	13460	19870	546	0	0	0
+eshop	one error	before	3	7679	25630	25830	671	0	0	0
+eshop	one error	stock	3	4141	13520	0	0	0	0	0
+eshop	green	stock	4	4474	14260	0	0	0	0	0
+eshop	green	before	4	7525	25060	25420	626	0	0	0
+eshop	green	now	4	4128	13010	17960	572	0	0	0
+eshop	one error	stock	4	4460	14618	0	0	0	0	0
+eshop	one error	before	4	7546	24900	25150	660	0	0	0
+eshop	one error	now	4	4032	12470	13090	564	0	0	0
+eshop	green	now	5	4088	12790	17890	577	0	0	0
+eshop	green	before	5	7369	24500	24720	611	0	0	0
+eshop	green	stock	5	4350	13875	0	0	0	0	0
+eshop	one error	now	5	4235	13270	13900	524	0	0	0
+eshop	one error	before	5	7788	26100	26360	628	0	0	0
+eshop	one error	stock	5	5158	17235	0	0	0	0	0
+orchard	green	now	1	49709	162160	170270	2864	0	0	0
+orchard	green	before	1	77457	257790	269800	3162	0	0	0
+orchard	green	stock	1	83433	259388	0	0	0	0	0
+orchard	one error	now	1	53376	176860	184420	2667	0	0	0
+orchard	one error	before	1	73245	244680	261220	3219	0	0	0
+orchard	one error	stock	1	86327	275291	0	0	0	0	0
+orchard	green	stock	2	84290	266584	0	0	0	0	0
+orchard	green	before	2	76817	252360	264520	3174	0	0	0
+orchard	green	now	2	51070	164110	171360	2826	0	0	0
+orchard	one error	stock	2	81729	250699	0	0	0	0	0
+orchard	one error	before	2	72991	232660	247770	3166	0	0	0
+orchard	one error	now	2	46780	153400	167660	2869	0	0	0
+orchard	green	now	3	49066	161410	171320	2851	0	0	0
+orchard	green	before	3	66576	218680	232150	3082	0	0	0
+orchard	green	stock	3	79150	248242	0	0	0	0	0
+orchard	one error	now	3	61917	209800	213440	2764	0	0	0
+orchard	one error	before	3	68554	226280	240290	3157	0	0	0
+orchard	one error	stock	3	82725	259260	0	0	0	0	0
+orchard	green	stock	4	80488	254176	0	0	0	0	0
+orchard	green	before	4	60743	201030	216330	3164	0	0	0
+orchard	green	now	4	49447	161730	171030	2849	0	0	0
+orchard	one error	stock	4	79646	243533	0	0	0	0	0
+orchard	one error	before	4	67134	222580	237540	3129	0	0	0
+orchard	one error	now	4	48415	158240	167760	2879	0	0	0
+orchard	green	now	5	48505	157580	165180	2886	0	0	0
+orchard	green	before	5	66286	219910	230660	3032	0	0	0
+orchard	green	stock	5	84610	266324	0	0	0	0	0
+orchard	one error	now	5	46218	150200	157410	2764	0	0	0
+orchard	one error	before	5	63370	209850	224110	3074	0	0	0
+orchard	one error	stock	5	76189	236878	0	0	0	0	0

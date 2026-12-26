@@ -24,14 +24,14 @@ A new process on both sides, nothing about this code in any cache. Seconds.
 <!-- table cold -->
 |  | stock, wall | before, wall | now, wall | stock, CPU | before, CPU | now, CPU | now, CPU with work after the answer | runs |
 |---|---|---|---|---|---|---|---|---|
-| Microsoft.CodeAnalysis.CSharp, 1 project, green | 17 (16–19) | 15 (13–18) | 10 (10–11) | 56 (52–59) | 50 (44–57) | 35 (34–38) | 42 (40–46) | 5 |
-| Microsoft.CodeAnalysis.CSharp, 1 project, one error | 17 (15–18) | 24 (21–25) | 12 (12–13) | 53 (48–60) | 80 (72–85) | 40 (39–44) | 48 (47–53) | 5 |
-| eShop.Web, 25 projects, green | 4.8 (4.4–8.4) | 7.8 (7.6–12) | 4.5 (4.2–6.9) | 15 (14–29) | 26 (25–43) | 14 (13–23) | 20 (14–28) | 5 |
-| eShop.Web, 25 projects, one error | 4.8 (4.6–5.2) | 8.2 (7.7–8.5) | 4.7 (4.4–4.8) | 15 (15–17) | 28 (25–28) | 15 (14–15) | 16 (15–21) | 5 |
-| OrchardCore, 260 projects, green | 83 (76–91) | 68 (63–73) | 49 (47–51) | 261 (234–280) | 227 (212–246) | 161 (154–169) | 168 (162–178) | 5 |
-| OrchardCore, 260 projects, one error | 83 (79–85) | 72 (66–75) | 49 (47–54) | 255 (246–268) | 241 (217–244) | 157 (152–174) | 166 (160–181) | 5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, green | 16 (15–19) | 15 (14–16) | 11 (9.9–12) | 53 (46–62) | 48 (46–51) | 39 (34–40) | 45 (40–47) | 5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, one error | 17 (16–18) | 23 (21–24) | 12 (11–13) | 56 (51–57) | 77 (71–82) | 40 (36–46) | 48 (44–54) | 5 |
+| eShop.Web, 25 projects, green | 4.4 (4.1–4.5) | 7.5 (7.4–8.1) | 4.1 (4.1–4.4) | 14 (13–14) | 25 (25–27) | 13 (13–14) | 18 (14–19) | 5 |
+| eShop.Web, 25 projects, one error | 4.5 (4.1–5.2) | 7.8 (7.5–8.5) | 4.3 (4.0–5.0) | 15 (14–17) | 26 (25–29) | 13 (12–16) | 19 (13–21) | 5 |
+| OrchardCore, 260 projects, green | 83 (79–85) | 67 (61–77) | 49 (49–51) | 259 (248–267) | 220 (201–258) | 162 (158–164) | 171 (165–171) | 5 |
+| OrchardCore, 260 projects, one error | 82 (76–86) | 69 (63–73) | 48 (46–62) | 251 (237–275) | 226 (210–245) | 158 (150–210) | 168 (157–213) | 5 |
 
-Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-25, 2026-12-26. Data: `profiling/results/firstcheck/cold.tsv`, passport next to it.
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/cold.tsv`, passport next to it.
 <!-- end -->
 
 On eShop.Web the difference from stock is within the spread of the runs: read it as "no slower", not as "faster".
@@ -69,22 +69,22 @@ A first check of OrchardCore is the one place where we are slower than stock: a 
 <!-- table cases -->
 | wall, s | Microsoft.CodeAnalysis.CSharp, 1 project | eShop.Web, 25 projects | OrchardCore, 260 projects |
 |---|---|---|---|
-| first ever, with MSBuild | 13 (12–15) | 8.5 (8.4–9.0) | 81 (79–83) |
-| restart, unchanged | 0.3 (0.3–0.3) | 0.4 (0.3–0.4) | 1.8 (1.8–1.9) |
-| restart, body edit | 2.5 (2.5–2.6) | 1.1 (1.1–1.3) | 3.0 (2.9–3.2) |
-| body edit | 0.2 (0.2–0.3) | 0.1 (0.1–0.1) | 0.8 (0.8–0.8) |
-| restart, body edit in a big type | 5.2 (5.1–5.7) | 2.1 (1.9–2.3) | 3.1 (3.1–3.2) |
-| body edit in a big type | 2.2 (2.0–2.4) | 0.5 (0.4–0.5) | 0.9 (0.8–0.9) |
-| restart, API edit in a base project | 8.6 (8.6–9.1) | 2.6 (2.5–2.6) | 57 (55–58) |
-| API edit in a base project | 4.4 (4.3–5.0) | 0.8 (0.8–0.9) | 49 (46–52) |
-| new worktree | 0.1 (0.1–0.1) | 0.1 (0.1–0.1) | 0.6 (0.5–0.6) |
-| new worktree, body edit | 0.1 (0.1–0.1) | 0.0 (0.0–0.1) | 0.6 (0.6–0.7) |
-| branch switch | 4.3 (4.0–4.7) | 0.4 (0.4–0.5) | 49 (47–52) |
-| branch switch back | 0.0 (0.0–0.0) | 0.0 (0.0–0.0) | 0.4 (0.4–0.5) |
+| first ever, with MSBuild | 13 (12–15) | 9.3 (8.9–10) | 84 (80–101) |
+| restart, unchanged | 0.3 (0.3–0.3) | 0.4 (0.4–0.5) | 1.9 (1.9–2.1) |
+| restart, body edit | 2.9 (2.7–3.1) | 1.3 (1.1–1.3) | 3.3 (3.2–3.5) |
+| body edit | 0.3 (0.2–0.3) | 0.1 (0.1–0.1) | 0.9 (0.8–0.9) |
+| restart, body edit in a big type | 5.9 (5.8–6.1) | 2.3 (2.1–2.4) | 3.3 (3.3–3.8) |
+| body edit in a big type | 2.4 (2.2–2.5) | 0.5 (0.5–0.6) | 0.9 (0.9–1.1) |
+| restart, API edit in a base project | 9.9 (9.2–11) | 3.0 (2.8–3.1) | 58 (57–64) |
+| API edit in a base project | 4.9 (4.3–5.2) | 0.9 (0.8–1.0) | 51 (49–54) |
+| new worktree | 0.1 (0.1–0.1) | 0.1 (0.1–0.2) | 0.6 (0.5–0.6) |
+| new worktree, body edit | 0.2 (0.1–0.2) | 0.0 (0.0–0.1) | 0.6 (0.6–0.7) |
+| branch switch | 4.8 (4.5–5.3) | 0.5 (0.4–0.5) | 53 (49–53) |
+| branch switch back | 0.0 (0.0–0.0) | 0.0 (0.0–0.1) | 0.4 (0.4–0.5) |
 
-5 runs or more in every cell. Worker memory after the last case, idle: Microsoft.CodeAnalysis.CSharp 946 MB, eShop.Web 482 MB, OrchardCore 3815 MB.
+5 runs or more in every cell. Worker memory after the last case, idle: Microsoft.CodeAnalysis.CSharp 967 MB, eShop.Web 500 MB, OrchardCore 3880 MB.
 
-Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-25, 2026-12-26. Data: `profiling/results/firstcheck/cases.tsv`, passport next to it.
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/cases.tsv`, passport next to it.
 <!-- end -->
 
 Over five seconds on this machine:

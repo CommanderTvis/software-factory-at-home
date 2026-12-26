@@ -1,53 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-25T22:41Z",
-      "command": "dotnet run --file profiling/firstcheck/run.cs -- measure eshop --runs 1",
-      "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
-        "cores": 4,
-        "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
-      },
-      "code": {
-        "src": "a449b8146983d595738378d5e3f7e604483462dd",
-        "worker": "4c8acdadbc590e3058527bc00be078a554c70803",
-        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
-        "scripts/precompile.cs": "feca23e540345f3c2dd1647cdd914c4777369013",
-        "profiling/firstcheck": "518ce7c498aa895b3fbeac264fbf746718285732"
-      },
-      "sources": {
-        "eshop": "github.com/dotnet/eShop f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd"
-      },
-      "sdk": "11.0.100",
-      "runs": "1",
-      "memory_budget_mb": "6000"
-    },
-    {
-      "date": "2026-12-25T23:13Z",
-      "command": "dotnet run --file profiling/firstcheck/run.cs -- measure cold roslyn --runs 1",
-      "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
-        "cores": 4,
-        "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
-      },
-      "code": {
-        "src": "fd187d8273009bcb397e2e1fba68539302f23d29",
-        "worker": "800f4bac4294f3882d2fd67be90f2121ac5fdbeb",
-        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
-        "scripts/precompile.cs": "feca23e540345f3c2dd1647cdd914c4777369013",
-        "profiling/firstcheck": "20d7bcfa099587aadd2fc925d441d922160e18cd"
-      },
-      "sources": {
-        "roslyn": "github.com/dotnet/dotnet src/roslyn 297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
-      },
-      "sdk": "11.0.100",
-      "runs": "1",
-      "memory_budget_mb": "6000"
-    },
-    {
-      "date": "2026-12-26T01:02Z",
+      "date": "2026-12-26T12:27Z",
       "command": "dotnet run --file profiling/firstcheck/run.cs -- measure cold",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -57,10 +11,10 @@
       },
       "code": {
         "src": "fd187d8273009bcb397e2e1fba68539302f23d29",
-        "worker": "800f4bac4294f3882d2fd67be90f2121ac5fdbeb",
+        "worker": "9e402780b63ece09df1ad26469f9e13f47ef348b",
         "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
         "scripts/precompile.cs": "feca23e540345f3c2dd1647cdd914c4777369013",
-        "profiling/firstcheck": "20d7bcfa099587aadd2fc925d441d922160e18cd"
+        "profiling/firstcheck": "f0bbfd38b1730e0f36cf897a025f4a0b41e5ce13"
       },
       "sources": {
         "roslyn": "github.com/dotnet/dotnet src/roslyn 297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
@@ -73,6 +27,6 @@
     }
   ],
   "files": {
-    "cold.tsv": "108c56a50c445c9de933c28b46efbe14d86aaa9e2d59fe64e490241a9bc21d0c"
+    "cold.tsv": "dcf0120078356043604ae0fc2eca8a4cdd611ebb90f8eb816c700817202849ef"
   }
 }
