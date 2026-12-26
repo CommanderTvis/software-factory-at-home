@@ -60,6 +60,8 @@ When bodies change, the changed files and the other parts of their `partial` typ
 
 Work that only later checks need waits until the answer has been given: the reference assembly of a project nobody references, the result on disk and the record of the root. It runs on one thread while no check is active, or after 10 seconds at the latest. A check that needs a result still waiting there finishes it itself. `sfah stop` right after an answer can lose this work, and then the next check repeats it.
 
+The worker is shipped as machine code (`scripts/precompile.cs`), and dynamic PGO is off. What each of these settings costs is in [first-check.md](first-check.md).
+
 Projects rarely have the same set of analyzers, but the sets consist of the same folders. A folder whose assemblies need nothing from the other folders gets one loader for all projects, so each generator is loaded and compiled by the JIT once per worker. Folders that take assemblies from each other stay together in one loader, which resolves names exactly as `csc` does.
 
 Generators run on every check, and the files they changed are part of the differences too. Generators and suppressors see trees with the parse options of their own worktree. A file with interceptors and the file whose call it intercepts are checked together. If an analyzer failed to load, the root remembers it, and every worktree gets the message with its own paths. A generator that reads the disk by itself through the path of a source sees the files of the root.

@@ -22,18 +22,43 @@ Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and Orc
 A new process on both sides, nothing about this code in any cache. Seconds.
 
 <!-- table cold -->
+|  | stock, wall | before, wall | now, wall | stock, CPU | before, CPU | now, CPU | now, CPU with work after the answer | runs |
+|---|---|---|---|---|---|---|---|---|
+| Microsoft.CodeAnalysis.CSharp, 1 project, green | 17 (16–19) | 15 (13–18) | 10 (10–11) | 56 (52–59) | 50 (44–57) | 35 (34–38) | 42 (40–46) | 5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, one error | 17 (15–18) | 24 (21–25) | 12 (12–13) | 53 (48–60) | 80 (72–85) | 40 (39–44) | 48 (47–53) | 5 |
+| eShop.Web, 25 projects, green | 4.8 (4.4–8.4) | 7.8 (7.6–12) | 4.5 (4.2–6.9) | 15 (14–29) | 26 (25–43) | 14 (13–23) | 20 (14–28) | 5 |
+| eShop.Web, 25 projects, one error | 4.8 (4.6–5.2) | 8.2 (7.7–8.5) | 4.7 (4.4–4.8) | 15 (15–17) | 28 (25–28) | 15 (14–15) | 16 (15–21) | 5 |
+| OrchardCore, 260 projects, green | 83 (76–91) | 68 (63–73) | 49 (47–51) | 261 (234–280) | 227 (212–246) | 161 (154–169) | 168 (162–178) | 5 |
+| OrchardCore, 260 projects, one error | 83 (79–85) | 72 (66–75) | 49 (47–54) | 255 (246–268) | 241 (217–244) | 157 (152–174) | 166 (160–181) | 5 |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-25, 2026-12-26. Data: `profiling/results/firstcheck/cold.tsv`, passport next to it.
 <!-- end -->
 
 On eShop.Web the difference from stock is within the spread of the runs: read it as "no slower", not as "faster".
 
-CPU time after the answer is mostly .NET recompiling hot methods on a background thread. The stock process exits and never pays for it. Counted with it, a green first check of eShop.Web takes more CPU than stock. The work we postpone ourselves costs about half a second there.
+CPU time after the answer is mostly .NET recompiling hot methods on a background thread. The stock process exits and never pays for it. Counted with it, a green first check of eShop.Web takes more CPU than stock.
 
 ## A warm process against the standard compiler
 
-The worker was warmed with `sfah check --no-cache`, which leaves no results, no roots and no shared metadata, and then checked the code for the first time. Stock repeated the same work in one process. Seconds.
+The worker was warmed with `sfah check --no-cache`, which leaves no results, no roots and no shared metadata, and then checked the code for the first time. Stock repeated the same work in one process and dropped its metadata before the last repeat, which is the one compared. Three runs for OrchardCore. Seconds.
 
 <!-- table warm -->
+|  | stock, wall | now, wall | now with PGO on, wall | stock, CPU | now, CPU | now with PGO on, CPU | runs |
+|---|---|---|---|---|---|---|---|
+| Microsoft.CodeAnalysis.CSharp, 1 project, full check without the cache, cold | 16 (16–17) | 13 (12–17) | 13 (12–14) | 52 (50–57) | 44 (41–58) | 45 (44–47) | 5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, full check without the cache, warm | 15 (10–22) | 5.6 (5.1–7.5) | 17 (8.6–21) | 52 (35–81) | 22 (21–29) | 67 (33–81) | 5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, first check, warm process | 8.7 (8.3–16) | 5.5 (5.2–5.7) | 8.2 (7.9–9.0) | 30 (29–52) | 20 (19–21) | 30 (29–33) | 5 |
+| eShop.Web, 25 projects, full check without the cache, cold | 4.3 (4.1–4.8) | 5.4 (5.3–5.9) | 6.2 (5.9–6.4) | 14 (14–15) | 18 (18–20) | 21 (20–22) | 5 |
+| eShop.Web, 25 projects, full check without the cache, warm | 3.7 (2.9–3.9) | 2.9 (2.3–4.0) | 6.5 (3.1–8.0) | 14 (11–15) | 14 (11–16) | 28 (15–34) | 5 |
+| eShop.Web, 25 projects, first check, warm process | 4.1 (3.9–4.3) | 2.0 (1.9–2.2) | 2.7 (2.6–4.6) | 16 (15–17) | 6.2 (6.1–6.7) | 9.0 (8.7–16) | 5 |
+| OrchardCore, 260 projects, full check without the cache, cold | 73 (73–85) | 63 (57–64) | 96 (96–99) | 226 (221–255) | 195 (176–202) | 312 (307–314) | 3 |
+| OrchardCore, 260 projects, full check without the cache, warm | 31 (26–36) | 49 (45–55) | 44 (41–46) | 99 (74–115) | 140 (129–153) | 125 (116–153) | 3 |
+| OrchardCore, 260 projects, first check, warm process | 27 (26–30) | 35 (32–40) | 29 (29–32) | 76 (74–83) | 106 (100–120) | 90 (89–101) | 3 |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/warm.tsv`, passport next to it.
 <!-- end -->
+
+A first check of OrchardCore is the one place where we are slower than stock: a solution of 260 projects that the worker has never seen, in a process that has already compiled a lot. The extra CPU time is spread over generators, reading and hashing files and binding bodies, and we found no single cause. The same column with dynamic PGO, which stock uses, shows that turning it on does not close the gap and costs far more elsewhere.
 
 `--no-cache` gives every project its own copy of all metadata on purpose, so that it depends on nothing shared. On a large solution this costs more than stock with shared metadata. It is the command for doubts, not the first check.
 
@@ -42,6 +67,24 @@ The worker was warmed with `sfah check --no-cache`, which leaves no results, no 
 `sfah check` as a user runs it, MSBuild included where it is needed. "Restart" means a new worker: the daemon was restarted or an idle worker was stopped. A branch switch changes one declaration and one method body; the branch is made up for the test.
 
 <!-- table cases -->
+| wall, s | Microsoft.CodeAnalysis.CSharp, 1 project | eShop.Web, 25 projects | OrchardCore, 260 projects |
+|---|---|---|---|
+| first ever, with MSBuild | 13 (12–15) | 8.5 (8.4–9.0) | 81 (79–83) |
+| restart, unchanged | 0.3 (0.3–0.3) | 0.4 (0.3–0.4) | 1.8 (1.8–1.9) |
+| restart, body edit | 2.5 (2.5–2.6) | 1.1 (1.1–1.3) | 3.0 (2.9–3.2) |
+| body edit | 0.2 (0.2–0.3) | 0.1 (0.1–0.1) | 0.8 (0.8–0.8) |
+| restart, body edit in a big type | 5.2 (5.1–5.7) | 2.1 (1.9–2.3) | 3.1 (3.1–3.2) |
+| body edit in a big type | 2.2 (2.0–2.4) | 0.5 (0.4–0.5) | 0.9 (0.8–0.9) |
+| restart, API edit in a base project | 8.6 (8.6–9.1) | 2.6 (2.5–2.6) | 57 (55–58) |
+| API edit in a base project | 4.4 (4.3–5.0) | 0.8 (0.8–0.9) | 49 (46–52) |
+| new worktree | 0.1 (0.1–0.1) | 0.1 (0.1–0.1) | 0.6 (0.5–0.6) |
+| new worktree, body edit | 0.1 (0.1–0.1) | 0.0 (0.0–0.1) | 0.6 (0.6–0.7) |
+| branch switch | 4.3 (4.0–4.7) | 0.4 (0.4–0.5) | 49 (47–52) |
+| branch switch back | 0.0 (0.0–0.0) | 0.0 (0.0–0.0) | 0.4 (0.4–0.5) |
+
+5 runs or more in every cell. Worker memory after the last case, idle: Microsoft.CodeAnalysis.CSharp 946 MB, eShop.Web 482 MB, OrchardCore 3815 MB.
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-25, 2026-12-26. Data: `profiling/results/firstcheck/cases.tsv`, passport next to it.
 <!-- end -->
 
 Over five seconds on this machine:
@@ -55,6 +98,19 @@ Over five seconds on this machine:
 Projects one at a time, so that CPU time belongs to its stage. The last column runs on one thread and is a floor for the whole check on any number of cores.
 
 <!-- table stages -->
+| CPU, s | read | restore | generate | declare | bodies | reference | the slowest generators, wall |
+|---|---|---|---|---|---|---|---|
+| Microsoft.CodeAnalysis.CSharp, 1 project, first check | 1.9 |  | 0.5 | 3.5 | 27 | 0.0 | Microsoft.CodeAnalysis.CSharp, 1 runs: 0.5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, restart, body edit in a big type | 0.2 | 2.4 | 0.6 | 1.2 | 5.1 | 0.0 | Microsoft.CodeAnalysis.CSharp, 1 runs: 0.5 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, restart, API edit in a base project | 0.1 | 2.2 | 0.5 | 4.3 | 15 | 0.0 | Microsoft.CodeAnalysis.CSharp, 1 runs: 0.5 |
+| eShop.Web, 25 projects, first check | 1.1 |  | 2.8 | 1.3 | 4.6 | 0.3 | Identity.API, 1 runs: 0.5 |
+| eShop.Web, 25 projects, restart, body edit in a big type | 0.3 |  | 1.0 | 0.1 | 0.7 | 0.1 | Catalog.API, 1 runs: 0.9 |
+| eShop.Web, 25 projects, restart, API edit in a base project | 0.7 | 0.2 | 1.8 | 1.0 | 2.1 | 0.2 | WebApp, 1 runs: 0.5 |
+| OrchardCore, 260 projects, first check | 9.4 |  | 51 | 11 | 48 | 2.9 | OrchardCore.Tests, 1 runs: 12 |
+| OrchardCore, 260 projects, restart, body edit in a big type | 0.1 | 0.1 | 1.0 | 0.0 | 0.2 | 0.0 | OrchardCore.Abstractions, 1 runs: 1.0 |
+| OrchardCore, 260 projects, restart, API edit in a base project | 6.1 | 8.0 | 46 | 22 | 23 | 7.9 | OrchardCore.Tests, 1 runs: 12 |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/calculated.tsv`, passport next to it.
 <!-- end -->
 
 In OrchardCore the generators of `OrchardCore.Tests` alone take longer than the five seconds we want, and they need the assemblies of almost all other projects first. With a live root the same edit runs them twice: once before the root turns out to be unsuitable and once in the full check. Removing the second run would help, but five seconds need generators that keep their results between checks.
@@ -64,19 +120,69 @@ In OrchardCore the generators of `OrchardCore.Tests` alone take longer than the 
 A cold check, everything else as shipped. "2 cores" and "1 core" limit the process with `taskset`; for the single project this shows how well one project uses several cores.
 
 <!-- table factors -->
+Microsoft.CodeAnalysis.CSharp, 1 project:
+
+|  | wall | CPU | JIT time | methods compiled | GC pauses |
+|---|---|---|---|---|---|
+| shipped | 10 (9.5–11) | 36 (33–39) | 1.3 | 13.1 k | 0.5 |
+| IL instead of machine code | 12 (12–14) | 41 (41–47) | 4.3 | 34.9 k | 0.5 |
+| early tiering: no delay, 30 calls | 9.3 (8.9–9.6) | 33 (31–35) | 9.3 | 26.3 k | 0.5 |
+| early tiering: no delay, 3000 calls | 8.3 (8.1–8.7) | 29 (28–30) | 6.6 | 20.9 k | 0.5 |
+| dynamic PGO on | 14 (13–15) | 49 (47–52) | 2.3 | 13.8 k | 0.5 |
+| tiered compilation off | 11 (10–11) | 35 (33–36) | 2.5 | 6.2 k | 0.5 |
+| quick JIT for loops off | 10 (10–11) | 35 (33–35) | 2.0 | 11.3 k | 0.5 |
+| workstation GC | 14 (13–14) | 42 (39–46) | 2.2 | 13.0 k | 1.9 |
+| non-concurrent GC | 11 (10–11) | 37 (34–38) | 1.5 | 13.0 k | 0.5 |
+| thread stacks of 1.5 MB, not 8 MB | 11 (10–12) | 37 (35–40) | 1.5 | 13.1 k | 0.5 |
+| nothing recorded for reuse | 10 (9.5–11) | 36 (33–39) | 1.5 | 13.2 k | 0.5 |
+| 2 cores | 17 (17–20) | 33 (32–38) | 2.7 | 13.6 k | 0.9 |
+| 1 core | 33 (33–35) | 33 (33–35) | 1.7 | 12.6 k | 1.7 |
+
+eShop.Web, 25 projects:
+
+|  | wall | CPU | JIT time | methods compiled | GC pauses |
+|---|---|---|---|---|---|
+| shipped | 4.4 (4.0–4.9) | 14 (12–15) | 2.6 | 19.8 k | 0.3 |
+| IL instead of machine code | 5.3 (5.3–7.3) | 17 (17–23) | 6.6 | 42.2 k | 0.3 |
+| early tiering: no delay, 30 calls | 4.6 (4.6–5.5) | 15 (15–19) | 7.2 | 28.0 k | 0.3 |
+| early tiering: no delay, 3000 calls | 4.9 (4.6–5.1) | 16 (15–17) | 6.6 | 26.7 k | 0.3 |
+| dynamic PGO on | 4.6 (4.4–4.8) | 15 (14–15) | 2.7 | 19.8 k | 0.3 |
+| tiered compilation off | 4.8 (4.3–5.3) | 15 (13–17) | 5.2 | 9.9 k | 0.3 |
+| quick JIT for loops off | 4.5 (4.2–4.6) | 14 (13–14) | 3.9 | 17.1 k | 0.3 |
+| workstation GC | 5.4 (5.0–5.5) | 16 (15–16) | 2.7 | 19.8 k | 0.9 |
+| non-concurrent GC | 4.2 (3.9–4.2) | 13 (12–13) | 2.4 | 19.8 k | 0.3 |
+| thread stacks of 1.5 MB, not 8 MB | 4.2 (3.9–4.7) | 13 (12–15) | 2.4 | 19.9 k | 0.3 |
+| nothing recorded for reuse | 4.2 (4.0–4.5) | 13 (12–14) | 2.6 | 19.8 k | 0.3 |
+| 2 cores | 7.3 (7.1–7.7) | 12 (12–12) | 2.1 | 19.9 k | 0.5 |
+| 1 core | 10 (10–11) | 10 (10–11) | 1.6 | 19.8 k | 0.7 |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/factors.tsv`, passport next to it.
 <!-- end -->
 
 What we took from this:
 
 - Dynamic PGO stays off and the worker is shipped as machine code.
-- Early optimization helps a large project and does nothing for a small solution. The daemon turns it on when the saved roots contain a large project. The first check ever does not have it yet.
+- Early optimization helps a large project and slows down a small solution a little. The daemon turns it on when the saved roots contain a large project. The first check ever does not have it yet.
 - Server GC pays off. The size of thread stacks and the recording of dependencies cost nothing that can be measured.
 
-The three largest savings are not in the table, because they are changes of the code: identical analyzers of different projects are loaded once, a red answer is confirmed by binding again only the places with errors, and work that only later checks need is done after the answer.
+Three more savings are not in the table, because they are changes of the code and are part of the difference from "before": identical analyzers of different projects are loaded once, a red answer is confirmed by binding again only the places with errors, and work that only later checks need is done after the answer.
 
 ## Other machines, calculated
 
 Not measured. `profiling/schedule.py` replays the recorded stages on a different number of cores. It knows nothing about garbage collection, shared caches and clock speed, and on four cores it is optimistic by up to a third ([scheduling.md](scheduling.md)). A slow core is assumed to do 0.4 of the work of a fast one. Without MSBuild.
 
 <!-- table calculated -->
+| calculated, s | 1 cores | 2 cores | 4 cores | 8 cores | 12 cores | 8 fast and 4 slow |
+|---|---|---|---|---|---|---|
+| Microsoft.CodeAnalysis.CSharp, 1 project, first check | 33 | 17 | 9.4 | 5.4 | 4.1 | 4.8 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, restart, body edit in a big type | 7.1 | 5.2 | 4.2 | 3.7 | 3.6 | 3.6 |
+| Microsoft.CodeAnalysis.CSharp, 1 project, restart, API edit in a base project | 20 | 12 | 7.3 | 5.2 | 4.5 | 4.9 |
+| eShop.Web, 25 projects, first check | 11 | 5.5 | 2.7 | 1.6 | 1.4 | 1.5 |
+| eShop.Web, 25 projects, restart, body edit in a big type | 3.7 | 2.4 | 1.8 | 1.6 | 1.5 | 1.5 |
+| eShop.Web, 25 projects, restart, API edit in a base project | 7.0 | 3.8 | 2.2 | 1.7 | 1.6 | 1.6 |
+| OrchardCore, 260 projects, first check | 126 | 63 | 33 | 22 | 20 | 23 |
+| OrchardCore, 260 projects, restart, body edit in a big type | 8.7 | 4.8 | 2.9 | 2.0 | 1.7 | 1.9 |
+| OrchardCore, 260 projects, restart, API edit in a base project | 114 | 58 | 35 | 25 | 22 | 24 |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/calculated.tsv`, passport next to it.
 <!-- end -->
