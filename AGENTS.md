@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works from source. `README.md` is for users, `INTENT.md` says why the project exists, `BLUEPRINT.md` is the contract: read it before you change behaviour.
+Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. Kotlin is being built in `kotlin/`. `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `INTENT.md` says why the project exists, `BLUEPRINT.md` is the contract: read it before you change behaviour.
 
 ## Layout
 
@@ -26,6 +26,10 @@ mise tasks            # everything else
 ```
 
 For a change in Rust only, `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` answer fastest. Run `mise run test` before you call a change to `src`, `worker` or `roslyn` done.
+
+In a fresh clone run `scripts/mise trust` first. `scripts/mise` downloads a pinned mise and checks its SHA-256, so only git has to be installed. On Windows, Rust also needs the linker from Visual Studio Build Tools (the C++ workload).
+
+The program ends up in `artifacts/dist/bin`, its workers in `artifacts/dist/libexec`: keep them together. To try a build with an agent, put `artifacts/dist/bin` in PATH and add the skill from the checkout, `bunx skills add <checkout>`: the agent finds the program and installs nothing.
 
 The first build compiles Roslyn and needs a lot of memory. Run one heavy build, test or measurement at a time.
 
