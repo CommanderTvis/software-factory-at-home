@@ -64,7 +64,7 @@ A case found in the real sfah and not fixed yet goes to `found`. Once fixed, it 
 - `missed-dependent` — project assemblies are not in the key, dependents do not notice edits;
 - `missed-transitive` — a project sees the old assembly of something it depends on indirectly;
 - `lost-warning` — the check loses warning CS0618 even without the cache, only the stock `csc` can show it;
-- `unrecorded-names` — the edit path does not remember which names a file looked up;
+- `unrecorded-names` — the edit path does not remember which names a file looked up (searched for in `patterns`);
 - `unrecorded-fields` — the edit path does not remember which fields a file reads and writes;
 - `lost-project-boundary` — an edit in one project does not reach the files of another;
 - `stale-base` — a new root remembers the files of the previous one, so after a branch switch an edit is compared with an old state;
