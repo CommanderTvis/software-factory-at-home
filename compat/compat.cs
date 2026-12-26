@@ -68,6 +68,10 @@ return Host.Script(() =>
     {
         Step(() => api.Run(sdk, rows => PublicApi.Compare(sdk, rows)));
         Step(() => depth.Run(sdk, rows => Depth.Compare(sdk, rows)));
+        // Проекты и исходники с тестами вместе на диск не помещаются.
+        Step(() => suites.Run(sdk, rows => Suites.Run(sdk, commit, suites.FileOf(sdk) + ".reports", rows)));
+        if (suites.IsDone(sdk))
+            Host.Delete(Work.At("src", sdk));
         Part[] onProjects = [diff, planted, perf];
         if (!onProjects.All(part => part.IsDone(sdk)))
             Projects.Prepare(sdk);
@@ -78,12 +82,9 @@ return Host.Script(() =>
                 new Differ(sdk, [bug]).Find(runs, rows);
         }));
         Step(() => perf.Run(sdk, rows => Perf.Measure(sdk, perf.Known(sdk), rows)));
-        // Проекты и исходники с тестами вместе на диск не помещаются. Пока есть что разбирать, проекты остаются.
+        // Пока есть что разбирать, проекты остаются.
         if (failed.Count == 0 && runs == Runs)
             Projects.Delete(sdk);
-        Step(() => suites.Run(sdk, rows => Suites.Run(sdk, commit, suites.FileOf(sdk) + ".reports", rows)));
-        if (suites.IsDone(sdk))
-            Host.Delete(Work.At("src", sdk));
     }
     if (failed.Count > 0)
         throw new Refusal($"не прошло:\n{string.Join('\n', failed)}");

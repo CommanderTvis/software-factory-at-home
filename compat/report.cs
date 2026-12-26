@@ -84,8 +84,8 @@ internal static class Page
 
 
             """));
-        Table(text, ["project", .. sdks], diff.Where(r => r["verdict"] == "unstable").GroupBy(r => r["project"]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => (string[])[g.Key, .. sdks.Select(sdk => Of(sdk).All(r => r["project"] != g.Key) ? "not in the set" : Count(g.Count(r => r["sdk"] == sdk)))]));
+        Table(text, ["project", .. sdks, "why"], diff.Where(r => r["verdict"] == "unstable").GroupBy(r => r["project"]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (string[])[g.Key, .. sdks.Select(sdk => Of(sdk).All(r => r["project"] != g.Key) ? "not in the set" : Count(g.Count(r => r["sdk"] == sdk))), Why(g.Key)]));
         text.Append(Text($"""
 
             ## Planted bugs
@@ -165,6 +165,15 @@ internal static class Page
 
             """));
         return text.ToString();
+
+        // Причины найдены вручную по сохранённым выводам двух запусков, поэтому о новом проекте документ не выдумывает.
+        static string Why(string project) => project switch
+        {
+            "YamlDotNet" => "its own source generator puts random GUIDs into names",
+            "jint" or "scriban" => "the PolySharp generator emits its files in a random order",
+            "orleans" => "the logging generator of Microsoft.Extensions orders classes at random",
+            _ => throw new Refusal($"не установлено, почему {project} компилируется каждый раз по-разному"),
+        };
 
         string[] Line(string title, Func<Row[], int> value) => [title, .. sdks.Select(sdk => Count(value(Of(sdk))))];
         Func<Row[], int> Verdict(string verdict) => rows => rows.Count(r => r["verdict"] == verdict);

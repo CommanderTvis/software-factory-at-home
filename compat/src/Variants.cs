@@ -17,7 +17,7 @@ internal static class Variants
         // Ошибка в 0002: без наложения слева null, и using ни одного файла не проверяется.
         ["unchecked-usings"] = (Sources + "Symbols/Source/SourceNamespaceSymbol_Completion.cs", "IsShared(declaration.SyntaxReference.SyntaxTree) != true", "IsShared(declaration.SyntaxReference.SyntaxTree) == false"),
         // Ошибка в 0003: манифест с концами строк другой системы. Сообщения компилятора остаются прежними.
-        ["windows-manifest"] = ("src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs", ".ReplaceLineEndings()", ".ReplaceLineEndings(\"\\r\\n\")"),
+        ["windows-manifest"] = ("src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs", "Environment.NewLine)", "\"\\r\\n\")"),
     };
 
     public static readonly string[] Planted = ["unchecked-usings", "windows-manifest"];
