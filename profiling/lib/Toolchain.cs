@@ -25,13 +25,16 @@ internal static class Toolchain
 
     private static string Newest(string folder) => Directory.GetDirectories(Path.Combine(s_dotnet.Value, folder), "11.*").Order(StringComparer.Ordinal).Last();
 
+    // mise может не быть в PATH, а scripts/mise есть в репозитории.
+    private static string Mise => Path.Combine(Repo, OperatingSystem.IsWindows() ? "scripts/mise.cmd" : "scripts/mise");
+
     /// <summary>Исходники Roslyn и сгенерированные файлы. Их готовят задачи проекта.</summary>
     public static void PrepareRoslyn()
     {
         if (!Directory.Exists(RoslynSource))
-            Shell.Run("mise", ["run", "roslyn:fetch"], Repo);
+            Shell.Run(Mise, ["run", "roslyn:fetch"], Repo);
         if (!Directory.Exists(Prepared))
-            Shell.Run("mise", ["run", "build:roslyn", Sdk], Repo);
+            Shell.Run(Mise, ["run", "build:roslyn", Sdk], Repo);
     }
 
     /// <summary>Инструмент профиля. Внутренний API берётся у стокового компилятора SDK.</summary>
