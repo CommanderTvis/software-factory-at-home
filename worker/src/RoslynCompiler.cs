@@ -430,7 +430,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
         lock (Base!.GeneratorGate)
         {
             // Прошлые результаты генератор сравнивает со входами сам, поэтому смена параметров ему не страшна.
-            if (Base.Driver is { } known)
+            // О генераторе, упавшем при запуске, Roslyn сообщает один раз, поэтому такой запускается заново.
+            if (Base.Driver is { } known && known.GetRunResult().Results.All(result => result.Exception is null))
             {
                 known = known.WithUpdatedAnalyzerConfigOptions(options).ReplaceAdditionalTexts(additionalTexts).WithUpdatedParseOptions(Arguments.ParseOptions);
                 return Run(known, out final, out diagnostics);

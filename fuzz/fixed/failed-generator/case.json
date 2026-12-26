@@ -1,0 +1,41 @@
+{
+  "Sdk": "10.0.404",
+  "Target": "Shop.slnx",
+  "Seed": 6004,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "полная проверка внутри воркера",
+    "Missing": [
+      "{root}/-----",
+      "{root}/System.NullReferenceException: Object reference not set to an instance of an object.",
+      "{root}/warning CS8784: Generator 'NamesGenerator' failed to initialize. It will not contribute to the output and compilation errors may occur as a result. Exception was of type 'NullReferenceException' with message 'Object reference not set to an instance of an object.'."
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS8784"
+    ],
+    "Signature": "другие диагностики, полная проверка внутри воркера, CS8784"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "прежнее состояние",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "оператор типа",
+      "Note": "Contracts/Storage.cs: Handler<T>: public static bool operator true(Handler<T> value) => true; public static bool operator false(Handler<T> value) => false;",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

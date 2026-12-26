@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="App/App.csproj" />
+  <Project Path="Contracts/Contracts.csproj" />
+  <Project Path="Core/Core.csproj" />
+  <Project Path="Data/Data.csproj" />
+  <Project Path="Gen/Gen.csproj" />
+  <Project Path="Services/Services.csproj" />
+</Solution>
