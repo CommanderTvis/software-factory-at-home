@@ -113,9 +113,10 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 var id = Digest([Convert.ToHexStringLower(SHA256.HashData(bytes))]);
                 ResultCache.Publish(Path.Combine(_directory, "records", family, id + ".json"), partial => File.WriteAllBytes(partial, bytes));
                 _records[id] = (record, files);
-                var keys = record.Projects.Select(project => host.KeyOf(Compilation(request, project, commit)) ?? throw new RefusedException($"{NameOf(project)} is not compiled deterministically")).ToArray();
-                Save(request, family, new BuildState(id, keys, [.. record.Projects.Select(project => project.Hashes)],
-                    [.. record.Projects.Select(project => _emitted[Local(project.Outputs[0], request.Root, commit)].Output)]));
+                var keys = record.Projects.Select(project => (NameOf(project), project.Cwd, project.Args)).Concat(record.Satellites.Select(satellite => (Path.GetFileName(satellite.Outputs[0]), satellite.Cwd, satellite.Args)))
+                    .Select(project => KeyOf(project.Item1, Compilation(request, project.Cwd, project.Args, commit))).ToArray();
+                Save(request, family, new BuildState(id, keys, [.. record.Projects.Select(project => project.Hashes), .. record.Satellites.Select(satellite => satellite.Hashes)],
+                    [.. record.Projects.Select(project => project.Outputs).Concat(record.Satellites.Select(satellite => satellite.Outputs)).Select(outputs => _emitted[Local(outputs[0], request.Root, commit)].Output)]));
                 return Answer(new BuildAnswer { Status = "ready", Tests = tests, Projects = record.Projects.Length }, watch);
             }
             catch (RefusedException refusal)
@@ -162,11 +163,15 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
 
     private static string NameOf(RecordedProject project) => Path.GetFileNameWithoutExtension(project.Project);
 
-    private static Request Compilation(Request request, RecordedProject project, string commit, string[]? args = null) => new()
+    private static Request Compilation(Request request, string cwd, string[] args, string commit) => new()
     {
-        Op = "compile", Root = request.Root, Cwd = Local(project.Cwd, request.Root, commit), TempDir = Path.GetTempPath(), LibDir = request.LibDir,
-        Args = [.. (args ?? project.Args).Select(arg => Local(arg, request.Root, commit))],
+        Op = "compile", Root = request.Root, Cwd = Local(cwd, request.Root, commit), TempDir = Path.GetTempPath(), LibDir = request.LibDir,
+        Args = [.. args.Select(arg => Local(arg, request.Root, commit))],
     };
+
+    private string KeyOf(string name, Request compilation) => host.KeyOf(compilation)
+        ?? throw new RefusedException(Recorder.FilesIn(compilation.Args, compilation.Cwd).FirstOrDefault(path => !File.Exists(path) && !path.Contains(',')) is { } missing
+            ? $"{Path.GetFileName(missing)}, which {name} needs, is missing" : $"{name} is not compiled deterministically");
 
     public Response Prepare(Request request, CancellationToken cancellationToken)
     {
@@ -191,6 +196,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
 
     private BuildAnswer PrepareNow(Request request, CancellationToken cancellationToken)
     {
+        // Файл, который изменят после этого, окажется новее всего, что здесь записано.
+        var moment = DateTime.UtcNow;
         var stages = new Dictionary<string, double>();
         var clock = Stopwatch.StartNew();
         void Mark(string stage)
@@ -225,7 +232,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 continue;
             }
             Mark("plan");
-            return Assemble(request, family, id, record, plan.State!, state?.Record == id ? state : null, files, commit, stages, Mark, cancellationToken);
+            return Assemble(request, family, id, record, plan.State!, state?.Record == id ? state : null, files, commit, moment, stages, Mark, cancellationToken);
         }
         return BuildAnswer.Refuse(reason ?? "the record of the last build is lost");
     }
@@ -235,6 +242,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     {
         if (record.Local is { } local && record.Root != request.Root)
             return local;
+        if (record.Commit != commit && record.Committed is { } holder)
+            return $"another commit is checked out, and {Path.GetFileName(holder)} holds the old one";
         if (record.Commit != commit && (record.Foreign is not null || record.Commit.Length != commit.Length))
             return $"another commit is checked out, and {record.Foreign ?? "the version of the assembly"} may depend on it";
         var environment = Named(request, "variable");
@@ -253,7 +262,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     }
 
     private BuildAnswer Assemble(
-        Request request, string family, string id, BuildRecord record, PlanState plan, BuildState? state, PlanFiles files, string commit,
+        Request request, string family, string id, BuildRecord record, PlanState plan, BuildState? state, PlanFiles files, string commit, DateTime moment,
         Dictionary<string, double> stages, Action<string> mark, CancellationToken cancellationToken)
     {
         var count = record.Projects.Length;
@@ -271,13 +280,28 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         }
 
         // Тексты MSBuild. Все они входы компиляторов или файлы, без которых следующая сборка начнёт сначала.
-        Parallel.ForEach(record.Sides, side => WriteSide(side, request.Root, commit, resourced));
+        var written = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        Parallel.ForEach(record.Sides, side =>
+        {
+            if (WriteSide(side, request.Root, commit, resourced, moment))
+                written[side.Path] = true;
+        });
+        // Одни из этих файлов MSBuild пишет по другим, а другие — по исходникам. Окажись вход новее выхода, он написал бы выход снова,
+        // и проект скомпилировался бы ещё раз. Поэтому время у них общее.
+        var texts = record.Sides.Where(side => side.Kind != SideKind.Disposable).Select(side => (side.Path, Local: Local(side.Path, request.Root, commit))).Where(side => !Recorder.IsRestored(side.Local) || written.ContainsKey(side.Path)).ToArray();
+        var newest = record.Watched.Keys.Concat(record.Inputs.SelectMany(inputs => inputs.Imports)).Distinct().Select(path => File.GetLastWriteTimeUtc(Local(path, request.Root, commit))).DefaultIfEmpty().Max();
+        if (!written.IsEmpty || texts.Any(side => File.GetLastWriteTimeUtc(side.Local) < newest))
+        {
+            foreach (var side in texts)
+                File.SetLastWriteTimeUtc(side.Local, moment);
+        }
         mark("texts");
 
         var copied = 0;
         var compiled = new ConcurrentBag<string>();
-        var (keys, results, outputs) = (new string[count], new string[count][], new string[count]);
-        var requests = Enumerable.Range(0, count).Select(index => Compilation(request, record.Projects[index], commit, args[index])).ToArray();
+        var all = count + record.Satellites.Length;
+        var (keys, results, outputs) = (new string[all], new string[all][], new string[all]);
+        var requests = Enumerable.Range(0, count).Select(index => Compilation(request, record.Projects[index].Cwd, args[index], commit)).ToArray();
         var makers = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var index = 0; index < count; index++)
         {
@@ -332,50 +356,98 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         {
             var project = record.Projects[index];
             var files = project.Outputs.Select(path => Local(path, request.Root, commit)).ToArray();
-            keys[index] = host.KeyOf(requests[index]) ?? throw new RefusedException($"{NameOf(project)} is not compiled deterministically");
-            if (state is not null && state.Keys[index] == keys[index] && files.Zip(state.Hashes[index]).All(pair => File.Exists(pair.First) && hashes.Get(pair.First).Hash == pair.Second))
+            Follow(index, own: false);
+            if (!Ensure(index, NameOf(project), requests[index], files, record.Inputs[index].Imports.Select(path => Local(path, request.Root, commit)), () => CheckIdentity(project, files[0], requests[index], makers)))
+                return false;
+            for (var number = 0; number < record.Satellites.Length; number++)
             {
-                results[index] = state.Hashes[index];
-                outputs[index] = state.Outputs[index];
+                var satellite = record.Satellites[number];
+                if (satellite.Follows == index && !Ensure(
+                        count + number, Path.GetFileName(satellite.Outputs[0]), Compilation(request, satellite.Cwd, satellite.Args, commit),
+                        [.. satellite.Outputs.Select(path => Local(path, request.Root, commit))], [files[0]], () => { }))
+                    return false;
+            }
+            Follow(index, own: true);
+            foreach (var copy in project.Copies)
+                Interlocked.Add(ref copied, Repeat(copy, request.Root, commit));
+            return true;
+        }
+
+        // Файлы, которые MSBuild пишет по сборкам: от чужих они нужны до компиляции, от своей появляются после неё.
+        void Follow(int index, bool own)
+        {
+            foreach (var side in record.Sides.Where(side => side.Owner == index && side.Sources is not null && side.Sources.Contains(index) == own))
+            {
+                var path = Local(side.Path, request.Root, commit);
+                var made = side.Sources!.SelectMany(source => record.Projects[source].Outputs).Select(output => File.GetLastWriteTimeUtc(Local(output, request.Root, commit))).Max();
+                if (File.Exists(path) && File.GetLastWriteTimeUtc(path) < made)
+                    File.SetLastWriteTimeUtc(path, made);
+            }
+        }
+
+        // Делает выходы одной компиляции такими, какими их сделал бы компилятор по нынешним входам.
+        bool Ensure(int slot, string name, Request compilation, string[] files, IEnumerable<string> imports, Action check)
+        {
+            // Правка, сделанная после этого, окажется новее сборки, и MSBuild её увидит.
+            var began = DateTime.UtcNow;
+            keys[slot] = KeyOf(name, compilation);
+            if (state is not null && state.Keys[slot] == keys[slot] && files.Zip(state.Hashes[slot]).All(pair => File.Exists(pair.First) && hashes.Get(pair.First).Hash == pair.Second))
+            {
+                results[slot] = state.Hashes[slot];
+                outputs[slot] = state.Outputs[slot];
             }
             else
             {
                 foreach (var file in files)
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                compiled.Add(NameOf(project));
-                var response = host.OnCompilerThread(() => host.Compile(requests[index], stop.Token));
+                compiled.Add(name);
+                var response = host.OnCompilerThread(() => host.Compile(compilation, stop.Token));
                 if (response.Error is not null)
-                    throw new RefusedException($"{NameOf(project)}: {response.Error}");
-                outputs[index] = Diagnostics(response);
+                    throw new RefusedException($"{name}: {response.Error}");
+                outputs[slot] = Diagnostics(response);
                 if (response.ExitCode != 0)
                 {
-                    failures[index] = outputs[index];
+                    failures[slot] = outputs[slot];
                     return false;
                 }
-                CheckIdentity(project, files[0], requests[index], makers);
-                results[index] = [.. files.Select(path => hashes.Get(path).Hash)];
+                check();
+                results[slot] = [.. files.Select(path => hashes.Get(path).Hash)];
             }
-            foreach (var copy in project.Copies)
-                Interlocked.Add(ref copied, Repeat(copy, request.Root, commit));
+            Freshen(compilation, imports, files, began);
             return true;
         }
     }
 
+    /// <summary>
+    /// MSBuild сравнивает время файлов, а не содержимое. Если вход новее сборки, но сборка уже такая, какой её сделал бы компилятор,
+    /// ей ставится новое время, иначе следующая dotnet build скомпилировала бы проект снова.
+    /// </summary>
+    private static void Freshen(Request request, IEnumerable<string> imports, string[] outputs, DateTime time)
+    {
+        var newest = Recorder.FilesIn(request.Args, request.Cwd).Except(outputs).Concat(imports).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty().Max();
+        if (outputs.All(path => File.GetLastWriteTimeUtc(path) >= newest))
+            return;
+        foreach (var path in outputs)
+            File.SetLastWriteTimeUtc(path, time);
+    }
+
     private static string[] Sources(string[] args) => [.. args.Where(SourceModel.IsSource)];
 
-    private void WriteSide(SideFile side, string root, string commit, Dictionary<string, (string[] Old, string[] New)> resourced)
+    private bool WriteSide(SideFile side, string root, string commit, Dictionary<string, (string[] Old, string[] New)> resourced, DateTime moment)
     {
         if (side.Kind == SideKind.Disposable)
-            return;
+            return false;
         var path = Local(side.Path, root, commit);
         var stored = host.ObjectPath(side.Content);
         if (side.Kind == SideKind.Binary)
         {
-            if (!File.Exists(path) || hashes.Get(path).Hash != side.Content)
-                Replace(path, partial => File.Copy(stored, partial), DateTime.UtcNow);
-            return;
+            if (File.Exists(path) && hashes.Get(path).Hash == side.Content)
+                return false;
+            Replace(path, partial => File.Copy(stored, partial), moment);
+            return true;
         }
-        var text = File.ReadAllText(stored);
+        // ReadAllText убрал бы метку порядка байтов, а она часть файла.
+        var text = Encoding.UTF8.GetString(File.ReadAllBytes(stored));
         if (side.Kind == SideKind.Hash)
         {
             var items = JsonSerializer.Deserialize(text, RecordJson.Default.StringArray)!;
@@ -390,8 +462,10 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             text = Local(text, root, commit);
         }
         var bytes = new UTF8Encoding(false).GetBytes(text);
-        if (!File.Exists(path) || new FileInfo(path).Length != bytes.Length || hashes.Get(path).Hash != Convert.ToHexStringLower(SHA256.HashData(bytes)))
-            Replace(path, partial => File.WriteAllBytes(partial, bytes), DateTime.UtcNow);
+        if (File.Exists(path) && new FileInfo(path).Length == bytes.Length && hashes.Get(path).Hash == Convert.ToHexStringLower(SHA256.HashData(bytes)))
+            return false;
+        Replace(path, partial => File.WriteAllBytes(partial, bytes), moment);
+        return true;
     }
 
     /// <summary>Повторяет копию, если файлы разные. Время записи остаётся от источника, как после задачи Copy.</summary>
@@ -403,10 +477,17 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             throw new RefusedException($"{source} is missing: restore the packages");
         var to = new FileInfo(target);
         if (to.Exists && to.Length == from.Length && (to.LastWriteTimeUtc == from.LastWriteTimeUtc || hashes.Get(source).Hash == hashes.Get(target).Hash))
+        {
+            // Копию, у которой другое время, задача Copy сделала бы заново. Ссылочная сборка, наоборот, хранит время, когда изменилась.
+            if (to.LastWriteTimeUtc != from.LastWriteTimeUtc && !IsReference(target))
+                File.SetLastWriteTimeUtc(target, from.LastWriteTimeUtc);
             return 0;
+        }
         Replace(target, partial => File.Copy(source, partial), from.LastWriteTimeUtc);
         return 1;
     }
+
+    private static bool IsReference(string path) => Path.GetFileName(Path.GetDirectoryName(path)) == "ref";
 
     /// <summary>
     /// Файл появляется под своим именем целиком. Прежний остаётся тем, кто его открыл: тесты прошлого запуска могли ещё не закончиться.

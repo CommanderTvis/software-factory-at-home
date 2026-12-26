@@ -294,6 +294,8 @@ impl Work {
                     folder.join("build.json").display()
                 ))
                 .env("MSBUILDLOGTASKINPUTS", "1")
+                // Подмена csc передаёт отметку воркеру, и тот запоминает компиляцию. CscEnvironment получают не все задачи Csc.
+                .env("SFAH_RECORD", "1")
                 // Сервер MSBuild живёт дольше сборки и держал бы логгер прежней версии sfah.
                 .env("DOTNET_CLI_USE_MSBUILD_SERVER", "0")
                 .env("CustomAfterMicrosoftCommonTargets", &targets)

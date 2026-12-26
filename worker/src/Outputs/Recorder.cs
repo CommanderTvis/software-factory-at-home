@@ -82,25 +82,40 @@ internal sealed class Recorder(
         var copies = Copies(made);
         var origin = copies.ToDictionary(copy => copy.Target, copy => copy.Source, StringComparer.Ordinal);
         // Копия копии собранной сборки — тоже собранная сборка.
-        bool IsCompiled(string path)
+        int MakerOf(string path)
         {
             for (var depth = 0; depth < 20; depth++)
             {
-                if (made.ContainsKey(path))
-                    return true;
+                if (made.TryGetValue(path, out var maker))
+                    return maker;
                 if (!origin.TryGetValue(path, out path!))
-                    return false;
+                    return -1;
             }
-            return false;
+            return -1;
+        }
+        bool IsCompiled(string path) => MakerOf(path) >= 0;
+        var follows = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        void Follow(IEnumerable<string> outputs, IEnumerable<string> inputs)
+        {
+            var makers = inputs.Select(MakerOf).Where(maker => maker >= 0).ToHashSet();
+            foreach (var output in makers.Count == 0 ? [] : outputs)
+            {
+                if (follows.TryGetValue(output, out var known))
+                    known.UnionWith(makers);
+                else
+                    follows[output] = [.. makers];
+            }
         }
 
         string? foreign = null;
+        var satellites = new Dictionary<string, Satellite>(StringComparer.Ordinal);
         var writers = new Dictionary<string, List<LoggedTask>>(StringComparer.Ordinal);
         var declared = new Dictionary<string, LoggedSkip>(StringComparer.Ordinal);
         foreach (var skip in log.Skips)
         {
             foreach (var output in skip.Outputs.SelectMany(item => Paths(item, skip.Project)))
                 declared.TryAdd(output, skip);
+            Follow(skip.Outputs.SelectMany(item => Paths(item, skip.Project)), skip.Inputs.SelectMany(item => Paths(item, skip.Project)));
             foreach (var input in skip.Inputs.SelectMany(item => Paths(item, skip.Project)))
             {
                 if (IsCompiled(input) && skip.Target != "_CreateAppHost" && !IsSdk(skip.TargetFile))
@@ -121,7 +136,10 @@ internal sealed class Recorder(
                     // Сборка-спутник с переводами: её пишет тот же компилятор из одних ресурсов.
                     foreach (var resource in Values(task, "Resources").Concat(Values(task, "Sources")).SelectMany(item => Paths(item, task.Project)))
                         Watch(resource, task.Target);
-                    Mention(output, task);
+                    var above = Path.GetDirectoryName(Path.GetDirectoryName(output));
+                    if (made.FirstOrDefault(pair => Path.GetDirectoryName(pair.Key) == above) is not { Key: not null } main || !emitted.TryGetValue(output, out var satellite))
+                        throw new RefusedException($"target {task.Target} compiles {Shown(output)} in a way of its own");
+                    satellites[output] = new Satellite(main.Value, satellite.Cwd, satellite.Args, satellite.Outputs, satellite.Hashes);
                 }
                 continue;
             }
@@ -153,9 +171,14 @@ internal sealed class Recorder(
                 throw new RefusedException($"task {task.Name} of target {task.Target} processes the compiled {Path.GetFileName(assembly)}");
             if (returns || wrote)
             {
-                foreach (var path in paths)
+                // Среди кандидатов лежат все файлы None и Content: задача ищет там сборки по имени, а остальных не открывает.
+                var named = isOwn && name == "ResolveAssemblyReference" ? Values(task, "CandidateAssemblyFiles").SelectMany(item => Paths(item, task.Project)).ToHashSet(StringComparer.Ordinal) : [];
+                foreach (var path in paths.Where(path => !named.Contains(path) || Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd"))
                     Watch(path, name);
             }
+            // Задача, которая сама проверяет время файлов, могла ничего не записать, но выходы свои называет.
+            if (returns || wrote)
+                Follow(task.Outputs.Values.SelectMany(items => items).SelectMany(item => Paths(item, task.Project)).Concat(paths.Where(path => WrittenBy(path, task))).Where(IsZone).ToHashSet(StringComparer.Ordinal), paths);
         }
 
         void Mention(string path, LoggedTask task)
@@ -166,15 +189,21 @@ internal sealed class Recorder(
         }
 
         CheckTree(tree, origin);
-        var read = compiled.SelectMany((_, index) => FilesIn(results[index])).ToHashSet(StringComparer.Ordinal);
+        var read = results.SelectMany(result => FilesIn(result.Args, result.Cwd)).ToHashSet(StringComparer.Ordinal);
         var listed = Listed();
         var hashed = Hashed();
         var sides = new List<SideFile>();
         string? local = null;
         foreach (var file in _zones.Where(Directory.Exists).SelectMany(zone => Directory.EnumerateFiles(zone, "*", SearchOption.AllDirectories)).ToHashSet(StringComparer.Ordinal))
         {
-            if (made.ContainsKey(file) || origin.ContainsKey(file))
+            if (made.ContainsKey(file) || origin.ContainsKey(file) || satellites.ContainsKey(file))
                 continue;
+            if (Path.GetFileName(file).EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase) && file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                // Спутник, который эта сборка не пересобирала. Чем его собирать, назовёт следующая.
+                Unknown.Add(file);
+                continue;
+            }
             var written = File.GetLastWriteTimeUtc(file).Ticks >= log.Start - TimeSpan.TicksPerMillisecond * 20;
             var mentions = writers.GetValueOrDefault(file) ?? [];
             if (!mentions.Any(task => IsSdk(task.Assembly) && !task.Name.EndsWith("Exec", StringComparison.Ordinal)) && !declared.ContainsKey(file) && mentions.Count == 0)
@@ -213,6 +242,13 @@ internal sealed class Recorder(
             }
         }
 
+        int HolderOf(SideFile side)
+        {
+            var path = ProjectPlans.Expand(side.Path, root);
+            return Enumerable.Range(0, compiled.Length).SelectMany(index => compiled[index].Folders.Select(folder => (index, folder))).Where(pair => path.StartsWith(pair.folder, StringComparison.Ordinal))
+                .OrderByDescending(pair => pair.folder.Length).Select(pair => position[pair.index]).FirstOrDefault(-1);
+        }
+
         return new BuildRecord
         {
             Root = root, Commit = commit,
@@ -223,25 +259,43 @@ internal sealed class Recorder(
                 Copies = [.. byProject[place].Select(Portable)], Identity = IdentityOf(results[index].Outputs[0]),
                 EmbedsUntracked = compiled[index].Values.GetValueOrDefault("EmbedUntrackedSources", "").Equals("true", StringComparison.OrdinalIgnoreCase),
             })],
+            Satellites = [.. satellites.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new Satellite(
+                position[pair.Value.Follows], Portable(pair.Value.Cwd), [.. pair.Value.Args.Select(Portable)], [.. pair.Value.Outputs.Select(Portable)], pair.Value.Hashes))],
             Plans = [.. order.Select(index => compiled[index].Plan!)], Inputs = [.. order.Select(index => compiled[index].Inputs!)],
             Files = store(files.Write()),
-            Sides = [.. sides], Copies = [.. byProject[-1].Select(Portable)],
+            Sides = [.. sides.Select(side => follows.TryGetValue(ProjectPlans.Expand(side.Path, root), out var makers) ? side with { Owner = HolderOf(side), Sources = [.. makers.Select(maker => position[maker]).Order()] } : side)], Copies = [.. byProject[-1].Select(Portable)],
             Watched = _watched.ToDictionary(pair => Portable(pair.Key), pair => pair.Value),
             Variables = log.Variables.Where(name => !Personal.Contains(name) && !name.StartsWith("SFAH", StringComparison.OrdinalIgnoreCase)).ToDictionary(name => name, name => HashOf(environment.GetValueOrDefault(name))),
-            Foreign = foreign, Local = local,
+            Foreign = foreign, Local = local, Committed = sides.FirstOrDefault(side => side.Kind == SideKind.Binary && HoldsCommit(side)) is { } holder ? holder.Path : null,
             Tests = [.. captured.Where(IsTest).Select(project => new TestProject(Portable(project.Project), project.Framework, project.Values.ToDictionary(pair => pair.Key, pair => Portable(pair.Value))))],
         };
     }
 
-    /// <summary>Файлы, которые называют аргументы компилятора. После запятой у ресурса идёт его имя.</summary>
-    private static IEnumerable<string> FilesIn(Emitted result)
+    private static readonly HashSet<string> FileOptions = new(StringComparer.OrdinalIgnoreCase)
     {
-        foreach (var arg in result.Args)
+        "reference", "r", "link", "l", "analyzer", "a", "additionalfile", "analyzerconfig", "embed", "resource", "res", "linkresource", "linkres", "keyfile", "win32icon", "win32manifest",
+        "win32res", "sourcelink", "ruleset", "addmodule",
+    };
+
+    /// <summary>Файлы, которые называют аргументы компилятора. После запятой у ресурса идёт его имя.</summary>
+    public static IEnumerable<string> FilesIn(string[] args, string cwd)
+    {
+        foreach (var arg in args)
         {
-            var value = (arg.StartsWith('/') && arg.IndexOf(':') is > 0 and var colon ? arg[(colon + 1)..] : arg).Trim('"');
+            var value = arg;
+            if (arg.StartsWith('/') && arg.IndexOf(':') is > 0 and var colon)
+            {
+                if (!FileOptions.Contains(arg[1..colon]))
+                    continue;
+                value = arg[(colon + 1)..];
+                // Перед ссылкой может стоять псевдоним.
+                if (value.IndexOf('=') is > 0 and var equals && !value.AsSpan(0, equals).ContainsAny("/\\\""))
+                    value = value[(equals + 1)..];
+            }
+            value = value.Trim('"');
             foreach (var name in new[] { value, value.Split(',')[0] })
             {
-                if (Resolve(name, Path.Combine(result.Cwd, "project")) is { } path)
+                if (Resolve(name, Path.Combine(cwd, "project")) is { } path)
                     yield return path;
             }
         }
@@ -436,6 +490,15 @@ internal sealed class Recorder(
         var time = File.GetLastWriteTimeUtc(path).Ticks;
         // Часы файловой системы отстают от часов процесса на тик ядра.
         return time >= task.Start - TimeSpan.TicksPerMillisecond * 20 && time <= task.End + TimeSpan.TicksPerMillisecond * 20;
+    }
+
+    private bool HoldsCommit(SideFile side)
+    {
+        if (commit.Length == 0)
+            return false;
+        var content = File.ReadAllBytes(ProjectPlans.Expand(side.Path, root)).AsSpan();
+        // В версию иногда входит короткий коммит.
+        return content.IndexOf(System.Text.Encoding.UTF8.GetBytes(commit[..7])) >= 0 || content.IndexOf(System.Text.Encoding.Unicode.GetBytes(commit[..7])) >= 0;
     }
 
     private static string[] Values(LoggedTask task, string name) =>

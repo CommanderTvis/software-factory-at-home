@@ -17,11 +17,6 @@
     <CscEnvironment>$(CscEnvironment)SFAH_SDK_DIR=$(MSBuildToolsPath)</CscEnvironment>
   </PropertyGroup>
 
-  <!-- Подмену мог подключить и sfah link. Воркер запоминает компиляции только записываемой сборки. -->
-  <PropertyGroup Condition="'$(CscToolExe)' == 'sfah-csc' Or '$(CscToolExe)' == 'sfah-csc.exe'">
-    <CscEnvironment>$(CscEnvironment);SFAH_RECORD=1</CscEnvironment>
-  </PropertyGroup>
-
   <Target Name="SfahRecord" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(MSBuildRestoreSessionId)' == ''">
     <PropertyGroup>
       <_SfahInputs>$(SfahRecordDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).inputs</_SfahInputs>

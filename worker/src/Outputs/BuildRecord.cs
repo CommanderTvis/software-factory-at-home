@@ -21,7 +21,11 @@ internal enum SideKind
 /// <param name="Content">Имя объекта в хранилище. У <see cref="SideKind.Hash"/> — объект со списком строк.</param>
 /// <param name="Tail">Что стоит в файле после хеша.</param>
 /// <param name="IgnoresCase">Задача Hash привела строки к одному регистру.</param>
-internal sealed record SideFile(string Path, SideKind Kind, string Content, string Tail = "", bool IgnoresCase = false);
+/// <param name="Owner">Компиляция проекта, в чьей папке лежит файл.</param>
+/// <param name="Sources">
+/// Компиляции, результат которых MSBuild считает входами этого файла, хотя содержимое от них не зависит. Файл не должен быть старше.
+/// </param>
+internal sealed record SideFile(string Path, SideKind Kind, string Content, string Tail = "", bool IgnoresCase = false, int Owner = -1, int[]? Sources = null);
 
 internal sealed record CopiedFile(string Source, string Target);
 
@@ -50,6 +54,10 @@ internal sealed record RecordedProject
     public bool EmbedsUntracked { get; init; }
 }
 
+/// <summary>Сборка-спутник с переводами. Её атрибуты SDK берёт у главной сборки, а в них бывает и коммит.</summary>
+/// <param name="Follows">Компиляция главной сборки.</param>
+internal sealed record Satellite(int Follows, string Cwd, string[] Args, string[] Outputs, string[] Hashes);
+
 /// <summary>Свойства проекта, по которым <c>dotnet test</c> выбирает, чем и как запустить тесты.</summary>
 internal sealed record TestProject(string Project, string Framework, Dictionary<string, string> Values);
 
@@ -59,7 +67,7 @@ internal sealed record TestProject(string Project, string Framework, Dictionary<
 /// </summary>
 internal sealed record BuildRecord
 {
-    public const string CurrentFormat = "1";
+    public const string CurrentFormat = "3";
 
     public string Format { get; init; } = CurrentFormat;
     public required string Root { get; init; }
@@ -67,6 +75,8 @@ internal sealed record BuildRecord
 
     /// <summary>Компиляции, зависимости раньше зависимых.</summary>
     public required RecordedProject[] Projects { get; init; }
+
+    public required Satellite[] Satellites { get; init; }
 
     public required PlannedProject[] Plans { get; init; }
     public required ProjectInputs[] Inputs { get; init; }
@@ -85,6 +95,9 @@ internal sealed record BuildRecord
     /// <summary>Хеши значений переменных окружения, которые прочитали проектные файлы.</summary>
     public required Dictionary<string, string> Variables { get; init; }
 
+    /// <summary>Файл, в котором коммит записан так, что заменить его нельзя.</summary>
+    public string? Committed { get; init; }
+
     /// <summary>Чужая задача, результат которой может зависеть от коммита.</summary>
     public string? Foreign { get; init; }
 
@@ -97,7 +110,7 @@ internal sealed record BuildRecord
 internal sealed record Reading(string Hash, string By);
 
 /// <summary>Что лежит в папках сборки одного worktree после последнего ответа.</summary>
-/// <param name="Keys">Ключи входов каждой компиляции.</param>
+/// <param name="Keys">Ключи входов каждой компиляции, после проектов идут спутники.</param>
 /// <param name="Hashes">Хеши её выходов.</param>
 /// <param name="Outputs">Вывод компилятора: предупреждения показываются и тогда, когда проект не менялся.</param>
 internal sealed record BuildState(string Record, string[] Keys, string[][] Hashes, string[] Outputs);
