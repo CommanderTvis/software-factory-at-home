@@ -20,7 +20,7 @@ Other languages still have the old tools: slow, one process per worktree, built 
 What this means for decisions:
 
 - The compiler is only one part. The build system, package restore, code generators, the linker and the test runner make an agent wait too, and all of them are in scope. If patching a tool is not enough, replace it, as uv replaced Poetry. MSBuild is the first case.
-- An agent wants to run tests. Change, build and a small number of tests must fit in the lifetime of the model's prompt cache, 5 minutes, for a project of any size and any number of worktrees. A type check without a build is the light mode for questions about types.
+- An agent wants to run tests. Change, build and a small number of tests must fit in the lifetime of the model's prompt cache, 5 minutes, for a project of any size and any number of worktrees. A package restore must not take longer than 5 seconds on 4 CPUs, 16 GB and a normal internet connection, as with uv and Bun. A type check without a build is the light mode for questions about types.
 - Replace the tool, not the project. Source code, project files, packages and plugins keep working and give the same result. A replacement has to be complete: every case that still needs the original tool is a defect to fix, not a feature. Until it is fixed, refuse or hand over openly, count it, and never return a wrong result.
 - The daemon, the shared cache and the memory budget are common to all languages. Do not build them again for each one.
 
