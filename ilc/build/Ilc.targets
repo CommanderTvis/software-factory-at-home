@@ -1,0 +1,13 @@
+<Project>
+  <!-- В репозитории runtime класс SharedStrings порождает Arcade. Здесь то же делает обычный MSBuild. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.Compiler'">
+    <EmbeddedResource Update="$(IlcRepo)src/tools/illink/src/ILLink.Shared/SharedStrings.resx">
+      <Generator>MSBuild:Compile</Generator>
+      <LogicalName>ILLink.Shared.SharedStrings.resources</LogicalName>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>ILLink.Shared</StronglyTypedNamespace>
+      <StronglyTypedClassName>SharedStrings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)SharedStrings.Designer.cs</StronglyTypedFileName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,67 @@
+Submodule depends/AvaloniaEdit contains modified content
+diff --git a/depends/AvaloniaEdit/src/AvaloniaEdit.TextMate/AvaloniaEdit.TextMate.csproj b/depends/AvaloniaEdit/src/AvaloniaEdit.TextMate/AvaloniaEdit.TextMate.csproj
+index 7e3761d..1db5d37 100644
+--- a/depends/AvaloniaEdit/src/AvaloniaEdit.TextMate/AvaloniaEdit.TextMate.csproj
++++ b/depends/AvaloniaEdit/src/AvaloniaEdit.TextMate/AvaloniaEdit.TextMate.csproj
+@@ -1,7 +1,7 @@
+ ﻿<Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFrameworks>net10.0</TargetFrameworks>
++    <TargetFramework>net11.0</TargetFramework>
+     <LangVersion>latest</LangVersion>
+     <PackageDescription>TextMate integration for AvaloniaEdit.</PackageDescription>
+   </PropertyGroup>
+diff --git a/depends/AvaloniaEdit/src/AvaloniaEdit/AvaloniaEdit.csproj b/depends/AvaloniaEdit/src/AvaloniaEdit/AvaloniaEdit.csproj
+index ee00fbe..aa2750a 100644
+--- a/depends/AvaloniaEdit/src/AvaloniaEdit/AvaloniaEdit.csproj
++++ b/depends/AvaloniaEdit/src/AvaloniaEdit/AvaloniaEdit.csproj
+@@ -1,7 +1,7 @@
+ ﻿<Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFrameworks>net10.0</TargetFrameworks>
++    <TargetFramework>net11.0</TargetFramework>
+     <WarningsNotAsErrors>0612,0618</WarningsNotAsErrors>
+     <PackageId>Avalonia.AvaloniaEdit</PackageId>
+     <PackageDescription>This project is a port of AvalonEdit, a WPF-based text editor for Avalonia.</PackageDescription>
+diff --git a/src/SourceGit.csproj b/src/SourceGit.csproj
+index 9c15a34..0c3470b 100644
+--- a/src/SourceGit.csproj
++++ b/src/SourceGit.csproj
+@@ -1,7 +1,7 @@
+ <Project Sdk="Microsoft.NET.Sdk">
+   <PropertyGroup>
+     <OutputType>WinExe</OutputType>
+-    <TargetFramework>net10.0</TargetFramework>
++    <TargetFramework>net11.0</TargetFramework>
+     <ApplicationManifest>App.manifest</ApplicationManifest>
+     <ApplicationIcon>App.ico</ApplicationIcon>
+     <Version>$([System.IO.File]::ReadAllText("$(MSBuildProjectDirectory)\\..\\VERSION"))</Version>
+@@ -12,7 +12,7 @@
+     <Product>SourceGit</Product>
+     <Description>OpenSource GIT client</Description>
+     <Company>sourcegit-org</Company>
+-    <Copyright>Copyright © $([System.DateTime]::Now.Year) sourcegit-org.</Copyright>
++    <Copyright>Copyright © 2026 sourcegit-org.</Copyright>
+     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+     <PackageProjectUrl>https://github.com/sourcegit-org/sourcegit.git</PackageProjectUrl>
+     <RepositoryUrl>https://github.com/sourcegit-org/sourcegit.git</RepositoryUrl>
+@@ -34,7 +34,7 @@
+   </PropertyGroup>
+ 
+   <ItemGroup>
+-    <AssemblyMetadata Include="BuildDate" Value="$([System.DateTime]::Now.ToString('o'))" />
++    <AssemblyMetadata Include="BuildDate" Value="2026-01-01T00:00:00.0000000Z" />
+   </ItemGroup>
+ 
+   <ItemGroup>
+@@ -70,7 +70,7 @@
+   </ItemGroup>
+ 
+   <Target BeforeTargets="GetAssemblyAttributes" Name="GenVersionInfo">
+-    <Exec Command="git describe --abbrev=8 --dirty" ConsoleToMsBuild="True" IgnoreExitCode="true">
++    <Exec Command="echo v2026.26" ConsoleToMsBuild="True" IgnoreExitCode="true">
+       <Output PropertyName="FriendlyVersion" TaskParameter="ConsoleOutput" />
+     </Exec>
+ 

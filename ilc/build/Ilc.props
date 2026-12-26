@@ -1,0 +1,30 @@
+<Project>
+  <!-- Правила сборки управляемой части ILC вместо репозитория runtime. JIT, jitinterface и библиотеки среды берутся из опубликованного пакета. -->
+  <PropertyGroup>
+    <IlcRepo>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/ilc/src/src/runtime'))</IlcRepo>
+    <IlcObj Condition="'$(IlcObj)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/obj/ilc'))</IlcObj>
+    <BaseIntermediateOutputPath>$(IlcObj)$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath Condition="'$(MSBuildProjectName)' != 'ILCompiler'">$(IlcObj)$(MSBuildProjectName)/out/</OutputPath>
+    <RepositoryEngineeringDir>$(IlcRepo)eng/</RepositoryEngineeringDir>
+    <LibrariesProjectRoot>$(IlcRepo)src/libraries/</LibrariesProjectRoot>
+    <NetCoreAppToolCurrent>net11.0</NetCoreAppToolCurrent>
+    <SystemCommandLineVersion>3.0.0</SystemCommandLineVersion>
+    <LangVersion>preview</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RunAnalyzers>false</RunAnalyzers>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NuGetAudit>false</NuGetAudit>
+    <HostLibPrefix>lib</HostLibPrefix>
+    <HostLibSuffix>.so</HostLibSuffix>
+    <TargetArchitecture>x64</TargetArchitecture>
+    <CoreCLRArtifactsPath>$([MSBuild]::EnsureTrailingSlash($([MSBuild]::ValueOrDefault("$(NUGET_PACKAGES)", "$(HOME)/.nuget/packages"))))runtime.linux-x64.microsoft.dotnet.ilcompiler/11.0.0/tools</CoreCLRArtifactsPath>
+    <TargetOS>linux</TargetOS>
+    <Version>11.0.0</Version>
+    <InformationalVersion>11.0.0-rtm.26529.118+297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

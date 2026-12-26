@@ -151,3 +151,12 @@ run = "dotnet run --file typescript/measure.cs --"
 [tasks."typescript:report"]
 description = "docs/typescript.md и typescript/results.md по typescript/results, -- --check сверяет готовые с данными"
 run = "dotnet run --file typescript/report.cs --"
+
+[tasks."ilc:build"]
+description = "Собрать ILC, компилятор NativeAOT, с патчами из ilc/patches (Linux x64) в artifacts/ilc/bin"
+run = "dotnet run --file ilc/build.cs --"
+
+[tasks."ilc:measure"]
+description = "Куда уходит время публикации с NativeAOT и сколько работы повторяется (Linux x64, clang, lld): -- [--runs 5] [--subject имя] [шаг ...]"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build ilc/measure.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/ilc/tools/measure", "dotnet artifacts/ilc/tools/measure/measure.dll"]
