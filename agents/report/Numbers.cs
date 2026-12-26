@@ -39,6 +39,12 @@ internal static class Numbers
     public static Replay[] Replays(string results) => File.Exists(Path.Combine(results, "replay.tsv")) ? [.. Table.Read(Path.Combine(results, "replay.tsv")).Select(r => new Replay(r["session"], int.Parse(r["n"], CultureInfo.InvariantCulture), r["position"] == "first",
         r["worktree"] == "second", r["way"], int.Parse(r["code"], CultureInfo.InvariantCulture), Event.Number(r["wall_s"]), Event.Number(r["cpu_s"]), r["errors"].Split(" | ", StringSplitOptions.RemoveEmptyEntries)))] : [];
 
+    public static (Build First, string Session, string Second, string Why)[] Second(string results, Session[] sessions) => [.. Table.Read(Path.Combine(results, "second.tsv")).Select(r =>
+        (sessions.Single(s => s.Name == r["session"]).Builds.Single(b => b.Call.N == int.Parse(r["n"], CultureInfo.InvariantCulture)), r["session"], r["class"], r["why"]))];
+
+    /// <summary>Проверка внутри сеанса со скиллом.</summary>
+    public static Event[] Checks(Session s) => [.. s.Events.Where(e => e.Kind == "call" && e.Tool == "sfah" && e.Text.StartsWith("sfah check"))];
+
     public static double Median(IEnumerable<double> values)
     {
         var sorted = values.Order().ToArray();
@@ -52,6 +58,22 @@ internal static class Numbers
         string F(double v) => v.ToString(format, CultureInfo.InvariantCulture);
         return $"{F(Median(all))} ({F(all.Min())}–{F(all.Max())})";
     }
+
+    public const string Unlike = "other result than in the session";
+
+    /// <summary>Каждая повторённая сборка против sfah check на том же коде, в первом worktree.</summary>
+    public static (string Session, Build Build, Replay Replayed, Replay Check, string Outcome, string Reason)[] Answers(Session[] sessions, Replay[] replays) =>
+        [.. from s in sessions
+            from b in s.Builds
+            let own = replays.Where(r => r.Session == s.Name && r.N == b.Call.N && !r.Second).ToArray()
+            where own.Length > 0
+            let build = own.Single(r => r.Way == "build")
+            let check = own.Single(r => r.Way == "sfah")
+            let answer = (build.Code == 0) == (b.Call.Code == "0") ? Compare(build, check) : (Outcome: Unlike, Reason: "")
+            select (s.Name, b, build, check, answer.Outcome, answer.Reason)];
+
+    /// <summary>Замеры, где запустились все четыре способа. Способ с --no-restore не запускается, если этот проект ещё не восстанавливали.</summary>
+    public static Replay[] Paired(Replay[] replays) => [.. replays.GroupBy(r => (r.Session, r.N, r.Second)).Where(g => g.Count() == 4 && !g.Any(r => r.Errors.Any(e => e.StartsWith("NETSDK1004")))).SelectMany(g => g)];
 
     /// <summary>Ответ проверки против ответа сборки на том же коде.</summary>
     public static (string Outcome, string Reason) Compare(Replay build, Replay check)

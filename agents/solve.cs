@@ -16,27 +16,37 @@ return Provenance.Run(() =>
 {
     var path = Path.Combine(Study.Folder, "results/solved.tsv");
     var rows = File.Exists(path) ? Table.Read(path) : [];
-    foreach (var task in Study.Tasks().Where(t => t.Role == "counted"))
+    // Две задачи сразу, у каждой свои два ядра и 6 ГБ, как было у сеансов.
+    var slots = new System.Collections.Concurrent.ConcurrentBag<string>(["0,1", "2,3"]);
+    Parallel.ForEach(Study.Tasks().Where(t => t.Role == "counted"), new ParallelOptions { MaxDegreeOfParallelism = 2 }, task =>
+    {
+        slots.TryTake(out var cores);
         foreach (var name in new[] { "reference-" + task.Id, task.Id, task.Id + "-skill" })
         {
             var meta = Path.Combine(Study.Raw, name, "meta.json");
             var reference = name.StartsWith("reference");
-            if (rows.Any(r => r["session"] == name) || !reference && !File.Exists(meta))
-                continue;
+            lock (rows)
+                if (rows.Any(r => r["session"] == name) || !reference && !File.Exists(meta))
+                    continue;
             var tree = reference ? task.Commit + "^{tree}" : (string)JsonNode.Parse(File.ReadAllText(meta))!["last"]!;
-            var (outcome, passed, failed, builds, detail) = Judge(task, tree, reference ? null : name);
-            rows.Add(columns.Zip([name, outcome, passed, failed, builds, detail]).ToDictionary(p => p.First, p => p.Second));
-            Table.Write(path, columns, rows.Select(r => columns.Select(c => (object?)r[c]).ToArray()));
+            var (outcome, passed, failed, builds, detail) = Judge(task, tree, reference ? null : name, cores!);
+            lock (rows)
+            {
+                rows.Add(columns.Zip([name, outcome, passed, failed, builds, detail]).ToDictionary(p => p.First, p => p.Second));
+                Table.Write(path, columns, rows.OrderBy(r => r["session"], StringComparer.Ordinal).Select(r => columns.Select(c => (object?)r[c]).ToArray()));
+            }
             Console.WriteLine($"{name}: {outcome} {passed}/{failed} {builds} {detail}");
         }
-    Console.WriteLine(Provenance.Write([path], "dotnet run --file agents/solve.cs", Study.Repos.Take(3).Select(r => (r.Name, r.Url)), [("limits", "4 cores, 12 GB")],
+        slots.Add(cores!);
+    });
+    Console.WriteLine(Provenance.Write([path], "dotnet run --file agents/solve.cs", Study.Repos.Take(3).Select(r => (r.Name, r.Url)), [("limits", "two tasks at a time, 2 cores and 6 GB each")],
         ["agents/solve.cs", "agents/lib", "agents/tasks"]));
 });
 
-static (string, string, string, string, string) Judge(StudyTask task, string tree, string? session)
+static (string, string, string, string, string) Judge(StudyTask task, string tree, string? session, string cores)
 {
     var repo = Study.RepoOf(task.Repo);
-    var box = new Sandbox("solve-" + task.Id, repo, task.Parent, "0-3", 12, false);
+    var box = new Sandbox("solve-" + task.Id, repo, task.Parent, cores, 6, false);
     try
     {
         File.WriteAllText(Path.Combine(box.Clone, ".git/objects/info/alternates"), Path.Combine(Study.Mirror(repo), "objects") + "\n"
@@ -75,7 +85,7 @@ static (string, string, string, string, string) Judge(StudyTask task, string tre
         Directory.Delete(box.Folder, true);
     }
 
-    (int, string) Dotnet(string[] arguments) => Shell.Try(box.Clone, Path.Combine(box.Bin, "dotnet"), arguments, box.Environment, errors: true);
+    (int, string) Dotnet(string[] arguments) => Shell.Try(box.Clone, "taskset", ["-c", box.Cores, Path.Combine(box.Bin, "dotnet"), .. arguments], box.Environment, errors: true);
     static int Count(string text, string pattern) => Regex.Matches(text, pattern).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Last();
 }
 
