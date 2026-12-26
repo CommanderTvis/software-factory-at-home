@@ -1,0 +1,49 @@
+repository	project	second_run	reason
+nopcommerce	src/Tests/Nop.Tests/Nop.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Api.Tests/Jellyfin.Api.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Common.Tests/Jellyfin.Common.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Controller.Tests/Jellyfin.Controller.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Drawing.Skia.Tests/Jellyfin.Drawing.Skia.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Extensions.Tests/Jellyfin.Extensions.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.LiveTv.Tests/Jellyfin.LiveTv.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.MediaEncoding.Hls.Tests/Jellyfin.MediaEncoding.Hls.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.MediaEncoding.Keyframes.Tests/Jellyfin.MediaEncoding.Keyframes.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.MediaEncoding.Tests/Jellyfin.MediaEncoding.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Model.Tests/Jellyfin.Model.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Naming.Tests/Jellyfin.Naming.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Networking.Tests/Jellyfin.Networking.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Providers.Tests/Jellyfin.Providers.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Server.Implementations.Tests/Jellyfin.Server.Implementations.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Server.Integration.Tests/Jellyfin.Server.Integration.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.Server.Tests/Jellyfin.Server.Tests.csproj	direct	
+jellyfin	tests/Jellyfin.XbmcMetadata.Tests/Jellyfin.XbmcMetadata.Tests.csproj	direct	
+quartznet	src/Quartz.Analyzers.Tests/Quartz.Analyzers.Tests.csproj	direct	
+quartznet	src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj	direct	
+quartznet	src/Quartz.Tests.Aspire/Quartz.Tests.Aspire.csproj	direct	
+quartznet	src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj	msbuild	target CoreCompile compiles artifacts/obj/Quartz.Tests.Integration.MixedVersionNode.4.9.2/debug/Quartz.Tests.Integration.MixedVersionNode.dll in a way of its own
+quartznet	src/Quartz.Tests.Interceptors/Quartz.Tests.Interceptors.csproj	direct	
+quartznet	src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj	direct	
+spectre.console	src/Spectre.Console.Ansi.Tests/Spectre.Console.Ansi.Tests.csproj	direct	
+spectre.console	src/Spectre.Console.Tests/Spectre.Console.Tests.csproj	direct	
+osu	Templates/Rulesets/ruleset-empty/osu.Game.Rulesets.EmptyFreeform.Tests/osu.Game.Rulesets.EmptyFreeform.Tests.csproj	msbuild	osu.Game/FodyWeavers.xsd was written while the build ran
+osu	Templates/Rulesets/ruleset-example/osu.Game.Rulesets.Pippidon.Tests/osu.Game.Rulesets.Pippidon.Tests.csproj	direct	
+osu	Templates/Rulesets/ruleset-scrolling-empty/osu.Game.Rulesets.EmptyScrolling.Tests/osu.Game.Rulesets.EmptyScrolling.Tests.csproj	direct	
+osu	Templates/Rulesets/ruleset-scrolling-example/osu.Game.Rulesets.Pippidon.Tests/osu.Game.Rulesets.Pippidon.Tests.csproj	direct	
+osu	osu.Game.Rulesets.Catch.Tests.Android/osu.Game.Rulesets.Catch.Tests.Android.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: android
+osu	osu.Game.Rulesets.Catch.Tests.iOS/osu.Game.Rulesets.Catch.Tests.iOS.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+osu	osu.Game.Rulesets.Catch.Tests/osu.Game.Rulesets.Catch.Tests.csproj	direct	
+osu	osu.Game.Rulesets.Mania.Tests.Android/osu.Game.Rulesets.Mania.Tests.Android.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: android
+osu	osu.Game.Rulesets.Mania.Tests.iOS/osu.Game.Rulesets.Mania.Tests.iOS.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+osu	osu.Game.Rulesets.Mania.Tests/osu.Game.Rulesets.Mania.Tests.csproj	direct	
+osu	osu.Game.Rulesets.Osu.Tests.Android/osu.Game.Rulesets.Osu.Tests.Android.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: android
+osu	osu.Game.Rulesets.Osu.Tests.iOS/osu.Game.Rulesets.Osu.Tests.iOS.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+osu	osu.Game.Rulesets.Osu.Tests/osu.Game.Rulesets.Osu.Tests.csproj	direct	
+osu	osu.Game.Rulesets.Taiko.Tests.Android/osu.Game.Rulesets.Taiko.Tests.Android.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: android
+osu	osu.Game.Rulesets.Taiko.Tests.iOS/osu.Game.Rulesets.Taiko.Tests.iOS.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+osu	osu.Game.Rulesets.Taiko.Tests/osu.Game.Rulesets.Taiko.Tests.csproj	direct	
+osu	osu.Game.Tests.Android/osu.Game.Tests.Android.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: android
+osu	osu.Game.Tests.iOS/osu.Game.Tests.iOS.csproj	not built	/root/.local/share/mise/dotnet-root/sdk/10.0.404/Sdks/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.ImportWorkloads.targets(38,5): error NETSDK1147: To build this project, the following workloads must be installed: wasm-tools
+osu	osu.Game.Tests/osu.Game.Tests.csproj	direct	
+osu	osu.Game.Tournament.Tests/osu.Game.Tournament.Tests.csproj	direct	
+wasabi	WalletWasabi.IntegrationTests/WalletWasabi.IntegrationTests.csproj	direct	
+wasabi	WalletWasabi.Tests/WalletWasabi.Tests.csproj	direct	
