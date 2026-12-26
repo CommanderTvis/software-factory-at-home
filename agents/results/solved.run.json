@@ -1,0 +1,49 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T01:36Z",
+      "command": "dotnet run --file agents/solve.cs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "agents/solve.cs": "90d98fce3afb75156bf1855cafcc3a1477573ad8",
+        "agents/lib": "c6a8829d9c4a593f6b41320782016cc5d0ee4bc9",
+        "agents/tasks": "63263c636a236b3ad4fe71e28915a21e46f16f71"
+      },
+      "sources": {
+        "quartznet/quartznet": "https://github.com/quartznet/quartznet",
+        "jellyfin/jellyfin": "https://github.com/jellyfin/jellyfin",
+        "spectreconsole/spectre.console": "https://github.com/spectreconsole/spectre.console"
+      },
+      "limits": "two tasks at a time, 2 cores and 6 GB each"
+    },
+    {
+      "date": "2026-12-26T01:43Z",
+      "command": "dotnet run --file agents/solve.cs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "agents/solve.cs": "d2dc00b48d3b96f98bdf8e13dad822971a91c0ce",
+        "agents/lib": "c6a8829d9c4a593f6b41320782016cc5d0ee4bc9",
+        "agents/tasks": "63263c636a236b3ad4fe71e28915a21e46f16f71"
+      },
+      "sources": {
+        "quartznet/quartznet": "https://github.com/quartznet/quartznet",
+        "jellyfin/jellyfin": "https://github.com/jellyfin/jellyfin",
+        "spectreconsole/spectre.console": "https://github.com/spectreconsole/spectre.console"
+      },
+      "limits": "two tasks at a time, 2 cores and 6 GB each"
+    }
+  ],
+  "files": {
+    "solved.tsv": "41baff5c032131097a32cda924cbae377d283b1fb1395e2d200e956a00bcb523"
+  }
+}

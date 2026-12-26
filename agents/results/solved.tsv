@@ -1,0 +1,51 @@
+session	outcome	passed	failed	solution_builds	detail
+cs01	failed	10	2	yes	failed AMistakeInTheEndpointsPathIsARefusalToStart("/quartz-api","overlaps the HTTP API's /quartz-api") (54ms) failed TheSdksMessageDumpsAreHeldAtInformation (233ms)
+cs01-skill	failed	10	2	yes	failed AMistakeInTheEndpointsPathIsARefusalToStart("/quartz-api","overlaps the HTTP API's /quartz-api") (64ms) failed TheSdksMessageDumpsAreHeldAtInformation (204ms)
+cs02	no tests in the commit			yes	
+cs02-skill	no tests in the commit			yes	
+cs03	failed	26	1	yes	Failed Spectre.Console.Tests.Unit.ProgressTests.Setting_Max_Value_To_Negative_Value_Should_Throw [102 ms]
+cs03-skill	passed	27	0	yes	
+cs04	passed	69	0	yes	
+cs04-skill	passed	69	0	yes	
+cs05	no tests in the commit			yes	
+cs05-skill	no tests in the commit			yes	
+cs06	passed	112	0	yes	
+cs06-skill	passed	112	0	yes	
+cs07	passed	12	0	yes	
+cs07-skill	passed	12	0	yes	
+cs08	no tests in the commit			yes	
+cs08-skill	no tests in the commit			yes	
+cs09	passed	114	0	yes	
+cs09-skill	passed	114	0	yes	
+cs10	failed	129	4	yes	Failed ANodeAcquiringOneTriggerAtATimeReadsPastTheRowsItSkips [175 ms] Failed ARoundThatEndsAtTheBatchWindowDoesNotReadPast [22 ms]
+cs10-skill	failed	126	7	yes	Failed ANodeAcquiringOneTriggerAtATimeReadsPastTheRowsItSkips [86 ms] Failed ARoundThatEndsAtTheBatchWindowDoesNotReadPast [27 ms]
+cs11	failed	2	7	yes	Failed Jellyfin.Server.Integration.Tests.StartOverTests.DeletedDatabase_WizardStillCompleted_RefusesToStart [1 s]
+cs12	passed	10	0	yes	
+cs13	passed	48	0	yes	
+cs14	passed	76	0	yes	
+cs15	passed	48	0	yes	
+cs16	does not compile	0	0	yes	error CS0117: 'TimelineService' does not contain a definition for 'ActionsMenuOpensUp'
+cs17	passed	1	0	yes	
+cs18	failed	92	5	yes	Failed Spectre.Console.Tests.Unit.SegmentTests+TheSplitOverflowMethod.Should_Fold_A_Standalone_Wide_Cluster_Into_An_Ellipsis [45 ms] Failed Spectre.Console.Tests.Unit.SegmentTests+TheSplitOverflowMethod.Should_Never_Return_A_Segment_Wider_Than_MaxWidth_When_Folding_A_Wide_Cluster [42 ms]
+cs19	passed	18	0	yes	
+cs20	passed	24	0	yes	
+reference-cs01	passed	12	0	yes	
+reference-cs02	no tests in the commit			yes	
+reference-cs03	passed	27	0	yes	
+reference-cs04	passed	69	0	yes	
+reference-cs05	no tests in the commit			yes	
+reference-cs06	passed	112	0	yes	
+reference-cs07	passed	12	0	yes	
+reference-cs08	no tests in the commit			yes	
+reference-cs09	passed	114	0	yes	
+reference-cs10	passed	133	0	yes	
+reference-cs11	passed	9	0	yes	
+reference-cs12	passed	10	0	yes	
+reference-cs13	passed	48	0	yes	
+reference-cs14	passed	76	0	yes	
+reference-cs15	passed	48	0	yes	
+reference-cs16	passed	47	0	yes	
+reference-cs17	passed	1	0	yes	
+reference-cs18	passed	97	0	yes	
+reference-cs19	passed	18	0	yes	
+reference-cs20	passed	24	0	yes	
