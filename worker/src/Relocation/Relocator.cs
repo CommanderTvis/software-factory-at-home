@@ -141,9 +141,14 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
     /// <param name="Generated">Хеш файлов генераторов с метками.</param>
     /// <param name="Ids">Номера тегов Razor в каждом файле генераторов.</param>
     /// <param name="References">Отметки сборок этого же решения.</param>
+    /// <param name="HasPath">Путь worktree попал в сам код.</param>
     /// <param name="IsProven">Перенос на прежнее место уже дал те же байты.</param>
     /// <param name="Refusal">Почему результат не переносится или null.</param>
-    internal sealed record Entry(string[] Files, string Output, Places Place, string Generated, int[][] Ids, ReferenceStamp[] References, bool IsProven, string? Refusal);
+    internal sealed record Entry(string[] Files, string Output, Places Place, string Generated, int[][] Ids, ReferenceStamp[] References, bool HasPath, bool IsProven, string? Refusal)
+    {
+        /// <summary>Стоит ли пробовать перенос сюда. Из кода с путём он возможен только в тот же worktree, например после нового коммита.</summary>
+        public bool CanMoveTo(Places place) => Refusal is null && (!HasPath || Place.Folders.SequenceEqual(place.Folders));
+    }
 
     /// <summary>
     /// Ждёт, пока такой же проект соберёт другой worktree. Если его никто не собирает, возвращает право собирать первым:
@@ -193,8 +198,9 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         try
         {
             Remember(files, relocation, parsed);
-            if (Find(key.Movable!) is null or { Refusal: not null })
-                Write(key.Movable!, new Entry(files, key.Place!.ToPortable(output), key.Place, relocation.Generated!, relocation.Ids, Stamps(parsed, key.Place), IsProven: false, Refusal: null));
+            if (Find(key.Movable!) is null)
+                Write(key.Movable!, new Entry(files, key.Place!.ToPortable(output), key.Place, relocation.Generated!, relocation.Ids, Stamps(parsed, key.Place),
+                    MovedImage.HasPath(File.ReadAllBytes(relocation.Outputs[0]), key.Place), IsProven: false, Refusal: null));
         }
         catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
         {

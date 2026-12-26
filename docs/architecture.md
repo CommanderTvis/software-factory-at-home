@@ -31,6 +31,7 @@ Folders whose name starts with a dot are not in the file list, nor is `node_modu
 |---|---|---|
 | MSBuild plans | disk | project files, the list of files relative to the root and the content of code generation inputs. Projects inside a plan are stored by content, so similar plans take almost no space |
 | project results and reference assemblies | disk | all inputs of the compilation and the compiler version |
+| builds of another worktree | disk | the same inputs with marks in place of the root and the commit hash |
 | framework and package metadata | worker memory | content of the DLL |
 | syntax trees | worker memory | content of the file and parse options |
 | roots: projects checked in full | worker memory | the project, and among its roots the one with the fewest differences |
@@ -90,7 +91,7 @@ The worker runs with lowered priority (nice 5, below normal on Windows), and so 
 
 ## Queue, memory and cancellation
 
-Two parties limit the work. The daemon decides whose request starts: builds get `SFAH_PARALLEL` slots (by default one per core), checks four times as many, because a check spends most of its time waiting for its own projects. While a check runs, builds leave one slot free if they have more than one. The worker decides which projects are compiled, as described above. A place in the worker is held only by a compilation that is running: nothing waits for another project or for MSBuild while holding one, so the two limits cannot block each other.
+Two parties limit the work. The daemon decides whose request starts: builds get `SFAH_PARALLEL` slots (by default one per core), checks four times as many, because a check spends most of its time waiting for its own projects. While a check runs, builds leave one slot free if they have more than one. The worker decides which projects are compiled, as described above. A place in the worker is held only by a compilation that is running: nothing waits for another project, for the same project in another worktree or for MSBuild while holding one, so the two limits cannot block each other.
 
 The daemon keeps the memory of all workers within the budget: it evicts caches, then stops an idle worker, and if that is not enough, admits requests one at a time. MSBuild and the stock `csc` are not part of the budget, and the worker runs them one at a time. `sfah status` and `sfah doctor` do not wait in the queue.
 
@@ -107,5 +108,16 @@ After the program is updated, new requests go to the new daemon. The old one fin
 ## Ordinary build
 
 After `sfah link` MSBuild runs `sfah` instead of `csc` in one git repository with all its worktrees. The import file is one per user and lists the linked repositories by their common git directory. MSBuild finds that directory itself from `.git` and `commondir`, the way `src/repository.rs` does, so in any other repository no `sfah` process starts. A submodule is a repository of its own; a folder outside git cannot be linked. The compilation happens in the same worker with the same trees, metadata and result cache, but without roots. If the daemon cannot serve the request, the stock `csc` runs.
+
+A build writes files, and without `PathMap` the full path of the worktree is in them: in the names of PDB documents, in the path to the PDB inside the assembly, in the names of file-local types, and through hashes in the MVID, the signature and the reference stamps of dependent projects. So the files of one worktree are never copied to another as they are. `worker/src/Relocation` rewrites them into the bytes that the stock `csc` would write in this worktree:
+
+- The request has a second key, with marks in place of the root and of the commit hash that the SDK puts into the version. An assembly of the same solution enters it by content without those differences. If the key is known, the sources are parsed and the generators run, because a generator may do anything with a path. Their files must equal the earlier ones up to the marks. Analyzers do not run: their messages are taken from the first build with the paths replaced, as for a check.
+- The PDB is written again by the same library, with the same additions in the same order as in Roslyn, because the order decides where a blob lies. In the assembly the names, the debug directory and all addresses after it change, then the MVID, the checksum and the signature are computed again.
+- Razor puts the position in the generated code into the identifiers of tags, and that code contains `#line` with full paths. When the lengths of the paths differ, these strings, the columns and the offsets for Edit and Continue are recomputed.
+- Before the first use a result is relocated to its own place. If this does not give the same bytes, it is never relocated.
+
+A project is compiled as before if its code contains the path (`CallerFilePath`), if two file-local types with one name change their order, if the PDB order depends on the path, or if anything else cannot be computed exactly; the log of the worker names the reason. A project whose sources are embedded in the PDB and contain `#line` is not cached at all: the compiler also embeds the files named there, and they are not among its arguments.
+
+When several worktrees build the same project at once, the first one compiles and the others wait for its result without holding a place in the worker. If it fails, they all compile. `sfah verify` in a second worktree compares relocated files with the stock `csc` too, and says how many there were.
 
 Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. When building `Microsoft.CodeAnalysis.CSharp` the worker's peak fell from 1256–1289 to 882–890 MB, with the same time and the same bytes of the assembly. The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.

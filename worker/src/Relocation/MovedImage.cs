@@ -121,12 +121,10 @@ internal static partial class MovedImage
     private static void MoveMetadata(byte[] section, MetadataReader reader, CorHeader cor, SectionHeader text, ImageChanges changes)
     {
         var metadata = cor.MetadataDirectory.RelativeVirtualAddress - text.VirtualAddress;
-        var resources = cor.ResourcesDirectory.Size == 0 ? 0..0
-            : (cor.ResourcesDirectory.RelativeVirtualAddress - text.VirtualAddress)..(cor.ResourcesDirectory.RelativeVirtualAddress - text.VirtualAddress + cor.ResourcesDirectory.Size);
         Span<byte> Heap(HeapIndex index) => section.AsSpan(metadata + reader.GetHeapMetadataOffset(index), reader.GetHeapSize(index));
 
         // Путь в коде появляется из CallerFilePath и ему подобных. Его длина другая, и всё содержимое сборки сдвинулось бы.
-        if (changes.From.Folders.Except(changes.To.Folders).Any(folder => Mentions(section.AsSpan(0, resources.Start.Value is 0 ? section.Length : resources.Start.Value), folder)))
+        if (changes.From.Folders.Except(changes.To.Folders).Any(folder => Mentions(section.AsSpan(0, metadata + cor.MetadataDirectory.Size), folder)))
             throw new NotMovableException("путь worktree попал в код");
 
         if (changes.From.Commit != changes.To.Commit)
@@ -149,6 +147,15 @@ internal static partial class MovedImage
         }
         if (isRenamed)
             CheckOrder(strings);
+    }
+
+    /// <summary>Есть ли путь в коде и метаданных. Ресурсы не в счёт: они одинаковы, иначе и ключ был бы другим.</summary>
+    public static bool HasPath(byte[] image, Places place)
+    {
+        var headers = new PEHeaders(new MemoryStream(image));
+        var metadata = headers.CorHeader!.MetadataDirectory;
+        var text = headers.SectionHeaders[headers.GetContainingSectionIndex(metadata.RelativeVirtualAddress)];
+        return place.Folders.Any(folder => Mentions(image.AsSpan(text.PointerToRawData, metadata.RelativeVirtualAddress - text.VirtualAddress + metadata.Size), folder));
     }
 
     private static bool Mentions(ReadOnlySpan<byte> bytes, string text) =>
