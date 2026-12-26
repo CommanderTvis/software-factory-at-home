@@ -24,4 +24,6 @@ The inputs and both results are in `~/.cache/sfah-compat/diffs/<SDK>-<number>-<v
 mise run compat -- replay ~/.cache/sfah-compat/diffs/<difference>
 ```
 
+It needs the project of the difference. The projects stay on disk when a run finds one and are deleted when it does not.
+
 A run marked `unstable` proves nothing: in new processes the stock `csc` gives different results for the same inputs. Generators that walk sets in hash order behave this way. Such runs are not counted as matching.

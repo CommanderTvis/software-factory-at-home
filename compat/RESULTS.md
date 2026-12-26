@@ -1,136 +1,161 @@
 # Compatibility check results
 
-Measured on 25 December 2026 on Linux x64 (4 cores, 16 GB) for SDKs 10.0.404 and 11.0.100. [README.md](README.md) explains how to run the check.
+Built by `mise run compat:report` from `compat/results/`, do not edit. Measured by `mise run compat`, finished on 2026-12-26, on Linux 6.18.44-fc-v5705 X64 (4 cores, 16 GB) for SDKs 10.0.404 and 11.0.100. [README.md](README.md) explains the check.
 
-The patches changed the result of no comparable run. There is one real difference, and it comes from the build, not from the patches: our DLLs contain no precompiled machine code (ReadyToRun). Because of that the patched compiler crashes on deeply nested expressions that the stock one compiles, and it starts more slowly.
+All four patches were on. They changed the result of none of the 3,129 comparable compilations and of none of the 214,399 Roslyn tests. One difference from the stock compiler is real, and it comes from the build, not from the patches: our DLLs contain no precompiled machine code (ReadyToRun). Because of that a separate `csc` process starts more slowly and crashes on deeply nested expressions that the stock one compiles.
 
 ## Command lines of real projects
 
-Each run is one `csc` command line executed by the stock compiler, the patched one (`patched`) and the patched one with `CheckTrace` recording on (`traced`).
+Each run is one `csc` command line executed by the stock compiler, by the patched one (`patched`) and by the patched one with `CheckTrace` recording on (`traced`). A run is identical only if both match the stock compiler.
 
-| | 10.0.404 | 11.0.100 |
+|  | 10.0.404 | 11.0.100 |
 |---|---:|---:|
-| runs | 1600 | 1600 |
+| runs | 1,600 | 1,600 |
 | projects | 26 | 28 |
-| unedited / edited | 639 / 961 | 727 / 873 |
-| compiled successfully / with errors | 883 / 717 | 960 / 640 |
-| identical to the byte | 1544 | 1488 |
-| identical except for the order of output lines | 40 | 57 |
+| unedited | 635 | 723 |
+| with random edits | 965 | 877 |
+| compiled successfully | 877 | 964 |
+| with errors | 723 | 636 |
+| identical to the byte | 1,544 | 1,499 |
+| identical except for the order of output lines | 42 | 44 |
 | different | 0 | 0 |
-| the stock `csc` itself is unstable | 16 | 55 |
+| the stock `csc` does not repeat itself | 14 | 57 |
+| runs where only suppressors are left of the analyzers (patch 0004) | 964 | 957 |
+| runs that write the default manifest (patch 0003) | 398 | 425 |
 
-There are 3129 comparable runs and 0 differences. If the runs are treated as independent, the share of differing runs is at most 0.1% with 95% confidence. They are not fully independent: the edits are applied to the same commands, and many commands are one project built for several platforms.
+If the runs are treated as independent, the share of differing runs is at most 0.1% with 95% confidence. They are not fully independent: the edits are applied to the same commands, and many commands are one project built for several platforms.
 
-The order of output lines is random in the stock `csc` too, because it checks method bodies in parallel. In four such runs, repeated on the stock compiler alone, the order kept changing (numbers 222, 640, 726 and 799 on 10.0.404).
+The order of output lines is random in the stock `csc` too, because it checks method bodies in parallel.
 
-Unstable runs prove nothing and are not counted as matching. For these, the stock `csc` itself gives different results in new processes.
+Runs where the stock `csc` gives different results for the same inputs in new processes prove nothing and are not counted as matching. They come from these projects:
 
-| project | 10.0.404 | 11.0.100 |
-|---|---:|---:|
-| serilog | 0 | 27 |
-| orleans | 5 | 7 |
-| jint | 5 | 6 |
-| YamlDotNet | 3 | 4 |
-| scriban | 2 | 3 |
-| quartznet | not in the set | 5 |
-| MessagePack | 0 | 2 |
-| CommunityToolkit | 1 | 1 |
+| project | 10.0.404 | 11.0.100 | why |
+|---|---:|---:|---|
+| serilog | 0 | 30 | the PolySharp generator emits its files in a random order |
+| jint | 5 | 5 | the PolySharp generator emits its files in a random order |
+| YamlDotNet | 4 | 5 | its own source generator puts random GUIDs into names |
+| orleans | 3 | 5 | the logging generator of Microsoft.Extensions orders classes at random |
+| quartznet | not in the set | 5 | the logging generator, and PolySharp in `Quartz.Analyzers` |
+| scriban | 2 | 3 | the PolySharp generator emits its files in a random order |
+| MessagePack | 0 | 4 | the PolySharp generator emits its files in a random order |
 
-The cause is known for serilog, from one of its commands: the PolySharp generator. The contents of its files are the same, but the assembly differs every time; without the generator all repeats give the same bytes. For the other projects it is only established that the stock `csc` does not repeat itself.
+## Planted bugs
+
+To see that the check can find something, two bugs were planted in the patches, each in its own copy. The runs go from the last one, which has edits, until the first difference.
+
+| bug | SDK | found on run | project | edit | what differed |
+|---|---|---:|---|---|---|
+| 0002 skips the check of `using` directives when there is no overlay | 10.0.404 | 192 | orleans | Extensions.cs: line repeated | exit code 1 and 0, diagnostics, DurableJobsJournaling.ServiceDefaults.dll, ref/DurableJobsJournaling.ServiceDefaults.dll |
+| 0003 writes the default manifest with the line endings of Windows | 10.0.404 | 20 | Polly | TestCancellation.cs: comment added | Polly.Testing.Tests.dll, ref/Polly.Testing.Tests.dll |
+| 0002 skips the check of `using` directives when there is no overlay | 11.0.100 | 241 | akka.net | AssemblyInfo.cs: line repeated+token deleted | diagnostics |
+| 0003 writes the default manifest with the line endings of Windows | 11.0.100 | 5 | CommunityToolkit | /preferreduilang:ru | CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests.dll, ref/CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests.dll |
 
 ## Roslyn tests
 
-The same tests were built in Debug with Roslyn sources without and with the patches. The outcome of every test is compared.
+The same tests were built in Debug from Roslyn sources without and with the patches. The outcome of every test is compared.
 
-| | 10.0.404 | 11.0.100 |
-|---|---:|---:|
-| suites | 11 | 11 |
-| tests | 106,941 | 107,458 |
-| failed | 0 | 0 |
-| differences | 0 | 0 |
+| suite | 10.0.404: tests | failed in both | skipped | differences | 11.0.100: tests | failed in both | skipped | differences |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Syntax | 10,495 | 0 | 25 | 0 | 10,806 | 0 | 25 | 0 |
+| Symbol | 14,015 | 0 | 130 | 0 | 14,039 | 0 | 130 | 0 |
+| Semantic | 19,855 | 0 | 104 | 0 | 19,871 | 0 | 104 | 0 |
+| Emit | 7,276 | 0 | 151 | 0 | 7,291 | 0 | 154 | 0 |
+| Emit2 | 2,193 | 0 | 64 | 0 | 2,196 | 0 | 64 | 0 |
+| Emit3 | 27,892 | 0 | 74 | 0 | 27,973 | 0 | 74 | 0 |
+| CSharp15 | 2,772 | 0 | 2 | 0 | 2,857 | 0 | 1 | 0 |
+| IOperation | 2,508 | 0 | 7 | 0 | 2,517 | 0 | 7 | 0 |
+| CommandLine | 831 | 0 | 109 | 0 | 838 | 0 | 109 | 0 |
+| EndToEnd | 25 | 0 | 2 | 0 | 28 | 0 | 2 | 0 |
+| Core | 19,079 | 0 | 99 | 0 | 19,042 | 0 | 110 | 0 |
+| all | 106,941 | 0 | 767 | 0 | 107,458 | 0 | 780 | 0 |
 
-The suites are Syntax, Symbol, Semantic, IOperation, Emit, Emit2, Emit3, EndToEnd, CSharp15, CommandLine and the common Microsoft.CodeAnalysis one. The WinRT suite needs .NET Framework and does not run on Linux. `CheckTrace` is off in these tests.
+The WinRT suite needs .NET Framework and does not run on Linux. `CheckTrace` is off in these tests.
 
-## Public API and loading of analyzers
+## Public API
 
-Assembly name, version and key, references, public API and resources are the same for both SDKs. The `compat/analyzers` project uses StyleCop, Roslynator, Sonar, Meziantou, the VS Threading and xunit analyzers and six generators. It gives the same files and the same diagnostics; only the order of output lines differs.
+Assembly name, version and key, references, public API and resources are the same for both SDKs. The differences are:
 
-Differences found in the assemblies:
-
-- the patches add the internal `CheckTrace` and `SourceAssemblySymbol.LimitUnusedFields`;
-- the build does not set `AssemblyCopyright`, `NeutralResourcesLanguage` and `RepositoryUrl`, and writes another `AssemblyCompany` value and another key in `InternalsVisibleTo` for `DynamicProxyGenAssembly2`;
+- the patches add internal members, 70 for 10.0.404 and 70 for 11.0.100, among them `CheckTrace` and `SymbolOverlay`;
+- the build does not set `AssemblyCopyright`, `NeutralResourcesLanguage` and `RepositoryUrl`, and writes another `AssemblyCompany` and another key in `InternalsVisibleTo` for `DynamicProxyGenAssembly2`;
 - the code is IL only, without ReadyToRun.
 
 ## Nesting limit
 
-Code compiled by the JIT at run time without optimization probably uses more stack, so a build without ReadyToRun runs out of stack earlier. `clean` is built without the patches and crashes at about the same depth as `patched`, so the patches are not the cause. In `r2r`, the same patched DLLs were processed by crossgen2 of the same major version as the runtime.
+The depth up to which a separate `csc` process still compiles. `clean` is our build without the patches. `stock, IL only` is the stock compiler told to ignore its precompiled machine code: it crashes at about the same depth as our build, so the missing machine code is the cause.
 
-| 10.0.404 | stock | clean | patched | r2r |
+| 10.0.404 | stock | stock, IL only | clean | patched |
 |---|---:|---:|---:|---:|
-| parentheses | ≥16000 | 9250 | 9250 | ≥16000 |
-| negations | ≥16000 | 8375 | 8375 | ≥16000 |
-| conditional expressions | 11625, CS8078 | 6187 | 6187 | 11625, CS8078 |
-| nested `if` | 10625 | 5937 | 6375 | 10625 |
+| parentheses | ≥16000 | 9250 | 9250 | 9250 |
+| negations | ≥16000 | 8375 | 8375 | 8375 |
+| conditional expressions | 11625, CS8078 | 6187 | 6187 | 6187 |
 | calls | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
+| nested if | 10625 | 6375 | 6375 | 6375 |
 
-| 11.0.100 | stock | clean | patched | r2r |
+| 11.0.100 | stock | stock, IL only | clean | patched |
 |---|---:|---:|---:|---:|
-| parentheses | 15000, CS8078 | 9250 | 9250 | ≥16000 |
-| negations | ≥16000 | 8375 | 8375 | ≥16000 |
-| conditional expressions | 14500, CS8078 | 6187 | 6187 | 14500, CS8078 |
-| nested `if` | 10500 | 6375 | 6375 | 10875, CS8078 |
+| parentheses | 15000, CS8078 | 9250 | 9250 | 9250 |
+| negations | ≥16000 | 8375 | 8375 | 8375 |
+| conditional expressions | 14500, CS8078 | 6187 | 6187 | 6187 |
 | calls | ≥16000 | ≥16000 | ≥16000 | ≥16000 |
+| nested if | 10500 | 6375 | 6375 | 6375 |
 
-Beyond a number without CS8078 or ≥ the process crashes with a stack overflow. The exact limit varies a little from run to run. DLLs for 11.0.100 processed by crossgen2 10.0.15 did not restore the limit; version 11 is needed.
-
-A small reproduction that the stock `csc` compiles and the patched one crashes on:
-
-```shell
-{ printf 'class C { static void Main() { bool q = true; int x = '
-  for i in $(seq 7000); do printf 'q ? 1 : '; done
-  printf '0; System.Console.Write(x); } }'; } > deep.cs
-```
+Beyond a number without CS8078 or ≥ the process crashes with a stack overflow.
 
 ## Cost
 
-The numbers are medians. "Separate process" is a cold start of `csc`; "warm server" is a compilation in a `VBCSCompiler` that is already running. There were 15 cold measurements per variant, 7 for EFCore on 11.0.100. The projects have 54, 242 and 1121 files.
+Medians of 15 compilations, with the lowest and highest in brackets. `clean` is our build without the patches, so the last two columns are the cost of the patches themselves, without and with `CheckTrace` recording. Every median time of the patched build lies within the range of `clean`, and the signs vary: the differences are noise, and a cost of a few percent would not be visible here. A separate process is a cold start of `csc`; a warm server is a `VBCSCompiler` that has already compiled the project eight times.
 
-| separate process, s | stock | clean | patched | traced | r2r |
-|---|---:|---:|---:|---:|---:|
-| Dapper, 10.0.404 | 3.19 | 4.68 | 4.71 | 4.73 | 3.23 |
-| Newtonsoft.Json, 10.0.404 | 6.50 | 8.26 | 8.60 | 8.60 | 5.90 |
-| EFCore, 10.0.404 | 18.18 | 25.31 | 25.73 | 25.46 | 18.17 |
-| Dapper, 11.0.100 | 2.90 | 4.34 | 4.40 | 4.36 | 2.82 |
-| Newtonsoft.Json, 11.0.100 | 5.74 | 6.78 | 7.74 | 7.74 | 5.79 |
-| EFCore, 11.0.100 | 18.83 | 27.77 | 27.11 | 27.72 | 19.33 |
+| Separate process, s | stock | clean | patched | traced | patched to clean | traced to clean |
+|---|---:|---:|---:|---:|---:|---:|
+| Dapper, 54 files, 10.0.404 | 4.66 (4.10–5.17) | 6.81 (6.13–7.88) | 6.91 (6.12–8.42) | 6.93 (6.08–7.97) | +1.4% | +1.8% |
+| Newtonsoft.Json, 242 files, 10.0.404 | 8.23 (6.81–8.90) | 11.18 (9.86–13.26) | 11.45 (9.08–12.08) | 10.61 (9.02–13.03) | +2.4% | −5.1% |
+| EFCore, 1121 files, 10.0.404 | 21.79 (20.13–27.54) | 29.23 (26.29–33.99) | 29.34 (26.35–33.76) | 30.53 (28.80–33.55) | +0.4% | +4.5% |
+| Dapper, 54 files, 11.0.100 | 3.81 (3.61–4.62) | 5.96 (5.42–6.63) | 5.89 (5.60–6.56) | 5.91 (5.57–6.83) | −1.1% | −0.8% |
+| Newtonsoft.Json, 242 files, 11.0.100 | 6.87 (5.34–7.54) | 9.25 (7.54–11.06) | 9.36 (7.63–11.65) | 9.28 (7.37–11.77) | +1.2% | +0.4% |
+| EFCore, 1121 files, 11.0.100 | 20.15 (17.72–24.10) | 28.44 (25.94–33.35) | 27.80 (25.73–31.02) | 28.57 (24.26–31.77) | −2.3% | +0.4% |
 
-| warm server, s | stock | clean | patched | traced | r2r |
-|---|---:|---:|---:|---:|---:|
-| Dapper, 10.0.404 | 0.744 | 0.754 | 0.742 | 0.753 | 0.791 |
-| Newtonsoft.Json, 10.0.404 | 1.956 | 1.897 | 1.965 | 1.977 | 1.947 |
-| EFCore, 10.0.404 | 6.238 | 6.231 | 6.288 | 6.319 | 6.348 |
-| Dapper, 11.0.100 | 0.574 | 0.596 | 0.582 | 0.552 | 0.569 |
-| Newtonsoft.Json, 11.0.100 | 1.876 | 1.876 | 1.963 | 1.873 | 1.892 |
-| EFCore, 11.0.100 | 7.729 | 7.560 | 7.532 | 7.751 | 7.764 |
+| Separate process, CPU s | stock | clean | patched | traced | patched to clean | traced to clean |
+|---|---:|---:|---:|---:|---:|---:|
+| Dapper, 54 files, 10.0.404 | 7.37 (6.60–8.51) | 11.64 (10.37–13.42) | 11.48 (10.72–13.88) | 12.03 (10.69–13.59) | −1.4% | +3.4% |
+| Newtonsoft.Json, 242 files, 10.0.404 | 23.78 (19.18–26.07) | 30.07 (26.50–38.23) | 31.84 (23.24–33.54) | 30.18 (24.47–36.73) | +5.9% | +0.4% |
+| EFCore, 1121 files, 10.0.404 | 72.58 (66.25–91.34) | 97.51 (86.65–114.89) | 98.42 (84.06–111.67) | 103.20 (96.83–112.42) | +0.9% | +5.8% |
+| Dapper, 54 files, 11.0.100 | 6.01 (5.86–7.24) | 10.09 (8.98–11.14) | 9.83 (9.60–11.26) | 9.90 (9.40–11.26) | −2.6% | −1.9% |
+| Newtonsoft.Json, 242 files, 11.0.100 | 19.46 (14.50–22.13) | 25.31 (20.22–30.44) | 26.11 (20.50–32.81) | 25.88 (19.90–31.09) | +3.2% | +2.3% |
+| EFCore, 1121 files, 11.0.100 | 64.79 (57.21–79.48) | 95.15 (83.58–112.24) | 90.44 (83.40–104.03) | 95.88 (78.74–104.74) | −5.0% | +0.8% |
 
-| peak process memory, MB | stock | clean | patched | traced | r2r |
-|---|---:|---:|---:|---:|---:|
-| Dapper, 10.0.404 | 245 | 248 | 249 | 249 | 244 |
-| Newtonsoft.Json, 10.0.404 | 372 | 380 | 377 | 381 | 391 |
-| EFCore, 10.0.404 | 851 | 900 | 893 | 912 | 853 |
-| Dapper, 11.0.100 | 244 | 249 | 249 | 248 | 244 |
-| Newtonsoft.Json, 11.0.100 | 368 | 374 | 374 | 370 | 367 |
-| EFCore, 11.0.100 | 830 | 892 | 913 | 889 | 863 |
+| Warm server, s | stock | clean | patched | traced | patched to clean | traced to clean |
+|---|---:|---:|---:|---:|---:|---:|
+| Dapper, 54 files, 10.0.404 | 0.975 (0.876–1.152) | 0.992 (0.689–1.167) | 1.011 (0.822–1.210) | 1.003 (0.855–1.227) | +1.9% | +1.1% |
+| Newtonsoft.Json, 242 files, 10.0.404 | 2.315 (2.023–2.650) | 2.343 (2.080–2.625) | 2.333 (2.091–2.450) | 2.332 (2.028–2.594) | −0.4% | −0.5% |
+| EFCore, 1121 files, 10.0.404 | 8.218 (7.266–9.920) | 7.887 (7.232–9.047) | 8.014 (7.489–9.001) | 8.060 (7.591–9.050) | +1.6% | +2.2% |
+| Dapper, 54 files, 11.0.100 | 0.837 (0.722–0.924) | 0.832 (0.654–0.966) | 0.823 (0.686–0.900) | 0.837 (0.675–0.988) | −1.1% | +0.6% |
+| Newtonsoft.Json, 242 files, 11.0.100 | 2.265 (1.950–2.483) | 2.195 (1.952–2.371) | 2.205 (1.891–2.669) | 2.201 (2.044–2.661) | +0.5% | +0.3% |
+| EFCore, 1121 files, 11.0.100 | 8.048 (7.038–8.980) | 8.323 (6.830–9.267) | 8.091 (7.280–9.429) | 8.153 (7.162–8.947) | −2.8% | −2.0% |
 
-The cost of the patches themselves is the gap between `clean` and `patched`. It is below the noise of the machine. Newtonsoft.Json on 11.0.100 first gave 6.78 and 7.74 s, but two repeats of 21 measurements gave 8.69 and 7.76, then 9.04 and 8.89 s: the sign of the gap changes. Turning `CheckTrace` on does not rise above the noise either.
+| Separate process, peak memory, MB | stock | clean | patched | traced | patched to clean | traced to clean |
+|---|---:|---:|---:|---:|---:|---:|
+| Dapper, 54 files, 10.0.404 | 246 (243–247) | 250 (249–254) | 251 (249–254) | 251 (250–252) | +0.2% | +0.3% |
+| Newtonsoft.Json, 242 files, 10.0.404 | 378 (362–446) | 374 (333–449) | 378 (336–436) | 379 (332–440) | +0.9% | +1.1% |
+| EFCore, 1121 files, 10.0.404 | 840 (796–878) | 893 (843–931) | 915 (864–931) | 914 (875–933) | +2.5% | +2.4% |
+| Dapper, 54 files, 11.0.100 | 245 (244–246) | 250 (248–251) | 250 (249–251) | 250 (248–251) | 0.0% | −0.1% |
+| Newtonsoft.Json, 242 files, 11.0.100 | 370 (353–431) | 369 (362–417) | 377 (334–438) | 375 (360–444) | +2.1% | +1.6% |
+| EFCore, 1121 files, 11.0.100 | 839 (786–873) | 893 (881–919) | 907 (880–929) | 905 (864–955) | +1.6% | +1.3% |
 
-Compared with the stock compiler, a cold start of the patched one takes 32–52% longer. This is the cost of missing ReadyToRun: `r2r` takes about as long as stock. On a warm server there is no clear difference.
+| Server, peak memory, MB | stock | clean | patched | traced | patched to clean | traced to clean |
+|---|---:|---:|---:|---:|---:|---:|
+| Dapper, 54 files, 10.0.404 | 464 | 476 | 469 | 468 | −1.4% | −1.7% |
+| Newtonsoft.Json, 242 files, 10.0.404 | 657 | 685 | 643 | 670 | −6.1% | −2.2% |
+| EFCore, 1121 files, 10.0.404 | 1231 | 1356 | 1321 | 1322 | −2.6% | −2.5% |
+| Dapper, 54 files, 11.0.100 | 471 | 479 | 469 | 464 | −2.0% | −3.2% |
+| Newtonsoft.Json, 242 files, 11.0.100 | 668 | 641 | 664 | 650 | +3.7% | +1.4% |
+| EFCore, 1121 files, 11.0.100 | 1272 | 1281 | 1270 | 1324 | −0.8% | +3.3% |
+
+The last table shows one server per variant and project, so it has no range: the peak only grows.
 
 ## What the check does not prove
 
-- Checking only some of the types in the worker (`IsPartial` and `LimitUnusedFields`) was not run. Only full compilations were checked.
-- Only `0001-check-trace.patch` existed at the time. The patches added later (`0002` to `0004`) are not covered: the check has to be repeated.
-- macOS and Windows were not checked.
-- `r2r` was made by hand and took part only in the nesting and cost measurements. Before shipping, compare it the same way: `compat diff --variants r2r`.
-- Third-party analyzers ran in every fourth run and in the `analyzers` project; generators ran in all of them.
-- Every run has `/deterministic+` added. `/reportanalyzer`, which prints timings, is removed; the 10.0.404 runs and the first two thirds of the 11.0.100 runs were made before that change, and the 67 refit runs it affected were repeated.
+- The incremental mode of the worker, which uses `CheckTrace` and `SymbolOverlay`, was not run: here every compilation is complete and without an overlay. The [fuzzer](../fuzz) covers that mode.
+- macOS and Windows were not checked. Patch 0003 changes the manifest only on Windows, so its effect was not seen here.
+- Some projects build only in part on Linux. Only the commands that ran are in the set.
+- Third-party analyzers ran in every fourth run and in the `analyzers` project; generators and suppressors ran in all of them.
+- Every run has `/deterministic+` added. `/reportanalyzer`, which prints timings, is removed.

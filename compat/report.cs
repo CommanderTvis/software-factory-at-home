@@ -85,7 +85,7 @@ internal static class Page
 
             """));
         Table(text, ["project", .. sdks, "why"], diff.Where(r => r["verdict"] == "unstable").GroupBy(r => r["project"]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => (string[])[g.Key, .. sdks.Select(sdk => Of(sdk).All(r => r["project"] != g.Key) ? "not in the set" : Count(g.Count(r => r["sdk"] == sdk))), Why(g.Key)]));
+            .Select(g => (string[])[g.Key, .. sdks.Select(sdk => Of(sdk).All(r => r["project"] != g.Key) ? "not in the set" : Count(g.Count(r => r["sdk"] == sdk))), Why(g.Key)]), sdks.Length + 1);
         text.Append(Text($"""
 
             ## Planted bugs
@@ -103,7 +103,7 @@ internal static class Page
                 var other => throw new Refusal($"нет описания ошибки {other}"),
             },
             r["sdk"], r["runs"], r["project"], r["edit"], r["detail"].Split(": ", 2)[1],
-        ]));
+        ]), 1, 3, 4, 5);
         text.Append(Text($"""
 
             ## Roslyn tests
@@ -139,12 +139,19 @@ internal static class Page
                 .Select(g => (string[])[g.Key, .. g.Select(r => r["end"] == "" ? "≥" + r["depth"] : r["end"] == "CS8078" ? $"{r["depth"]}, CS8078" : r["depth"])]));
             text.Append('\n');
         }
+        // Слова ниже о шуме верны, только пока это так.
+        if (perf.GroupBy(r => (r["sdk"], r["project"], r["mode"])).Any(g =>
+        {
+            double[] Times(string variant) => [.. g.Where(r => r["variant"] == variant).Select(r => r.Number("seconds"))];
+            return new[] { "patched", "traced" }.Any(v => Row.Median(Times(v)) < Times("clean").Min() || Row.Median(Times(v)) > Times("clean").Max());
+        }))
+            throw new Refusal("цена патчей вышла за разброс, перепишите текст");
         text.Append(Text($"""
             Beyond a number without CS8078 or ≥ the process crashes with a stack overflow.
 
             ## Cost
 
-            Medians of {perf.Select(r => r["round"]).Distinct().Count()} compilations, with the lowest and highest in brackets. `clean` is our build without the patches, so the last two columns are the cost of the patches themselves, without and with `CheckTrace` recording. A separate process is a cold start of `csc`; a warm server is a `VBCSCompiler` that has already compiled the project eight times.
+            Medians of {perf.Select(r => r["round"]).Distinct().Count()} compilations, with the lowest and highest in brackets. `clean` is our build without the patches, so the last two columns are the cost of the patches themselves, without and with `CheckTrace` recording. Every median time of the patched build lies within the range of `clean`, and the signs vary: the differences are noise, and a cost of a few percent would not be visible here. A separate process is a cold start of `csc`; a warm server is a `VBCSCompiler` that has already compiled the project eight times.
 
 
             """));
@@ -159,7 +166,8 @@ internal static class Page
             ## What the check does not prove
 
             - The incremental mode of the worker, which uses `CheckTrace` and `SymbolOverlay`, was not run: here every compilation is complete and without an overlay. The [fuzzer](../fuzz) covers that mode.
-            - macOS and Windows were not checked. On them patch 0003 has more to do.
+            - macOS and Windows were not checked. Patch 0003 changes the manifest only on Windows, so its effect was not seen here.
+            - Some projects build only in part on Linux. Only the commands that ran are in the set.
             - Third-party analyzers ran in every fourth run and in the `analyzers` project; generators and suppressors ran in all of them.
             - Every run has `/deterministic+` added. `/reportanalyzer`, which prints timings, is removed.
 
@@ -202,9 +210,9 @@ internal static class Page
         }
     }
 
-    private static void Table(StringBuilder text, string[] header, IEnumerable<string[]> rows)
+    private static void Table(StringBuilder text, string[] header, IEnumerable<string[]> rows, params int[] words)
     {
-        text.Append("| ").AppendJoin(" | ", header).Append(" |\n|---|").Append(string.Concat(Enumerable.Repeat("---:|", header.Length - 1))).Append('\n');
+        text.Append("| ").AppendJoin(" | ", header).Append(" |\n|---|").Append(string.Concat(Enumerable.Range(1, header.Length - 1).Select(i => words.Contains(i) ? "---|" : "---:|"))).Append('\n');
         foreach (var row in rows)
             text.Append("| ").AppendJoin(" | ", row.Select(cell => cell.Replace("|", "\\|"))).Append(" |\n");
     }
