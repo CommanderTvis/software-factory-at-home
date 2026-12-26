@@ -43,7 +43,9 @@ namespace MemProfile
                 case "heap": return HeapReport.Run(options);
                 case "areas": return Areas.Run(options);
                 case "methods": return Methods.Run(options);
-                case "chart": return Chart.Run(options);
+                case "chart":
+                    File.WriteAllText(options.Rest[0], Chart.Draw([.. options.Rest.Skip(1)]));
+                    return 0;
                 case "alloc": return AllocReport.Run(options);
                 case "compile":
                 case "noemit":

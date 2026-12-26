@@ -1,20 +1,21 @@
 #!/usr/bin/env dotnet
 // Повторяет профиль памяти одной компиляции: mise run profile:memory [-- шаг ...]. Без шагов выполняются все, это больше часа.
 //
-//   capture build profile measure variants chart    Linux, root, cgroup v1 (пик памяти), 16 ГБ памяти, около 25 ГБ диска
-//   check                                           сверить docs/memory-profile.md с данными, ничего не измеряя
+//   capture build profile measure variants          Linux, root, cgroup v1 (пик памяти), 16 ГБ памяти, около 25 ГБ диска
+//   chart                                           построить docs/memory-profile.md и его график по данным, ничего не измеряя
+//   check                                           сверить документ и график с данными и паспортами
 //
-// PROFILE_RUNS — число запусков на вариант. Данные и паспорта кладутся в profiling/results, дампы и трассы остаются в artifacts/profiling.
+// PROFILE_RUNS — число запусков на вариант. Данные и паспорта кладутся в profiling/results/memory, дампы и трассы остаются в artifacts/profiling.
 #:property PublishAot=false
 #:property InvariantGlobalization=true
 #:include ../scripts/lib/Provenance.cs
 #:include lib/Shell.cs
 #:include lib/Table.cs
 #:include lib/Toolchain.cs
-#:include memory/Claims.cs
+#:include memory/Report.cs
+#:include tool/Chart.cs
 
-string work = Toolchain.Work, results = Path.Combine(Toolchain.Repo, "profiling/results"), dumps = Path.Combine(work, "dumps/run"), temporary = Path.Combine(work, "tmp");
-string document = Path.Combine(Toolchain.Repo, "docs/memory-profile.md"), drawing = Path.ChangeExtension(document, ".svg");
+string work = Toolchain.Work, results = Path.Combine(Toolchain.Repo, "profiling/results/memory"), dumps = Path.Combine(work, "dumps/run"), temporary = Path.Combine(work, "tmp");
 string[] code = ["roslyn", "profiling/memory.cs", "profiling/lib", "profiling/tool", "profiling/patches", "profiling/capture-csc.cs"];
 var runs = Environment.GetEnvironmentVariable("PROFILE_RUNS") ?? "3";
 (string Name, string Case)[] subjects = [("roslyn", "Microsoft.CodeAnalysis.CSharp"), ("mudblazor", "MudBlazor")];
@@ -26,14 +27,17 @@ return Provenance.Run(() =>
 {
     if (args is ["check"])
     {
-        Claims.Check(document, results);
+        Report.Check();
         return;
     }
-    Dictionary<string, Action> steps = new() { ["capture"] = Capture, ["build"] = Build, ["profile"] = Profile, ["measure"] = Measure, ["variants"] = Variants, ["chart"] = Chart };
+    Dictionary<string, Action> steps = new() { ["capture"] = Capture, ["build"] = Build, ["profile"] = Profile, ["measure"] = Measure, ["variants"] = Variants, ["chart"] = Report.Write };
     if (args.FirstOrDefault(step => !steps.ContainsKey(step)) is { } unknown)
         throw new Refusal($"нет шага {unknown}, есть {string.Join(", ", steps.Keys)} и check");
     Directory.CreateDirectory(temporary);
-    Toolchain.BuildTool();
+    Directory.CreateDirectory(results);
+    // Документ строится без инструмента профиля: ни SDK компилятора, ни Linux для этого не нужны.
+    if (args.Any(step => step != "chart") || args.Length == 0)
+        Toolchain.BuildTool();
     foreach (var step in args.Length > 0 ? args : [.. steps.Keys])
         steps[step]();
 });
@@ -43,17 +47,14 @@ string Case(string name, string project) => Path.Combine(work, "cases", name, pr
 void Tool(IEnumerable<string> arguments, params string[] environment) => Shell.Run("dotnet", [Toolchain.Tool, .. arguments], env: environment.Select(pair => (pair.Split('=', 2)[0], pair.Split('=', 2)[1])));
 
 // Отчёт инструмента, который он печатает.
-void Report(string file, IEnumerable<string> arguments) => File.WriteAllText(Path.Combine(results, file), Shell.Output("dotnet", [Toolchain.Tool, .. arguments]));
+void Save(string file, IEnumerable<string> arguments) => File.WriteAllText(Path.Combine(results, file), Shell.Output("dotnet", [Toolchain.Tool, .. arguments]));
 
-// Паспорт пишется рядом с каждым файлом данных.
-void Passport(string step, params string[] files)
+// Один паспорт на шаг, он лежит рядом с первым файлом и знает хеши всех.
+void Passport(string step)
 {
-    foreach (var file in files)
-    {
-        Provenance.Write([Path.Combine(results, file)], $"PROFILE_RUNS={runs} mise run profile:memory -- {step}",
-            [("roslyn", $"https://github.com/dotnet/dotnet@{Toolchain.RoslynCommit}"), .. new[] { "mudblazor", "orchard" }.Select(name => (name, Toolchain.Subject(name) is var (url, commit, _, _) ? $"{url}@{commit}" : ""))],
-            [("sdk", Toolchain.Sdk), ("runs", runs)], code);
-    }
+    Provenance.Write([.. Report.Files[step].Select(file => Path.Combine(results, file))], $"PROFILE_RUNS={runs} mise run profile:memory -- {step}",
+        [("roslyn", $"https://github.com/dotnet/dotnet@{Toolchain.RoslynCommit}"), .. new[] { "mudblazor", "orchard" }.Select(name => (name, Toolchain.Subject(name) is var (url, commit, _, _) ? $"{url}@{commit}" : ""))],
+        [("sdk", Toolchain.Sdk), ("runs", runs), ("orchard_projects", $"{Directory.GetDirectories($"{work}/cases/orchard").Length}")], code);
 }
 
 void Capture()
@@ -102,25 +103,24 @@ void Profile()
             Shell.Delete(dumps);
             Tool([.. compile, "--touch", "methods", "--touch-out", $"{temporary}/touched", "--dump-dir", dumps],
                 "DOTNET_gcServer=0", "DOTNET_gcConcurrent=0", "DOTNET_GCgen0size=0x100000000", $"LD_PRELOAD={work}/tool/libtouch.so");
-            Report($"{name}-{variant}-heap-methods.txt", ["heap", $"{dumps}/methods.dmp", "--touched", $"{temporary}/touched", "--top", "25"]);
-            Passport("profile", $"{name}-{variant}-timeline.tsv", $"{name}-{variant}-timeline.steps.tsv", $"{name}-{variant}-live.tsv", $"{name}-{variant}-heap-methods.txt");
+            Save($"{name}-{variant}-heap-methods.txt", ["heap", $"{dumps}/methods.dmp", "--touched", $"{temporary}/touched", "--top", "25"]);
         }
     }
     Shell.Delete(dumps);
     var roslyn = Case(subjects[0].Name, subjects[0].Case);
     // Три раза подряд в одном процессе: что даёт прогретый процесс без всякого кэша, и что в нём остаётся.
     Tool(["compile", "--roslyn", $"{work}/roslyn/trace-stock", "--timeline", $"{results}/roslyn-stock-repeat-timeline.tsv", "--interval", "50", "--dump", "end", "--dump-dir", dumps, roslyn, roslyn, roslyn]);
-    Report("roslyn-stock-heap-end.txt", ["heap", $"{dumps}/end.dmp", "--top", "25"]);
+    Save("roslyn-stock-heap-end.txt", ["heap", $"{dumps}/end.dmp", "--top", "25"]);
     Shell.Delete(dumps);
     // Решение целиком в одном процессе: что остаётся после работы и сколько из этого возвращается ОС.
     Tool(["compile", "--roslyn", $"{work}/roslyn/stock", "--parallel", "4", "--live", $"{results}/orchard-stock-end-live.tsv", .. Directory.GetDirectories($"{work}/cases/orchard").Order(StringComparer.Ordinal)], "DOTNET_gcServer=1");
     Tool(["compile", "--roslyn", $"{work}/roslyn/trace-stock", roslyn, "--no-gc", "4000", "--dump-inside", "docs+usings=0", "--dump-dir", dumps],
         "DOTNET_gcServer=0", "DOTNET_gcConcurrent=0", "DOTNET_EnableEventPipe=1", $"DOTNET_EventPipeOutputPath={temporary}/run.nettrace", "DOTNET_EventPipeOutputStreaming=1", "DOTNET_EventPipeConfig=Microsoft-Windows-DotNETRuntime:0x19:5");
-    Report("roslyn-stock-allocations.txt", ["alloc", $"{temporary}/run.nettrace", "--dump", $"{dumps}/docs-usings-0.dmp", "--top", "25"]);
+    Save("roslyn-stock-allocations.txt", ["alloc", $"{temporary}/run.nettrace", "--dump", $"{dumps}/docs-usings-0.dmp", "--top", "25"]);
     Shell.Delete(dumps);
     foreach (var trace in Directory.GetFiles(temporary, "run.nettrace*"))
         File.Delete(trace);
-    Passport("profile", "roslyn-stock-repeat-timeline.tsv", "roslyn-stock-repeat-timeline.steps.tsv", "roslyn-stock-heap-end.txt", "orchard-stock-end-live.tsv", "roslyn-stock-allocations.txt");
+    Passport("profile");
 }
 
 // Пик и время обычного csc. Каждый запуск сверяет суммы файлов с первым, стоковым.
@@ -154,8 +154,8 @@ void Measure()
             Once($"{name} {variant}, малое поколение 0", name, "peak.tsv", variant, runs, small);
         }
     }
-    Once("orchard stock", "orchard", "../../artifacts/profiling/tmp/idle.tsv", "stock", "1", [], "--idle", "45", "--idle-log", Path.Combine(results, "orchard-stock-idle.txt"));
-    Passport("measure", "peak.tsv", "orchard-stock-idle.txt");
+    Once("orchard stock", "orchard", $"{temporary}/idle.tsv", "stock", "1", [], "--idle", "45", "--idle-log", Path.Combine(results, "orchard-stock-idle.txt"));
+    Passport("measure");
 }
 
 // Вклад каждого патча и настроек сборщика мусора, затем чередование вариантов: оно показывает, что даёт сама машина.
@@ -200,9 +200,5 @@ void Variants()
         foreach (var variant in new[] { "stock", "patched" })
             Once(variant, "orchard", "orchard-interleaved.tsv", variant, "1", []);
     }
-    Passport("variants", "roslyn-gc-stock.tsv", "roslyn-patches.tsv", "mudblazor-patches.tsv", "mudblazor-interleaved.tsv", "orchard-interleaved.tsv");
+    Passport("variants");
 }
-
-void Chart() => Tool(["chart", drawing,
-    "Stock compiler: Microsoft.CodeAnalysis.CSharp", $"{results}/roslyn-stock-timeline.tsv", $"{results}/roslyn-stock-live.tsv",
-    "With patches 01–06", $"{results}/roslyn-patched-timeline.tsv", $"{results}/roslyn-patched-live.tsv"]);

@@ -115,7 +115,7 @@ description = "Построить docs/precompiled-roslyn.md по данным �
 run = "dotnet run --file profiling/startup-report.cs --"
 
 [tasks."profile:memory"]
-description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure variants chart, сверка документа: check)"
+description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure variants), docs/memory-profile.md по данным: -- chart, сверить: -- check"
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build profiling/memory.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/memory", "dotnet artifacts/profiling/bin/memory/memory.dll"]
 

@@ -20,18 +20,19 @@ internal static class Chart
 
     private sealed record Sample(double Time, string Phase, double Os, double Gc);
 
-    public static int Run(Options options)
+    /// <summary>Возвращает SVG. <paramref name="inputs"/> — тройки: заголовок, timeline.tsv, live.tsv.</summary>
+    public static string Draw(IReadOnlyList<string> inputs)
     {
         var panels = new List<(string Title, Sample[] Samples, List<(double Time, double Live)> Live)>();
-        for (var i = 1; i + 2 < options.Rest.Count; i += 3)
+        for (var i = 0; i + 2 < inputs.Count; i += 3)
         {
-            var samples = File.ReadLines(options.Rest[i + 1]).Skip(1).Select(l => l.Split('\t'))
+            var samples = File.ReadLines(inputs[i + 1]).Skip(1).Select(l => l.Split('\t'))
                 .Select(c => new Sample(Number(c[0]) / 1000, c[1], (Number(c[14]) + Number(c[16])) / 1048576, Number(c[4]) / 1048576)).ToArray();
             // Конец n-й фазы в запуске live — это конец n-й фазы на временной шкале.
             var ends = samples.Where((s, n) => n + 1 < samples.Length && samples[n + 1].Phase != s.Phase).Select(s => s.Time).ToArray();
-            var live = File.ReadLines(options.Rest[i + 2]).Skip(1).Select(l => l.Split('\t')).Take(ends.Length)
+            var live = File.ReadLines(inputs[i + 2]).Skip(1).Select(l => l.Split('\t')).Take(ends.Length)
                 .Select((c, n) => (ends[n], Number(c[2]) / 1048576)).ToList();
-            panels.Add((options.Rest[i], samples, live));
+            panels.Add((inputs[i], samples, live));
         }
 
         var height = Top + panels.Count * (PanelHeight + Gap) - 20;
@@ -88,8 +89,7 @@ internal static class Chart
                 svg.AppendLine($"""<polyline fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round" points="{string.Join(' ', points.Select(q => F($"{q.X:F1},{q.Y:F1}")))}"/>""");
         }
         svg.AppendLine("</svg>");
-        File.WriteAllText(options.Rest[0], svg.ToString());
-        return 0;
+        return svg.ToString().ReplaceLineEndings("\n");
     }
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
