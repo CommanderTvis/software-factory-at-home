@@ -177,7 +177,7 @@ internal static class Cases
         new("package-content", "packages", false, trial =>
         {
             // Своя папка пакетов: общую менять нельзя.
-            var packages = Path.Combine(trial.Home, "packages");
+            var packages = Path.GetFullPath(trial.At("../packages"));
             var common = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget/packages");
             Host.Copy(Path.Combine(common, "serilog/4.4.2"), Path.Combine(packages, "serilog/4.4.2"));
             trial.Environment["NUGET_PACKAGES"] = packages;

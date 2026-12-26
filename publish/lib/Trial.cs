@@ -150,7 +150,11 @@ internal sealed class Trial
     {
         var answer = Both();
         answer.Require();
-        return !IsHit(answer) ? answer : throw new Mismatch($"ждали сборки, а отдан готовый результат\n{answer.Text}");
+        if (IsHit(answer))
+            throw new Mismatch($"ждали сборки, а отдан готовый результат\n{answer.Text}");
+        // Случай, в котором хранилище не работает, прошёл бы, ничего не проверив.
+        return answer.Text.Contains("is not kept", StringComparison.Ordinal) || answer.Text.Contains("not used for this command", StringComparison.Ordinal)
+            ? throw new Refusal($"результат не запомнен\n{answer.Text}") : answer;
     }
 
     /// <summary>Наш ответ на теперешние исходники против чистой обычной сборки в этой же папке: файлы, их права, вывод программы, предупреждения, код.</summary>
