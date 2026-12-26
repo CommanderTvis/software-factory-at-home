@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 // Куда уходит время публикации с NativeAOT и сколько работы повторяется после правки. Нужны Linux x64, clang и lld, сеть при первом запуске.
 //   mise run ilc:measure -- [--runs 5] [--subject имя] [phases variants repeat messages]
-// Без названных шагов выполняет все. Данные с паспортом: ilc/results, документ по ним строит ilc/report.cs.
+// Без названных шагов выполняет все. Программу из чужого репозитория публикует не больше трёх раз. Данные с паспортом: ilc/results, документ по ним строит ilc/report.cs.
 #:include lib/Ilc.cs
 #:include lib/Sampler.cs
 #:include ../scripts/lib/Options.cs
@@ -41,7 +41,7 @@ static List<string> Phases(Subject[] subjects, int runs)
     foreach (var subject in subjects)
     {
         var project = Fresh(subject);
-        for (var run = 1; run <= runs; run++)
+        for (var run = 1; run <= Runs(subject, runs); run++)
         {
             Clean(project);
             subject.Edit(project, apply: false);
@@ -68,10 +68,17 @@ static List<string> Variants(Subject[] subjects, int runs)
     foreach (var subject in subjects)
     {
         var project = Fresh(subject);
-        for (var run = 1; run <= runs; run++)
+        // Большой программе хватает крайних вариантов: каждая её публикация идёт больше минуты.
+        var chosen = subject.Url is null ? variants : [.. variants.Where(v => v.Name is "default" or "nodebug-lld" or "noopt-nodebug-lld")];
+        if (chosen.Any(v => v.Name == "multi-lld") && !Directory.Exists(Host.At("artifacts/ilc/framework")))
+        {
+            Clean(project);
+            rows.Add($"{subject.Name}\tmulti-lld-first\t1\t{Publish(subject, project, variants[^1].Arguments)}");
+        }
+        for (var run = 1; run <= Runs(subject, runs); run++)
         {
             // Через раз в обратном порядке: иначе медленный сдвиг машины достался бы одним и тем же вариантам.
-            foreach (var (name, arguments) in run % 2 == 0 ? variants.Reverse() : variants)
+            foreach (var (name, arguments) in run % 2 == 0 ? chosen.Reverse() : chosen)
             {
                 Clean(project);
                 rows.Add($"{subject.Name}\t{name}\t{run}\t{Publish(subject, project, arguments)}");
@@ -81,6 +88,8 @@ static List<string> Variants(Subject[] subjects, int runs)
     }
     return rows;
 }
+
+static int Runs(Subject subject, int runs) => subject.Url is null ? runs : Math.Min(runs, 3);
 
 // NETCoreSdkVersion не доходит до проекта фреймворка, а пути по умолчанию увели бы его объектные файлы в папку пакета.
 static string[] Multi()
