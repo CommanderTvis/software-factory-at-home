@@ -11,10 +11,10 @@ namespace Sfah.Worker;
 /// Результаты успешных компиляций на диске, по хешу всех объявленных входов и версии компилятора.
 /// Компиляции с ошибками сюда не попадают, поэтому ошибка всегда посчитана заново.
 /// </summary>
-internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included)
+internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "7";
+    private const string Format = "8";
     private const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -27,7 +27,15 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     /// <param name="Times">
     /// Время записи входов. Файл, который изменили и вернули во время компиляции, содержимым не отличается, но прочитать она могла другое.
     /// </param>
-    internal sealed record Key(string Value, string Times);
+    /// <param name="Movable">Тот же ключ с метками вместо worktree и коммита: по нему результат другого worktree переносится сюда.</param>
+    /// <param name="Place">Это место, если ключ переносимый.</param>
+    internal sealed record Key(string Value, string Times, string? Movable, Places? Place)
+    {
+        // Переносимый ключ зависит ещё и от того, что воркер уже знает о сборках-ссылках, а входы при этом те же.
+        public bool Equals(Key? other) => other is not null && Value == other.Value && Times == other.Times;
+
+        public override int GetHashCode() => Value.GetHashCode(StringComparison.Ordinal);
+    }
 
     /// <summary>Ключ компиляции или null, если её результат зависит не только от объявленных входов.</summary>
     public Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request)
@@ -48,11 +56,21 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var times = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        void Add(string value)
+        using var movable = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var place = portable ? null : places.Find(parsed, request);
+        static void Append(IncrementalHash target, string value)
         {
-            hash.AppendData(BitConverter.GetBytes(value.Length));
-            hash.AppendData(Encoding.UTF8.GetBytes(value));
+            target.AppendData(BitConverter.GetBytes(value.Length));
+            target.AppendData(Encoding.UTF8.GetBytes(value));
         }
+        void AddBoth(string value, string moved)
+        {
+            Append(hash, value);
+            if (place is not null)
+                Append(movable, moved);
+        }
+        // Замены в переносимом ключе не зависят от того, скрывает ли корень PathMap.
+        void Add(string value) => AddBoth(value, place?.ToPortable(value) ?? value);
 
         Add(Format);
         Add(request.WantReference ? "reference" : "");
@@ -69,6 +87,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(arg));
         }
 
+        var sourceLink = parsed.SourceLink is { } link ? Path.GetFullPath(link, parsed.BaseDirectory ?? "/") : null;
         try
         {
             foreach (var path in Inputs(parsed, request.LibDir))
@@ -84,7 +103,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 }
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
                 // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
-                Add(request.Check && IsIntermediate(path) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash);
+                AddBoth(
+                    request.Check && IsIntermediate(path) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
+                    place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path) || path == sourceLink, place));
                 times.AppendData(BitConverter.GetBytes(content.WriteTicks));
             }
             foreach (var file in included.Get(parsed, request.Files).Files)
@@ -104,10 +125,12 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         {
             return null;
         }
-        return new Key(Convert.ToHexStringLower(hash.GetHashAndReset()), Convert.ToHexStringLower(times.GetHashAndReset()));
+        return new Key(
+            Convert.ToHexStringLower(hash.GetHashAndReset()), Convert.ToHexStringLower(times.GetHashAndReset()),
+            place is null ? null : Convert.ToHexStringLower(movable.GetHashAndReset()), place);
     }
 
-    private static bool IsIntermediate(string path) =>
+    public static bool IsIntermediate(string path) =>
         path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
 
     private static bool IsPrefix(string prefix, string root) =>
@@ -190,7 +213,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         return path;
     }
 
-    public void Store(string key, Request request, Response response, IReadOnlyList<string> outputs)
+    /// <returns>Хеши записанных файлов или null, если запись не удалась.</returns>
+    public string[]? Store(string key, Request request, Response response, IReadOnlyList<string> outputs)
     {
         try
         {
@@ -205,19 +229,21 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             var portable = request.Root.Length > 0 ? output.Replace(request.Root, RootMark, StringComparison.Ordinal) : output;
             Publish(EntryPath(key), partial =>
                 File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(new Entry(portable, files, Path.GetFileName(response.Reference)), CacheJson.Default.Entry)));
+            return files;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Кэш — ускорение: без записи следующая компиляция просто посчитает результат заново.
+            return null;
         }
     }
 
     private string EntryPath(string key) => Path.Combine(directory, "results", key[..2], key + ".json");
 
-    private string ObjectPath(string hash) => Path.Combine(directory, "objects", hash[..2], hash);
+    public string ObjectPath(string hash) => Path.Combine(directory, "objects", hash[..2], hash);
 
     /// <summary>Файл появляется под своим именем сразу целиком, даже если в кэш пишут несколько воркеров.</summary>
-    private static void Publish(string path, Action<string> write)
+    public static void Publish(string path, Action<string> write)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var partial = $"{path}.{Guid.NewGuid():N}";

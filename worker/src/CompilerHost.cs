@@ -27,6 +27,8 @@ internal sealed class CompilerHost
     private readonly MetadataCache _metadata;
     private readonly AnalyzerStore _analyzers;
     private readonly ResultCache _results;
+    private readonly PlaceFinder _places;
+    private readonly Relocator _relocator;
     private readonly SolutionRunner _solutions;
     private readonly DeadlyProjects _deadly;
     private readonly IncludedFiles _included;
@@ -49,7 +51,9 @@ internal sealed class CompilerHost
         var version = CommonCompiler.GetProductVersion(typeof(CSharpCompiler))
             + string.Concat(new[] { typeof(CSharpCompiler), typeof(Compilation), typeof(CompilerHost) }.Select(MvidOf));
         _included = new IncludedFiles(_hashes);
-        _results = new ResultCache(cacheDirectory, version, _hashes, _included);
+        _places = new PlaceFinder(cacheDirectory, _hashes);
+        _results = new ResultCache(cacheDirectory, version, _hashes, _included, _places);
+        _relocator = new Relocator(cacheDirectory, _results, _places);
         _deadly = new DeadlyProjects(cacheDirectory, version, _hashes);
     }
 
@@ -176,6 +180,7 @@ internal sealed class CompilerHost
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
         var outputs = request.Check ? [] : Outputs(parsed);
         var trace = StageTrace.Start(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName ?? ""));
+        var hasWaited = false;
         while (true)
         {
             var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
@@ -194,6 +199,19 @@ internal sealed class CompilerHost
                 return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
             }
 
+            var movable = key?.Movable is null ? null : _relocator.Find(key.Movable);
+            using var leading = key?.Movable is null || movable is not null || hasWaited ? null : _relocator.Lead(key.Movable, cancellationToken);
+            if (key?.Movable is not null && movable is null && !hasWaited)
+            {
+                // Тот, кого ждали, мог и не собрать проект. Тогда остальные компилируют, не выстраиваясь друг за другом.
+                hasWaited = true;
+                if (leading is null)
+                    continue;
+                // Прежний такой же запрос мог закончиться между двумя вопросами.
+                movable = _relocator.Find(key.Movable);
+            }
+            var relocation = key?.Movable is null ? null : new Relocation(key, movable is { Refusal: null } ? movable : null, outputs!);
+
             var inputs = request.Check && key is not null ? ReadInputs(request, parsed) : null;
             using var building = inputs is null ? null : _roots.Build(inputs, cancellationToken);
             // Пока проверка ждала чужой корень, мог появиться и готовый ответ.
@@ -207,7 +225,7 @@ internal sealed class CompilerHost
                 {
                     watch.Restart();
                     trace?.Mark("wait");
-                    return CompileNow(request, args, parsed, key, inputs, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                    return CompileNow(request, args, parsed, key, inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
                 }
                 finally
                 {
@@ -245,8 +263,8 @@ internal sealed class CompilerHost
     }
 
     private Response CompileNow(
-        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, CheckInputs? inputs, string[]? outputs, StageTrace? trace, Action<string>? publish,
-        Action defer, CancellationToken requested)
+        Request request, string[] args, CSharpCommandLineArguments parsed, ResultCache.Key? key, CheckInputs? inputs, Relocation? relocation, string[]? outputs, StageTrace? trace,
+        Action<string>? publish, Action defer, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
         // поэтому у каждой токен свой.
@@ -275,7 +293,13 @@ internal sealed class CompilerHost
         {
             publish(reference);
             defer();
-        }, cancellationToken);
+        }, cancellationToken, relocation);
+        if (relocation?.IsMoved == true)
+        {
+            if (!Moved())
+                return response;
+            response = Run(request, args, parsed, inputs, shared: true, trace, out root, publish: null, cancellationToken);
+        }
         if (response.ExitCode != 0 && !request.NoCache)
         {
             // Ложная ошибка заставит агента чинить правильный код, поэтому она подтверждается без кэша.
@@ -293,7 +317,9 @@ internal sealed class CompilerHost
         }
         else if (key is not null && !Moved())
         {
-            _results.Store(key.Value, request, response, outputs!);
+            var files = _results.Store(key.Value, request, response, outputs!);
+            if (files is not null && relocation?.Generated is not null)
+                _relocator.Store(relocation, files, response.Output, parsed);
             if (root is not null)
                 Add(root);
         }
@@ -394,6 +420,7 @@ internal sealed class CompilerHost
         _metadata.Forget();
         _hashes.Clear();
         _included.Clear();
+        _places.Clear();
     }
 
     private static Response Difference(Response quick, Response full) => full with
@@ -408,7 +435,7 @@ internal sealed class CompilerHost
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
     private Response Run(
         Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, StageTrace? trace, out Root? root, Action<string>? publish,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Relocation? relocation = null)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
@@ -419,6 +446,8 @@ internal sealed class CompilerHost
         {
             Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference, Trace = trace,
             Publish = publish is null ? null : image => publish(_results.StoreObject(image!)),
+            Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
+            Compiled = relocation is null ? null : relocation.Describe,
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");
@@ -426,6 +455,11 @@ internal sealed class CompilerHost
         // После отмены и сбоя часть потоков Roslyn ещё работает, поэтому освобождать метаданные можно только здесь.
         cancellationToken.ThrowIfCancellationRequested();
         own?.Dispose();
+        if (relocation is { IsMoved: true, Entry: { } entry })
+        {
+            root = null;
+            return new Response { ExitCode = exitCode, Output = relocation.Key.Place!.FromPortable(entry.Output), FromCache = true };
+        }
         var reference = compiler.ReferenceImage is { } image ? _results.StoreObject(image) : null;
         root = compiler.Checked is { } known ? known with { Reference = reference } : null;
         if (shared && inputs is not null && root is null)
@@ -486,8 +520,9 @@ internal sealed class CompilerHost
             TreeMisses = _trees.Misses,
             MetadataHits = _metadata.Hits,
             MetadataMisses = _metadata.Misses,
-            ResultHits = _results.Hits,
-            ResultMisses = _results.Misses,
+            // Перенос начинается с промаха: точно такого результата нет.
+            ResultHits = _results.Hits + _relocator.Moved,
+            ResultMisses = _results.Misses - _relocator.Moved,
             Mismatches = Interlocked.Read(ref _mismatches),
             Roots = roots,
             RootUsers = users,
@@ -532,6 +567,7 @@ internal sealed class CompilerHost
         {
             _roots.Clear();
             _hashes.Clear();
+            _places.Clear();
             SystemMemory.Release();
         }
         return new Response { Stats = GetStats() };

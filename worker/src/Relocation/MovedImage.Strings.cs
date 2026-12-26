@@ -1,0 +1,189 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Sfah.Worker;
+
+internal static partial class MovedImage
+{
+    /// <summary>
+    /// Меняет строковые константы кода. Длина строки может стать другой, тогда сдвигаются остальные строки, номера в инструкциях
+    /// <c>ldstr</c> и всё, что лежит в сборке за этой кучей.
+    /// </summary>
+    /// <returns>Начало секции до отладочной папки и насколько оно выросло.</returns>
+    private static (byte[] Section, int Growth) MoveStrings(byte[] section, PEReader pe, MetadataReader reader, SectionHeader text, IReadOnlyDictionary<string, string> changes)
+    {
+        var cor = pe.PEHeaders.CorHeader!;
+        var metadata = cor.MetadataDirectory.RelativeVirtualAddress - text.VirtualAddress;
+        CheckBlobs(section.AsSpan(metadata + reader.GetHeapMetadataOffset(HeapIndex.Blob), reader.GetHeapSize(HeapIndex.Blob)), changes);
+
+        var heap = new BlobBuilder();
+        heap.WriteByte(0);
+        var tokens = new Dictionary<int, int>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        for (var handle = reader.GetNextHandle(default(UserStringHandle)); !handle.IsNil; handle = reader.GetNextHandle(handle))
+        {
+            var old = MetadataTokens.GetHeapOffset(handle);
+            // Нулями куча дополнена до границы.
+            if (section[metadata + reader.GetHeapMetadataOffset(HeapIndex.UserString) + old] == 0)
+                break;
+            var value = reader.GetUserString(handle);
+            if (changes.TryGetValue(value, out var moved))
+                value = moved;
+            else if (RazorIds.Mention().EnumerateMatches(value) is var mentions && mentions.MoveNext() && Mentioned(value, changes))
+                throw new NotMovableException("номер тега Razor внутри другой строки");
+            if (!known.Add(value))
+                throw new NotMovableException("разные строки стали одинаковыми");
+            tokens[old] = heap.Count;
+            heap.WriteUserString(value);
+        }
+        if (heap.Count > 0xFFFFFF)
+            throw new NotMovableException("слишком много строк");
+        heap.Align(4);
+
+        MoveTokens(section, pe, reader, text, tokens);
+        var start = metadata + reader.GetHeapMetadataOffset(HeapIndex.UserString);
+        var end = start + reader.GetHeapSize(HeapIndex.UserString);
+        var growth = heap.Count - (end - start);
+        byte[] result = [.. section.AsSpan(..start), .. heap.ToArray(), .. section.AsSpan(end..)];
+        if (growth == 0)
+            return (result, 0);
+
+        var header = pe.PEHeaders.CorHeaderStartOffset - text.PointerToRawData;
+        Add(result, header + 12, growth);
+        if (cor.ResourcesDirectory.Size != 0)
+            Add(result, header + 24, growth);
+        if (cor.StrongNameSignatureDirectory.Size != 0)
+            Add(result, header + 32, growth);
+        MoveStreams(result.AsSpan(metadata), reader.GetHeapMetadataOffset(HeapIndex.UserString), growth);
+        return (result, growth);
+    }
+
+    private static bool Mentioned(string text, IReadOnlyDictionary<string, string> changes) =>
+        RazorIds.Mention().Matches(text).Any(match => changes.ContainsKey(match.Value));
+
+    /// <summary>В атрибутах и константах полей таких строк быть не должно: генератор передаёт их только в вызов.</summary>
+    private static void CheckBlobs(ReadOnlySpan<byte> heap, IReadOnlyDictionary<string, string> changes)
+    {
+        var bytes = heap.ToArray();
+        if (Mentioned(Encoding.Latin1.GetString(bytes), changes)
+            || Mentioned(Encoding.Unicode.GetString(bytes), changes) || Mentioned(Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1), changes))
+            throw new NotMovableException("номер тега Razor в атрибуте или константе");
+    }
+
+    /// <summary>Заголовок метаданных перечисляет потоки: смещение, размер и имя, дополненное нулями до четырёх байтов.</summary>
+    private static void MoveStreams(Span<byte> metadata, int changed, int growth)
+    {
+        var position = 16 + Read(metadata, 12);
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(metadata[(position + 2)..]);
+        position += 4;
+        for (var index = 0; index < count; index++)
+        {
+            var offset = Read(metadata, position);
+            if (offset == changed)
+                Add(metadata, position + 4, growth);
+            else if (offset > changed)
+                Add(metadata, position, growth);
+            position += 8 + Align(metadata[(position + 8)..].IndexOf((byte)0) + 1, 4);
+        }
+    }
+
+    private static void MoveTokens(byte[] section, PEReader pe, MetadataReader reader, SectionHeader text, Dictionary<int, int> tokens)
+    {
+        foreach (var method in reader.MethodDefinitions)
+        {
+            var address = reader.GetMethodDefinition(method).RelativeVirtualAddress;
+            if (address == 0)
+                continue;
+            var start = address - text.VirtualAddress;
+            // Короткий заголовок занимает байт, а длина кода стоит в нём же. В длинном их двенадцать.
+            var isTiny = (section[start] & 3) == 2;
+            var position = start + (isTiny ? 1 : 12);
+            var end = position + (isTiny ? section[start] >> 2 : Read(section, start + 4));
+            while (position < end)
+            {
+                var code = section[position] == 0xFE ? s_long[section[position + 1]] : s_short[section[position]];
+                position += section[position] == 0xFE ? 2 : 1;
+                switch (code)
+                {
+                    case OperandType.InlineString:
+                        // Старший байт — вид номера, остальные — смещение в куче.
+                        var token = Read(section, position);
+                        Write(section, position, token & ~0xFFFFFF | tokens[token & 0xFFFFFF]);
+                        position += 4;
+                        break;
+                    case OperandType.InlineNone:
+                        break;
+                    case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                        position += 1;
+                        break;
+                    case OperandType.InlineVar:
+                        position += 2;
+                        break;
+                    case OperandType.InlineI8 or OperandType.InlineR:
+                        position += 8;
+                        break;
+                    case OperandType.InlineSwitch:
+                        position += 4 + 4 * Read(section, position);
+                        break;
+                    case null:
+                        throw new NotMovableException("неизвестная инструкция");
+                    default:
+                        position += 4;
+                        break;
+                }
+            }
+        }
+    }
+
+    private static readonly OperandType?[] s_short = OperandsOf(isLong: false), s_long = OperandsOf(isLong: true);
+
+    private static OperandType?[] OperandsOf(bool isLong)
+    {
+        var operands = new OperandType?[256];
+        foreach (var code in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(field => (OpCode)field.GetValue(null)!))
+        {
+            if (code.Size == (isLong ? 2 : 1))
+                operands[code.Value & 0xFF] = code.OperandType;
+        }
+        return operands;
+    }
+
+    /// <summary>
+    /// Метод автора, к которому относится код: лямбды, замыкания и автоматы компилятор называет <c>&lt;Метод&gt;…</c> и кладёт
+    /// во вложенные типы с такими же именами.
+    /// </summary>
+    private static (string Type, string Method) SourceOf(MetadataReader reader, MethodDefinitionHandle handle)
+    {
+        var method = reader.GetMethodDefinition(handle);
+        var name = reader.GetString(method.Name);
+        var owner = Owner(name);
+        var type = reader.GetTypeDefinition(method.GetDeclaringType());
+        var isNested = false;
+        while (reader.GetString(type.Name) is ['<', ..] created && !type.GetDeclaringType().IsNil)
+        {
+            isNested = true;
+            owner ??= Owner(created);
+            type = reader.GetTypeDefinition(type.GetDeclaringType());
+        }
+        return (NameOf(type), owner ?? (isNested ? "" : name));
+
+        static string? Owner(string name) => CreatedName().Match(name) is { Success: true } match ? match.Groups[1].Value : null;
+
+        string NameOf(TypeDefinition definition)
+        {
+            var own = reader.GetString(definition.Name);
+            if (!definition.GetDeclaringType().IsNil)
+                return NameOf(reader.GetTypeDefinition(definition.GetDeclaringType())) + "+" + own;
+            return definition.Namespace.IsNil ? own : reader.GetString(definition.Namespace) + "." + own;
+        }
+    }
+
+    [GeneratedRegex("^<+([^<>]+)>")]
+    private static partial Regex CreatedName();
+}

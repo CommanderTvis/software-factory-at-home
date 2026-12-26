@@ -71,6 +71,15 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// </summary>
     public Action<byte[]?>? Publish { get; init; }
 
+    /// <summary>
+    /// Сборка: пробует обойтись переносом готового результата. Получает компиляцию вместе с созданными файлами и число исходников,
+    /// возвращает, записаны ли выходные файлы.
+    /// </summary>
+    public Func<CSharpCompilation, int, bool>? Relocate { get; init; }
+
+    /// <summary>Сборка: выходные файлы записаны. Получает то же, что <see cref="Relocate"/>.</summary>
+    public Action<CSharpCompilation, int>? Compiled { get; init; }
+
     private bool _hasReference;
 
     /// <summary>То же, что напечатал бы csc.</summary>
@@ -250,7 +259,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     {
         cacheState = null;
         if (!_check)
-            return null;
+            return Relocate is not null && Relocate(Generate((CSharpCompilation)compilation, generators, additionalTexts, cancellationToken), Arguments.SourceFiles.Length) ? Succeeded : null;
 
         Trace?.Mark("read");
         using var background = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -263,6 +272,27 @@ internal sealed class RoslynCompiler : CSharpCompiler
             StopSuppressors(background);
         }
     }
+
+    /// <summary>Та же компиляция с файлами генераторов. Их сообщения уже есть в готовом результате.</summary>
+    private CSharpCompilation Generate(
+        CSharpCompilation input, ImmutableArray<ISourceGenerator> generators, ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken)
+    {
+        if (generators.IsEmpty)
+            return input;
+        var bag = DiagnosticBag.GetInstance();
+        AnalyzerConfigSet? configs = null;
+        if (!Arguments.AnalyzerConfigPaths.IsEmpty)
+            TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, bag, out configs);
+        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, input, _sourceOptions);
+        bag.Free();
+        RunGenerators(input, generators, options, additionalTexts, out var final, out _, cancellationToken);
+        return final;
+    }
+
+    protected override void OnCompilationSucceeded(
+        Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
+        ImmutableArray<AdditionalText> additionalTexts, object? cacheState, CancellationToken cancellationToken) =>
+        Compiled?.Invoke((CSharpCompilation)compilation, Arguments.SourceFiles.Length);
 
     /// <summary>
     /// Вместе с подавителями Roslyn запускает фоновый обход всей компиляции. csc завершается и обрывает его, а воркер живёт дальше:

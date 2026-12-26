@@ -46,6 +46,10 @@ internal sealed record Request
     [JsonIgnore]
     public CheckedFiles? Files { get; init; }
 
+    /// <summary>Папка вне worktree, куда <c>verify</c> направил результаты. В каждом запуске она своя.</summary>
+    [JsonIgnore]
+    public string OutputRoot { get; init; } = "";
+
     /// <summary>Сколько работы на самом длинном пути от этого проекта до конца запроса.</summary>
     [JsonIgnore]
     public long Path { get; init; }

@@ -71,7 +71,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             var stockOutput = Timed("csc", () => RunStock(request, redirected, node.Directory, directory, cancellationToken));
             var stockFiles = TakeFiles(directory);
 
-            var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory };
+            var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory, OutputRoot = directory };
             var fresh = Timed("sfah", () => host.Compile(compile, cancellationToken));
             Compare("код завершения", stockOutput.ExitCode.ToString(), fresh.ExitCode.ToString());
             Compare("вывод", Normalize(stockOutput.Output), Normalize(fresh.Output));
