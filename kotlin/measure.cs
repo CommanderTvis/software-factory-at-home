@@ -145,6 +145,9 @@ internal static class Cases
         Run("api", false, 2);
         subject.Edit(2, "error", ++number);
         Run("error", true, 2);
+        // Правка, после которой не компилируются другие файлы.
+        subject.Edit(2, "break", ++number);
+        Run("break", true, 2);
         // Приём без нового кода: собрать новый worktree до первой правки, чтобы Gradle достал из кэша и состояние компилятора.
         Run("prime", false, 3);
         subject.Edit(3, "body", ++number);

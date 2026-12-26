@@ -35,12 +35,8 @@ final class Plan {
 
     final List<Unit> units;
 
-    /** Папки исходников всех компиляций, тестовых тоже: правка .kt и .java в них план не меняет. */
-    final List<String> sourceRoots;
-
-    private Plan(List<Unit> units, List<String> sourceRoots) {
+    private Plan(List<Unit> units) {
         this.units = units;
-        this.sourceRoots = sourceRoots;
     }
 
     /** Модуль, который прототип не берётся проверять. Вызывающий запускает Gradle. */
@@ -57,13 +53,11 @@ final class Plan {
     static Plan of(List<Map<String, Object>> raw, String root) {
         var outputs = new HashMap<String, String>();
         var byPath = new HashMap<String, Map<String, Object>>();
-        var sourceRoots = new LinkedHashSet<String>();
         for (var unit : raw) {
             var path = (String) unit.get("path");
             byPath.put(path, unit);
             if (unit.get("output") instanceof String output)
                 outputs.put(output, path);
-            Json.strings(unit.get("roots")).forEach(r -> sourceRoots.add(relative(r, root)));
         }
         var units = new LinkedHashMap<String, Unit>();
         for (var unit : raw)
@@ -71,7 +65,12 @@ final class Plan {
                 add(unit, byPath, outputs, root, units, new LinkedHashSet<>());
         if (units.isEmpty())
             throw new Unsupported("в сборке нет задач compileKotlin для JVM");
-        return new Plan(new ArrayList<>(units.values()), new ArrayList<>(sourceRoots));
+        return new Plan(new ArrayList<>(units.values()));
+    }
+
+    /** Папки исходников всех компиляций, тестовых тоже: правка .kt и .java в них план не меняет. */
+    static List<String> sourceRoots(List<Map<String, Object>> raw, String root) {
+        return raw.stream().flatMap(unit -> Json.strings(unit.get("roots")).stream()).map(r -> relative(r, root)).distinct().toList();
     }
 
     private static void add(Map<String, Object> raw, Map<String, Map<String, Object>> byPath, Map<String, String> outputs, String root,

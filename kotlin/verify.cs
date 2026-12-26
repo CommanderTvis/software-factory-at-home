@@ -43,10 +43,11 @@ return Host.Script(() =>
     var faults = options.Has("--no-faults") ? [] : options.All("--fault") is { Length: > 0 } chosen ? chosen : project.Faults;
     foreach (var fault in faults)
     {
-        var broken = Series.Run(project, stock, classpath, seed, steps, fault);
-        Console.WriteLine($"{fault,-10} {(broken.Mismatches > 0 ? $"найдена на шаге {broken.First}" : "НЕ НАЙДЕНА")}");
+        var broken = Series.Run(project, stock, classpath, seed, steps, fault, loud: options.Has("--fault"));
+        // На маленьком проекте отказ тоже находка: без ошибки их там нет.
+        Console.WriteLine($"{fault,-10} {(broken.First > 0 ? $"найдена на шаге {broken.First}" : "НЕ НАЙДЕНА")}");
         table.Add(Row(fault, broken));
-        if (broken.Mismatches == 0)
+        if (broken.First == 0)
             failed++;
     }
     if (options.Has("--save"))
@@ -79,6 +80,7 @@ internal sealed record Edit(string Name, string Kind, string? File, string? From
         string At(string path) => Path.Combine(root, path);
         if (Create is not null)
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(At(Create))!);
             System.IO.File.WriteAllText(At(Create), Text);
         }
         else if (Delete is not null)
@@ -115,6 +117,9 @@ internal abstract class Project
     public abstract string At(int worktree);
     public abstract void Prepare();
 
+    /// <summary>Подключает библиотеку файлом и кладёт под одним именем то одну её версию, то другую. Возвращает название шага.</summary>
+    public virtual string Replace(int worktree, int version) => "";
+
     /// <summary>Исходный вид с этими правками. Папки сборки остаются: прототип и Gradle должны справляться и с ними.</summary>
     public void Set(int worktree, IReadOnlySet<int> edits)
     {
@@ -132,8 +137,20 @@ internal sealed class Sample : Project
     public override string Name => "sample";
     public override Edit[] Edits { get; } = JsonSerializer.Deserialize<Edit[]>(File.ReadAllText(Host.At("kotlin/sample/edits.json")), JsonSerializerOptions.Web)!;
     public override string[] Tasks => ["compileKotlin"];
-    public override string[] Faults => ["options", "upstream", "warnings", "names", "red"];
+    public override string[] Faults => ["options", "upstream", "warnings", "red", "library"];
     public override string At(int worktree) => Path.Combine(Folder, $"{worktree}");
+
+    public override string Replace(int worktree, int version)
+    {
+        var number = version == 0 ? "3.12.0" : "3.18.0";
+        var library = Path.Combine(Folder, "library.jar");
+        File.Copy(Directory.GetFiles(Path.Combine(Gradle.Home, "caches/modules-2"), $"commons-lang3-{number}.jar", SearchOption.AllDirectories)[0], library, overwrite: true);
+        File.SetLastWriteTimeUtc(library, DateTime.UtcNow);
+        File.WriteAllText(Path.Combine(At(worktree), "core/build.gradle.kts"), $"dependencies {{\n    \"api\"(files(\"{library}\"))\n}}\n");
+        // Новая функция нужна, чтобы модуль не нашёлся среди уже собранных с той же библиотекой из репозитория.
+        File.AppendAllText(Path.Combine(At(worktree), "core/src/main/kotlin/core/Text.kt"), $"\nfun replaced{version}() = StringUtils.equals(\"a\", \"b\")\n");
+        return $" library.jar={number}";
+    }
 
     public override void Prepare()
     {
@@ -170,7 +187,7 @@ internal sealed class Real(Subject subject) : Project
 
     public override Edit[] Edits { get; } =
     [
-        Replace(subject, "body", subject.Body), Replace(subject, "api", subject.Api), Replace(subject, "error", subject.Error),
+        Replace(subject, "body", subject.Body), Replace(subject, "api", subject.Api), Replace(subject, "error", subject.Error), Replace(subject, "break", subject.Break),
         new("delete", "deleted file", null, null, null, null, null, subject.File, null),
         new("move", "moved file", null, null, Path.Combine(Path.GetDirectoryName(subject.File)!, "moved", Path.GetFileName(subject.File)), null, null, null, subject.File),
     ];
@@ -224,7 +241,7 @@ internal sealed class Stock(Project project) : IDisposable
 internal static class Series
 {
     /// <summary>Сначала каждая правка отдельно, дальше каждый шаг добавляет или убирает одну в случайном worktree. Серия зависит только от seed.</summary>
-    public static Result Run(Project project, Stock stock, string classpath, int seed, int steps, string? fault)
+    public static Result Run(Project project, Stock stock, string classpath, int seed, int steps, string? fault, bool loud = false)
     {
         var random = new Random(seed);
         var cache = Path.Combine(Subject.Work, "verify");
@@ -251,7 +268,11 @@ internal static class Series
                     if (set.Add(edit))
                         kinds[project.Edits[edit].Kind] = kinds.GetValueOrDefault(project.Edits[edit].Kind) + 1;
                 }
-                if (step <= project.Edits.Length)
+                if (steps - step < 2)
+                {
+                    set.Clear();
+                }
+                else if (step <= project.Edits.Length)
                 {
                     // Сначала каждая правка по одному разу, отдельно от остальных.
                     set.Clear();
@@ -267,11 +288,15 @@ internal static class Series
                     Add(edit);
                 }
                 project.Set(worktree, set);
-                var names = string.Join('+', set.Order().Select(e => project.Edits[e].Name));
+                // Последние два шага: библиотеку подменяют на месте, имя файла то же.
+                var library = steps - step < 2 ? project.Replace(worktree, step - steps + 1) : "";
+                var names = string.Join('+', set.Order().Select(e => project.Edits[e].Name)) + library;
                 var reply = Worker.Check(pipe, project.At(worktree), ["--offline", "-I", Gradle.Scripts[1], .. project.Flags], verbose: true);
                 if (reply.Error is { } error)
                 {
                     refused++;
+                    if (first == 0 && project is Sample)
+                        first = step;
                     Console.WriteLine($"{step,4} worktree {worktree} [{names}]: отказ: {error.Split('\n')[0]}");
                     continue;
                 }
@@ -280,7 +305,7 @@ internal static class Series
                 total += reply.Milliseconds - reply.PlanMilliseconds;
                 green += got.Code == 0 ? 1 : 0;
                 var how = string.Join("; ", reply.Output.Split('\n').Where(l => l.StartsWith("# ", StringComparison.Ordinal)).Select(l => l[2..]));
-                if (fault is null)
+                if (fault is null || loud)
                     Console.WriteLine($"{step,4} worktree {worktree} [{names}]: {(got.Code == 0 ? "зелёный" : "красный")}, {reply.Milliseconds:0} мс; {how}");
                 if (got.Same(expected))
                     continue;

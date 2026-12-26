@@ -13,9 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,10 +38,10 @@ final class Checks {
         UPSTREAM,
         /** Предупреждения перекомпилированного файла остаются прежними. */
         WARNINGS,
-        /** Файлы с одноимёнными объявлениями не перепроверяются. */
-        NAMES,
         /** Ошибки частичной компиляции отдаются без полной проверки. */
         RED,
+        /** Библиотеку подменили под тем же именем, а компилятор держит открытой прежнюю. */
+        LIBRARY,
     }
 
     private static final int STATES_KEPT = 8, REDS_KEPT = 64, SHAPES_KEPT = 100_000;
@@ -98,6 +96,7 @@ final class Checks {
     private final Map<String, Compiler> compilers = new HashMap<>();
     private final Map<String, Module> modules = new ConcurrentHashMap<>();
     private final Map<String, Shape> shapes = new ConcurrentHashMap<>();
+    private final Map<String, String> libraries = new ConcurrentHashMap<>();
     private final Map<String, Object> snapshotLocks = new ConcurrentHashMap<>();
     private final AtomicLong folders = new AtomicLong(), clock = new AtomicLong();
     private final Map<String, AtomicLong> counts = new ConcurrentHashMap<>();
@@ -181,13 +180,13 @@ final class Checks {
                 return null;
             upstream.put(need, answer.state);
         }
-        var compiler = compiler(unit);
         var module = modules.computeIfAbsent(unit.path() + " " + Hashes.of(unit.compiler()), k -> new Module());
         try {
             generate(unit, root);
             for (var attempt = 0; attempt < 3; attempt++) {
                 var inputs = inputs(unit, root, upstream);
-                var answer = answer(unit, root, upstream, compiler, module, inputs);
+                // Только после inputs: там выясняется, годится ли прежний компилятор.
+                var answer = answer(unit, root, upstream, compiler(unit), module, inputs);
                 if (answer != null) {
                     if (!answer.red())
                         held.add(answer.state);
@@ -242,8 +241,14 @@ final class Checks {
     }
 
     private String external(Plan.Unit unit, String file) {
-        if (hashes.file(Path.of(file)) instanceof String hash)
+        if (hashes.file(Path.of(file)) instanceof String hash) {
+            // Компилятор держит jar открытыми по имени. Если под тем же именем лежит другое содержимое, нужен новый компилятор.
+            if (libraries.put(file, hash) instanceof String old && !old.equals(hash) && !faults.contains(Fault.LIBRARY))
+                synchronized (compilers) {
+                    compilers.clear();
+                }
             return hash;
+        }
         throw new Plan.Unsupported(unit.path() + ": на пути классов папка или пропавший файл " + file);
     }
 
@@ -252,13 +257,13 @@ final class Checks {
         var key = inputs.key();
         if (known(module, key) instanceof Answer answer)
             return answer;
-        if (nearest(module, inputs) instanceof State base)
+        if (nearest(compiler, root, module, inputs) instanceof State base)
             return incremental(unit, root, upstream, compiler, module, inputs, base);
         // Первое состояние модуля собирает кто-то один, остальные потом берут его за основу.
         synchronized (module.root) {
             if (known(module, key) instanceof Answer answer)
                 return answer;
-            if (!(nearest(module, inputs) instanceof State base))
+            if (!(nearest(compiler, root, module, inputs) instanceof State base))
                 return full(unit, root, upstream, compiler, module, inputs, "полностью: нет близкого состояния");
             return incremental(unit, root, upstream, compiler, module, inputs, base);
         }
@@ -277,17 +282,24 @@ final class Checks {
     }
 
     /** Самое близкое состояние с теми же настройками и библиотеками; его нельзя удалять, пока не вызван {@link #release}. */
-    private State nearest(Module module, Inputs inputs) {
+    private State nearest(Compiler compiler, Path root, Module module, Inputs inputs) {
         synchronized (module) {
             State best = null;
             var least = Math.max(1, inputs.sources.size() / 2) + 1;
+            var bestVisible = Integer.MAX_VALUE;
             for (var state : module.states.values()) {
                 if (!state.inputs.options.equals(inputs.options) || !state.inputs.externals.equals(inputs.externals))
                     continue;
-                var differ = differ(state.inputs, inputs).size() + removed(state.inputs, inputs).size();
-                if (differ < least || differ == least && best != null && state.used > best.used) {
+                var changed = differ(state.inputs, inputs);
+                var count = changed.size() + removed(state.inputs, inputs).size();
+                if (count > least || count == least && best == null)
+                    continue;
+                // При равном числе файлов лучше основа, от которой правка отличается только внутри функций: её ошибкам можно верить сразу.
+                var visible = (int) changed.stream().filter(f -> !inside(compiler, root, f, state.inputs, inputs)).count() + (state.inputs.upstream.equals(inputs.upstream) ? 0 : 1);
+                if (count < least || visible < bestVisible || visible == bestVisible && state.used > best.used) {
                     best = state;
-                    least = differ;
+                    least = count;
+                    bestVisible = visible;
                 }
             }
             if (best != null)
@@ -311,24 +323,23 @@ final class Checks {
             var changed = differ(base.inputs, inputs);
             var removed = removed(base.inputs, inputs);
             var sameUpstream = inputs.upstream.equals(base.inputs.upstream);
-            var inside = sameUpstream && removed.isEmpty() && changed.stream().allMatch(f -> base.inputs.sources.containsKey(f)
-                && shape(compiler, root, f, inputs.sources.get(f)).outside().equals(shapeOf(base.inputs.sources.get(f))));
-            var dirty = new LinkedHashSet<>(changed);
-            if (!inside && !faults.contains(Fault.NAMES))
-                dirty.addAll(namesakes(compiler, root, inputs, changed));
+            var inside = sameUpstream && removed.isEmpty() && changed.stream().allMatch(f -> inside(compiler, root, f, base.inputs, inputs));
+            var started = System.nanoTime();
             copy(base.folder, folder);
+            var copied = System.nanoTime();
             var outcome = compiler.compile(args(unit, root, upstream), root, paths(root, inputs.sources.keySet()), folder,
-                new SourcesChanges.Known(files(root, dirty), files(root, removed)), snapshots(unit, compiler, upstream));
+                new SourcesChanges.Known(files(root, changed), files(root, removed)), snapshots(unit, compiler, upstream));
             if (!same(unit, root, inputs))
                 return null;
             var recompiled = outcome.recompiled();
-            if (outcome.green() && (recompiled == null || recompiled.containsAll(dirty))) {
+            var times = " (копия " + (copied - started) / 1_000_000 + ", компилятор " + (System.nanoTime() - copied) / 1_000_000 + " мс)";
+            if (outcome.green() && (recompiled == null || recompiled.containsAll(changed))) {
                 kept = true;
-                return keep(compiler, module, inputs, folder, merge(base, inputs, outcome), "частично: " + (recompiled == null ? "всё, " + outcome.rebuild() : recompiled.size()));
+                return keep(compiler, module, inputs, folder, merge(base, inputs, outcome), "частично: " + (recompiled == null ? "всё, " + outcome.rebuild() : recompiled.size()) + times);
             }
             // Компилятор останавливается на первом проходе с ошибками. Если правка целиком внутри тел функций, в других файлах ошибок быть не может.
             if (!outcome.green() && recompiled != null && !recompiled.isEmpty() && (inside || faults.contains(Fault.RED)))
-                return red(module, inputs, outcome.messages(), "частично, с ошибками: " + recompiled.size());
+                return red(module, inputs, outcome.messages(), "частично, с ошибками: " + recompiled.size() + times);
         } finally {
             if (!kept)
                 Projects.delete(folder);
@@ -428,17 +439,9 @@ final class Checks {
         return result;
     }
 
-    /** Файлы, где на верхнем уровне есть те же имена. Конфликт двух объявлений частичная компиляция видит, только если компилирует оба. */
-    private Set<String> namesakes(Compiler compiler, Path root, Inputs inputs, List<String> changed) {
-        var names = new HashSet<String>();
-        for (var file : changed)
-            names.addAll(shape(compiler, root, file, inputs.sources.get(file)).names());
-        var result = new LinkedHashSet<String>();
-        inputs.sources.forEach((file, hash) -> {
-            if (!Collections.disjoint(names, shape(compiler, root, file, hash).names()))
-                result.add(file);
-        });
-        return result;
+    /** Правка файла целиком внутри тел функций. */
+    private boolean inside(Compiler compiler, Path root, String file, Inputs old, Inputs now) {
+        return old.sources.get(file) instanceof String hash && shapes.get(hash) instanceof Shape before && before.equals(shape(compiler, root, file, now.sources.get(file)));
     }
 
     private Shape shape(Compiler compiler, Path root, String file, String hash) {
@@ -457,10 +460,6 @@ final class Checks {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
-    }
-
-    private String shapeOf(String hash) {
-        return shapes.get(hash) instanceof Shape shape ? shape.outside() : null;
     }
 
     private static List<String> args(Plan.Unit unit, Path root, Map<String, State> upstream) {

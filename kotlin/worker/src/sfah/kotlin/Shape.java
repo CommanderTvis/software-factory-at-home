@@ -6,15 +6,13 @@ import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * Что в файле видно другим файлам. Разбивает текст на слова лексер самого компилятора, дальше нужен только счёт скобок.
  *
  * @param outside всё, кроме содержимого тел обычных функций: если оно не изменилось, другие файлы правку не заметят
- * @param names   имена верхнего уровня вместе с пакетом
  */
-record Shape(String outside, Set<String> names) {
+record Shape(String outside) {
     private static final Set<String> DECLARATIONS = Set.of("fun", "val", "var", "class", "interface", "object", "typealias");
 
     /** Лексер из компилятора проекта. Вызывается через отражение: у каждой версии компилятора свой загрузчик классов. */
@@ -72,13 +70,8 @@ record Shape(String outside, Set<String> names) {
     static Shape of(Lexer lexer, String text) {
         var tokens = lexer.tokens(text);
         var outside = new StringBuilder();
-        var names = new TreeSet<String>();
-        var filePackage = packageOf(tokens);
-        var depth = 0;
         for (var i = 0; i < tokens.size(); i++) {
             var token = tokens.get(i);
-            if (depth == 0 && DECLARATIONS.contains(token.text))
-                names.add(filePackage + "." + name(tokens, i));
             // Тело прячем, только если от него ничего не зависит снаружи.
             if (token.text.equals("fun") && body(tokens, i) instanceof int[] body && !isInline(tokens, i) && !hasContract(tokens, body)) {
                 for (var j = i; j <= body[0]; j++)
@@ -87,50 +80,9 @@ record Shape(String outside, Set<String> names) {
                 i = body[1];
                 continue;
             }
-            if (token.text.equals("{") || token.text.equals("${") || token.text.equals("(") || token.text.equals("["))
-                depth++;
-            else if (token.text.equals("}") || token.text.equals(")") || token.text.equals("]"))
-                depth--;
             outside.append(token.key()).append(' ');
         }
-        return new Shape(Hashes.of(outside.toString()), names);
-    }
-
-    private static String packageOf(List<Token> tokens) {
-        for (var i = 0; i < tokens.size(); i++) {
-            if (!tokens.get(i).text.equals("package"))
-                continue;
-            var name = new StringBuilder();
-            for (var j = i + 1; j < tokens.size() && (tokens.get(j).kind.equals("IDENTIFIER") || tokens.get(j).text.equals(".")); j++) {
-                // Два имени подряд — уже следующее объявление с мягким ключевым словом впереди.
-                if (tokens.get(j - 1).kind.equals("IDENTIFIER") && !tokens.get(j).text.equals("."))
-                    break;
-                name.append(tokens.get(j).text);
-            }
-            return name.toString().replace("`", "");
-        }
-        return "";
-    }
-
-    /** Имя объявления: последнее слово перед скобкой, двоеточием, равенством или телом. {@code fun <T> List<T>.name(} даёт name. */
-    private static String name(List<Token> tokens, int at) {
-        var name = "";
-        var angles = 0;
-        for (var i = at + 1; i < tokens.size(); i++) {
-            var text = tokens.get(i).text;
-            if (text.equals("<"))
-                angles++;
-            else if (text.equals(">"))
-                angles--;
-            else if (angles == 0 && (tokens.get(i).kind.equals("IDENTIFIER") || Character.isJavaIdentifierStart(text.charAt(0))) && !DECLARATIONS.contains(text)) {
-                // У функции и свойства имя стоит после получателя, у класса — сразу.
-                name = text;
-                if (i + 1 >= tokens.size() || !Set.of(".", "?", "<", "?.").contains(tokens.get(i + 1).text))
-                    return name.replace("`", "");
-            } else if (angles == 0 && (text.equals("{") || text.equals("=") || text.equals(":")))
-                break;
-        }
-        return name.replace("`", "");
+        return new Shape(Hashes.of(outside.toString()));
     }
 
     /** Границы блока-тела функции или null, если тела нет, оно задано через «=» или разбор не уверен. */

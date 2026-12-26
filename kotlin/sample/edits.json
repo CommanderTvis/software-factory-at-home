@@ -294,5 +294,29 @@
     "file": "build.gradle.kts",
     "from": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n",
     "to": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {\n        compilerOptions.languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3)\n        compilerOptions.extraWarnings.set(true)\n    }\n"
+  },
+  {
+    "name": "same-file-name",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/sub/Area.kt",
+    "text": "package logic\n\nfun elsewhere(): Int = 1\n"
+  },
+  {
+    "name": "same-jvm-name",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Named.kt",
+    "text": "@file:JvmName(\"LabelsKt\")\n\npackage logic\n\nfun named(): Int = 1\n"
+  },
+  {
+    "name": "class-as-facade",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Facade.kt",
+    "text": "package logic\n\nclass LabelsKt\n"
+  },
+  {
+    "name": "same-class-nested",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Dollar.kt",
+    "text": "package logic\n\nclass `Holder$Inner`\n\nclass Outer {\n    class Inner\n}\n\nclass `Outer$Inner`\n"
   }
 ]

@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 
 /// <param name="Jdk">JDK, которым компилирует сам проект. Ставит mise.</param>
 /// <param name="Tasks">Задачи Gradle: всё компилируемое, кроме тестов.</param>
-/// <param name="Line">Строка, которую правки <c>body</c>, <c>api</c> и <c>error</c> заменяют. {n} — число, своё у каждого запуска.</param>
-internal sealed record Subject(string Title, string Url, string Commit, string Jdk, string[] Tasks, string File, string Line, string Body, string Api, string Error)
+/// <param name="Line">Строка, которую правки <c>body</c>, <c>api</c>, <c>error</c> и <c>break</c> заменяют. После break не компилируются другие файлы. {n} — число, своё у каждого запуска.</param>
+internal sealed record Subject(string Title, string Url, string Commit, string Jdk, string[] Tasks, string File, string Line, string Body, string Api, string Error, string Break)
 {
     /// <summary>JDK, на котором работает сам Gradle.</summary>
     public const string GradleJdk = "temurin-25.0.5.1+2.0.LTS";
@@ -74,14 +74,14 @@ internal sealed record Subject(string Title, string Url, string Commit, string J
         Host.Run("git", ["-C", At(worktree), "clean", "-xffdq"]);
     }
 
-    /// <param name="kind">body, api, error или пусто: исходный файл.</param>
+    /// <param name="kind">body, api, error, break или пусто: исходный файл.</param>
     public void Edit(int worktree, string kind, int number)
     {
         var path = Path.Combine(At(worktree), File);
         var original = Host.Output("git", "-C", At(worktree), "show", $"HEAD:{File}");
         if (original.Split(Line + "\n").Length != 2)
             throw new Refusal($"{File}: строка для правки должна быть ровно одна: {Line}");
-        var replacement = kind switch { "body" => Body, "api" => Api, "error" => Error, "" => Line, _ => throw new Refusal($"нет правки {kind}") };
+        var replacement = kind switch { "body" => Body, "api" => Api, "error" => Error, "break" => Break, "" => Line, _ => throw new Refusal($"нет правки {kind}") };
         System.IO.File.WriteAllText(path, original.Replace(Line + "\n", replacement.Replace("{n}", $"{number}") + "\n"));
     }
 }

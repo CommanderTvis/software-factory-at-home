@@ -20,7 +20,7 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 - `subjects.json`: the measured projects, pinned by commit, and the edits made to them.
 - `measure.cs`, `lib/`: the measurement. Everything runs in one control group with a 14 GB limit. Memory is the sum of PSS over all processes at one moment, so a page shared by several processes counts once.
 - `worker/`: the prototype. A Java process that hosts the compiler through the public Build Tools API and speaks the protocol of our Roslyn worker. `plan.init.gradle` asks Gradle for the compiler arguments once.
-- `sample/`: a small three-module project and 44 edits for `verify.cs`. Each edit is there because it can fool a cache: a changed constant, a member that wins over an extension, two functions with one signature in different files.
+- `sample/`: a small three-module project and 48 edits for `verify.cs`. Each edit is there because it can fool a cache: a changed constant, a member that wins over an extension, two functions with one signature in different files.
 
 ## How a check works
 
@@ -32,8 +32,8 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 ## Where the incremental answer is not trusted
 
 - When it finds errors, the incremental compiler stops after the first round and may miss some. The module is compiled whole, unless the edit stays inside function bodies, where it cannot break other files.
-- It does not notice that a new declaration conflicts with one in an untouched file. Files that declare the same top-level names are compiled together.
 - It prints warnings only for the files it recompiled. The worker keeps the others from the earlier state.
+- If a library file is replaced under the same name, a new compiler instance is started: the old one keeps the previous file open.
 - If a source changes while it is being compiled, the answer is thrown away and the check starts again.
 
 The worker refuses, and Gradle has to answer, when a module has Java sources next to Kotlin, KSP or kapt, sources generated from other sources, or compiler options that point inside the worktree.

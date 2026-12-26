@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit;
  * какие файлы на самом деле читают скрипты сборки, снаружи не узнать.
  */
 final class Projects {
-    private record Known(String key, Plan plan, String refusal) {
+    /** @param refusal почему прототип не берётся за эту сборку; тогда плана нет */
+    private record Known(String key, List<String> sourceRoots, Plan plan, String refusal) {
     }
 
     private static final int KEPT = 16;
@@ -50,7 +51,8 @@ final class Projects {
             } catch (Plan.Unsupported reason) {
                 refusal = reason.getMessage();
             }
-            var fresh = new Known(key(root, files, plan == null ? List.of() : plan.sourceRoots, outside), plan, refusal);
+            var sourceRoots = Plan.sourceRoots(raw, root.toString());
+            var fresh = new Known(key(root, files, sourceRoots, outside), sourceRoots, plan, refusal);
             synchronized (known) {
                 known.addFirst(fresh);
                 if (known.size() > KEPT)
@@ -72,7 +74,7 @@ final class Projects {
             candidates = List.copyOf(known);
         }
         for (var candidate : candidates)
-            if (candidate.key.equals(key(root, files, candidate.plan == null ? List.of() : candidate.plan.sourceRoots, outside)))
+            if (candidate.key.equals(key(root, files, candidate.sourceRoots, outside)))
                 return candidate;
         return null;
     }
