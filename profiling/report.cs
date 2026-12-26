@@ -296,13 +296,12 @@ internal static class Page
             })]);
             return Column(i, way.Title, way.Own, numbers);
         }));
-        var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"checkbox\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
+        var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"radio\" name=\"project\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
-            + $"<div class=\"game\"><fieldset><legend>What is in your project?</legend>{choice}</fieldset>"
+            + $"<div class=\"game\"><fieldset><legend>What is your project?</legend>{choice}</fieldset>"
             + Slider(10, Conditions(parts), rows, "Compiling takes") + "</div>"
             + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
-            + "<li>if you tick several parts, their numbers are added up;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
             + $"<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
@@ -619,7 +618,7 @@ internal static class Page
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
         .subtitle{font-size:1.25rem;margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
-        .game fieldset{max-width:43rem;margin:8px auto 24px;padding:0;border:0}.game legend{padding:0;margin-bottom:4px}.game fieldset label{display:flex;align-items:center;gap:10px;padding-block:4px;cursor:pointer}.game [type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--link)}.game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+        .game fieldset{max-width:43rem;margin:8px auto 24px;padding:0;border:0}.game legend{padding:0;margin-bottom:4px}.game fieldset label{display:flex;align-items:center;gap:10px;padding-block:4px;cursor:pointer}.game [type=radio]{width:20px;height:20px;margin:0;accent-color:var(--link)}.game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
         .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
         .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.conditions{grid-row:2;grid-column:2/-1;margin:8px 0 -12px}.foot{grid-row:4;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
@@ -647,7 +646,7 @@ internal static class Page
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
-        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=checkbox]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=radio]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
         // Отмеченные части складываются: и числа, и кривые, каждая со своим весом.
         const pick=()=>loads.forEach(o=>{const on=o.parts.filter((_,i)=>!boxes.length||boxes[i].checked),sum=f=>on.reduce((v,p)=>v+f(p),0);
@@ -672,7 +671,7 @@ internal static class Page
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
         input.addEventListener('input',play);
         // Без единой части считать нечего, последняя отметка не снимается.
-        boxes.forEach(b=>b.addEventListener('change',()=>{if(!boxes.some(x=>x.checked))b.checked=true;pick();play()}));pick();play()});
+        boxes.forEach(b=>b.addEventListener('change',()=>{pick();play()}));pick();play()});
         const tip=document.getElementById('tip');
         const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
         const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
