@@ -1,212 +1,217 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Text;
-
-namespace Sfah.Compat;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 
 /// <summary>
 /// Сравнивает варианты компилятора со стоковым на настоящих командных строках. Сначала каждая команда проекта,
 /// затем случайные правки. Пути входов и выходов у всех вариантов одни и те же, поэтому результаты обязаны совпасть до байта.
 /// </summary>
-internal sealed class Differ(string work, string sdk, Options options)
+internal sealed class Differ(string sdk, string[] variants)
 {
-    private readonly int _runs = options.Get("runs", 1600);
-    private readonly int _jobs = options.Get("jobs", 3);
-    private readonly int _seed = options.Get("seed", 1);
-    private readonly string _only = options.Get("only", "");
-    private readonly int _number = options.Get("number", -1);
-    private readonly string[] _variants = options.Get("variants", "patched,traced").Split(',');
+    public const string Header = "sdk\tnumber\tproject\tcommand\tverdict\texit\tfiles\tcovers\tedit\tdetail\tok";
+    public const string Unedited = "none";
+    private const int Jobs = 3;
 
-    /// <summary>Одиночный прогон можно повторять, пока идёт большое сравнение.</summary>
-    private string Suffix => _number < 0 ? "" : "-one";
-
-    private readonly Lock _guard = new();
     private readonly ConcurrentDictionary<CscCommand, bool> _unstable = new();
+    private readonly ConcurrentDictionary<string, bool> _suppressors = new();
 
     private sealed record Job(int Number, CscCommand Command, bool Original);
 
-    public int Run()
+    /// <summary>Недостающие прогоны: готовые строки прерванного запуска не повторяются.</summary>
+    public void Run(int runs, Row[] known, StreamWriter rows)
     {
-        var commands = CscCommand.Load(work, sdk).Where(c => _only.Length == 0 || c.Project == _only).ToList();
-        // Два сравнения сразу писали бы в одни и те же папки и портили бы друг другу результаты.
-        Directory.CreateDirectory(Path.Combine(work, "run"));
-        using var guard = new FileStream(Path.Combine(work, "run", $"diff-{sdk}{Suffix}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var results = Path.Combine(work, "results");
-        Directory.CreateDirectory(results);
-        // Один прогон по номеру повторяется всегда и в общую таблицу не попадает.
-        var table = Path.Combine(results, _number < 0 ? $"diff-{sdk}-{_seed}.tsv" : $"one-{sdk}-{_seed}-{_number}-{DateTime.Now:HHmmss}.tsv");
-        // Прерванный запуск продолжается: строки с готовыми номерами не повторяются.
-        var known = File.Exists(table) ? File.ReadLines(table).Select(l => l.Split('\t')).Where(l => l.Length >= 7).ToList() : [];
-        var done = known.Select(l => int.Parse(l[0])).ToHashSet();
-
-        // Без правок от каждого проекта берётся не больше 40 команд вразбивку: у больших проектов сотни похожих маленьких сборок.
-        var originals = commands.GroupBy(c => c.Project)
-            .SelectMany(g => g.Where((_, i) => i * 40 / Math.Max(g.Count(), 40) != (i - 1) * 40 / Math.Max(g.Count(), 40) || i == 0 || g.Count() <= 40)).ToList();
-        var jobs = new List<Job>();
-        for (var i = 0; i < Math.Max(_runs, originals.Count); i++)
+        var (jobs, originals) = Plan(runs);
+        foreach (var row in known.Where(r => r["verdict"] == "unstable" && r["edit"] == Unedited))
+            _unstable[jobs[(int)row.Number("number")].Command] = true;
+        var done = known.Select(r => (int)r.Number("number")).ToHashSet();
+        Console.WriteLine($"{sdk}: прогонов {jobs.Count}, без правок {originals}, готово раньше {done.Count}");
+        var finished = done.Count;
+        Execute(jobs.Where(job => !done.Contains(job.Number)), row =>
         {
-            var command = i < originals.Count ? originals[i] : commands[new Random(Seed(i)).Next(commands.Count)];
-            if (!done.Contains(i) && (_number < 0 || i == _number))
-                jobs.Add(new Job(i, command, i < originals.Count));
-        }
-        foreach (var line in known.Where(l => l[3] == "unstable" && int.Parse(l[0]) < originals.Count))
-            _unstable[originals[int.Parse(line[0])]] = true;
-        Console.WriteLine($"{sdk}: команд {commands.Count} из {commands.Select(c => c.Project).Distinct().Count()} проектов, без правок {originals.Count}, прогонов {jobs.Count}, готово раньше {done.Count}");
-
-        using var stock = new Compiler(work, sdk, "stock", server: true);
-        using var fresh = new Compiler(work, sdk, "stock", server: false);
-        var others = _variants.Select(v => new Compiler(work, sdk, v, server: true)).ToArray();
-        var watch = Stopwatch.StartNew();
-        var finished = 0;
-        using (var writer = new StreamWriter(table, append: true))
-        {
-            var slots = new ConcurrentBag<int>(Enumerable.Range(0, _jobs));
-            Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = _jobs }, job =>
-            {
-                slots.TryTake(out var slot);
-                try
-                {
-                    var line = Execute(job, slot, stock, fresh, others);
-                    lock (_guard)
-                    {
-                        writer.WriteLine(string.Join('\t', line));
-                        writer.Flush();
-                        known.Add(line);
-                        if (line[3] != "same")
-                            Console.WriteLine(string.Join(" | ", line));
-                        if (++finished % 100 == 0)
-                            Console.WriteLine($"{sdk}: {finished}/{jobs.Count}, {watch.Elapsed.TotalMinutes:0.0} мин");
-                    }
-                }
-                finally
-                {
-                    slots.Add(slot);
-                }
-            });
-        }
-        foreach (var compiler in others.Append(stock))
-        {
-            if (!compiler.IsAlive)
-                Console.WriteLine($"{sdk}: сервер {compiler.Variant} завершился раньше времени");
-        }
-        foreach (var compiler in others)
-            compiler.Dispose();
-        return Summarize(known);
+            rows.WriteLine(row);
+            if (Interlocked.Increment(ref finished) % 100 == 0)
+                Console.WriteLine($"{DateTime.Now:HH:mm} {sdk}: {finished}/{jobs.Count}");
+            return true;
+        });
     }
 
-    private int Seed(int number) => unchecked((_seed * 1_000_003 + number) * 31 + sdk.Sum(c => c));
-
-    private string[] Execute(Job job, int slot, Compiler stock, Compiler fresh, Compiler[] others)
+    /// <summary>
+    /// Ищет намеренную ошибку до первого различия. Прогоны идут с конца, то есть с правок:
+    /// ошибка, которую видно только на неверном коде, на прогонах без правок не нашлась бы.
+    /// </summary>
+    public void Find(int runs, StreamWriter rows)
     {
-        var random = new Random(Seed(job.Number));
+        var (count, found) = (0, "");
+        Execute(Plan(runs).Jobs.AsEnumerable().Reverse(), row =>
+        {
+            if (found.Length > 0)
+                return false;
+            count++;
+            if (row.Split('\t')[4] == "diff")
+                found = row;
+            return found.Length == 0;
+        });
+        var cells = found.Split('\t');
+        rows.WriteLine(found.Length > 0 ? Row.Join(sdk, variants[0], count, cells[2], cells[3], cells[8], cells[9], 1) : Row.Join(sdk, variants[0], count, "", "", "", "", 0));
+    }
+
+    private (List<Job> Jobs, int Originals) Plan(int runs)
+    {
+        var commands = CscCommand.Load(sdk);
+        // Без правок от каждого проекта берётся не больше 40 команд вразбивку: у больших проектов сотни похожих маленьких сборок.
+        var originals = commands.GroupBy(c => c.Project).Select(g => g.ToArray())
+            .SelectMany(g => Enumerable.Range(0, Math.Min(g.Length, 40)).Select(i => g[i * g.Length / Math.Min(g.Length, 40)])).ToList();
+        return ([.. Enumerable.Range(0, Math.Max(runs, originals.Count))
+            .Select(i => new Job(i, i < originals.Count ? originals[i] : commands[Seeded(i).Next(commands.Count)], i < originals.Count))], originals.Count);
+    }
+
+    private Random Seeded(int number) => new(unchecked((1_000_003 + number) * 31 + sdk.Sum(c => c)));
+
+    /// <summary>Выполняет прогоны на одних и тех же серверах, пока <paramref name="report"/> не вернёт false.</summary>
+    private void Execute(IEnumerable<Job> jobs, Func<string, bool> report)
+    {
+        // Два сравнения сразу писали бы в одни и те же папки и портили бы друг другу результаты.
+        Directory.CreateDirectory(Work.At("run"));
+        using var guard = new FileStream(Work.At("run", "diff.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var stock = new Compiler(sdk, "stock", server: true);
+        var others = variants.Select(v => new Compiler(sdk, v, server: true)).ToArray();
+        try
+        {
+            var slots = new ConcurrentBag<int>(Enumerable.Range(0, Jobs));
+            Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Jobs }, (job, state) =>
+            {
+                slots.TryTake(out var slot);
+                var row = Execute(job, slot, stock, others);
+                slots.Add(slot);
+                lock (slots)
+                {
+                    if (!report(row))
+                        state.Stop();
+                }
+            });
+            // Без сервера csc молча собирает сам. Это тоже сравнение, но упавший сервер — уже различие.
+            if (others.Append(stock).FirstOrDefault(c => !c.IsAlive) is { } dead)
+                throw new Refusal($"{sdk}: сервер {dead.Variant} завершился раньше времени");
+        }
+        finally
+        {
+            foreach (var compiler in others)
+                compiler.Dispose();
+        }
+    }
+
+    private string Execute(Job job, int slot, Compiler stock, Compiler[] others)
+    {
+        var random = Seeded(job.Number);
         random.Next();
-        var directory = Path.Combine(work, "run", $"{sdk}{Suffix}-{slot}");
-        Directory.CreateDirectory(directory);
-        var output = Path.Combine(directory, "out");
+        var output = Path.Combine(Directory.CreateDirectory(Work.At("run", $"{sdk}-{slot}")).FullName, "out");
         var command = job.Command;
         var args = command.WriteTo(output);
         var added = new List<string>();
-        var description = "без правок";
+        var edits = new List<string>();
         try
         {
             if (!job.Original)
             {
-                var descriptions = new List<string>();
                 var source = random.Next(6) != 0;
                 if (!source || random.Next(5) == 0)
                 {
                     (args, var changed) = Mutator.EditOptions(command, args, random);
-                    descriptions.Add(changed);
+                    edits.Add(changed);
                 }
                 if (source)
-                    EditSources(command, args, slot, random, added, descriptions);
-                description = string.Join("; ", descriptions);
+                    EditSources(command, args, slot, random, added, edits);
             }
 
             // Без этого ключа в сборку попадают время и случайный MVID, и сравнивать байты нельзя.
             args = [.. args, "/deterministic+"];
-            // Анализаторы занимают большую часть времени, а патчи их не касаются: они работают в каждом четвёртом прогоне.
-            // Генераторы работают всегда.
-            if (job.Number % 4 != 0 && command.Project != "analyzers")
+            // Анализаторы занимают большую часть времени, а код проверяют те же самые: они работают в каждом четвёртом прогоне.
+            // Без них остаются генераторы и подавители предупреждений, этот режим меняет 0004.
+            var skipped = job.Number % 4 != 0 && command.Project != "analyzers";
+            if (skipped)
                 args = [.. args, "/skipanalyzers+"];
 
             var expected = stock.Run(command, args, output);
-            var verdict = "same";
-            var detail = "";
+            var covers = new List<string>();
+            if (skipped && command.Args.Any(HasSuppressor))
+                covers.Add("only suppressors");
+            // Программа для .NET Core тоже пишется с манифестом, хотя и называется .dll.
+            var program = args.LastOrDefault(a => CscCommand.Option(a, "target") is not null)?.EndsWith("exe") == true;
+            if (program && expected.ExitCode == 0 && !args.Any(a => new[] { "win32manifest", "win32res" }.Any(o => CscCommand.Option(a, o) is not null) || a.EndsWith("nowin32manifest")))
+                covers.Add("default manifest");
+
+            var (verdict, detail) = ("same", new List<string>());
             foreach (var compiler in others)
             {
                 var actual = compiler.Run(command, args, output);
                 var differences = expected.Differences(actual);
-                if (differences.Count == 0)
+                var one = Judge(job, args, expected, differences, compiler.Variant, output);
+                if (one == "same")
                     continue;
-                // Проверка тел идёт параллельно, и предупреждения одного места csc выводит в случайном порядке.
-                if (_number >= 0)
-                    Keep(job, command, args, added, expected, actual, compiler, stock, output);
-                if (differences is [Result.Order])
-                {
-                    if (verdict == "same")
-                        verdict = "order";
-                    detail += $"{compiler.Variant}: {Result.Order}; ";
-                    continue;
-                }
-                // Если стоковый csc на этой команде уже не повторил сам себя, выяснять это снова незачем.
-                if (_unstable.ContainsKey(command))
-                {
-                    if (verdict != "diff")
-                        verdict = "unstable";
-                    detail += $"{compiler.Variant}: {string.Join(", ", differences)}; ";
-                    continue;
-                }
-                // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой,
-                // сервер держит загруженной другую версию генератора. Хеши строк меняются только с процессом, поэтому каждый
-                // повтор идёт в новом процессе, без сервера.
-                var stable = true;
-                for (var i = 0; i < 20 && stable; i++)
-                    stable = expected.Differences(fresh.Run(command, args, output)) is [] or [Result.Order];
-                if (stable)
-                {
-                    verdict = "diff";
-                }
-                else
-                {
-                    // Сток не повторяет сам себя. Совпадением считается общий результат среди запусков в новых процессах.
-                    // Если же и новые процессы стокового все разные, общего результата не будет.
-                    var stocks = Enumerable.Range(0, 3).Select(_ => fresh.Run(command, args, output)).ToArray();
-                    var varied = stocks[0].Differences(stocks[1]).Count > 0 && stocks[1].Differences(stocks[2]).Count > 0;
-                    var direct = new Compiler(work, sdk, compiler.Variant, server: false);
-                    if (!varied && Enumerable.Range(0, 3).Any(_ => direct.Run(command, args, output) is var again && stocks.Any(s => s.Differences(again) is [] or [Result.Order])))
-                        continue;
-                    if (varied && job.Original)
-                        _unstable[command] = true;
-                    if (verdict != "diff")
-                        verdict = "unstable";
-                }
-                detail += $"{compiler.Variant}: {string.Join(", ", differences)}; ";
-                Keep(job, command, args, added, expected, actual, compiler, stock, output);
+                detail.Add($"{compiler.Variant}: {string.Join(", ", differences)}");
+                if (one is "diff" or "unstable")
+                    Keep(job, args, added, expected, actual, compiler, stock, output);
+                if (Array.IndexOf(Verdicts, one) > Array.IndexOf(Verdicts, verdict))
+                    verdict = one;
             }
-            return
-            [
-                job.Number.ToString(), command.Project, command.Name, verdict, expected.ExitCode.ToString(),
-                expected.Files.Count.ToString(), Clean(description), Clean(detail), expected.Seconds.ToString("0.00"),
-                expected.Output.Split('\n').Count(l => l.Length > 0).ToString(),
-            ];
+            return Row.Join(sdk, job.Number, command.Project, command.Name, verdict, expected.ExitCode, expected.Files.Count, string.Join(", ", covers),
+                job.Original ? Unedited : string.Join("; ", edits), string.Join("; ", detail), verdict == "diff" ? 0 : 1);
         }
         finally
         {
             foreach (var file in added)
                 File.Delete(file);
         }
-
-        static string Clean(string text) => text.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
     }
 
-    /// <summary>Испорченный файл лежит рядом с исходным, чтобы на него действовали те же .editorconfig.</summary>
-    private static void EditSources(CscCommand command, string[] args, int slot, Random random, List<string> added, List<string> descriptions)
+    /// <summary>От лучшего к худшему.</summary>
+    private static readonly string[] Verdicts = ["same", "order", "unstable", "diff"];
+
+    private string Judge(Job job, string[] args, Result expected, List<string> differences, string variant, string output)
     {
-        var intermediate = Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar;
+        // Проверка тел идёт параллельно, и предупреждения одного места csc выводит в случайном порядке.
+        if (differences is [] or [Result.Order])
+            return differences.Count == 0 ? "same" : "order";
+        // Если стоковый csc на этой команде уже не повторил сам себя, выяснять это снова незачем.
+        if (_unstable.ContainsKey(job.Command))
+            return "unstable";
+        // Стоковый csc тоже бывает нестабилен: генератор выводит код в порядке хешей, анализаторы соревнуются между собой,
+        // сервер держит загруженной другую версию генератора. Хеши строк меняются только с процессом, поэтому каждый
+        // повтор идёт в новом процессе, без сервера.
+        using var fresh = new Compiler(sdk, "stock", server: false);
+        Result Again(Compiler compiler) => compiler.Run(job.Command, args, output);
+        if (Enumerable.Range(0, 20).All(_ => expected.IsLike(Again(fresh))))
+            return "diff";
+        // Сток не повторяет сам себя. Совпадением считается общий результат среди запусков в новых процессах.
+        // Если же и новые процессы стокового все разные, общего результата не будет.
+        var stocks = Enumerable.Range(0, 3).Select(_ => Again(fresh)).ToArray();
+        var varied = stocks[0].Differences(stocks[1]).Count > 0 && stocks[1].Differences(stocks[2]).Count > 0;
+        using var direct = new Compiler(sdk, variant, server: false);
+        if (!varied && Enumerable.Range(0, 3).Any(_ => Again(direct) is var again && stocks.Any(again.IsLike)))
+            return "same";
+        if (varied && job.Original)
+            _unstable[job.Command] = true;
+        return "unstable";
+    }
+
+    /// <summary>Есть ли в сборке анализаторов подавитель предупреждений: он остаётся и с /skipanalyzers.</summary>
+    private bool HasSuppressor(string arg) => (CscCommand.Option(arg, "analyzer") ?? CscCommand.Option(arg, "a")) is { } path && _suppressors.GetOrAdd(path, _ =>
+    {
+        if (!File.Exists(path))
+            return false;
+        using var image = new PEReader(File.OpenRead(path));
+        if (!image.HasMetadata)
+            return false;
+        var reader = image.GetMetadataReader();
+        return reader.TypeReferences.Any(t => reader.GetString(reader.GetTypeReference(t).Name) == "DiagnosticSuppressor");
+    });
+
+    /// <summary>Испорченный файл лежит рядом с исходным, чтобы на него действовали те же .editorconfig.</summary>
+    private static void EditSources(CscCommand command, string[] args, int slot, Random random, List<string> added, List<string> edits)
+    {
         var sources = Enumerable.Range(0, args.Length)
             .Where(i => args[i].Trim('"').EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !args[i].Contains(':') && File.Exists(command.FullPath(args[i])))
-            .Where(i => !command.FullPath(args[i]).Contains(intermediate)).ToArray();
+            .Where(i => !command.FullPath(args[i]).Contains("/obj/")).ToArray();
         for (var count = Math.Min(sources.Length, random.Next(4) == 0 ? 3 : 1); count > 0; count--)
         {
             var index = sources[random.Next(sources.Length)];
@@ -218,43 +223,25 @@ internal sealed class Differ(string work, string sdk, Options options)
             File.WriteAllText(copy, text);
             added.Add(copy);
             args[index] = $"\"{copy}\"";
-            descriptions.Add($"{Path.GetFileName(original)}: {description}");
+            edits.Add($"{Path.GetFileName(original)}: {description}");
         }
     }
 
     /// <summary>Сохраняет расхождение целиком: аргументы, испорченные файлы и оба результата.</summary>
-    private void Keep(Job job, CscCommand command, string[] args, List<string> added, Result expected, Result actual, Compiler compiler, Compiler stock, string output)
+    private void Keep(Job job, string[] args, List<string> added, Result expected, Result actual, Compiler compiler, Compiler stock, string output)
     {
-        var target = Path.Combine(work, "diffs", $"{sdk}-{_seed}-{job.Number}");
-        Directory.CreateDirectory(target);
-        File.WriteAllText(Path.Combine(target, "cwd"), command.Directory);
+        var target = Directory.CreateDirectory(Work.At("diffs", $"{sdk}-{job.Number}-{compiler.Variant}")).FullName;
+        File.WriteAllText(Path.Combine(target, "cwd"), job.Command.Directory);
+        File.WriteAllText(Path.Combine(target, "output"), output);
         File.WriteAllLines(Path.Combine(target, "args.rsp"), args);
         foreach (var file in added)
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
-        File.WriteAllText(Path.Combine(target, "stock.txt"), expected.Output, Encoding.UTF8);
-        File.WriteAllText(Path.Combine(target, compiler.Variant + ".txt"), actual.Output, Encoding.UTF8);
-        foreach (var one in new[] { stock, compiler })
+        foreach (var (one, result) in new[] { (stock, expected), (compiler, actual) })
         {
-            one.Run(command, args, output);
-            var copy = Path.Combine(target, one.Variant);
-            if (Directory.Exists(copy))
-                Directory.Delete(copy, recursive: true);
-            Directory.Move(output, copy);
+            File.WriteAllText(Path.Combine(target, one.Variant + ".txt"), result.Output);
+            one.Run(job.Command, args, output);
+            Host.Delete(Path.Combine(target, one.Variant));
+            Directory.Move(output, Path.Combine(target, one.Variant));
         }
-    }
-
-    private int Summarize(List<string[]> lines)
-    {
-        var different = lines.Count(l => l[3] == "diff");
-        Console.WriteLine($"""
-            {sdk}: прогонов {lines.Count}, варианты {string.Join(", ", _variants)}
-              совпали: {lines.Count(l => l[3] == "same")}
-              совпали, кроме порядка строк вывода: {lines.Count(l => l[3] == "order")}
-              различаются: {different}
-              нестабилен сам стоковый csc: {lines.Count(l => l[3] == "unstable")}
-              из них без правок: {lines.Count(l => l[6] == "без правок")}, с правками: {lines.Count(l => l[6] != "без правок")}
-              csc завершился успешно: {lines.Count(l => l[4] == "0")}, с ошибками: {lines.Count(l => l[4] != "0")}
-            """);
-        return different == 0 ? 0 : 1;
     }
 }

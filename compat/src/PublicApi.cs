@@ -3,13 +3,15 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
-
-namespace Sfah.Compat;
+using System.Text.RegularExpressions;
 
 /// <summary>Сравнивает то, что видят у сборок компилятора анализаторы и генераторы: личность сборки, открытый API, ресурсы.</summary>
-internal static class PublicApi
+internal static partial class PublicApi
 {
-    private const string Image = "код", Hidden = "внутренний API";
+    [GeneratedRegex(@">d__\d+")]
+    private static partial Regex StateMachine();
+
+    private const string Image = "code", Hidden = "internal API";
 
     // Эти атрибуты на работу не влияют: сведения о владельце, доступ для библиотеки моков, подсказка для поиска ресурсов.
     private static readonly string[] Cosmetic = ["AssemblyCompany", "AssemblyCopyright", "AssemblyMetadata", "DynamicProxyGenAssembly2", "NeutralResourcesLanguage"];
@@ -17,25 +19,31 @@ internal static class PublicApi
     // Номера лямбд и локальных функций сдвигаются от любой правки.
     private static readonly string[] Generated = ["<>", ">b__", ">g__", ">d__", "<RegexGenerator_g>", "<PrivateImplementationDetails>"];
 
-    public static int Compare(string work, string sdk)
+    public const string Header = "sdk\tassembly\tsection\tchange\tcount\ttext\tok";
+
+    /// <summary>По строке на раздел с числом записей в стоковой сборке и по строке на каждую пропавшую и добавленную запись.</summary>
+    public static void Compare(string sdk, StreamWriter rows)
     {
-        var failed = false;
         foreach (var name in new[] { "Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.CSharp.dll" })
         {
-            var stock = Describe(Path.Combine(work, "compilers", sdk, "stock", name));
-            var patched = Describe(Path.Combine(work, "compilers", sdk, "patched", name));
+            var stock = Describe(Path.Combine(Variants.DirectoryOf(sdk, "stock"), name));
+            var patched = Describe(Path.Combine(Variants.DirectoryOf(sdk, "patched"), name));
             foreach (var section in stock.Keys)
             {
                 // Внутренние члены патчи добавлять могут, их список приводится для сведения.
                 string[] Only(string[] lines) => [.. lines.Where(l => section != Hidden || !Generated.Any(l.Contains))];
                 var (gone, extra) = (Only([.. stock[section].Except(patched[section])]), Only([.. patched[section].Except(stock[section])]));
-                Console.WriteLine($"{sdk} {name} {section}: в стоковой {stock[section].Count}, пропало {gone.Length}, добавилось {extra.Length}");
-                foreach (var line in gone.Order(StringComparer.Ordinal).Select(l => "  - " + l).Concat(extra.Order(StringComparer.Ordinal).Select(l => "  + " + l)))
-                    Console.WriteLine(line);
-                failed |= section is not (Image or Hidden) && gone.Concat(extra).Any(l => !Cosmetic.Any(l.Contains));
+                rows.WriteLine(Row.Join(sdk, name, section, "stock", stock[section].Count, "", 1));
+                Write("removed", gone);
+                Write("added", extra);
+
+                void Write(string change, string[] lines)
+                {
+                    foreach (var line in lines.Order(StringComparer.Ordinal))
+                        rows.WriteLine(Row.Join(sdk, name, section, change, 1, line, section is Image or Hidden || Cosmetic.Any(line.Contains) ? 1 : 0));
+                }
             }
         }
-        return failed ? 1 : 0;
     }
 
     private static Dictionary<string, HashSet<string>> Describe(string path)
@@ -47,7 +55,7 @@ internal static class PublicApi
             (new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), new HashSet<string>());
 
         identity.Add(AssemblyName.GetAssemblyName(path).FullName);
-        image.Add(pe.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory.Size > 0 ? "готовый машинный код (ReadyToRun)" : "только IL");
+        image.Add(pe.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory.Size > 0 ? "machine code (ReadyToRun)" : "IL only");
         foreach (var handle in reader.AssemblyReferences)
         {
             var reference = reader.GetAssemblyReference(handle);
@@ -57,7 +65,7 @@ internal static class PublicApi
         foreach (var handle in reader.ExportedTypes)
         {
             var type = reader.GetExportedType(handle);
-            visible.Add($"перенаправление {reader.GetString(type.Namespace)}.{reader.GetString(type.Name)}");
+            visible.Add($"forwarded {reader.GetString(type.Namespace)}.{reader.GetString(type.Name)}");
         }
 
         foreach (var handle in reader.TypeDefinitions)
@@ -83,7 +91,7 @@ internal static class PublicApi
                 into.Add($"{method.Attributes} {member} [{string.Join(", ", parameters.Select(p => $"{p.SequenceNumber} {reader.GetString(p.Name)} {p.Attributes}{Constant(p.GetDefaultValue())}"))}]");
                 AddAttributes(method.GetCustomAttributes(), member, into);
                 foreach (var parameter in parameters)
-                    AddAttributes(parameter.GetCustomAttributes(), $"{member} параметр {parameter.SequenceNumber}", into);
+                    AddAttributes(parameter.GetCustomAttributes(), $"{member} parameter {parameter.SequenceNumber}", into);
             }
             foreach (var field in type.GetFields().Select(reader.GetFieldDefinition))
             {
@@ -118,8 +126,8 @@ internal static class PublicApi
 
         return new()
         {
-            ["личность"] = identity, [Image] = image, ["атрибуты сборки"] = attributes, ["ссылки"] = references,
-            ["открытый API"] = visible, [Hidden] = hidden, ["ресурсы"] = resources,
+            ["identity"] = identity, [Image] = image, ["assembly attributes"] = attributes, ["references"] = references,
+            ["public API"] = visible, [Hidden] = hidden, ["resources"] = resources,
         };
 
         // Имя с угловыми скобками или внутренний базовый тип наружу не видны.
@@ -159,7 +167,8 @@ internal static class PublicApi
                 var value = reader.GetBlobReader(attribute.Value);
                 var bytes = value.ReadBytes(value.Length);
                 var text = string.Concat(bytes.Select(b => b is >= 32 and < 127 ? ((char)b).ToString() : $"\\{b:x2}"));
-                into.Add($"{owner} [{names.Name(type, default)}({text})]");
+                // Номер автомата async-метода в имени его типа сдвигается от любой правки файла.
+                into.Add($"{owner} [{names.Name(type, default)}({StateMachine().Replace(text, ">d__N")})]");
             }
         }
     }

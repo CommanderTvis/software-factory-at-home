@@ -1,15 +1,12 @@
-namespace Sfah.Compat;
-
 /// <summary>Один вызов csc, записанный compat/capture.targets во время обычной сборки.</summary>
 internal sealed record CscCommand(string Project, string Name, string Directory, string[] Args)
 {
     private static readonly string[] Outputs = ["out", "refout", "pdb", "doc", "generatedfilesout", "errorlog"];
 
-    public static List<CscCommand> Load(string work, string sdk)
+    public static List<CscCommand> Load(string sdk, string only = "*")
     {
         var result = new List<CscCommand>();
-        var root = Path.Combine(work, "commands", sdk);
-        foreach (var project in System.IO.Directory.GetDirectories(root).Order(StringComparer.Ordinal))
+        foreach (var project in System.IO.Directory.GetDirectories(Work.At("commands", sdk), only).Order(StringComparer.Ordinal))
         {
             var seen = new HashSet<string>();
             foreach (var file in System.IO.Directory.GetFiles(project, "*.txt"))

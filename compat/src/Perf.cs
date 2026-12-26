@@ -1,69 +1,64 @@
 using System.Diagnostics;
-using System.Globalization;
-
-namespace Sfah.Compat;
 
 /// <summary>
-/// Цена патчей на обычной компиляции: время и пиковая память отдельного процесса csc и время в прогретом сервере.
-/// clean и patched собраны одним скриптом и различаются только патчами. stock — то, с чем сравнит пользователь.
+/// Цена патчей на обычной компиляции: время и пиковая память отдельного процесса csc и прогретого сервера.
+/// clean и patched собраны одной программой и различаются только патчами. stock — то, с чем сравнит пользователь.
 /// </summary>
-internal sealed class Perf(string work, string sdk, Options options)
+internal static class Perf
 {
+    public const string Header = "sdk\tproject\tfiles\tmode\tvariant\tround\tseconds\tcpu_s\tpeak_mb";
+    public const int Rounds = 15;
+
     // Маленький, средний и большой проект, которые есть у каждой версии SDK.
-    private const string DefaultCommands = "Dapper/net8.0,Newtonsoft.Json/net8.0,EFCore/net10.0";
+    private static readonly string[] Wanted = ["Dapper net8.0", "Newtonsoft.Json net8.0", "EFCore net10.0"];
 
-    private readonly string[] variants = options.Get("variants", "stock,clean,patched,traced").Split(',');
+    private static readonly string[] Compared = ["stock", "clean", "patched", "traced"];
 
-    public int Run()
+    public static void Measure(string sdk, Row[] known, StreamWriter rows)
     {
-        var repeat = options.Get("repeat", 7);
-        var wanted = options.Get("commands", DefaultCommands).Split(',', StringSplitOptions.RemoveEmptyEntries);
-        var commands = CscCommand.Load(work, sdk).Where(c => wanted.Contains(c.Name.Replace(' ', '/'))).DistinctBy(c => c.Name).ToList();
-        var output = Path.Combine(work, "run", "perf", "out");
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        Console.WriteLine($"{sdk}: медианы {repeat} замеров; отдельный процесс: секунды, секунды процессора, МБ; прогретый сервер: секунды");
-
-        foreach (var command in commands)
+        var output = Path.Combine(Directory.CreateDirectory(Work.At("run", "perf")).FullName, "out");
+        foreach (var name in Wanted.Where(name => known.All(row => row["project"] != name)))
         {
+            var command = CscCommand.Load(sdk).FirstOrDefault(c => c.Name == name) ?? throw new Refusal($"{sdk}: нет команды {name}, мерить нечего");
             var args = command.WriteTo(output);
-            var cold = variants.ToDictionary(v => v, _ => new List<double[]>());
-            var warm = variants.ToDictionary(v => v, _ => new List<double>());
-            var compilers = variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: false));
+            var lines = new List<string>();
+            void Add(string mode, string variant, int round, double seconds, double cpu, double peak) =>
+                lines.Add(Row.Join(sdk, name, command.Sources().Count(), mode, variant, round, Math.Round(seconds, 3), Math.Round(cpu, 2), Math.Round(peak, 1)));
+
             // Варианты чередуются, чтобы помехи машины доставались всем поровну.
-            for (var i = 0; i < repeat; i++)
+            for (var round = 0; round < Rounds; round++)
             {
-                foreach (var variant in variants.Skip(i % variants.Length).Concat(variants.Take(i % variants.Length)))
-                    cold[variant].Add(Measure(compilers[variant], command, args, output));
+                foreach (var variant in Turn(round))
+                {
+                    var (seconds, cpu, peak) = Cold(new Compiler(sdk, variant, server: false), command, args, output);
+                    Add("process", variant, round, seconds, cpu, peak);
+                }
             }
-            var servers = variants.ToDictionary(v => v, v => new Compiler(work, sdk, v, server: true));
-            for (var i = 0; i < repeat * 2 + 8; i++)
+            var servers = Compared.ToDictionary(v => v, v => new Compiler(sdk, v, server: true));
+            // Первые компиляции прогревают JIT.
+            for (var round = -8; round < Rounds; round++)
             {
-                foreach (var variant in variants.Skip(i % variants.Length).Concat(variants.Take(i % variants.Length)))
+                foreach (var variant in Turn(round + 8))
                 {
                     var result = servers[variant].Run(command, args, output);
                     if (result.ExitCode != 0)
-                        throw new InvalidOperationException($"{command.Name}: csc завершился с кодом {result.ExitCode}, мерить нечего");
-                    // Первые компиляции прогревают JIT.
-                    if (i >= 8)
-                        warm[variant].Add(result.Seconds);
+                        throw new Refusal($"{name}: csc завершился с кодом {result.ExitCode}, мерить нечего");
+                    if (round >= 0)
+                        Add("server", variant, round, result.Seconds, 0, servers[variant].PeakMemory);
                 }
             }
             foreach (var server in servers.Values)
                 server.Dispose();
-
-            Console.WriteLine($"{command.Project} {command.Name}, файлов {command.Sources().Count()}");
-            foreach (var variant in variants)
-            {
-                double Cold(int column) => Median(cold[variant].Select(m => m[column]));
-                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  {variant,-8} {Cold(0),6:0.00} с {Cold(1),6:0.00} с CPU {Cold(2) / 1024,6:0} МБ | {Median(warm[variant]),6:0.000} с (мин {warm[variant].Min():0.000})"));
-            }
+            // Проект записывается целиком: по нему прерванный запуск видит, что готово.
+            rows.WriteLine(string.Join('\n', lines));
+            Console.WriteLine($"{sdk} {name}: замерен");
         }
-        return commands.Count == wanted.Length ? 0 : 1;
     }
 
+    private static IEnumerable<string> Turn(int round) => Compared.Skip(round % Compared.Length).Concat(Compared.Take(round % Compared.Length));
+
     /// <summary>Память и время процессора опрашиваются, пока процесс жив: после завершения ядро их уже не сообщает.</summary>
-    private static double[] Measure(Compiler compiler, CscCommand command, string[] args, string output)
+    private static (double Seconds, double Cpu, double Peak) Cold(Compiler compiler, CscCommand command, string[] args, string output)
     {
         Directory.CreateDirectory(Path.Combine(output, "ref"));
         File.WriteAllLines(output + ".rsp", args);
@@ -73,8 +68,7 @@ internal sealed class Perf(string work, string sdk, Options options)
         process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        long peak = 0;
-        var cpu = 0.0;
+        var (cpu, peak) = (0.0, 0L);
         while (!process.WaitForExit(5))
         {
             process.Refresh();
@@ -89,14 +83,6 @@ internal sealed class Perf(string work, string sdk, Options options)
             }
         }
         var seconds = watch.Elapsed.TotalSeconds;
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"{command.Name}: csc завершился с кодом {process.ExitCode}, мерить нечего");
-        return [seconds, cpu, peak / 1024.0];
-    }
-
-    private static double Median(IEnumerable<double> values)
-    {
-        var sorted = values.Order().ToArray();
-        return sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
+        return process.ExitCode == 0 ? (seconds, cpu, peak / 1048576.0) : throw new Refusal($"{command.Name}: csc завершился с кодом {process.ExitCode}, мерить нечего");
     }
 }

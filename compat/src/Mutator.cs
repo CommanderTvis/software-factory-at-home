@@ -1,7 +1,5 @@
 using System.Text.RegularExpressions;
 
-namespace Sfah.Compat;
-
 /// <summary>Случайные правки кода и параметров компиляции. Одно и то же зерно даёт одну и ту же правку.</summary>
 internal static partial class Mutator
 {
@@ -45,9 +43,9 @@ internal static partial class Mutator
     }
 
     private static readonly string[] Names =
-        ["удалён токен", "повторён токен", "переставлены токены", "другое имя", "другой литерал", "другой тип", "другой модификатор", "другой оператор",
-         "удалена строка", "повторена строка", "переставлены строки", "удалён блок строк", "вставлен оператор", "вставлен член", "удалён символ",
-         "обрезан файл", "удалён using", "вставлен комментарий"];
+        ["token deleted", "token repeated", "tokens swapped", "other name", "other literal", "other type", "other modifier", "other operator",
+         "line deleted", "line repeated", "lines swapped", "lines deleted", "statement added", "member added", "character deleted",
+         "file cut", "using deleted", "comment added"];
 
     private static string? Edit(string text, int kind, Random random)
     {
@@ -120,13 +118,13 @@ internal static partial class Mutator
                 if (references.Length == 0)
                     goto default;
                 var gone = references[random.Next(references.Length)];
-                return ([.. args.Where((_, i) => i != gone)], "без ссылки " + Path.GetFileName(args[gone].Trim('"')));
+                return ([.. args.Where((_, i) => i != gone)], "without reference " + Path.GetFileName(args[gone].Trim('"')));
             case 1:
                 var sources = Enumerable.Range(0, args.Length).Where(i => args[i].EndsWith(".cs") && !args[i].Contains(':')).ToArray();
                 if (sources.Length < 2)
                     goto default;
                 var file = sources[random.Next(sources.Length)];
-                return ([.. args.Where((_, i) => i != file)], "без файла " + Path.GetFileName(args[file]));
+                return ([.. args.Where((_, i) => i != file)], "without file " + Path.GetFileName(args[file]));
             default:
                 var flag = flags[random.Next(flags.Length)];
                 return ([.. args, flag], flag);

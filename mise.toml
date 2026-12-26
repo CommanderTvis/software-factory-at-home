@@ -147,7 +147,12 @@ run = ["dotnet build profiling/areas-doc.cs -p:UseSharedCompilation=false -v q -
 
 [tasks.compat]
 description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
-run = "compat/run.sh"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file compat/compat.cs --"
+
+[tasks."compat:report"]
+description = "compat/RESULTS.md по compat/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file compat/report.cs --"
 
 [tasks."bench:roi"]
 description = "Построить docs/ROI.md по bench/results: -- --check сверить, -- --measure сначала домерить недостающее"

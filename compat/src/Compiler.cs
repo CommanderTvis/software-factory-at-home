@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Sfah.Compat;
-
 /// <summary>Что получилось у компилятора: код возврата, вывод и все записанные файлы.</summary>
 internal sealed record Result(int ExitCode, string Output, SortedDictionary<string, string> Files, double Seconds)
 {
@@ -12,9 +10,9 @@ internal sealed record Result(int ExitCode, string Output, SortedDictionary<stri
     {
         var result = new List<string>();
         if (ExitCode != other.ExitCode)
-            result.Add($"код возврата {ExitCode} и {other.ExitCode}");
+            result.Add($"exit code {ExitCode} and {other.ExitCode}");
         if (Output != other.Output)
-            result.Add(Lines(this).SequenceEqual(Lines(other)) ? Order : "диагностики");
+            result.Add(Lines(this).SequenceEqual(Lines(other)) ? Order : "diagnostics");
         foreach (var name in Files.Keys.Union(other.Files.Keys))
         {
             if (Files.GetValueOrDefault(name) != other.Files.GetValueOrDefault(name))
@@ -25,8 +23,11 @@ internal sealed record Result(int ExitCode, string Output, SortedDictionary<stri
         static IEnumerable<string> Lines(Result one) => one.Output.Split('\n').Order(StringComparer.Ordinal);
     }
 
+    /// <summary>Совпадает, если не смотреть на порядок строк вывода.</summary>
+    public bool IsLike(Result other) => Differences(other) is [] or [Order];
+
     /// <summary>Строки вывода те же, но в другом порядке.</summary>
-    public const string Order = "порядок диагностик";
+    public const string Order = "order of diagnostics";
 }
 
 /// <summary>
@@ -40,19 +41,15 @@ internal sealed class Compiler : IDisposable
     private readonly Process? _server;
     private int _disposed;
 
-    public Compiler(string work, string sdk, string variant, bool server)
+    public Compiler(string sdk, string variant, bool server)
     {
         Variant = variant;
-        _directory = Path.Combine(work, "compilers", sdk, variant);
+        _directory = Variants.DirectoryOf(sdk, variant);
         if (!server)
             return;
-        LogFile = Path.Combine(work, "logs", $"server-{sdk}-{variant}.log");
-        Directory.CreateDirectory(Path.GetDirectoryName(LogFile)!);
-        File.Delete(LogFile);
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add(Path.Combine(_directory, "VBCSCompiler.dll"));
         start.ArgumentList.Add("-pipename:" + _pipe);
-        start.Environment["RoslynCommandLineLogFile"] = LogFile;
         // Несколько серверов рядом: куча на процессор каждому не нужна, а потолок бережёт машину.
         start.Environment["DOTNET_gcServer"] = "0";
         start.Environment["DOTNET_GCHeapHardLimit"] = "0x100000000";
@@ -67,9 +64,17 @@ internal sealed class Compiler : IDisposable
 
     public string Variant { get; }
 
-    public string? LogFile { get; }
-
     public bool IsAlive => _server is { HasExited: false };
+
+    /// <summary>Пик памяти сервера за всё время, МБ.</summary>
+    public double PeakMemory
+    {
+        get
+        {
+            _server!.Refresh();
+            return _server.PeakWorkingSet64 / 1048576.0;
+        }
+    }
 
     public Result Run(CscCommand command, string[] args, string output)
     {
