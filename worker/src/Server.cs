@@ -77,7 +77,9 @@ internal sealed class Server(CompilerHost host, string pipe)
 
     private Response Dispatch(Request request, CancellationToken cancellationToken) => request.Op switch
     {
-        "compile" => host.OnCompilerThread(() => host.Compile(request, cancellationToken)),
+        "compile" => host.Outputs.Note(request, host.OnCompilerThread(() => host.Compile(request, cancellationToken))),
+        "prepare" => host.Outputs.Prepare(request, cancellationToken),
+        "record" => host.Outputs.Record(request),
         "check" => host.Check(request, cancellationToken),
         "verify" => host.Verify(request, cancellationToken),
         "cancel" => Cancel(request),

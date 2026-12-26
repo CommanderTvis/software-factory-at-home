@@ -1,0 +1,7 @@
+<Project>
+  <UsingTask TaskName="Sfah.Worker.CollectInputs" AssemblyFile="$(MSBuildThisFileDirectory)sfah-worker-roslyn.dll" />
+  <!-- Проект с несколькими target framework: внешний проект сам выбирает их, и его импорты тоже входы. -->
+  <Target Name="SfahRecord" AfterTargets="DispatchToInnerBuilds" Condition="'$(MSBuildRestoreSessionId)' == ''">
+    <CollectInputs Project="$(MSBuildProjectFullPath)" Output="$(SfahRecordDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).outer" DotnetRoot="$(NetCoreRoot)" />
+  </Target>
+</Project>

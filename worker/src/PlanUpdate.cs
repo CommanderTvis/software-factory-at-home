@@ -17,6 +17,9 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
     /// <summary>Проекты, о которых пришлось спросить MSBuild.</summary>
     public HashSet<string> Asked { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Не спрашивать MSBuild: если без него не обойтись, ответа нет.</summary>
+    public bool Offline { get; init; }
+
     private readonly string _target = Portable(target, root);
 
     private static string Portable(string path, string root) => path.Replace(root, ProjectPlans.RootMark, StringComparison.Ordinal).Replace('\\', '/');
@@ -61,6 +64,8 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
         var state = new PlanState(projects, old.Inputs, files, "");
         if (affected.Count == 0)
             return state;
+        if (Offline)
+            return null;
         var first = Refresh(state, affected);
         if (first is null || first.Errors.Length > 0)
             return first;

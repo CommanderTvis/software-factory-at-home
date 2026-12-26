@@ -1,0 +1,66 @@
+<Project>
+  <!--
+    Подключается в обычную сборку, которую запускает sfah test, через переменную окружения CustomAfterMicrosoftCommonTargets.
+    Записывает для каждой компиляции то же, что sfah-capture.targets, и чем запускать тесты проекта.
+  -->
+  <UsingTask TaskName="Sfah.Worker.CollectInputs" AssemblyFile="$(MSBuildThisFileDirectory)sfah-worker-roslyn.dll" />
+  <PropertyGroup>
+    <!-- Аргументы csc известны, только когда задача Csc выполняется, поэтому CoreCompile идёт всегда. Готовый результат воркер берёт из кэша. -->
+    <NonExistentFile>__NonExistentSubDir__/__NonExistentFile__</NonExistentFile>
+    <ProvideCommandLineArgs>true</ProvideCommandLineArgs>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SfahRecordShim)' != '' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CscToolExe)' == '' And '$(CscToolPath)' == '' And '$(RoslynCompilerType)' != 'Custom'">
+    <CscToolPath>$([System.IO.Path]::GetDirectoryName('$(SfahRecordShim)'))</CscToolPath>
+    <CscToolExe>$([System.IO.Path]::GetFileName('$(SfahRecordShim)'))</CscToolExe>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <CscEnvironment Condition="'$(CscEnvironment)' != ''">$(CscEnvironment);</CscEnvironment>
+    <CscEnvironment>$(CscEnvironment)SFAH_SDK_DIR=$(MSBuildToolsPath)</CscEnvironment>
+  </PropertyGroup>
+
+  <!-- Подмену мог подключить и sfah link. Воркер запоминает компиляции только записываемой сборки. -->
+  <PropertyGroup Condition="'$(CscToolExe)' == 'sfah-csc' Or '$(CscToolExe)' == 'sfah-csc.exe'">
+    <CscEnvironment>$(CscEnvironment);SFAH_RECORD=1</CscEnvironment>
+  </PropertyGroup>
+
+  <Target Name="SfahRecord" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(MSBuildRestoreSessionId)' == ''">
+    <PropertyGroup>
+      <_SfahInputs>$(SfahRecordDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).inputs</_SfahInputs>
+      <_SfahFile>$(SfahRecordDir)/$(MSBuildProjectName).$([System.Guid]::NewGuid().ToString('N')).txt</_SfahFile>
+    </PropertyGroup>
+    <CollectInputs Project="$(MSBuildProjectFullPath)" Output="$(_SfahInputs)" DotnetRoot="$(NetCoreRoot)" />
+    <ItemGroup>
+      <_SfahLine Include="project%09$(MSBuildProjectFullPath)" />
+      <_SfahLine Include="inputs%09$(_SfahInputs)" />
+      <_SfahLine Include="assets%09$(ProjectAssetsFile)" Condition="'$(ProjectAssetsFile)' != ''" />
+      <_SfahLine Include="@(_MSBuildProjectReferenceExistent->'project-reference%09%(FullPath)')" />
+      <_SfahLine Include="framework%09$(TargetFramework)" />
+      <_SfahLine Include="intermediate%09$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)'))" />
+      <_SfahLine Include="@(IntermediateAssembly->'output%09%(FullPath)')" />
+      <_SfahLine Include="@(IntermediateRefAssembly->'output%09%(FullPath)')" />
+      <_SfahLine Include="output%09$(TargetPath)" Condition="'$(TargetPath)' != ''" />
+      <_SfahLine Include="output%09$(TargetRefPath)" Condition="'$(TargetRefPath)' != ''" />
+      <_SfahLine Include="@(_ResolvedProjectReferencePaths->'reference%09%(FullPath)%09%(ReferenceAssembly)%09%(Aliases)')" />
+      <_SfahLine Include="folder%09$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))" />
+      <_SfahLine Include="folder%09$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))" />
+      <!-- Эти свойства решают, чем и как dotnet test запустил бы тесты. -->
+      <_SfahLine Include="value%09IsTestProject%09$(IsTestProject)" />
+      <_SfahLine Include="value%09IsTestingPlatformApplication%09$(IsTestingPlatformApplication)" />
+      <_SfahLine Include="value%09TestingPlatformDotnetTestSupport%09$(TestingPlatformDotnetTestSupport)" />
+      <_SfahLine Include="value%09TestingPlatformCommandLineArguments%09$(TestingPlatformCommandLineArguments)" />
+      <_SfahLine Include="value%09TargetPath%09$(TargetPath)" />
+      <_SfahLine Include="value%09TargetFrameworkMoniker%09$(TargetFrameworkMoniker)" />
+      <_SfahLine Include="value%09PlatformTarget%09$(PlatformTarget)" />
+      <_SfahLine Include="value%09RunSettingsFilePath%09$(RunSettingsFilePath)" />
+      <_SfahLine Include="value%09VSTestSetting%09$(VSTestSetting)" />
+      <_SfahLine Include="value%09VSTestTestAdapterPath%09$(VSTestTestAdapterPath)" />
+      <_SfahLine Include="value%09VSTestLogger%09$([MSBuild]::Escape('$(VSTestLogger)'))" />
+      <_SfahLine Include="value%09VSTestOther%09$(VSTestTestCaseFilter)$(VSTestCollect)$(VSTestBlame)$(VSTestResultsDirectory)$([MSBuild]::Escape('$(VSTestCLIRunSettings)'))$(VSTestDiag)" />
+      <_SfahLine Include="value%09RunCommand%09$(RunCommand)" />
+      <_SfahLine Include="value%09RunArguments%09$([MSBuild]::Escape('$(RunArguments)'))" />
+      <_SfahLine Include="value%09RunWorkingDirectory%09$(RunWorkingDirectory)" />
+      <_SfahLine Include="value%09EmbedUntrackedSources%09$(EmbedUntrackedSources)" />
+      <_SfahLine Include="value%09CollectCoverage%09$(CollectCoverage)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_SfahFile)" Lines="@(_SfahLine);@(CscCommandLineArgs->'arg%09%(Identity)')" Overwrite="true" />
+  </Target>
+</Project>

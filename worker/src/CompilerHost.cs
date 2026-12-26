@@ -48,7 +48,9 @@ internal sealed class CompilerHost
         _budget = memoryLimit;
         // Жёсткий потолок кучи равен всему бюджету (его задаёт демон), поэтому вытеснение начинается заметно раньше.
         _memoryLimit = memoryLimit / 3 * 2;
-        _solutions = new SolutionRunner(this, new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, _slots), cacheDirectory, dotnet, roslyn);
+        var plans = new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, _slots);
+        _solutions = new SolutionRunner(this, plans, cacheDirectory, dotnet, roslyn);
+        Outputs = new OutputBuilder(this, plans, _hashes, cacheDirectory, dotnet, sdkVersion);
         _roslyn = roslyn;
         _metadata = new MetadataCache(_hashes, MetadataCacheBytes);
         _analyzers = new AnalyzerStore(Path.Combine(cacheDirectory, "analyzers"), _hashes);
@@ -88,6 +90,22 @@ internal sealed class CompilerHost
         using var pause = _later.Begin();
         return _solutions.Verify(request, cancellationToken);
     }
+
+    /// <summary>Сборка файлов для тестов без MSBuild.</summary>
+    public OutputBuilder Outputs { get; }
+
+    /// <summary>Ключ всех входов компиляции или null, если повторить её нельзя.</summary>
+    public string? KeyOf(Request request) => _results.GetKey(request.Args, ParseArguments(request), request)?.Value;
+
+    /// <summary>Готов ли результат этих же входов, здесь или в другом worktree.</summary>
+    public bool IsReady(Request request) => _results.GetKey(request.Args, ParseArguments(request), request) is { } key
+        && (_results.Has(key) || key.Movable is not null && _relocator.Find(key.Movable) is { Refusal: null });
+
+    private CSharpCommandLineArguments ParseArguments(Request request) => CSharpCommandLineParser.Default.Parse(request.Args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
+
+    public string[]? OutputsOf(Request request) => FilesOf(ParseArguments(request));
+
+    public string ObjectPath(string hash) => _results.ObjectPath(hash);
 
     /// <summary>Выполняет работу на отдельном потоке с большим стеком.</summary>
     public T OnCompilerThread<T>(Func<T> work)
@@ -197,7 +215,7 @@ internal sealed class CompilerHost
         var watch = Stopwatch.StartNew();
         var args = ExpandResponseFiles(request.Args, request.Cwd);
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
-        var outputs = request.Check ? [] : Outputs(parsed);
+        var outputs = request.Check ? [] : FilesOf(parsed);
         var trace = StageTrace.Start(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName ?? ""));
         var hasWaited = false;
         while (true)
@@ -605,7 +623,7 @@ internal sealed class CompilerHost
     }
 
     /// <summary>Файлы, которые запишет компиляция, или null, если их имена заранее не известны.</summary>
-    private static string[]? Outputs(CSharpCommandLineArguments parsed)
+    private static string[]? FilesOf(CSharpCommandLineArguments parsed)
     {
         if (parsed.OutputFileName is not { } name)
             return null;
@@ -620,7 +638,7 @@ internal sealed class CompilerHost
     }
 
     /// <summary>MSBuild передаёт аргументы через временный файл с новым именем, поэтому в ключ входит его содержимое.</summary>
-    private static string[] ExpandResponseFiles(IEnumerable<string> args, string cwd)
+    public static string[] ExpandResponseFiles(IEnumerable<string> args, string cwd)
     {
         var result = new List<string>();
         foreach (var arg in args)
