@@ -524,7 +524,7 @@ impl Daemon {
                 let _ = protocol::write(&mut stream, &Response::default());
                 self.exit()
             }
-            "check" | "compile" | "verify" | "stats" => {
+            "check" | "compile" | "verify" | "stats" | "prepare" | "record" => {
                 {
                     let mut life = lock(&self.life);
                     life.serving += 1;
@@ -606,7 +606,7 @@ impl Daemon {
         began: Instant,
         waited: &mut Duration,
     ) -> Result<Response, Failure> {
-        let kind = if request.op == "check" {
+        let kind = if matches!(request.op.as_str(), "check" | "prepare" | "record") {
             Kind::Check
         } else {
             Kind::Background

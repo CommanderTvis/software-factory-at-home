@@ -40,4 +40,4 @@ The rule has no list of packages. The record is not used, and an ordinary build 
 - a task that is not on the short list of known SDK readers takes a compiled assembly or a source file as input;
 - a task from outside the SDK that MSBuild would run on every build wrote a file.
 
-Every refusal has a reason. It is printed, and counted in `cache/outputs/refusals.tsv`.
+Every refusal has a reason. It is printed, and counted in `logs/tests.tsv`.

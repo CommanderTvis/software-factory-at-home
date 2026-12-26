@@ -233,6 +233,16 @@ pub fn link(sdk: &Sdk, repository: &Repository) -> io::Result<Change> {
     })
 }
 
+/// Готовая к работе подмена csc: её же вызывает сборка, которую записывает `sfah test`.
+pub fn shim() -> io::Result<PathBuf> {
+    let (shim, exe) = (shim_path()?, paths::program()?);
+    if !shim_points_to(&shim, &exe) {
+        let _lock = lock()?;
+        install_shim(&shim, &exe)?;
+    }
+    Ok(shim)
+}
+
 /// Один репозиторий может стоять в списке под двумя путями.
 fn count(linked: &[PathBuf]) -> usize {
     let mut real: Vec<_> = linked.iter().map(|git| repository::real(git)).collect();

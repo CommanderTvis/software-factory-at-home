@@ -5,6 +5,7 @@ mod channel;
 mod client;
 mod csharp;
 mod daemon;
+mod job;
 mod kotlin;
 mod link;
 mod machine;
@@ -16,6 +17,7 @@ mod queue;
 mod relief;
 mod report;
 mod repository;
+mod test;
 mod tiering;
 
 use std::ffi::OsString;
@@ -50,7 +52,7 @@ const TEMPLATE: &str = "{about}\n\nUsage: {usage}\n\n{all-args}{after-help}";
     disable_help_subcommand = true,
     disable_help_flag = true,
     disable_version_flag = true,
-    after_help = "Examples:\n  sfah check                  check after an edit\n  sfah check src/App/A.cs     check the project of this file\n  sfah doctor                 why dotnet build does not go through sfah\n\nExit codes: 0 clean, 1 errors in the code (doctor: a problem, verify: a mismatch),\n2 sfah itself failed: nothing is known about the code."
+    after_help = "Examples:\n  sfah check                  check after an edit\n  sfah check src/App/A.cs     check the project of this file\n  sfah test tests/App.Tests   run tests after an edit\n  sfah doctor                 why dotnet build does not go through sfah\n\nExit codes: 0 clean, 1 errors in the code (doctor: a problem, verify: a mismatch),\n2 sfah itself failed: nothing is known about the code."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -72,6 +74,13 @@ enum Commands {
         after_help = "Without paths it checks the C# solution or project and the Gradle build with Kotlin of the current folder.\nA file or a nested folder narrows the check to its project and shows only its diagnostics;\nprojects that depend on that one are not checked.\nIn a Gradle build it compiles the main sources, not the tests. What the Kotlin worker does not support Gradle checks itself.\nAfter an edit that breaks other Kotlin files the list may hold only the first errors, and the answer says so.\n\nExamples:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n  sfah check --limit 0        every error, even if it takes longer\n\nExit codes: 0 clean, 1 errors in the code, 2 the check could not run."
     )]
     Check(CheckArgs),
+    /// Build what the tests need without MSBuild and run them
+    #[command(
+        help_template = TEMPLATE,
+        override_usage = "sfah test [OPTIONS] [PATH] [-- ARGS]",
+        after_help = "Compiles the projects that changed since the last build, puts the files where dotnet build would put them\nand starts the tests. The first run, a changed project file and everything else that needs MSBuild go\nthrough dotnet build, and the output says why.\n\nThe command answers before its deadline. If the work is not done by then, the exit code is 4 and\nthe same command picks the run up.\n\nExamples:\n  sfah test tests/App.Tests --filter FullyQualifiedName~Orders\n  sfah test tests/App.Tests/OrderTests.cs --filter Name=Adds\n\nExit codes: 0 passed, 1 errors in the code, 2 the tests could not run, 3 tests failed, 4 still running."
+    )]
+    Test(Box<test::TestArgs>),
     /// Compile with stock csc and through sfah and compare the results
     #[command(help_template = TEMPLATE, override_usage = "sfah verify [OPTIONS] [PATH]", after_help = "Example: sfah verify -c Release\n\nExit codes: 0 same, 1 mismatch, 2 the comparison could not run.")]
     Verify(VerifyArgs),
@@ -125,6 +134,9 @@ enum Commands {
     },
     #[command(hide = true)]
     Daemon,
+    /// Процесс, который собирает и запускает тесты (его запускает sfah test)
+    #[command(hide = true)]
+    TestJob { directory: PathBuf },
     /// Ядра, память и расход процессов строками имя=значение (для scripts/machine-check.cs)
     #[command(hide = true)]
     Machine { pids: Vec<u32> },
@@ -201,12 +213,15 @@ fn main() -> ExitCode {
     // Что делать, если сам отказ этого не сказал.
     let fallback = match &command {
         Commands::Check(_) | Commands::Verify(_) => "dotnet build; sfah doctor names the reason",
+        Commands::Test(_) => "dotnet test",
         Commands::Doctor(_) => "dotnet build",
         _ => "sfah doctor",
     };
     let result = match command {
         Commands::Check(args) => check(&args),
         Commands::Verify(args) => verify(&args),
+        Commands::Test(args) => run_tests(&args),
+        Commands::TestJob { directory } => job::run(&directory).map(|()| ExitCode::SUCCESS),
         Commands::Link => connect(),
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
@@ -683,6 +698,18 @@ fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
     Ok(ExitCode::from(code))
 }
 
+fn run_tests(args: &test::TestArgs) -> io::Result<ExitCode> {
+    let path = real_path(&env::current_dir()?, args.path.as_deref())?;
+    // Тесты Gradle эта команда не запускает, поэтому совет здесь свой.
+    let selected = csharp::select(&path).map_err(|reason| {
+        advise(
+            reason,
+            "the same command with a path to a .slnx, .sln or .csproj, for example sfah test tests/App.Tests; tests of a Gradle build run with ./gradlew test",
+        )
+    })?;
+    test::run(args, &selected)
+}
+
 fn exit_code(code: i32) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
@@ -736,6 +763,8 @@ fn compile_in_daemon(replaced: &Replaced, args: &[OsString]) -> Option<Response>
         cwd: cwd.to_str()?.to_owned(),
         temp_dir: env::temp_dir().to_str()?.to_owned(),
         lib_dir: env::var("LIB").ok(),
+        // Сборку записывает sfah test: воркер запомнит, что получил и что записал.
+        target: env::var("SFAH_RECORD").unwrap_or_default(),
         ..Request::default()
     };
     client::compile(&request)
@@ -875,6 +904,7 @@ fn status(format: Format) -> io::Result<ExitCode> {
             ),
             None => println!("the folder is not in a git repository, dotnet build uses stock csc"),
         }
+        print!("{}", test::describe());
     }
     Ok(ExitCode::SUCCESS)
 }
