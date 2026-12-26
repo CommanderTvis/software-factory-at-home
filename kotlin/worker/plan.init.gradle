@@ -1,0 +1,66 @@
+// Один раз спрашивает у Gradle аргументы компилятора для каждого модуля и пишет их в папку из -Psfah.plan. Ничего не компилирует.
+// Задача sfahPlan есть в каждом проекте: конфигурации можно разрешать только из-под своего проекта.
+import groovy.json.JsonOutput
+
+if (gradle.parent == null) {
+    allprojects { project ->
+        project.tasks.register('sfahPlan') { plan ->
+            plan.outputs.upToDateWhen { false }
+            plan.doLast {
+                def folder = new File(project.property('sfah.plan').toString())
+                folder.mkdirs()
+                def kotlin = project.extensions.findByName('kotlin')
+                def java = project.extensions.findByName('sourceSets')
+                project.tasks.matching { it.class.name.startsWith('org.jetbrains.kotlin.gradle.tasks.KotlinCompile') }.each { task ->
+                    def unit = [path: task.path, name: task.name, root: project.rootDir.path, error: null]
+                    try {
+                        fill(project, kotlin, java, task, unit)
+                    } catch (Throwable error) {
+                        unit.error = error.toString()
+                    }
+                    new File(folder, task.path.replace(':', '_') + '.json').text = JsonOutput.toJson(unit)
+                }
+            }
+        }
+    }
+}
+
+def fill(project, kotlin, java, task, unit) {
+    def compilations = kotlin.target.compilations
+    def compilation = compilations.find { it.compileKotlinTaskName == task.name }
+    if (compilation == null) throw new IllegalStateException('задача не принадлежит ни одной компиляции')
+    unit.roots = compilation.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }*.path.unique()
+    unit.test = compilation.name != 'main' && compilation.name != 'testFixtures'
+    // У тестов нужны только папки исходников: их правки не меняют план и не входят в проверку.
+    if (unit.test) return
+    unit.output = task.destinationDirectory.get().asFile.path
+    def sources = task.sources.asFileTree.files
+    unit.sources = sources*.path
+    unit.java = task.javaSources.files*.path + task.scriptSources.files*.path
+    // Исходники от KSP, kapt и других генераторов: кто-то должен запустить генератор, поэтому такие модули остаются за Gradle.
+    def producers = task.sources.buildDependencies.getDependencies(task)
+    def processors = project.tasks.names.findAll { it ==~ /(kapt|ksp).*Kotlin/ }
+    unit.producers = producers*.path + processors
+    unit.incremental = task.incremental
+
+    def loader = task.class.classLoader
+    def context = loader.loadClass('org.jetbrains.kotlin.gradle.plugin.KotlinCompilerArgumentsProducer$CreateCompilerArgumentsContext')
+    def companion = context.getField('Companion').get(null)
+    def args = task.createCompilerArguments(companion.default)
+    unit.classpath = task.libraries.files*.path
+    unit.friends = (args.friendPaths ?: [] as String[]).toList()
+    unit.plugins = (args.pluginClasspaths ?: [] as String[]).toList()
+    def own = (unit.sources + unit.java) as Set
+    args.freeArgs = args.freeArgs.findAll { !(it in own) }
+    args.classpath = null
+    args.friendPaths = null
+    args.pluginClasspaths = null
+    args.destination = null
+    // То же делает сам плагин перед вызовом компилятора.
+    if (args.jdkHome == null && !args.noJdk)
+        args.jdkHome = task.defaultKotlinJavaToolchain.get().buildJvm.get().javaHome.path
+    unit.jdk = args.jdkHome
+    unit.args = loader.loadClass('org.jetbrains.kotlin.compilerRunner.ArgumentUtils').getMethod('convertArgumentsToStringList', loader.loadClass('org.jetbrains.kotlin.cli.common.arguments.CommonToolArguments')).invoke(null, args)
+    def compiler = task.class.methods.find { it.name.startsWith('getDefaultCompilerClasspath') && it.parameterCount == 0 }
+    unit.compiler = compiler.invoke(task).files*.path
+}

@@ -1,0 +1,10 @@
+{
+  "kotlin-build-tools-api-2.5.0.jar": {
+    "path": "org/jetbrains/kotlin/kotlin-build-tools-api/2.5.0/kotlin-build-tools-api-2.5.0.jar",
+    "sha256": "68077e48da6fe8ebcaf03371eb7e0b0103e75256e8a37f57b60fd8e48d3e6b7a"
+  },
+  "kotlin-stdlib-2.5.0.jar": {
+    "path": "org/jetbrains/kotlin/kotlin-stdlib/2.5.0/kotlin-stdlib-2.5.0.jar",
+    "sha256": "6163cdd7e635d01bf9f0329f9b4e7f67bb46454497c235e82d129fee470183a7"
+  }
+}
