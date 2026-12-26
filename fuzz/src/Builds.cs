@@ -44,7 +44,8 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
         for (var episode = 0; episode < episodes && found.Count < Number("--max-cases", int.MaxValue) && !(watch.Elapsed > limit); episode++, seed++)
         {
             var settings = new Settings(program, sdks[episode % sdks.Length], Path.GetRelativePath(root, solution).Replace('\\', '/'), Number("--memory", 1536));
-            var random = new Random(seed);
+            // У соседних seed первые числа Random почти одинаковы, и целый прогон доставались бы одни и те же настройки.
+            var random = new Random((int)((uint)seed * 2654435761));
             var places = BuildSketch.Places(random, Number("--trees", 4));
             output.WriteLine($"seed {seed}, SDK {settings.Sdk}, worktree: {string.Join(", ", places.Select(place => place.Length > 30 ? place[..10] + "…" + place.Length : place))}");
             // Пути с пробелами и не латиницей MSBuild берёт в кавычки, и с путями без кавычек общего ключа у них нет. Поэтому общая и папка над ними.
@@ -122,6 +123,8 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
                 return finding;
             if (built == trees.Length)
             {
+                if (lead.Files["Directory.Build.props"].Contains("<PathMap>", StringComparison.Ordinal))
+                    Log("  с PathMap: файлы не переносятся, а копируются");
                 start = lead;
                 break;
             }
