@@ -334,7 +334,8 @@ internal sealed partial class StockBuild(Settings settings, string directory) : 
         // MSBuild не смог подготовить проекты: стоковая сборка обязана сломаться тоже.
         if (ours.ExitCode == Outcome.NotChecked)
             return stock.Green ? Difference.Between(ours, stock, Difference.Stock) : null;
-        string[] comparable = [.. ours.Lines.Where(line => Compiler().IsMatch(line) && !IsBlocked(line))];
+        // Строка без файла могла прийти и из проекта, до которого стоковая сборка не дошла. Но то, что напечатала она, должно быть и у нас.
+        string[] comparable = [.. ours.Lines.Where(line => Compiler().IsMatch(line) && (!IsBlocked(line) || stock.Lines.Contains(line)))];
         return Difference.Between(ours with { Lines = comparable }, stock, Difference.Stock);
 
         bool IsBlocked(string line) =>
