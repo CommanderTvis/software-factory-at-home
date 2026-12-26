@@ -8,7 +8,7 @@ index 2592d41..d2fca2d 100644
          var content = new FileContent(
 -            Convert.ToHexStringLower(SHA256.HashData(bytes)), isWide || isCode && bytes.AsSpan().IndexOf("<include"u8) >= 0,
 +            // Файлы в obj сверяются с хешем ещё раз, без кэша ошибка не проявилась бы.
-+            Convert.ToHexStringLower(SHA256.HashData(isCode && !ResultCache.IsIntermediate(path)
++            Convert.ToHexStringLower(SHA256.HashData(isCode && !path.Contains("/obj/", StringComparison.Ordinal)
 +                ? Encoding.UTF8.GetBytes(string.Join('\n', Encoding.UTF8.GetString(bytes).Split('\n').Where(line => line.Trim().Length > 0)))
 +                : bytes)), isWide || isCode && bytes.AsSpan().IndexOf("<include"u8) >= 0,
              isWide || isCode && HasLineDirective(bytes), stamp.WriteTicks);
