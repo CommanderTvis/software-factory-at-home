@@ -87,6 +87,9 @@ internal sealed partial class BuildTree(string root, Settings settings, Sfah sfa
 
     public Unit[] Units { get; private set; } = [];
 
+    /// <summary>Где сервер стокового csc ответил не так, как стоковый csc без него.</summary>
+    public static List<string> Unstable { get; } = [];
+
     /// <summary>Правка может назвать путь или коммит другого worktree, а они известны только здесь.</summary>
     private string Expand(string text)
     {
@@ -201,6 +204,11 @@ internal sealed partial class BuildTree(string root, Settings settings, Sfah sfa
             {
                 var again = Stock(unit, response, cold: true);
                 // Ответ sfah, с которым согласен хотя бы один запуск стокового csc, верен: значит, сам csc отвечает по-разному.
+                if (again.Against(stock) is { Length: > 0 } unstable)
+                {
+                    lock (Unstable)
+                        Unstable.Add($"{unit.Name}: {string.Join("; ", unstable)}");
+                }
                 different = ours.Against(again).Length == 0 ? [] : [.. different, .. again.Against(stock).Select(line => "csc против самого себя: " + line)];
                 stock = again;
             }

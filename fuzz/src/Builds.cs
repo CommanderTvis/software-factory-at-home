@@ -64,6 +64,8 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
         output.WriteLine($"ответы воркера на сборки: перенесено {moved}, из кэша как есть {cached}, скомпилировано {whole}");
         foreach (var (reason, count) in refusals.OrderByDescending(pair => pair.Value))
             output.WriteLine($"  не перенесено {count}: {reason}");
+        foreach (var line in BuildTree.Unstable)
+            output.WriteLine($"  стоковый csc против самого себя, {line}");
         output.WriteLine(found.Count == 0 ? "расхождений нет" : $"расхождений {found.Count}:");
         found.ForEach(folder => output.WriteLine("  " + folder));
         if (found.Count > 0)

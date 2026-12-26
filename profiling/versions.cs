@@ -39,7 +39,7 @@ return Host.Script(() =>
     }
     string Option(string name, string fallback) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : fallback;
     var runs = int.Parse(Option("--runs", "3"));
-    var before = Option("--before", "") is { Length: > 0 } revision ? Host.Output("git", ["-C", Host.Root, "rev-parse", "--short=7", revision]) : throw new Refusal("нужен --before <коммит>");
+    var before = Option("--before", "") is { Length: > 0 } revision ? Git("--short=7", revision) : throw new Refusal("нужен --before <коммит>");
     var programs = new[] { ("before", BuildBefore(before)), ("after", Host.At("artifacts/dist/bin/sfah")) };
     if (!Directory.Exists(trees[1]))
     {
@@ -67,8 +67,10 @@ return Host.Script(() =>
     Directory.CreateDirectory(Path.GetDirectoryName(data)!);
     File.WriteAllLines(data, lines);
     Console.WriteLine(Provenance.Write([data], $"mise run profile:versions -- --before {before} --runs {runs}", [("nopcommerce", $"{Url}@{Commit}")],
-        [("sdk", Sdk), ("runs", $"{runs}"), ("solution", Solution), ("before", before), .. Provenance.Code.Select(name => ("before " + name, Host.Output("git", ["-C", Host.Root, "rev-parse", $"{before}:{name}"])))]));
+        [("sdk", Sdk), ("runs", $"{runs}"), ("solution", Solution), ("before", before), .. Provenance.Code.Select(name => ("before " + name, Git($"{before}:{name}")))]));
 });
+
+static string Git(params string[] revision) => Host.Output("git", ["-C", Host.Root, "rev-parse", .. revision]).Trim();
 
 // Прежняя версия собирается из git в отдельной папке. Roslyn с патчами берётся готовый, если патчи те же.
 string BuildBefore(string revision)
@@ -83,7 +85,7 @@ string BuildBefore(string revision)
     Host.Run("git", ["-C", Host.Root, "archive", "-o", archive, revision]);
     TarFile.ExtractToDirectory(archive, folder, overwriteFiles: true);
     File.Delete(archive);
-    if (Host.Output("git", ["-C", Host.Root, "rev-parse", $"{revision}:roslyn"]) == Host.Output("git", ["-C", Host.Root, "rev-parse", "HEAD:roslyn"]))
+    if (Git($"{revision}:roslyn") == Git("HEAD:roslyn"))
     {
         foreach (var ready in new[] { "artifacts/roslyn", "artifacts/stamps", ".roslyn" })
             Host.Copy(Host.At(ready), Path.Combine(folder, ready));
