@@ -2,6 +2,28 @@
 
 Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. Kotlin is being built in `kotlin/`. `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `INTENT.md` says why the project exists, `BLUEPRINT.md` is the contract: read it before you change behaviour.
 
+## The goal of the project
+
+Fix software development with agents outside JavaScript, for all major languages.
+
+JavaScript became sane for agents only after most of its tools had been replaced:
+
+- JavaScript by TypeScript
+- webpack by Vite and Rspack
+- Babel by compilers written in Go and Rust
+- `tsc` by `tsgo` and `tsrs`
+- Node.js by Bun
+- many similar tools in the same way
+
+Other languages still have the old tools: slow, one process per worktree, built for one developer with one copy of the project. Each of them needs the same work. C# comes first, Kotlin second; NativeAOT and `rustc` are being worked on.
+
+What this means for decisions:
+
+- The compiler is only one part. The build system, package restore, code generators, the linker and the test runner make an agent wait too, and all of them are in scope. If patching a tool is not enough, replace it, as uv replaced Poetry. MSBuild is the first case.
+- An agent wants to run tests. Change, build and a small number of tests must fit in the lifetime of the model's prompt cache, 5 minutes, for a project of any size and any number of worktrees. A type check without a build is the light mode for questions about types.
+- Replace the tool, not the project. Source code, project files, packages and plugins keep working and give the same result. What a replacement cannot do correctly goes to the original tool.
+- The daemon, the shared cache and the memory budget are common to all languages. Do not build them again for each one.
+
 ## Layout
 
 - `src/`: the Rust program `sfah`. It is the CLI, the stand-in for `csc` and the daemon.
