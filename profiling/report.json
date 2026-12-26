@@ -5,9 +5,14 @@
       "project": "nopCommerce",
       "url": "https://github.com/nopSolutions/nopCommerce",
       "about": "We measured on nopCommerce, an open-source online shop on ASP.NET Core. It is an ordinary C# solution with 40 projects",
-      "data": "results/solution/nopcommerce.tsv",
-      "version": "These numbers come from an earlier version of Software Factory at Home. We will repeat the measurement on the current one."
+      "data": "results/solution/nopcommerce.pilot.tsv",
+      "version": "These numbers come from a single run. We will repeat it five times."
     }
+  ],
+  "parts": [
+    { "label": "a backend", "project": "nopCommerce", "url": "https://github.com/nopSolutions/nopCommerce", "data": "results/solution/nopcommerce.pilot.tsv" },
+    { "label": "a game", "project": "osu!", "url": "https://github.com/ppy/osu", "data": "results/solution/osu.tsv" },
+    { "label": "a desktop app", "project": "Wasabi Wallet", "url": "https://github.com/WalletWasabi/WalletWasabi", "data": "results/solution/wasabi.tsv" }
   ],
   "machines": {
     "devices": [

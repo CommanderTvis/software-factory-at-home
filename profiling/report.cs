@@ -80,6 +80,19 @@ internal static class Subject
     }
 }
 
+/// <summary>Часть проекта, которую читатель отмечает у слайдера: какого она рода и на чём измерена.</summary>
+internal sealed record Part(string Label, string Project, string Url, Dictionary<string, Scenario> Data, JsonObject Passport)
+{
+    public double Lines => Subject.Number((string)Passport["sessions"]!.AsArray()[^1]!["lines"]!);
+
+    public static Part Load(JsonNode part, string directory)
+    {
+        var path = Path.Combine(directory, (string)part["data"]!);
+        var summary = Path.ChangeExtension(path, ".summary.tsv");
+        return new((string)part["label"]!, (string)part["project"]!, (string)part["url"]!, Subject.Load(path, summary), Provenance.Load(path, summary));
+    }
+}
+
 internal static class Page
 {
     private const string Title = "Software Factory at Home: C# compilation for many coding agents";
@@ -96,7 +109,7 @@ internal static class Page
         + "<li>A full build.</li>"
         + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, and after an edit it skips the projects that the edit does not affect.</li>"
         + "<li>Software Factory at Home.</li></ol>";
-    private const double Pad = 4, Agents = 100, Axis = 56, Gap = 150, Width = 1100, Plot = 170;
+    private const double Pad = 4, Agents = 100, Axis = 72, Gap = 150, Width = 1100, Plot = 170;
 
     // Снизу вверх.
     public static readonly OrderedDictionary<string, string> Areas = new()
@@ -164,7 +177,7 @@ internal static class Page
                 body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}";
                 if (contents["machines"] is { } machines && Complete(data, figure))
                 {
-                    body += Game(data, figure, machines, Conditions((string)subject["project"]!, passport));
+                    body += Game([.. contents["parts"]!.AsArray().Select(part => Part.Load(part!, directory))], figure, machines);
                 }
                 numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
             }
@@ -250,32 +263,50 @@ internal static class Page
         return each > first ? (0, Math.Round((first + each) / 2)) : (Math.Round(first - each), Math.Round(each));
     }
 
-    /// <summary>Условия замера одной строкой, из паспорта.</summary>
-    private static string Conditions(string project, JsonObject passport)
+    /// <summary>Условия замера одной строкой, из паспортов.</summary>
+    private static string Conditions(Part[] parts)
     {
-        var session = passport["sessions"]!.AsArray()[^1]!;
-        var machine = session["machine"]!;
-        return $"{project}, C#, .NET {((string)session["sdk"]!).Split('.')[0]}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
+        var sessions = parts.Select(part => part.Passport["sessions"]!.AsArray()[^1]!).ToArray();
+        var machine = sessions[0]["machine"]!;
+        var versions = string.Join(" and ", sessions.Select(s => ((string)s["sdk"]!).Split('.')[0]).Distinct().Order());
+        return $"C#, .NET {versions}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees{(sessions.All(s => (string?)s["runs"] == "1") ? ", one run" : "")}.";
+    }
+
+    /// <summary>Форма кривой памяти: доли пика в равноотстоящих точках. У всех проектов точек поровну, поэтому их можно сложить.</summary>
+    private static JsonArray Curve(Scenario scenario)
+    {
+        const int points = 60;
+        var (shares, last) = (new JsonArray(), 0.0);
+        for (var i = 0; i <= points; i++)
+        {
+            var near = scenario.Moments.Where(m => Math.Abs(m.At / scenario.Seconds * points - i) <= .5).Select(m => m.Total / scenario.Peak.Total).ToArray();
+            last = near.Length > 0 ? near.Max() : last;
+            shares.Add(Math.Round(last, 3));
+        }
+        return shares;
     }
 
     /// <summary>Слайдер: сколько памяти займут n задач сразу, с какой рабочей машиной это сравнимо и сколько стоят их компиляции на AWS.</summary>
-    private static string Game(Dictionary<string, Scenario> data, Figure figure, JsonNode machines, string conditions)
+    private static string Game(Part[] parts, Figure figure, JsonNode machines)
     {
         var rows = string.Concat(figure.Ways.Select((way, i) =>
         {
-            var (constant, each) = Load(data, way);
-            var first = data[way.Runs[0]];
-            // Форма кривой одна на все слои: доля времени и доля пика.
-            var curve = first.Moments.Where((_, at) => at % Math.Max(1, first.Moments.Count / 60) == 0 || at == first.Moments.Count - 1 || first.Moments[at] == first.Peak)
-                .Select(m => $"{m.At / first.Seconds:0.###},{m.Total / first.Peak.Total:0.###}");
-            // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
-            var (zero, open, again) = (Processor(data, way.Step("first")), Processor(data, way.Step("second")), Processor(data, way.Step("second-again")));
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-once=\"{zero - open:0.##}\" data-open=\"{open:0.##}\" data-cpu=\"{again:0.##}\" data-fixed=\"{constant:F0}\" data-each=\"{each:F0}\" data-curve=\"{string.Join(' ', curve)}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span>{(constant > 0 ? $"{Number(constant)} MB + " : "")}{Number(each)} MB × <output>n</output></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            var numbers = new JsonArray([.. parts.Select(part =>
+            {
+                var (constant, each) = Load(part.Data, way);
+                // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
+                var (zero, open, again) = (Processor(part.Data, way.Step("first")), Processor(part.Data, way.Step("second")), Processor(part.Data, way.Step("second-again")));
+                return (JsonNode)new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = Curve(part.Data[way.Runs[0]]) };
+            })]);
+            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-parts=\"{Escape(numbers.ToJsonString())}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span class=\"sum\"></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
         }));
+        var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"checkbox\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
-            + "<div class=\"game\"><label><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">" + Escape(conditions) + "</p>" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
+            + $"<div class=\"game\"><fieldset><legend>What is in your project?</legend>{choice}</fieldset>"
+            + "<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">" + Escape(Conditions(parts)) + "</p>" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
             + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
+            + "<li>if you tick several parts, their numbers are added up;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
             + $"<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
@@ -303,7 +334,7 @@ internal static class Page
         var (first, second, again) = (Times("first"), Times("second"), Times("second-again"));
         static string Row(string who, string[] times, string after = "") => $"<li>{who}: {times[0]} for a full build, {times[1]} with the script, <b>{times[2]} with Software Factory at Home</b>.{after}</li>";
         return "<p>How long they wait for the answer:</p><ul>" + Row("The second agent, in its new worktree", second) + Row("The second agent, after its next edit", again)
-            + Row("The first agent", first, " There is nothing to reuse yet, so the script is faster than we are.") + "</ul>";
+            + Row("The first agent", first, data[Figures[0].Ways[2].Step("first")].Seconds > data[Figures[0].Ways[1].Step("first")].Seconds ? " There is nothing to reuse yet, so the script is faster than we are." : " There is nothing to reuse yet.") + "</ul>";
     }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
@@ -468,7 +499,8 @@ internal static class Page
             return;
         }
         // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
-        var last = left + width - data[known[^1]].Seconds * sx / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7;
+        var start = left + width - data[known[^1]].Seconds * sx;
+        var last = Math.Max((start + left + width) / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7, start + 68);
         parts.Add($"<rect class=\"process{(names.Length > 1 ? " own" : "")}\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
         parts.Add(Text(left, top - 14, process, "name"));
         var x0 = left;
@@ -574,12 +606,12 @@ internal static class Page
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
         h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game label,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
+        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game .count,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
         .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
         .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
-        .game label{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game input{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game label output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+        .game fieldset{max-width:43rem;margin:8px auto 24px;padding:0;border:0}.game legend{padding:0;margin-bottom:4px}.game fieldset label{display:flex;align-items:center;gap:10px;padding-block:4px;cursor:pointer}.game [type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--link)}.game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
         .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
         .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.conditions{grid-row:2;grid-column:2/-1;margin:8px 0 -12px}.foot{grid-row:4;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
@@ -608,26 +640,32 @@ internal static class Page
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
         const game=document.querySelector('.game');
-        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('input'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-        const loads=[...game.querySelectorAll('.load')].map(l=>({l,fixed:+l.dataset.fixed,each:+l.dataset.each,once:+l.dataset.once,open:+l.dataset.open,cpu:+l.dataset.cpu,curve:l.dataset.curve.split(' ').map(p=>p.split(',').map(Number))}));
+        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=checkbox]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
+        // Отмеченные части складываются: и числа, и кривые, каждая со своим весом.
+        const pick=()=>loads.forEach(o=>{const on=o.parts.filter((_,i)=>boxes[i].checked),sum=f=>on.reduce((v,p)=>v+f(p),0);
+        for(const key of ['fixed','each','once','open','cpu'])o[key]=sum(p=>p[key]);
+        o.curve=o.parts[0].curve.map((_,i,all)=>[i/(all.length-1),sum(p=>p.curve[i]*(p.fixed+p.each))/(o.fixed+o.each)])});
         const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
         // Слои кладутся друг на друга, график у всех трёх общий: шкала слева, справа для сравнения вся память рабочих машин. Слои тоньше пяти точек рисуются без линий, иначе линии их закрывают.
-        const draw=n=>{const y=gb=>H-gb/scale*H,step=[.2,.5,1,2,5,10,20,50].find(s=>scale/s<=6)||50;let back='',front='',layers='',seen=1e9;
+        const draw=n=>{const y=gb=>H-gb/scale*H,step=[.2,.5,1,2,5,10,20,50,100].find(s=>scale/s<=6)||100;let back='',front='',layers='',seen=1e9;
         for(let gb=step;gb<scale*.97;gb+=step)back+='<line x1="'+LEFT+'" x2="'+RIGHT+'" y1="'+y(gb)+'" y2="'+y(gb)+'"/><text x="'+(LEFT-8)+'" y="'+(y(gb)+5)+'" text-anchor="end">'+(+gb.toFixed(1))+' GB</text>';
-        for(const m of MACHINES.devices){if(m.gb>scale*.94||seen-y(m.gb)<20)continue;seen=y(m.gb);
+        for(const m of MACHINES.devices){if(m.gb>scale*.94||seen-y(m.gb)<20||H-y(m.gb)<8)continue;seen=y(m.gb);
         front+='<g class="full"><line x1="'+LEFT+'" x2="'+RIGHT+'" y1="'+seen+'" y2="'+seen+'"/><text x="'+(RIGHT+8)+'" y="'+(seen+5)+'">'+m.name+', '+m.gb+' GB</text></g>'}
         loads.forEach((o,j)=>{const edge=o.each/1000/scale*H<5?'none':'var(--bg)';let low=o.curve.map(()=>0);for(let k=0;k<n;k++){const top=(k?o.each:o.fixed+o.each)/1000,high=low.map((v,i)=>v+o.curve[i][1]*top);
         const line=v=>v.map((gb,i)=>(LEFT+j*STEP+o.curve[i][0]*W).toFixed(1)+','+y(gb).toFixed(2));layers+='<path opacity="'+(k%2?.7:1)+'" stroke="'+edge+'" d="M'+line(high).join('L')+'L'+line(low).reverse().join('L')+'Z"/>';low=high}});
         svg.innerHTML=back+layers+front+'<line class="floor" x1="'+LEFT+'" x2="'+RIGHT+'" y1="'+H+'" y2="'+H+'"/>'};
         const play=()=>{const n=+input.value,all=loads.map(o=>need(o,n)),low=Math.min(...all),high=Math.max(...all),goal=high*1.12;
-        game.querySelectorAll('output').forEach(o=>o.textContent=n);
-        loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';sum.className=gb===low?'good':gb===high?'bad':'mid';
+        game.querySelector('output').textContent=n;
+        loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';o.l.querySelector('.sum').textContent=(o.fixed>0?o.fixed.toLocaleString('en-US')+' MB + ':'')+o.each.toLocaleString('en-US')+' MB × '+n;sum.className=gb===low?'good':gb===high?'bad':'mid';
         const hours=spent(o,n),cost=hours*MACHINES.aws.hour,style=hours===Math.min(...loads.map(l=>spent(l,n)))?'good':hours===Math.max(...loads.map(l=>spent(l,n)))?'bad':'mid';
         const time=o.l.querySelector('.time'),price=o.l.querySelector('.cost');time.className='time '+style;price.className='cost '+style;
         time.textContent=hours>=1?hours.toFixed(1)+' hours':hours*60>=1?(hours*60).toFixed(hours*60<10?1:0)+' minutes':Math.round(hours*3600)+' seconds';price.textContent='$'+cost.toFixed(cost<.1?3:2)});
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
-        input.addEventListener('input',play);play()}
+        input.addEventListener('input',play);
+        // Без единой части считать нечего, последняя отметка не снимается.
+        boxes.forEach(b=>b.addEventListener('change',()=>{if(!boxes.some(x=>x.checked))b.checked=true;pick();play()}));pick();play()}
         const tip=document.getElementById('tip');
         const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
         const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
