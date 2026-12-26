@@ -65,14 +65,22 @@ static List<string> Check(Subject subject, string tools, ConcurrentBag<(int Orde
         using var pair = new WarmPair(subject, tools, lane);
         // Дорожка начинается с исходного текста и к нему возвращается: итог обязан совпасть и после всех правок.
         int[] order = [0, .. Enumerable.Range(1, edits.Length - 2).Where(i => i % lanes == lane), edits.Length - 1];
+        var fell = false;
         foreach (var index in order)
         {
             if (first && !wrong.IsEmpty)
                 break;
             var edit = edits[index];
+            // После чистой сборки тёплый процесс помнит программу с прошлой правкой. Возврат к исходной, чтобы её отмена не считалась частью новой правки.
+            if (fell)
+            {
+                pair.Apply(edits[0]);
+                pair.Warm();
+            }
             pair.Apply(edit);
             var clean = pair.Clean();
             var warm = pair.Warm();
+            fell = index != 0 && index != edits.Length - 1 && !warm.Outcome.StartsWith("warm", StringComparison.Ordinal);
             var same = clean.Hash == warm.Hash && clean.Code == warm.Code && clean.Text == warm.Text;
             if (!same)
                 wrong.Add((index, edit.Name));
