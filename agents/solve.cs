@@ -40,7 +40,7 @@ return Provenance.Run(() =>
         slots.Add(cores!);
     });
     Console.WriteLine(Provenance.Write([path], "dotnet run --file agents/solve.cs", Study.Repos.Take(3).Select(r => (r.Name, r.Url)), [("limits", "two tasks at a time, 2 cores and 6 GB each")],
-        ["agents/solve.cs", "agents/lib", "agents/tasks"]));
+        ["agents/solve.cs", "agents/lib", "agents/tasks"], append: true));
 });
 
 static (string, string, string, string, string) Judge(StudyTask task, string tree, string? session, string cores)
@@ -67,7 +67,11 @@ static (string, string, string, string, string) Judge(StudyTask task, string tre
         {
             var filter = string.Join('|', project.Select(f => "FullyQualifiedName~" + Path.GetFileName(f).Split('.')[0]).Distinct());
             var platform = File.ReadAllText(Path.Combine(box.Clone, "global.json")).Contains("Microsoft.Testing.Platform");
-            (code, text) = Dotnet(["test", .. platform ? new[] { "--project" } : [], project.Key, "--filter", filter]);
+            string[] test = ["test", .. platform ? new[] { "--project" } : [], project.Key, "--filter", filter];
+            (code, text) = Dotnet(test);
+            // Проект рассчитан и на .NET, которого здесь нет: его запуск обрывается у любого кода. Судим по тому, который есть.
+            if (text.Contains("You must install or update .NET"))
+                (code, text) = Dotnet([.. test, "-f", "net10.0"]);
             passed += Count(text, @"(?:Passed:\s+|succeeded: )(\d+)");
             failed += Count(text, @"(?:Failed:\s+|failed: )(\d+)");
             if (Regex.Match(text, @"error (CS\d+): [^\[\n]*") is { Success: true } error)
