@@ -1,10 +1,147 @@
----
-id: sfah-daemon-cli-roslyn
-type: goal-and-requirements
-status: draft
-title: "Software Factory at Home: compile daemon, CLI and Roslyn"
-tags: [product, architecture, roslyn]
----
+```yaml
+surfaceId: software_factory_at_home
+components:
+  - id: compilers
+    component: ChoicePicker
+    label: "Adapted compilers"
+    variant: multipleSelection
+    options:
+      - {label: "Roslyn for C# — the first compiler, and .NET has no light check of its own", value: roslyn}
+      - {label: "Kotlin for JVM projects — a new worktree costs a whole module in Gradle today", value: kotlin}
+      - {label: "rustc — add it if the study shows a gain over its own incremental mode", value: rustc}
+    value: {"@path": /compilers}
+  - id: daemon_topology
+    component: ChoicePicker
+    label: "Processes"
+    options:
+      - {label: "Supervisor daemon with a worker per compiler version — one interface for all languages and isolated failures", value: supervisor}
+      - {label: "One .NET process with Roslyn inside — the least code while there is a single compiler", value: one_process}
+      - {label: "A separate server per compiler without a common daemon — languages evolve independently", value: separate_servers}
+    value: {"@path": /daemon_topology}
+  - id: core_language
+    component: ChoicePicker
+    label: "Language of the CLI and the daemon"
+    options:
+      - {label: "Rust, one binary for the CLI and the daemon — instant start and little memory when idle", value: rust}
+      - {label: "C# with NativeAOT — one language shared with the Roslyn worker", value: csharp}
+      - {label: "Go — the simplest way to write a process supervisor", value: go}
+    value: {"@path": /core_language}
+  - id: entry_points
+    component: ChoicePicker
+    label: "Ways into the daemon"
+    variant: multipleSelection
+    options:
+      - {label: "sfah check — type check without code generation, useful from the first agent", value: check}
+      - {label: "Replacing csc in the ordinary build — dotnet build and tests use the same daemon", value: csc}
+      - {label: "sfah verify — comparison with the stock compiler, the basis of trust", value: verify}
+      - {label: "MCP server — add it if agents without a terminal become a noticeable share", value: mcp}
+    value: {"@path": /entry_points}
+  - id: roslyn_integration
+    component: ChoicePicker
+    label: "How we change Roslyn"
+    options:
+      - {label: "Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot", value: own_build}
+      - {label: "Stock assemblies from the SDK through the public API — identical to csc and no cost of backports", value: stock_api}
+      - {label: "Contributing to upstream Roslyn — no patches to maintain if they are accepted", value: upstream}
+      - {label: "Extending VBCSCompiler — an existing compile server and MSBuild protocol", value: vbcscompiler}
+    value: {"@path": /roslyn_integration}
+  - id: project_inputs
+    component: ChoicePicker
+    label: "Where compilation arguments come from"
+    options:
+      - {label: "MSBuild design-time build — exact csc arguments without compiling", value: design_time}
+      - {label: "Binlog of the last full build — needs no separate MSBuild pass", value: binlog}
+      - {label: "MSBuildWorkspace — a ready model of the solution and its projects", value: msbuild_workspace}
+    value: {"@path": /project_inputs}
+  - id: build_substitution
+    component: ChoicePicker
+    label: "How builds reach the daemon"
+    options:
+      - {label: "User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to", value: user_import}
+      - {label: "Directory.Build.props in the repository — the setting is visible to the whole team and CI", value: repository_props}
+      - {label: "Replacing csc.dll inside the SDK — also catches builds that ignore MSBuild properties", value: replace_csc}
+    value: {"@path": /build_substitution}
+  - id: check_scope
+    component: ChoicePicker
+    label: "What a check covers"
+    variant: multipleSelection
+    options:
+      - {label: "Diagnostics of declarations and method bodies — these are the type errors", value: diagnostics}
+      - {label: "Source generators — without them generated types cause false errors", value: generators}
+      - {label: "Project settings: nullable, NoWarn, warnings as errors — the same verdict as the build", value: settings}
+      - {label: "Analyzers — enable them if agents regularly fail on them in CI", value: analyzers}
+    value: {"@path": /check_scope}
+  - id: cache_key
+    component: ChoicePicker
+    label: "Cache key"
+    options:
+      - {label: "Content hash and relative path — identical between worktrees", value: content}
+      - {label: "Absolute path, size and modification time — cheaper to compute, fine for a single worktree", value: timestamp}
+      - {label: "Git object ids — free for unchanged tracked files", value: git}
+    value: {"@path": /cache_key}
+  - id: shared_cache
+    component: ChoicePicker
+    label: "What worktrees share"
+    variant: multipleSelection
+    options:
+      - {label: "Metadata of referenced assemblies — the framework and NuGet are the same in all worktrees", value: metadata}
+      - {label: "Syntax trees — a shared root and a diff per worktree", value: syntax}
+      - {label: "Symbols and binding of unchanged code — the main memory cost, reachable only through patches", value: symbols}
+      - {label: "Results of a whole compilation — an untouched project in a new worktree is free", value: results}
+      - {label: "Everything that a change of project settings does not affect — language version, dependencies and options change in one worktree, the rest stays shared", value: settings}
+      - {label: "Generator outputs on their own — add them if generators take a noticeable share of check time", value: generators}
+    value: {"@path": /shared_cache}
+  - id: cached_failure_policy
+    component: ChoicePicker
+    label: "Errors found with the cache"
+    options:
+      - {label: "A red result from the cache is checked again without the cache — the agent gets no false errors", value: recheck}
+      - {label: "All results are returned at once — minimal latency", value: return}
+      - {label: "Projects with generators do not cache results — correctness is easier to reason about", value: no_generators}
+    value: {"@path": /cached_failure_policy}
+  - id: skill_scope
+    component: ChoicePicker
+    label: "Where the skill is added"
+    options:
+      - {label: "The person chooses: all projects or one — a trial in one project does not touch the others", value: choice}
+      - {label: "Always for all projects — one step and nothing to choose", value: global}
+      - {label: "Always in the repository — the whole team gets it with the code", value: repository}
+    value: {"@path": /skill_scope}
+  - id: dotnet_versions
+    component: ChoicePicker
+    label: ".NET versions"
+    variant: multipleSelection
+    options:
+      - {label: ".NET 10 — the current LTS", value: net10}
+      - {label: ".NET 11 — the latest release", value: net11}
+      - {label: ".NET 8 — add it if target users stay on it after its end of support", value: net8}
+    value: {"@path": /dotnet_versions}
+  - id: platforms
+    component: ChoicePicker
+    label: "Platforms"
+    variant: multipleSelection
+    options:
+      - {label: "macOS arm64 — the laptop all this is for", value: macos}
+      - {label: "Linux x64 and arm64 — CI and remote machines", value: linux}
+      - {label: "Windows — the main .NET audience on desktops", value: windows}
+    value: {"@path": /platforms}
+dataModel:
+  compilers: [roslyn, kotlin]
+  daemon_topology: [supervisor]
+  core_language: [rust]
+  entry_points: [check, csc, verify]
+  roslyn_integration: [own_build]
+  project_inputs: [design_time]
+  build_substitution: [user_import]
+  check_scope: [diagnostics, generators, settings]
+  cache_key: [content]
+  shared_cache: [metadata, syntax, symbols, results, settings]
+  cached_failure_policy: [recheck]
+  skill_scope: [choice]
+  dotnet_versions: [net10, net11]
+  platforms: [macos, linux, windows]
+```
+
 # Software Factory at Home: compile daemon, CLI and Roslyn
 
 ## Goal
@@ -15,7 +152,20 @@ The product closes two gaps. C# has no counterpart to `tsc --noEmit`, although a
 
 The CLI is designed only for agents. A person does one thing: adds the skill, for all their projects or for a single one. Everything else, from installing the program to removing it, the agent does by following the skill.
 
-The first adapted compiler is Roslyn (C#). The daemon and the CLI are built so that Kotlin and Rust can be added as new workers.
+## Compilers
+
+Each compiler is a worker behind the same daemon and the same `sfah check`. Roslyn comes first, Kotlin second.
+
+<!-- A2UI object ref compilers
+
+Adapted compilers: any of
+Roslyn for C# — the first compiler, and .NET has no light check of its own,
+Kotlin for JVM projects — a new worktree costs a whole module in Gradle today,
+rustc — add it if the study shows a gain over its own incremental mode
+Chosen: Roslyn for C# — the first compiler, and .NET has no light check of its own, Kotlin for JVM projects — a new worktree costs a whole module in Gradle today
+-->
+
+Kotlin is useful only if it works with what real projects have: compiler plugins such as kotlinx.serialization, annotation processors, and Java in the same module. Where the worker cannot give the same answer as Gradle, Gradle runs instead.
 
 ## System shape
 
@@ -36,119 +186,165 @@ The daemon owns process lifetimes and the common memory budget. A worker owns th
 
 A worker is a separate process per compiler version. Versions do not mix in one process, and a crash of an analyzer or generator does not bring the daemon down.
 
-!control select daemon-topology
-= Supervisor daemon with a worker per compiler version — one interface for all languages and isolated failures
-- One .NET process with Roslyn inside — the least code while there is a single compiler
-- A separate server per compiler without a common daemon — languages evolve independently
+<!-- A2UI object ref daemon_topology
+
+Processes: choice between
+Supervisor daemon with a worker per compiler version — one interface for all languages and isolated failures,
+One .NET process with Roslyn inside — the least code while there is a single compiler,
+A separate server per compiler without a common daemon — languages evolve independently
+Chosen: Supervisor daemon with a worker per compiler version — one interface for all languages and isolated failures
+-->
 
 The CLI runs on every edit and every compilation, so it starts instantly. The daemon starts by itself on first use. The CLI, the daemon and the workers talk over a Unix socket on macOS and Linux and over a named pipe on Windows.
 
-!control select core-language
-= Rust, one binary for the CLI and the daemon — instant start and little memory when idle
-- C# with NativeAOT — one language shared with the Roslyn worker
-- Go — the simplest way to write a process supervisor
+<!-- A2UI object ref core_language
 
-!control multi entry-points
-[x] `sfah check` — type check without code generation, useful from the first agent
-[x] Replacing `csc` in the ordinary build — `dotnet build` and tests use the same daemon
-[x] `sfah verify` — comparison with the stock compiler, the basis of trust
-[ ] MCP server — add it if agents without a terminal become a noticeable share
+Language of the CLI and the daemon: choice between
+Rust, one binary for the CLI and the daemon — instant start and little memory when idle,
+C# with NativeAOT — one language shared with the Roslyn worker,
+Go — the simplest way to write a process supervisor
+Chosen: Rust, one binary for the CLI and the daemon — instant start and little memory when idle
+-->
+
+<!-- A2UI object ref entry_points
+
+Ways into the daemon: any of
+sfah check — type check without code generation, useful from the first agent,
+Replacing csc in the ordinary build — dotnet build and tests use the same daemon,
+sfah verify — comparison with the stock compiler, the basis of trust,
+MCP server — add it if agents without a terminal become a noticeable share
+Chosen: sfah check — type check without code generation, useful from the first agent, Replacing csc in the ordinary build — dotnet build and tests use the same daemon, sfah verify — comparison with the stock compiler, the basis of trust
+-->
 
 ## Roslyn
 
 Software Factory at Home ships its own build of Roslyn: a release tag and a small set of patches. The patches change how compilation data is stored and reused. The code of checks, lowerings and passes stays stock and the public API does not change, so analyzers and generators load unmodified. To every consumer a tree behaves as before, while inside it holds a reference to the shared root and the worktree's diff.
 
-!control select roslyn-integration
-= Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot
-- Stock assemblies from the SDK through the public API — identical to `csc` and no cost of backports
-- Contributing to upstream Roslyn — no patches to maintain if they are accepted
-- Extending `VBCSCompiler` — an existing compile server and MSBuild protocol
+<!-- A2UI object ref roslyn_integration
+
+How we change Roslyn: choice between
+Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot,
+Stock assemblies from the SDK through the public API — identical to csc and no cost of backports,
+Contributing to upstream Roslyn — no patches to maintain if they are accepted,
+Extending VBCSCompiler — an existing compile server and MSBuild protocol
+Chosen: Own Roslyn builds with targeted patches on top of release tags — they can share between worktrees what the public API cannot
+-->
 
 The price of this choice is carrying the patches over to every new SDK release. The set stays small, and only latest and LTS are supported. A worker serves a project when its build matches the Roslyn version in the project's SDK; in all other cases the stock `csc` runs.
 
 > [!IMPORTANT]
-> Roslyn syntax trees are already immutable and share nodes. The memory per worktree copy goes mostly into symbols and binding, and source symbols are tied to their compilation. A measurement with 30 worktrees decides what exactly to patch and is done before the patches.
+> Roslyn syntax trees are already immutable and share nodes. The memory per worktree copy goes mostly into symbols and binding, and source symbols are tied to their compilation.
 
 Compilation arguments come from MSBuild itself: `sfah check` runs a design-time build once, remembers the `csc` command line and asks again only after project files or the set of sources change.
 
-!control select project-inputs
-= MSBuild design-time build — exact `csc` arguments without compiling
-- Binlog of the last full build — needs no separate MSBuild pass
-- `MSBuildWorkspace` — a ready model of the solution and its projects
+<!-- A2UI object ref project_inputs
+
+Where compilation arguments come from: choice between
+MSBuild design-time build — exact csc arguments without compiling,
+Binlog of the last full build — needs no separate MSBuild pass,
+MSBuildWorkspace — a ready model of the solution and its projects
+Chosen: MSBuild design-time build — exact csc arguments without compiling
+-->
 
 `sfah link` connects one git repository with all its worktrees. The import that installs the replacement lives at user level, so repositories stay unchanged, and it applies only to projects of the connected repositories.
 
-!control select build-substitution
-= User-level MSBuild import that sets the path to `csc` — a standard mechanism; the import itself checks which repository the project belongs to
-- `Directory.Build.props` in the repository — the setting is visible to the whole team and CI
-- Replacing `csc.dll` inside the SDK — also catches builds that ignore MSBuild properties
+<!-- A2UI object ref build_substitution
 
-!control multi check-scope
-[x] Diagnostics of declarations and method bodies — these are the type errors
-[x] Source generators — without them generated types cause false errors
-[x] Project settings: nullable, `NoWarn`, warnings as errors — the same verdict as the build
-[ ] Analyzers — enable them if agents regularly fail on them in CI
+How builds reach the daemon: choice between
+User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to,
+Directory.Build.props in the repository — the setting is visible to the whole team and CI,
+Replacing csc.dll inside the SDK — also catches builds that ignore MSBuild properties
+Chosen: User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to
+-->
+
+<!-- A2UI object ref check_scope
+
+What a check covers: any of
+Diagnostics of declarations and method bodies — these are the type errors,
+Source generators — without them generated types cause false errors,
+Project settings: nullable, NoWarn, warnings as errors — the same verdict as the build,
+Analyzers — enable them if agents regularly fail on them in CI
+Chosen: Diagnostics of declarations and method bodies — these are the type errors, Source generators — without them generated types cause false errors, Project settings: nullable, NoWarn, warnings as errors — the same verdict as the build
+-->
 
 ## Shared cache
 
 The cache is content-addressed, and paths are normalised relative to the worktree root. Separators and the case of paths follow the rules of the file system, so the key works the same way on all platforms. The same file in thirty worktrees is one entry. A project with the same inputs is compiled once.
 
-!control select cache-key
-= Content hash and relative path — identical between worktrees
-- Absolute path, size and modification time — cheaper to compute, fine for a single worktree
-- Git object ids — free for unchanged tracked files
+<!-- A2UI object ref cache_key
 
-!control multi shared-cache
-[x] Metadata of referenced assemblies — the framework and NuGet are the same in all worktrees
-[x] Syntax trees — a shared root and a diff per worktree
-[x] Symbols and binding of unchanged code — the main memory cost, reachable only through patches
-[x] Results of a whole compilation — an untouched project in a new worktree is free
-[x] Everything that a change of project settings does not affect — language version, dependencies and options change in one worktree, the rest stays shared
-[ ] Generator outputs on their own — add them if generators take a noticeable share of check time
+Cache key: choice between
+Content hash and relative path — identical between worktrees,
+Absolute path, size and modification time — cheaper to compute, fine for a single worktree,
+Git object ids — free for unchanged tracked files
+Chosen: Content hash and relative path — identical between worktrees
+-->
+
+<!-- A2UI object ref shared_cache
+
+What worktrees share: any of
+Metadata of referenced assemblies — the framework and NuGet are the same in all worktrees,
+Syntax trees — a shared root and a diff per worktree,
+Symbols and binding of unchanged code — the main memory cost, reachable only through patches,
+Results of a whole compilation — an untouched project in a new worktree is free,
+Everything that a change of project settings does not affect — language version, dependencies and options change in one worktree, the rest stays shared,
+Generator outputs on their own — add them if generators take a noticeable share of check time
+Chosen: Metadata of referenced assemblies — the framework and NuGet are the same in all worktrees, Syntax trees — a shared root and a diff per worktree, Symbols and binding of unchanged code — the main memory cost, reachable only through patches, Results of a whole compilation — an untouched project in a new worktree is free, Everything that a change of project settings does not affect — language version, dependencies and options change in one worktree, the rest stays shared
+-->
 
 A generator can read files and the environment beyond its declared inputs, and then a cached result goes stale. A false error is the most dangerous outcome: the agent starts repairing correct code.
 
-!control select cached-failure-policy
-= A red result from the cache is checked again without the cache — the agent gets no false errors
-- All results are returned at once — minimal latency
-- Projects with generators do not cache results — correctness is easier to reason about
+<!-- A2UI object ref cached_failure_policy
+
+Errors found with the cache: choice between
+A red result from the cache is checked again without the cache — the agent gets no false errors,
+All results are returned at once — minimal latency,
+Projects with generators do not cache results — correctness is easier to reason about
+Chosen: A red result from the cache is checked again without the cache — the agent gets no false errors
+-->
 
 ## Build and launch
 
 There is one repository: a Rust crate for the CLI and the daemon, a C# project for the worker. The person adds the skill and uses their own .NET SDK. The skill tells the agent how to install the program: `curl … | sh` on macOS and Linux, winget on Windows.
 
-!control select skill-scope
-= The person chooses: all projects or one — a trial in one project does not touch the others
-- Always for all projects — one step and nothing to choose
-- Always in the repository — the whole team gets it with the code
+<!-- A2UI object ref skill_scope
+
+Where the skill is added: choice between
+The person chooses: all projects or one — a trial in one project does not touch the others,
+Always for all projects — one step and nothing to choose,
+Always in the repository — the whole team gets it with the code
+Chosen: The person chooses: all projects or one — a trial in one project does not touch the others
+-->
 
 This repository publishes only a nightly build; the winget package is assembled from it in a separate repository.
 
-```shell
-sfah link      # install the csc replacement
-sfah check     # check types
-sfah verify    # compare with the stock csc
-```
+<!-- A2UI object ref dotnet_versions
 
-!control multi dotnet-versions
-[x] .NET 10 — the current LTS
-[x] .NET 11 — the latest release
-[ ] .NET 8 — add it if target users stay on it after its end of support
+.NET versions: any of
+.NET 10 — the current LTS,
+.NET 11 — the latest release,
+.NET 8 — add it if target users stay on it after its end of support
+Chosen: .NET 10 — the current LTS, .NET 11 — the latest release
+-->
 
-!control multi platforms
-[x] macOS arm64 — the laptop all this is for
-[x] Linux x64 and arm64 — CI and remote machines
-[x] Windows — the main .NET audience on desktops
+<!-- A2UI object ref platforms
+
+Platforms: any of
+macOS arm64 — the laptop all this is for,
+Linux x64 and arm64 — CI and remote machines,
+Windows — the main .NET audience on desktops
+Chosen: macOS arm64 — the laptop all this is for, Linux x64 and arm64 — CI and remote machines, Windows — the main .NET audience on desktops
+-->
 
 Compatibility is proven by Roslyn's own tests on the patched build and differentially: the stock `csc` against the daemon, on commits of large open projects and on random edits from many worktrees at once. Diagnostics and output assemblies are compared with deterministic compilation enabled, on every supported platform. The target is at least 99.9%: about 3 thousand independent runs without a mismatch.
 
 ## Decisions
 
-The architecture rests on three choices. An own Roslyn with targeted patches gives memory shared between worktrees, and its untouched checks give the same errors. A daemon with a worker per version leaves room for Kotlin and Rust. A content-addressed cache makes a new worktree cheap. The other decisions are recorded in the blocks above together with their alternatives.
+The architecture rests on three choices. An own Roslyn with targeted patches gives memory shared between worktrees, and its untouched checks give the same errors. A daemon with a worker per version takes in Kotlin the same way. A content-addressed cache makes a new worktree cheap. The other decisions are recorded in the blocks above together with their alternatives.
 
 ## Invariants
 
-- A result with the cache equals the result without it and the result of the stock `csc`.
+- A result with the cache equals the result without it and the result of the stock compiler: `csc` for C#, a clean Gradle build for Kotlin.
 - The cache key includes all declared inputs and the compiler version.
 - The patches do not change the compiler's checks, lowerings, passes or public API.
 - Mutable compilation state belongs to one worktree.
