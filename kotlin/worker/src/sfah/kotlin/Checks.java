@@ -184,6 +184,7 @@ final class Checks {
         var compiler = compiler(unit);
         var module = modules.computeIfAbsent(unit.path() + " " + Hashes.of(unit.compiler()), k -> new Module());
         try {
+            generate(unit, root);
             for (var attempt = 0; attempt < 3; attempt++) {
                 var inputs = inputs(unit, root, upstream);
                 var answer = answer(unit, root, upstream, compiler, module, inputs);
@@ -202,7 +203,7 @@ final class Checks {
 
     private Inputs inputs(Plan.Unit unit, Path root, Map<String, State> upstream) {
         var sources = new TreeMap<String, String>();
-        for (var file : Plan.sources(unit.roots(), root))
+        for (var file : files(unit, root))
             if (hashes.file(root.resolve(file)) instanceof String hash)
                 sources.put(file, hash);
         var options = new ArrayList<>(faults.contains(Fault.OPTIONS) ? List.of() : unit.args());
@@ -220,6 +221,24 @@ final class Checks {
             }
         }
         return new Inputs(sources, Hashes.of(options), Hashes.of(externals), near);
+    }
+
+    private static Set<String> files(Plan.Unit unit, Path root) {
+        var files = Plan.sources(unit.roots(), root);
+        files.addAll(unit.generated().keySet());
+        return files;
+    }
+
+    /** Кладёт созданные сборкой исходники туда же, куда их положил бы Gradle: в новом worktree их ещё нет. */
+    private static void generate(Plan.Unit unit, Path root) throws IOException {
+        for (var file : unit.generated().entrySet()) {
+            var path = root.resolve(file.getKey());
+            var text = file.getValue().getBytes(StandardCharsets.UTF_8);
+            if (Files.exists(path) && java.util.Arrays.equals(Files.readAllBytes(path), text))
+                continue;
+            Files.createDirectories(path.getParent());
+            Files.write(path, text);
+        }
     }
 
     private String external(Plan.Unit unit, String file) {
@@ -353,7 +372,7 @@ final class Checks {
     }
 
     private boolean same(Plan.Unit unit, Path root, Inputs inputs) {
-        var now = Plan.sources(unit.roots(), root);
+        var now = files(unit, root);
         return now.equals(inputs.sources.keySet()) && now.stream().allMatch(f -> inputs.sources.get(f).equals(hashes.file(root.resolve(f))));
     }
 
@@ -445,7 +464,7 @@ final class Checks {
     }
 
     private static List<String> args(Plan.Unit unit, Path root, Map<String, State> upstream) {
-        var args = new ArrayList<>(unit.args().stream().map(a -> a.replace(Plan.ROOT, root.toString())).toList());
+        var args = new ArrayList<>(unit.args());
         args.add("-classpath");
         args.add(String.join(File.pathSeparator, unit.entries().stream().map(e -> e.startsWith("unit:") ? classes(upstream, e.substring(5)) : e).toList()));
         if (!unit.friends().isEmpty())

@@ -15,19 +15,19 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Что Gradle рассказал о сборке: модули в порядке зависимостей. Корень worktree в путях заменён меткой,
- * поэтому план одинаков для всех worktree с теми же файлами сборки.
+ * Что Gradle рассказал о сборке: модули в порядке зависимостей. Путей внутри worktree
+ * в нём нет, поэтому план один для всех worktree с теми же файлами сборки.
  */
 final class Plan {
-    static final String ROOT = "${root}";
-
     /**
      * @param args     аргументы компилятора без исходников, путей классов и папки вывода
      * @param entries  путь классов по порядку: {@code unit:имя} — модуль этого же плана, иначе внешний файл
      * @param friends  модули, чьи internal видны этому
-     * @param roots    папки, все .kt из которых входят в модуль
+     * @param roots     папки, все .kt из которых входят в модуль
+     * @param generated исходники, которые Gradle создаёт из одних файлов сборки: место относительно корня и текст
      */
-    record Unit(String path, List<String> args, List<String> entries, List<String> friends, List<String> plugins, List<String> roots, List<String> compiler) {
+    record Unit(String path, List<String> args, List<String> entries, List<String> friends, List<String> plugins, List<String> roots,
+                Map<String, String> generated, List<String> compiler) {
         List<String> needs() {
             return entries.stream().filter(e -> e.startsWith("unit:")).map(e -> e.substring(5)).toList();
         }
@@ -85,12 +85,16 @@ final class Plan {
             throw new Unsupported(path + ": " + error);
         if (!Json.strings(raw.get("java")).isEmpty())
             throw new Unsupported(path + ": вместе с Kotlin компилируются Java или скрипты");
-        if (!Json.strings(raw.get("producers")).isEmpty())
-            throw new Unsupported(path + ": исходники создают задачи " + String.join(", ", Json.strings(raw.get("producers"))));
+        if (!Json.strings(raw.get("refused")).isEmpty())
+            throw new Unsupported(path + ": исходники создаёт сборка: " + String.join("; ", Json.strings(raw.get("refused"))));
+        // Настройка с путём внутри worktree может указывать на файл, за которым мы не следим.
+        if (Json.strings(raw.get("args")).stream().anyMatch(a -> a.contains(root)))
+            throw new Unsupported(path + ": в настройках компилятора путь внутри проекта");
 
         var entries = new ArrayList<String>();
         for (var entry : Json.strings(raw.get("classpath"))) {
-            if (outputs.get(entry) instanceof String unit) {
+            var jar = ((Map<?, ?>) raw.get("jars")).get(entry);
+            if ((jar == null ? outputs.get(entry) : jar) instanceof String unit && byPath.containsKey(unit)) {
                 add(byPath.get(unit), byPath, outputs, root, done, open);
                 entries.add("unit:" + unit);
             } else if (!inside(entry, root)) {
@@ -100,15 +104,19 @@ final class Plan {
             }
         }
         var friends = Json.strings(raw.get("friends")).stream().filter(outputs::containsKey).map(outputs::get).filter(f -> !f.equals(path)).toList();
-        var roots = Json.strings(raw.get("roots")).stream().map(r -> relative(r, root)).toList();
+        var made = Json.strings(raw.get("madeRoots"));
+        var roots = Json.strings(raw.get("roots")).stream().filter(r -> !made.contains(r)).map(r -> relative(r, root)).toList();
+        var generated = new LinkedHashMap<String, String>();
+        ((Map<?, ?>) raw.get("generated")).forEach((file, text) -> generated.put(relative((String) file, root), (String) text));
 
         // Набор исходников дальше выбираем сами. Модели верим, только если сейчас она даёт ровно то же, что Gradle.
         var expected = new LinkedHashSet<>(Json.strings(raw.get("sources")).stream().map(s -> relative(s, root)).toList());
         var model = sources(roots, Path.of(root));
+        model.addAll(generated.keySet());
         if (!expected.equals(model))
             throw new Unsupported(path + ": Gradle выбирает исходники не так, как все .kt из " + roots);
-        done.put(path, new Unit(path, Json.strings(raw.get("args")).stream().map(a -> a.replace(root, ROOT)).toList(), entries, friends,
-            Json.strings(raw.get("plugins")), roots, Json.strings(raw.get("compiler"))));
+        done.put(path, new Unit(path, Json.strings(raw.get("args")), entries, friends,
+            Json.strings(raw.get("plugins")), roots, generated, Json.strings(raw.get("compiler"))));
         open.remove(path);
     }
 
@@ -158,31 +166,5 @@ final class Plan {
     /** Папки классов Java и ресурсов: Java в поддержанных модулях нет, а ресурсы компилятору не видны. */
     private static boolean isEmptyOutput(String entry) {
         return entry.contains("/build/classes/java/") || entry.contains("/build/resources/");
-    }
-
-    String write() {
-        var list = new ArrayList<Map<String, Object>>();
-        for (var u : units) {
-            var map = new LinkedHashMap<String, Object>();
-            map.put("path", u.path);
-            map.put("args", u.args);
-            map.put("entries", u.entries);
-            map.put("friends", u.friends);
-            map.put("plugins", u.plugins);
-            map.put("roots", u.roots);
-            map.put("compiler", u.compiler);
-            list.add(map);
-        }
-        return Json.write(Map.of("units", list, "sourceRoots", sourceRoots));
-    }
-
-    @SuppressWarnings("unchecked")
-    static Plan read(String text) {
-        var map = Json.object(text);
-        var units = new ArrayList<Unit>();
-        for (var u : (List<Map<String, Object>>) map.get("units"))
-            units.add(new Unit((String) u.get("path"), Json.strings(u.get("args")), Json.strings(u.get("entries")), Json.strings(u.get("friends")),
-                Json.strings(u.get("plugins")), Json.strings(u.get("roots")), Json.strings(u.get("compiler"))));
-        return new Plan(units, Json.strings(map.get("sourceRoots")));
     }
 }

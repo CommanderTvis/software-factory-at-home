@@ -1,4 +1,4 @@
-// Один раз спрашивает у Gradle аргументы компилятора для каждого модуля и пишет их в папку из -Psfah.plan. Ничего не компилирует.
+// Один раз спрашивает у Gradle аргументы компилятора для каждого модуля и пишет их в папку из -Psfah.plan. Kotlin не компилирует.
 // Задача sfahPlan есть в каждом проекте: конфигурации можно разрешать только из-под своего проекта.
 import groovy.json.JsonOutput
 
@@ -6,61 +6,111 @@ if (gradle.parent == null) {
     allprojects { project ->
         project.tasks.register('sfahPlan') { plan ->
             plan.outputs.upToDateWhen { false }
+            // Генераторы исходников, которым нужны только файлы сборки, выполняются здесь, их результат входит в план.
+            plan.dependsOn { mains(project).collect { producers(project, it).findAll { p -> dependsOnSources(project, p) == null } }.flatten() }
             plan.doLast {
                 def folder = new File(project.property('sfah.plan').toString())
                 folder.mkdirs()
-                def kotlin = project.extensions.findByName('kotlin')
-                def java = project.extensions.findByName('sourceSets')
-                project.tasks.matching { it.class.name.startsWith('org.jetbrains.kotlin.gradle.tasks.KotlinCompile') }.each { task ->
-                    def unit = [path: task.path, name: task.name, root: project.rootDir.path, error: null]
-                    try {
-                        fill(project, kotlin, java, task, unit)
-                    } catch (Throwable error) {
-                        unit.error = error.toString()
+                compilations(project).each { compilation ->
+                    def unit = [name: compilation.compileKotlinTaskName, test: !isMain(compilation), error: null]
+                    unit.path = (project.path == ':' ? ':' : project.path + ':') + unit.name
+                    unit.roots = compilation.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }*.path.unique()
+                    // У тестов нужны только папки исходников: их правки не меняют план и не входят в проверку.
+                    if (!unit.test) {
+                        try {
+                            fill(project, project.tasks.getByName(unit.name), unit)
+                        } catch (Throwable error) {
+                            unit.error = error.toString()
+                        }
                     }
-                    new File(folder, task.path.replace(':', '_') + '.json').text = JsonOutput.toJson(unit)
+                    new File(folder, unit.path.replace(':', '_') + '.json').text = JsonOutput.toJson(unit)
                 }
             }
         }
     }
 }
 
-def fill(project, kotlin, java, task, unit) {
-    def compilations = kotlin.target.compilations
-    def compilation = compilations.find { it.compileKotlinTaskName == task.name }
-    if (compilation == null) throw new IllegalStateException('задача не принадлежит ни одной компиляции')
-    unit.roots = compilation.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }*.path.unique()
-    unit.test = compilation.name != 'main' && compilation.name != 'testFixtures'
-    // У тестов нужны только папки исходников: их правки не меняют план и не входят в проверку.
-    if (unit.test) return
+/** Задачи берутся по именам: перебор всех задач проекта создал бы и те, что к компиляции не относятся. */
+def compilations(project) {
+    def kotlin = project.extensions.findByName('kotlin')
+    if (kotlin == null || !kotlin.hasProperty('target')) return []
+    return kotlin.target.compilations.findAll { it.platformType.name() == 'jvm' }
+}
+
+def isMain(compilation) {
+    return compilation.name == 'main'
+}
+
+def mains(project) {
+    return compilations(project).findAll { isMain(it) }.collect { project.tasks.getByName(it.compileKotlinTaskName) }
+}
+
+/** Задачи, которые создают исходники модуля. Исключённая через -x в сборке пользователя тоже не выполняется. */
+def producers(project, task) {
+    def excluded = project.gradle.startParameter.excludedTaskNames
+    return task.sources.buildDependencies.getDependencies(task).findAll { !(it.name in excluded) && !(it.path in excluded) }
+}
+
+/** null — задаче хватает файлов сборки. Иначе причина: KSP, kapt и подобные читают исходники, и их результат нельзя запомнить в плане. */
+def dependsOnSources(project, producer) {
+    if (producer.name ==~ /(kapt|ksp).*/) return 'это обработчик аннотаций'
+    def roots = compilations(project).collectMany { c -> c.allKotlinSourceSets.collectMany { it.kotlin.srcDirs } }*.path
+    def seen = [] as Set
+    def queue = [producer]
+    while (!queue.isEmpty()) {
+        def task = queue.remove(0)
+        if (!seen.add(task.path)) continue
+        if (task.class.name.contains('KotlinCompile') || task.class.name.contains('JavaCompile')) return "нужны собранные классы, ${task.path}"
+        if (task.inputs.files.files.any { file -> roots.any { (file.path + '/').startsWith(it + '/') } }) return "читает исходники, ${task.path}"
+        queue.addAll(task.taskDependencies.getDependencies(task))
+    }
+    return null
+}
+
+def fill(project, task, unit) {
+    unit.root = project.rootDir.path
     unit.output = task.destinationDirectory.get().asFile.path
+    unit.java = task.javaSources.files*.path
+    unit.refused = producers(project, task).collect { p -> [p, dependsOnSources(project, p)] }.findAll { it[1] != null }.collect { "${it[0].path}: ${it[1]}".toString() }
+    if (project.tasks.names.any { it ==~ /(kapt|ksp).*Kotlin/ }) unit.refused.add('в модуле есть KSP или kapt')
+    def made = producers(project, task).collectMany { it.outputs.files.files }*.path
     def sources = task.sources.asFileTree.files
     unit.sources = sources*.path
-    unit.java = task.javaSources.files*.path + task.scriptSources.files*.path
-    // Исходники от KSP, kapt и других генераторов: кто-то должен запустить генератор, поэтому такие модули остаются за Gradle.
-    def producers = task.sources.buildDependencies.getDependencies(task)
-    def processors = project.tasks.names.findAll { it ==~ /(kapt|ksp).*Kotlin/ }
-    unit.producers = producers*.path + processors
-    unit.incremental = task.incremental
+    unit.generated = sources.findAll { file -> made.any { (file.path + '/').startsWith(it + '/') } }.collectEntries { [it.path, it.getText('UTF-8')] }
+    unit.madeRoots = unit.roots.findAll { root -> made.any { (root + '/').startsWith(it + '/') } }
 
     def loader = task.class.classLoader
     def context = loader.loadClass('org.jetbrains.kotlin.gradle.plugin.KotlinCompilerArgumentsProducer$CreateCompilerArgumentsContext')
-    def companion = context.getField('Companion').get(null)
-    def args = task.createCompilerArguments(companion.default)
+    def args = task.createCompilerArguments(context.getField('Companion').get(null).default)
     unit.classpath = task.libraries.files*.path
+    unit.jars = unit.classpath.findAll { it.startsWith(unit.root + '/') && it.endsWith('.jar') }.collectEntries { [it, packed(project, new File(it))] }
     unit.friends = (args.friendPaths ?: [] as String[]).toList()
     unit.plugins = (args.pluginClasspaths ?: [] as String[]).toList()
     def own = (unit.sources + unit.java) as Set
     args.freeArgs = args.freeArgs.findAll { !(it in own) }
     args.classpath = null
-    args.friendPaths = null
-    args.pluginClasspaths = null
+    args.friendPaths = [] as String[]
+    args.pluginClasspaths = [] as String[]
     args.destination = null
     // То же делает сам плагин перед вызовом компилятора.
     if (args.jdkHome == null && !args.noJdk)
-        args.jdkHome = task.defaultKotlinJavaToolchain.get().buildJvm.get().javaHome.path
-    unit.jdk = args.jdkHome
-    unit.args = loader.loadClass('org.jetbrains.kotlin.compilerRunner.ArgumentUtils').getMethod('convertArgumentsToStringList', loader.loadClass('org.jetbrains.kotlin.cli.common.arguments.CommonToolArguments')).invoke(null, args)
-    def compiler = task.class.methods.find { it.name.startsWith('getDefaultCompilerClasspath') && it.parameterCount == 0 }
-    unit.compiler = compiler.invoke(task).files*.path
+        args.jdkHome = hidden(hidden(task, 'getDefaultKotlinJavaToolchain').get(), 'getBuildJvm').get().javaHome.path
+    def base = loader.loadClass('org.jetbrains.kotlin.cli.common.arguments.CommonToolArguments')
+    unit.args = loader.loadClass('org.jetbrains.kotlin.compilerRunner.ArgumentUtils').getMethod('convertArgumentsToStringList', base).invoke(null, args)
+    unit.compiler = hidden(task, 'getDefaultCompilerClasspath').files*.path
+}
+
+/** Какой модуль лежит в jar соседнего проекта. null — jar собран необычно, и в нём может быть не то, что в папке классов. */
+def packed(project, file) {
+    def owner = project.rootProject.allprojects.findAll { file.path.startsWith(it.layout.buildDirectory.get().asFile.path + '/') }.max { it.projectDir.path.length() }
+    def jar = owner?.tasks?.findByName('jar')
+    if (jar == null || jar.archiveFile.get().asFile != file || !jar.includes.isEmpty() || !jar.excludes.isEmpty() || !jar.enabled) return null
+    def usual = ['classes', 'compileJava', 'compileKotlin', 'processResources'] as Set
+    if (jar.taskDependencies.getDependencies(jar).any { it.project != owner || !(it.name in usual) }) return null
+    return (owner.path == ':' ? ':' : owner.path + ':') + 'compileKotlin'
+}
+
+/** Внутреннее свойство плагина: к имени таких методов компилятор Kotlin дописывает имя модуля. */
+def hidden(object, name) {
+    return object.class.methods.find { it.name.startsWith(name) && it.parameterCount == 0 }.invoke(object)
 }

@@ -3,6 +3,7 @@
 //
 //   mise run kotlin:verify                                       маленький проект, 150 шагов, потом те же шаги с каждой нарочной ошибкой
 //   mise run kotlin:verify -- --steps 400 --seed 7               другая и более длинная серия
+//   mise run kotlin:verify -- --save                             записать итог с паспортом в kotlin/results
 //   mise run kotlin:verify -- --subject detekt --steps 12        проект из замера: правки трёх видов, удаление и перенос файла
 //
 // Код 0 — расхождений нет, и каждая нарочная ошибка найдена.
@@ -18,12 +19,15 @@ using System.Text.Json.Nodes;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run kotlin:verify -- [--steps 150] [--seed 1] [--subject имя] [--fault имя]... [--no-faults]", ["--steps", "--seed", "--subject", "--fault"], ["--no-faults"]);
+    var options = new Options(args, "mise run kotlin:verify -- [--steps 150] [--seed 1] [--subject имя] [--fault имя]... [--no-faults] [--save]", ["--steps", "--seed", "--subject", "--fault"], ["--no-faults", "--save"]);
     var steps = int.Parse(options["--steps"] ?? "150", CultureInfo.InvariantCulture);
     var seed = int.Parse(options["--seed"] ?? "1", CultureInfo.InvariantCulture);
     Project project = options["--subject"] is { } name
         ? new Real(Subject.All().GetValueOrDefault(name) ?? throw new Refusal($"нет проекта {name}"))
         : new Sample();
+    string[] code = ["kotlin/verify.cs", "kotlin/lib", "kotlin/gradle", "kotlin/worker", "kotlin/sample", "kotlin/subjects.json"];
+    if (options.Has("--save") && Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
+        throw new Refusal($"итог на незакоммиченном коде не повторить:\n{changed}");
     Gradle.Prepare(Subject.All().Values);
     project.Prepare();
     var classpath = Worker.Build();
@@ -31,19 +35,32 @@ return Host.Script(() =>
 
     var failed = 0;
     var honest = Series.Run(project, stock, classpath, seed, steps, fault: null);
-    if (honest.Mismatches > 0)
+    var table = new List<string> { "fault\tseed\tsteps\tcompared\tgreen\trefused\tmismatches\tfirst", Row("", honest) };
+    string Row(string fault, Result r) => string.Join('\t', fault, seed, r.Steps, r.Steps - r.Refused, r.Green, r.Refused, r.Mismatches, r.First);
+    // Отказ безопасен, но сверять в нём нечего. На маленьком проекте прототип отказываться не должен.
+    if (honest.Mismatches > 0 || honest.Refused == honest.Steps || project is Sample && honest.Refused > 0)
         failed++;
     var faults = options.Has("--no-faults") ? [] : options.All("--fault") is { Length: > 0 } chosen ? chosen : project.Faults;
     foreach (var fault in faults)
     {
         var broken = Series.Run(project, stock, classpath, seed, steps, fault);
         Console.WriteLine($"{fault,-10} {(broken.Mismatches > 0 ? $"найдена на шаге {broken.First}" : "НЕ НАЙДЕНА")}");
+        table.Add(Row(fault, broken));
         if (broken.Mismatches == 0)
             failed++;
+    }
+    if (options.Has("--save"))
+    {
+        var file = Host.At($"kotlin/results/{project.Name}.verify.tsv");
+        File.WriteAllLines(file, table);
+        Console.WriteLine(Provenance.Write([file], $"mise run kotlin:verify -- {string.Join(' ', args)}", [], [("jdk", Subject.GradleJdk)], code));
     }
     if (failed > 0)
         throw new Refusal("сверка не прошла");
 });
+
+/// <param name="First">Шаг первого расхождения, 0 — его нет.</param>
+internal sealed record Result(int Steps, int Green, int Refused, int Mismatches, int First);
 
 /// <summary>Ответ компилятора без лишнего: код и сообщения с путями от корня.</summary>
 internal sealed record Verdict(int Code, string[] Messages)
@@ -93,6 +110,7 @@ internal abstract class Project
     public abstract string Name { get; }
     public abstract Edit[] Edits { get; }
     public abstract string[] Tasks { get; }
+    public virtual string[] Flags => [];
     public abstract string[] Faults { get; }
     public abstract string At(int worktree);
     public abstract void Prepare();
@@ -131,6 +149,13 @@ internal sealed class Sample : Project
         Host.Run("git", ["-C", At(1), "-c", "user.name=sfah", "-c", "user.email=sfah@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "sample"]);
         for (var i = 2; i <= Worktrees; i++)
             Host.Run("git", ["-C", At(1), "worktree", "add", "-q", "--detach", At(i)]);
+        // Обе версии библиотеки скачиваются заранее, сама серия идёт без сети.
+        foreach (var edits in new[] { new HashSet<int> { Array.FindIndex(Edits, e => e.Name == "library-version") }, [] })
+        {
+            Set(1, edits);
+            Host.Run(Path.Combine(At(1), "gradlew"), ["-q", "-I", Gradle.Scripts[1], "-Pkotlin.suppressWarnings=true", .. Tasks],
+                [("GRADLE_USER_HOME", Gradle.Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))], At(1));
+        }
     }
 }
 
@@ -139,6 +164,7 @@ internal sealed class Real(Subject subject) : Project
 {
     public override string Name => subject.Name;
     public override string[] Tasks => subject.Tasks;
+    public override string[] Flags => subject.Flags;
     public override string[] Faults => [];
     public override string At(int worktree) => subject.At(worktree);
 
@@ -169,7 +195,7 @@ internal sealed class Stock(Project project) : IDisposable
         if (known.TryGetValue(content, out var ready))
             return ready;
         var start = new ProcessStartInfo(Path.Combine(project.At(worktree), "gradlew"),
-            ["--console=plain", "--continue", "-I", Host.At("kotlin/gradle/repositories.init.gradle"), "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", .. project.Tasks])
+            ["--console=plain", "--continue", "-I", Gradle.Scripts[1], "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", .. project.Tasks])
         {
             WorkingDirectory = project.At(worktree), RedirectStandardOutput = true, RedirectStandardError = true,
         };
@@ -197,8 +223,8 @@ internal sealed class Stock(Project project) : IDisposable
 
 internal static class Series
 {
-    /// <summary>Каждый шаг включает или выключает одну-две правки в одном из worktree. Серия зависит только от seed.</summary>
-    public static (int Mismatches, int First) Run(Project project, Stock stock, string classpath, int seed, int steps, string? fault)
+    /// <summary>Сначала каждая правка отдельно, дальше каждый шаг добавляет или убирает одну в случайном worktree. Серия зависит только от seed.</summary>
+    public static Result Run(Project project, Stock stock, string classpath, int seed, int steps, string? fault)
     {
         var random = new Random(seed);
         var cache = Path.Combine(Subject.Work, "verify");
@@ -211,28 +237,38 @@ internal static class Series
             start.Environment[name] = value;
         using var worker = Process.Start(start)!;
         var active = Enumerable.Range(0, Project.Worktrees + 1).Select(_ => new HashSet<int>()).ToArray();
-        var (mismatches, first, green, refused, total) = (0, 0, 0, 0, 0.0);
+        var (done, mismatches, first, green, refused, total) = (0, 0, 0, 0, 0, 0.0);
         var kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
         try
         {
             for (var step = 1; step <= steps; step++)
             {
+                done = step;
                 var worktree = random.Next(1, Project.Worktrees + 1);
                 var set = active[worktree];
-                // Правок накапливается немного: иначе почти все ответы красные из-за первого же модуля.
-                for (var i = random.Next(1, 3); i > 0; i--)
-                    if (set.Count > 3)
-                    {
-                        set.Remove(set.ElementAt(random.Next(set.Count)));
-                    }
-                    else if (random.Next(project.Edits.Length) is var edit && !set.Remove(edit) && !set.Any(e => Clash(project.Edits[e], project.Edits[edit])))
-                    {
-                        set.Add(edit);
+                void Add(int edit)
+                {
+                    if (set.Add(edit))
                         kinds[project.Edits[edit].Kind] = kinds.GetValueOrDefault(project.Edits[edit].Kind) + 1;
-                    }
+                }
+                if (step <= project.Edits.Length)
+                {
+                    // Сначала каждая правка по одному разу, отдельно от остальных.
+                    set.Clear();
+                    Add(step - 1);
+                }
+                else if (set.Count >= random.Next(1, 4))
+                {
+                    // Правок накапливается немного: иначе почти все ответы красные из-за первого же модуля.
+                    set.Remove(set.ElementAt(random.Next(set.Count)));
+                }
+                else if (random.Next(project.Edits.Length) is var edit && !set.Any(e => Clash(project.Edits[e], project.Edits[edit])))
+                {
+                    Add(edit);
+                }
                 project.Set(worktree, set);
                 var names = string.Join('+', set.Order().Select(e => project.Edits[e].Name));
-                var reply = Worker.Check(pipe, project.At(worktree), ["--offline", "-I", Host.At("kotlin/gradle/repositories.init.gradle")], verbose: true);
+                var reply = Worker.Check(pipe, project.At(worktree), ["--offline", "-I", Gradle.Scripts[1], .. project.Flags], verbose: true);
                 if (reply.Error is { } error)
                 {
                     refused++;
@@ -269,7 +305,7 @@ internal static class Series
             if (!worker.WaitForExit(10_000))
                 worker.Kill();
         }
-        return (mismatches, first);
+        return new(done, green, refused, mismatches, first);
     }
 
     /// <summary>Правки одного файла совместимы, только если обе заменяют текст, и тексты разные.</summary>

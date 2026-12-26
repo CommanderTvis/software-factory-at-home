@@ -16,7 +16,11 @@ internal sealed record Setup(string Name, string[] Flags)
         new("shared", Shared),
         new("inprocess", [.. Shared, "-Pkotlin.compiler.execution.strategy=in-process"]),
         new("isolated", [.. Shared, "-Dorg.gradle.unsafe.isolated-projects=true"]),
+        // Прототип: Gradle нужен только для плана, дальше компилирует воркер.
+        new(Prototype, []),
     ];
+
+    public const string Prototype = "worker";
 }
 
 /// <param name="Before">До первой задачи: запуск Gradle и конфигурация, с.</param>

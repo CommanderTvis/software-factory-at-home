@@ -12,6 +12,10 @@ internal sealed record Subject(string Title, string Url, string Commit, string J
     /// <summary>JDK, на котором работает сам Gradle.</summary>
     public const string GradleJdk = "temurin-25.0.5.1+2.0.LTS";
 
+    /// <summary>Параметры Gradle из <see cref="Tasks"/> без самих задач: с ними же прототип спрашивает у Gradle план.</summary>
+    [JsonIgnore]
+    public string[] Flags => [.. Tasks.SkipWhile(t => !t.StartsWith('-'))];
+
     [JsonIgnore]
     public string Name { get; private set; } = "";
 

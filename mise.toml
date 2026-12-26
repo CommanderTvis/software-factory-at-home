@@ -176,3 +176,15 @@ run = "dotnet run --file ilc/warm.cs --"
 [tasks."kotlin:measure"]
 description = "Замерить Gradle с Kotlin в нескольких worktree (Linux с cgroup v1, root, часы): -- --subject service --runs 5"
 run = "dotnet run --file kotlin/measure.cs --"
+
+[tasks."kotlin:verify"]
+description = "Сверить прототип Kotlin со стоковой сборкой на сериях правок и найти нарочные ошибки: -- --steps 150 --seed 1 --subject detekt"
+run = "dotnet run --file kotlin/verify.cs --"
+
+[tasks."kotlin:check"]
+description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
+run = "dotnet run --file kotlin/check.cs --"
+
+[tasks."kotlin:report"]
+description = "docs/kotlinc-worktrees.md и kotlin/results.md по kotlin/results, -- --check сверяет готовые с данными"
+run = "dotnet run --file kotlin/report.cs --"

@@ -111,7 +111,7 @@ final class Projects {
             var command = new ArrayList<>(List.of(root.resolve("gradlew").toString()));
             command.addAll(gradle);
             // Демон Gradle ради одного вопроса не нужен: он занял бы память надолго.
-            command.addAll(List.of("--no-daemon", "--no-configuration-cache", "--init-script", script.toString(), "-Psfah.plan=" + answers, "--console=plain", "-q", "sfahPlan"));
+            command.addAll(List.of("--no-daemon", "--no-configuration-cache", "--warning-mode=summary", "--init-script", script.toString(), "-Psfah.plan=" + answers, "--console=plain", "-q", "sfahPlan"));
             run(root, javaHome, command, 1800);
             var raw = new ArrayList<Map<String, Object>>();
             try (var files = Files.list(answers)) {
