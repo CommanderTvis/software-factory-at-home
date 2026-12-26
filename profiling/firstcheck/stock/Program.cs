@@ -59,11 +59,35 @@ namespace StockCheck
                 // Первый повтор считается от запуска процесса: старт рантайма ждёт и пользователь.
                 using var process = Process.GetCurrentProcess();
                 var (began, cpu) = i == 0 ? (process.StartTime, TimeSpan.Zero) : (DateTime.Now, Environment.CpuUsage.TotalTime);
+                StageTrace.Note("begin", root);
                 errors = solution.Check();
+                StageTrace.Note("end", root);
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"{(DateTime.Now - began).TotalMilliseconds:0}\t{(Environment.CpuUsage.TotalTime - cpu).TotalMilliseconds:0}\t{errors}"));
             }
             return errors == 0 ? 0 : 1;
+        }
+    }
+
+    /// <summary>Стадии каждого проекта в виде, который пишет воркер: <c>SFAH_TRACE=файл</c>. Процессорного времени здесь нет.</summary>
+    internal static class StageTrace
+    {
+        private static readonly string? s_file = Environment.GetEnvironmentVariable("SFAH_TRACE") is { Length: > 0 } file ? file : null;
+        private static readonly Lock s_guard = new();
+
+        /// <summary>Те же числа, что у воркера: время, процессорное время, паузы мусорщика, сборки второго и нулевого поколения, работа JIT и методы.</summary>
+        public static void Note(string kind, string root) => Write(kind + "\t" + root, Environment.TickCount64, Environment.CpuUsage.TotalTime.TotalMilliseconds,
+            GC.GetTotalPauseDuration().TotalMilliseconds, GC.CollectionCount(2), GC.CollectionCount(0),
+            System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds, System.Runtime.JitInfo.GetCompiledMethodCount());
+
+        public static void Write(string kind, string project, string name, params double[] values) => Write(string.Join('\t', kind, project, name), values);
+
+        private static void Write(string head, params double[] values)
+        {
+            if (s_file is null)
+                return;
+            lock (s_guard)
+                File.AppendAllText(s_file, string.Join('\t', [head, .. values.Select(value => value.ToString("0", CultureInfo.InvariantCulture))]) + "\n");
         }
     }
 
@@ -195,6 +219,8 @@ namespace StockCheck
         string[] args, BuildPaths paths, IAnalyzerAssemblyLoader loader, Func<string, MetadataReferenceProperties, PortableExecutableReference> metadata, bool isAnalyzer, string target)
         : CSharpCompiler(CSharpCommandLineParser.Default, responseFile: null, args, paths, null, loader)
     {
+        private readonly long _began = Environment.TickCount64;
+
         public List<string> Errors { get; } = [];
 
         public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() => metadata;
@@ -206,6 +232,15 @@ namespace StockCheck
         {
             cacheState = null;
             var input = (CSharpCompilation)compilation;
+            var name = Path.GetFileName(Arguments.OutputFileName) ?? "";
+            var (stage, began) = ("read", _began);
+            void Mark(string next)
+            {
+                StageTrace.Write("stage", name, stage, began, Environment.TickCount64);
+                (stage, began) = (next, Environment.TickCount64);
+            }
+
+            Mark("generate");
             var bag = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
             input.GetDiagnosticsWithoutSeverityFiltering(CompilationStage.Parse, includeEarlierStages: false, bag, symbolFilter: null, cancellationToken);
             if (!generators.IsEmpty)
@@ -216,11 +251,15 @@ namespace StockCheck
                     TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, repeated, out configs);
                 var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, repeated, input,
                     configs is null ? default : [.. Arguments.SourceFiles.Select(file => configs.GetOptionsForSourcePath(file.Path))]);
-                CreateGeneratorDriver(Arguments.OutputDirectory, Arguments.ParseOptions, generators, options, additionalTexts, Arguments.ChecksumAlgorithm)
+                var driver = CreateGeneratorDriver(Arguments.OutputDirectory, Arguments.ParseOptions, generators, options, additionalTexts, Arguments.ChecksumAlgorithm)
                     .RunGeneratorsAndUpdateCompilation(input, out var output, out _, cancellationToken);
                 input = (CSharpCompilation)output;
+                foreach (var generator in driver.GetTimingInfo().GeneratorTimes)
+                    StageTrace.Write("generator", name, generator.Generator.GetGeneratorType().FullName ?? "", generator.ElapsedTime.TotalMilliseconds);
             }
+            Mark("declare");
             input.GetDiagnosticsWithoutSeverityFiltering(CompilationStage.Declare, includeEarlierStages: false, bag, symbolFilter: null, cancellationToken);
+            Mark("bodies");
             var module = (PEModuleBuilder?)input.CreateModuleBuilder(
                 EmitOptions.Default, debugEntryPoint: null, sourceLinkStream: null, embeddedTexts: null, manifestResources: null, testData: null, bag.DiagnosticBag!, cancellationToken);
             if (module is not null)
@@ -233,9 +272,11 @@ namespace StockCheck
             var visible = DiagnosticBag.GetInstance();
             input.FilterAndAppendDiagnostics(visible, bag.DiagnosticBag!.ToReadOnly(), exclude: null, cancellationToken);
             Errors.AddRange(visible.ToReadOnlyAndFree().Where(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed).Select(d => CSharpDiagnosticFormatter.Instance.Format(d)));
+            Mark("reference");
             // Зависимым нужна ссылочная сборка, а генератор из того же решения — настоящая.
             using var stream = File.Create(target);
             input.Emit(stream, options: isAnalyzer ? null : new EmitOptions(metadataOnly: true, includePrivateMembers: false), cancellationToken: cancellationToken);
+            Mark("");
             return Errors.Count == 0 ? Succeeded : Failed;
         }
     }

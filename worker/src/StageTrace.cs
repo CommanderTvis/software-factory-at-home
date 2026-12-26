@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.CodeAnalysis;
 
 namespace Sfah.Worker;
 
@@ -34,6 +35,13 @@ internal sealed class StageTrace
         var (now, cpu) = (Now, Cpu);
         Write("stage", _project, stage, Number(_began), Number(now), Number(cpu - _cpu));
         (_began, _cpu) = (now, cpu);
+    }
+
+    /// <summary>Сколько работал каждый генератор проекта. У генератора без новых входов это почти ноль.</summary>
+    public void Generators(GeneratorDriver driver)
+    {
+        foreach (var generator in driver.GetTimingInfo().GeneratorTimes)
+            Write("generator", _project, generator.Generator.GetGeneratorType().FullName ?? "", Number(generator.ElapsedTime.TotalMilliseconds));
     }
 
     /// <summary>Событие запроса: начало с графом проектов или конец. Последними идут паузы мусорщика, число сборок мусора второго и нулевого поколения и работа JIT: миллисекунды и методы.</summary>
