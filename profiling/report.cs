@@ -184,9 +184,10 @@ internal static class Page
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
         var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{(contents["typescript"] is { } typescript ? TypeScript(typescript, directory, contents["machines"]!) : "")}{Cloud()}{Trust}";
+        const string Heading = "<h1 id=\"title\">Mom, can we have a software factory?</h1>";
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
-            + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Mom, can we have a software factory?</h1><p class=\"subtitle\">We have <b>Software Factory at Home</b>.</p></header>"
-            + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
+            + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header>{Heading}<p class=\"subtitle\">We have <b>Software Factory at Home</b>.</p></header>"
+            + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(Heading + main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
             + main + "</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
     }
@@ -219,7 +220,7 @@ internal static class Page
     private static string Outline(string main)
     {
         var (text, open) = ("", false);
-        foreach (Match heading in Regex.Matches(main, "<h([23]) id=\"([^\"]+)\">(.*?)</h[23]>"))
+        foreach (Match heading in Regex.Matches(main, "<h([123]) id=\"([^\"]+)\">(.*?)</h[123]>"))
         {
             var inner = heading.Groups[1].Value == "3";
             text += inner == open ? inner || text == "" ? "" : "</li>" : inner ? "<ul>" : "</ul></li>";
