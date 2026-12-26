@@ -1,0 +1,181 @@
+subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
+roslyn	first ever, with MSBuild	now	1	15375	41880	48240	776	0	0	0
+roslyn	restart, unchanged	now	1	292	290	290	45	0	0	0
+roslyn	restart, body edit	now	1	2531	4590	4600	356	0	0	0
+roslyn	body edit	now	1	201	370	5010	382	0	0	0
+roslyn	restart, body edit in a big type	now	1	5195	10080	10080	470	0	0	0
+roslyn	body edit in a big type	now	1	2090	3060	13170	587	0	0	0
+roslyn	restart, API edit in a base project	now	1	8584	23580	26550	759	0	0	0
+roslyn	API edit in a base project	now	1	4630	12830	41630	869	0	0	0
+roslyn	new worktree	now	1	72	60	41720	882	0	0	0
+roslyn	new worktree, body edit	now	1	142	180	41900	883	0	0	0
+roslyn	branch switch	now	1	4364	12670	56850	945	0	0	0
+roslyn	branch switch back	now	1	16	30	56880	946	0	0	0
+roslyn	first ever, with MSBuild	now	2	12684	39660	46450	828	0	0	0
+roslyn	restart, unchanged	now	2	272	280	280	46	0	0	0
+roslyn	restart, body edit	now	2	2517	4630	4630	371	0	0	0
+roslyn	body edit	now	2	202	380	5140	396	0	0	0
+roslyn	restart, body edit in a big type	now	2	5363	10000	10000	471	0	0	0
+roslyn	body edit in a big type	now	2	2404	3570	13620	604	0	0	0
+roslyn	restart, API edit in a base project	now	2	9096	24250	27060	741	0	0	0
+roslyn	API edit in a base project	now	2	5000	13530	42910	873	0	0	0
+roslyn	new worktree	now	2	57	60	43000	887	0	0	0
+roslyn	new worktree, body edit	now	2	143	170	43170	888	0	0	0
+roslyn	branch switch	now	2	4029	11790	57000	989	0	0	0
+roslyn	branch switch back	now	2	13	10	57030	989	0	0	0
+roslyn	first ever, with MSBuild	now	3	12986	40970	47570	819	0	0	0
+roslyn	restart, unchanged	now	3	284	290	300	47	0	0	0
+roslyn	restart, body edit	now	3	2532	4800	4810	358	0	0	0
+roslyn	body edit	now	3	253	560	5390	381	0	0	0
+roslyn	restart, body edit in a big type	now	3	5738	10710	10720	515	0	0	0
+roslyn	body edit in a big type	now	3	2209	3500	14270	541	0	0	0
+roslyn	restart, API edit in a base project	now	3	9093	24600	27160	763	0	0	0
+roslyn	API edit in a base project	now	3	4340	12680	43020	903	0	0	0
+roslyn	new worktree	now	3	54	70	43110	905	0	0	0
+roslyn	new worktree, body edit	now	3	115	130	43250	905	0	0	0
+roslyn	branch switch	now	3	4688	12860	58080	1001	0	0	0
+roslyn	branch switch back	now	3	14	20	58110	1001	0	0	0
+roslyn	first ever, with MSBuild	now	4	13178	41680	48630	819	0	0	0
+roslyn	restart, unchanged	now	4	283	290	290	46	0	0	0
+roslyn	restart, body edit	now	4	2569	4640	4640	358	0	0	0
+roslyn	body edit	now	4	215	410	5080	385	0	0	0
+roslyn	restart, body edit in a big type	now	4	5116	9670	9670	499	0	0	0
+roslyn	body edit in a big type	now	4	2047	3310	13140	505	0	0	0
+roslyn	restart, API edit in a base project	now	4	8641	23960	26690	752	0	0	0
+roslyn	API edit in a base project	now	4	4385	12340	41230	910	0	0	0
+roslyn	new worktree	now	4	71	170	41750	875	0	0	0
+roslyn	new worktree, body edit	now	4	114	140	41890	875	0	0	0
+roslyn	branch switch	now	4	4285	12260	56240	912	0	0	0
+roslyn	branch switch back	now	4	15	20	56270	913	0	0	0
+roslyn	first ever, with MSBuild	now	5	11840	37170	44020	828	0	0	0
+roslyn	restart, unchanged	now	5	276	280	280	45	0	0	0
+roslyn	restart, body edit	now	5	2543	4540	4540	368	0	0	0
+roslyn	body edit	now	5	196	370	4950	393	0	0	0
+roslyn	restart, body edit in a big type	now	5	5075	9520	9530	526	0	0	0
+roslyn	body edit in a big type	now	5	2184	3400	12950	561	0	0	0
+roslyn	restart, API edit in a base project	now	5	8557	23410	26240	757	0	0	0
+roslyn	API edit in a base project	now	5	4388	12380	40720	860	0	0	0
+roslyn	new worktree	now	5	51	50	40790	874	0	0	0
+roslyn	new worktree, body edit	now	5	107	130	40920	874	0	0	0
+roslyn	branch switch	now	5	4074	12020	55190	942	0	0	0
+roslyn	branch switch back	now	5	13	20	55210	942	0	0	0
+eshop	first ever, with MSBuild	now	1	8431	13310	14190	532	0	0	0
+eshop	restart, unchanged	now	1	348	590	720	106	0	0	0
+eshop	restart, body edit	now	1	1100	1390	1530	124	0	0	0
+eshop	body edit	now	1	69	110	2890	160	0	0	0
+eshop	restart, body edit in a big type	now	1	2076	2470	2610	186	0	0	0
+eshop	body edit in a big type	now	1	457	560	7130	239	0	0	0
+eshop	restart, API edit in a base project	now	1	2646	5980	6450	349	0	0	0
+eshop	API edit in a base project	now	1	852	2370	15110	409	0	0	0
+eshop	new worktree	now	1	109	260	16190	436	0	0	0
+eshop	new worktree, body edit	now	1	44	90	16340	440	0	0	0
+eshop	branch switch	now	1	416	1030	18840	482	0	0	0
+eshop	branch switch back	now	1	26	70	18930	482	0	0	0
+eshop	first ever, with MSBuild	now	2	8414	13500	18360	520	0	0	0
+eshop	restart, unchanged	now	2	375	660	790	123	0	0	0
+eshop	restart, body edit	now	2	1093	1390	1540	127	0	0	0
+eshop	body edit	now	2	76	130	3030	169	0	0	0
+eshop	restart, body edit in a big type	now	2	1881	2250	2400	220	0	0	0
+eshop	body edit in a big type	now	2	486	610	6570	223	0	0	0
+eshop	restart, API edit in a base project	now	2	2635	6030	6520	339	0	0	0
+eshop	API edit in a base project	now	2	789	2230	14920	427	0	0	0
+eshop	new worktree	now	2	109	260	15860	442	0	0	0
+eshop	new worktree, body edit	now	2	55	160	16130	437	0	0	0
+eshop	branch switch	now	2	416	980	18640	448	0	0	0
+eshop	branch switch back	now	2	29	80	18730	454	0	0	0
+eshop	first ever, with MSBuild	now	3	8502	13480	14350	467	0	0	0
+eshop	restart, unchanged	now	3	354	600	740	92	0	0	0
+eshop	restart, body edit	now	3	1343	1660	1800	133	0	0	0
+eshop	body edit	now	3	83	140	3310	171	0	0	0
+eshop	restart, body edit in a big type	now	3	2071	2470	2620	211	0	0	0
+eshop	body edit in a big type	now	3	449	560	7130	246	0	0	0
+eshop	restart, API edit in a base project	now	3	2600	6040	6470	340	0	0	0
+eshop	API edit in a base project	now	3	796	2320	14860	427	0	0	0
+eshop	new worktree	now	3	133	310	15920	443	0	0	0
+eshop	new worktree, body edit	now	3	35	70	16030	443	0	0	0
+eshop	branch switch	now	3	458	1170	18770	451	0	0	0
+eshop	branch switch back	now	3	26	60	18830	451	0	0	0
+eshop	first ever, with MSBuild	now	4	8975	15360	20670	515	0	0	0
+eshop	restart, unchanged	now	4	350	580	740	97	0	0	0
+eshop	restart, body edit	now	4	1119	1420	1560	133	0	0	0
+eshop	body edit	now	4	81	120	3170	189	0	0	0
+eshop	restart, body edit in a big type	now	4	2252	2690	2870	168	0	0	0
+eshop	body edit in a big type	now	4	442	530	7220	233	0	0	0
+eshop	restart, API edit in a base project	now	4	2508	5770	6390	362	0	0	0
+eshop	API edit in a base project	now	4	793	2280	14460	397	0	0	0
+eshop	new worktree	now	4	135	310	15420	434	0	0	0
+eshop	new worktree, body edit	now	4	35	70	15540	434	0	0	0
+eshop	branch switch	now	4	389	980	17930	495	0	0	0
+eshop	branch switch back	now	4	27	60	18020	495	0	0	0
+eshop	first ever, with MSBuild	now	5	8618	14510	19570	533	0	0	0
+eshop	restart, unchanged	now	5	359	650	790	92	0	0	0
+eshop	restart, body edit	now	5	1092	1380	1530	121	0	0	0
+eshop	body edit	now	5	77	120	3020	158	0	0	0
+eshop	restart, body edit in a big type	now	5	2086	2450	2590	230	0	0	0
+eshop	body edit in a big type	now	5	457	600	6850	225	0	0	0
+eshop	restart, API edit in a base project	now	5	2623	6020	6460	356	0	0	0
+eshop	API edit in a base project	now	5	802	2280	14760	413	0	0	0
+eshop	new worktree	now	5	118	260	15740	434	0	0	0
+eshop	new worktree, body edit	now	5	39	90	15870	453	0	0	0
+eshop	branch switch	now	5	417	1000	18390	504	0	0	0
+eshop	branch switch back	now	5	30	60	18460	504	0	0	0
+orchard	first ever, with MSBuild	now	1	83407	151430	156540	2786	0	0	0
+orchard	restart, unchanged	now	1	1812	3820	3830	224	0	0	0
+orchard	restart, body edit	now	1	3043	5920	5930	303	0	0	0
+orchard	body edit	now	1	777	1610	8770	344	0	0	0
+orchard	restart, body edit in a big type	now	1	3099	5930	5930	282	0	0	0
+orchard	body edit in a big type	now	1	773	1510	8680	356	0	0	0
+orchard	restart, API edit in a base project	now	1	54594	129560	129900	2802	0	0	0
+orchard	API edit in a base project	now	1	46025	104520	235540	3373	0	0	0
+orchard	new worktree	now	1	518	1320	237780	3412	0	0	0
+orchard	new worktree, body edit	now	1	586	1050	238840	3414	0	0	0
+orchard	branch switch	now	1	48739	108400	347430	3813	0	0	0
+orchard	branch switch back	now	1	453	1010	348450	3815	0	0	0
+orchard	first ever, with MSBuild	now	2	81363	145000	150120	2815	0	0	0
+orchard	restart, unchanged	now	2	1779	3760	3770	233	0	0	0
+orchard	restart, body edit	now	2	3160	6070	6110	267	0	0	0
+orchard	body edit	now	2	797	1650	9030	334	0	0	0
+orchard	restart, body edit in a big type	now	2	3074	5890	5890	305	0	0	0
+orchard	body edit in a big type	now	2	871	1730	9050	363	0	0	0
+orchard	restart, API edit in a base project	now	2	57505	135770	136090	2908	0	0	0
+orchard	API edit in a base project	now	2	49240	111390	248820	3374	0	0	0
+orchard	new worktree	now	2	561	1430	251210	3411	0	0	0
+orchard	new worktree, body edit	now	2	622	1140	252350	3411	0	0	0
+orchard	branch switch	now	2	47497	106920	359580	3530	0	0	0
+orchard	branch switch back	now	2	426	1060	360640	3532	0	0	0
+orchard	first ever, with MSBuild	now	3	80785	144410	154080	2946	0	0	0
+orchard	restart, unchanged	now	3	1916	4110	4110	226	0	0	0
+orchard	restart, body edit	now	3	3174	6250	6300	271	0	0	0
+orchard	body edit	now	3	826	1700	9410	367	0	0	0
+orchard	restart, body edit in a big type	now	3	3177	6180	6180	326	0	0	0
+orchard	body edit in a big type	now	3	866	1710	9290	346	0	0	0
+orchard	restart, API edit in a base project	now	3	58428	139330	139640	2887	0	0	0
+orchard	API edit in a base project	now	3	52178	119310	260340	3309	0	0	0
+orchard	new worktree	now	3	605	1580	262890	3343	0	0	0
+orchard	new worktree, body edit	now	3	685	1230	264120	3343	0	0	0
+orchard	branch switch	now	3	49985	112320	376650	3499	0	0	0
+orchard	branch switch back	now	3	432	970	377620	3500	0	0	0
+orchard	first ever, with MSBuild	now	4	81840	144140	153430	2827	0	0	0
+orchard	restart, unchanged	now	4	1787	3740	3750	270	0	0	0
+orchard	restart, body edit	now	4	3049	5910	5950	274	0	0	0
+orchard	body edit	now	4	778	1670	8900	331	0	0	0
+orchard	restart, body edit in a big type	now	4	3148	6070	6110	291	0	0	0
+orchard	body edit in a big type	now	4	909	1830	9310	370	0	0	0
+orchard	restart, API edit in a base project	now	4	56971	135920	136220	2908	0	0	0
+orchard	API edit in a base project	now	4	48515	109180	246640	3388	0	0	0
+orchard	new worktree	now	4	557	1400	248850	3434	0	0	0
+orchard	new worktree, body edit	now	4	563	1010	249870	3430	0	0	0
+orchard	branch switch	now	4	48276	107070	357140	3966	0	0	0
+orchard	branch switch back	now	4	398	920	358060	3966	0	0	0
+orchard	first ever, with MSBuild	now	5	78802	140500	148940	2892	0	0	0
+orchard	restart, unchanged	now	5	1840	3940	3960	226	0	0	0
+orchard	restart, body edit	now	5	2945	5760	5760	338	0	0	0
+orchard	body edit	now	5	821	1680	8750	358	0	0	0
+orchard	restart, body edit in a big type	now	5	3226	6190	6230	278	0	0	0
+orchard	body edit in a big type	now	5	843	1640	9100	351	0	0	0
+orchard	restart, API edit in a base project	now	5	56513	135340	135720	2881	0	0	0
+orchard	API edit in a base project	now	5	49723	112610	249400	3548	0	0	0
+orchard	new worktree	now	5	563	1480	251990	3589	0	0	0
+orchard	new worktree, body edit	now	5	723	1270	253260	3585	0	0	0
+orchard	branch switch	now	5	51832	118240	371710	3984	0	0	0
+orchard	branch switch back	now	5	486	1110	372820	3984	0	0	0

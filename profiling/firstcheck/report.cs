@@ -31,19 +31,22 @@ internal static class Tables
 
     public static string Render(string table)
     {
-        var file = Path.Combine(Provenance.Root, "profiling/results/firstcheck", table + ".tsv");
+        // Стадии взяты из тех же записей, что и расчёт.
+        var source = table == "stages" ? "calculated" : table;
+        var file = Path.Combine(Provenance.Root, "profiling/results/firstcheck", source + ".tsv");
         var passport = Provenance.Load(file);
         var rows = File.ReadAllLines(file).Skip(1).Select(line => line.Split('\t')).Select(p => new Row(p[0], p[1], p[2], int.Parse(p[3]), Number(p[4]), Number(p[5]), Number(p[6]), Number(p[7]), Number(p[8]), Number(p[9]), Number(p[10]))).ToList();
         var body = table switch
         {
-            "cold" => Cold(rows), "warm" => Warm(rows), "cases" => Cases(rows), "factors" => Factors(rows), "calculated" => Calculated(rows),
+            "cold" => Cold(rows), "warm" => Warm(rows), "cases" => Cases(rows), "factors" => Factors(rows), "calculated" => Calculated([.. rows.Where(row => row.Side.EndsWith(" cores", StringComparison.Ordinal))]),
+            "stages" => Stages([.. rows.Where(row => !row.Side.EndsWith(" cores", StringComparison.Ordinal))]),
             _ => throw new Refusal($"нет таблицы {table}"),
         };
         var sessions = passport["sessions"]!.AsArray();
         var machine = sessions[^1]!["machine"]!;
         var dates = sessions.Select(session => ((string)session!["date"]!)[..10]).Distinct();
         return $"{body}\n{(string?)machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, {machine["system"]}; {string.Join(", ", dates)}. "
-            + $"Data: `profiling/results/firstcheck/{table}.tsv`, passport next to it.\n";
+            + $"Data: `profiling/results/firstcheck/{source}.tsv`, passport next to it.\n";
     }
 
     private static double Number(string value) => double.Parse(value);
@@ -100,6 +103,17 @@ internal static class Tables
         ["", "wall", "CPU", "JIT time", "methods compiled", "GC pauses"],
         subject.GroupBy(row => row.Case).Select(group => (string[])[group.Key, Spread([.. group], r => r.Wall), Spread([.. group], r => r.Cpu),
             Seconds(Median(group.Select(r => r.Jit))), $"{Median(group.Select(r => r.Methods)) / 1000:0.0} k", Seconds(Median(group.Select(r => r.Pause)))]))));
+
+    private static string Stages(List<Row> rows)
+    {
+        string[] stages = ["read", "restore", "generate", "declare", "bodies", "reference"];
+        return Table(["CPU, s", .. stages, "the slowest generators, wall"], rows.GroupBy(row => (row.Subject, row.Case)).Select(group =>
+        {
+            var slowest = group.Single(row => row.Side.StartsWith("generators of ", StringComparison.Ordinal));
+            return (string[])[$"{s_names[group.Key.Subject]}, {group.Key.Case}", .. stages.Select(stage => group.FirstOrDefault(row => row.Side == "stage " + stage) is { } found ? Seconds(found.Cpu) : ""),
+                $"{slowest.Side["generators of ".Length..]}: {Seconds(slowest.Wall)}"];
+        }));
+    }
 
     private static string Calculated(List<Row> rows)
     {

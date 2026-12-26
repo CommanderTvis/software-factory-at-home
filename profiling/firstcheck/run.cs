@@ -453,20 +453,35 @@ internal static class Bench
         }
     }
 
-    /// <summary>Та же полная проверка ещё и ещё раз в одном процессе. Наш воркер при этом не берёт из прошлой проверки ничего.</summary>
+    /// <summary>
+    /// Первая проверка кода в прогретом процессе. Нашего воркера греет sfah check --no-cache: он не оставляет ни ответов, ни корней,
+    /// ни общих метаданных, поэтому следующая обычная проверка действительно первая. Стоковая сторона повторяет одно и то же
+    /// и метаданные держит общими, как сервер компиляции.
+    /// </summary>
     private static void Warm(Subject subject, int runs, Action<string, string, int, Sample> add)
     {
         const int Repeats = 5;
         var plan = Sfah.Plan(subject);
         for (var run = 1; run <= (subject.Name == "orchard" ? Math.Min(runs, 3) : runs); run++)
         {
-            foreach (var (sample, i) in Stock.Check(subject, plan, s_cores, Repeats).Select((sample, i) => (sample, i)))
-                add($"check {i + 1}", "stock", run, sample);
+            if (run % 2 == 1)
+                RunStock(run);
             var sfah = new Sfah("now");
             sfah.Stop();
-            for (var i = 1; i <= Repeats; i++)
-                add($"check {i}", "now", run, sfah.Check(subject.Root, subject.Target, isFull: true));
+            Sfah.Forget();
+            for (var i = 1; i < Repeats; i++)
+                add("full check without the cache, " + (i == 1 ? "cold" : "warm"), "now", run, sfah.Check(subject.Root, subject.Target, isFull: true));
+            add("first check, warm process", "now", run, sfah.Check(subject.Root, subject.Target));
             sfah.Stop();
+            if (run % 2 == 0)
+                RunStock(run);
+        }
+
+        void RunStock(int run)
+        {
+            var samples = Stock.Check(subject, plan, s_cores, Repeats);
+            for (var i = 0; i < Repeats; i++)
+                add(i == Repeats - 1 ? "first check, warm process" : "full check without the cache, " + (i == 0 ? "cold" : "warm"), "stock", run, samples[i]);
         }
     }
 
@@ -562,6 +577,13 @@ internal static class Bench
             var seconds = Regex.Matches(row, @"(\d+\.\d) \(").Select(match => double.Parse(match.Groups[1].Value)).ToArray();
             foreach (var (cores, value) in new[] { "1", "2", "4", "8", "12", "8+4" }.Zip(seconds))
                 add(name, cores + " cores", 1, new Sample(value * 1000, watch.Cpu));
+            // Проекты шли по одному, поэтому процессорное время стадии действительно её.
+            var stages = File.ReadLines(Sfah.Trace).Select(line => line.Split('\t')).Where(parts => parts[0] == "stage" && parts[2] != "wait")
+                .Select(parts => (Project: Path.GetFileNameWithoutExtension(parts[1]), Stage: parts[2], Wall: double.Parse(parts[4]) - double.Parse(parts[3]), Cpu: double.Parse(parts[5]))).ToArray();
+            foreach (var stage in stages.GroupBy(stage => stage.Stage))
+                add(name, "stage " + stage.Key, 1, new Sample(stage.Sum(part => part.Wall), stage.Sum(part => part.Cpu)));
+            var longest = stages.Where(stage => stage.Stage == "generate").GroupBy(stage => stage.Project).MaxBy(group => group.Sum(part => part.Wall))!;
+            add(name, $"generators of {longest.Key}, {longest.Count()} runs", 1, new Sample(longest.Sum(part => part.Wall), longest.Sum(part => part.Cpu)));
         }
     }
 }
