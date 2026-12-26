@@ -1,0 +1,13 @@
+diff --git a/worker/src/Reuse/SavedCheck.cs b/worker/src/Reuse/SavedCheck.cs
+index 3e14a88..9c8880d 100644
+--- a/worker/src/Reuse/SavedCheck.cs
++++ b/worker/src/Reuse/SavedCheck.cs
+@@ -108,7 +108,7 @@ internal static class SavedCheck
+             traces.Add(tree, ReadTrace(reader, names, trees));
+         }
+         return RootCheck.Restore(
+-            compilation, new RawDiagnostics(stages[0], stages[1], stages[2], stages[3], stages[4]), traces.ToImmutable(), declarations, ImmutableArray.Create(unshared));
++            compilation, new RawDiagnostics(stages[0], stages[1], [], stages[3], stages[4]), traces.ToImmutable(), declarations, ImmutableArray.Create(unshared));
+     }
+ 
+     private static void Write(BinaryWriter writer, FileTrace trace, Dictionary<string, int> names, Dictionary<SyntaxTree, int> files)

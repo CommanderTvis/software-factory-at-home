@@ -193,6 +193,43 @@ fn edits_after_a_restart() {
     }
 }
 
+/// foreach зовёт GetEnumerator, которого нет в тексте. О том, что файл от него зависит, знает только запись.
+#[test]
+fn an_implicit_dependency_survives_a_restart() {
+    for sdk in SDKS {
+        for verified in [true, false] {
+            let bench = Bench::new(sdk, verified);
+            let numbers = "public class Numbers\n{\n    public IEnumerator<int> GetEnumerator() => throw new NotSupportedException();\n}\n";
+            fs::write(bench.root.join("Root/Numbers.cs"), numbers).unwrap();
+            fs::write(
+                bench.root.join("Root/Sum.cs"),
+                "public class Sum\n{\n    public static int Of(Numbers all)\n    {\n        var sum = 0;\n        foreach (var one in all)\n            sum += one;\n        return sum;\n    }\n}\n",
+            )
+            .unwrap();
+            for number in 0..8 {
+                fs::write(
+                    bench.root.join(format!("Root/Other{number}.cs")),
+                    format!("public class Other{number};\n"),
+                )
+                .unwrap();
+            }
+            // Новые файлы меняют больше половины проекта, поэтому корень строится заново. Прежние записи мешали бы дождаться новой.
+            for record in bench.records() {
+                fs::remove_file(record).unwrap();
+            }
+            bench.restart();
+            let (ok, output) = bench.run(&["check"]);
+            assert!(ok, "{output}");
+            bench.saved(3);
+            bench.restart();
+            bench.replace("Root/Numbers.cs", "GetEnumerator", "Start");
+            let (ok, output) = bench.run(&["check", "-v"]);
+            assert!(!ok && output.contains("CS1579"), "{output}");
+            assert!(output.contains("тела  Root "), "{output}");
+        }
+    }
+}
+
 #[test]
 fn another_worktree_after_a_restart() {
     for sdk in SDKS {

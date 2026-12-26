@@ -76,6 +76,7 @@ A case found in the real sfah and not fixed yet goes to `found`. Once fixed, it 
 - `stale-lines` — blank lines are not in the key, and a cached warning points to the old line;
 - `missed-dependent` — project assemblies are not in the key, dependents do not notice edits;
 - `missed-transitive` — a project sees the old assembly of something it depends on indirectly;
+- `lost-record` — a root read from disk loses the diagnostics of method bodies: after a daemon restart an error in an untouched file disappears;
 - `lost-warning` — the check loses warning CS0618 even without the cache, only the stock `csc` can show it;
 - `unrecorded-names` — the edit path does not remember which names a file looked up (searched for in `patterns`);
 - `unrecorded-fields` — the edit path does not remember which fields a file reads and writes;

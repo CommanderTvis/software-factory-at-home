@@ -1,8 +1,8 @@
 diff --git a/worker/src/SolutionRunner.cs b/worker/src/SolutionRunner.cs
-index 789c1a5..917a5be 100644
+index 78d3e3a..a373313 100644
 --- a/worker/src/SolutionRunner.cs
 +++ b/worker/src/SolutionRunner.cs
-@@ -12,6 +12,7 @@ namespace Sfah.Worker;
+@@ -11,6 +11,7 @@ namespace Sfah.Worker;
  /// </summary>
  internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans plans, string cacheDirectory, string dotnet, string roslyn)
  {
@@ -10,7 +10,7 @@ index 789c1a5..917a5be 100644
      private readonly SemaphoreSlim _stock = new(1);
  
      /// <param name="Stated">Аргументы, как их назвал MSBuild. В <paramref name="Args"/> часть путей уже ведёт в общий кэш.</param>
-@@ -163,6 +164,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
+@@ -167,6 +168,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                          ExitCode = 1,
                          Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
                      }, null);
