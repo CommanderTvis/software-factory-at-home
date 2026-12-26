@@ -58,6 +58,9 @@ internal sealed partial class Prove(IReadOnlyDictionary<string, string> options,
         // Ошибки в пути правки ищет самопроверка воркера: ей не нужен MSBuild на каждый шаг, и правок за то же время в разы больше.
         if (bug != NoIncremental && (patch.Contains("+++ b/worker/src/Reuse/", StringComparison.Ordinal) || patch.Contains("+++ b/worker/src/Roots.cs", StringComparison.Ordinal)))
             search["--self-check"] = "";
+        // Имена, которых нет в тексте файла, компилятор ищет сам только в шаблонных конструкциях.
+        if (bug == "unrecorded-names")
+            (search["--solution"], search["--root"]) = (Path.Combine(repository, "fuzz/patterns/Patterns.slnx"), Path.Combine(repository, "fuzz/patterns"));
 
         var problem = "";
         var first = int.Parse(options.GetValueOrDefault("--seed", "1"));
