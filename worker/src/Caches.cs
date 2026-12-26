@@ -326,7 +326,7 @@ internal sealed class MetadataCache(FileHashes hashes, long capacityBytes)
 /// <summary>Метаданные одной проверки без общего кэша. Освобождаются вместе с ней.</summary>
 internal sealed class OwnMetadata : IDisposable
 {
-    private readonly Dictionary<(string Path, MetadataImageKind Kind), Metadata> _loaded = [];
+    private readonly Dictionary<(string Path, MetadataImageKind Kind), (Metadata Metadata, IDisposable Owner)> _loaded = [];
 
     public PortableExecutableReference GetReference(string path, MetadataReferenceProperties properties) => new OwnReference(this, path, properties);
 
@@ -334,16 +334,23 @@ internal sealed class OwnMetadata : IDisposable
     {
         lock (_loaded)
         {
-            if (!_loaded.TryGetValue((path, kind), out var metadata))
-                _loaded[(path, kind)] = metadata = kind == MetadataImageKind.Module ? ModuleMetadata.CreateFromFile(path) : AssemblyMetadata.CreateFromFile(path);
+            if (_loaded.TryGetValue((path, kind), out var known))
+                return known.Metadata;
+            if (kind == MetadataImageKind.Assembly && MappedImage.Open(path) is { } image)
+            {
+                _loaded[(path, kind)] = (image.Metadata, image);
+                return image.Metadata;
+            }
+            Metadata metadata = kind == MetadataImageKind.Module ? ModuleMetadata.CreateFromFile(path) : AssemblyMetadata.CreateFromFile(path);
+            _loaded[(path, kind)] = (metadata, metadata);
             return metadata;
         }
     }
 
     public void Dispose()
     {
-        foreach (var metadata in _loaded.Values)
-            metadata.Dispose();
+        foreach (var (_, owner) in _loaded.Values)
+            owner.Dispose();
     }
 
     private sealed class OwnReference(OwnMetadata owner, string path, MetadataReferenceProperties properties)

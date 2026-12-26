@@ -20,6 +20,9 @@ internal sealed class CompilerHost
     private const long ProjectBytes = 30_000_000;
     private const long FileBytes = 300_000;
 
+    // Без кэша у проекта свои символы всех ссылок, около 90 МБ. Очередь считает память файлами, поэтому это столько лишних файлов.
+    private const int OwnReferencesFiles = 300;
+
     private readonly string _roslyn;
     private readonly FileHashes _hashes = new();
     private readonly TreeCache _trees = new(TreeCacheChars);
@@ -236,7 +239,7 @@ internal sealed class CompilerHost
             // Пока проверка ждала чужой корень, мог появиться и готовый ответ.
             if (inputs is not null && building is null)
                 continue;
-            var turn = new Turn(request.Root, request.Check, request.Path, parsed.SourceFiles.Length);
+            var turn = new Turn(request.Root, request.Check, request.Path, parsed.SourceFiles.Length + (request is { Check: true, NoCache: true } ? OwnReferencesFiles : 0));
             return InQueue(turn, () =>
             {
                 var mark = _deadly.Watch(project);
