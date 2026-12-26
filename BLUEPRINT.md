@@ -166,7 +166,7 @@ rustc — add it if the study shows a gain over its own incremental mode
 Chosen: Roslyn for C# — the first compiler, and .NET has no light check of its own, Kotlin for JVM projects — a new worktree costs a whole module in Gradle today
 -->
 
-Kotlin is useful only if it works with what real projects have: compiler plugins such as kotlinx.serialization, annotation processors, and Java in the same module. Where the worker cannot give the same answer as Gradle, Gradle runs instead.
+Kotlin is useful only if it works with what real projects have: compiler plugins such as kotlinx.serialization, annotation processors, and Java in the same module. The worker has to handle all of it. A module that still goes to Gradle is a defect to fix.
 
 ## System shape
 
