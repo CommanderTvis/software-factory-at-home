@@ -63,7 +63,8 @@ internal sealed class MovedPdb
         pdb.CopyBlobs();
         pdb.CopyTables();
         var hash = ImmutableArray<byte>.Empty;
-        var content = new BlobBuilder();
+        // Сжатый PDB внутри сборки зависит от того, какими частями он подан, а размер частей задаёт этот класс.
+        var content = Microsoft.Cci.PooledBlobBuilder.GetInstance(zero: true);
         var id = new PortablePdbBuilder(pdb._builder, rows, reader.DebugMetadataHeader!.EntryPoint, blobs =>
         {
             using var incremental = IncrementalHash.CreateHash(algorithm);
