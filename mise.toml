@@ -163,6 +163,12 @@ run = "dotnet run --file profiling/linkbuild.cs -- report"
 description = "Показать таблицы сравнения двух версий по данным замера"
 run = "dotnet run --file profiling/versions.cs -- report"
 
+[tasks."profile:tests"]
+description = "Сколько стоит шаг «правка, сборка, один тест» на nopCommerce: dotnet test, dotnet build и test --no-build, sfah link, sfah test (Linux, root, около часа): [-- --runs 5 --from 1 --ways sfah-test]"
+depends = ["build"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/tests.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/tests", "dotnet artifacts/profiling/bin/tests/tests.dll"]
+
 [tasks."profile:areas:doc"]
 description = "Построить profiling/AREAS.md по данным из profiling/results/areas, -- --check только сверяет"
 env = { MSBUILDDISABLENODEREUSE = "1" }

@@ -180,6 +180,12 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         }
     }
 
+    /// <summary>Строки итога: сколько тестов прошло, упало и пропущено.</summary>
+    private static HashSet<string> Counts(string text) => [.. CountLine().Matches(text).Select(match => $"{match.Groups[1].Value} {match.Groups[2].Value}")];
+
+    [GeneratedRegex(@"^\s*(total|failed|succeeded|skipped): (\d+)\s*$", RegexOptions.Multiline)]
+    private static partial Regex CountLine();
+
     private void Step(string edits, string target)
     {
         var ours = Probe.Run(setup.Sfah, ["test", target, "-v"], _tree, Environment(own: true), seconds: 1200);
@@ -200,14 +206,18 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         {
             var folder = Path.Combine(work, "trx");
             Host.Delete(folder);
-            var tested = Probe.Run("dotnet", ["test", target, "--no-build", "--logger", "trx", "--results-directory", folder], _tree, Environment(own: false), seconds: 1800);
+            // Приложение Microsoft.Testing.Platform файла с результатами без расширения не пишет, там сравниваются числа тестов и код выхода.
+            var isPlatform = target == "PTests" || File.Exists(Path.Combine(_tree, "global.json")) && File.ReadAllText(Path.Combine(_tree, "global.json")).Contains("Microsoft.Testing.Platform", StringComparison.Ordinal);
+            string[] test = isPlatform && target != "PTests" ? ["test", "--project", target, "--no-build"] : ["test", target, "--no-build", "--logger", "trx", "--results-directory", folder];
+            var tested = Probe.Run("dotnet", test, _tree, Environment(own: false), seconds: 1800);
             expected = tested.Code == 0 ? 0 : 3;
             var stock = Trx(folder);
             // dotnet test считает успехом и запуск, где не нашлось ни одного теста, а sfah test — нет.
-            if (stock.Count == 0 && target != "PTests" || tested.Text.Contains("Zero tests ran", StringComparison.Ordinal))
+            if (stock.Count == 0 && !isPlatform || tested.Text.Contains("Zero tests ran", StringComparison.Ordinal))
                 expected = 2;
-            // Приложение Microsoft.Testing.Platform файла с результатами без расширения не пишет, там сравнивается код выхода.
-            if (target != "PTests" && !stock.SetEquals(results))
+            if (isPlatform)
+                (stock, results) = (Counts(tested.Text), Counts(ours.Text));
+            if ((!isPlatform || target != "PTests") && !stock.SetEquals(results))
                 Problem(edits, target, $"результаты тестов: только у стока [{string.Join("; ", stock.Except(results).Take(3))}], только у sfah [{string.Join("; ", results.Except(stock).Take(3))}]\n{ours.Text}");
             Compare(edits, target);
         }
@@ -261,9 +271,13 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         var result = first.Except(second).Concat(second.Except(first)).Concat(first.Intersect(second)
             .Where(name => !File.ReadAllBytes(Path.Combine(other, name)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(_tree, name))))).Select(Stable).ToHashSet(StringComparer.Ordinal);
         Host.Delete(other);
-        // Сборки и описания зависимостей обязаны совпадать всегда.
-        if (result.FirstOrDefault(name => Regex.IsMatch(name, @"\.(dll|pdb|exe|deps\.json|runtimeconfig\.json|resources)$")) is { } wrong)
-            throw new Refusal($"стоковая сборка сама пишет {wrong} по-разному");
+        // Сборки и описания зависимостей обязаны совпадать всегда. В чужом проекте бывает генератор, который каждый раз пишет другое:
+        // тогда у стока нет одного верного ответа, и такую сборку сверяют только тесты.
+        string[] random = [.. result.Where(name => Regex.IsMatch(name, @"\.(dll|pdb|exe|deps\.json|runtimeconfig\.json|resources)$")).Order(StringComparer.Ordinal)];
+        if (random.Length > 0 && (setup.Url.Length == 0 || random.Any(name => !Regex.IsMatch(name, @"\.(dll|pdb)$"))))
+            throw new Refusal($"стоковая сборка сама пишет {random[0]} по-разному");
+        if (random.Length > 0)
+            Console.WriteLine($"{target}: стоковая сборка каждый раз пишет по-разному, поэтому побайтно не сверяются {string.Join(", ", random)}");
         if (!IsQuiet && result.Count > 0)
             Console.WriteLine($"{target}: и у стока непостоянны {string.Join(", ", result.Order(StringComparer.Ordinal))}");
         return result;
@@ -339,8 +353,17 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
 
     private string? Pick(Func<string, bool> filter)
     {
-        var target = setup.Url.Length > 0 ? Path.GetDirectoryName(setup.Target)! : "";
-        var names = Git("ls-files", "-co", "--exclude-standard").Text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        var files = Git("ls-files", "-co", "--exclude-standard").Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (setup.Url.Length > 0)
+        {
+            // В чужом решении много проектов, а цели нужны немногие: их назвала сборка.
+            const string List = ".FileListAbsolute.txt";
+            var projects = Outputs(_tree).Where(name => name.EndsWith(List, StringComparison.Ordinal)).Select(name => Path.GetFileName(name[..^List.Length])).ToHashSet(StringComparer.Ordinal);
+            string[] folders = [.. files.Where(name => projects.Contains(Path.GetFileName(name))).Select(name => Host.Slashes(Path.GetDirectoryName(name)!) + "/")];
+            if (folders.Length > 0)
+                files = [.. files.Where(name => folders.Any(folder => name.StartsWith(folder, StringComparison.Ordinal)))];
+        }
+        var names = files
             .Where(name => File.Exists(Path.Combine(_tree, name)) && filter(name)).Order(StringComparer.Ordinal).ToArray();
         return names.Length == 0 ? null : names[_random.Next(names.Length)];
     }
@@ -372,7 +395,8 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         ("открытый метод", () => Insert(Type(), $" public static int Added{_number}(int value) => value + {_number};")),
         ("закрытый метод", () => Insert(Type(), $" private static int Hidden{_number}(int value) => value;")),
         ("комментарий", () => Insert(Type(), $" // {_number}\n")),
-        ("ошибка компиляции", () => _random.Next(3) == 0 ? Insert(Method(), $" missing{_number}();") : null),
+        // В чужом проекте ошибку снимает только возврат к коммиту, поэтому там она реже, а сам возврат ведёт к первому коммиту.
+        ("ошибка компиляции", () => _random.Next(setup.Url.Length > 0 ? 6 : 3) == 0 ? Insert(Method(), $" missing{_number}();") : null),
         ("новый файл", () =>
         {
             var near = Pick(IsCode);
@@ -395,7 +419,7 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
                 File.Move(Path.Combine(_tree, path), Path.Combine(_tree, Path.GetDirectoryName(path)!, $"Extra{_number}{Path.GetFileName(path)}"));
             return path;
         }),
-        ("возврат к коммиту", () => { Git("checkout", "-q", "--", "."); Git("clean", "-fdq"); return "."; }),
+        ("возврат к коммиту", () => { Git("checkout", "-q", setup.Url.Length > 0 ? setup.Commit : "HEAD", "--", "."); Git("clean", "-fdq"); return "."; }),
         ("коммит", () => { Git("add", "-A"); Git("commit", "-q", "-m", $"edit {_number}"); return "."; }),
         ("новое время записи", () =>
         {

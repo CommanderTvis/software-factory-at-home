@@ -342,7 +342,7 @@ impl Work {
         // MSBuild печатает ещё и ход сборки, а здесь нужны только сообщения о коде.
         let warnings: String = output
             .lines()
-            .filter(|line| line.contains(": warning ") || line.contains(": info "))
+            .filter(|line| line.contains(": warning "))
             .map(|line| format!("{line}\n"))
             .collect();
         if self.task.args.verbose && !warnings.is_empty() {
