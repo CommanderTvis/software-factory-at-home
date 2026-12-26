@@ -35,8 +35,9 @@ internal sealed class Overlaid(
             return Refuse("лишний общий using виден только при полной проверке");
         if (impact == Impact.Unsafe)
             _shared.ExceptWith(_shared.Where(tree => Names.Contains(tree, SyntaxKind.UnsafeKeyword) || Names.Mentions(tree, ["SkipLocalsInit", "SkipLocalsInitAttribute"])).ToList());
-        if (next.Options.OutputKind.IsApplication())
-            _shared.ExceptWith(_shared.Where(IsEntryPoint).ToList());
+        // Операторы верхнего уровня в библиотеке — ошибка, и сообщает о ней тоже поиск точки входа.
+        var isApplication = next.Options.OutputKind.IsApplication();
+        _shared.ExceptWith(_shared.Where(tree => HasStatements(tree) || isApplication && Names.Mentions(tree, ["Main"])).ToList());
 
         _shared.ExceptWith(root.Unshared);
 
@@ -259,8 +260,8 @@ internal sealed class Overlaid(
         Surface.TopLevel(compilation).Select(type => type.ContainingNamespace.ToDisplayString() + "." + type.Name).Distinct(StringComparer.Ordinal)
             .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1);
 
-    private static bool IsEntryPoint(SyntaxTree tree) =>
-        Names.Mentions(tree, ["Main"]) || ((CompilationUnitSyntax)tree.GetRoot()).Members.Any(SyntaxKind.GlobalStatement);
+    private static bool HasStatements(SyntaxTree tree) =>
+        ((CompilationUnitSyntax)tree.GetRoot()).Members.Any(SyntaxKind.GlobalStatement);
 
     /// <summary>Общие using и атрибуты сборки действуют на весь проект.</summary>
     private static bool HasGlobals(SyntaxTree tree) => Globals(tree).Any();
@@ -306,8 +307,7 @@ internal sealed class Overlaid(
         declared?.Invoke(new ProjectCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, repeated, isSame && impact == Impact.Report));
 
         var bag = ProjectCheck.NewBag();
-        if (compilation.Options.OutputKind.IsApplication())
-            bag.AddRange(compilation.GetEntryPointAndDiagnostics(cancellationToken).Diagnostics.Diagnostics);
+        bag.AddRange(compilation.GetEntryPointAndDiagnostics(cancellationToken).Diagnostics.Diagnostics);
         ProjectCheck.Bind(compilation, filter: static _ => true, bag, cancellationToken);
         if (!AddUnusedFields(compilation, trace, bag))
         {

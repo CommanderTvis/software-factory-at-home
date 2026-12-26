@@ -1,0 +1,39 @@
+{
+  "Sdk": "10.0.404",
+  "Target": "Patterns.slnx",
+  "Seed": 23012,
+  "Difference": {
+    "Kind": "ложный зелёный",
+    "Against": "полная проверка внутри воркера",
+    "Missing": [
+      "{root}/Use/Players.cs(3,2): error CS8805: Program using top-level statements must be an executable."
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS8805"
+    ],
+    "Signature": "ложный зелёный, полная проверка внутри воркера, CS8805"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "прежнее состояние",
+      "Note": "",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0"
+    },
+    {
+      "Round": 1,
+      "Tree": 0,
+      "Kind": "синтаксис сломан",
+      "Note": "Use/Players.cs: удалён токен namespace, позиция 12",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/02-tree0"
+    }
+  ]
+}

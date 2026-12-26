@@ -166,6 +166,31 @@ fn edits_inside_bodies() {
     });
 }
 
+/// Операторы вне типов в библиотеке — ошибка, хотя сами по себе они верны.
+#[test]
+fn statements_outside_types_in_a_library() {
+    Bench::each(|bench| {
+        let (loose, more) = ("Root/Loose.cs", "Root/More.cs");
+        fs::write(bench.root.join(loose), "// пусто\n").unwrap();
+        fs::write(bench.root.join(more), "// пусто\n").unwrap();
+        bench.check(true);
+        let root = &["Root"][..];
+        let statement = "System.Console.WriteLine();\n";
+        bench.edit(
+            loose,
+            "// пусто\n",
+            statement,
+            root,
+            &["CS8805", "Loose.cs"],
+        );
+        // Файл с ошибкой не тронут, а правка в другом.
+        bench.edit("Root/Api.cs", "=> 1;", "=> 2;", root, &["CS8805"]);
+        bench.edit(more, "// пусто\n", statement, &[], &["CS8802"]);
+        bench.edit(loose, statement, "", &[], &["CS8805", "More.cs"]);
+        bench.edit(more, statement, "", root, &[]);
+    });
+}
+
 #[test]
 fn edits_of_usings() {
     Bench::each(|bench| {
