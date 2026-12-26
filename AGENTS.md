@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. Kotlin is being built in `kotlin/`. `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `INTENT.md` is a record of the first idea from 24 December 2026; where it differs from this file, this file is right (it kept MSBuild and Gradle and put the type check first). `BLUEPRINT.md` is the contract: read it before you change behaviour.
+Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. The type check of Kotlin/JVM works; what still goes to Gradle is listed in `kotlin/README.md`. `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `INTENT.md` is a record of the first idea from 24 December 2026; where it differs from this file, this file is right (it kept MSBuild and Gradle and put the type check first). `BLUEPRINT.md` is the contract: read it before you change behaviour.
 
 ## The goal of the project
 
@@ -28,6 +28,7 @@ What this means for decisions:
 
 - `src/`: the Rust program `sfah`. It is the CLI, the stand-in for `csc` and the daemon.
 - `worker/`: the C# worker that hosts our Roslyn, one process per SDK version.
+- `kotlin/worker/`: the Java worker that hosts the Kotlin compiler. The rest of `kotlin/` measures it and compares it with Gradle.
 - `roslyn/`: patches for Roslyn and the supported SDK versions. The patched sources live in the ignored `.roslyn/`: a change there is lost unless it becomes a patch.
 - `skills/`: the skill that users install for their agents.
 - `tests/`: Rust tests, including end-to-end runs on real SDKs. `fuzz/` compares random edits with a full check, `compat/` compares our Roslyn with the stock one.
