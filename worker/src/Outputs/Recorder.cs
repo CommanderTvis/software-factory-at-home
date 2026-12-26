@@ -182,7 +182,13 @@ internal sealed class Recorder(
             {
                 // Среди кандидатов лежат все файлы None и Content: задача ищет там сборки по имени, а остальных не открывает.
                 var named = isOwn && name == "ResolveAssemblyReference" ? Values(task, "CandidateAssemblyFiles").SelectMany(item => Paths(item, task.Project)).ToHashSet(StringComparer.Ordinal) : [];
-                foreach (var path in paths.Where(path => !named.Contains(path) || Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd"))
+// Сюда попадает весь Content, а открывает задача только файлы, которые признала статическими: их она возвращает.
+                if (isOwn && name == "DefineStaticWebAssets")
+                {
+                    var accepted = task.Outputs.Values.SelectMany(items => items).SelectMany(item => Paths(item, task.Project)).ToHashSet(StringComparer.Ordinal);
+                    paths.ExceptWith(Values(task, "CandidateAssets").SelectMany(item => Paths(item, task.Project)).Where(path => !accepted.Contains(path)).ToArray());
+                }
+                                foreach (var path in paths.Where(path => !named.Contains(path) || Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd"))
                     Watch(path, name);
             }
             // Задача, которая сама проверяет время файлов, могла ничего не записать, но выходы свои называет.
