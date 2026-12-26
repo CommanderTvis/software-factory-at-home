@@ -1163,12 +1163,16 @@ impl Bench {
     /// Собирает решение в двух worktree с путями разной длины и сверяет второй со стоковым csc на том же месте.
     /// Возвращает, сколько его проектов не пришлось компилировать.
     fn build_in_second_worktree(&self, prepare: impl Fn(&Path)) -> String {
+        self.build_in_worktree("the-second-worktree", prepare)
+    }
+
+    fn build_in_worktree(&self, second_name: &str, prepare: impl Fn(&Path)) -> String {
         let create = |name: &str| {
             let root = self.worktree(name);
             prepare(&root);
             root
         };
-        let second = create("the-second-worktree");
+        let second = create(second_name);
         let output = self.stock_build(&second);
         assert!(output.status.success(), "{}", text(&output));
         let stock = self.outputs(&second);
@@ -1177,7 +1181,7 @@ impl Bench {
         let first = create("a");
         let output = self.build(&first, None);
         assert!(output.status.success(), "{}", text(&output));
-        create("the-second-worktree");
+        create(second_name);
         let output = self.build(&second, None);
         assert!(output.status.success(), "{}", text(&output));
         let ours = self.outputs(&second);
@@ -1198,7 +1202,7 @@ impl Bench {
         let status = text(&self.sfah(&second, &["status"]));
         let line = status
             .lines()
-            .find(|line| line.contains("the-second-worktree:"))
+            .find(|line| line.contains("second-worktree:"))
             .unwrap_or_else(|| panic!("{status}"));
         // Почему проект не перенесён, воркер пишет в журнал.
         let logs: String = fs::read_dir(self.temp.path().join("home/logs"))
@@ -1256,6 +1260,25 @@ fn second_worktree_reuses_the_build_and_matches_stock() {
                 "namespace Core;\nfile sealed class Local { public int Value = 7; }\npublic static class UsesLocal\n{\n    private static readonly int[] s_table = [1, 2, 3, 4, 5, 6, 7, 8, 9];\n    public static int Get(int index)\n    {\n#line 100 \"virtual.txt\"\n        return new Local().Value + s_table[index];\n#line default\n    }\n}\n",
             )
             .unwrap();
+        });
+        assert!(
+            cached.starts_with("3 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
+/// PDB вложен в сборку сжатым, и байты зависят от того, какими частями он подан. Маленький PDB помещается в одну часть, поэтому методов много.
+#[test]
+fn second_worktree_reuses_a_large_embedded_pdb() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_second_worktree(|root| {
+            replace(&root.join("App/App.csproj"), "<OutputType>", "<DebugType>embedded</DebugType><OutputType>");
+            let methods: String = (0..300)
+                .map(|i| format!("    public static int M{i}(int x)\n    {{\n        var y = x + {i};\n        return y * {};\n    }}\n", i % 7))
+                .collect();
+            fs::write(root.join("App/Many.cs"), format!("public static class Many\n{{\n{methods}}}\n")).unwrap();
         });
         assert!(
             cached.starts_with("3 of 3"),
@@ -1324,9 +1347,19 @@ fn second_worktree_compiles_code_that_contains_its_path() {
 /// и в атрибуте. Заменять их путём второго нельзя.
 #[test]
 fn second_worktree_keeps_the_path_an_author_wrote() {
+    keeps_the_path_an_author_wrote("the-second-worktree");
+}
+
+/// Папка obj над самим worktree не делает его исходники созданными.
+#[test]
+fn second_worktree_under_obj_keeps_the_path_an_author_wrote() {
+    keeps_the_path_an_author_wrote("obj/the-second-worktree");
+}
+
+fn keeps_the_path_an_author_wrote(second: &str) {
     Bench::each(|bench| {
-        let answer = bench.build_in_second_worktree(|root| {
-            let first = root.with_file_name("a");
+        let first = common::real(bench.temp.path()).join("a");
+        let answer = bench.build_in_worktree(second, |root| {
             let commit = if root.ends_with("a") { "1" } else { "2" }.repeat(40);
             replace(
                 &root.join("Directory.Build.props"),
@@ -1347,10 +1380,7 @@ fn second_worktree_keeps_the_path_an_author_wrote() {
             )
             .unwrap();
         });
-        let message = format!(
-            "'in {}/x'",
-            common::real(bench.temp.path()).join("a").display()
-        );
+        let message = format!("'in {}/x'", first.display());
         assert!(answer.contains(&message), "нет {message} в {answer}");
         // Gen переносится: в нём пути нет.
         assert!(answer.starts_with("1 of 3"), "{answer}");

@@ -30,7 +30,7 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
         var commit = "";
         foreach (var file in parsed.SourceFiles)
         {
-            if (ResultCache.IsIntermediate(file.Path) && file.Path.EndsWith("AssemblyInfo.cs", StringComparison.OrdinalIgnoreCase))
+            if (ResultCache.IsIntermediate(file.Path, request.Root) && file.Path.EndsWith("AssemblyInfo.cs", StringComparison.OrdinalIgnoreCase))
                 commit = FindCommit(file.Path);
         }
         return new Places(request.Root, request.OutputRoot, commit);
@@ -375,13 +375,13 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         // Путь или коммит, который написал в исходнике автор, везде один, а перенос заменил бы его вместе с настоящими: в PDB после #line,
         // в тексте предупреждения, в атрибуте. Путь нового места опасен тем, что совпал бы с перенесённым.
         string[] marks = [.. new[] { entry.Place, place }.SelectMany(each => each.Folders.Append(each.Commit)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
-        if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
+        if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath, place.Root)).AsParallel()
             .Any(tree => tree.GetText().ToString() is var text
                 && (marks.Any(mark => text.Contains(mark, StringComparison.Ordinal)) || PlaceFinder.LeavesRoot(text, tree.FilePath, place.Root))))
             throw new NotMovableException("путь worktree или хеш коммита написан в исходнике");
         var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var documents = compilation.SyntaxTrees.Select((tree, index) => (Tree: tree, Index: index - sources))
-            .Where(source => source.Index >= 0 || ResultCache.IsIntermediate(source.Tree.FilePath)).ToList().AsParallel()
+            .Where(source => source.Index >= 0 || ResultCache.IsIntermediate(source.Tree.FilePath, place.Root)).ToList().AsParallel()
             .Select(source =>
             {
                 var text = source.Tree.GetText();

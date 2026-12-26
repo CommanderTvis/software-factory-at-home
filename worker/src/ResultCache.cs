@@ -14,7 +14,7 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "9";
+    private const string Format = "10";
     private const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -110,10 +110,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
                 // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
                 AddBoth(
-                    request.Check && IsIntermediate(path) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
-                    place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path) || path == sourceLink, place));
+                    request.Check && IsIntermediate(path, request.Root) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
+                    place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path, request.Root) || path == sourceLink, place));
                 times.AppendData(BitConverter.GetBytes(content.WriteTicks));
-                if (!request.Check && portable && !namesRoot && !IsIntermediate(path) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                if (!request.Check && portable && !namesRoot && !IsIntermediate(path, request.Root) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     namesRoot = hashes.NamesRoot(path, content.Hash, request.Root);
             }
             foreach (var file in included.Get(parsed, request.Files).Files)
@@ -144,8 +144,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             place is null ? null : Convert.ToHexStringLower(movable.GetHashAndReset()), place);
     }
 
-    public static bool IsIntermediate(string path) =>
-        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+    /// <summary>Записал ли исходник MSBuild. Сам worktree тоже может лежать в папке obj, поэтому она ищется только под его корнем.</summary>
+    public static bool IsIntermediate(string path, string root) =>
+        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+        && path.IndexOf($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? root.Length : 0, StringComparison.Ordinal) >= 0;
 
     private static bool IsPrefix(string prefix, string root) =>
         root.Length > 0 && (root + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);
