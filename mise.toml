@@ -160,3 +160,7 @@ run = "dotnet run --file ilc/build.cs --"
 description = "Куда уходит время публикации с NativeAOT и сколько работы повторяется (Linux x64, clang, lld): -- [--runs 5] [--subject имя] [шаг ...]"
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build ilc/measure.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/ilc/tools/measure", "dotnet artifacts/ilc/tools/measure/measure.dll"]
+
+[tasks."ilc:report"]
+description = "docs/incremental-ilc.md по ilc/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file ilc/report.cs --"

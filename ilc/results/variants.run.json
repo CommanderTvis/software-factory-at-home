@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T02:38Z",
+      "command": "mise run ilc:measure -- --runs 5 variants",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "ilc/build": "e21de3f015d2c7808ebf78202aad2c0d81512db9",
+        "ilc/lib": "25879cd5afa287603c011778db3da1eb346ae8fc",
+        "ilc/patches": "4eeb3adaf2fb008c691a20618086761821a99ce7",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/measure.cs": "05ff5540c7d74e454771238cb52d8ec7a4c31e80"
+      },
+      "sources": {
+        "sourcegit": "https://github.com/sourcegit-scm/sourcegit 50d7101d461be04c6871f8fbe9a2ed53c7633689"
+      },
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "variants.tsv": "2010498e1460e283389719093e69e28d257e3822b35c38d0cc4ec561dcb4fb5e"
+  }
+}
