@@ -1,0 +1,26 @@
+{
+  "service": {
+    "title": "Spring service",
+    "url": "https://github.com/ministryofjustice/hmpps-approved-premises-api",
+    "commit": "86570b99f3f0b082d08cd2e979f29668c6aef363",
+    "jdk": "temurin-25.0.5.1+2.0.LTS",
+    "tasks": ["compileKotlin", "-x", "generateCas1Roles"],
+    "file": "src/main/kotlin/uk/gov/justice/digital/hmpps/approvedpremisesapi/service/OffenderService.kt",
+    "line": "  fun isLao(crn: String): Boolean {",
+    "body": "  fun isLao(crn: String): Boolean {\n    println({n})",
+    "api": "  fun isLao(crn: String, sfah{n}: Int = 0): Boolean {",
+    "error": "  fun isLao(crn: String): Boolean {\n    val sfah: Int = \"{n}\""
+  },
+  "detekt": {
+    "title": "detekt",
+    "url": "https://github.com/detekt/detekt",
+    "commit": "d8ea649f0970a2b0b2ecdfd5e95d17a700220550",
+    "jdk": "temurin-27.0.1.1+4",
+    "tasks": ["compileKotlin"],
+    "file": "detekt-api/src/main/kotlin/dev/detekt/api/Location.kt",
+    "line": "        fun from(element: PsiElement, offset: Int = 0): Location {",
+    "body": "        fun from(element: PsiElement, offset: Int = 0): Location {\n            println({n})",
+    "api": "        fun from(element: PsiElement, offset: Int = 0, sfah{n}: Int = 0): Location {",
+    "error": "        fun from(element: PsiElement, offset: Int = 0): Location {\n            val sfah: Int = \"{n}\""
+  }
+}

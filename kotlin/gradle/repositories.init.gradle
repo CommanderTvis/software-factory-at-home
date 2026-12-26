@@ -1,0 +1,23 @@
+// Maven Central через публичное зеркало Google: сам Central отвечает 429 на общие адреса облачных машин.
+// Подключается и при загрузке, и при замере: кэш зависимостей Gradle помнит, из какого репозитория взят файл.
+def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def move = { repository ->
+    if (repository instanceof MavenArtifactRepository && repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org'])
+        repository.url = central
+}
+beforeSettings { settings ->
+    // Портал плагинов отсылает за чужими файлами на тот же repo.maven.apache.org, поэтому Central спрашиваем раньше.
+    settings.pluginManagement.repositories {
+        maven { url = central }
+        gradlePluginPortal()
+        google()
+    }
+    settings.pluginManagement.repositories.all(move)
+    settings.dependencyResolutionManagement.repositories { maven { url = central } }
+    settings.dependencyResolutionManagement.repositories.all(move)
+    settings.buildscript.repositories.all(move)
+}
+beforeProject { project ->
+    project.repositories.all(move)
+    project.buildscript.repositories.all(move)
+}

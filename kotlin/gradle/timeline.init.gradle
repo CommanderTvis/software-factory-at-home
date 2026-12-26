@@ -1,0 +1,34 @@
+// Когда началась и кончилась каждая задача: строки «путь, начало, конец, итог» в файл из SFAH_KOTLIN_TIMELINE.
+// Время до первой задачи — это запуск Gradle и конфигурация. Служба сборки, а не listener: так работает и с configuration cache.
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSuccessResult
+import org.gradle.tooling.events.task.TaskFailureResult
+
+abstract class Timeline implements BuildService<Params>, OperationCompletionListener {
+    interface Params extends BuildServiceParameters { DirectoryProperty getWorktree() }
+
+    // Имя файла зависит от worktree и лежит вне его: переменная окружения сделала бы configuration cache непригодным.
+    void onFinish(org.gradle.tooling.events.FinishEvent event) {
+        if (!(event instanceof TaskFinishEvent)) return
+        def r = event.result
+        def outcome = r instanceof TaskFailureResult ? 'failed' : !(r instanceof TaskSuccessResult) ? 'skipped' : r.fromCache ? 'cached' : r.upToDate ? 'current' : 'executed'
+        def file = new File(parameters.worktree.get().asFile.parentFile, parameters.worktree.get().asFile.name + '.timeline.tsv')
+        synchronized (Timeline) { file << "${event.descriptor.taskPath}\t${r.startTime}\t${r.endTime}\t${outcome}\n" }
+    }
+}
+
+abstract class Registry { @javax.inject.Inject abstract BuildEventsListenerRegistry getEvents() }
+
+// Включённые сборки (build-logic) шлют события в ту же службу, поэтому регистрирует её только корневая.
+if (gradle.parent == null) {
+    gradle.projectsLoaded {
+        def service = gradle.sharedServices.registerIfAbsent('sfahTimeline', Timeline) { parameters.worktree.set(gradle.rootProject.layout.projectDirectory) }
+        gradle.rootProject.objects.newInstance(Registry).events.onTaskCompletion(service)
+    }
+}

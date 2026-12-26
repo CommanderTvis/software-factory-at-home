@@ -172,3 +172,7 @@ run = "dotnet run --file ilc/check.cs --"
 [tasks."ilc:warm"]
 description = "Тёплый ILC против опубликованного после правки одного метода, время и память: -- [--runs 5] [--subject имя]"
 run = "dotnet run --file ilc/warm.cs --"
+
+[tasks."kotlin:measure"]
+description = "Замерить Gradle с Kotlin в нескольких worktree (Linux с cgroup v1, root, часы): -- --subject service --runs 5"
+run = "dotnet run --file kotlin/measure.cs --"
