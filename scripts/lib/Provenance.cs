@@ -42,6 +42,13 @@ internal static class Provenance
 
     public static string PathOf(string data) => Path.ChangeExtension(data, ".run.json");
 
+    /// <summary>Отказ, если код в этих папках не закоммичен. Долгий замер спрашивает об этом до начала.</summary>
+    public static void Require(string[] code)
+    {
+        if (Git(["status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
+            throw new Refusal($"замер на незакоммиченном коде не повторить:\n{changed}");
+    }
+
     /// <summary>Записывает паспорт. С <paramref name="append"/> добавляет заход к прежним: таблицу дополняли в несколько приёмов.</summary>
     /// <param name="sources">Имя и адрес с коммитом каждого измеренного проекта.</param>
     /// <param name="details">Остальное, без чего замер не повторить: SDK, число запусков.</param>
@@ -50,8 +57,7 @@ internal static class Provenance
     {
         code ??= Code;
         var program = Program(AppContext.GetData("EntryPointFilePath") as string ?? caller);
-        if (Git(["status", "--porcelain", "--", .. code, .. program]) is { Length: > 0 } changed)
-            throw new Refusal($"замер на незакоммиченном коде не повторить:\n{changed}");
+        Require([.. code, .. program]);
         var path = PathOf(files[0]);
         var sessions = append && File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path))!["sessions"]!.DeepClone().AsArray() : [];
         var session = new JsonObject

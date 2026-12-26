@@ -1,6 +1,5 @@
 // Генератор открытой замены: ControlCatalog из Avalonia и порождённые проекты. Подключается через #:include.
 // Всё детерминировано: одинаковые исходники дают одинаковые хеши, и замер можно повторить.
-#:include ../../scripts/lib/Probe.cs
 
 using System.Globalization;
 using System.Text;

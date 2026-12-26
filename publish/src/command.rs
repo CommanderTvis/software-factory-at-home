@@ -8,6 +8,15 @@ pub enum Verb {
     Publish,
 }
 
+impl Verb {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Restore => "restore",
+            Self::Publish => "publish",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Order {
     pub verb: Verb,

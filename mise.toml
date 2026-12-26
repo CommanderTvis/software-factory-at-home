@@ -278,3 +278,19 @@ run = [
 [tasks."bench:cache:report"]
 description = "Построить docs/stock-cache.md по готовым данным, --check сверяет"
 run = "dotnet run --file bench/stock-cache-report.cs --"
+
+[tasks."publish:standin"]
+description = "Создать открытую замену большой программы на Avalonia: 135 проектов, 236 тысяч строк C#"
+run = "dotnet run --file publish/standin.cs --"
+
+[tasks."publish:check"]
+description = "Кеш публикаций против чистых обычных сборок, случаи по именам, случайные правки: -- --random 20 --seed 1"
+run = "dotnet run --file publish/check.cs --"
+
+[tasks."publish:prove"]
+description = "Внести в кеш публикаций известные ошибки и убедиться, что проверки их находят"
+run = "dotnet run --file publish/check.cs -- --prove"
+
+[tasks."publish:measure"]
+description = "Замерить цепочку от команды до работающей программы (Linux): -- standin или sourcegit"
+run = "dotnet run --file publish/measure.cs --"

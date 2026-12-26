@@ -2,6 +2,7 @@
 // Открытая замена большой программы на Avalonia: та же форма и величина, что у закрытой. Описание в publish/README.md.
 //   dotnet run --file publish/standin.cs [-- <папка>]    по умолчанию artifacts/publish/work/app
 #:include lib/Standin.cs
+#:include ../scripts/lib/Host.cs
 
 return Host.Script(() =>
 {

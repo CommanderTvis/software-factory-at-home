@@ -60,37 +60,58 @@ struct Observed {
     state: String,
 }
 
-struct Times(Instant, Vec<(&'static str, f64)>);
+/// Для замеров: файл из `SFAH_PUBLISH_TIMES` получает по строке на команду — имя, начало и конец в миллисекундах от 1970 года, кто её
+/// выполнил, и отметки внутри неё.
+struct Times {
+    began: SystemTime,
+    clock: Instant,
+    marks: Vec<(&'static str, f64)>,
+}
 
 impl Times {
-    fn mark(&mut self, name: &'static str) {
-        self.1.push((name, self.0.elapsed().as_secs_f64() * 1000.0));
+    fn new() -> Self {
+        Self {
+            began: SystemTime::now(),
+            clock: Instant::now(),
+            marks: Vec::new(),
+        }
     }
 
-    fn write(&self) {
-        if let Some(file) = env::var_os(TIMES) {
-            let line: String = self
-                .1
-                .iter()
-                .map(|(name, time)| format!("{name}={time:.1} "))
-                .collect();
-            let _ = fs::OpenOptions::new()
-                .append(true)
-                .create(true)
-                .open(file)
-                .and_then(|mut file| {
-                    io::Write::write_all(&mut file, format!("{}\n", line.trim_end()).as_bytes())
-                });
-        }
+    fn mark(&mut self, name: &'static str) {
+        self.marks
+            .push((name, self.clock.elapsed().as_secs_f64() * 1000.0));
+    }
+
+    fn write(&self, verb: Verb, by: &str) {
+        let Some(file) = env::var_os(TIMES) else {
+            return;
+        };
+        let start = hashes::nanoseconds(self.began) as f64 / 1e6;
+        let marks: Vec<String> = self
+            .marks
+            .iter()
+            .map(|(name, time)| format!("{name}={time:.1}"))
+            .collect();
+        let line = format!(
+            "{}\t{start:.1}\t{:.1}\t{by}\t{}\n",
+            verb.name(),
+            start + self.clock.elapsed().as_secs_f64() * 1000.0,
+            marks.join(" ")
+        );
+        let _ = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(file)
+            .and_then(|mut file| io::Write::write_all(&mut file, line.as_bytes()));
     }
 }
 
-/// Вызов под именем dotnet.
 /// Включена ли известная ошибка: проверки обязаны её найти. Вне сборки с признаком `planted` ошибок нет.
 pub fn planted(name: &str) -> bool {
     cfg!(feature = "planted") && env::var("SFAH_PUBLISH_BUG").is_ok_and(|value| value == name)
 }
 
+/// Вызов под именем dotnet.
 pub fn front(args: Vec<OsString>) -> ExitCode {
     let Some(real) = real_dotnet() else {
         eprintln!("{PREFIX} there is no other dotnet in PATH");
@@ -118,6 +139,17 @@ pub fn front(args: Vec<OsString>) -> ExitCode {
 
 /// Дальше работает настоящий dotnet, на месте этого процесса.
 fn pass(real: &Path, args: &[OsString]) -> ExitCode {
+    let verb = match args.first().and_then(|word| word.to_str()) {
+        Some("restore") => Some(Verb::Restore),
+        Some("publish") => Some(Verb::Publish),
+        _ => None,
+    };
+    if let Some(verb) = verb.filter(|_| env::var_os(TIMES).is_some()) {
+        let times = Times::new();
+        let status = wait_for(Command::new(real).args(args).env_remove(TIMES));
+        times.write(verb, "stock");
+        return status.map_or(ExitCode::from(126), code);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -219,7 +251,7 @@ struct Session {
 impl Session {
     /// `None`: здесь запоминать нечего, пусть работает dotnet.
     fn open(order: Order, real: PathBuf, current: PathBuf) -> io::Result<Option<Self>> {
-        let mut times = Times(Instant::now(), Vec::new());
+        let mut times = Times::new();
         let Some(root) = current
             .ancestors()
             .find(|folder| folder.join(".git").exists())
@@ -277,18 +309,16 @@ impl Session {
                     eprintln!("{PREFIX} {error}");
                 }
                 self.times.mark("total");
-                self.times.write();
+                self.times.write(self.order.verb, "ours");
                 return ExitCode::SUCCESS;
             }
             Ok(Some(reason)) => reason,
             Err(error) => error.to_string(),
         };
-        let verb = if self.order.verb == Verb::Restore {
-            "restore"
-        } else {
-            "publish"
-        };
-        eprintln!("{PREFIX} running dotnet {verb}: {reason}");
+        eprintln!(
+            "{PREFIX} running dotnet {}: {reason}",
+            self.order.verb.name()
+        );
         self.build(args)
     }
 
@@ -617,7 +647,12 @@ impl Session {
             }
         };
         let (began, clock) = (now(), Instant::now());
-        let status = match wait_for(Command::new(&self.real).args(&words).env(INSIDE, "1")) {
+        let status = match wait_for(
+            Command::new(&self.real)
+                .args(&words)
+                .env(INSIDE, "1")
+                .env_remove(TIMES),
+        ) {
             Ok(status) => status,
             Err(error) => {
                 eprintln!("{PREFIX} {}: {error}", self.real.display());
@@ -648,6 +683,7 @@ impl Session {
         }
         let _ = fs::remove_file(&log);
         let _ = self.hashes.save();
+        self.times.write(self.order.verb, "stock, kept");
         code(status)
     }
 
