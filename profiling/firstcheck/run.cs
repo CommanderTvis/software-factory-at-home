@@ -12,6 +12,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -30,6 +31,7 @@ return Provenance.Run(() =>
             Setup.Prepare();
             break;
         case "measure":
+            Setup.RequireMachineCode();
             var tables = words.Skip(1).Where(Bench.Tables.ContainsKey).DefaultIfEmpty().SelectMany(name => name is null ? Bench.Tables.Keys.AsEnumerable() : [name]).ToArray();
             var subjects = Subject.All.Where(subject => words.Count == 1 + words.Count(Bench.Tables.ContainsKey) || words.Contains(subject.Name)).ToArray();
             foreach (var table in tables)
@@ -94,6 +96,18 @@ internal static class Setup
     private const string Before = "156a1d6";
 
     public static string Roslyn { get; } = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(Output("dotnet", "--list-sdks").Split('\n').First(line => line.StartsWith(Sdk, StringComparison.Ordinal)).Split('[')[1].TrimEnd(']', '\r')))!, "sdk", Sdk, "Roslyn/bincore");
+
+    /// <summary>mise run release оставляет в artifacts/dist воркеры в IL: замер такого воркера выглядит обычным, а говорит о другом.</summary>
+    public static void RequireMachineCode()
+    {
+        foreach (var file in Directory.GetFiles(Path.Combine(Dist, "libexec/sfah/workers"), "*.dll", SearchOption.AllDirectories)
+                     .Where(file => Path.GetFileName(file) is "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll" or "sfah-worker-roslyn.dll"))
+        {
+            using var image = new PEReader(File.OpenRead(file));
+            if (image.PEHeaders.CorHeader is not { ManagedNativeHeaderDirectory.Size: > 0 })
+                throw new Refusal($"{file}: не в машинном коде, сначала mise run build");
+        }
+    }
 
     public static string Workers(string side) => side == "now" ? Path.Combine(Dist, "libexec/sfah/workers") : Path.Combine(Work, "w-" + side);
 
