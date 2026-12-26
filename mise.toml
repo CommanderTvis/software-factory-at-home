@@ -176,6 +176,10 @@ run = "dotnet run --file profiling/scheduling.cs -- report"
 description = "docs/agent-builds.md, builds.tsv и tables.md по agents/results, -- --check сверяет готовые с данными"
 run = "dotnet run --file agents/report.cs --"
 
+[tasks."docs:check"]
+description = "Сверить все документы с их данными, по строке на каждый, без замеров"
+run = "dotnet run --file scripts/docs-check.cs"
+
 [tasks.compat]
 description = "Доказать, что патченый Roslyn ведёт себя как стоковый (часы работы, см. compat/README.md)"
 env = { MSBUILDDISABLENODEREUSE = "1" }
