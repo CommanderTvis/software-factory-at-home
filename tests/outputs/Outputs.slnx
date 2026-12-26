@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="Core/Core.csproj" />
+  <Project Path="Text/Text.csproj" />
+  <Project Path="Web/Web.csproj" />
+  <Project Path="XTests/XTests.csproj" />
+  <Project Path="NTests/NTests.csproj" />
+  <Project Path="MTests/MTests.csproj" />
+  <Project Path="PTests/PTests.csproj" />
+</Solution>

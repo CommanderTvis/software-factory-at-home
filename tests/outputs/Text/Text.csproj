@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <None Update="greeting.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="notes.txt" LogicalName="notes" />
+  </ItemGroup>
+</Project>
