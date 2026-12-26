@@ -119,14 +119,24 @@ internal static class Host
         }
     }
 
-    /// <summary>Удаляет папку целиком, вместе с занятыми и доступными только для чтения файлами: такие git держит в .git/objects.</summary>
+    /// <summary>
+    /// Удаляет папку целиком, вместе с занятыми и доступными только для чтения файлами: такие git держит в .git/objects.
+    /// Ссылка удаляется сама, а не то, на что она указывает.
+    /// </summary>
     public static void Delete(string directory)
     {
+        // Ссылки первыми: обход папок зашёл бы и в них.
+        if (Directory.Exists(directory))
+            foreach (var link in Links(directory).ToList())
+                link.Delete();
         foreach (var file in Files(directory).ToList())
             Remove(file);
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }
+
+    private static IEnumerable<DirectoryInfo> Links(string directory) =>
+        new DirectoryInfo(directory).EnumerateDirectories().SelectMany(entry => entry.LinkTarget is null ? Links(entry.FullName) : [entry]);
 
     /// <summary>
     /// Удаляет файл. Windows не даёт удалить файл работающей программы, например демона из artifacts/dist, но даёт его переименовать.
