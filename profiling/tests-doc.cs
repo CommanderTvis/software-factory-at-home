@@ -101,7 +101,7 @@ string Document(List<Dictionary<string, string>> summary, List<Dictionary<string
         Line("| Reason | Projects |");
         Line("|---|---:|");
         foreach (var reason in reasons)
-            Line($"| {Regex.Replace(reason.Key, @"[|`]", "'")} | {reason.Count()} |");
+            Line($"| {Regex.Replace(Regex.Replace(reason.Key, @"^\S+: error ", ""), @"[|`]", "'")} | {reason.Count()} |");
         Line();
     }
     return text.ToString().TrimEnd('\n') + "\n";
