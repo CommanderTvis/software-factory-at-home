@@ -1,0 +1,264 @@
+//! `sfah test` на примере из `tests/outputs`: коды выхода, повтор сборки без MSBuild и отказы от него. Нужен `artifacts/dist` (`mise run build`).
+//! Содержимое файлов после случайных правок сверяет с чистой сборкой `scripts/test-outputs.cs`.
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use tempfile::TempDir;
+
+const ERRORS: i32 = 1;
+const COULD_NOT_RUN: i32 = 2;
+const TESTS_FAILED: i32 = 3;
+const RUNNING: i32 = 4;
+
+/// Репозиторий git с примером, своя домашняя папка и свой демон.
+struct Bench {
+    temp: TempDir,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = self
+            .command(common::dist_program(), &self.root())
+            .arg("stop")
+            .output();
+    }
+}
+
+impl Bench {
+    fn new() -> Self {
+        let temp = tempfile::Builder::new()
+            .prefix("sfah run ")
+            .tempdir()
+            .unwrap();
+        fs::create_dir(temp.path().join("user")).unwrap();
+        let bench = Self { temp };
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/outputs");
+        copy(&source, &bench.root());
+        bench.write(
+            "global.json",
+            r#"{ "sdk": { "version": "11.0.100", "rollForward": "disable" } }"#,
+        );
+        bench.write(".gitignore", "bin/\nobj/\n");
+        bench.git(&["init", "-q"]);
+        bench.git(&["add", "-A"]);
+        bench.git(&["commit", "-q", "-m", "sample"]);
+        bench
+    }
+
+    fn root(&self) -> PathBuf {
+        common::real(self.temp.path()).join("tree")
+    }
+
+    fn command(&self, program: impl AsRef<std::ffi::OsStr>, cwd: &Path) -> Command {
+        let home = common::real(self.temp.path()).join("user");
+        let mut command = Command::new(program);
+        command
+            .current_dir(cwd)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env("MSBUILDDISABLENODEREUSE", "1")
+            .env_remove("BASH_DEFAULT_TIMEOUT_MS")
+            .env("SFAH_HOME", common::real(self.temp.path()).join("sfah"));
+        command
+    }
+
+    fn git(&self, args: &[&str]) {
+        let output = self
+            .command("git", &self.root())
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.root().join(name), text).unwrap();
+    }
+
+    fn replace(&self, name: &str, from: &str, to: &str) {
+        let old = fs::read_to_string(self.root().join(name)).unwrap();
+        assert!(old.contains(from), "{name}: {from}");
+        self.write(name, &old.replace(from, to));
+    }
+
+    fn test(&self, args: &[&str]) -> Answer {
+        let output = self
+            .command(common::dist_program(), &self.root())
+            .arg("test")
+            .args(args)
+            .output()
+            .expect("сначала mise run build");
+        let text = String::from_utf8_lossy(&output.stdout).into_owned()
+            + &String::from_utf8_lossy(&output.stderr);
+        Answer {
+            code: output.status.code().unwrap(),
+            text,
+        }
+    }
+}
+
+struct Answer {
+    code: i32,
+    text: String,
+}
+
+impl Answer {
+    /// Ответ получен, и MSBuild для него звали или нет.
+    #[track_caller]
+    fn expect(&self, code: i32, by_msbuild: bool) -> &Self {
+        assert_eq!(self.code, code, "{}", self.text);
+        let called = self.text.contains("building with dotnet build");
+        assert_eq!(called, by_msbuild, "{}", self.text);
+        self
+    }
+
+    #[track_caller]
+    fn says(&self, part: &str) -> &Self {
+        assert!(self.text.contains(part), "нет «{part}»:\n{}", self.text);
+        self
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name == "obj" || name == "bin" {
+            continue;
+        }
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to.join(name));
+        } else {
+            fs::copy(entry.path(), to.join(name)).unwrap();
+        }
+    }
+}
+
+#[test]
+fn edits_are_tested_without_msbuild_and_exit_codes_differ() {
+    let bench = Bench::new();
+    bench
+        .test(&["XTests"])
+        .expect(0, true)
+        .says("Passed:     5");
+    bench.test(&["XTests"]).expect(0, false);
+
+    bench.replace("Core/Rates.cs", "\"large\"", "\"huge\"");
+    bench.test(&["XTests"]).expect(TESTS_FAILED, false);
+    bench.replace("Core/Rates.cs", "\"huge\"", "\"large\"");
+    bench.test(&["XTests"]).expect(0, false);
+
+    bench.replace("Core/Rates.cs", "\"large\"", "missing");
+    bench
+        .test(&["XTests"])
+        .expect(ERRORS, false)
+        .says("error CS0103")
+        .says("the tests did not run");
+    bench.replace("Core/Rates.cs", "missing", "\"large\"");
+
+    bench
+        .test(&["XTests", "--filter", "FullyQualifiedName~AddsPages"])
+        .expect(0, false)
+        .says("Passed:     1");
+    bench
+        .test(&["XTests", "--filter", "FullyQualifiedName~Nothing"])
+        .expect(COULD_NOT_RUN, false);
+}
+
+#[test]
+fn new_file_is_compiled_and_a_changed_project_goes_to_msbuild() {
+    let bench = Bench::new();
+    bench.test(&["XTests"]).expect(0, true);
+    bench.write(
+        "XTests/Added.cs",
+        "namespace XTests; public class Added { [Fact] public void Fails() => Assert.True(false); }",
+    );
+    bench
+        .test(&["XTests"])
+        .expect(TESTS_FAILED, false)
+        .says("Added.Fails");
+    fs::remove_file(bench.root().join("XTests/Added.cs")).unwrap();
+    bench.test(&["XTests"]).expect(0, false);
+
+    bench.write(
+        "Core/Core.csproj",
+        r#"<Project Sdk="Microsoft.NET.Sdk"><!-- changed --></Project>"#,
+    );
+    bench
+        .test(&["XTests"])
+        .expect(0, true)
+        .says("Core.csproj was changed");
+    bench.test(&["XTests"]).expect(0, false);
+}
+
+#[test]
+fn step_after_the_compiler_always_goes_to_msbuild() {
+    let bench = Bench::new();
+    let command = if cfg!(windows) {
+        "echo x &gt;&gt; &quot;@(IntermediateAssembly->'%(FullPath)')&quot;"
+    } else {
+        "printf x &gt;&gt; &quot;@(IntermediateAssembly->'%(FullPath)')&quot;"
+    };
+    bench.write(
+        "Core/Core.csproj",
+        &format!(r#"<Project Sdk="Microsoft.NET.Sdk"><Target Name="Weave" AfterTargets="CoreCompile"><Exec Command="{command}" /></Target></Project>"#),
+    );
+    for _ in 0..2 {
+        bench
+            .test(&["NTests"])
+            .expect(0, true)
+            .says("a step after the compiler changed");
+    }
+}
+
+#[test]
+fn deadline_is_not_a_result_and_the_next_call_picks_the_run_up() {
+    let bench = Bench::new();
+    bench.write(
+        "XTests/Slow.cs",
+        "namespace XTests; public class Slow { [Fact] public void Sleeps() => System.Threading.Thread.Sleep(5000); }",
+    );
+    bench.test(&["XTests"]).expect(0, true);
+    bench
+        .test(&["XTests", "--deadline", "3"])
+        .expect(RUNNING, false)
+        .says("This is not a result");
+    // Правка во время прогона: прежние тесты ничего не говорят о новом коде.
+    bench.replace("Core/Rates.cs", "\"large\"", "\"huge\"");
+    bench.test(&["XTests"]).expect(TESTS_FAILED, false);
+    bench.replace("Core/Rates.cs", "\"huge\"", "\"large\"");
+    bench
+        .test(&["XTests", "--deadline", "3"])
+        .expect(RUNNING, false);
+    bench
+        .test(&["XTests"])
+        .expect(0, false)
+        .says("Passed:     6");
+}
+
+#[test]
+fn platform_application_gets_its_launch_profile() {
+    let bench = Bench::new();
+    bench.write(
+        "global.json",
+        r#"{ "sdk": { "version": "11.0.100", "rollForward": "disable" }, "test": { "runner": "Microsoft.Testing.Platform" } }"#,
+    );
+    fs::create_dir(bench.root().join("PTests/Properties")).unwrap();
+    bench.write(
+        "PTests/Properties/launchSettings.json",
+        r#"{ "profiles": { "PTests": { "commandName": "Project", "environmentVariables": { "SHELF": "from profile" } } } }"#,
+    );
+    bench.write(
+        "PTests/Profile.cs",
+        "namespace PTests; [TestClass] public class Profile { [TestMethod] public void IsUsed() => Assert.AreEqual(\"from profile\", Environment.GetEnvironmentVariable(\"SHELF\")); }",
+    );
+    bench.test(&["PTests"]).expect(0, true);
+    bench.test(&["PTests"]).expect(0, false);
+}
