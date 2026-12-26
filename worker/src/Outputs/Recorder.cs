@@ -57,6 +57,9 @@ internal sealed class Recorder(
     /// </summary>
     public IReadOnlyList<CopiedFile> Earlier { get; init; } = [];
 
+    /// <summary>Файлы worktree прямо перед сборкой или null, если их никто не смотрел.</summary>
+    public PlanFiles? Before { get; init; }
+
     public IReadOnlyList<CopiedFile> Copied { get; private set; } = [];
 
     public BuildRecord Record(PlanFiles files, IReadOnlyDictionary<string, string> environment, IEnumerable<string> tree)
@@ -94,7 +97,9 @@ internal sealed class Recorder(
         }
         var closed = finished.Keys.Select(index => compiled[index].Project).ToHashSet(StringComparer.Ordinal);
 
+        var trace = StageTrace.Start("recorder");
         var copies = Copies(made);
+        trace?.Mark("copies");
         Copied = copies;
         var origin = copies.ToDictionary(copy => copy.Target, copy => copy.Source, StringComparer.Ordinal);
         // Копия копии собранной сборки — тоже собранная сборка.
@@ -190,19 +195,21 @@ internal sealed class Recorder(
             {
                 // Среди кандидатов лежат все файлы None и Content: задача ищет там сборки по имени, а остальных не открывает.
                 var named = isOwn && name == "ResolveAssemblyReference" ? Values(task, "CandidateAssemblyFiles").SelectMany(item => Paths(item, task.Project)).ToHashSet(StringComparer.Ordinal) : [];
-// Сюда попадает весь Content, а открывает задача только файлы, которые признала статическими: их она возвращает.
+                // Сюда попадает весь Content, а открывает задача только файлы, которые признала статическими: их она возвращает.
                 if (isOwn && name == "DefineStaticWebAssets")
                 {
                     var accepted = task.Outputs.Values.SelectMany(items => items).SelectMany(item => Paths(item, task.Project)).ToHashSet(StringComparer.Ordinal);
                     paths.ExceptWith(Values(task, "CandidateAssets").SelectMany(item => Paths(item, task.Project)).Where(path => !accepted.Contains(path)).ToArray());
                 }
-                                foreach (var path in paths.Where(path => !named.Contains(path) || Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd"))
+                foreach (var path in paths.Where(path => !named.Contains(path) || Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd"))
                     Watch(path, name);
             }
             // Задача, которая сама проверяет время файлов, могла ничего не записать, но выходы свои называет.
             if (returns || wrote)
                 Follow(task.Outputs.Values.SelectMany(items => items).SelectMany(item => Paths(item, task.Project)).Concat(paths.Where(path => WrittenBy(path, task))).Where(IsZone).ToHashSet(StringComparer.Ordinal), paths);
         }
+
+        trace?.Mark("tasks");
 
         void Mention(string path, LoggedTask task)
         {
@@ -246,14 +253,15 @@ internal sealed class Recorder(
                     continue;
                 }
             }
-            sides.Add(Describe(file, hashed, ref local));
+            sides.Add(Describe(file, hashed, ref local) with { Mode = OperatingSystem.IsWindows() ? 0 : (int)File.GetUnixFileMode(file) });
         }
         foreach (var folder in captured.Select(project => project.Intermediate).Distinct(StringComparer.Ordinal).Where(Directory.Exists))
         {
             foreach (var file in Directory.EnumerateFiles(folder).Where(IsRestored))
-                sides.Add(Describe(file, hashed, ref local));
+                sides.Add(Describe(file, hashed, ref local) with { Mode = OperatingSystem.IsWindows() ? 0 : (int)File.GetUnixFileMode(file) });
         }
 
+        trace?.Mark("sides");
         var order = Order(compiled, results, made, origin);
         var position = order.Select((index, place) => (index, place)).ToDictionary(pair => pair.index, pair => pair.place);
         var byProject = copies.ToLookup(copy => Owner(copy.Source));
@@ -282,9 +290,12 @@ internal sealed class Recorder(
                 Watch(ProjectPlans.Expand(path, root), "SourceLink");
         }
 
+        // Файл, который уже лежал до сборки, MSBuild видел среди исходников.
+        string[] placed = Before is null ? [] : [.. files.Paths.Where(path => !Before.Contains(path) && !files.Hashes.ContainsKey(path) && !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && ProjectPlans.Expand(path, root) is var full
+            && origin.ContainsKey(full) && !read.Contains(full))];
         return new BuildRecord
         {
-            Root = root, Commit = commit, Around = finished.Count == 0 ? "" : Around(files, results.Select(result => (result.Args, result.Cwd)), root, hashes),
+            Root = root, Commit = commit, Placed = placed, Around = finished.Count == 0 ? "" : Around(ProjectPlans.Without(files, placed), results.Select(result => (result.Args, result.Cwd)), root, hashes),
             Projects = [.. order.Select((index, place) => new RecordedProject
             {
                 Project = Portable(compiled[index].Project), Framework = compiled[index].Framework, Cwd = Portable(results[index].Cwd),
@@ -390,6 +401,8 @@ internal sealed class Recorder(
             }
         }
 
+        // Хеши запоминаются, поэтому проверка ниже файлов уже не читает.
+        Parallel.ForEach(pairs.Select(pair => pair.Key).Concat(pairs.Select(pair => pair.Value.Source)).Distinct(StringComparer.Ordinal).Where(File.Exists), path => hashes.Get(path));
         var result = new List<CopiedFile>();
         foreach (var (target, (source, _)) in pairs.OrderBy(pair => pair.Value.Order))
         {
@@ -544,7 +557,16 @@ internal sealed class Recorder(
     private static string[] Values(LoggedTask task, string name) =>
         task.Inputs.GetValueOrDefault(name) ?? task.Outputs.GetValueOrDefault(name) ?? [];
 
-    private bool IsZone(string path) => _zones.Any(zone => path.StartsWith(zone, StringComparison.Ordinal));
+    // В большом решении сотни папок, а журнал называет одни и те же пути миллионы раз.
+    private readonly Dictionary<string, bool> _isZone = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Folder, string Value), string[]> _paths = [];
+
+    private bool IsZone(string path)
+    {
+        if (!_isZone.TryGetValue(path, out var known))
+            _isZone[path] = known = _zones.Any(zone => path.StartsWith(zone, StringComparison.Ordinal));
+        return known;
+    }
 
     /// <summary>
     /// Чужой шаг проекта, который назвал эту сборку своим входом. Без такого шага неизвестно, кто изменил файл, и верить ему нельзя.
@@ -612,7 +634,13 @@ internal sealed class Recorder(
     }
 
     /// <summary>Пути, которые называет значение параметра: само значение или список через точку с запятой.</summary>
-    private IEnumerable<string> Paths(string value, string project)
+    private string[] Paths(string value, string project)
+    {
+        var key = (Path.GetDirectoryName(project) ?? "", value);
+        return _paths.TryGetValue(key, out var known) ? known : _paths[key] = [.. PathsIn(value, project)];
+    }
+
+    private static IEnumerable<string> PathsIn(string value, string project)
     {
         foreach (var part in value.Contains(';') ? value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [value])
         {

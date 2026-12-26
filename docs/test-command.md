@@ -4,18 +4,7 @@ The contract is one step of an agent: change the code, build what the chosen tes
 
 ## Where the time goes
 
-Measured by hand once on nopCommerce, `src/Tests/Nop.Tests`, 6 projects, 4 cores, to decide what to build. The measurements with passports are made by `profiling/tests.cs`.
-
-| Step after an edit of one method in `Nop.Services` | Seconds |
-|---|---|
-| `dotnet build --no-restore` with warm MSBuild nodes and a warm compiler server | 5.2 |
-| of it the compiler, with analyzers | 3.6 |
-| of it everything else in MSBuild | 1.6 |
-| the test host for one test (the suite installs a shop into SQLite first) | 11 |
-| the same compilation in the warm worker, with analyzers / without | 3.6 / 2.9 |
-| `sfah check` of the same edit | 0.24 |
-
-The compilation without analyzers, by stage: generators 0.08 s, declarations 0.1 s, method bodies 1.45 s (5.5 CPU seconds), writing the assembly, the PDB and the reference assembly 0.6–1.0 s. So a build that skips MSBuild and still compiles in full needs about 3 s, and only reuse of method bodies can bring it near 1 s.
+The numbers are in [test-command-times.md](test-command-times.md). After an edit of one method the largest part is the test host itself. Of the build, compiling the edited project in full takes most, with or without MSBuild; the rest is what MSBuild does around the compiler. So a build that skips MSBuild and still compiles in full can be about as fast as the compiler, and only reuse of method bodies could bring it below that.
 
 ## The parts
 
@@ -39,6 +28,10 @@ The compiler writes the files as soon as they are ready, while analyzers are sti
 ## File times
 
 MSBuild compares the times of files, not their content. An assembly that is already right but older than an edited input gets a new time, and copies made by one answer share one moment. So a later `dotnet build` compiles nothing again and trusts nothing stale. `scripts/test-outputs.cs` checks this after random edits.
+
+## Files the build puts among the sources
+
+A target of a package may copy files into a project folder: Orchard Core gets its translations this way. Such a copy is a product of the build. The worker lists the worktree right before the ordinary build that it records, and a copy that was not there yet does not count as a source: when it is missing, it is copied again. A copy that was already there was visible to the patterns of the project files, so its removal is a question for MSBuild.
 
 ## A second worktree
 
@@ -67,7 +60,7 @@ Every refusal has a reason. It is printed, and counted in `logs/tests.tsv`. How 
 
 ## How the tests start
 
-A VSTest project starts through the `vstest.console` of the SDK with the settings, the filter and the logger of `dotnet test`. An application of Microsoft.Testing.Platform is started directly, with the environment and the folder that `dotnet test` gives it and with the arguments and variables of its launch profile. `dotnet test --no-build` starts the tests when the project collects coverage or its launch profile runs something else than the project. The build before it is still made without MSBuild.
+A VSTest project starts through the `vstest.console` of the SDK with the settings, the filter and the logger of `dotnet test`. An application of Microsoft.Testing.Platform is started directly, with the environment and the folder that `dotnet test` gives it and with the arguments and variables of its launch profile. `dotnet test --no-build` starts the tests when the project collects coverage, when its launch profile runs something else than the project, or when the application itself looks who started it: xUnit v3 without `UseMicrosoftTestingPlatformRunner` runs a different runner, with other options and exit codes, unless `dotnet test` is the caller. The build before it is still made without MSBuild.
 
 A filter that matches nothing is exit code 2, although `dotnet test` calls it a success: an agent that mistyped a name must not read "passed".
 

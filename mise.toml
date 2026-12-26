@@ -169,6 +169,12 @@ depends = ["build"]
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = ["dotnet build profiling/tests.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/tests", "dotnet artifacts/profiling/bin/tests/tests.dll"]
 
+[tasks."profile:tests:bars"]
+description = "Полное попадание в кэш и сборка с нуля на nopCommerce и тестах OrchardCore против границ 5 секунд и 5 минут (Linux, root, больше часа): [-- --runs 3 --subjects orchard --ways sfah-test]"
+depends = ["build"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = ["dotnet build profiling/tests-bars.cs -p:UseSharedCompilation=false -v q -c Release -o artifacts/profiling/bin/tests-bars", "dotnet artifacts/profiling/bin/tests-bars/tests-bars.dll"]
+
 [tasks."profile:tests:survey"]
 description = "Сколько настоящих проектов с тестами sfah test собирает без MSBuild и почему отдаёт остальные: [-- --only quartznet]"
 depends = ["build"]

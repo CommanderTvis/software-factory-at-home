@@ -25,7 +25,8 @@ internal enum SideKind
 /// <param name="Sources">
 /// Компиляции, результат которых MSBuild считает входами этого файла, хотя содержимое от них не зависит. Файл не должен быть старше.
 /// </param>
-internal sealed record SideFile(string Path, SideKind Kind, string Content, string Tail = "", bool IgnoresCase = false, int Owner = -1, int[]? Sources = null);
+/// <param name="Mode">Права файла в Unix: программу, которая запускает сборку, SDK делает исполняемой.</param>
+internal sealed record SideFile(string Path, SideKind Kind, string Content, string Tail = "", bool IgnoresCase = false, int Owner = -1, int[]? Sources = null, int Mode = 0);
 
 internal sealed record CopiedFile(string Source, string Target);
 
@@ -70,7 +71,7 @@ internal sealed record TestProject(string Project, string Framework, Dictionary<
 /// </summary>
 internal sealed record BuildRecord
 {
-    public const string CurrentFormat = "7";
+    public const string CurrentFormat = "8";
 
     public string Format { get; init; } = CurrentFormat;
     public required string Root { get; init; }
@@ -86,6 +87,12 @@ internal sealed record BuildRecord
 
     /// <summary>Объект со списком файлов worktree.</summary>
     public required string Files { get; init; }
+
+    /// <summary>
+    /// Копии, которые сборка положила среди исходников и которых до неё не было. Они её продукт, а не исходник: удалённые или ещё не сделанные
+    /// в новом worktree, они появятся вместе с остальными копиями.
+    /// </summary>
+    public string[] Placed { get; init; } = [];
 
     /// <summary>Хеш файлов, которые мог прочитать шаг после компилятора. Пусто, если таких шагов нет.</summary>
     public string Around { get; init; } = "";

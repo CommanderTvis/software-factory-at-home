@@ -6,6 +6,9 @@ internal sealed partial class ProjectPlans
 {
     public PlanFiles FilesOf(string root) => Snapshot(root);
 
+    /// <summary>Список файлов без тех, которые пишет сама сборка.</summary>
+    public static PlanFiles Without(PlanFiles files, string[] placed) => placed.Length == 0 ? files : new PlanFiles(files.Paths.Except(placed, StringComparer.Ordinal), files.Hashes);
+
     /// <summary>Все файлы worktree, кроме папок сборки.</summary>
     public static IEnumerable<string> TreeOf(string root) => Files(root);
 

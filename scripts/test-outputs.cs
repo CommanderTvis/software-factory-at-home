@@ -3,7 +3,7 @@
 //   mise run test:outputs -- [--steps 12] [--seed 1] [--jobs 4] [--sdk версия] [--keep]
 //   mise run test:outputs -- --url адрес --commit коммит --target путь [--restore путь] [--filter выражение]   вместо примера из tests/outputs
 //   mise run test:outputs -- --bugs [имя ...]   внести в воркер ошибки из tests/outputs-bugs и убедиться, что сверка находит каждую
-// После правки сравниваются имена и содержимое всех файлов в bin и obj, результаты каждого теста и код выхода. Время от времени за sfah
+// После правки сравниваются имена, права и содержимое всех файлов в bin и obj, результаты каждого теста и код выхода. Время от времени за sfah
 // идёт обычная dotnet build: она не должна ни пересобрать, ни изменить ни одной сборки.
 #:include lib/Build.cs
 #:include lib/Options.cs
@@ -299,6 +299,8 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         {
             Compared++;
             var (expected, actual) = (File.ReadAllBytes(Path.Combine(_tree, name)), File.ReadAllBytes(Path.Combine(_ours, name)));
+            if (!OperatingSystem.IsWindows() && File.GetUnixFileMode(Path.Combine(_tree, name)) is var mode && File.GetUnixFileMode(Path.Combine(_ours, name)) is var other && mode != other)
+                Problem(edits, target, $"другие права {name}: {other} вместо {mode}");
             if (expected.AsSpan().SequenceEqual(actual))
                 continue;
             // Порядок строк списка файлов зависит от того, что сборка застала на месте.

@@ -262,3 +262,112 @@ fn platform_application_gets_its_launch_profile() {
     bench.test(&["PTests"]).expect(0, true);
     bench.test(&["PTests"]).expect(0, false);
 }
+
+/// xUnit v3 без аргументов dotnet test запускает свой исполнитель: у того другие параметры и коды выхода.
+#[test]
+fn application_that_looks_for_its_caller_is_started_by_dotnet_test() {
+    let bench = Bench::new();
+    bench.write(
+        "global.json",
+        r#"{ "sdk": { "version": "11.0.100", "rollForward": "disable" }, "test": { "runner": "Microsoft.Testing.Platform" } }"#,
+    );
+    fs::create_dir(bench.root().join("VTests")).unwrap();
+    bench.write(
+        "VTests/VTests.csproj",
+        r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><PackageReference Include="xunit.v3.mtp-v2" Version="3.2.2" /></ItemGroup></Project>"#,
+    );
+    let test = |expected: i32| {
+        bench.write(
+            "VTests/Sum.cs",
+            &format!("namespace VTests; public class Sum {{ [Xunit.Fact] public void IsRight() => Xunit.Assert.Equal({expected}, 1 + 1); }}"),
+        );
+    };
+    test(2);
+    bench.test(&["VTests"]).expect(0, true);
+    test(3);
+    bench.test(&["VTests"]).expect(TESTS_FAILED, false);
+    bench
+        .test(&["VTests", "--", "--filter-class", "VTests.None"])
+        .expect(COULD_NOT_RUN, false);
+}
+
+/// Цель пакета кладёт копии среди исходников, как переводы у Orchard Core. Пока сборка их не сделала, это не правка исходников.
+#[test]
+fn deleted_outputs_come_back_without_msbuild() {
+    let bench = Bench::new();
+    fs::create_dir(bench.root().join("shared")).unwrap();
+    bench.write("shared/hello.txt", "hello");
+    bench.write(".gitignore", "bin/\nobj/\nPlaced/\n");
+    let project = bench.root().join("Core/Core.csproj");
+    let text = fs::read_to_string(&project).unwrap();
+    let target = r#"<Target Name="Place" BeforeTargets="BeforeBuild"><Copy SourceFiles="../shared/hello.txt" DestinationFolder="Placed" SkipUnchangedFiles="true" /></Target></Project>"#;
+    assert!(text.contains("<Project ") && !text.contains("Name=\"Place\""));
+    fs::write(
+        &project,
+        if text.contains("</Project>") {
+            text.replace("</Project>", target)
+        } else {
+            text.replace("/>", &format!(">{target}"))
+        },
+    )
+    .unwrap();
+    bench.git(&["add", "-A"]);
+    bench.git(&["commit", "-q", "-m", "place"]);
+
+    bench.test(&["NTests"]).expect(0, true);
+    bench.test(&["PTests"]).expect(0, true);
+    let built = outputs(&bench.root());
+    assert!(built.keys().any(|name| name.ends_with("Placed/hello.txt")));
+    bench.git(&["clean", "-xdfq"]);
+    assert!(outputs(&bench.root()).is_empty());
+    bench.test(&["NTests"]).expect(0, false);
+    bench.test(&["PTests"]).expect(0, false);
+    let again = outputs(&bench.root());
+    assert!(built.keys().eq(again.keys()));
+    for (name, content) in &built {
+        assert!(again[name] == *content, "{name}");
+    }
+
+    // Файл, который лежал до записанной сборки, MSBuild видел среди исходников, поэтому о его удалении спрашивают MSBuild.
+    let text = fs::read_to_string(&project).unwrap();
+    fs::write(
+        &project,
+        text.replace("</Project>", "<!-- new --></Project>"),
+    )
+    .unwrap();
+    bench.test(&["NTests"]).expect(0, true);
+    bench.test(&["NTests"]).expect(0, false);
+    fs::remove_file(bench.root().join("Core/Placed/hello.txt")).unwrap();
+    bench.test(&["NTests"]).expect(0, true);
+}
+
+/// Файлы из bin и копии среди исходников, с правами.
+fn outputs(root: &Path) -> std::collections::BTreeMap<String, (u32, Vec<u8>)> {
+    fn walk(folder: &Path, found: &mut std::collections::BTreeMap<String, (u32, Vec<u8>)>) {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else {
+                let name = path.to_string_lossy().replace('\\', "/");
+                if name.contains("/bin/") || name.contains("/Placed/") {
+                    found.insert(name, (mode(&path), fs::read(&path).unwrap()));
+                }
+            }
+        }
+    }
+    let mut found = std::collections::BTreeMap::new();
+    walk(root, &mut found);
+    found
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).unwrap().permissions().mode()
+}
+
+#[cfg(not(unix))]
+fn mode(_: &Path) -> u32 {
+    0
+}

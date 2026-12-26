@@ -104,6 +104,17 @@ pub fn run(directory: &Path) -> io::Result<()> {
     Job::write(&job.outcome(), &serde_json::to_vec(&Outcome { code })?)
 }
 
+/// Ищет ли код приложения среди своих аргументов те, что передаёт только `dotnet test`. Так выбирает способ запуска xUnit v3.
+/// Строки .NET хранит в UTF-16.
+fn looks_for_caller(assembly: &[u8]) -> bool {
+    ["--server", "--internal-msbuild-node"]
+        .iter()
+        .any(|option| {
+            let wide: Vec<u8> = option.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            assembly.windows(wide.len()).any(|part| part == wide)
+        })
+}
+
 /// Работа, ответа которой давно никто не ждёт, завершается вместе со всем, что запустила.
 fn watch(job: Job) {
     thread::spawn(move || {
@@ -423,7 +434,11 @@ impl Work {
         let recorded = self
             .request("record")
             .ok_or_else(|| format!("sfah has no compiler for .NET SDK {} yet", self.sdk.version))
-            .and_then(|request| {
+            .and_then(|mut request| {
+                // Воркер видел дерево прямо перед этой сборкой и узнает, какие файлы в нём появились от неё.
+                if !again && !anew && !self.task.args.no_cache {
+                    request.args.push("asked".into());
+                }
                 ask(&Request {
                     temp_dir: folder.to_string_lossy().into_owned(),
                     no_cache: again,
@@ -533,11 +548,17 @@ impl Work {
         } else {
             Some(Profile::default())
         };
-        if coverage || profile.is_none() || wanted && !platform {
+        // Такое приложение без аргументов dotnet test запускает не платформу, а что-то своё: с другими параметрами и кодами выхода.
+        let is_choosy = wanted
+            && platform
+            && looks_for_caller(&fs::read(test.value("TargetPath")).unwrap_or_default());
+        if coverage || profile.is_none() || is_choosy || wanted && !platform {
             let reason = if coverage {
                 "the project sets options of the test run"
             } else if profile.is_none() {
                 "launchSettings.json asks for something else than running the project"
+            } else if is_choosy {
+                "the application itself looks who started it"
             } else {
                 "the project is not an application of Microsoft.Testing.Platform"
             };
@@ -599,7 +620,8 @@ impl Work {
                 EXIT_FAILED
             }
             code => {
-                writeln!(&*output, "sfah: the test application ended with {code:?}")?;
+                let code = code.map_or("a signal".to_owned(), |code| format!("code {code}"));
+                writeln!(&*output, "sfah: the test application ended with {code}")?;
                 EXIT_FAILED
             }
         })

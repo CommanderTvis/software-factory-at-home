@@ -91,17 +91,25 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         return Exclusive(request, () =>
         {
             var folder = request.TempDir;
+            var trace = StageTrace.Start("record");
             var log = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(folder, "build.json")), LogJson.Default.LoggedBuild)!;
+            trace?.Mark("log");
             var files = plans.FilesOf(request.Root);
+            trace?.Mark("files");
             var captured = plans.ReadRecorded(folder, request.Root, files);
+            trace?.Mark("projects");
             if (captured.Length == 0)
                 return Answer(BuildAnswer.Refuse("the build did not tell about any project"), watch);
             var commit = SideText.Commit(request.Root);
-            var recorder = new Recorder(request.Root, commit, _dotnetRoot, log, captured, _emitted, hashes, Store) { Earlier = request.NoCache && _earlier.TryRemove(request.Root, out var earlier) ? earlier : [] };
+            // Между вопросом и этой сборкой могла пройти другая, о ней знает только заказчик.
+            if (_before.TryRemove(request.Root, out var before) && !request.Args.Contains("asked"))
+                before = null;
+            var recorder = new Recorder(request.Root, commit, _dotnetRoot, log, captured, _emitted, hashes, Store) { Earlier = request.NoCache && _earlier.TryRemove(request.Root, out var earlier) ? earlier : [], Before = before };
             var tests = captured.Where(Recorder.IsTest).Select(project => new TestProject(project.Project, project.Framework, project.Values)).ToArray();
             try
             {
                 var record = recorder.Record(files, Named(request, "variable"), ProjectPlans.TreeOf(request.Root));
+                trace?.Mark("record");
                 if (recorder.Unknown.Count > 0 && !request.NoCache)
                 {
                     // Эти копии остались от прежних сборок. Без них следующая сборка назовёт источник каждой.
@@ -116,9 +124,10 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(record, RecordJson.Default.BuildRecord);
                 var id = Digest([Convert.ToHexStringLower(SHA256.HashData(bytes))]);
                 ResultCache.Publish(Path.Combine(_directory, "records", family, id + ".json"), partial => File.WriteAllBytes(partial, bytes));
-                _records[id] = (record, files);
+                _records[id] = (record, ProjectPlans.Without(files, record.Placed));
                 var keys = record.Projects.Select(project => (NameOf(project), project.Cwd, project.Args)).Concat(record.Satellites.Select(satellite => (Path.GetFileName(satellite.Outputs[0]), satellite.Cwd, satellite.Args)))
                     .Select(project => KeyOf(project.Item1, Compilation(request, project.Cwd, project.Args, commit))).ToArray();
+                trace?.Mark("keys");
                 Save(request, family, new BuildState(id, keys, [.. record.Projects.Select(project => project.Hashes), .. record.Satellites.Select(satellite => satellite.Hashes)],
                     [.. record.Projects.Select(project => project.Outputs).Concat(record.Satellites.Select(satellite => satellite.Outputs)).Select(outputs => _emitted[Local(outputs[0], request.Root, commit)].Output)]));
                 return Answer(new BuildAnswer { Status = "ready", Tests = tests, Projects = record.Projects.Length }, watch);
@@ -153,7 +162,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         try
         {
             var record = JsonSerializer.Deserialize(File.ReadAllBytes(Path.Combine(_directory, "records", family, id + ".json")), RecordJson.Default.BuildRecord)!;
-            return _records[id] = (record, PlanFiles.Read(File.ReadAllBytes(host.ObjectPath(record.Files))));
+            return _records[id] = (record, ProjectPlans.Without(PlanFiles.Read(File.ReadAllBytes(host.ObjectPath(record.Files))), record.Placed));
         }
         catch (Exception e) when (e is IOException or JsonException)
         {
@@ -185,6 +194,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         throw new RefusedException(Recorder.FilesIn(compilation.Args, compilation.Cwd).FirstOrDefault(path => !File.Exists(path) && !path.Contains(',')) is { } missing
             ? $"{Path.GetFileName(missing)}, which {name} needs, is missing" : $"{name} is compiled with options whose result sfah does not track");
     }
+
+    /// <summary>Какие файлы были в worktree, когда о сборке спросили. После отказа сразу идёт dotnet build, и её запись узнаёт по ним, что добавила она.</summary>
+    private readonly ConcurrentDictionary<string, PlanFiles> _before = new(StringComparer.Ordinal);
 
     public Response Prepare(Request request, CancellationToken cancellationToken)
     {
@@ -224,9 +236,10 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         var state = LoadState(request, family);
         var known = !Directory.Exists(folder) ? [] : new DirectoryInfo(folder).GetFiles("*.json").OrderByDescending(file => file.LastWriteTimeUtc).Take(Candidates)
             .Select(file => Path.GetFileNameWithoutExtension(file.Name)).OrderByDescending(id => id == state?.Record).ToArray();
+        var present = plans.FilesOf(request.Root);
+        _before[request.Root] = present;
         if (known.Length == 0)
             return BuildAnswer.Refuse("this project was not built yet");
-        var files = plans.FilesOf(request.Root);
         var commit = SideText.Commit(request.Root);
         Mark("files");
 
@@ -237,6 +250,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             if (Load(family, id) is not { } found)
                 continue;
             var (record, old) = found;
+            var files = ProjectPlans.Without(present, record.Placed);
             var plan = plans.Follow(new PlanState(record.Plans, record.Inputs, old, ""), files, request.Target, request.Root, request.Configuration, cancellationToken);
             var refusal = plan.State is null ? plan.Reason : Differs(record, request, commit);
             if (refusal is null && record.Projects.Any(project => project.EmbedsUntracked) && files.Paths.Except(old.Paths).Any(path => PlanFiles.NameOf(path) == ".gitignore"))
@@ -247,6 +261,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 continue;
             }
             Mark("plan");
+            _before.TryRemove(request.Root, out _);
             return Assemble(request, family, id, record, plan.State!, state?.Record == id ? state : null, files, commit, moment, stages, Mark, cancellationToken);
         }
         return BuildAnswer.Refuse(reason ?? "the record of the last build is lost");
@@ -570,9 +585,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         var stored = host.ObjectPath(side.Content);
         if (side.Kind == SideKind.Binary)
         {
-            if (File.Exists(path) && hashes.Get(path).Hash == side.Content)
+            if (File.Exists(path) && hashes.Get(path).Hash == side.Content && (OperatingSystem.IsWindows() || (int)File.GetUnixFileMode(path) == side.Mode))
                 return false;
-            Replace(path, partial => File.Copy(stored, partial), moment);
+            Replace(path, partial => WithMode(partial, () => File.Copy(stored, partial)), moment);
             return true;
         }
         // ReadAllText убрал бы метку порядка байтов, а она часть файла.
@@ -593,8 +608,15 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         var bytes = new UTF8Encoding(false).GetBytes(text);
         if (File.Exists(path) && new FileInfo(path).Length == bytes.Length && hashes.Get(path).Hash == Convert.ToHexStringLower(SHA256.HashData(bytes)))
             return false;
-        Replace(path, partial => File.WriteAllBytes(partial, bytes), moment);
+        Replace(path, partial => WithMode(partial, () => File.WriteAllBytes(partial, bytes)), moment);
         return true;
+
+        void WithMode(string partial, Action write)
+        {
+            write();
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(partial, (UnixFileMode)side.Mode);
+        }
     }
 
     /// <summary>Повторяет копию, если файлы разные. Время записи остаётся от источника, как после задачи Copy.</summary>
