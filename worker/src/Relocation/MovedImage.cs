@@ -146,12 +146,29 @@ internal static partial class MovedImage
     }
 
     /// <summary>Есть ли путь в коде и метаданных. Ресурсы не в счёт: они одинаковы, иначе и ключ был бы другим.</summary>
-    public static bool HasPath(byte[] image, Places place)
+    public static bool HasPath(byte[] image, Places place) => MentionsAny(CodeOf(image), place);
+
+    /// <summary>Есть ли там ещё и строка с хешем коммита. Версия с хешем есть всегда, но она в атрибуте, а строки атрибутов — в UTF-8.</summary>
+    public static bool HasConstantPlace(byte[] image, Places place) =>
+        CodeOf(image) is var code && (MentionsAny(code, place) || place.Commit.Length > 0 && code.IndexOf(Encoding.Unicode.GetBytes(place.Commit)) >= 0);
+
+    /// <summary>Начало секции до конца метаданных.</summary>
+    private static ReadOnlySpan<byte> CodeOf(byte[] image)
     {
         var headers = new PEHeaders(new MemoryStream(image));
         var metadata = headers.CorHeader!.MetadataDirectory;
         var text = headers.SectionHeaders[headers.GetContainingSectionIndex(metadata.RelativeVirtualAddress)];
-        return place.Folders.Any(folder => Mentions(image.AsSpan(text.PointerToRawData, metadata.RelativeVirtualAddress - text.VirtualAddress + metadata.Size), folder));
+        return image.AsSpan(text.PointerToRawData, metadata.RelativeVirtualAddress - text.VirtualAddress + metadata.Size);
+    }
+
+    private static bool MentionsAny(ReadOnlySpan<byte> bytes, Places place)
+    {
+        foreach (var folder in place.Folders)
+        {
+            if (Mentions(bytes, folder))
+                return true;
+        }
+        return false;
     }
 
     private static bool Mentions(ReadOnlySpan<byte> bytes, string text) =>

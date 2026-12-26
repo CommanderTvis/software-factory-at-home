@@ -214,6 +214,9 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         foreach (var index in new[] { 0, IndexOfReference(parsed) }.Where(index => index >= 0).Distinct())
         {
             var image = File.ReadAllBytes(relocation.Outputs[index]);
+            // Константа с путём попадёт в код зависимых, и там её не отличить от их собственного пути.
+            if (MovedImage.HasConstantPlace(image, place))
+                continue;
             places.Remember(files[index], MovedImage.GetIdentity(image, place, hash => common.Value.GetValueOrDefault(hash)));
         }
     }
@@ -353,6 +356,12 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
     private static ImageChanges Describe(Relocation relocation, CSharpCommandLineArguments parsed, CSharpCompilation compilation, int sources)
     {
         var (entry, place) = (relocation.Entry!, relocation.Key.Place!);
+        // Путь или коммит, который написал в исходнике автор, везде один, а перенос заменил бы его вместе с настоящими: в PDB после #line,
+        // в тексте предупреждения, в атрибуте. Путь нового места опасен тем, что совпал бы с перенесённым.
+        string[] marks = [.. new[] { entry.Place, place }.SelectMany(each => each.Folders.Append(each.Commit)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
+        if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
+            .Any(tree => tree.GetText().ToString() is var text && marks.Any(mark => text.Contains(mark, StringComparison.Ordinal))))
+            throw new NotMovableException("путь worktree или хеш коммита написан в исходнике");
         var embedded = parsed.EmbeddedFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var documents = compilation.SyntaxTrees.Select((tree, index) => (Tree: tree, Index: index - sources))
             .Where(source => source.Index >= 0 || ResultCache.IsIntermediate(source.Tree.FilePath)).ToList().AsParallel()
@@ -372,10 +381,6 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
         var strings = new Dictionary<string, string>(StringComparer.Ordinal);
         if (entry.HasPath)
         {
-            // Такой же путь мог написать в исходнике и автор, а тогда он везде один.
-            if (compilation.SyntaxTrees.Take(sources).Where(tree => !ResultCache.IsIntermediate(tree.FilePath)).AsParallel()
-                .Any(tree => entry.Place.Folders.Any(folder => tree.GetText().ToString().Contains(folder, StringComparison.Ordinal))))
-                throw new NotMovableException("путь worktree написан в исходнике");
             // CallerFilePath подставляет путь файла целиком.
             foreach (var path in relocation.Paths)
             {

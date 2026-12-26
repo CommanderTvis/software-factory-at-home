@@ -184,8 +184,8 @@ internal sealed class CompilerHost
         while (true)
         {
             var key = request.NoCache || outputs is null ? null : _results.GetKey(args, parsed, request);
-            var ready = key is null ? null : _results.TryRestore(key.Value, request, outputs!);
-            trace?.Mark(ready is null ? "key" : "cached");
+            var ready = key is null ? null : _results.TryRestore(key, request, outputs!);
+            trace?.Mark(ready is null ? "key" : request.Check ? "cached" : "copied");
             if (ready is { } restored)
                 return restored with { Milliseconds = watch.Elapsed.TotalMilliseconds };
 
@@ -195,7 +195,7 @@ internal sealed class CompilerHost
                 Console.Error.WriteLine($"{request.Cwd}: на этих входах воркер падал, компилирует стоковый csc");
                 var stock = _solutions.CompileByStock(request, args, parsed, cancellationToken);
                 if (stock.ExitCode == 0 && key is not null && key == _results.GetKey(args, parsed, request with { Files = null }))
-                    _results.Store(key.Value, request, stock, outputs!);
+                    _results.Store(key, dependsOnRoot: true, request, stock, outputs!);
                 return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
             }
 
@@ -285,15 +285,21 @@ internal sealed class CompilerHost
                 }
             }
             if (quick.ExitCode == 0 && !Moved())
-                _results.Store(key!.Value, request, quick, outputs!);
+                _results.Store(key!, ResultCache.HasAuthoredRoot(quick.Output, request.Root, parsed), request, quick, outputs!);
             return quick with { Incremental = true };
         }
 
+        // PathMap скрывает корень от компилятора, но не от генераторов: их файлы вложены в PDB, а путь из них мог попасть и в код.
+        var mentionsRoot = false;
+        Action<CSharpCompilation, int>? compiled = relocation is not null ? relocation.Describe : request.Check || key?.Local is null ? null
+            : (compilation, _) => mentionsRoot = compilation.SyntaxTrees.AsParallel().Any(tree => tree.GetText().ToString().Contains(request.Root, StringComparison.Ordinal));
         var response = Run(request, args, parsed, inputs, shared: !request.NoCache, trace, out var root, publish is null ? null : reference =>
         {
             publish(reference);
             defer();
-        }, cancellationToken, relocation);
+        }, cancellationToken, relocation, compiled);
+        if (!request.Check)
+            trace?.Mark(relocation?.IsMoved == true ? "moved" : "built");
         if (relocation?.IsMoved == true)
         {
             if (!Moved())
@@ -317,7 +323,7 @@ internal sealed class CompilerHost
         }
         else if (key is not null && !Moved())
         {
-            var files = _results.Store(key.Value, request, response, outputs!);
+            var files = _results.Store(key, mentionsRoot || ResultCache.HasAuthoredRoot(response.Output, request.Root, parsed), request, response, outputs!);
             if (files is not null && relocation?.Generated is not null)
                 _relocator.Store(relocation, files, response.Output, parsed);
             if (root is not null)
@@ -435,7 +441,7 @@ internal sealed class CompilerHost
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
     private Response Run(
         Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, StageTrace? trace, out Root? root, Action<string>? publish,
-        CancellationToken cancellationToken, Relocation? relocation = null)
+        CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
@@ -447,7 +453,7 @@ internal sealed class CompilerHost
             Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference, Trace = trace,
             Publish = publish is null ? null : image => publish(_results.StoreObject(image!)),
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
-            Compiled = relocation is null ? null : relocation.Describe,
+            Compiled = compiled,
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");

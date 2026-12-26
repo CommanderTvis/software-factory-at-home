@@ -1212,7 +1212,11 @@ impl Bench {
             })
             .map(|path| fs::read_to_string(path).unwrap())
             .collect();
-        format!("{}\n{logs}", line.split("from cache ").nth(1).unwrap())
+        format!(
+            "{}\n{logs}\n{}",
+            line.split("from cache ").nth(1).unwrap(),
+            text(&output)
+        )
     }
 }
 
@@ -1312,6 +1316,80 @@ fn second_worktree_compiles_code_that_contains_its_path() {
             cached.starts_with("1 of 3"),
             "{} из кэша {cached}",
             bench.sdk
+        );
+    });
+}
+
+/// Путь первого worktree и его коммит написаны в самих исходниках, а значит, во всех worktree одинаковы: в `#line`, в предупреждении
+/// и в атрибуте. Заменять их путём второго нельзя.
+#[test]
+fn second_worktree_keeps_the_path_an_author_wrote() {
+    Bench::each(|bench| {
+        let answer = bench.build_in_second_worktree(|root| {
+            let first = root.with_file_name("a");
+            let commit = if root.ends_with("a") { "1" } else { "2" }.repeat(40);
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                &format!("<SourceRevisionId>{commit}</SourceRevisionId><Nullable>"),
+            );
+            fs::write(
+                root.join("App/Grammar.cs"),
+                format!(
+                    "#warning in {0}/x\npublic static class Grammar\n{{\n    public static int Get(int x)\n    {{\n#line 10 \"{0}/grammar.y\"\n        return x + 1;\n#line default\n    }}\n}}\n",
+                    first.display()
+                ),
+            )
+            .unwrap();
+            fs::write(
+                root.join("Core/Version.cs"),
+                format!("[assembly: System.Reflection.AssemblyMetadata(\"Base\", \"{}\")]\n", "1".repeat(40)),
+            )
+            .unwrap();
+        });
+        let message = format!(
+            "'in {}/x'",
+            common::real(bench.temp.path()).join("a").display()
+        );
+        assert!(answer.contains(&message), "нет {message} в {answer}");
+        // Gen переносится: в нём пути нет.
+        assert!(answer.starts_with("1 of 3"), "{answer}");
+    });
+}
+
+/// Константа с путём приходит в App из Core и совпадает с путём файла самого App. В App она стоит как строка, но заменять её нельзя.
+#[test]
+fn second_worktree_keeps_the_path_from_a_constant_of_another_project() {
+    Bench::each(|bench| {
+        let answer = bench.build_in_second_worktree(|root| {
+            let first = root.with_file_name("a");
+            fs::write(
+                root.join("Core/Lib.cs"),
+                format!("namespace Core;\npublic static class Lib {{ public const string Place = \"{}/App/Where.cs\"; }}\n", first.display()),
+            )
+            .unwrap();
+            fs::write(root.join("App/Where.cs"), "public static class Where { public static string Am() => Core.Lib.Place; }\n").unwrap();
+        });
+        assert!(answer.starts_with("1 of 3"), "{answer}");
+    });
+}
+
+/// `PathMap` скрывает корень от компилятора, но генератор его видит: путь из созданного файла попадает в код и в PDB,
+/// и готовая сборка другому worktree не годится. Проект, у которого пути в созданных файлах нет, берётся из кэша.
+#[test]
+fn second_worktree_does_not_copy_a_path_that_path_map_missed() {
+    Bench::each(|bench| {
+        let answer = bench.build_in_second_worktree(|root| {
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                "<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap><Nullable>",
+            );
+            fs::write(root.join("Gen/Paths.cs"), PATHS_GENERATOR).unwrap();
+        });
+        assert!(
+            !answer.starts_with("0 of 3") && !answer.starts_with("3 of 3"),
+            "{answer}"
         );
     });
 }

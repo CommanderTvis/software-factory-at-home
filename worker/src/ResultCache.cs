@@ -14,7 +14,7 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "8";
+    private const string Format = "9";
     private const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -27,9 +27,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     /// <param name="Times">
     /// Время записи входов. Файл, который изменили и вернули во время компиляции, содержимым не отличается, но прочитать она могла другое.
     /// </param>
+    /// <param name="Local">Ключ вместе с корнем этого worktree или null, если корень есть уже в <paramref name="Value"/>. Под ним лежит результат, который от корня всё же зависит.</param>
     /// <param name="Movable">Тот же ключ с метками вместо worktree и коммита: по нему результат другого worktree переносится сюда.</param>
     /// <param name="Place">Это место, если ключ переносимый.</param>
-    internal sealed record Key(string Value, string Times, string? Movable, Places? Place)
+    internal sealed record Key(string Value, string? Local, string Times, string? Movable, Places? Place)
     {
         // Переносимый ключ зависит ещё и от того, что воркер уже знает о сборках-ссылках, а входы при этом те же.
         public bool Equals(Key? other) => other is not null && Value == other.Value && Times == other.Times;
@@ -128,8 +129,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         {
             return null;
         }
+        var common = Convert.ToHexStringLower(hash.GetHashAndReset());
         return new Key(
-            Convert.ToHexStringLower(hash.GetHashAndReset()), Convert.ToHexStringLower(times.GetHashAndReset()),
+            common, portable && request.Root.Length > 0 ? PlaceFinder.Digest(common + "\n" + request.Root) : null, Convert.ToHexStringLower(times.GetHashAndReset()),
             place is null ? null : Convert.ToHexStringLower(movable.GetHashAndReset()), place);
     }
 
@@ -175,11 +177,13 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         }
     }
 
-    public Response? TryRestore(string key, Request request, IReadOnlyList<string> outputs)
+    public Response? TryRestore(Key key, Request request, IReadOnlyList<string> outputs)
     {
         try
         {
-            var path = EntryPath(key);
+            var path = EntryPath(key.Value);
+            if (!File.Exists(path) && key.Local is not null)
+                path = EntryPath(key.Local);
             if (!File.Exists(path))
             {
                 Interlocked.Increment(ref _misses);
@@ -216,8 +220,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         return path;
     }
 
+    /// <param name="dependsOnRoot">Корень worktree попал в результат, хотя ключ этого не обещал: другому worktree он не годится.</param>
     /// <returns>Хеши записанных файлов или null, если запись не удалась.</returns>
-    public string[]? Store(string key, Request request, Response response, IReadOnlyList<string> outputs)
+    public string[]? Store(Key key, bool dependsOnRoot, Request request, Response response, IReadOnlyList<string> outputs)
     {
         try
         {
@@ -230,7 +235,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             }
             var output = response.Output;
             var portable = request.Root.Length > 0 ? output.Replace(request.Root, RootMark, StringComparison.Ordinal) : output;
-            Publish(EntryPath(key), partial =>
+            Publish(EntryPath(dependsOnRoot && key.Local is not null ? key.Local : key.Value), partial =>
                 File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(new Entry(portable, files, Path.GetFileName(response.Reference)), CacheJson.Default.Entry)));
             return files;
         }
@@ -238,6 +243,24 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         {
             // Кэш — ускорение: без записи следующая компиляция просто посчитает результат заново.
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Написал ли автор в исходнике путь этого worktree, который дошёл до сообщения, например в <c>#warning</c>. Такой путь везде один и тот же,
+    /// а в готовом ответе корень заменяется корнем того, кто спросил. Исходники читаются, только если путь стоит не в начале строки.
+    /// </summary>
+    public static bool HasAuthoredRoot(string output, string root, CSharpCommandLineArguments parsed)
+    {
+        if (root.Length == 0 || output.Split('\n').All(line => line.LastIndexOf(root, StringComparison.Ordinal) <= 0))
+            return false;
+        try
+        {
+            return parsed.SourceFiles.Any(file => File.ReadAllText(file.Path).Contains(root, StringComparison.Ordinal));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 
