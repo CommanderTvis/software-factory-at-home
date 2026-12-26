@@ -24,6 +24,8 @@ pub struct Diagnostic {
     pub line: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub column: Option<u32>,
+    /// У Kotlin кодов нет.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub code: String,
     pub message: String,
     /// Проект, который называет MSBuild в конце своих сообщений.
@@ -92,7 +94,8 @@ impl Diagnostic {
             Severity::Error => "error",
             Severity::Warning => "warning",
         };
-        text.push_str(&format!("{severity} {}: {}", self.code, self.message));
+        let space = if self.code.is_empty() { "" } else { " " };
+        text.push_str(&format!("{severity}{space}{}: {}", self.code, self.message));
         if let (None, Some(project)) = (&self.file, &self.project) {
             text.push_str(&format!(" [{project}]"));
         }
@@ -156,29 +159,32 @@ impl Report {
     /// Добавляет вывод одной проверки. `only` сужает показ до названных файлов и папок.
     pub fn add(&mut self, output: &str, only: &[PathBuf], cwd: &Path, root: &Path) {
         for text in output.lines().filter(|line| !line.trim().is_empty()) {
-            let Some(mut diagnostic) = Diagnostic::parse(text) else {
-                self.notes.push(relative(text.trim_end(), cwd, root));
-                continue;
-            };
-            let outside = !only.is_empty()
-                && diagnostic
-                    .file
-                    .as_ref()
-                    .is_some_and(|file| !only.iter().any(|path| Path::new(file).starts_with(path)));
-            diagnostic.file = diagnostic.file.map(|file| relative(&file, cwd, root));
-            diagnostic.project = diagnostic.project.map(|path| relative(&path, cwd, root));
-            diagnostic.message = relative(&diagnostic.message, cwd, root);
-            if !self.seen.insert(diagnostic.clone()) {
-                continue;
+            match Diagnostic::parse(text) {
+                Some(diagnostic) => self.push(diagnostic, only, cwd, root),
+                None => self.notes.push(relative(text.trim_end(), cwd, root)),
             }
-            if outside {
-                match diagnostic.severity {
-                    Severity::Error => self.outside.0 += 1,
-                    Severity::Warning => self.outside.1 += 1,
-                }
-            } else {
-                self.diagnostics.push(diagnostic);
+        }
+    }
+
+    pub fn push(&mut self, mut diagnostic: Diagnostic, only: &[PathBuf], cwd: &Path, root: &Path) {
+        let outside = !only.is_empty()
+            && diagnostic
+                .file
+                .as_ref()
+                .is_some_and(|file| !only.iter().any(|path| Path::new(file).starts_with(path)));
+        diagnostic.file = diagnostic.file.map(|file| relative(&file, cwd, root));
+        diagnostic.project = diagnostic.project.map(|path| relative(&path, cwd, root));
+        diagnostic.message = relative(&diagnostic.message, cwd, root);
+        if !self.seen.insert(diagnostic.clone()) {
+            return;
+        }
+        if outside {
+            match diagnostic.severity {
+                Severity::Error => self.outside.0 += 1,
+                Severity::Warning => self.outside.1 += 1,
             }
+        } else {
+            self.diagnostics.push(diagnostic);
         }
     }
 

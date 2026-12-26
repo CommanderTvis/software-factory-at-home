@@ -1,0 +1,21 @@
+// Проверка силами самой Gradle, когда воркер не берётся: компилирует основной код всех модулей, без тестов и упаковки.
+// Каждый проект печатает, сколько задач в нём нашлось: сборка без единой задачи не значит, что код чист.
+if (gradle.parent == null) {
+    allprojects { project ->
+        project.tasks.register('sfahCheck') { check ->
+            def found = []
+            check.dependsOn {
+                found.clear()
+                found.addAll(project.tasks.names.findAll { compiles(it) })
+                return found
+            }
+            check.doLast { println "sfah compiled ${found.size()}" }
+        }
+    }
+}
+
+/** Kotlin/JVM и Java, мультиплатформенные модули и отладочный вариант Android. */
+def compiles(name) {
+    return name in ['compileKotlin', 'compileJava', 'compileGroovy', 'compileScala', 'compileKotlinJvm', 'compileKotlinJs', 'compileKotlinWasmJs', 'compileKotlinMetadata',
+                    'compileCommonMainKotlinMetadata'] || name ==~ /compile\w*Debug(Kotlin|JavaWithJavac)/ || name ==~ /compileDebug(Kotlin|JavaWithJavac)/
+}

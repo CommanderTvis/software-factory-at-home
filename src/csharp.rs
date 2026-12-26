@@ -212,10 +212,17 @@ fn above(start: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, String> {
     Ok(None)
 }
 
+const AMBIGUOUS: &str = "several files match";
+
+/// Проектов C# здесь несколько, а не ни одного.
+pub fn is_ambiguous(reason: &str) -> bool {
+    reason.starts_with(AMBIGUOUS)
+}
+
 fn ambiguous(found: &[PathBuf]) -> String {
     let names: Vec<_> = found.iter().map(|p| p.display().to_string()).collect();
     format!(
-        "several files match, name one: sfah check <file>\n  {}",
+        "{AMBIGUOUS}, name one: sfah check <file>\n  {}",
         names.join("\n  ")
     )
 }

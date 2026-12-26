@@ -39,6 +39,11 @@ pub struct Request {
     pub lib_dir: Option<String>,
     pub target: String,
     pub configuration: String,
+    /// Окружение клиента, если от него зависит ответ: у воркера оно от того, кто запустил демон.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// Первые ошибки важнее полного списка.
+    pub hasty: bool,
 }
 
 /// Чего ждёт запрос. Демон повторяет это, пока ответа нет: клиент видит, что демон жив,
@@ -65,6 +70,8 @@ pub struct Response {
     pub cache_mismatch: bool,
     /// Компилятор отказал, не назвав причины. Бывает, когда испорчено состояние самого процесса.
     pub unexplained: bool,
+    /// Это только первые ошибки, в других файлах могут быть ещё.
+    pub incomplete: bool,
     pub projects: u32,
     pub cached_projects: u32,
     pub milliseconds: f64,

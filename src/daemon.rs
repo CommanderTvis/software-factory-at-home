@@ -847,9 +847,15 @@ impl Daemon {
         let log_path = self.home.join("logs").join(format!("{}.log", spec.id));
         self.rotate(&log_path);
         let log = File::options().create(true).append(true).open(&log_path)?;
+        // Воркеру на Java нужен предел кучи числом. Остаток бюджета уходит на код, метаданные классов и стеки.
+        let heap = (self.budget() >> 20) * 5 / 8;
+        let args = spec
+            .args
+            .iter()
+            .map(|arg| arg.replace("{heap}", &heap.to_string()));
         let mut command = Command::new(&spec.program);
         command
-            .args(&spec.args)
+            .args(args)
             .args([
                 "--pipe",
                 &endpoint,
@@ -1180,13 +1186,23 @@ impl Daemon {
         workers
     }
 
+    /// JVM не знает, сколько памяти занимает её процесс. За такой воркер это узнаёт демон.
+    fn sized(worker: &Worker, mut stats: Stats) -> Stats {
+        if stats.working_set_bytes == 0
+            && let Some(usage) = machine::usage(worker.pid)
+        {
+            stats.working_set_bytes = usage.footprint;
+        }
+        stats
+    }
+
     /// Обновляет показатели воркера. Если он не ответил, остаются прежние.
     fn measure(worker: &Worker) {
         let ready = lock(&worker.state).phase == Phase::Ready;
         if ready && let Ok(response) = client::ask(&worker.endpoint, "stats", "", PROBE) {
             let mut state = lock(&worker.state);
             state.answered = Instant::now();
-            state.stats = response.stats.unwrap_or_default();
+            state.stats = Self::sized(worker, response.stats.unwrap_or_default());
         }
     }
 
@@ -1311,7 +1327,7 @@ impl Daemon {
             stats: Some(stats), ..
         }) = client::ask(&worker.endpoint, op, "", TRIM)
         {
-            lock(&worker.state).stats = stats;
+            lock(&worker.state).stats = Self::sized(worker, stats);
         }
         self.log(&format!(
             "воркер {}: {done}, {} → {} МБ",

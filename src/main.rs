@@ -5,6 +5,7 @@ mod channel;
 mod client;
 mod csharp;
 mod daemon;
+mod kotlin;
 mod link;
 mod machine;
 mod paths;
@@ -65,7 +66,7 @@ enum Commands {
     #[command(
         help_template = TEMPLATE,
         override_usage = "sfah check [OPTIONS] [PATH]...",
-        after_help = "Without paths it checks the solution or project of the current folder.\nA file or a nested folder narrows the check to its project and shows only its diagnostics;\nprojects that depend on that one are not checked.\n\nExamples:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n\nExit codes: 0 clean, 1 errors in the code, 2 the check could not run."
+        after_help = "Without paths it checks the C# solution or project and the Gradle build with Kotlin of the current folder.\nA file or a nested folder narrows the check to its project and shows only its diagnostics;\nprojects that depend on that one are not checked.\nIn a Gradle build it compiles the main sources, not the tests. What the Kotlin worker does not support Gradle checks itself.\nAfter an edit that breaks other Kotlin files the list may hold only the first errors, and the answer says so.\n\nExamples:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n  sfah check --limit 0        every error, even if it takes longer\n\nExit codes: 0 clean, 1 errors in the code, 2 the check could not run."
     )]
     Check(CheckArgs),
     /// Compile with stock csc and through sfah and compare the results
@@ -131,7 +132,7 @@ struct CheckArgs {
     build: Build,
     #[command(flatten)]
     format: Format,
-    /// How many diagnostics to show, 0 for all [default 30, with --json 0]
+    /// How many diagnostics to show, 0 for all [default 30, with --json all found]
     #[arg(long, value_name = "N", help_heading = "Options")]
     limit: Option<usize>,
 }
@@ -205,7 +206,7 @@ fn main() -> ExitCode {
 }
 
 /// Настоящий путь от пользователя: демон и MSBuild видят пути без символических ссылок.
-fn selection(cwd: &Path, path: Option<&Path>) -> io::Result<csharp::Selection> {
+fn real_path(cwd: &Path, path: Option<&Path>) -> io::Result<PathBuf> {
     let path = path.map_or_else(|| cwd.to_path_buf(), |path| cwd.join(path));
     let real = path.canonicalize().map_err(|_| {
         advise(
@@ -214,22 +215,92 @@ fn selection(cwd: &Path, path: Option<&Path>) -> io::Result<csharp::Selection> {
         )
     })?;
     // На Windows canonicalize добавляет префикс \\?\, который не понимает MSBuild.
-    let real = if cfg!(windows) {
-        std::path::absolute(&path)?
+    if cfg!(windows) {
+        std::path::absolute(&path)
     } else {
-        real
-    };
-    let mut selection = csharp::select(&real).map_err(|reason| {
-        advise(
-            reason,
-            "the same command with a path to a .slnx, .sln or .csproj, for example sfah check App/App.csproj",
-        )
-    })?;
-    // Пока пользователь не назвал путь, папка, из которой он спрашивает, ничего не сужает.
-    if path == cwd {
-        selection.only = None;
+        Ok(real)
     }
-    Ok(selection)
+}
+
+fn unselected(reason: String) -> io::Error {
+    advise(
+        reason,
+        "the same command with a path to a .slnx, .sln, .csproj or a folder with a Gradle build, for example sfah check App/App.csproj",
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Language {
+    CSharp,
+    Kotlin,
+}
+
+/// Одна сборка, которую надо проверить.
+#[derive(Debug, PartialEq)]
+struct Target {
+    language: Language,
+    /// Решение, проект или корневая папка сборки Gradle.
+    path: PathBuf,
+    /// Диагностики показываются только для этого.
+    only: Option<PathBuf>,
+}
+
+/// Что проверять по пути. В репозитории бывают оба языка: тогда проверяется всё, что лежит в папке или ниже,
+/// а если там ничего нет, то ближайшее сверху.
+fn targets(path: &Path) -> Result<Vec<Target>, String> {
+    let kotlin = |found: kotlin::Selection| Target {
+        language: Language::Kotlin,
+        path: found.root,
+        only: found.only,
+    };
+    if path.is_file() && kotlin::is_source(path) {
+        let found = kotlin::select(path)?
+            .ok_or_else(|| format!("no Gradle build with Kotlin for {}", path.display()))?;
+        if kotlin::is_unchecked(&found.root, path) {
+            return Err(format!(
+                "{} is test code or build logic, and sfah check compiles only the main sources of a Gradle build; use ./gradlew testClasses",
+                path.display()
+            ));
+        }
+        return Ok(vec![kotlin(found)]);
+    }
+    let csharp = csharp::select(path);
+    let gradle = kotlin::select(path)?;
+    let csharp = match csharp {
+        Ok(found) => found,
+        // Проектов C# несколько: какой нужен, решает тот, кто спросил.
+        Err(reason) if gradle.is_none() || csharp::is_ambiguous(&reason) => return Err(reason),
+        Err(_) => return Ok(gradle.map(kotlin).into_iter().collect()),
+    };
+    let Some(gradle) = gradle else {
+        return Ok(vec![Target {
+            language: Language::CSharp,
+            path: csharp.target,
+            only: csharp.only,
+        }]);
+    };
+    // Сколько папок от сборки вниз до названного места. У сборки в нём самом или ниже — ноль.
+    let distance = |folder: Option<&Path>| {
+        folder
+            .and_then(|folder| path.strip_prefix(folder).ok())
+            .map_or(0, |rest| rest.components().count())
+    };
+    let (near, far) = (
+        distance(csharp.target.parent()),
+        distance(Some(&gradle.root)),
+    );
+    let mut result = Vec::new();
+    if near <= far {
+        result.push(Target {
+            language: Language::CSharp,
+            path: csharp.target,
+            only: csharp.only,
+        });
+    }
+    if far <= near {
+        result.push(kotlin(gradle));
+    }
+    Ok(result)
 }
 
 /// Выполняет `check` или `verify` одного решения или проекта.
@@ -262,48 +333,183 @@ fn run(op: &str, target: &Path, build: &Build) -> io::Result<Response> {
     Ok(response)
 }
 
-fn check(args: &CheckArgs) -> io::Result<ExitCode> {
-    let cwd = env::current_dir()?;
-    // Несколько путей одного проекта проверяются один раз.
-    let mut targets: Vec<(PathBuf, Option<Vec<PathBuf>>)> = Vec::new();
-    let paths: Vec<Option<&Path>> = if args.paths.is_empty() {
+/// Ответ на проверку сборки Gradle.
+#[derive(Default)]
+struct Gradle {
+    response: Response,
+    diagnostics: Vec<report::Diagnostic>,
+    notes: Vec<String>,
+}
+
+/// Проверяет сборку Gradle воркером, а если он не берётся — самой Gradle: ответ нужен в любом случае.
+fn check_gradle(root: &Path, args: &CheckArgs) -> io::Result<Gradle> {
+    let refusal = match kotlin::worker() {
+        Err(reason) => reason,
+        Ok(worker) => {
+            let answer = client::request(&Request {
+                op: "check".into(),
+                worker: Some(worker),
+                cwd: root.to_string_lossy().into_owned(),
+                root: paths::worktree_root(root).to_string_lossy().into_owned(),
+                no_cache: args.build.no_cache,
+                verbose: args.build.verbose,
+                target: root.to_string_lossy().into_owned(),
+                env: kotlin::environment(root),
+                // Просьба показать всё означает и полный список.
+                hasty: args.limit != Some(0) && !args.build.no_cache,
+                ..Request::default()
+            });
+            match answer {
+                Ok(response) => match &response.error {
+                    None => {
+                        let diagnostics = kotlin::diagnostics(&response.output);
+                        let notes = response
+                            .output
+                            .lines()
+                            .filter_map(|line| line.strip_prefix("# "))
+                            .map(str::to_owned)
+                            .collect();
+                        return Ok(Gradle {
+                            response,
+                            diagnostics,
+                            notes,
+                        });
+                    }
+                    Some(error) => error.clone(),
+                },
+                Err(error) => error.to_string(),
+            }
+        }
+    };
+    let started = std::time::Instant::now();
+    let built = kotlin::build(root, args.build.no_cache)?;
+    let reason = refusal.lines().next().unwrap_or_default();
+    let mut notes = vec![format!(
+        "slow, because Gradle did this check instead of the worker: {reason}{}",
+        if args.build.no_cache {
+            ""
+        } else {
+            "; Gradle repeats warnings only for files it compiles again"
+        }
+    )];
+    notes.extend(built.failure);
+    Ok(Gradle {
+        response: Response {
+            exit_code: i32::from(!built.green),
+            projects: built.projects,
+            milliseconds: started.elapsed().as_secs_f64() * 1000.0,
+            ..Response::default()
+        },
+        diagnostics: built.diagnostics,
+        notes,
+    })
+}
+
+/// Сборка и те пути, до которых сужен показ. Без путей показывается всё.
+struct Wanted {
+    language: Language,
+    path: PathBuf,
+    only: Vec<PathBuf>,
+}
+
+/// Несколько путей одной сборки проверяются один раз.
+fn wanted(cwd: &Path, paths: &[PathBuf]) -> io::Result<Vec<Wanted>> {
+    let mut result: Vec<(Wanted, bool)> = Vec::new();
+    let paths: Vec<Option<&Path>> = if paths.is_empty() {
         vec![None]
     } else {
-        args.paths.iter().map(|path| Some(path.as_path())).collect()
+        paths.iter().map(|path| Some(path.as_path())).collect()
     };
     for path in paths {
-        let found = selection(&cwd, path)?;
-        let index = targets
-            .iter()
-            .position(|(target, _)| *target == found.target)
-            .unwrap_or_else(|| {
-                targets.push((found.target.clone(), Some(Vec::new())));
-                targets.len() - 1
-            });
-        match (found.only, &mut targets[index].1) {
-            (Some(path), Some(only)) => only.push(path),
-            (None, only) => *only = None,
-            _ => {}
+        let is_named = path.is_some_and(|path| cwd.join(path) != cwd);
+        for target in targets(&real_path(cwd, path)?).map_err(unselected)? {
+            let index = result
+                .iter()
+                .position(|(known, _)| known.path == target.path)
+                .unwrap_or_else(|| {
+                    result.push((
+                        Wanted {
+                            language: target.language,
+                            path: target.path,
+                            only: Vec::new(),
+                        },
+                        false,
+                    ));
+                    result.len() - 1
+                });
+            // Пока пользователь не назвал путь, папка, из которой он спрашивает, ничего не сужает.
+            match target.only.filter(|_| is_named) {
+                Some(only) => result[index].0.only.push(only),
+                None => result[index].1 = true,
+            }
         }
     }
+    Ok(result
+        .into_iter()
+        .map(|(mut wanted, whole)| {
+            if whole {
+                wanted.only.clear();
+            }
+            wanted
+        })
+        .collect())
+}
+
+fn check(args: &CheckArgs) -> io::Result<ExitCode> {
+    let cwd = env::current_dir()?;
+    let targets = wanted(&cwd, &args.paths)?;
 
     let mut report = Report::default();
     let (mut projects, mut cached, mut milliseconds) = (0, 0, 0.0);
-    let mut failed = false;
+    let (mut failed, mut empty, mut incomplete) = (false, false, false);
     let mut checked = Vec::new();
+    let mut restorable = Vec::new();
     let mut narrowed = Vec::new();
-    for (target, only) in &targets {
-        let response = run("check", target, &args.build)?;
-        let only = only.as_deref().unwrap_or_default();
-        report.add(&response.output, only, &cwd, &csharp::root(target));
+    let has = |language| targets.iter().any(|target| target.language == language);
+    for target in &targets {
+        let (response, root, name) = match target.language {
+            Language::CSharp => {
+                let root = csharp::root(&target.path);
+                let response = run("check", &target.path, &args.build)?;
+                report.add(&response.output, &target.only, &cwd, &root);
+                let name = report::relative(&target.path.to_string_lossy(), &cwd, &root);
+                restorable.push(name.clone());
+                (response, root, name)
+            }
+            Language::Kotlin => {
+                let root = paths::worktree_root(&target.path);
+                let answer = check_gradle(&target.path, args)?;
+                for diagnostic in answer.diagnostics {
+                    report.push(diagnostic, &target.only, &cwd, &root);
+                }
+                report.notes.extend(
+                    answer
+                        .notes
+                        .iter()
+                        .map(|note| report::relative(note, &cwd, &root)),
+                );
+                let entry = kotlin::entry(&target.path);
+                let name = report::relative(&entry.to_string_lossy(), &cwd, &root);
+                (
+                    answer.response,
+                    root,
+                    format!("{name} (main sources, not tests)"),
+                )
+            }
+        };
         failed |= response.exit_code != 0;
+        empty |= response.projects == 0;
+        incomplete |= response.incomplete;
         projects += response.projects;
         cached += response.cached_projects;
         milliseconds += response.milliseconds;
-        let name =
-            |path: &Path| report::relative(&path.to_string_lossy(), &cwd, &csharp::root(target));
-        checked.push(name(target));
-        narrowed.extend(only.iter().map(|path| name(path)));
+        checked.push(name);
+        narrowed.extend(
+            target
+                .only
+                .iter()
+                .map(|path| report::relative(&path.to_string_lossy(), &cwd, &root)),
+        );
     }
     report.sort();
 
@@ -312,13 +518,13 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     // Ноль проверенных проектов тоже не «чисто».
     let code = if report.has_code_errors() {
         EXIT_ERRORS
-    } else if failed || errors > 0 || projects == 0 {
+    } else if failed || errors > 0 || empty {
         EXIT_FAILED
     } else {
         0
     };
     let hint = report.not_restored().then(|| {
-        let restore: Vec<_> = checked
+        let restore: Vec<_> = restorable
             .iter()
             .map(|t| format!("dotnet restore {}", quoted(t)))
             .collect();
@@ -329,7 +535,18 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     });
     let hint = hint.or_else(|| {
         (code == EXIT_FAILED).then(|| {
-            "next: sfah check --no-cache, and if that does not help, dotnet build".to_owned()
+            let build = match (has(Language::CSharp), has(Language::Kotlin)) {
+                (true, true) => "dotnet build and ./gradlew classes",
+                (false, true) => "./gradlew classes",
+                _ => "dotnet build",
+            };
+            format!("next: sfah check --no-cache, and if that does not help, {build}")
+        })
+    });
+    let hint = hint.or_else(|| {
+        incomplete.then(|| {
+            "these are the first errors, other files may have more; the full list: sfah check --limit 0"
+                .to_owned()
         })
     });
 
@@ -347,6 +564,7 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
                 "omitted": omitted,
                 "outside": { "errors": report.outside.0, "warnings": report.outside.1 },
                 "notes": report.notes,
+                "incomplete": incomplete,
                 "hint": hint,
                 "projects": projects,
                 "cachedProjects": cached,
@@ -392,7 +610,8 @@ fn quoted(path: &str) -> String {
 
 fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
     let cwd = env::current_dir()?;
-    let target = selection(&cwd, args.path.as_deref())?.target;
+    let path = real_path(&cwd, args.path.as_deref())?;
+    let target = csharp::select(&path).map_err(unselected)?.target;
     let response = run("verify", &target, &args.build)?;
     let root = csharp::root(&target);
     print!("{}", report::relative(&response.output, &cwd, &root));
