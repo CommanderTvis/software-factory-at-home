@@ -14,6 +14,18 @@
     { "label": "a game", "project": "osu!", "url": "https://github.com/ppy/osu", "data": "results/solution/osu.tsv" },
     { "label": "a desktop app", "project": "Wasabi Wallet", "url": "https://github.com/WalletWasabi/WalletWasabi", "data": "results/solution/wasabi.tsv" }
   ],
+  "typescript": {
+    "project": "TypeORM",
+    "lines": 289742,
+    "data": "../typescript/results/typeorm.checks.tsv",
+    "about": "The TypeScript compiler can check the code without building it: <code>tsc --noEmit</code>. Version 7 was rewritten in Go and became ten times faster. <a href=\"https://github.com/oxc-project/tsrs\">tsrs</a>, a port of it to Rust, is lighter still: <b>you can really give your agents 100 tasks.</b>",
+    "limits": "Very large projects are heavier: one check of VS Code, 5 million lines, takes tsrs 7 seconds and 2.6 GB.",
+    "checkers": [
+      { "tool": "ts6", "title": "TypeScript 6" },
+      { "tool": "ts7", "title": "TypeScript 7" },
+      { "tool": "tsrs", "title": "tsrs" }
+    ]
+  },
   "machines": {
     "devices": [
       { "name": "Codespaces", "gb": 8 },

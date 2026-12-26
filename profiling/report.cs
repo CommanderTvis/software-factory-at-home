@@ -72,7 +72,7 @@ internal static class Subject
 
     public static double Number(string text) => text == "" ? 0 : double.Parse(text, CultureInfo.InvariantCulture);
 
-    private static List<Dictionary<string, string>> Rows(string path)
+    public static List<Dictionary<string, string>> Rows(string path)
     {
         var lines = File.ReadAllLines(path);
         var names = lines[0].Split('\t');
@@ -96,7 +96,6 @@ internal sealed record Part(string Label, string Project, string Url, Dictionary
 internal static class Page
 {
     private const string Title = "Software Factory at Home: C# compilation for many coding agents";
-    private const string Subtitle = "C# compilation for many coding agents, compared with the standard compiler";
     private const string Thesis = "People move to cloud software factories for a banal reason: compilers are not good enough.";
     private static readonly string Intro = "<p>Compilers were designed for one developer with one copy of the project. You build once in a while, so waiting is fine.</p>"
         + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own worktree. The worktrees are almost identical, but the compiler does not know that: it reads and checks the same code again for each of them.</p>"
@@ -187,9 +186,9 @@ internal static class Page
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
         var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{Cloud()}{Trust}";
+        var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{(contents["typescript"] is { } typescript ? TypeScript(typescript, directory, contents["machines"]!) : "")}{Cloud()}{Trust}";
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
-            + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Software Factory at Home</h1><p class=\"subtitle\">{Subtitle}</p></header>"
+            + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header><h1>Mom, can we have a software factory?</h1><p class=\"subtitle\">We have <b>Software Factory at Home</b>.</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
             + main + "</main>"
             + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
@@ -298,18 +297,54 @@ internal static class Page
                 var (zero, open, again) = (Processor(part.Data, way.Step("first")), Processor(part.Data, way.Step("second")), Processor(part.Data, way.Step("second-again")));
                 return (JsonNode)new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = Curve(part.Data[way.Runs[0]]) };
             })]);
-            return $"<div class=\"load\" style=\"--column:{i + 2}\" data-parts=\"{Escape(numbers.ToJsonString())}\"><div class=\"head{(way.Shared ? " own" : "")}\"><b>{Escape(way.Title)}</b><strong></strong></div><div class=\"foot\"><span class=\"sum\"></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+            return Column(i, way.Title, way.Shared, numbers);
         }));
         var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"checkbox\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
             + $"<div class=\"game\"><fieldset><legend>What is in your project?</legend>{choice}</fieldset>"
-            + "<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"10\" aria-label=\"Tasks in parallel\"><output>10</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">" + Escape(Conditions(parts)) + "</p>" + rows + "<div class=\"foot names\"><span>Memory</span><span>Compiling takes</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div></div>"
+            + Slider(10, Conditions(parts), rows, "Compiling takes") + "</div>"
             + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
             + "<li>all tasks check the code at the same moment;</li>"
             + "<li>if you tick several parts, their numbers are added up;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
             + $"<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
+    }
+
+    /// <summary>Столбец под слайдером. Числа частей проекта складывает скрипт страницы.</summary>
+    private static string Column(int index, string title, bool own, JsonArray numbers) =>
+        $"<div class=\"load\" style=\"--column:{index + 2}\" data-parts=\"{Escape(numbers.ToJsonString())}\"><div class=\"head{(own ? " own" : "")}\"><b>{Escape(title)}</b><strong></strong></div><div class=\"foot\"><span class=\"sum\"></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
+
+    private static string Slider(int tasks, string conditions, string columns, string time) =>
+        $"<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"{tasks}\" aria-label=\"Tasks in parallel\"><output>{tasks}</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">{Escape(conditions)}</p>{columns}<div class=\"foot names\"><span>Memory</span><span>{time}</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div>";
+
+    /// <summary>TypeScript: та же задача уже решена. Данные — проверка целиком, медианы. Кривой памяти в них нет, поэтому слои ровные, высотой в пик.</summary>
+    private static string TypeScript(JsonNode subject, string directory, JsonNode machines)
+    {
+        var path = Path.GetFullPath(Path.Combine(directory, (string)subject["data"]!));
+        var passport = Provenance.Load(path);
+        var rows = Subject.Rows(path);
+        double Median(string tool, string step, string column)
+        {
+            var values = rows.Where(row => row["tool"] == tool && row["case"] == step && row["status"] == "ok").Select(row => Subject.Number(row[column])).Order().ToArray();
+            return values.Length % 2 == 1 ? values[values.Length / 2] : throw new Refusal($"{path}: {tool} {step}: нужно нечётное число прогонов");
+        }
+        var checkers = subject["checkers"]!.AsArray().Select(checker => (Title: (string)checker!["title"]!, Tool: (string)checker["tool"]!)).ToArray();
+        var columns = string.Concat(checkers.Select((checker, i) =>
+        {
+            var (one, pair) = (Median(checker.Tool, "scratch", "peak_rss_mb"), Median(checker.Tool, "pair", "peak_pss_mb"));
+            var each = Math.Round(pair - one);
+            return Column(i, checker.Title, false,
+                [new JsonObject { ["fixed"] = Math.Round(one) - each, ["each"] = each, ["once"] = 0, ["open"] = Median(checker.Tool, "second", "cpu_s"), ["cpu"] = Median(checker.Tool, "body", "cpu_s"), ["curve"] = new JsonArray(1, 1) }]);
+        }));
+        var machine = passport["sessions"]!.AsArray()[^1]!["machine"]!;
+        var conditions = $"{subject["project"]}, {Number(Rough((double)subject["lines"]!))} lines of TypeScript. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
+        string[] head = ["What was run", "One check", "Memory", "Two checks at once", "Memory of two"];
+        var table = string.Concat(checkers.Select(checker => $"<tr><td>{Escape(checker.Title)}</td><td>{Seconds(Median(checker.Tool, "scratch", "seconds"))}</td><td>{Number(Median(checker.Tool, "scratch", "peak_rss_mb"))} MB</td><td>{Seconds(Median(checker.Tool, "pair", "seconds"))}</td><td>{Number(Median(checker.Tool, "pair", "peak_pss_mb"))} MB</td></tr>"));
+        return $"<section><h2 id=\"typescript\">TypeScript already does it fine</h2><p>{subject["about"]}</p>"
+            + $"<h3 id=\"typescript-game\">How many tasks that need a TypeScript check can you give?</h3><div class=\"game\">{Slider(100, conditions, columns, "Checking takes")}</div>"
+            + $"<p class=\"note\">Calculated in the same way as for C#: all tasks check the code at the same moment, and one task is {machines["compilations_per_task"]} checks. {subject["limits"]}</p>"
+            + $"<details><summary>All numbers and how they were measured</summary><div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{table}</tbody></table></div>{Origin(passport)}</details></section>";
     }
 
     /// <summary>Возражение: чем плоха фабрика в облаке.</summary>
@@ -604,12 +639,12 @@ internal static class Page
         /* Текст стоит узкой колонкой по центру, графики и таблицы шире неё. Оглавление на широком экране справа, на узком прилипает сверху. */
         body,.bench text{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
-        h1{font-size:1.625rem;margin:0 0 4px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
+        h1{font-size:2.25rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
         header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game .count,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
         .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
-        .subtitle{color:var(--muted);margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
+        .subtitle{font-size:1.25rem;margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .game fieldset{max-width:43rem;margin:8px auto 24px;padding:0;border:0}.game legend{padding:0;margin-bottom:4px}.game fieldset label{display:flex;align-items:center;gap:10px;padding-block:4px;cursor:pointer}.game [type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--link)}.game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
         /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
@@ -624,7 +659,7 @@ internal static class Page
         .outline{position:fixed;top:40px;right:max(8px,calc(50% - 770px));background:none;box-sizing:border-box;width:180px;font-size:.9375rem;max-height:calc(100vh - 56px);margin:0;padding:4px;overflow-y:auto;line-height:1.4}
         .outline ul,.outline li ul{display:block}.outline li ul{padding-left:12px}.outline a,.outline a:visited{color:var(--muted);text-decoration:none}.outline a:hover{text-decoration:underline}
         .outline a[aria-current]{color:var(--fg)}}
-        @media(max-width:480px){body{margin-block:24px;padding-inline:16px}.thesis{font-size:1.5rem}}
+        @media(max-width:480px){body{margin-block:24px;padding-inline:16px}h1{font-size:1.625rem}.thesis{font-size:1.5rem}}
         .chart{overflow-x:auto}.bench{min-width:860px}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:14px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
         .bench .way{font-size:18px}.bench .lead{font-size:16px}.bench .name,.bench .value{font-size:15px;font-weight:600}.bench .label{fill:var(--muted)}
@@ -639,11 +674,10 @@ internal static class Page
         #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
-        const game=document.querySelector('.game');
-        if(game){const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=checkbox]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=checkbox]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
         // Отмеченные части складываются: и числа, и кривые, каждая со своим весом.
-        const pick=()=>loads.forEach(o=>{const on=o.parts.filter((_,i)=>boxes[i].checked),sum=f=>on.reduce((v,p)=>v+f(p),0);
+        const pick=()=>loads.forEach(o=>{const on=o.parts.filter((_,i)=>!boxes.length||boxes[i].checked),sum=f=>on.reduce((v,p)=>v+f(p),0);
         for(const key of ['fixed','each','once','open','cpu'])o[key]=sum(p=>p[key]);
         o.curve=o.parts[0].curve.map((_,i,all)=>[i/(all.length-1),sum(p=>p.curve[i]*(p.fixed+p.each))/(o.fixed+o.each)])});
         const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
@@ -665,7 +699,7 @@ internal static class Page
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
         input.addEventListener('input',play);
         // Без единой части считать нечего, последняя отметка не снимается.
-        boxes.forEach(b=>b.addEventListener('change',()=>{if(!boxes.some(x=>x.checked))b.checked=true;pick();play()}));pick();play()}
+        boxes.forEach(b=>b.addEventListener('change',()=>{if(!boxes.some(x=>x.checked))b.checked=true;pick();play()}));pick();play()});
         const tip=document.getElementById('tip');
         const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
         const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
