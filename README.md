@@ -34,7 +34,7 @@ It's a compiler daemon and a short skill. The factory is whatever agent you alre
 - Windows and macOS are targets. This README was tried on Linux x64 only.
 - Speed and memory numbers: [seconds for a check after an edit], [MB per extra worktree].
 
-TypeScript is not here because its checkers are already light enough.
+TypeScript is not here because its checkers are already light enough, except in very large projects ([measurements](docs/typescript.md)).
 
 ## Install
 
