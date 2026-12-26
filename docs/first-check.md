@@ -8,9 +8,9 @@ Everything on this page except the table marked "calculated" was measured on a L
 
 ```shell
 mise run build
-dotnet run --file profiling/firstcheck/run.cs -- prepare    # downloads the projects, builds the other side and the variants
-dotnet run --file profiling/firstcheck/run.cs -- measure    # all tables, about three hours
-dotnet run --file profiling/firstcheck/report.cs            # rebuilds the tables on this page; --check only compares
+mise run profile:firstcheck -- prepare         # downloads the projects, builds the other side and the variants
+mise run profile:firstcheck -- measure         # all tables, about three hours
+mise run profile:firstcheck:report             # rebuilds the tables on this page; --check only compares
 ```
 
 Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and OrchardCore. In the first one, references to neighbours are replaced with a finished assembly, and in two comments the word `<include` is broken up, because with it the worker kept no root when this was measured (`profiling/firstcheck/roslyn.patch`).
