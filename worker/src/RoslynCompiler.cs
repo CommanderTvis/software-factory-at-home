@@ -312,7 +312,15 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (!_check)
             Trace?.Mark("read");
         if (!_check)
-            return Relocate is not null && Relocate(Generate((CSharpCompilation)compilation, generators, additionalTexts, cancellationToken), Arguments.SourceFiles.Length) ? Succeeded : null;
+        {
+            if (Relocate is null)
+                return null;
+            var generated = Generate((CSharpCompilation)compilation, generators, additionalTexts, cancellationToken);
+            Trace?.Mark("generate");
+            var isMoved = Relocate(generated, Arguments.SourceFiles.Length);
+            Trace?.Mark("move");
+            return isMoved ? Succeeded : null;
+        }
 
         Trace?.Mark("read");
         if (Saved is not null)
