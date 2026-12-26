@@ -26,7 +26,8 @@ return Host.Script(() =>
         ("restart", Cases.Restart, null),
         ("damaged", Cases.Damaged, "damaged"),
         ("inputs", Cases.Inputs, "inputs"),
-        ("hasty", Cases.Hasty, "hasty"),
+        // Верны ли сами первые ошибки, проверяет verify.cs, там же и нарочная ошибка в них.
+        ("hasty", Cases.Hasty, null),
         ("refusal", Cases.Refusal, null),
         ("mixed", Cases.Mixed, null),
         ("paths", Cases.Paths, null),
@@ -144,8 +145,8 @@ internal sealed class Bench : IDisposable
     {
         var answer = Probe.Run(Path.Combine(build, "gradlew"), ["--console=plain", "--continue", "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", "classes"],
             build, [.. environment, ("JAVA_TOOL_OPTIONS", null)]);
-        string[] messages = [.. answer.Text.Split('\n').Select(l => Regex.Match(l.TrimEnd(), @"^([ew]): file://(.*?):(\d+):(\d+) (.*)$")).Where(m => m.Success)
-            .Select(m => Message(m.Groups[1].Value == "e" ? "error" : "warning", Path.GetRelativePath(build, m.Groups[2].Value), $"{m.Groups[3]}:{m.Groups[4]}", m.Groups[5].Value))
+        string[] messages = [.. answer.Text.Split('\n').Select(l => Regex.Match(l.TrimEnd(), @"^([ew]): (?:file://(.*?):(\d+):(\d+) )?(.*)$")).Where(m => m.Success)
+            .Select(m => Message(m.Groups[1].Value == "e" ? "error" : "warning", m.Groups[2].Success ? Path.GetRelativePath(build, m.Groups[2].Value) : "", $"{m.Groups[3]}:{m.Groups[4]}", m.Groups[5].Value))
             .Distinct().Order(StringComparer.Ordinal)];
         if (answer.Code != 0 && !messages.Any(m => m.StartsWith("error", StringComparison.Ordinal)))
             throw new Refusal($"стоковая сборка упала сама:\n{answer.Text}");
@@ -164,7 +165,20 @@ internal sealed class Bench : IDisposable
             return Regex.Count(reader.ReadToEnd(), "is asked from Gradle");
         });
 
-    public string[] States => Directory.GetFiles(Home, "state.json", SearchOption.AllDirectories);
+    /// <summary>Состояния на диске. Их пишут уже после ответа, а остановка этого не ждёт: недописанное просто пропадёт.</summary>
+    public string[] States()
+    {
+        var known = -1;
+        for (var i = 0; i < 20; i++)
+        {
+            var states = Directory.GetFiles(Home, "state.json", SearchOption.AllDirectories);
+            if (states.Length >= 3 && states.Length == known)
+                return states;
+            known = states.Length;
+            Thread.Sleep(500);
+        }
+        throw new Refusal($"состояний на диске {known}, а модулей 3");
+    }
 
     public void Dispose()
     {
@@ -212,6 +226,7 @@ internal static class Cases
         Same(stock, bench.Check(root), "до перезапуска");
         var asked = bench.Asked;
         True(asked == 1, $"план спрошен {asked} раз, а не один");
+        bench.States();
         bench.Stop();
         File.AppendAllText(Path.Combine(root, "README.md"), "\nedited\n");
         var after = bench.Check(root);
@@ -225,17 +240,18 @@ internal static class Cases
     {
         var root = bench.Sample("one");
         bench.Check(root);
+        var states = bench.States();
         bench.Stop();
-        True(bench.States.Length >= 3, "состояний на диске нет");
-        foreach (var state in bench.States)
+        foreach (var state in states)
         {
             foreach (var file in Directory.GetFiles(Path.GetDirectoryName(state)!, "*.class", SearchOption.AllDirectories))
                 File.WriteAllBytes(file, File.ReadAllBytes(file)[..^20]);
         }
         File.AppendAllText(Path.Combine(root, Main), "\nval added = 1\n");
         Same(bench.Stock(root), bench.Check(root, null, "--limit", "0"), "испорченные состояния");
+        states = bench.States();
         bench.Stop();
-        foreach (var state in bench.States)
+        foreach (var state in states)
             File.WriteAllText(state, File.ReadAllText(state)[..40]);
         Same(bench.Stock(root), bench.Check(root, null, "--limit", "0"), "недописанные состояния");
     }
@@ -285,7 +301,7 @@ internal static class Cases
         Same(bench.Stock(root), bench.Check(root, null, "--no-cache", "--limit", "0"), "отказ, ошибка Kotlin");
         // Сообщения javac чистая сборка печатает иначе, поэтому здесь важны код и место.
         File.WriteAllText(java, "package app;\n\npublic class Plain {\n    int broken = \"\";\n}\n");
-        Host.Copy(Host.At("kotlin/sample/app/src"), Path.Combine(root, "app/src"));
+        File.Copy(Host.At($"kotlin/sample/{Main}"), Path.Combine(root, Main), overwrite: true);
         var broken = bench.Check(root, null, "--limit", "0");
         True(broken.Code == 1 && broken.Errors.Any(e => e.StartsWith("error app/src/main/java/app/Plain.java:4:", StringComparison.Ordinal)), $"ошибки javac нет: код {broken.Code}\n{string.Join('\n', broken.Messages)}\n{broken.Notes}");
     }

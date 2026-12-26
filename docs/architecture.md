@@ -134,7 +134,7 @@ The worker asks Gradle how each module is compiled and keeps the answer as a pla
 
 For each module the worker keeps states: the compiled classes with the incremental data of the compiler, under a hash of everything that went into them. An edit starts from the nearest state, whichever worktree made it. How that works and where the incremental answer is not trusted is described in [kotlin/README.md](../kotlin/README.md).
 
-Plans and states are written to `~/.sfah` and survive a restart. A state is written to a temporary folder and renamed when complete, and its description holds a checksum of every file; what does not match is deleted, not used. States not used for 14 days go, and so do the oldest ones above 8 GB (`SFAH_LIMITS=kotlin-disk-mb=N`).
+Plans and states are written to `~/.sfah` and survive a restart. A state is written to a temporary folder and renamed when complete, and its description holds a checksum of every file; what does not match is deleted, not used. The answer does not wait for the writing: a state that was not finished when the worker stopped is lost, and its module is compiled again. States not used for 14 days go, and so do the oldest ones above 8 GB (`SFAH_LIMITS=kotlin-disk-mb=N`).
 
 When an edit breaks other files, the compiler has the first errors long before all of them. The check returns those with a note that the list may be incomplete. `--limit 0` waits for the full list. Exit code 1 is certain in both cases.
 
