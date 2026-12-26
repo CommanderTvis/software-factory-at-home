@@ -249,6 +249,13 @@ internal sealed class Recorder(
                 .OrderByDescending(pair => pair.folder.Length).Select(pair => position[pair.index]).FirstOrDefault(-1);
         }
 
+        // По этим правилам SourceLink решает, какие исходники вложить в PDB.
+        if (compiled.Any(EmbedsUntracked))
+        {
+            foreach (var path in files.Paths.Where(path => PlanFiles.NameOf(path) == ".gitignore"))
+                Watch(ProjectPlans.Expand(path, root), "SourceLink");
+        }
+
         return new BuildRecord
         {
             Root = root, Commit = commit,
@@ -257,7 +264,7 @@ internal sealed class Recorder(
                 Project = Portable(compiled[index].Project), Framework = compiled[index].Framework, Cwd = Portable(results[index].Cwd),
                 Args = [.. results[index].Args.Select(Portable)], Outputs = [.. results[index].Outputs.Select(Portable)], Hashes = results[index].Hashes,
                 Copies = [.. byProject[place].Select(Portable)], Identity = IdentityOf(results[index].Outputs[0]),
-                EmbedsUntracked = compiled[index].Values.GetValueOrDefault("EmbedUntrackedSources", "").Equals("true", StringComparison.OrdinalIgnoreCase),
+                EmbedsUntracked = EmbedsUntracked(compiled[index]),
             })],
             Satellites = [.. satellites.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new Satellite(
                 position[pair.Value.Follows], Portable(pair.Value.Cwd), [.. pair.Value.Args.Select(Portable)], [.. pair.Value.Outputs.Select(Portable)], pair.Value.Hashes))],
@@ -440,6 +447,8 @@ internal sealed class Recorder(
         Resolve(item, task.Project) is { } path && File.Exists(path) && Path.GetExtension(path).Equals(".resx", StringComparison.OrdinalIgnoreCase)
         && System.Xml.Linq.XDocument.Load(path).Root!.Elements().Where(element => element.Name.LocalName is "data" or "metadata")
             .All(element => element.Attribute("type") is null && element.Attribute("mimetype") is null));
+
+    private static bool EmbedsUntracked(Captured project) => project.Values.GetValueOrDefault("EmbedUntrackedSources", "").Equals("true", StringComparison.OrdinalIgnoreCase);
 
     private void Watch(string path, string by)
     {

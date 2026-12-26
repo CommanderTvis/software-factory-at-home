@@ -5,7 +5,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
@@ -57,11 +58,16 @@ struct Built {
     stages: BTreeMap<String, f64>,
 }
 
+/// Окончательный ответ на сборку, файлы которой уже на месте: его задерживают анализаторы.
+type Verdict = Receiver<Result<Built, String>>;
+
 struct Work {
     job: Job,
     task: Task,
     sdk: Sdk,
     output: File,
+    /// В коде нашлась ошибка, и тесты, которые уже идут, никому не нужны.
+    stopped: AtomicBool,
 }
 
 pub fn run(directory: &Path) -> io::Result<()> {
@@ -84,6 +90,7 @@ pub fn run(directory: &Path) -> io::Result<()> {
                 job: Job(directory.to_path_buf()),
                 task,
                 sdk,
+                stopped: AtomicBool::new(false),
             };
             work.run()
         }
@@ -123,22 +130,12 @@ impl Work {
 
     fn run(&self) -> io::Result<u8> {
         let began = Instant::now();
-        let (built, code) = self.build()?;
-        let Some(built) = built else {
-            return Ok(code);
+        let (built, verdict) = match self.build()? {
+            Step::Ready(built, verdict) => (built, verdict),
+            Step::Over(code) => return Ok(code),
         };
         let took = began.elapsed();
-        let tests: Vec<_> = built
-            .tests
-            .iter()
-            .filter(|test| {
-                self.task
-                    .args
-                    .framework
-                    .as_ref()
-                    .is_none_or(|framework| *framework == test.framework)
-            })
-            .collect();
+        let tests = self.chosen(&built);
         if tests.is_empty() {
             self.say(&format!(
                 "sfah: {} has no tests to run\nnext: name a test project, for example sfah test tests/App.Tests\n",
@@ -147,18 +144,90 @@ impl Work {
             return Ok(EXIT_FAILED);
         }
         let began = Instant::now();
-        let code = self.test_all(&tests)?;
+        let (code, answer) = thread::scope(|scope| {
+            let answer = verdict.map(|verdict| {
+                scope.spawn(move || {
+                    let answer = verdict
+                        .recv()
+                        .unwrap_or_else(|_| Err("the build ended without an answer".into()));
+                    let is_ready = answer.as_ref().is_ok_and(|built| built.status == "ready");
+                    self.stopped.store(!is_ready, Ordering::Relaxed);
+                    answer
+                })
+            });
+            let code = self.test_all(&tests);
+            self.stage("waiting for the analyzers");
+            (code, answer.and_then(|answer| answer.join().ok()))
+        });
+        let tested = began.elapsed();
+        if let Some(answer) = answer {
+            match self.settle(answer)? {
+                Settled::Ready => {}
+                Settled::Over(code) => return Ok(code),
+                Settled::Again => return self.run_after_loss(),
+            }
+        }
+        let code = code?;
         self.say(&format!(
             "{}; build {:.1} s, tests {:.1} s\n",
-            match code {
-                0 => "passed",
-                EXIT_TESTS_FAILED => "tests failed",
-                _ => "the tests could not run",
-            },
+            summary(code),
             took.as_secs_f64(),
-            began.elapsed().as_secs_f64()
+            tested.as_secs_f64()
         ));
         Ok(code)
+    }
+
+    /// Что решили анализаторы о сборке, на которой тесты уже прошли.
+    fn settle(&self, answer: Result<Built, String>) -> io::Result<Settled> {
+        let reason = match answer {
+            Ok(built) if built.status == "ready" => {
+                self.accept(&built);
+                return Ok(Settled::Ready);
+            }
+            Ok(built) if built.status == "errors" => {
+                self.say("sfah: the analyzers found errors, so the tests above do not count\n");
+                test::note("built", &self.task.root, "");
+                return Ok(Settled::Over(self.errors(&built.output)));
+            }
+            Ok(built) => built.reason,
+            Err(error) => error,
+        };
+        test::note("handed over", &self.task.root, &reason);
+        self.say(&format!(
+            "sfah: the tests above do not count, building again with dotnet build: {reason}\n"
+        ));
+        Ok(Settled::Again)
+    }
+
+    /// Ответ потерян, когда файлы уже лежали на месте. Что в них успели проверить, неизвестно, поэтому MSBuild собирает всё заново.
+    fn run_after_loss(&self) -> io::Result<u8> {
+        self.stopped.store(false, Ordering::Relaxed);
+        match self.build_with_msbuild(false, true)? {
+            Step::Over(code) => Ok(code),
+            Step::Ready(built, _) => {
+                let tests: Vec<_> = self.chosen(&built);
+                let code = self.test_all(&tests)?;
+                self.say(&format!("{}\n", summary(code)));
+                Ok(code)
+            }
+        }
+    }
+
+    fn accept(&self, built: &Built) {
+        test::note("built", &self.task.root, "");
+        self.warn(&built.output);
+        if self.task.args.verbose {
+            self.say(&describe(built));
+        }
+    }
+
+    fn chosen<'a>(&self, built: &'a Built) -> Vec<&'a TestProject> {
+        let framework = self.task.args.framework.as_ref();
+        built
+            .tests
+            .iter()
+            .filter(|test| framework.is_none_or(|framework| *framework == test.framework))
+            .collect()
     }
 
     fn shown(&self, path: &Path) -> String {
@@ -195,16 +264,8 @@ impl Work {
         })
     }
 
-    fn ask(&self, request: &Request) -> Result<Built, String> {
-        let response = client::request(request).map_err(|error| error.to_string())?;
-        match response.error {
-            Some(error) => Err(error),
-            None => serde_json::from_str(&response.output).map_err(|error| error.to_string()),
-        }
-    }
-
     /// Готовые папки сборки или код, с которым команда закончится.
-    fn build(&self) -> io::Result<(Option<Built>, u8)> {
+    fn build(&self) -> io::Result<Step> {
         self.stage("building the changed projects");
         let reason = if self.task.args.no_cache {
             "--no-cache".to_owned()
@@ -214,27 +275,51 @@ impl Work {
                 .ok_or_else(|| {
                     format!("sfah has no compiler for .NET SDK {} yet", self.sdk.version)
                 })
-                .and_then(|request| self.ask(&request));
+                .and_then(|request| self.prepare(request));
             match answer {
-                Ok(built) if built.status == "ready" => {
-                    test::note("built", &self.task.root, "");
-                    self.warn(&built.output);
-                    if self.task.args.verbose {
-                        self.say(&describe(&built));
-                    }
-                    return Ok((Some(built), 0));
+                Ok((built, Some(verdict))) => return Ok(Step::Ready(built, Some(verdict))),
+                Ok((built, _)) if built.status == "ready" => {
+                    self.accept(&built);
+                    return Ok(Step::Ready(built, None));
                 }
-                Ok(built) if built.status == "errors" => {
+                Ok((built, _)) if built.status == "errors" => {
                     test::note("built", &self.task.root, "");
-                    return Ok((None, self.errors(&built.output)));
+                    return Ok(Step::Over(self.errors(&built.output)));
                 }
-                Ok(built) => built.reason,
+                Ok((built, _)) => built.reason,
                 Err(error) => error,
             }
         };
         test::note("handed over", &self.task.root, &reason);
         self.say(&format!("sfah: building with dotnet build: {reason}\n"));
-        self.build_with_msbuild(false)
+        self.build_with_msbuild(false, false)
+    }
+
+    /// Ждёт сборку или хотя бы её файлы: тогда вторым приходит то, откуда появится окончательный ответ.
+    fn prepare(&self, request: Request) -> Result<(Built, Option<Verdict>), String> {
+        let early = self.job.0.join("early.json");
+        let _ = fs::remove_file(&early);
+        let request = Request {
+            temp_dir: self.job.0.to_string_lossy().into_owned(),
+            ..request
+        };
+        let (sender, answer) = channel();
+        thread::spawn(move || {
+            let _ = sender.send(ask(&request));
+        });
+        loop {
+            match answer.recv_timeout(Duration::from_millis(3)) {
+                Ok(answer) => return answer.map(|built| (built, None)),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("the build ended without an answer".into());
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if let Ok(text) = fs::read(&early) {
+                let built = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
+                return Ok((built, Some(answer)));
+            }
+        }
     }
 
     /// Предупреждения и ошибки в том же виде, что у `sfah check`.
@@ -268,7 +353,9 @@ impl Work {
     }
 
     /// Обычная сборка. Она записывается, чтобы следующая обошлась без MSBuild.
-    fn build_with_msbuild(&self, again: bool) -> io::Result<(Option<Built>, u8)> {
+    ///
+    /// `again`: первая сборка записалась не целиком. `anew`: тому, что лежит в папках, верить нельзя.
+    fn build_with_msbuild(&self, again: bool, anew: bool) -> io::Result<Step> {
         self.stage("dotnet build");
         let folder = self.job.0.join("log");
         let _ = fs::remove_dir_all(&folder);
@@ -281,6 +368,7 @@ impl Work {
             .args(["-nologo", "-verbosity:minimal", "-tl:off"])
             .arg(format!("-property:Configuration={}", args.configuration))
             .args(args.property.iter().map(|p| format!("-property:{p}")))
+            .args(anew.then_some("--no-incremental"))
             .current_dir(&self.task.cwd)
             .stdin(Stdio::null());
         let worker = self.sdk.worker();
@@ -312,11 +400,11 @@ impl Work {
         if !output.status.success() {
             let report = self.report(&text);
             if report.has_code_errors() {
-                return Ok((None, self.errors(&text)));
+                return Ok(Step::Over(self.errors(&text)));
             }
             self.say(&text);
             self.say("sfah: dotnet build failed, the tests did not run\n");
-            return Ok((None, EXIT_FAILED));
+            return Ok(Step::Over(EXIT_FAILED));
         }
         // Вторая сборка того же кода повторила бы те же предупреждения.
         if !again {
@@ -328,14 +416,14 @@ impl Work {
             .request("record")
             .ok_or_else(|| format!("sfah has no compiler for .NET SDK {} yet", self.sdk.version))
             .and_then(|request| {
-                self.ask(&Request {
+                ask(&Request {
                     temp_dir: folder.to_string_lossy().into_owned(),
                     no_cache: again,
                     ..request
                 })
             });
         match recorded {
-            Ok(built) if built.status == "again" && !again => self.build_with_msbuild(true),
+            Ok(built) if built.status == "again" && !again => self.build_with_msbuild(true, false),
             Ok(built) => {
                 if built.status != "ready" {
                     test::note("not recorded", &self.task.root, &built.reason);
@@ -347,7 +435,7 @@ impl Work {
                 if built.tests.is_empty() && built.projects == 0 {
                     return self.unknown(&built.reason);
                 }
-                Ok((Some(built), 0))
+                Ok(Step::Ready(built, None))
             }
             Err(error) => {
                 test::note("not recorded", &self.task.root, &error);
@@ -357,10 +445,10 @@ impl Work {
     }
 
     /// Собрано, но чем запускать тесты, неизвестно: их запустит сам `dotnet test`.
-    fn unknown(&self, reason: &str) -> io::Result<(Option<Built>, u8)> {
+    fn unknown(&self, reason: &str) -> io::Result<Step> {
         self.say(&format!("sfah: running dotnet test --no-build: {reason}\n"));
         let code = self.dotnet_test(&self.task.target, "", &self.output)?;
-        Ok((None, code))
+        Ok(Step::Over(code))
     }
 
     // Тесты
@@ -668,7 +756,49 @@ impl Work {
         if let Some(root) = self.sdk.dotnet.parent() {
             command.env("DOTNET_ROOT", root);
         }
-        Ok(command.status()?.code())
+        let mut child = command.spawn()?;
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status.code());
+            }
+            if self.stopped.load(Ordering::Relaxed) {
+                // testhost следит за vstest.console и завершается вместе с ним.
+                child.kill()?;
+                child.wait()?;
+                return Err(io::Error::other("the tests were stopped"));
+            }
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+}
+
+/// Чем кончилась сборка.
+enum Step {
+    /// Файлы на месте. Второе есть, если анализаторы ещё не закончили.
+    Ready(Built, Option<Verdict>),
+    /// Тесты не нужны: код, с которым закончится команда.
+    Over(u8),
+}
+
+enum Settled {
+    Ready,
+    Over(u8),
+    Again,
+}
+
+fn ask(request: &Request) -> Result<Built, String> {
+    let response = client::request(request).map_err(|error| error.to_string())?;
+    match response.error {
+        Some(error) => Err(error),
+        None => serde_json::from_str(&response.output).map_err(|error| error.to_string()),
+    }
+}
+
+fn summary(code: u8) -> &'static str {
+    match code {
+        0 => "passed",
+        EXIT_TESTS_FAILED => "tests failed",
+        _ => "the tests could not run",
     }
 }
 

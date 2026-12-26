@@ -12,6 +12,8 @@ namespace Sfah.Worker;
 /// </summary>
 internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileHashes hashes, string cacheDirectory, string dotnet, string sdkVersion)
 {
+    private static readonly DateTime s_distrusted = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     // Сколько последних записей сравнивать с worktree.
     private const int Candidates = 8;
 
@@ -226,6 +228,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             var (record, old) = found;
             var plan = plans.Follow(new PlanState(record.Plans, record.Inputs, old, ""), files, request.Target, request.Root, request.Configuration, cancellationToken);
             var refusal = plan.State is null ? plan.Reason : Differs(record, request, commit);
+            if (refusal is null && record.Projects.Any(project => project.EmbedsUntracked) && files.Paths.Except(old.Paths).Any(path => PlanFiles.NameOf(path) == ".gitignore"))
+                refusal = "a new .gitignore may change the sources that SourceLink embeds";
             if (refusal is not null)
             {
                 reason ??= refusal;
@@ -274,7 +278,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             if (ReferenceEquals(plan.Projects[index].Args, record.Plans[index].Args) || plan.Projects[index].Args.AsSpan().SequenceEqual(record.Plans[index].Args))
                 continue;
             if (record.Projects[index].EmbedsUntracked)
-                throw new RefusedException($"{NameOf(record.Projects[index])} embeds files unknown to git, and its list of sources changed");
+                CheckEmbedded(record.Projects[index], Sources(record.Plans[index].Args), Sources(plan.Projects[index].Args), request.Root, cancellationToken);
             args[index] = SourceOrder.Apply(record.Projects[index], record.Plans[index].Args, plan.Projects[index].Args, request.Root);
             resourced[Path.GetFileName(record.Projects[index].Project)] = (Sources(record.Projects[index].Args), Sources(args[index]));
         }
@@ -310,6 +314,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var failures = new ConcurrentDictionary<int, string>();
+        // Файлы записаны, а анализаторы ещё работают.
+        var verdicts = new ConcurrentDictionary<int, (Task<Response> Response, string Name, string[] Files)>();
+        var isSettled = false;
         var tasks = new Task<bool>[count];
         for (var number = 0; number < count; number++)
         {
@@ -329,28 +336,79 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         }
         try
         {
-            Task.WaitAll(tasks, CancellationToken.None);
+            Wait(tasks);
+            mark("compile");
+            if (failures.IsEmpty)
+            {
+                foreach (var copy in record.Copies)
+                    Interlocked.Add(ref copied, Repeat(copy, request.Root, commit));
+                mark("copies");
+                // Тесты могут начаться: содержимое файлов от анализаторов не зависит. Окончательный ответ всё равно за ними.
+                if (verdicts.Values.Any(verdict => !verdict.Response.IsCompleted) && request.TempDir.Length > 0)
+                    ResultCache.Publish(Path.Combine(request.TempDir, "early.json"), partial => File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(Ready(), RecordJson.Default.BuildAnswer)));
+            }
+            Wait([.. verdicts.Values.Select(verdict => verdict.Response)]);
+            foreach (var (slot, verdict) in verdicts)
+                Judge(slot, verdict.Name, verdict.Response.Result);
+            isSettled = failures.IsEmpty;
+            if (!verdicts.IsEmpty)
+                mark("analyzers");
         }
-        catch (AggregateException e)
+        finally
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw e.InnerExceptions.OfType<RefusedException>().FirstOrDefault() ?? e.InnerExceptions.FirstOrDefault(inner => inner is not OperationCanceledException) ?? e;
+            if (!isSettled)
+                Distrust();
         }
-        mark("compile");
 
         if (!failures.IsEmpty)
             return new BuildAnswer { Status = "errors", Output = string.Concat(failures.OrderBy(pair => pair.Key).Select(pair => pair.Value)), Projects = count, Compiled = [.. compiled], Stages = stages };
-        foreach (var copy in record.Copies)
-            Interlocked.Add(ref copied, Repeat(copy, request.Root, commit));
-        mark("copies");
 
         // Состояние записывается последним: прерванный ответ оставит старое, и следующий сверит каждый файл заново.
         Save(request, family, new BuildState(id, keys, results, outputs));
-        return new BuildAnswer
+        return Ready();
+
+        BuildAnswer Ready() => new()
         {
             Status = "ready", Output = string.Concat(outputs), Projects = count, Compiled = [.. compiled.Order(StringComparer.Ordinal)], Copied = copied, Stages = stages,
             Tests = [.. record.Tests.Select(test => new TestProject(Local(test.Project, request.Root, commit), test.Framework, test.Values.ToDictionary(pair => pair.Key, pair => Local(pair.Value, request.Root, commit))))],
         };
+
+        void Wait(Task[] running)
+        {
+            try
+            {
+                Task.WaitAll(running, CancellationToken.None);
+            }
+            catch (AggregateException e)
+            {
+                stop.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+                throw e.InnerExceptions.OfType<RefusedException>().FirstOrDefault() ?? e.InnerExceptions.FirstOrDefault(inner => inner is not OperationCanceledException) ?? e;
+            }
+        }
+
+        bool Judge(int slot, string name, Response response)
+        {
+            if (response.Error is not null)
+                throw new RefusedException($"{name}: {response.Error}");
+            outputs[slot] = Diagnostics(response);
+            if (response.ExitCode == 0)
+                return true;
+            failures[slot] = outputs[slot];
+            return false;
+        }
+
+        // csc не записал бы сборку, в которой анализатор нашёл ошибку. Старое время заставит следующую dotnet build скомпилировать её заново.
+        void Distrust()
+        {
+            stop.Cancel();
+            foreach (var verdict in verdicts.Values)
+            {
+                ((Task)verdict.Response).ContinueWith(_ => { }, TaskScheduler.Default).Wait(CancellationToken.None);
+                foreach (var path in verdict.Files.Where(File.Exists))
+                    File.SetLastWriteTimeUtc(path, s_distrusted);
+            }
+        }
 
         bool Build(int index)
         {
@@ -401,13 +459,20 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 foreach (var file in files)
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 compiled.Add(name);
-                var response = host.OnCompilerThread(() => host.Compile(compilation, stop.Token));
-                if (response.Error is not null)
-                    throw new RefusedException($"{name}: {response.Error}");
-                outputs[slot] = Diagnostics(response);
-                if (response.ExitCode != 0)
+                var emitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var response = Task.Run(() => host.OnCompilerThread(() => host.Compile(compilation, stop.Token, emitted: () =>
                 {
-                    failures[slot] = outputs[slot];
+                    verdicts[slot] = (null!, name, files);
+                    emitted.SetResult();
+                })), CancellationToken.None);
+                Task.WaitAny([response, emitted.Task], CancellationToken.None);
+                if (verdicts.ContainsKey(slot))
+                {
+                    verdicts[slot] = (response, name, files);
+                    outputs[slot] = "";
+                }
+                else if (!Judge(slot, name, response.GetAwaiter().GetResult()))
+                {
                     return false;
                 }
                 check();
@@ -429,6 +494,24 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             return;
         foreach (var path in outputs)
             File.SetLastWriteTimeUtc(path, time);
+    }
+
+    /// <summary>
+    /// SourceLink вкладывает в PDB исходники, которые git не хранит: те, что подходят под .gitignore, и те, что лежат вне репозитория.
+    /// Новый файл, который просто ещё не добавлен, к ним не относится. Списка вложенных файлов никто, кроме SourceLink, не меняет.
+    /// </summary>
+    private static void CheckEmbedded(RecordedProject project, string[] old, string[] current, string root, CancellationToken cancellationToken)
+    {
+        string[] changed = [.. old.Except(current).Concat(current.Except(old)).Select(source => Path.GetFullPath(Local(source, root, ""), Local(project.Cwd, root, "")))];
+        foreach (var part in changed.Chunk(200))
+        {
+            // Код 0: правило нашлось. Код 1: ни одного. Остальное — чужой репозиторий внутри этого или другая неясность.
+            var start = CompilerHost.Tool("git", root);
+            foreach (var arg in (string[])["check-ignore", "--no-index", "--", .. part])
+                start.ArgumentList.Add(arg);
+            if (part.Any(path => !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) || CompilerHost.Execute(start, cancellationToken).ExitCode != 1)
+                throw new RefusedException($"{NameOf(project)} embeds files unknown to git, and its list of sources changed");
+        }
     }
 
     private static string[] Sources(string[] args) => [.. args.Where(SourceModel.IsSource)];

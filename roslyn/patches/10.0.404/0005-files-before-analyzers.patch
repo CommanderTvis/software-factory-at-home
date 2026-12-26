@@ -1,0 +1,54 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+index 54f26ef..8ca96e4 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+@@ -1322,6 +1322,8 @@ namespace Microsoft.CodeAnalysis
+                 if (moduleBeingBuilt != null)
+                 {
+                     bool success;
++                    // sfah: анализаторы не меняют сборку, поэтому файлы могут появиться раньше, чем они закончат.
++                    var emitsFirst = analyzerDriver != null && errorLogger == null && EmittedBeforeAnalyzers != null;
+ 
+                     try
+                     {
+@@ -1412,7 +1414,7 @@ namespace Microsoft.CodeAnalysis
+ 
+                         compilation.CompleteTrees(null);
+ 
+-                        if (analyzerDriver != null)
++                        if (analyzerDriver != null && !emitsFirst)
+                         {
+                             // GetDiagnosticsAsync is called after ReportUnusedImports
+                             // since that method calls EventQueue.TryComplete. Without
+@@ -1490,6 +1492,21 @@ namespace Microsoft.CodeAnalysis
+                             touchedFilesLogger.AddWritten(finalPeFilePath);
+                         }
+                     }
++
++                    if (emitsFirst)
++                    {
++                        if (success && !HasUnsuppressedErrors(diagnostics))
++                        {
++                            EmittedBeforeAnalyzers!();
++                        }
++
++                        diagnostics.AddRange(analyzerDriver!.GetDiagnosticsAsync(compilation, cancellationToken).Result);
++
++                        if (!diagnostics.IsEmptyWithoutResolution)
++                        {
++                            analyzerDriver.ApplyProgrammaticSuppressions(diagnostics, compilation, cancellationToken);
++                        }
++                    }
+                 }
+ 
+                 if (HasUnsuppressableErrors(diagnostics))
+@@ -1772,6 +1789,9 @@ namespace Microsoft.CodeAnalysis
+             return null;
+         }
+ 
++        /// <summary>sfah: вызывается, когда файлы записаны, а анализаторы ещё работают. Без него порядок стоковый.</summary>
++        protected virtual Action? EmittedBeforeAnalyzers => null;
++
+         /// <summary>
+         /// Notifies the compiler that a compilation completed successfully. Override in server
+         /// compiler subclasses to store the result in a cache.

@@ -354,6 +354,8 @@ internal sealed class PlanFiles
             yield return Paths[index];
     }
 
+    public static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
+
     public static string DirectoryOf(string path) => path[..Math.Max(path.LastIndexOf('/'), 0)];
 
     /// <summary>Файлы, которые появились, исчезли или изменились по содержимому.</summary>

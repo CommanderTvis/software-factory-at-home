@@ -209,7 +209,8 @@ internal sealed class CompilerHost
     /// <param name="publish">
     /// Получает ссылочную сборку, как только проверены объявления. Она может оказаться не той, что в ответе: верна всегда последняя.
     /// </param>
-    public Response Compile(Request request, CancellationToken cancellationToken, Action<string>? publish = null)
+    /// <param name="emitted">Сборка: файлы уже на месте, но ответа анализаторов ещё нет. Не вызывается, если ждать нечего.</param>
+    public Response Compile(Request request, CancellationToken cancellationToken, Action<string>? publish = null, Action? emitted = null)
     {
         using var pause = _later.Begin();
         var watch = Stopwatch.StartNew();
@@ -269,7 +270,7 @@ internal sealed class CompilerHost
                 {
                     watch.Restart();
                     trace?.Mark("wait");
-                    return CompileNow(request, args, parsed, project, key, kindred is null ? null : (kindred, moved), inputs, relocation, outputs, trace, publish, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
+                    return CompileNow(request, args, parsed, project, key, kindred is null ? null : (kindred, moved), inputs, relocation, outputs, trace, publish, emitted, Defer, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
                 }
                 finally
                 {
@@ -308,7 +309,7 @@ internal sealed class CompilerHost
 
     private Response CompileNow(
         Request request, string[] args, CSharpCommandLineArguments parsed, string project, ResultCache.Key? key, (ResultCache.Key Key, IReadOnlySet<string> Paths)? kindred, CheckInputs? inputs,
-        Relocation? relocation, string[]? outputs, StageTrace? trace, Action<string>? publish, Action defer, CancellationToken requested)
+        Relocation? relocation, string[]? outputs, StageTrace? trace, Action<string>? publish, Action? emitted, Action defer, CancellationToken requested)
     {
         // Roslyn регистрируется в токене и держит через него всю компиляцию. csc живёт одну компиляцию, а запрос — сотни проектов,
         // поэтому у каждой токен свой.
@@ -347,7 +348,7 @@ internal sealed class CompilerHost
         {
             publish(reference);
             defer();
-        }, cancellationToken, relocation, compiled, moved: kindred?.Paths);
+        }, cancellationToken, relocation, compiled, moved: kindred?.Paths, emitted: emitted);
         if (!request.Check)
             trace?.Mark(relocation?.IsMoved == true ? "moved" : "built");
         if (relocation?.IsMoved == true)
@@ -574,7 +575,7 @@ internal sealed class CompilerHost
     private Response Run(
         Request request, string[] args, CSharpCommandLineArguments parsed, CheckInputs? inputs, bool shared, StageTrace? trace, out Root? root, Action<string>? publish,
         CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null, CheckErrors? suspects = null,
-        IReadOnlySet<string>? moved = null)
+        IReadOnlySet<string>? moved = null, Action? emitted = null)
     {
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
@@ -589,7 +590,7 @@ internal sealed class CompilerHost
             Publish = publish is null ? null : images => publish(_results.StoreReference(images!.Image, images.Portable)), SourceRoot = request.Root,
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
             // Сверяются два ответа: в одном тела связаны заранее при первой возможности, в другом всё идёт как у csc.
-            Compiled = compiled, Ahead = !VerifiesIncremental ? Ahead.Evident : shared ? Ahead.Always : Ahead.Never,
+            Compiled = compiled, Emitted = emitted, Ahead = !VerifiesIncremental ? Ahead.Evident : shared ? Ahead.Always : Ahead.Never,
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");

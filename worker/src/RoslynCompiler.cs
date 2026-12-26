@@ -109,6 +109,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сборка: выходные файлы записаны. Получает то же, что <see cref="Relocate"/>.</summary>
     public Action<CSharpCompilation, int>? Compiled { get; init; }
 
+    /// <summary>Сборка: выходные файлы записаны, а анализаторы ещё работают. Ошибку они найти ещё могут.</summary>
+    public Action? Emitted { get; init; }
+
+    protected override Action? EmittedBeforeAnalyzers => Emitted;
+
     private bool _hasReference;
 
     /// <summary>То же, что напечатал бы csc.</summary>
