@@ -89,6 +89,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public StageTrace? Trace { get; init; }
 
+    /// <summary>Сколько ядер у воркера.</summary>
+    public int Cores { get; init; } = Environment.ProcessorCount;
+
+    public Ahead Ahead { get; init; }
+
     /// <summary>
     /// Получает ссылочную сборку сразу после объявлений, до проверки тел, или null, если подходит сборка корня. Может быть вызвано
     /// ещё раз. Не задано, если сборки никто не ждёт.
@@ -383,6 +388,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         {
             driver = RunGenerators(input, generators, options, additionalTexts, out final, out outside, cancellationToken);
             generated = [.. final.SyntaxTrees.Skip(input.SyntaxTrees.Length)];
+            Trace?.Generators(driver);
         }
 
         Trace?.Mark("generate");
@@ -551,8 +557,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
         GeneratorDriver Run(GeneratorDriver driver, out CSharpCompilation final, out ImmutableArray<Diagnostic> diagnostics)
         {
-            driver = driver.RunGeneratorsAndUpdateCompilation(input, out var output, out diagnostics, cancellationToken);
-            final = (CSharpCompilation)output;
+            using var models = new ModelsAhead(Cores, Ahead, cancellationToken);
+            var watched = input.WithSemanticModelProvider(models);
+            driver = driver.RunGeneratorsAndUpdateCompilation(watched, out var output, out diagnostics, cancellationToken);
+            // Без новых файлов дальше пошла бы та же компиляция, а работа впрок могла спросить у неё лишнее.
+            final = output == watched && models.HasWorked ? input : (CSharpCompilation)output;
             return driver;
         }
     }

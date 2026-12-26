@@ -483,8 +483,8 @@ internal sealed class CompilerHost
             moved, new BuildPaths(_roslyn, cwd, _roslyn, request.TempDir), request.LibDir, GetLoader(parsed, cwd),
             (path, properties) => _metadata.GetReference(path, properties, files.ToWorktree(path)), check: true, root.Worktree)
         {
-            FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference, Trace = trace,
-            IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental,
+            FileSystem = files, Trees = _trees, Base = root, Inputs = inputs, WantReference = request.WantReference, Trace = trace, Cores = _slots.Cores,
+            IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental, Ahead = VerifiesIncremental ? Ahead.Always : Ahead.Evident,
             Publish = publish is null ? null : images => publish(images is null ? root.Reference.Value! : _results.StoreReference(images.Image, images.Portable)), SourceRoot = request.Root,
         };
         var exitCode = compiler.Run(cancellationToken);
@@ -566,11 +566,12 @@ internal sealed class CompilerHost
             args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
             shared ? (path, properties) => _metadata.GetReference(path, properties, path) : own is not null ? own.GetReference : null, request.Check, request.Root)
         {
-            Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference && suspects is null, Trace = trace,
+            Trees = shared ? _trees : null, Inputs = shared ? inputs : null, WantReference = request.WantReference && suspects is null, Trace = trace, Cores = _slots.Cores,
             IsReferenceLate = request.IsReferenceLate && !VerifiesIncremental, Suspects = suspects?.Files, SuspectsDeclarations = suspects?.IsDeclared == true,
             Publish = publish is null ? null : images => publish(_results.StoreReference(images!.Image, images.Portable)), SourceRoot = request.Root,
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
-            Compiled = compiled,
+            // Сверяются два ответа: в одном тела связаны заранее при первой возможности, в другом всё идёт как у csc.
+            Compiled = compiled, Ahead = !VerifiesIncremental ? Ahead.Evident : shared ? Ahead.Always : Ahead.Never,
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");
