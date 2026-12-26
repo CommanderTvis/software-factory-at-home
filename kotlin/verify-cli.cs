@@ -214,15 +214,16 @@ internal static class Cases
         Host.Run("git", ["-C", one, "add", "-A"]);
         Host.Run("git", ["-C", one, "-c", "user.name=sfah", "-c", "user.email=sfah@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "sample"]);
         Host.Run("git", ["-C", one, "worktree", "add", "-q", "--detach", two]);
-        var stock = bench.Stock(one);
+        // Стоковая сборка последней: она оставляет файлы, которых в новом worktree нет.
         var first = bench.Check(one, null, "--limit", "0");
-        Same(stock, first, "первая проверка");
         True(!first.Slow && Cached(first) == 0, $"первая проверка не у воркера: {first.Notes}");
         var second = bench.Check(two, null, "--limit", "0");
-        Same(stock, second, "второй worktree");
         True(Cached(second) == 3, $"из кэша {Cached(second)} модулей, а не 3");
-        // Скрипт примера читает .git, а в worktree это не папка, а файл.
+        // Скрипт примера читает .git, а в worktree это не папка, а файл, и создаёт файл, которого во втором ещё нет.
         True(bench.Asked == 1, $"план спрошен {bench.Asked} раз, а не один на оба worktree");
+        var stock = bench.Stock(one);
+        Same(stock, first, "первая проверка");
+        Same(stock, second, "второй worktree");
         Same(stock, bench.Check(one, null, "--no-cache", "--limit", "0"), "--no-cache");
     }
 

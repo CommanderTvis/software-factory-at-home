@@ -73,6 +73,8 @@ final class Projects {
                 now.put(file, value(file));
             for (var file : more)
                 now.put(file, value(file));
+            // Его нет ни среди файлов git, ни среди скрытых.
+            now.put(".git", value(".git"));
             commit();
             ignored = Projects.ignored(root);
             saved = now;
@@ -343,8 +345,12 @@ final class Projects {
                 files.addAll(after.anyFiles(sourceRoots));
             inputs.stream().filter(i -> i.kind() == BuildInputs.Kind.FILE).forEach(i -> files.add(i.name()));
             // Прежнее содержимое неизвестно только у файлов, о которых ещё не знали: их судит время изменения.
-            if (files.stream().anyMatch(f -> before.value(f) instanceof String was ? !was.equals(after.value(f)) : isFresh(root.resolve(f), started))
+            // Файл, который создала сама сборка, в новом worktree ещё не лежит. Второй вопрос покажет, меняет ли это план.
+            var made = inputs.stream().filter(i -> i.kind() == BuildInputs.Kind.ENTRY).map(BuildInputs.Input::name)
+                .filter(f -> "absent".equals(before.value(f)) && Files.exists(root.resolve(f))).toList();
+            if (!made.isEmpty() || files.stream().anyMatch(f -> before.value(f) instanceof String was ? !was.equals(after.value(f)) : isFresh(root.resolve(f), started))
                 || !before.names(sourceRoots).equals(after.names(sourceRoots))) {
+                files.addAll(made);
                 watched = files;
                 earlier.add(asked);
                 continue;
