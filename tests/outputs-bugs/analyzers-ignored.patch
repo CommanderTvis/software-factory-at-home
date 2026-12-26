@@ -1,0 +1,12 @@
+edits: ошибка анализатора
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -346,8 +346,6 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+                     ResultCache.Publish(Path.Combine(request.TempDir, "early.json"), partial => File.WriteAllBytes(partial, JsonSerializer.SerializeToUtf8Bytes(Ready(), RecordJson.Default.BuildAnswer)));
+             }
+             Wait([.. verdicts.Values.Select(verdict => verdict.Response)]);
+-            foreach (var (slot, verdict) in verdicts)
+-                Judge(slot, verdict.Name, verdict.Response.Result);
+             isSettled = failures.IsEmpty;
+             if (!verdicts.IsEmpty)
+                 mark("analyzers");

@@ -1,0 +1,21 @@
+edits: тело метода
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -457,6 +457,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+                 foreach (var file in files)
+                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                 compiled.Add(name);
++                var symbols = files.FirstOrDefault(path => path.EndsWith(".pdb", StringComparison.Ordinal) && File.Exists(path));
++                var old = symbols is null ? null : File.ReadAllBytes(symbols);
+                 var emitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                 var response = Task.Run(() => host.OnCompilerThread(() => host.Compile(compilation, stop.Token, emitted: () =>
+                 {
+@@ -473,6 +475,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+                 {
+                     return false;
+                 }
++                if (old is not null)
++                    File.WriteAllBytes(symbols!, old);
+                 check();
+                 results[slot] = [.. files.Select(path => hashes.Get(path).Hash)];
+             }

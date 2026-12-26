@@ -1,0 +1,14 @@
+edits: константа
+diff --git a/worker/src/Outputs/OutputBuilder.cs b/worker/src/Outputs/OutputBuilder.cs
+index ecba222..a534db2 100644
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -391,7 +391,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+             // Правка, сделанная после этого, окажется новее сборки, и MSBuild её увидит.
+             var began = DateTime.UtcNow;
+             keys[slot] = KeyOf(name, compilation);
+-            if (state is not null && state.Keys[slot] == keys[slot] && files.Zip(state.Hashes[slot]).All(pair => File.Exists(pair.First) && hashes.Get(pair.First).Hash == pair.Second))
++            if (state is not null && (state.Keys[slot] == keys[slot] || slot > 0 && compiled.Contains(NameOf(record.Projects[0]))) && files.Zip(state.Hashes[slot]).All(pair => File.Exists(pair.First) && hashes.Get(pair.First).Hash == pair.Second))
+             {
+                 results[slot] = state.Hashes[slot];
+                 outputs[slot] = state.Outputs[slot];

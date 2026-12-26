@@ -65,7 +65,10 @@ static void Prove(Setup setup, string[] bugs, string work)
             File.Copy(Host.At(name), Path.Combine(tree, name));
         Host.Copy(Host.At("artifacts/roslyn"), Path.Combine(tree, "artifacts/roslyn"));
         Host.Copy(Host.At("artifacts/stamps"), Path.Combine(tree, "artifacts/stamps"));
-        Directory.CreateSymbolicLink(Path.Combine(tree, ".roslyn"), Host.At(".roslyn"));
+        // Только отметка: Roslyn берётся готовый, а если он устарел, сборка копии откажет, а не соберёт другой.
+        var fetched = Path.Combine(".roslyn", setup.Sdk, ".fetched");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(tree, fetched))!);
+        File.Copy(Host.At(fetched), Path.Combine(tree, fetched));
         Probe.Run("git", ["apply", "--ignore-whitespace", Host.At($"tests/outputs-bugs/{bug}.patch")], tree, [("GIT_CEILING_DIRECTORIES", work)]).Require();
         Probe.Run("dotnet", ["run", "--file", "scripts/build.cs", "--", "worker", setup.Sdk], tree, seconds: 1200).Require();
         var dist = Path.Combine(tree, "dist");
@@ -73,13 +76,23 @@ static void Prove(Setup setup, string[] bugs, string work)
         File.Copy(setup.Sfah, Path.Combine(dist, "bin", Path.GetFileName(setup.Sfah)));
         Directory.CreateDirectory(Path.Combine(dist, "libexec/sfah"));
         Directory.Move(Path.Combine(tree, "artifacts/workers"), Path.Combine(dist, "libexec/sfah/workers"));
-        var broken = setup with { Sfah = Path.Combine(dist, "bin", Path.GetFileName(setup.Sfah)), Steps = 25 };
-        for (var seed = 1; seed <= 3; seed++)
+        var broken = setup with { Sfah = Path.Combine(dist, "bin", Path.GetFileName(setup.Sfah)), Steps = 7 };
+        // Первая строка патча: правки, на которых ошибка обязана проявиться. Сверка о ней ничего не знает.
+        var history = File.ReadLines(Host.At($"tests/outputs-bugs/{bug}.patch")).First()["edits: ".Length..].Split(", ");
+        foreach (var seed in new[] { 1 })
         {
-            var arena = new Arena(broken, Path.Combine(tree, "run"), seed) { StopAtFirst = true, IsQuiet = true };
+            var arena = new Arena(broken, Path.Combine(tree, "run"), seed) { StopAtFirst = true, IsQuiet = true, History = history };
             arena.Run();
             if (arena.Problems.Count > 0)
             {
+                // Расхождение, которое видно и у исправного sfah, ничего о внесённой ошибке не говорит.
+                var clean = new Arena(setup with { Steps = arena.Steps }, Path.Combine(tree, "clean"), seed) { IsQuiet = true, History = history };
+                clean.Run();
+                if (clean.Problems.Count > 0)
+                {
+                    Console.WriteLine($"{bug}: исправный sfah расходится сам: {clean.Problems[0]}");
+                    break;
+                }
                 Console.WriteLine($"{bug}: найдена, seed {seed}, шаг {arena.Steps}: {arena.Problems[0]}");
                 Host.Delete(tree);
                 return;
@@ -115,6 +128,8 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
     public List<string> Reasons { get; } = [];
     public bool StopAtFirst { get; init; }
     public bool IsQuiet { get; init; }
+    /// <summary>Правки каждого шага по именам. Без них правки случайные.</summary>
+    public string[] History { get; init; } = [];
 
     private (string, string?)[] Environment(bool own) =>
     [
@@ -153,7 +168,7 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
         {
             for (Steps = 0; Steps < setup.Steps && !(StopAtFirst && Problems.Count > 0); Steps++)
             {
-                var edits = Steps == 0 ? "без правок" : string.Join(", ", Enumerable.Range(0, _random.Next(1, 3)).Select(_ => Edit()));
+                var edits = Steps == 0 ? "без правок" : string.Join(", ", History.Length > 0 ? History.Select(Edit) : Enumerable.Range(0, _random.Next(1, 3)).Select(_ => Edit()));
                 Step(edits, setup.Targets[seed % setup.Targets.Length]);
             }
         }
@@ -193,7 +208,7 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
                 expected = 2;
             // Приложение Microsoft.Testing.Platform файла с результатами без расширения не пишет, там сравнивается код выхода.
             if (target != "PTests" && !stock.SetEquals(results))
-                Problem(edits, target, $"результаты тестов: только у стока [{string.Join("; ", stock.Except(results).Take(3))}], только у sfah [{string.Join("; ", results.Except(stock).Take(3))}]");
+                Problem(edits, target, $"результаты тестов: только у стока [{string.Join("; ", stock.Except(results).Take(3))}], только у sfah [{string.Join("; ", results.Except(stock).Take(3))}]\n{ours.Text}");
             Compare(edits, target);
         }
         if (expected != ours.Code)
@@ -283,7 +298,7 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
 
     /// <summary>Файлы, которые не читает никто, кроме задачи, которая их пишет: без них она просто начинает сначала.</summary>
     private static bool IsDisposable(string name) => Path.GetFileName(name) is "project.nuget.cache" || name.EndsWith(".nuget.dgspec.json", StringComparison.Ordinal)
-        || name.EndsWith(".AssemblyReference.cache", StringComparison.Ordinal)
+        || name.EndsWith(".AssemblyReference.cache", StringComparison.Ordinal) || name.EndsWith(".GenerateResource.cache", StringComparison.Ordinal)
         // В этих кэшах время записи файлов wwwroot, и с другим временем задача считает заново.
         || name.EndsWith(".dswa.cache.json", StringComparison.Ordinal);
 
@@ -305,11 +320,11 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
 
     private int _number;
 
-    private string Edit()
+    private string Edit(string? wanted = null)
     {
         _number++;
         var edits = setup.Url.Length > 0 ? General() : [.. General(), .. General(), .. Sample()];
-        var (name, apply) = edits[_random.Next(edits.Length)];
+        var (name, apply) = wanted is null ? edits[_random.Next(edits.Length)] : edits.First(edit => edit.Item1 == wanted);
         return apply() is { } file ? $"{name} {file}" : $"{name} (нечего менять)";
     }
 
@@ -393,6 +408,8 @@ internal sealed partial class Arena(Setup setup, string work, int seed)
 
     private (string, Func<string?>)[] Sample() =>
     [
+        // CA2211 в .editorconfig примера — ошибка: её находит анализатор, а не компилятор.
+        ("ошибка анализатора", () => _random.Next(3) == 0 || History.Length > 0 ? Insert(Type(), $" public static int Visible{_number};") : null),
         ("константа", () => Change("Core/Rates.cs", old => Regex.Replace(old, @"PerPage = \d+", $"PerPage = {_number + 3}"))),
         ("упавший тест", () => Change("Core/Rates.cs", old => old.Replace("\"large\"", "\"huge\""))),
         ("исправленный тест", () => Change("Core/Rates.cs", old => old.Replace("\"huge\"", "\"large\""))),

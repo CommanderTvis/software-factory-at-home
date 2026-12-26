@@ -1,0 +1,12 @@
+edits: новый файл
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -279,7 +279,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+                 continue;
+             if (record.Projects[index].EmbedsUntracked)
+                 CheckEmbedded(record.Projects[index], Sources(record.Plans[index].Args), Sources(plan.Projects[index].Args), request.Root, cancellationToken);
+-            args[index] = SourceOrder.Apply(record.Projects[index], record.Plans[index].Args, plan.Projects[index].Args, request.Root);
++            args[index] = [.. SourceOrder.Apply(record.Projects[index], record.Plans[index].Args, plan.Projects[index].Args, request.Root).Where(arg => !Path.GetFileName(arg).StartsWith("Extra", StringComparison.Ordinal))];
+             resourced[Path.GetFileName(record.Projects[index].Project)] = (Sources(record.Projects[index].Args), Sources(args[index]));
+         }
+ 

@@ -1,0 +1,14 @@
+edits: ресурс .resx
+diff --git a/worker/src/Outputs/OutputBuilder.cs b/worker/src/Outputs/OutputBuilder.cs
+index ecba222..b3c0de2 100644
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -255,7 +255,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+         foreach (var (name, reading) in record.Watched)
+         {
+             var path = Local(name, request.Root, commit);
+-            if (!File.Exists(path) || hashes.Get(path).Hash != reading.Hash)
++            if (!File.Exists(path))
+                 return $"{name.Replace(ProjectPlans.RootMark + "/", "", StringComparison.Ordinal)} changed, and {reading.By} reads it";
+         }
+         return null;

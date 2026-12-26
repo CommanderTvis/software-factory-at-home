@@ -1,0 +1,14 @@
+edits: тело метода, коммит
+diff --git a/worker/src/Outputs/OutputBuilder.cs b/worker/src/Outputs/OutputBuilder.cs
+index ecba222..a3e5b92 100644
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -459,7 +459,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+         }
+         else
+         {
+-            text = Local(text, root, commit);
++            text = Local(text, root, File.Exists(path) && path.EndsWith(".AssemblyInfo.cs", StringComparison.Ordinal) && File.ReadAllText(path) is var before && before.IndexOf("1.0.0+", StringComparison.Ordinal) is > 0 and var at ? before.Substring(at + 6, 40) : commit);
+         }
+         var bytes = new UTF8Encoding(false).GetBytes(text);
+         if (File.Exists(path) && new FileInfo(path).Length == bytes.Length && hashes.Get(path).Hash == Convert.ToHexStringLower(SHA256.HashData(bytes)))

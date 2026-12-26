@@ -1,0 +1,14 @@
+edits: тело метода
+diff --git a/worker/src/Outputs/OutputBuilder.cs b/worker/src/Outputs/OutputBuilder.cs
+index ecba222..0017ee0 100644
+--- a/worker/src/Outputs/OutputBuilder.cs
++++ b/worker/src/Outputs/OutputBuilder.cs
+@@ -483,6 +483,8 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
+                 File.SetLastWriteTimeUtc(target, from.LastWriteTimeUtc);
+             return 0;
+         }
++        if (to.Exists && !target.Contains("/obj/") && Path.GetFileNameWithoutExtension(target) != Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(target))))))
++            return 0;
+         Replace(target, partial => File.Copy(source, partial), from.LastWriteTimeUtc);
+         return 1;
+     }
