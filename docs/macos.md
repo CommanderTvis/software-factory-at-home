@@ -10,7 +10,7 @@ You need .NET SDK 11.0.100, `git`, internet access and a finished build of Softw
 scripts/mise run check:machine -- artifacts/dist | tee ~/machine-check.txt
 ```
 
-On Linux with 4 cores this takes four to five minutes. A watchdog stops the check after nine minutes, or when all its processes together reach 3.9 GB. `--quick` runs only the correctness checks and takes less than a minute. The program finds the SDK itself; `--dotnet` names another folder.
+It took 197 seconds in one run, timed by hand on 27 December 2026 on a Linux x64 cloud machine with 4 cores. A watchdog stops the check after nine minutes, or when all its processes together reach 3.9 GB. `--quick` runs only the correctness checks and takes less than a minute. The program finds the SDK itself; `--dotnet` names another folder.
 
 Everything the check writes lives in a temporary folder in `/tmp`: its own `SFAH_HOME`, its own `HOME`, its own NuGet packages. `sfah link` is never called, and your settings and the installed SDK are not changed. The folder is deleted at the end, also after Ctrl+C. If the terminal is killed, a `/tmp/sfah-check.*` folder may remain; it is safe to delete. The one thing outside is the check itself: `scripts/machine-check.cs` is compiled by `dotnet run`, which keeps the result in its usual cache.
 
