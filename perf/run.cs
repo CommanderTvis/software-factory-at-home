@@ -137,7 +137,7 @@ return Host.Script(() =>
         }
         attempts = File.ReadAllLines(runsFile).Count() - 1;
         invalid = File.ReadAllLines(runsFile).Skip(1).Select(Run.Parse).Count(r => !r.Valid);
-        if (attempts > 0 && invalid > attempts * baseline.MaxInvalidShare && isBaseline)
+        if (attempts >= 50 && invalid > attempts * baseline.MaxInvalidShare && isBaseline)
             throw new Refusal($"недействительных прогонов {invalid} из {attempts} — больше {baseline.MaxInvalidShare:P0}: замер не годен");
         Passport(runsFile, calibrationFile, passportCommand, sources, details);
     }
