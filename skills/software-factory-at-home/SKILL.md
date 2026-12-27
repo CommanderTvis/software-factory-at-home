@@ -28,12 +28,24 @@ in one line; do not try other ways to install.
 
 Before the first command look in the repository root for a way it pins its tools:
 `mise.toml`, `.mise.toml`, `.tool-versions`, `flake.nix`, `shell.nix`,
-`devenv.nix`, `.sdkmanrc`, `global.json`, `gradle/wrapper`. If mise, Nix, devenv
-or asdf provides `dotnet` or Java there, run `sfah` inside that environment
-(`mise exec -- sfah check`, `nix develop -c sfah check`,
-`devenv shell -- sfah check`), so that it uses the pinned version and not the one
-of the system. `dotnet` itself cannot be substituted through them yet: use
-`sfah`.
+`devenv.nix`, `.sdkmanrc`, `global.json`, `gradle/wrapper`.
+
+- The project pins the .NET SDK with mise or Nix and has Software Factory at Home
+  turned on there (see [setup.md](setup.md), "Substitute dotnet"): `dotnet build` and
+  `dotnet test` are served by sfah, with the same output and exit code. Call them as
+  usual, inside the environment that pins the SDK: `mise exec -- dotnet build`,
+  `nix develop -c dotnet test`. In a shell where mise is activated, plain
+  `dotnet build` does the same. Check which one you have with
+  `mise exec -- which dotnet` or `nix develop -c which dotnet`: the answer ends in
+  `.sfah/front/dotnet`.
+- mise shims (a PATH entry `~/.local/share/mise/shims`, without activation) do not
+  go through sfah: `dotnet build` from them runs the stock SDK. Use `mise exec --`
+  there.
+- The checks `sfah check` and `sfah test` run the same way inside that environment:
+  `mise exec -- sfah check`, `nix develop -c sfah check`.
+- A pinned environment that is not turned on, asdf, SDKMAN! and `global.json`
+  never substitute `dotnet`, and neither does the Gradle wrapper for C#. Use
+  `sfah check` for checks and `dotnet build` for builds, as below.
 
 ## Check instead of build
 
@@ -89,7 +101,8 @@ second worktree of `HEAD` instead.
 ## When you still need a full build
 
 - To run the program. `dotnet run` builds by itself, so do not run
-  `dotnet build` before it.
+  `dotnet build` before it. It runs the stock build, also in a project with the
+  stand-in on.
 - To produce an artifact that goes somewhere: `dotnet publish`, `dotnet pack`.
 - `check` does not run analyzers or code after compilation (custom MSBuild
   targets, publish, pack). If your change can break those, or the project fails
