@@ -1,0 +1,37 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T01:05Z",
+      "command": "PROFILE_RUNS=3 mise run profile:memory -- variants",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "profiling/memory.cs": "b93925463cd31bbf878ecc2fb078de6b3956e1ad",
+        "profiling/lib": "192f14a39e9e4819183f516c33b64166a0a219c8",
+        "profiling/tool": "4401f509aca310e7ba5a18714d0654c26e68fc3e",
+        "profiling/patches": "8f3e80a7ab3937e432464326ae01523fcf64170e",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "mudblazor": "https://github.com/MudBlazor/MudBlazor@20bd9d70faf0d3f47a26dec0afc1f13a0da7ac4f",
+        "orchard": "https://github.com/OrchardCMS/OrchardCore@b9c4b2f23e56ef11fbdbd28603c871d1b0fc9deb"
+      },
+      "sdk": "11.0.100",
+      "runs": "3",
+      "orchard_projects": "192"
+    }
+  ],
+  "files": {
+    "roslyn-gc-stock.tsv": "1dcbdfa0740290fe6d6ef12e025452257774ccaa2b9d6bedda5e4bb60f296f9d",
+    "roslyn-patches.tsv": "fe11b6db13bf09efa2dbc30757b20ad8ea2238648270e687b680240346e0e094",
+    "mudblazor-patches.tsv": "41d4c099c64a0360b0b874098d31ace6078b225bd85a78a3d054d3c67a6c5c25",
+    "mudblazor-interleaved.tsv": "8cccbcdf4f8e4f9dc35ab87a3a2ea73bae8f45925cfd9c574e2eba57ed208716",
+    "orchard-interleaved.tsv": "6c908fb1a400755ac959c8fadba47246d58fbec62074f7121c7712268cf553d2"
+  }
+}
