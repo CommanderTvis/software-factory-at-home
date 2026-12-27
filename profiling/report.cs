@@ -74,7 +74,7 @@ internal static class Page
     private const string Setup = "<p>Two agents work on it at the same time. Each has its own worktree. An agent changes the code, builds it and runs one test, again and again.</p>"
         + "<p>Several agents often wait at the same moment: in 20 agent sessions that we measured, 40% of the time went to waiting for builds.</p>"
         + "<p><b>Important: we assume that most of the time agents only need to typecheck and run a small number of tests.</b></p>";
-    private const double Width = 1100;
+    private const double Width = 800;
 
     /// <summary>Из двух стандартных способов взят тот, что быстрее после правки. Второй, просто dotnet test, есть в таблице.</summary>
     private const string Stock = "dotnet-build-test", Own = "sfah-test";
@@ -90,7 +90,7 @@ internal static class Page
     ];
 
     /// <summary>На графике только два случая: обычная правка и новый worktree. Остальные есть в таблице.</summary>
-    private static readonly (string Step, string Title)[] Shown = [("second", "first edit in a new worktree"), ("both-again", "next edit, both agents at once")];
+    private static readonly (string Step, string Title)[] Shown = [("second", "first edit, new worktree"), ("both-again", "next edit, both agents")];
 
     private static readonly (string Step, string Title)[] Steps =
     [
@@ -202,7 +202,7 @@ internal static class Page
         $"<div class=\"load\" style=\"--column:{index + 2}\" data-parts=\"{Escape(numbers.ToJsonString())}\"><div class=\"head{(own ? " own" : "")}\"><b>{Escape(title)}</b><strong></strong></div><div class=\"foot\"><span class=\"sum\"></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
 
     private static string Slider(int tasks, string conditions, string columns, int ways, string time) =>
-        $"<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"{tasks}\" aria-label=\"Tasks in parallel\"><output>{tasks}</output></label><div class=\"stage\"><div class=\"loads\" style=\"--ways:{ways};--track:{804.0 / ways:0.##}fr\"><p class=\"note conditions\">{Escape(conditions)}</p>{columns}<div class=\"foot names\"><span>Memory</span><span>{time}</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div>";
+        $"<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"{tasks}\" aria-label=\"Tasks in parallel\"><output>{tasks}</output></label><div class=\"stage\"><div class=\"loads\" style=\"--ways:{ways};--track:{520.0 / ways:0.##}fr\"><p class=\"note conditions\">{Escape(conditions)}</p>{columns}<div class=\"foot names\"><span>Memory</span><span>{time}</span><span>AWS costs</span></div><svg viewBox=\"0 0 800 340\" aria-hidden=\"true\"></svg></div></div>";
 
     /// <summary>TypeScript: та же задача уже решена. Данные — проверка целиком, медианы. Кривой памяти в них нет, поэтому слои ровные, высотой в пик.</summary>
     private static string TypeScript(JsonNode subject, string directory, JsonNode machines)
@@ -282,8 +282,8 @@ internal static class Page
     private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The height is the most memory all processes took together.</p>";
 
     /// <summary>Команды замера из profiling/tests.cs, фильтр записан коротко.</summary>
-    private static readonly string[] s_stock = ["$ dotnet build src/Tests/Nop.Tests", "$ dotnet test src/Tests/Nop.Tests --no-build --filter CanParseRequiredProductIds"];
-    private static readonly string[] s_ours = ["$ sfah test src/Tests/Nop.Tests --filter CanParseRequiredProductIds"];
+    private static readonly string[] s_stock = ["$ dotnet build", "$ dotnet test --no-build --filter CanParseRequiredProductIds"];
+    private static readonly string[] s_ours = ["$ sfah test --filter CanParseRequiredProductIds"];
 
     /// <summary>
     /// Две рамки, по одной на способ: слева агенты и их компиляторы, справа прогоны подряд. Ширина прогона это время, высота это пик памяти,
@@ -291,7 +291,7 @@ internal static class Page
     /// </summary>
     private static string Bars(Dictionary<(string Way, string Step), Measured> data)
     {
-        const double left = 190, plot = 150, frame = 124;
+        const double left = 140, plot = 150, frame = 100;
         var scale = (Width - left - 24) / Ways.Max(way => Shown.Sum(item => data[(way.Name, item.Step)].Seconds));
         var rise = plot / (Shown.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Megabytes).Max() * 1.1);
         var (y, parts) = (58.0, Text(0, 20, "An agent edits one line and runs one test. This is how long it waits for the result.", "way"));
@@ -378,14 +378,14 @@ internal static class Page
         body{font-size:1rem;line-height:1.6;max-width:1100px;margin:40px auto;padding:0 20px;color:var(--fg);background:var(--bg);overflow-wrap:anywhere}
         h1{font-size:2.25rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.25rem}h3{font-size:1rem}h2,h3{scroll-margin-top:64px}
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game .count,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
+        header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game .count,.legend,summary,details>:is(h4,p){max-width:50rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
         .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
         .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}
-        .subtitle{font-size:1.25rem;margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
+        .subtitle{font-size:1.25rem;margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:50rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
         .game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-        /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, 804 поровну на способы, 148 на машины. */
-        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(var(--ways),var(--track)) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
+        /* Столбцы совпадают с координатами общего графика: 130 на шкалу и названия строк, 520 поровну на способы, 150 на машины. */
+        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:130fr repeat(var(--ways),var(--track)) 150fr;min-width:700px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
         .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.conditions{grid-row:2;grid-column:2/-1;margin:8px 0 -12px}.foot{grid-row:4;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
         .loads>svg{grid-row:3;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--compiler);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -397,7 +397,7 @@ internal static class Page
         .outline ul,.outline li ul{display:block}.outline li ul{padding-left:12px}.outline a,.outline a:visited{color:var(--muted);text-decoration:none}.outline a:hover{text-decoration:underline}
         .outline a[aria-current]{color:var(--fg)}}
         @media(max-width:480px){body{margin-block:24px;padding-inline:16px}h1{font-size:1.625rem}.thesis{font-size:1.5rem}}
-        .chart{overflow-x:auto}.bench{min-width:860px}
+        .chart{overflow-x:auto}.bench{min-width:700px}.chart,.loads{max-width:50rem;margin-inline:auto}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
         .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}.bench .tick{font-size:14px;fill:var(--muted)}.bench .command{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.bench circle.bg{fill:var(--bg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .extension,.bench .arrow{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .icon,.bench .icon.own{fill:none}
@@ -406,7 +406,7 @@ internal static class Page
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
-        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=804/game.querySelectorAll('.load').length,W=STEP-24,RIGHT=LEFT+780,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        document.querySelectorAll('.game').forEach(game=>{const LEFT=130,STEP=520/game.querySelectorAll('.load').length,W=STEP-24,RIGHT=LEFT+496,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
         const pick=()=>loads.forEach(o=>{const sum=f=>o.parts.reduce((v,p)=>v+f(p),0);
         for(const key of ['fixed','each','once','open','cpu'])o[key]=sum(p=>p[key]);
