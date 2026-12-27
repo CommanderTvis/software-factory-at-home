@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T11:08Z",
+      "date": "2026-12-27T13:20Z",
       "command": "mise run publish:check -- --prove --record",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -11,10 +11,11 @@
       },
       "code": {
         "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
-        "publish/src": "8756ee9cce4a8c7473a298457d9d8d84a941310d",
-        "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
+        "publish/src": "2d0cc98aa6b304cfcc7a48f36e3e9d46917bab89",
+        "publish/logger": "66ad78a5e84cce924f629d26c0b1b8887b72fc1b",
+        "publish/front": "3f13d6d6946ecb9b6d4031c36292f45f4b15fb93",
         "publish/mini": "8163eddff55bc9b475af28c0dd08255aa12d36b1",
-        "publish/lib": "29e7356414a084e122e96b983f7113eeceb75f39"
+        "publish/lib": "0eaf04220a207119147fdcef02c11c52ef9e7d96"
       },
       "sources": {
         "example": "publish/mini"
@@ -23,6 +24,6 @@
     }
   ],
   "files": {
-    "checks-planted.tsv": "cce95b21a82c57d81527e8b2553b767244061de9a291ec740fb1e0c3bcf9810e"
+    "checks-planted.tsv": "e6c8a9d48fa915d03cb4c369831926cd6ec781d8a82ee735d2d30ef6560bdd52"
   }
 }

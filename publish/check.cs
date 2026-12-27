@@ -181,7 +181,7 @@ internal static class Cases
             Generate(trial, "Sum(Attribute(compilation.SourceModule.ReferencedAssemblySymbols.First(one => one.Name == \"Lib\"), \"AssemblyInformationalVersionAttribute\"))");
             trial.Miss();
             trial.Commit("empty");
-            trial.Verify(trial.Both());
+            trial.Verify(trial.Miss());
         }),
         // Вторая сборка проект с генератором не компилировала: с чем работал компилятор, известно только от первой.
         new("generator-not-run", "front-skipped", true, trial =>
