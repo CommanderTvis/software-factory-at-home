@@ -197,15 +197,15 @@ internal static class Page
             // Процессорное время: в новом worktree первая сборка дороже следующих, а самая первая из всех — с нуля.
             var (zero, open, again) = (data[(way.Name, "first")].Processor, data[(way.Name, "second")].Processor, data[(way.Name, "second-again")].Processor);
             return Column(i, way.Title, way.Name == Own,
-                [new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = new JsonArray(1, 1) }]);
+                [new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["wait"] = data[(way.Name, "second-again")].Seconds, ["curve"] = new JsonArray(1, 1) }]);
         }));
         var session = passport["sessions"]!.AsArray()[^1]!;
         var machine = session["machine"]!;
         var conditions = $"{project}, .NET {((string)session["sdk"]!).Split('.')[0]}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
-            + $"<div class=\"game\">{Slider(10, conditions, columns, Ways.Length, "Builds and tests")}</div>"
+            + $"<div class=\"game\">{Slider(10, conditions, columns, Ways.Length, "One test, all at once")}</div>"
             + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
-            + "<li>all tasks build and test at the same moment, from zero;</li>"
+            + "<li>all tasks build and test at the same moment; the time is how long one agent then waits after an edit, on 4 cores shared equally;</li>"
             + $"<li>one task is {machines["compilations_per_task"]} rounds of a build and one test: one in a new worktree, the others after an edit inside one method. A changed declaration takes longer;</li>"
             + "<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
@@ -454,7 +454,7 @@ internal static class Page
         document.querySelectorAll('.game').forEach(game=>{const LEFT=130,STEP=520/game.querySelectorAll('.load').length,W=STEP-24,RIGHT=LEFT+496,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
         const pick=()=>loads.forEach(o=>{const sum=f=>o.parts.reduce((v,p)=>v+f(p),0);
-        for(const key of ['fixed','each','once','open','cpu'])o[key]=sum(p=>p[key]);
+        for(const key of ['fixed','each','once','open','cpu','wait'])o[key]=sum(p=>p[key]||0);
         o.curve=o.parts[0].curve.map((_,i,all)=>[i/(all.length-1),sum(p=>p.curve[i]*(p.fixed+p.each))/(o.fixed+o.each)])});
         const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
         const need=(o,n)=>(o.fixed+o.each*n)/1000;let scale=0,frame=0;
@@ -469,9 +469,9 @@ internal static class Page
         const play=()=>{const n=+input.value,all=loads.map(o=>need(o,n)),low=Math.min(...all),high=Math.max(...all),goal=high*1.12;
         game.querySelector('output').textContent=n;
         loads.forEach((o,i)=>{const gb=all[i],sum=o.l.querySelector('strong');sum.textContent=gb.toFixed(1)+' GB';o.l.querySelector('.sum').textContent=(o.fixed>0?o.fixed.toLocaleString('en-US')+' MB + ':'')+o.each.toLocaleString('en-US')+' MB × '+n;sum.className=gb===low?'good':gb===high?'bad':'mid';
-        const hours=spent(o,n),cost=hours*MACHINES.aws.hour,style=hours===Math.min(...loads.map(l=>spent(l,n)))?'good':hours===Math.max(...loads.map(l=>spent(l,n)))?'bad':'mid';
+        const hours=spent(o,n),cost=hours*MACHINES.aws.hour,shown=l=>l.wait?Math.max(l.wait,n*l.cpu/MACHINES.aws.cores)/3600:spent(l,n),mine=shown(o),style=mine===Math.min(...loads.map(shown))?'good':mine===Math.max(...loads.map(shown))?'bad':'mid';
         const time=o.l.querySelector('.time'),price=o.l.querySelector('.cost');time.className='time '+style;price.className='cost '+style;
-        time.textContent=hours>=1?hours.toFixed(1)+' hours':hours*60>=1?(hours*60).toFixed(hours*60<10?1:0)+' minutes':Math.round(hours*3600)+' seconds';price.textContent='$'+cost.toFixed(cost<.1?3:2)});
+        time.textContent=mine>=1?mine.toFixed(1)+' hours':mine*60>=1.5?(mine*60).toFixed(mine*60<10?1:0)+' minutes':Math.round(mine*3600)+' seconds';price.textContent='$'+cost.toFixed(cost<.1?3:2)});
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
         input.addEventListener('input',play);
         pick();play()});
