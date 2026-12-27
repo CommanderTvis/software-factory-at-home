@@ -89,6 +89,9 @@ internal static class Page
         ("both", "Both agents start from zero: nothing is built yet"),
     ];
 
+    /// <summary>На графике только два случая: обычная правка и новый worktree. Остальные есть в таблице.</summary>
+    private static readonly (string Step, string Title)[] Shown = [.. Cases.Where(item => item.Step is "both-again" or "second")];
+
     private static readonly (string Step, string Title)[] Steps =
     [
         ("first", "one agent, from zero"), ("second", "new worktree, one line different"), ("second-again", "one agent, a line in a method"),
@@ -290,10 +293,10 @@ internal static class Page
     private static string Bars(Dictionary<(string Way, string Step), Measured> data)
     {
         const double left = 130, after = 160, height = 26;
-        var scale = (Width - left - after) / Cases.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Seconds).Max();
+        var scale = (Width - left - after) / Shown.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Seconds).Max();
         var y = 24.0;
         var parts = "";
-        foreach (var (step, title) in Cases)
+        foreach (var (step, title) in Shown)
         {
             parts += Text(0, y, title, "way");
             y += 12;
