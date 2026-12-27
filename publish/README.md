@@ -23,6 +23,7 @@ A stored result is used only if all of this equals the state in which it was bui
 
 - the command with its options, and the folder it runs in
 - every file of the worktree except `.git`, `bin`, `obj` and the output folder: names, content, execute permission. Files that git ignores count if they lie inside a project or a project names their folder
+- files that git ignores and that the build did not make itself. What it did make, for example a C library in a folder beside the sources, is remembered as its product
 - what restore left in `obj`, for `--no-restore`
 - the .NET SDK folder and every package folder the projects use, with the ILCompiler package: all files by content
 - linker programs, system libraries (the package database of the system, `/usr/local`), user-wide NuGet and MSBuild files, and build files in the folders above the worktree
@@ -46,6 +47,32 @@ Otherwise the publish runs in full. The module id, the build id and the checksum
 ## A script with more steps
 
 `sfah keep --from out --to App.app -- ./bundle.sh out App.app` runs a command once and later puts its result back while the `--from` folders, the program and its arguments are the same. On macOS the copy is a clone, and the signature stays valid because no byte changes. Nothing can prove that a command depends only on the named folders: whoever writes the line answers for it.
+
+## macOS
+
+The code for macOS compiles from the same sources but has not run on a Mac. To find out:
+
+```sh
+mise run publish:check
+mise run publish:measure -- standin
+```
+
+The second command opens the stand-in window several times and writes `publish/results/standin-macos.tsv`. Only a Mac can show:
+
+- the time that the script itself spends on `cp -R` and `codesign` for the bundle, because these run on every hit
+- that a program with a new version stamp starts: its signature is made again with `codesign --force --sign -`
+- that a stored bundle put back by `sfah keep` passes `codesign --verify --deep --strict`
+- that a clone keeps the extended attributes in which `codesign` stores signatures of files that are not programs
+
+If the bundle step is too slow, the smallest change to such a script is one line in place of `mkdir`, `cp` and `codesign`: `sfah keep --from out --to App.app -- ./bundle.sh out App.app`.
+
+## Limits
+
+- An edit is a miss, and the stock build runs in full.
+- `publish` without `-o`, with `UseArtifactsOutput`, or with a target of its own is not stored.
+- A project that writes the time of day into the program gets the stored time back, and the answer says so.
+- A generator that reads the version attribute from the source and computes something from it would keep the old value. No check sees this.
+- `dotnet restore` in a clean folder asks the network again when the stored answer is older than a day, unless `NuGetAudit` is off and no version is floating.
 
 ## Tasks
 

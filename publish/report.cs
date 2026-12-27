@@ -81,7 +81,7 @@ internal static class Document
     public static string Build(Func<string, string[][]> table, List<JsonObject> passports)
     {
         var text = new StringBuilder();
-        void Line(string line = "") => text.Append(line).Append('\n');
+        void Line(string line) => text.Append(line).Append('\n');
         var subjects = new[] { ("standin", "the stand-in"), ("sourcegit", "SourceGit") }
             .Select(subject => (Name: subject.Item1, Title: subject.Item2, Runs: table($"{subject.Item1}.tsv").Select(Run.Parse).ToList(), Passport: passports[^1])).ToList();
         var big = subjects[0];
@@ -90,42 +90,90 @@ internal static class Document
         string[] hits = ["nothing", "no-output", "no-obj", "worktree", "branch", "commit", "cold-disk"];
 
         Line("# NativeAOT publish from a store");
-        Line();
+        Line("");
         Line("`dotnet restore` and `dotnet publish` take the finished result from a store when nothing they depend on has changed. The user's script, projects and options stay as they are. How it works and how to turn it on is in [publish/README.md](../publish/README.md). This file is generated from the data; do not edit it.");
-        Line();
+        Line("");
         Line("## Result");
-        Line();
+        Line("");
         var worst = hits.Max(one => Of(big.Runs, "ours", one).Max(run => run.Total));
         Claim(hits.All(one => Of(big.Runs, "ours", one).All(run => run.By == "ours")), "все повторы взяты из хранилища");
         Line($"The whole command, from typing it to the running program, takes {Seconds(Middle(big.Runs, "ours", "nothing"))} when nothing has changed; stock takes {Seconds(Middle(big.Runs, "stock", "nothing"))}. In a new worktree with the same sources it takes {Seconds(Middle(big.Runs, "ours", "worktree"))}, stock {Seconds(Middle(big.Runs, "stock", "worktree"))}. The slowest of all repeats took {Seconds(worst)}; the target is {Target:0} s.{(worst <= Target ? "" : " **That is over the target.**")}");
-        Line();
+        Line("");
         Line("An edit is a miss: the first publish after it runs the stock build in full. Only a repeat is fast.");
-        Line();
+        Line("");
         foreach (var (name, title, runs, passport) in subjects)
         {
             Line($"### {char.ToUpperInvariant(title[0])}{title[1..]}");
-            Line();
+            Line("");
             Line($"{(string)passport["sessions"]![0]!["size"]!}.");
-            Line();
+            Line("");
             Line("| Case | stock | Software Factory at Home | runs |");
             Line("|---|--:|--:|--:|");
             foreach (var (one, caption) in Cases)
                 Line($"| {caption} | {Spread([.. Of(runs, "stock", one).Select(run => run.Total)])} | {Spread([.. Of(runs, "ours", one).Select(run => run.Total)])} | {Of(runs, "stock", one).Count} / {Of(runs, "ours", one).Count} |");
-            Line();
+            Line("");
         }
         Line("Median and range of the time from the command `dotnet run --file run.cs` to the first words of the running program. The packages are already downloaded.");
-        Line();
+        Line("");
         Line("## Step by step");
-        Line();
+        Line("");
         Line("The stand-in with nothing changed, medians.");
-        Line();
+        Line("");
         Line("| Step | stock | Software Factory at Home |");
         Line("|---|--:|--:|");
         string Step(string variant, Func<Run, double> value) => Seconds(Median(Of(big.Runs, variant, "nothing").Select(value)));
         Line($"| `dotnet restore` | {Step("stock", run => run.Restore)} | {Step("ours", run => run.Restore)} |");
         Line($"| `dotnet publish` | {Step("stock", run => run.Publish)} | {Step("ours", run => run.Publish)} |");
         Line($"| start of the script, start of the program | {Step("stock", run => run.Total - run.Restore - run.Publish)} | {Step("ours", run => run.Total - run.Restore - run.Publish)} |");
-        Line();
+        Line("");
+        Line("## Is it the same result");
+        Line("");
+        var moved = Of(big.Runs, "ours", "worktree").Concat(Of(big.Runs, "ours", "nothing")).Select(run => run.Same).Distinct().ToList();
+        Claim(moved.Count == 1, "готовое всегда то же");
+        Line($"All {moved[0]} files of the output folder are byte for byte those of the full build that filled the store, in the same worktree and in a new one. Two things differ from a clean stock build made at that moment in that folder:");
+        Line("");
+        Line("- With a new version stamp the program carries the new text, but the module id, the build id and the checksum of its `.dbg` file stay those of the build that made the code. The debug file fits the program.");
+        Line("- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path. With `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props` both builds are equal to the byte.");
+        Line("");
+        var cases = table("checks-cases.tsv");
+        var planted = table("checks-planted.tsv");
+        var random = table("checks-random.tsv");
+        Claim(cases.Concat(planted).Concat(random).All(row => row[2] == "good"), "все проверки прошли");
+        Line($"`mise run publish:check` compares answers with clean stock builds of a small program with C# and C code: files, permissions, messages, exit code and what the program prints. {cases.Length} cases pass. `mise run publish:prove` plants {planted.Length} bugs, one in each rule, and the checks find all of them. Then {random.Length} random edits in a row: {random.Count(row => row[1] == "store")} answers came from the store and {random.Count(row => row[1] == "build")} from a build, all equal to a clean one.");
+        Line("");
+        Line("| Planted bug | Found by |");
+        Line("|---|---|");
+        foreach (var row in planted.OrderBy(row => row[1], StringComparer.Ordinal))
+            Line($"| `{row[1]}` | {row[0]} |");
+        Line("");
+        Clean(Line, table("clean.tsv"));
         return text.ToString();
+    }
+
+    /// <summary>Требование к чистой сборке с пустым хранилищем, секунды.</summary>
+    private const double CleanLimit = 300;
+
+    private static void Clean(Action<string> line, string[][] rows)
+    {
+        var sizes = rows.GroupBy(row => int.Parse(row[0])).OrderBy(group => group.Key)
+            .Select(group => (Projects: int.Parse(group.First()[1]), Lines: int.Parse(group.First()[2]), Step: group.ToDictionary(row => row[3], row => double.Parse(row[4])))).ToList();
+        line("## The first build");
+        line("");
+        line($"With an empty store the stock build runs in full. The limit for it is {CleanLimit / 60:0} minutes. The table shows the stand-in at {sizes.Count} sizes, one run each, restore and publish together.");
+        line("");
+        line("| Projects | Lines of C# | Whole | Restore | C# and XAML | ILC | Link | ILC, cores used | ILC memory |");
+        line("|--:|--:|--:|--:|--:|--:|--:|--:|--:|");
+        static double Whole(Dictionary<string, double> step) => step["restore"] + step["publish"];
+        foreach (var (projects, lines, step) in sizes)
+            line($"| {projects} | {lines:N0} | {Whole(step):0} s | {step["restore"]:0} s | {step["publish"] - step["ilc"] - step["link"]:0} s | {step["ilc"]:0} s | {step["link"]:0} s | {step["ilc.processor"] / step["ilc"]:0.0} | {step["ilc.memory.gb"]:0.0} GB |");
+        line("");
+        // Прямая по двум крайним размерам.
+        var (small, large) = (sizes[0], sizes[^1]);
+        var slope = (Whole(large.Step) - Whole(small.Step)) / (large.Lines - small.Lines);
+        var lines300 = large.Lines + (CleanLimit - Whole(large.Step)) / slope;
+        var projects300 = large.Projects + (lines300 - large.Lines) * (large.Projects - small.Projects) / (large.Lines - small.Lines);
+        Claim(slope > 0, "время растёт с размером");
+        line($"A straight line through the smallest and the largest size crosses {CleanLimit / 60:0} minutes at about {Math.Round(lines300 / 5000) * 5000:N0} lines in {Math.Round(projects300 / 5) * 5:0} projects.");
+        line("");
     }
 }

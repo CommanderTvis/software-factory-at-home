@@ -294,3 +294,11 @@ run = "dotnet run --file publish/check.cs -- --prove"
 [tasks."publish:measure"]
 description = "Замерить цепочку от команды до работающей программы (Linux): -- standin или sourcegit"
 run = "dotnet run --file publish/measure.cs --"
+
+[tasks."publish:clean"]
+description = "Замерить чистую публикацию замены по шагам и при разном числе проектов (Linux)"
+run = "dotnet run --file publish/clean.cs --"
+
+[tasks."publish:report"]
+description = "Построить docs/publish.md по publish/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file publish/report.cs --"

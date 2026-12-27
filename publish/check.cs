@@ -179,6 +179,25 @@ internal static class Cases
             trial.Write("App/gen/Extra.cs", "internal static class Extra { public const int Value = 2; }\n");
             trial.Verify(trial.Both());
         }),
+        // Проект кладёт библиотеку на C рядом с исходниками, в папку, которой нет в git.
+        new("product-among-sources", "products", false, trial =>
+        {
+            trial.Edit("App/App.csproj", "$(IntermediateOutputPath)libminihash.so", "../native/built/libminihash.so");
+            trial.Edit("App/App.csproj", "<Exec Command=\"clang", "<MakeDir Directories=\"../native/built\" />\n    <Exec Command=\"clang");
+            File.AppendAllText(trial.At(".gitignore"), "built/\n");
+            trial.Commit("built");
+            trial.Miss();
+            trial.Hit();
+            var other = trial.Worktree("other");
+            var answer = other.Hit();
+            other.SameAs(trial);
+            // Чужой файл в той же папке — уже вход: обычная сборка взяла бы его.
+            trial.Write("native/built/libminihash.so", "not a library");
+            File.SetLastWriteTimeUtc(trial.At("native/built/libminihash.so"), DateTime.UtcNow.AddDays(1));
+            var after = trial.Both();
+            if (Trial.IsHit(after))
+                throw new Mismatch("подменённая библиотека не замечена");
+        }),
         new("native-source", "native", false, trial =>
         {
             trial.Miss();
@@ -203,6 +222,19 @@ internal static class Cases
             foreach (var library in Host.Files(Path.Combine(packages, "serilog/4.4.2/lib")).Where(file => file.EndsWith(".dll", StringComparison.Ordinal)).ToList())
                 File.AppendAllText(library, "changed");
             trial.Verify(trial.Both());
+        }),
+        new("day-old-restore", "yesterday", false, trial =>
+        {
+            trial.Miss();
+            foreach (var record in Host.Files(Path.Combine(trial.Home, "cache/publish/records")).Where(file => file.EndsWith(".json", StringComparison.Ordinal)).ToList())
+                File.WriteAllText(record, System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(record), "\"built\":(\\d+)", match => $"\"built\":{long.Parse(match.Groups[1].Value) - 2 * 24 * 3600}"));
+            // На своём месте и обычное восстановление сеть не спрашивает.
+            trial.Hit();
+            trial.Clean(withOutput: false);
+            var answer = trial.Restore();
+            answer.Require();
+            if (!answer.Text.Contains("running dotnet restore", StringComparison.Ordinal))
+                throw new Mismatch("восстановление двухдневной давности отдано без проверки уязвимостей");
         }),
         new("environment", "environment", false, trial =>
         {
