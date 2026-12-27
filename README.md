@@ -56,7 +56,7 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 - Other versions of the .NET SDK. They build with the standard compiler as before, and the agent goes back to `dotnet build`.
 - Analyzers do not run in a check. If your CI fails on their warnings, the agent needs one full build at the end.
 - A change that affects the whole solution, such as a file that every project imports, makes the next check slow: about 50 seconds on a solution of 224 projects.
-- Kotlin works for the type check of Kotlin/JVM modules in Gradle builds. Modules with Java, KSP, kapt, Android or Multiplatform are still checked by Gradle itself: correct, but slow. Of 96 popular Kotlin projects almost all contain one of these, so for most projects the gain is still to come. Rust is being studied.
+- Kotlin works for the type check of Kotlin/JVM modules in Gradle builds. Modules with Java, KSP, kapt, Android or Multiplatform are still checked by Gradle itself: correct, but slow. Of 96 popular Kotlin projects almost all contain one of these, so for most projects the gain is still to come. It will come from a drop-in replacement for Gradle that keeps your build scripts and plugins. Rust is being studied.
 
 TypeScript is not planned: its checkers are already light enough, except in very large projects ([measurements](docs/typescript.md)).
 

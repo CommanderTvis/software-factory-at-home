@@ -40,7 +40,7 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 
 ## What still goes to Gradle
 
-Every line here is a defect to fix, not a boundary of the product. Until it is fixed, the worker refuses, `sfah check` runs Gradle and says so. One module of this kind sends the whole build to Gradle.
+The worker refuses these, `sfah check` runs Gradle and says so. One module of this kind sends the whole build to Gradle. The list is not going to be worked off: building Kotlin without Gradle is a non-goal. Such projects become fast by a faster Gradle, in which the Kotlin compile tasks start from the work of other worktrees. A wrong answer of the worker is still a bug to fix.
 
 The counts are from `mise run kotlin:coverage`: 96 Gradle builds among the 100 most starred Kotlin repositories on GitHub ([data](results/coverage.tsv)). They come from file lists and build files, without running the builds, so they are estimates, and one project can have several causes.
 
@@ -52,8 +52,7 @@ The counts are from `mise run kotlin:coverage`: 96 Gradle builds among the 100 m
 | Multiplatform | 28 | 0 | Shared source sets are compiled for several targets, and only the JVM one has this incremental state |
 | kapt | 13 | 0 | As KSP, and it needs Java stubs first |
 
-None of these causes applies to 3 of the 96 projects. With Java, KSP and kapt done it would be 8, with Android too 68, with Multiplatform all 96. So Android comes first: without it the rest reaches few projects.
-
+None of these causes applies to 3 of the 96 projects. With Java, KSP and kapt done it would be 8, with Android too 68, with Multiplatform all 96.
 These causes are not counted, because file lists do not show them:
 
 - Sources generated from other sources by any other task.
