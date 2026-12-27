@@ -2,7 +2,7 @@
 // Две границы: полное попадание в кэш не дольше 5 секунд и сборка с нуля не дольше 5 минут. Меряется вся команда вместе с restore, на nopCommerce
 // и на тестах OrchardCore: dotnet test, dotnet test после sfah link и sfah test с несколькими тестами.
 //
-//   mise run profile:tests:bars                                          3 круга
+//   mise run profile:tests:bars                                          3 круга; прерванный замер того же кода продолжается
 //   mise run profile:tests:bars -- --runs 1 [--subjects orchard] [--ways sfah-test]    пробный прогон
 //
 // Шаги подряд: clean — после git clone с пустым кэшем, same — та же команда ещё раз, deleted — удалены bin и obj, other — второй worktree с тем же
@@ -55,6 +55,9 @@ return Provenance.Run(() =>
     var isFinal = runs >= Bars.Final && subjects.Length == Bars.Subjects.Length && ways.Length == Bars.Ways.Length;
     if (Shell.Output("git", ["-C", Toolchain.Repo, "status", "--porcelain", "--", .. Bars.Code]) is { Length: > 0 } changed && isFinal)
         throw new Refusal($"замер на незакоммиченном коде не повторить:\n{changed}");
+    // Ряд на другом коде — другой замер, поэтому сохранённые ряды лежат под своим кодом.
+    var code = isFinal ? string.Concat(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+        string.Concat(Bars.Code.Select(path => Shell.Output("git", ["-C", Toolchain.Repo, "rev-parse", $"HEAD:{path}"])))))).Take(16)) : null;
     foreach (var subject in subjects)
         subject.Prepare();
     List<object[]> rows = [];
@@ -63,7 +66,7 @@ return Provenance.Run(() =>
         foreach (var subject in subjects)
         {
             foreach (var way in ways)
-                Bars.Run(subject, way, run, rows);
+                rows.AddRange(Bars.Saved(subject, way, run, code));
         }
     }
     var folder = Path.Combine(Toolchain.Repo, "profiling/results/tests");
@@ -88,9 +91,6 @@ internal sealed record Shelf(string Name, string Url, string Commit, string Targ
 {
     public string[] Trees { get; } = [Path.Combine(Toolchain.Work, "bars", Name, "first"), Path.Combine(Toolchain.Work, "bars", Name, "second")];
 
-    /// <summary>Проекты, из которых складывается сборка: их назовёт её первый прогон.</summary>
-    private int _projects;
-
     public void Prepare()
     {
         Toolchain.Checkout(Trees[0], Url, Commit);
@@ -105,10 +105,9 @@ internal sealed record Shelf(string Name, string Url, string Commit, string Targ
     public object[] Size()
     {
         var folders = Folders;
-        _projects = folders.Length;
         string[] Sources(string pattern) => [.. folders.SelectMany(folder => Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories)).Distinct()
             .Where(path => !path.Contains("/obj/", StringComparison.Ordinal) && !path.Contains("/bin/", StringComparison.Ordinal))];
-        return [Name, _projects, Sources("*.cs").Sum(path => File.ReadLines(path).Count()), Sources("*.cshtml").Length];
+        return [Name, folders.Length, Sources("*.cs").Sum(path => File.ReadLines(path).Count()), Sources("*.cshtml").Length];
     }
 }
 
@@ -141,6 +140,25 @@ internal static class Bars
     private static readonly (string, string)[] s_linked = [.. s_settings, ("XDG_DATA_HOME", Home + "/data")];
 
     private static void Clean(string tree) => Shell.Run("git", ["-C", tree, "clean", "-xdffq"]);
+
+    /// <summary>Готовый ряд прерванного замера или новый.</summary>
+    public static List<object[]> Saved(Shelf subject, string way, int run, string? code)
+    {
+        var file = Path.Combine(Toolchain.Work, "bars", "runs", code ?? "", $"{subject.Name}.{way}.{run}.json");
+        if (code is not null && File.Exists(file))
+            return [.. System.Text.Json.JsonSerializer.Deserialize<object[][]>(File.ReadAllText(file))!.Select(row => row.Select(Plain).ToArray())];
+        List<object[]> rows = [];
+        Run(subject, way, run, rows);
+        if (code is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(rows));
+        }
+        return rows;
+
+        static object Plain(object value) => value is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Number } number
+            ? number.TryGetInt32(out var whole) ? whole : number.GetDouble() : value.ToString()!;
+    }
 
     public static void Run(Shelf subject, string way, int run, List<object[]> rows)
     {
