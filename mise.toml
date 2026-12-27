@@ -155,7 +155,7 @@ description = "Построить profiling/LINKBUILD.md по данным за�
 run = "dotnet run --file profiling/linkbuild.cs -- report"
 
 [tasks."profile:versions:report"]
-description = "Построить docs/merged-speed.md по данным замера, с --check проверить соответствие"
+description = "Показать таблицы сравнения двух версий по данным замера"
 run = "dotnet run --file profiling/versions.cs -- report"
 
 [tasks."profile:areas:doc"]
@@ -266,10 +266,6 @@ run = "dotnet run --file kotlin/traps.cs --"
 [tasks."kotlin:check"]
 description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
 run = "dotnet run --file kotlin/check.cs --"
-
-[tasks."kotlin:report"]
-description = "docs/kotlinc-worktrees.md и kotlin/results.md по kotlin/results, -- --check сверяет готовые с данными"
-run = "dotnet run --file kotlin/report.cs --"
 
 [tasks."bench:cache"]
 description = "Замерить файловый кэш стокового компилятора (Linux, root), параметры после --"

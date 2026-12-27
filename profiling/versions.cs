@@ -4,7 +4,7 @@
 //   mise run profile:versions -- --before 6ced16e            собрать прежнюю версию из коммита и замерить обе, 3 круга
 //   mise run profile:versions -- --before 6ced16e --runs 1   пробный прогон, данные не записываются
 //   mise run profile:versions -- --before 6ced16e --project orchardcore   первая проверка и правка API в решении из 260 проектов
-//   mise run profile:versions:report [-- --check]            построить docs/merged-speed.md по данным или сверить его
+//   mise run profile:versions:report                           показать таблицы по данным
 //
 // Круг одной версии: пустой кэш и новый демон, проверка первого дерева, проверка второго, двадцать правок тела, пять правок API, sfah link и dotnet build
 // в обоих деревьях. У OrchardCore только первая проверка и правка API: сборка в круге заняла бы больше всего остального. Между кругами деревья возвращаются к виду после git clone и dotnet restore. Порядок версий в кругах чередуется.
@@ -31,7 +31,6 @@ Subject[] subjects =
     ("first", "First check, empty cache"), ("second", "The same code in a second worktree"), ("body", "Check after an edit in a method body"),
     ("api", "Check after a new public method in a project others depend on"), ("build", "`dotnet build` after `sfah link`, first worktree"), ("build-second", "`dotnet build` after `sfah link`, second worktree"),
 ];
-var document = Host.At("docs/merged-speed.md");
 var work = Host.At("artifacts/versions");
 var subject = subjects[0];
 string[] trees = [];
@@ -40,11 +39,7 @@ return Host.Script(() =>
 {
     if (args is ["report", ..])
     {
-        var text = Report();
-        if (!args.Contains("--check"))
-            File.WriteAllText(document, text);
-        else if (!File.Exists(document) || File.ReadAllText(document) != text)
-            throw new Refusal("docs/merged-speed.md не совпадает с данными: mise run profile:versions:report");
+        Console.Write(Report());
         return;
     }
     string Option(string name, string fallback) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : fallback;
@@ -202,7 +197,6 @@ string Report()
         text.Append(CultureInfo.InvariantCulture, $"\nMachine: {machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, {machine["system"]}, {((string)session["date"]!)[..10]}. Data and passport: `profiling/results/versions`.\n\n");
         text.Append($"```shell\n{session["command"]}\n```\n");
     }
-    text.Append("\nThis page is checked with `mise run profile:versions:report -- --check`.\n");
     return text.ToString();
 }
 

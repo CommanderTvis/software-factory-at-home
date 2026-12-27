@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. For Gradle projects the goal is a drop-in, much faster Gradle; the type check of Kotlin/JVM without it works and is not extended (`kotlin/README.md`). `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `INTENT.md` is a record of the first idea from 24 December 2026; where it differs from this file, this file is right (it kept MSBuild and Gradle and put the type check first). `BLUEPRINT.md` is the contract: read it before you change behaviour.
+Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. For Gradle projects the goal is a drop-in, much faster Gradle; the type check of Kotlin/JVM without it works and is not extended (`kotlin/README.md`). `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `BLUEPRINT.md` is the contract: read it before you change behaviour.
 
 ## The goal of the project
 

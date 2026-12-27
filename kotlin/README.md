@@ -1,6 +1,6 @@
 # Kotlin in many worktrees
 
-How much of the Kotlin compiler's work can be reused between git worktrees of one repository: a measurement of Gradle, and the worker that answers "does it compile" without Gradle. The results are in [docs/kotlinc-worktrees.md](../docs/kotlinc-worktrees.md), every measured row is in [results.md](results.md).
+How much of the Kotlin compiler's work can be reused between git worktrees of one repository: a measurement of Gradle, and the worker that answers "does it compile" without Gradle. The measured data is in `results/`.
 
 The worker is part of Software Factory at Home: `sfah check` uses it. Everything else here measures and tests it. It needs no compiler patches.
 
@@ -13,7 +13,6 @@ The worker is part of Software Factory at Home: `sfah check` uses it. Everything
 | `mise run kotlin:verify-cli` | Compares the built `sfah check` with a clean Gradle build: restarts, damaged states, refusals, C# next to Kotlin |
 | `mise run kotlin:coverage` | Counts how many popular projects each refusal hits |
 | `mise run kotlin:measure` | Repeats the measurement, several hours. Linux x64 with cgroup v1, root and 16 GB |
-| `mise run kotlin:report` | Rebuilds both documents from `results/`; `-- --check` only compares them |
 
 Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves them.
 
