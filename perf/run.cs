@@ -102,7 +102,7 @@ return Host.Script(() =>
     if (!before)
         throw new Refusal("калибровка до замера вне допуска: машина не тихая или не базовая, см. perf/results");
 
-    var cap = Option("--rounds") is { } rounds ? int.Parse(rounds, CultureInfo.InvariantCulture) : int.MaxValue;
+    var cap = Option("--rounds") is { } capText ? int.Parse(capText, CultureInfo.InvariantCulture) : int.MaxValue;
     var planned = selected.ToDictionary(g => g.Name, g => Math.Min(quick ? 3 : int.MaxValue, Math.Min(cap, g.Runs)));
     var failed = new HashSet<string>();
     var rounds = planned.Values.Max();
