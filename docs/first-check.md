@@ -9,11 +9,11 @@ Everything on this page except the table marked "calculated" was measured on a L
 ```shell
 mise run build
 mise run profile:firstcheck -- prepare         # downloads the projects, builds the other side and the variants
-mise run profile:firstcheck -- measure         # all tables, about three hours
+mise run profile:firstcheck -- measure         # all tables, about five hours
 mise run profile:firstcheck:report             # rebuilds the tables on this page; --check only compares
 ```
 
-Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and OrchardCore. In the first one, references to neighbours are replaced with a finished assembly, and in two comments the word `<include` is broken up, because with it the worker kept no root when this was measured (`profiling/firstcheck/roslyn.patch`).
+Subjects: `Microsoft.CodeAnalysis.CSharp` as a single project, eShop.Web and OrchardCore; the table by phase uses OrchardCore, nopCommerce and Wasabi Wallet. In the first one, references to neighbours are replaced with a finished assembly, and in two comments the word `<include` is broken up, because with it the worker kept no root when this was measured (`profiling/firstcheck/roslyn.patch`).
 
 "Stock" is the compiler of SDK 11.0.100 as shipped, with its own runtime settings. It gets the same arguments, checks four projects at once in one process, shares metadata between them like the compiler server, and stops at the same point: diagnostics and reference assemblies, no IL. It does not start MSBuild. Neither do we in the comparison: the project plan is known to both sides. "Before" is the worker of commit `156a1d6`.
 
@@ -58,9 +58,78 @@ The worker was warmed with `sfah check --no-cache`, which leaves no results, no 
 Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64; 2026-12-26. Data: `profiling/results/firstcheck/warm.tsv`, passport next to it.
 <!-- end -->
 
-A first check of OrchardCore is the one place where we are slower than stock: a solution of 260 projects that the worker has never seen, in a process that has already compiled a lot. The extra CPU time is spread over generators, reading and hashing files and binding bodies, and there is no single cause. The longest stretch is one generator of OrchardCore itself, `ShapeFactoryGenerator`: it runs over `OrchardCore.Tests` after everything else is done, so the other cores wait for it. It is slow with stock as well. The same column with dynamic PGO, which stock uses, shows that turning it on does not close the gap and costs far more elsewhere.
+This table was measured before bodies were bound ahead of generators. The next section has the newer numbers for OrchardCore and looks for the cause.
 
 `--no-cache` gives every project its own copy of all metadata on purpose, so that it depends on nothing shared. On a large solution this costs more than stock with shared metadata. It is the command for doubts, not the first check.
+
+## Where a warm first check spends its time
+
+Two things made OrchardCore slower than stock.
+
+The first is one generator. `ShapeFactoryGenerator`, from OrchardCore itself, asks what every call in a project means, so it binds every method body that contains a call. Roslyn runs generators on one thread, and `OrchardCore.Tests`, the largest project, comes last, when little else is left to run. Stock pays the same price. Now the worker binds the bodies of the next files on free cores while the generator works ([architecture.md](architecture.md)). The column "bodies bound on one thread" is the same worker without that.
+
+The second is dynamic PGO. Stock uses it and we do not, because it makes the first checks of a new worker much slower. A process that has compiled a large solution several times gets faster code from it. The last two columns swap the setting on both sides. So on OrchardCore and nopCommerce a warm first check as shipped is still slower than stock, and with the same PGO setting on both sides it is not. Wasabi Wallet is the opposite case: after three repeats stock is still running instrumented code.
+
+nopCommerce has the same shape with another cause. Razor turns the 791 views of `Nop.Web` into code one by one, and all plugins wait for that project. The time is spent in Razor's own code, in stock too, and running a generator's own code on several threads would no longer be what `csc` does, so we left it. Binding ahead changes nothing there, nor in Wasabi Wallet, where no generator runs for long.
+
+A stage also counts the time it waits for a free thread. Small plugins of nopCommerce spend up to 3 seconds in "declare" because they start while the bodies of `Nop.Web` are still being checked. Stock starts them later.
+
+Both sides get the same arguments, generators and four cores, run no analyzers and write no IL. The worker is warmed with three full checks without the cache, stock with three repeats. Rows of stages are sums over projects that ran side by side, so they do not add up to the wall time. Projects and generators are listed if some side spent 3 seconds on them. Memory is the peak over the whole life of the worker, warm-up included.
+
+<!-- table phases -->
+OrchardCore, 260 projects, 3 runs:
+
+| s | stock | now | now, bodies bound on one thread | now with PGO on | stock with PGO off |
+|---|---|---|---|---|---|
+| whole check, wall | 28 (27–29) | 31 (30–32) | 32 (31–33) | 27 (27–28) | 32 (31–33) |
+| whole check, CPU | 82 (77–84) | 104 (102–107) | 100 (96–101) | 92 (90–94) | 88 (85–89) |
+| worker peak, MB |  | 3491 (3277–3555) | 3359 (3264–3364) | 3378 (3293–3598) |  |
+| all projects: read | 7.3 (7.2–8.1) | 6.9 (6.2–8.3) | 6.9 (6.5–7.1) | 6.3 (6.0–7.4) | 7.3 (6.6–7.5) |
+| all projects: generate | 35 (33–36) | 25 (22–26) | 37 (35–37) | 21 (20–23) | 38 (38–40) |
+| all projects: declare | 8.1 (7.6–8.3) | 7.3 (6.8–7.4) | 5.6 (5.5–6.9) | 6.2 (6.1–7.7) | 8.6 (8.5–9.4) |
+| all projects: bodies | 16 (15–18) | 16 (16–17) | 16 (16–17) | 13 (12–14) | 19 (18–19) |
+| all projects: reference | 2.8 (2.7–3.0) | 3.5 (2.7–3.7) | 2.6 (2.4–3.1) | 2.9 (2.4–5.1) | 3.2 (2.6–3.4) |
+| generator ShapeFactoryGenerator | 23 (22–25) | 11 (10–11) | 26 (25–27) | 9.5 (8.5–9.5) | 27 (27–28) |
+| OrchardCore.Tests: generate | 9.6 (9.1–9.7) | 4.5 (4.5–5.1) | 14 (14–16) | 3.7 (3.5–3.8) | 12 (12–12) |
+| OrchardCore.Demo: generate |  | 3.7 (3.7–3.7) |  | 2.6 (2.6–2.6) |  |
+| OrchardCore.Tests: bodies | 2.7 (2.6–2.7) | 3.7 (3.5–3.7) | 3.6 (3.5–3.6) | 3.0 (2.7–3.4) | 3.1 (3.1–3.4) |
+
+nopCommerce, 3 runs:
+
+| s | stock | now | now, bodies bound on one thread | now with PGO on | stock with PGO off |
+|---|---|---|---|---|---|
+| whole check, wall | 12 (12–12) | 14 (14–14) | 14 (14–14) | 13 (13–13) | 14 (14–15) |
+| whole check, CPU | 38 (38–39) | 42 (41–43) | 43 (42–43) | 40 (40–43) | 39 (38–40) |
+| worker peak, MB |  | 2736 (2442–3080) | 2623 (2353–3090) | 2687 (2640–2691) |  |
+| all projects: read | 1.3 (1.1–1.4) | 1.1 (1.1–1.6) | 1.4 (1.3–2.5) | 1.2 (1.0–1.3) | 1.5 (1.3–1.6) |
+| all projects: generate | 3.8 (3.7–4.6) | 4.6 (4.6–5.4) | 4.7 (4.6–5.4) | 4.6 (4.5–7.6) | 4.5 (4.3–4.5) |
+| all projects: declare | 3.3 (3.0–3.5) | 6.1 (3.1–12) | 9.9 (9.2–9.9) | 2.9 (2.7–5.5) | 3.6 (3.6–3.6) |
+| all projects: bodies | 7.7 (7.5–7.8) | 9.1 (8.8–9.1) | 9.2 (8.6–9.3) | 7.9 (7.6–8.2) | 9.3 (9.0–9.4) |
+| all projects: reference | 1.2 (1.0–1.3) | 0.6 (0.6–0.6) | 0.6 (0.6–0.8) | 0.5 (0.5–0.7) | 0.9 (0.9–1.1) |
+| Nop.Web: bodies | 3.5 (3.4–3.6) | 4.0 (3.7–4.4) | 4.1 (3.8–4.6) | 3.7 (3.5–3.9) | 4.2 (3.9–4.2) |
+| Nop.Web: generate | 2.9 (2.8–3.4) | 3.6 (3.4–3.6) | 3.4 (3.4–3.5) | 3.3 (3.2–3.5) | 3.4 (3.4–3.4) |
+| Nop.Plugin.Payments.PayPalCommerce: declare |  | 3.1 (3.1–3.1) | 3.3 (3.1–3.6) |  |  |
+| Nop.Plugin.Misc.Zettle: declare |  |  | 3.3 (3.2–3.5) | 3.0 (3.0–3.0) |  |
+| Nop.Plugin.Tax.Avalara: declare |  | 3.1 (3.1–3.1) | 3.5 (3.5–3.5) |  |  |
+| Nop.Plugin.Misc.RFQ: declare |  |  | 3.5 (3.5–3.5) |  |  |
+| Nop.Plugin.Payments.PayPalCommerce: generate |  |  |  | 3.2 (3.2–3.2) |  |
+| Nop.Tests: declare |  | 3.2 (3.2–3.2) |  |  |  |
+
+Wasabi Wallet, 3 runs:
+
+| s | stock | now | now, bodies bound on one thread | now with PGO on | stock with PGO off |
+|---|---|---|---|---|---|
+| whole check, wall | 11 (11–11) | 3.8 (3.7–3.8) | 3.8 (3.8–4.0) | 7.0 (7.0–7.3) | 4.7 (3.9–4.7) |
+| whole check, CPU | 36 (35–36) | 13 (13–13) | 13 (13–14) | 24 (24–25) | 16 (13–16) |
+| worker peak, MB |  | 705 (687–833) | 708 (688–723) | 705 (680–878) |  |
+| all projects: read | 0.9 (0.9–1.0) | 0.4 (0.4–0.5) | 0.5 (0.4–0.7) | 1.3 (1.3–1.5) | 0.4 (0.3–0.5) |
+| all projects: generate | 1.4 (1.3–1.6) | 0.6 (0.6–0.8) | 0.6 (0.6–0.6) | 1.8 (1.8–2.0) | 0.5 (0.4–0.6) |
+| all projects: declare | 1.2 (1.1–1.2) | 0.6 (0.4–0.7) | 0.6 (0.5–0.8) | 1.5 (1.2–2.1) | 0.6 (0.4–0.6) |
+| all projects: bodies | 7.9 (7.9–8.0) | 3.0 (2.7–3.1) | 3.0 (2.8–3.2) | 5.9 (5.4–6.9) | 3.5 (3.1–3.5) |
+| all projects: reference | 1.2 (1.2–1.2) | 0.4 (0.4–0.4) | 0.4 (0.4–0.5) | 0.7 (0.7–0.8) | 0.3 (0.3–0.5) |
+
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5796 X64; 2026-12-27. Data: `profiling/results/firstcheck/phases.tsv`, passport next to it.
+<!-- end -->
 
 ## Every case an agent waits for
 
