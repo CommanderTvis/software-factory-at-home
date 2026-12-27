@@ -106,8 +106,8 @@ internal static class Page
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, split);
-            body += $"<section><h2 id=\"{subject["id"]}\">{Escape((string)subject["label"]!)}</h2><p>{Escape((string)subject["about"]!).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}"
-                + $"<h3 id=\"tests\">Change the code, build it, run one test</h3><div class=\"chart\">{Bars(data)}</div>{Legend}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!)}"
+            body += $"<section><h2 id=\"{subject["id"]}\">{Escape((string)subject["label"]!)}</h2><h3 id=\"tests\" class=\"subtitle\">Change the code, build it, run one test</h3><p>{Escape((string)subject["about"]!).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}"
+                + $"<div class=\"chart\">{Bars(data)}</div>{Legend}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!).Replace($"conditions\">{Escape((string)subject["project"]!)},", $"conditions\"><a href=\"{Escape((string)subject["url"]!)}\">{Escape((string)subject["project"]!)}</a>,")}"
                 + $"<details><summary>All numbers and how they were measured</summary><h4>All runs</h4><p class=\"note\">Medians. Memory is the total of all processes that work for the agents. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data)}"
                 + $"<h4>Price on AWS</h4><p class=\"note\">{contents["machines"]!["aws"]!["name"]}, on demand in {contents["machines"]!["aws_region"]}, ${contents["machines"]!["aws"]!["hour"]} an hour on {contents["machines"]!["aws_date"]}. We multiply it by the processor time of the builds and tests. Agents are not included.</p>{Origin(passport)}</details></section>";
             cloud = Cloud(data);
@@ -283,31 +283,61 @@ internal static class Page
 
     private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The time is until the later agent has its answer. The memory is the most that all processes took together.</p>";
 
-    /// <summary>Пара полос на каждый случай: сколько ждать сборку и сколько сам тест.</summary>
+    /// <summary>
+    /// Пара полос на каждый случай: сколько ждать сборку и сколько сам тест. Слева видно, кто кого просит: у стока у каждого агента свой
+    /// компилятор, у нас все агенты приходят в один.
+    /// </summary>
     private static string Bars(Dictionary<(string Way, string Step), Measured> data)
     {
-        const double left = 210, after = 160, height = 26;
+        const double left = 130, after = 160, height = 26;
         var scale = (Width - left - after) / Cases.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Seconds).Max();
         var y = 24.0;
         var parts = "";
         foreach (var (step, title) in Cases)
         {
             parts += Text(0, y, title, "way");
-            y += 14;
+            y += 12;
+            var agents = step.StartsWith("both", StringComparison.Ordinal) ? 2 : 1;
             var times = Judge([.. Ways.Select(way => data[(way.Name, step)].Seconds)]);
             foreach (var (way, style) in Ways.Zip(times))
             {
                 var run = data[(way.Name, step)];
-                double build = (run.Seconds - run.Tests) * scale, all = run.Seconds * scale, line = y + height / 2 + 5;
-                parts += Text(0, line, way.Title, way.Name == Own ? "own" : "")
-                    + $"<rect class=\"build\" x=\"{left:F1}\" y=\"{y:F1}\" width=\"{build:F1}\" height=\"{height:F0}\"/><rect class=\"test\" x=\"{left + build + 2:F1}\" y=\"{y:F1}\" width=\"{all - build - 2:F1}\" height=\"{height:F0}\"/>"
-                    + $"<text x=\"{left + all + 10:F1}\" y=\"{line:F1}\"><tspan class=\"value {style}\">{Seconds(run.Seconds)}</tspan><tspan class=\"label\" dx=\"10\">{Number(run.Megabytes / 1000, 1)} GB</tspan></text>";
-                y += height + 6;
+                double build = (run.Seconds - run.Tests) * scale, all = run.Seconds * scale, bar = y + 24, group = agents == 2 ? 80 : 58;
+                var middle = bar + height / 2;
+                for (var agent = 0; agent < agents; agent++)
+                {
+                    var from = agents == 1 ? middle : middle + (agent == 0 ? -19 : 19);
+                    var to = way.Name == Own ? middle : from;
+                    parts += Agent(18, from) + Flow(36, from, 82, to);
+                    if (way.Name != Own)
+                        parts += Compiler(100, from, way.Name);
+                }
+                if (way.Name == Own)
+                    parts += Compiler(100, middle, way.Name);
+                parts += Text(left, y + 14, way.Title, way.Name == Own ? "own" : "")
+                    + $"<rect class=\"build\" x=\"{left:F1}\" y=\"{bar:F1}\" width=\"{build:F1}\" height=\"{height:F0}\"/><rect class=\"test\" x=\"{left + build + 2:F1}\" y=\"{bar:F1}\" width=\"{all - build - 2:F1}\" height=\"{height:F0}\"/>"
+                    + $"<text x=\"{left + all + 10:F1}\" y=\"{middle + 5:F1}\"><tspan class=\"value {style}\">{Seconds(run.Seconds)}</tspan><tspan class=\"label\" dx=\"10\">{Number(run.Megabytes / 1000, 1)} GB</tspan></text>";
+                y += group + 8;
             }
-            y += 40;
+            y += 32;
         }
-        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {Width:F0} {y - 34:F0}\" width=\"100%\" role=\"img\" aria-label=\"Seconds until the code is built and one test has passed\">{parts}</svg>";
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {Width:F0} {y - 26:F0}\" width=\"100%\" role=\"img\" aria-label=\"Seconds until the code is built and one test has passed\">"
+            + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker></defs>"
+            + $"{parts}</svg>";
     }
+
+    /// <summary>Значок агента, голова робота.</summary>
+    private static string Agent(double x, double y) =>
+        $"<g class=\"agent\" transform=\"translate({x:F1} {y + 3:F1}) scale(.85)\"><rect x=\"-14\" y=\"-10\" width=\"28\" height=\"21\" rx=\"6\"/><path d=\"M0,-10V-16M-18,-3V4M18,-3V4M-5,6H5\"/>"
+        + "<circle cx=\"0\" cy=\"-18\" r=\"2\"/><circle cx=\"-6\" cy=\"-1\" r=\"2\"/><circle cx=\"6\" cy=\"-1\" r=\"2\"/></g>";
+
+    private static string Flow(double x1, double y1, double x2, double y2)
+    {
+        var middle = (x1 + x2) / 2;
+        return $"<path class=\"flow\" d=\"M{x1:F1},{y1:F1}C{middle:F1},{y1:F1} {middle:F1},{y2:F1} {x2:F1},{y2:F1}\" marker-end=\"url(#head)\"/>";
+    }
+
+    private static string Compiler(double x, double y, string run) => $"<g transform=\"translate({x:F1} {y:F1}) scale(1.2)\">{Icon(run)}</g>";
 
     /// <summary>Значок компилятора, 20 на 20 вокруг нуля: стандартный — шестерёнка, наш демон — дом с фабричной трубой.</summary>
     private static string Icon(string run) => run.StartsWith("sfah", StringComparison.Ordinal)
@@ -360,6 +390,7 @@ internal static class Page
         .chart{overflow-x:auto}.bench{min-width:860px}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
         .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}
+        .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .icon,.bench .icon.own{fill:none}
         .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
