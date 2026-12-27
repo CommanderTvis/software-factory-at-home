@@ -160,13 +160,8 @@ internal static class Page
     private static double Rough(double value) => Math.Pow(10, Math.Floor(Math.Log10(value))) is var unit ? Math.Round(value / unit) * unit : value;
 
     /// <summary>Что видно на графике: числа из данных, причины и слабое место.</summary>
-    private static string Reading(Dictionary<(string Way, string Step), Measured> data)
-    {
-        Measured stock = data[(Stock, "both-again")], own = data[(Own, "both-again")], low = data[(Stock, "second-public")], lowOwn = data[(Own, "second-public")];
-        return $"<p>The test itself takes about {Number(own.Tests)} seconds in every case, because nopCommerce first installs a shop into a database. No build tool can change that. Without the test, two agents wait {Seconds(own.Seconds - own.Tests)} for their builds instead of {Seconds(stock.Seconds - stock.Tests)}.</p>"
-            + "<p>After an edit, Software Factory at Home does not start MSBuild. In a new worktree, it takes most of what has not changed from the other one.</p>"
-            + $"<p><b>The weak spot is a new public method in a project that all others use.</b> Almost everything has to be compiled again, and we save little: {Seconds(lowOwn.Seconds)} instead of {Seconds(low.Seconds)}. We are working on it.</p>";
-    }
+    private static string Reading(Dictionary<(string Way, string Step), Measured> data) =>
+        $"<p class=\"note\">The weak spot is a new public method in a project that all others use: {Seconds(data[(Own, "second-public")].Seconds)} instead of {Seconds(data[(Stock, "second-public")].Seconds)}.</p>";
 
     /// <summary>
     /// Память на n worktree сразу: постоянная часть и добавка за каждый, МБ. Добавка измерена: насколько два агента сразу занимают больше одного.
@@ -284,7 +279,7 @@ internal static class Page
     private static string Text(double x, double y, string value, string style, string anchor = "start") =>
         $"<text class=\"{style}\" x=\"{x:F1}\" y=\"{y:F1}\" text-anchor=\"{anchor}\">{Escape(value)}</text>";
 
-    private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The time is until the later agent has its answer. The memory is the most that all processes took together.</p>";
+    private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul>";
 
     /// <summary>
     /// Пара полос на каждый случай: сколько ждать сборку и сколько сам тест. Слева видно, кто кого просит: у стока у каждого агента свой
