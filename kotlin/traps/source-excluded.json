@@ -1,0 +1,15 @@
+{
+  "why": "The source set excludes files by a pattern. The new file matches it, and the plan was asked for before the file existed.",
+  "before": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\nextensions.configure<KotlinJvmProjectExtension> {\n    sourceSets.named(\"main\") { kotlin.exclude(\"**/Draft*\") }\n}\n"
+    }
+  ],
+  "edit": [
+    {
+      "file": "logic/src/main/kotlin/logic/Draft.kt",
+      "to": "package logic\n\nval draft: Int = \"\"\n"
+    }
+  ]
+}

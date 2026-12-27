@@ -15,6 +15,7 @@ if (gradle.parent == null) {
                     def unit = [name: compilation.compileKotlinTaskName, test: !isMain(compilation), error: null]
                     unit.path = (project.path == ':' ? ':' : project.path + ':') + unit.name
                     unit.roots = compilation.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }*.path.unique()
+                    unit.filtered = filtered(project.tasks.getByName(unit.name), compilation.allKotlinSourceSets*.kotlin)
                     // У тестов нужны только папки исходников: их правки не меняют план и не входят в проверку.
                     if (!unit.test) {
                         try {
@@ -144,6 +145,32 @@ def silent(project, task) {
         if (next.actions.isEmpty()) queue.addAll(next.taskDependencies.getDependencies(next))
     }
     return seen.findAll { !it.actions.isEmpty() && !it.outputs.hasOutput && !it.class.name.startsWith('org.jetbrains.kotlin.gradle.') && !it.class.name.startsWith('org.gradle.kotlin.dsl.') }
+}
+
+/**
+ * Отбирает ли сборка исходники сама. Тогда набор файлов знает только Gradle, и после правки в этих папках план надо спрашивать заново.
+ * По умолчанию у набора только расширения файлов. Чего прочитать не удалось, считаем отбором.
+ */
+def filtered(task, sets) {
+    try {
+        def own = [task] + sets.collectMany { [it, it.filter] }
+        if (own.any { !it.excludes.isEmpty() || it.includes.any { !(it ==~ /\*\*\/\*\.\w+/) } }) return true
+        def patterns = sets*.filter + sets.collect { field(it, 'patterns') } + [field(task, 'patternFilterable') ?: field(task, 'sourceFiles')]
+        return patterns.any { it.hasProperty('excludeSpecs') && (!it.excludeSpecs.isEmpty() || !it.includeSpecs.isEmpty()) }
+    } catch (Exception unknown) {
+        return true
+    }
+}
+
+def field(object, name) {
+    for (def type = object.class; type != null; type = type.superclass) {
+        def field = type.declaredFields.find { it.name == name }
+        if (field != null) {
+            field.accessible = true
+            return field.get(object)
+        }
+    }
+    return null
 }
 
 /** Внутреннее свойство плагина: к имени таких методов компилятор Kotlin дописывает имя модуля. */

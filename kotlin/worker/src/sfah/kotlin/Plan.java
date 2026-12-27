@@ -70,7 +70,9 @@ final class Plan {
 
     /** Папки исходников всех компиляций, тестовых тоже: правка .kt и .java в них план не меняет. */
     static List<String> sourceRoots(List<Map<String, Object>> raw, String root) {
-        return raw.stream().flatMap(unit -> Json.strings(unit.get("roots")).stream()).map(r -> relative(r, root)).distinct().toList();
+        // Папка, из которой сборка берёт не всё, сюда не входит: любая правка в ней задаёт вопрос о плане заново.
+        var chosen = raw.stream().filter(unit -> Boolean.TRUE.equals(unit.get("filtered"))).flatMap(unit -> Json.strings(unit.get("roots")).stream()).toList();
+        return raw.stream().flatMap(unit -> Json.strings(unit.get("roots")).stream()).filter(r -> !chosen.contains(r)).map(r -> relative(r, root)).distinct().toList();
     }
 
     private static void add(Map<String, Object> raw, Map<String, Map<String, Object>> byPath, Map<String, String> outputs, String root,
