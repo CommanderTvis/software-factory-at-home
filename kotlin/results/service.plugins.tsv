@@ -1,0 +1,21 @@
+rule	edit	run	ms	how
+off	body	1	1906	:compileKotlin: partial: 1 (copy 354, compiler 1083 ms)
+off	api	1	1907	:compileKotlin: partial: 1 (copy 357, compiler 1089 ms)
+off	body	2	1859	:compileKotlin: partial: 1 (copy 369, compiler 1062 ms)
+off	api	2	1880	:compileKotlin: partial: 1 (copy 315, compiler 1037 ms)
+off	body	3	1855	:compileKotlin: partial: 1 (copy 426, compiler 993 ms)
+off	api	3	1884	:compileKotlin: partial: 1 (copy 408, compiler 921 ms)
+off	body	4	2186	:compileKotlin: partial: 1 (copy 284, compiler 1362 ms)
+off	api	4	2362	:compileKotlin: partial: 1 (copy 380, compiler 1438 ms)
+off	body	5	2302	:compileKotlin: partial: 1 (copy 371, compiler 1362 ms)
+off	api	5	2129	:compileKotlin: partial: 1 (copy 283, compiler 1338 ms)
+on	body	1	2487	:compileKotlin: partial: 1 (copy 389, compiler 1657 ms)
+on	api	1	37515	:compileKotlin: full: a compiler plugin and an edit that other files can see
+on	body	2	2145	:compileKotlin: partial: 1 (copy 410, compiler 1270 ms)
+on	api	2	37413	:compileKotlin: full: a compiler plugin and an edit that other files can see
+on	body	3	1986	:compileKotlin: partial: 1 (copy 302, compiler 1228 ms)
+on	api	3	32909	:compileKotlin: full: a compiler plugin and an edit that other files can see
+on	body	4	2211	:compileKotlin: partial: 1 (copy 300, compiler 1329 ms)
+on	api	4	34330	:compileKotlin: full: a compiler plugin and an edit that other files can see
+on	body	5	2148	:compileKotlin: partial: 1 (copy 321, compiler 1184 ms)
+on	api	5	33509	:compileKotlin: full: a compiler plugin and an edit that other files can see

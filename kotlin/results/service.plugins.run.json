@@ -1,0 +1,40 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T17:17Z",
+      "command": "mise run kotlin:plugins -- --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "scripts/lib/KotlinWorker.cs": "3a51b21b108e28557c13e7763c1cd4b88b7ddf82",
+        "kotlin/plugins.cs": "78baf49871a7d39230b1a4d1e11e53a2847ba247",
+        "kotlin/lib": "0669e3ffcd140395fef12a9f584f39a17cc48803",
+        "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
+        "kotlin/worker": "4487665fac30f9dc88bfe075181f66df532d4166",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "service": "https://github.com/ministryofjustice/hmpps-approved-premises-api@86570b99f3f0b082d08cd2e979f29668c6aef363"
+      },
+      "program": {
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "kotlin/lib/Gradle.cs": "1436151f548746b3575919b6f99df1ccb7d12993",
+        "kotlin/lib/Subjects.cs": "6d0a6670b69f07225e96423d91909d9ec4f3d5a8",
+        "kotlin/plugins.cs": "78baf49871a7d39230b1a4d1e11e53a2847ba247",
+        "kotlin/worker/Worker.cs": "4e952a4bdeed34750f9210d6b9a98c0ffa9f96ca",
+        "scripts/lib/Host.cs": "497af1a044e19da2700b8d179fc41e06cdcb37c1",
+        "scripts/lib/KotlinWorker.cs": "3a51b21b108e28557c13e7763c1cd4b88b7ddf82",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "threads": "4"
+    }
+  ],
+  "files": {
+    "service.plugins.tsv": "e18a0cc732ff863e7956535380044177c41e6aaa49e8369b9fc337192ddcf688"
+  }
+}
