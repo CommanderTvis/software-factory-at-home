@@ -27,7 +27,7 @@ In MudBlazor with analyzers {{razor-live}} MB are live at the end of the bodies,
 | 4 | `05`: file text at one byte per character | {{peak:roslyn-patches:p125-5}} ({{range:roslyn-patches:p125-5}}) with 01 and 02 | {{time:roslyn-patches:p125-5}} | medium, low |
 | 5 | `04`: release bodies as IL is written | {{peak:roslyn-patches:p124-5}} ({{range:roslyn-patches:p124-5}}) with 01 and 02 | {{time:roslyn-patches:p124-5}} | small, medium |
 
-The contribution of 02, 04 and 05 to the peak is at the edge of the spread. Patch 02 lowers CPU use by {{cpu-02}}%. The outcome of a repeated series, {{runs}} runs each:
+Of 02–05 only 03 lowered the peak by more than the spread; 02, 04 and 05 did not. Patch 02 lowers CPU use by {{cpu-02}}%. The outcome of a repeated series, {{runs}} runs each:
 
 | Project | Stock | Patches 01–06 | Patches and small generation 0 |
 |---|---|---|---|
@@ -35,13 +35,13 @@ The contribution of 02, 04 and 05 to the peak is at the edge of the spread. Patc
 | MudBlazor | {{peak:peak:mudblazor stock}} MB ({{range:peak:mudblazor stock}}), {{time:peak:mudblazor stock}} s | {{peak:peak:mudblazor patched}} MB ({{range:peak:mudblazor patched}}), {{time:peak:mudblazor patched}} s | {{peak:peak:mudblazor patched, малое поколение 0}} MB ({{range:peak:mudblazor patched, малое поколение 0}}), {{time:peak:mudblazor patched, малое поколение 0}} s |
 | OrchardCore, {{orchard-projects}} projects, one server | {{peak:peak:orchard stock}} MB ({{range:peak:orchard stock}}), {{seconds:peak:orchard stock}} s | {{peak:peak:orchard patched}} MB ({{range:peak:orchard patched}}), {{seconds:peak:orchard patched}} s | {{peak:peak:orchard patched, малое поколение 0}} MB ({{range:peak:orchard patched, малое поколение 0}}), {{seconds:peak:orchard patched, малое поколение 0}} s |
 
-Alternating stock and patches one run at a time, MudBlazor gave {{razor-alternated-stock}} MB ({{razor-alternated-stock-range}}) stock and {{razor-alternated-patched}} MB ({{razor-alternated-patched-range}}) patched in {{razor-alternated-runs}} runs each, OrchardCore {{orchard-alternated-stock}} MB ({{orchard-alternated-stock-range}}) and {{orchard-alternated-patched}} MB ({{orchard-alternated-patched-range}}) in {{orchard-alternated-runs}}. "Small generation 0" is the ordinary GC without a background thread and with `GCgen0size` of 16 MB. On MudBlazor with patches it saves {{razor-small}} MB but takes {{razor-small-slower}}% longer (stock: {{razor-small-slower-stock}}%). It should be enabled only without analyzers.
+Alternating stock and patches one run at a time, MudBlazor gave {{razor-alternated-stock}} MB ({{razor-alternated-stock-range}}) stock and {{razor-alternated-patched}} MB ({{razor-alternated-patched-range}}) patched in {{razor-alternated-runs}} runs each, OrchardCore {{orchard-alternated-stock}} MB ({{orchard-alternated-stock-range}}) and {{orchard-alternated-patched}} MB ({{orchard-alternated-patched-range}}) in {{orchard-alternated-runs}}. "Small generation 0" is the ordinary GC without a background thread and with `GCgen0size` of 16 MB. On MudBlazor with patches it moves the median peak by {{razor-small}} MB, inside the spread, and takes {{razor-small-slower}}% longer (stock: {{razor-small-slower-stock}}%). It should be enabled only without analyzers.
 
 DLLs, PDBs, reference assemblies, XML and diagnostics matched stock byte for byte in all runs. In three OrchardCore projects only diagnostics were compared: their generator gives classes random names, and stock does not match itself. Roslyn's own tests were not run on the patches.
 
 ## What did not help
 
-`06` (release bodies as analysis proceeds) and `08` (bind again for analyzers) did not lower the peak on MudBlazor, nor did `07` (references through file mapping). `GCConserveMemory` 5 and one or two heaps instead of four stayed within the spread; `GCHeapAffinitizeMask` was not tested on its own. Without DATAS the peak grew to {{peak:roslyn-gc-stock:server-nodatas}} MB. One core lowers the stock peak by {{cpu1-lower}}% and slows it down by {{cpu1-slower}}%; with the patches one core gives {{peak:roslyn-patches:all-cpu1}} MB in {{seconds:roslyn-patches:all-cpu1}} s. The order of methods was not changed: after 01 a body lives only until its IL is generated.
+`06` (release bodies as analysis proceeds) and `08` (bind again for analyzers) did not lower the peak on MudBlazor, nor did `07` (references through file mapping). `GCConserveMemory` 5 and one or two heaps instead of four did not lower the peak; `GCHeapAffinitizeMask` was not tested on its own. Without DATAS the peak grew to {{peak:roslyn-gc-stock:server-nodatas}} MB. One core lowers the stock peak by {{cpu1-lower}}% and slows it down by {{cpu1-slower}}%; with the patches one core gives {{peak:roslyn-patches:all-cpu1}} MB in {{seconds:roslyn-patches:all-cpu1}} s. The order of methods was not changed: after 01 a body lives only until its IL is generated.
 
 ## What the daemon should keep
 
@@ -59,7 +59,7 @@ The gain is estimated from the time of the phase; reuse was not measured. Garbag
 
 ## Where to start
 
-Take patch 01: {{lines-01}} changed lines and {{removed-first-percent}}% of the peak. It concerns `sfah check` too, because the worker attaches the driver for suppressors alone in the same way; the effect in the worker has to be measured. There is one risk: a suppressor that needs a semantic model will bind the body again. Then add `malloc_trim` to the worker's `Trim` on Linux, and after that 03 and 02. Patches 04 and 05 give the last few per cent, 06–08 are not needed.
+Take patch 01: {{lines-01}} changed lines and {{removed-first-percent}}% of the peak. It concerns `sfah check` too, because the worker attaches the driver for suppressors alone in the same way; the effect in the worker has to be measured. There is one risk: a suppressor that needs a semantic model will bind the body again. Then add `malloc_trim` to the worker's `Trim` on Linux, and after that 03 and 02. Patches 04 and 05 add nothing measurable to the peak, 06–08 are not needed.
 
 This document is built from `profiling/memory/document.md` and `profiling/results/memory`, where a passport lies next to the data of each step. To measure again (Linux with cgroup v1, root, several hours), then to rebuild the document and to check it:
 
