@@ -37,7 +37,7 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 ## Where the incremental answer is not trusted
 
 - When it finds errors, the incremental compiler stops after the first round and may miss some. The caller either gets these first errors with a mark that the list may be incomplete, or asks for the full list, and then the module is compiled whole. An edit inside function bodies cannot break other files, so its list is always full.
-- It follows what the compiler itself reads, not what compiler plugins look at in other files. In a module with compiler plugins, an edit that other files can see compiles the module whole. An edit inside function bodies stays incremental. The cost is in [results.md](results.md#compiler-plugins-and-edits-other-files-can-see).
+- It follows what the compiler itself reads, not what compiler plugins look at in other files. In a module with compiler plugins, an edit that other files can see compiles the module whole. An edit inside function bodies stays incremental. The cost, measured with `mise run kotlin:plugins`, is in `results/service.plugins.tsv`: a new public function takes 34 s with the rule and 1.9 s without it.
 - It prints warnings only for the files it recompiled. The worker keeps the others from the earlier state.
 - If a library file is replaced under the same name, a new compiler instance is started: the old one keeps the previous file open.
 - If a source changes while it is being compiled, the answer is thrown away and the check starts again.
