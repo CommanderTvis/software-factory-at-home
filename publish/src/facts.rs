@@ -175,12 +175,15 @@ impl Facts {
 
     /// Пользуется ли сборка именем ветки: SDK кладёт его в эти свойства сам, без команды git.
     pub fn reads_branch(&self, root: &Path, dotnet: &Path, text: &str) -> io::Result<bool> {
-        let is_named = |text: &str| {
-            ["sourcebranchname", "repositorybranch"]
+        const NAMES: usize = 2;
+        let is_named = |text: &str, count: usize| {
+            // И чтение .git мимо команды: имя ветки лежит в .git/HEAD.
+            ["sourcebranchname", "repositorybranch", ".git/", ".git\\"]
                 .iter()
+                .take(count)
                 .any(|name| text.contains(name))
         };
-        if is_named(text) {
+        if is_named(text, usize::MAX) {
             return Ok(true);
         }
         let sdk = dotnet.parent().unwrap_or(Path::new("/"));
@@ -188,7 +191,10 @@ impl Facts {
             if !path.starts_with(root)
                 && !path.starts_with(sdk)
                 && path.is_file()
-                && is_named(&String::from_utf8_lossy(&fs::read(path)?).to_lowercase())
+                && is_named(
+                    &String::from_utf8_lossy(&fs::read(path)?).to_lowercase(),
+                    NAMES,
+                )
             {
                 return Ok(true);
             }
@@ -208,21 +214,7 @@ impl Facts {
 
     /// Команды git, которым важны только коммит и метки. Любая другая видит и ветку.
     pub fn git(&self) -> Option<bool> {
-        let lines: Vec<&str> = self
-            .commands
-            .iter()
-            .filter(|(task, _)| task == "Exec")
-            .flat_map(|(_, line)| line.lines())
-            .filter(|line| line.contains("git"))
-            .collect();
-        let is_git = |line: &&str| {
-            split(line).iter().any(|word| {
-                Path::new(word)
-                    .file_name()
-                    .is_some_and(|name| name == "git")
-            })
-        };
-        let lines: Vec<&str> = lines.into_iter().filter(is_git).collect();
+        let lines = self.git_lines();
         (!lines.is_empty()).then(|| {
             lines.iter().all(|line| {
                 ["git describe", "git rev-parse", "git log -1", "git status"]
@@ -232,6 +224,41 @@ impl Facts {
             })
         })
     }
+
+    /// Строки команд, где вызван git.
+    pub fn git_lines(&self) -> Vec<&str> {
+        self.commands
+            .iter()
+            .filter(|(task, _)| task == "Exec")
+            .flat_map(|(_, line)| line.lines())
+            .filter(|line| {
+                line.contains("git")
+                    && split(line).iter().any(|word| {
+                        Path::new(word)
+                            .file_name()
+                            .is_some_and(|name| name == "git")
+                    })
+            })
+            .collect()
+    }
+
+    /// Файлы ключей из команд компилятора, как там написано.
+    pub fn key_files(&self) -> BTreeSet<String> {
+        self.commands
+            .iter()
+            .flat_map(|(_, line)| split(line))
+            .filter_map(|word| {
+                word.strip_prefix("/keyfile:")
+                    .map(|name| name.replace('\\', "/"))
+            })
+            .collect()
+    }
+}
+
+/// Файл из пакета со ссылкой на исходники.
+pub fn is_link_package(path: &Path) -> bool {
+    path.strip_prefix(crate::publish::outside::packages())
+        .is_ok_and(|name| LINKS.iter().any(|known| is_package(name, known)))
 }
 
 /// Пакеты, задачи которых известны: они читают свои параметры и файлы, а не историю и часы.

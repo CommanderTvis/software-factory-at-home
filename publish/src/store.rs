@@ -11,12 +11,13 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::publish::commit::Question;
 use crate::publish::hashes::{Hashes, hash_file, hex, temporary, threads, write_whole};
 use crate::publish::outside::Needs;
 use crate::publish::planted;
 
 /// Меняется вместе со смыслом записи: старые записи тогда не читаются.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Чем не пользовались столько дней, удаляется.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
@@ -62,11 +63,18 @@ pub struct Record {
     /// Коммит дошёл до результата или его могла прочитать программа. Тогда запись годится только для него.
     pub commit: Option<String>,
     pub commit_reason: String,
+    /// Годится ли запись для нового коммита, если вписать в готовые файлы новые ответы git.
+    pub is_renewable: bool,
+    /// Вопросы к git, ответы на которые лежат в готовых файлах.
+    pub questions: Vec<Question>,
+    pub servers: String,
     pub stamps: Vec<Stamp>,
     /// Почему штамп нельзя вписать в готовые файлы. Пусто: можно.
     pub stamp_refusal: String,
-    /// Файлы результата, в которых он лежит.
+    /// Файлы результата, в которых лежит штамп или коммит.
     pub stamped: Vec<String>,
+    /// Ключи, которыми подписаны управляемые сборки среди них.
+    pub keys: Vec<String>,
     /// Почему результат годится только в той рабочей копии, где собран. Пусто: в любой.
     pub bound: String,
     /// Проект берёт время сборки с часов.

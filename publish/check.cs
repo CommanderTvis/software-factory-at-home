@@ -76,6 +76,24 @@ internal static class Cases
     /// <summary>Шаги случайных правок для записи: каждый сверен с чистой сборкой.</summary>
     public static readonly ConcurrentBag<string> Steps = [];
 
+    private const string Words = """
+        <root>
+          <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+          <resheader name="version"><value>2.0</value></resheader>
+          <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+          <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+          <data name="Hello"><value>hello</value></data>
+        </root>
+        """;
+
+    /// <summary>Проект спрашивает у git версию и пишет её в атрибут.</summary>
+    private static void Describe(Trial trial, string value) => trial.Edit("App/App.csproj", "<!-- extra -->", $"""
+        <Target Name="Describe" BeforeTargets="GetAssemblyAttributes">
+            <Exec Command="git describe --always --tags --abbrev=8" ConsoleToMsBuild="true"><Output TaskParameter="ConsoleOutput" PropertyName="Described" /></Exec>
+            <ItemGroup><AssemblyMetadata Include="Day" Value="{value}" /></ItemGroup>
+          </Target>
+        """);
+
     public static readonly Case[] All =
     [
         new("same", "present", false, trial =>
@@ -287,21 +305,50 @@ internal static class Cases
         {
             trial.Edit("App/App.csproj", "<!-- extra -->", """<ItemGroup><PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.1.1" PrivateAssets="All" /></ItemGroup>""");
             // И текстовые ресурсы: задача для них называет в журнале программу, которой не запускает.
-            trial.Write("Lib/Words.resx", """
-                <root>
-                  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
-                  <resheader name="version"><value>2.0</value></resheader>
-                  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
-                  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-                  <data name="Hello"><value>hello</value></data>
-                </root>
-                """);
+            trial.Write("Lib/Words.resx", Words);
             trial.Commit("link");
             trial.Miss();
             var other = trial.Worktree("other-longer-name");
             var answer = other.Hit();
             other.SameAs(trial);
             other.Verify(answer, Likeness.Moved);
+            trial.Commit("empty");
+            trial.Verify(trial.Both());
+        }),
+        // Ответ git становится только атрибутом, и новый коммит вписывается в готовое: в программу и в подписанную сборку с переводами.
+        new("commit-in-attributes", "signature", true, trial =>
+        {
+            Describe(trial, "$([System.String]::Copy('$(Described)').Replace('a', 'z').Trim())");
+            trial.Edit("Directory.Build.props", "<IncludeSourceRevisionInInformationalVersion>false", "<IncludeSourceRevisionInInformationalVersion>true");
+            File.Copy(Host.At("tests/signing.snk"), trial.At("signing.snk"));
+            trial.Edit("Lib/Lib.csproj", "<ItemGroup>", "<PropertyGroup><SignAssembly>true</SignAssembly><AssemblyOriginatorKeyFile>../signing.snk</AssemblyOriginatorKeyFile></PropertyGroup>\n  <ItemGroup>");
+            foreach (var name in new[] { "Lib/Words.resx", "Lib/Words.de.resx" })
+                trial.Write(name, Words);
+            trial.Commit("describe");
+            // Без буквы a поправленный ответ совпадает с началом полного коммита, который лежит рядом. С ней различаются.
+            trial.Commit(id => !id.Contains('a'));
+            trial.Miss();
+            trial.Commit(id => id.Contains('a'));
+            trial.Verify(trial.Hit(), Likeness.Renewed);
+            // Ответ другой длины не помещается.
+            trial.Tag("v1");
+            trial.Verify(trial.Miss());
+        }),
+        // Коммит внутри штампа, который дала команда: сменился только он, штамп остаётся каким был.
+        new("commit-inside-stamp", "nested", true, trial =>
+        {
+            Describe(trial, "$(Described)");
+            trial.Commit("describe");
+            trial.VersionStamp = $"2026-01-01+{trial.Head}";
+            trial.Miss();
+            trial.Commit("empty");
+            trial.Verify(trial.Hit(), Likeness.Renewed);
+        }),
+        new("commit-changed-by-project", "commit-use", true, trial =>
+        {
+            Describe(trial, "$([System.String]::Copy('$(Described)').Insert(3, '-'))");
+            trial.Commit("describe");
+            trial.Miss();
             trial.Commit("empty");
             trial.Verify(trial.Both());
         }),

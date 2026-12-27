@@ -13,6 +13,8 @@ internal enum Likeness
     Exact,
     /// <summary>В готовую программу вписан новый штамп: удостоверения в ней прежние.</summary>
     Stamped,
+    /// <summary>То же с новым коммитом. Файлы .pdb целиком от той сборки, которая дала код: в них лежит и текст атрибутов.</summary>
+    Renewed,
     /// <summary>Собрано в другой рабочей копии: пути исходников есть в отладочных сведениях, а от них зависит MVID и порядок методов.</summary>
     Moved,
 }
@@ -101,6 +103,21 @@ internal sealed class Trial
         Git("commit", "-q", "--allow-empty", "-m", name);
     }
 
+    /// <summary>Пустой коммит, начало которого подходит под условие: случай не должен зависеть от удачи.</summary>
+    public void Commit(Func<string, bool> isFit)
+    {
+        for (var number = 0; ; number++)
+        {
+            Git("commit", "-q", "--allow-empty", "-m", $"empty {number}");
+            if (isFit(Head))
+                return;
+        }
+    }
+
+    public string Head => Probe.Run("git", ["-C", Root, "rev-parse", "--short=8", "HEAD"]).Require().Trim();
+
+    public void Tag(string name) => Git("tag", name);
+
     public void Branch(string name) => Git("switch", "-q", "-c", name);
 
     /// <summary>Удаляет результаты: рабочая копия снова такая, как после клонирования.</summary>
@@ -179,13 +196,24 @@ internal sealed class Trial
         if (stock.Code == 0)
         {
             var clean = Files();
-            Guid? mvid = likeness == Likeness.Stamped ? Twins.Mvid(At("App/obj/Release/net11.0/linux-x64/App.dll")) : null;
+            // Штамп лежит только в главной сборке, а новый коммит SDK пишет в каждую.
+            string[] own = likeness switch
+            {
+                Likeness.Stamped => ["App/obj/Release/net11.0/linux-x64/App.dll"],
+                Likeness.Renewed => ["App/obj/Release/net11.0/linux-x64/App.dll", "Lib/obj/Release/net11.0/Lib.dll"],
+                _ => [],
+            };
+            var mvids = own.Length > 0 ? own.Select(name => Twins.Mvid(At(name))).ToArray() : null;
             Same("файлы", files.Keys, clean.Keys);
             foreach (var (name, (mode, data)) in clean)
             {
                 if (files[name].Mode != mode)
                     throw new Mismatch($"{name}: права {files[name].Mode}, у обычной сборки {mode}");
-                if (likeness != Likeness.Moved && Differs(files[name].Data, data, mvid) is { } where)
+                if (name.EndsWith(".resources.dll", StringComparison.Ordinal) && !Twins.IsSigned(files[name].Data))
+                    throw new Mismatch($"{name}: подпись строгого имени неверна");
+                if (likeness == Likeness.Renewed && name.EndsWith(".pdb", StringComparison.Ordinal))
+                    continue;
+                if (likeness != Likeness.Moved && Differs(files[name].Data, data, mvids) is { } where)
                     throw new Mismatch($"{name}: {where}");
             }
             Same("вывод программы", printed.Split('\n'), Start().Split('\n'));
@@ -207,12 +235,16 @@ internal sealed class Trial
 
     private string Start() => Probe.Run(At("out/App"), [], At("out"), seconds: 30).Require();
 
-    private static string? Differs(byte[] ours, byte[] clean, Guid? mvid)
+    /// <summary>Байты вокруг различия, чтобы понять, что это за место.</summary>
+    private static string Around(byte[] data, Span span) => string.Concat(data.AsSpan(Math.Max(0, span.Start - 60)..Math.Min(data.Length, span.Start + Math.Min(span.Length, 40) + 40))
+        .ToArray().Select(value => value is >= 32 and < 127 ? ((char)value).ToString() : $"<{value:x2}>"));
+
+    private static string? Differs(byte[] ours, byte[] clean, Guid[]? mvids)
     {
         if (Twins.Differences(ours, clean) is not { } spans)
             return $"{ours.Length} байт, у обычной сборки {clean.Length}";
-        var other = spans.FirstOrDefault(span => mvid is not { } known || !Twins.IsIdentity(clean, span, known));
-        return other.Length > 0 ? $"другие байты с {other.Start}, длина {other.Length}" : null;
+        var other = spans.FirstOrDefault(span => mvids is not { } known || !Twins.IsIdentity(clean, span, known));
+        return other.Length > 0 ? $"другие байты с {other.Start}, длина {other.Length}: {Around(ours, other)} вместо {Around(clean, other)}" : null;
     }
 
     private static void Same(string what, IEnumerable<string> ours, IEnumerable<string> clean)

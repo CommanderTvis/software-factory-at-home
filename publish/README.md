@@ -29,8 +29,8 @@ A stored result is used only if all of this equals the state in which it was bui
 - linker programs, system libraries (the package database of the system, `/usr/local`), user-wide NuGet and MSBuild files, and build files in the folders above the worktree
 - environment variables, apart from a list of those that describe the terminal. A variable that a project names always counts
 - the processor, because `IlcInstructionSet=native` depends on it
-- the commit, tags and addresses of the remotes, if the build runs git, uses a SourceLink package, or if the commit id is in the result
-- also the name of the branch, if a project uses `SourceBranchName` or `RepositoryBranch`, or if the build runs a program or a task from a package that we do not know. Every worktree has its own branch, so such a project is built once in each
+- the commit, tags and addresses of the remotes, if the build runs git, uses a SourceLink package, or if the commit id is in the result. Often a new commit can be written in, see below
+- also the name of the branch, if a project uses `SourceBranchName` or `RepositoryBranch` or names a file in `.git`, or if the build runs a program or a task from a package that we do not know. Every worktree has its own branch, so such a project is built once in each
 - the worktree path, if it is in the result outside of debug information
 
 Files are compared by content. A hash is remembered with size, inode, mode and both times of the file, so an edit that puts the old time back is still seen. The sources are read again after the files are in place.
@@ -43,7 +43,18 @@ A script may pass today's date and the commit as a property. No stored result wo
 - the new value has the same length
 - the old value is in the result only as the text of the attribute in a native program
 
-Otherwise the publish runs in full. The module id, the build id and the checksum of the `.dbg` file stay those of the build that made the code, so debuggers still find the symbols.
+Otherwise the publish runs in full. The module id, the build id and the checksum of the `.dbg` file stay those of the build that made the code: the code is the same, and debuggers still find its symbols.
+
+## New commits
+
+Many projects write the commit into the program: the SDK adds it to `InformationalVersion`, others run `git describe`. After a commit without edits the same questions are asked again, and the new answers replace the old ones in the finished files. This is done only if:
+
+- the build asked with `git describe` or `git rev-parse` and simple options, from a project file, and took the answer into one property
+- the property goes only into `AssemblyMetadata` or `InformationalVersion`, at most through `Replace`, `Trim`, `Substring`, `ToLower` or `ToUpper`
+- each answer is found in the files, the commit is there in no other form, and the new answer has the same length
+- the files with it are native programs or assemblies with translations, which contain no code. If those are signed, they are signed again with the key of the project, and only if the same calculation gives the signature of the untouched file
+
+Otherwise the publish runs in full. The first commit after a tag makes `git describe` longer, so it is a miss. Debug files stay as they are.
 
 ## A script with more steps
 
@@ -65,13 +76,13 @@ The second command opens the stand-in window several times and writes `publish/r
 - that a stored bundle put back by `sfah keep` passes `codesign --verify --deep --strict`
 - that a clone keeps the extended attributes in which `codesign` stores signatures of files that are not programs
 
-If the bundle step is too slow, the smallest change to such a script is one line in place of `mkdir`, `cp` and `codesign`: `sfah keep --from out --to App.app -- ./bundle.sh out App.app`.
+If a Mac shows that the bundle step is slow, one line may replace `mkdir`, `cp` and `codesign` in the script: `sfah keep --from out --to App.app -- ./bundle.sh out App.app`.
 
 ## Limits
 
 - An edit is a miss, and the stock build runs in full.
 - `publish` without `-o`, with `UseArtifactsOutput`, or with a target of its own is not stored.
-- A project that writes the time of day into the program gets the stored time back, and the answer says so.
+- A project that writes the time of day into the program gets the stored time back, and the answer says so. This is intended: otherwise such a project would never be reused.
 - A generator that reads the version attribute from the source and computes something from it would keep the old value. No check sees this.
 - `dotnet restore` in a clean folder asks the network again when the stored answer is older than a day, unless `NuGetAudit` is off and no version is floating.
 

@@ -30,13 +30,56 @@ internal static class Twins
     }
 
     /// <summary>
-    /// Лежит ли отрезок целиком в удостоверении сборки: build-id, сумма файла .dbg или MVID главной сборки. Их обычная сборка считает от
+    /// Лежит ли отрезок целиком в удостоверении сборки: build-id, сумма файла .dbg или MVID своей сборки. Их обычная сборка считает от
     /// содержимого вместе со штампом (MVID записан в метаданных программы), а готовая программа с новым штампом сохраняет прежние: по ним находят её отладочные сведения.
     /// </summary>
-    public static bool IsIdentity(byte[] program, Span span, Guid mvid) =>
-        program.AsSpan().StartsWith("\u007fELF"u8) && Identities(program, mvid).Any(known => span.Start >= known.Start && span.Start + span.Length <= known.Start + known.Length);
+    public static bool IsIdentity(byte[] program, Span span, Guid[] mvids) =>
+        (program.AsSpan().StartsWith("MZ"u8) ? Resources(program) : program.AsSpan().StartsWith("\u007fELF"u8) ? Identities(program, mvids) : []).Any(known => span.Start >= known.Start && span.Start + span.Length <= known.Start + known.Length);
 
-    private static IEnumerable<Span> Identities(byte[] program, Guid mvid)
+    /// <summary>
+    /// Удостоверение сборки с переводами: время в заголовке и MVID, а с ними сумма и подпись. Подпись обязана быть верной: см. IsSigned.
+    /// </summary>
+    private static IEnumerable<Span> Resources(byte[] assembly)
+    {
+        using var reader = new PEReader(new MemoryStream(assembly));
+        var headers = reader.PEHeaders;
+        yield return new Span(headers.CoffHeaderStartOffset + 4, 4);
+        yield return new Span(headers.PEHeaderStartOffset + 64, 4);
+        yield return Signature(headers);
+        var metadata = reader.GetMetadataReader();
+        yield return new Span(assembly.AsSpan().IndexOf(metadata.GetGuid(metadata.GetModuleDefinition().Mvid).ToByteArray()), 16);
+    }
+
+    private static Span Signature(PEHeaders headers)
+    {
+        var place = headers.CorHeader!.StrongNameSignatureDirectory;
+        return place.Size > 0 && headers.TryGetDirectoryOffset(place, out var at) ? new Span(at, place.Size) : default;
+    }
+
+    /// <summary>Верна ли подпись строгого имени: открытый ключ лежит в самой сборке.</summary>
+    public static bool IsSigned(byte[] assembly)
+    {
+        using var reader = new PEReader(new MemoryStream(assembly));
+        var headers = reader.PEHeaders;
+        var signature = Signature(headers);
+        if (signature.Length == 0)
+            return true;
+        var metadata = reader.GetMetadataReader();
+        var key = metadata.GetBlobBytes(metadata.GetAssemblyDefinition().PublicKey).AsSpan(12);
+        using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider();
+        rsa.ImportCspBlob(key.ToArray());
+        var data = (byte[])assembly.Clone();
+        data.AsSpan(headers.PEHeaderStartOffset + 64, 4).Clear();
+        var table = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+        var first = headers.SectionHeaders.Min(section => section.PointerToRawData);
+        var end = signature.Start + signature.Length;
+        byte[] signed = [.. data.AsSpan(0, table + 40 * headers.SectionHeaders.Length), .. data.AsSpan(first, signature.Start - first), .. data.AsSpan(end)];
+        var sign = data.AsSpan(signature.Start, signature.Length).ToArray();
+        Array.Reverse(sign);
+        return rsa.VerifyData(signed, sign, System.Security.Cryptography.HashAlgorithmName.SHA1, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+    }
+
+    private static IEnumerable<Span> Identities(byte[] program, Guid[] mvids)
     {
         foreach (var (name, start, length) in Sections(program))
         {
@@ -46,8 +89,9 @@ internal static class Twins
             else if (name == ".gnu_debuglink")
                 yield return new Span(start + length - 4, 4);
         }
-        for (int from = 0, at; (at = program.AsSpan(from).IndexOf(mvid.ToByteArray())) >= 0; from += at + 16)
-            yield return new Span(from + at, 16);
+        foreach (var mvid in mvids)
+            for (int from = 0, at; (at = program.AsSpan(from).IndexOf(mvid.ToByteArray())) >= 0; from += at + 16)
+                yield return new Span(from + at, 16);
     }
 
     /// <summary>MVID управляемой сборки.</summary>

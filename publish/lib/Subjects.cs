@@ -54,5 +54,7 @@ internal sealed record Subject(string Name, string Folder, string Edited, string
         Git(folder, "add", "-A", "-f");
         Git(folder, "commit", "-q", "-m", "SourceGit");
         Git(folder, "tag", "-a", "v2026.26", "-m", "v2026.26");
+        // Обычный день разработки: последняя метка позади. Первый коммит после метки удлиняет ответ git describe, и о нём в отчёте сказано отдельно.
+        Git(folder, "commit", "-q", "--allow-empty", "-m", "after the release");
     }
 }

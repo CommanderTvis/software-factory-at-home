@@ -4,12 +4,14 @@
 
 mod aside;
 mod command;
+mod commit;
 mod facts;
 mod hashes;
 mod keep;
 mod outside;
 mod stamp;
 mod store;
+mod strongname;
 mod tree;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -379,7 +381,15 @@ impl Session {
             ));
         }
         // Запись с тем же штампом отдаётся как есть, поэтому такие первыми.
-        candidates.sort_by_key(|(_, record)| record.stamps != self.stamps);
+        candidates.sort_by_key(|(_, record)| {
+            (
+                record.stamps != self.stamps,
+                record
+                    .commit
+                    .as_ref()
+                    .is_some_and(|commit| !self.is_commit(commit)),
+            )
+        });
         for (path, record) in candidates {
             if record.tree != tree {
                 let old = fs::read_to_string(path.with_extension("tree")).unwrap_or_default();
@@ -440,11 +450,14 @@ impl Session {
                 );
                 continue;
             }
-            if record.commit.as_ref().is_some_and(|commit| {
-                *commit != self.before.commit.tags
-                    && *commit != self.before.commit.all
-                    && !planted("commit")
-            }) {
+            let is_other_commit = record
+                .commit
+                .as_ref()
+                .is_some_and(|commit| !self.is_commit(commit))
+                && !planted("commit");
+            if is_other_commit
+                && (!record.is_renewable || record.servers != self.before.commit.servers)
+            {
                 miss(3, format!("another commit, and {}", record.commit_reason));
                 continue;
             }
@@ -470,8 +483,8 @@ impl Session {
                 continue;
             }
             let mut record = record;
-            if record.stamps != self.stamps {
-                if !record.stamp_refusal.is_empty() {
+            if record.stamps != self.stamps || is_other_commit {
+                if record.stamps != self.stamps && !record.stamp_refusal.is_empty() {
                     miss(
                         6,
                         format!(
@@ -482,13 +495,13 @@ impl Session {
                     );
                     continue;
                 }
-                match stamp::apply(&self.store, &record, &self.stamps, &self.folder.join("tmp")) {
+                match self.renew(&record, is_other_commit) {
                     Ok(stamped) => record = stamped,
                     Err(error) => {
                         miss(
                             6,
                             format!(
-                                "the new stamp cannot be written into the finished program: {error}"
+                                "the new stamp or commit cannot be written into the finished files: {error}"
                             ),
                         );
                         continue;
@@ -537,6 +550,53 @@ impl Session {
             return Ok(None);
         }
         Ok(first.map(|(_, reason)| reason))
+    }
+
+    /// Собрано ли для этого коммита.
+    fn is_commit(&self, commit: &str) -> bool {
+        commit == self.before.commit.tags || commit == self.before.commit.all
+    }
+
+    /// Та же запись с теперешними штампами и ответами git.
+    fn renew(&self, record: &Record, is_other_commit: bool) -> io::Result<Record> {
+        if record.stamps.len() != self.stamps.len() {
+            return Err(io::Error::other("there is another number of them"));
+        }
+        // Несменившиеся значения тоже участвуют: место внутри них не принадлежит другому, более короткому.
+        let mut changes: Vec<(String, String)> = record
+            .stamps
+            .iter()
+            .zip(&self.stamps)
+            .map(|(old, new)| (old.value.clone(), new.value.clone()))
+            .collect();
+        let mut questions = record.questions.clone();
+        let answers = if is_other_commit {
+            commit::answers(&questions, &self.root)?
+        } else {
+            questions
+                .iter()
+                .map(|question| question.value.clone())
+                .collect()
+        };
+        for (question, new) in questions.iter_mut().zip(answers) {
+            let old = std::mem::replace(&mut question.value, new.clone());
+            if question.is_unique {
+                changes.push((old, new));
+            }
+        }
+        let mut result = stamp::apply(
+            &self.store,
+            record,
+            &changes,
+            &self.root,
+            &self.folder.join("tmp"),
+        )?;
+        result.stamps.clone_from(&self.stamps);
+        result.questions = questions;
+        if is_other_commit {
+            result.commit = Some(self.before.commit.tags.clone());
+        }
+        Ok(result)
     }
 
     /// Ответ сети мог смениться: вышла новая версия под плавающий номер или у пакета нашли уязвимость. Сутки такой ответ считается прежним.
@@ -993,9 +1053,13 @@ impl Session {
             needs,
             commit: None,
             commit_reason: String::new(),
+            is_renewable: false,
+            questions: Vec::new(),
+            servers: self.before.commit.servers.clone(),
             stamps: self.stamps.clone(),
             stamp_refusal: String::new(),
             stamped: Vec::new(),
+            keys: commit::keys(&facts, &self.root),
             bound: String::new(),
             reads_clock: [
                 "datetime]::",
@@ -1077,9 +1141,17 @@ impl Session {
             self.save_state()?;
         }
         let _ = self.store.clean();
+        let nothing = String::new();
         for (what, why) in [
             ("in other worktrees", &record.bound),
-            ("for another commit", &record.commit_reason),
+            (
+                "for another commit",
+                if !record.is_renewable {
+                    &record.commit_reason
+                } else {
+                    &nothing
+                },
+            ),
             ("with another stamp", &record.stamp_refusal),
         ] {
             if !why.is_empty() {
@@ -1109,14 +1181,31 @@ impl Session {
         Ok(names)
     }
 
-    /// Ищет в готовых файлах путь рабочей копии и коммит.
+    /// Ищет в готовых файлах путь рабочей копии, штампы и коммит.
     fn trace(&self, record: &mut Record, facts: &Facts, base: &Path) -> io::Result<()> {
         let root = self.root.to_string_lossy();
-        let head = &self.before.commit.head[..7];
+        let keys: Vec<Vec<u8>> = record
+            .keys
+            .iter()
+            .map(|name| fs::read(self.root.join(name)))
+            .collect::<io::Result<_>>()?;
+        let sdk = self.real.parent().unwrap();
+        let mut questions = commit::questions(facts, &self.before.tree, &self.root, sdk)?;
+        let heads: Vec<String> = tree::trees(&self.root)?
+            .iter()
+            .map(|tree| Ok(Commit::read_head(tree)?[..7].to_owned()))
+            .collect::<io::Result<_>>()?;
+        let stamps: Vec<&str> = self
+            .stamps
+            .iter()
+            .map(|stamp| stamp.value.as_str())
+            .collect();
         let mut has_commit = None;
+        let (mut refusal, mut found) = (None, BTreeSet::new());
         for file in &record.files {
             let data = fs::read(base.join(&file.name))?;
-            if record.bound.is_empty() && !facts::is_symbols(&file.name) {
+            let is_symbols = facts::is_symbols(&file.name);
+            if record.bound.is_empty() && !is_symbols {
                 let debug = facts::debug_paths(&data);
                 if facts::places(&data, &root)
                     .iter()
@@ -1125,20 +1214,61 @@ impl Session {
                     record.bound = format!("{} contains the path of its worktree", file.name);
                 }
             }
-            match stamp::stamped(&self.stamps, &file.name, &data) {
-                Ok(true) => record.stamped.push(file.name.clone()),
-                Ok(false) => {}
+            let mut is_stamped = false;
+            match stamp::stamped(&stamps, &file.name, &data, &keys) {
+                Ok(is_found) => is_stamped = is_found,
                 Err(reason) => record.stamp_refusal = reason,
             }
-            if has_commit.is_none() && stamp::outside_of_stamps(&data, head, &self.stamps) {
+            let has_head = |values: &[&str]| {
+                heads
+                    .iter()
+                    .any(|head| stamp::outside_of_stamps(&data, head, values))
+            };
+            if has_commit.is_none() && has_head(&stamps) {
                 has_commit = Some(file.name.clone());
+            }
+            // Отладочные сведения остаются от сборки, которая дала код: их коммит называет те же исходники.
+            if let (Ok(questions), false) = (&questions, is_symbols) {
+                let values: Vec<&str> = questions
+                    .iter()
+                    .filter(|question| question.is_unique)
+                    .map(|question| question.value.as_str())
+                    .collect();
+                for place in stamp::find(&data, &values) {
+                    found.insert(values[place.value].to_owned());
+                }
+                match stamp::stamped(&values, &file.name, &data, &keys) {
+                    Ok(is_found) => is_stamped |= is_found,
+                    Err(reason) => refusal = Some(reason),
+                }
+                if has_head(&[stamps.as_slice(), &values].concat()) {
+                    refusal = Some(format!("{} contains it in another form", file.name));
+                }
+            }
+            if is_stamped {
+                record.stamped.push(file.name.clone());
+            }
+        }
+        if let Ok(all) = &mut questions {
+            // Коммит, который SDK никуда не вписал, спрашивать незачем. А потерянный ответ значит, что мы посчитали его иначе, чем MSBuild.
+            all.retain(|question| {
+                question.arguments != ["rev-parse", "HEAD"]
+                    || !question.steps.is_empty()
+                    || found.contains(&question.value)
+            });
+            if let Some(lost) = all
+                .iter()
+                .find(|question| question.is_unique && !found.contains(&question.value))
+            {
+                refusal = Some(format!("{} is in none of the files", lost.value));
             }
         }
         let commit = &self.before.commit;
-        let (value, reason) = if record.needs.is_opaque {
+        let (value, reason, is_answered) = if record.needs.is_opaque {
             (
                 Some(&commit.all),
                 "a program or task of the build may have read it".to_owned(),
+                false,
             )
         } else if facts.reads_branch(&self.root, &self.real, &self.before.tree.text)?
             && !planted("branch")
@@ -1146,24 +1276,41 @@ impl Session {
             (
                 Some(&commit.all),
                 "the build uses the name of the branch".to_owned(),
+                false,
             )
-        } else if let Some(is_simple) = facts.git() {
+        } else if facts.git() == Some(false) {
+            (Some(&commit.all), "the build runs git".to_owned(), false)
+        } else if facts.git().is_some() {
+            (Some(&commit.tags), "the build runs git".to_owned(), true)
+        } else if let Some(name) = has_commit {
             (
-                Some(if is_simple { &commit.tags } else { &commit.all }),
-                "the build runs git".to_owned(),
+                Some(&commit.tags),
+                format!("{name} contains the commit id"),
+                true,
             )
         } else if facts.links_sources() {
             (
                 Some(&commit.tags),
                 "SourceLink may have written the commit id".to_owned(),
+                true,
             )
-        } else if let Some(name) = has_commit {
-            (Some(&commit.tags), format!("{name} contains the commit id"))
         } else {
-            (None, String::new())
+            (None, String::new(), false)
         };
         record.commit = value.cloned();
         record.commit_reason = reason;
+        if is_answered {
+            match (questions, refusal) {
+                (Ok(questions), None) => {
+                    record.is_renewable = true;
+                    record.questions = questions;
+                }
+                (Err(refusal), _) | (_, Some(refusal)) => {
+                    record.commit_reason += ", and ";
+                    record.commit_reason += &refusal;
+                }
+            }
+        }
         Ok(())
     }
 }

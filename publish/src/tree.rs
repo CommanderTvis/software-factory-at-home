@@ -251,6 +251,11 @@ pub fn is_source(name: &str) -> bool {
     CODE.contains(&kind.as_str()) || RULES.contains(&kind.as_str())
 }
 
+/// Файл проекта или правил MSBuild.
+pub fn is_rule(name: &str) -> bool {
+    RULES.contains(&extension(Path::new(name)).as_str())
+}
+
 /// Может ли файл, которого git не хранит, повлиять на восстановление пакетов.
 pub fn is_for_restore(name: &str) -> bool {
     let kind = extension(Path::new(name));
@@ -314,7 +319,7 @@ pub fn name_from(root: &Path, path: &Path) -> String {
     }
 }
 
-fn git(root: &Path, arguments: &[&str]) -> io::Result<Vec<u8>> {
+pub fn git(root: &Path, arguments: &[&str]) -> io::Result<Vec<u8>> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -340,8 +345,8 @@ fn git_list(root: &Path, arguments: &[&str]) -> io::Result<Vec<PathBuf>> {
         .collect())
 }
 
-/// Чего git не хранит: папки целиком и отдельные файлы. У подмодуля свои правила, поэтому он спрашивается отдельно.
-fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
+/// Корень рабочей копии и все подмодули в нём.
+pub fn trees(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut trees = vec![root.to_path_buf()];
     if root.join(".gitmodules").is_file() {
         let list = String::from_utf8_lossy(&git(
@@ -357,6 +362,12 @@ fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
         .into_owned();
         trees.extend(list.lines().map(PathBuf::from));
     }
+    Ok(trees)
+}
+
+/// Чего git не хранит: папки целиком и отдельные файлы. У подмодуля свои правила, поэтому он спрашивается отдельно.
+fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
+    let trees = trees(root)?;
     let mut result = HashSet::new();
     for tree in trees {
         result.extend(git_list(
@@ -381,9 +392,17 @@ pub struct Commit {
     pub tags: String,
     /// Ещё и ветка. В каждой рабочей копии она своя, поэтому такая запись годится редко.
     pub all: String,
+    /// Только адреса серверов.
+    pub servers: String,
 }
 
 impl Commit {
+    pub fn read_head(root: &Path) -> io::Result<String> {
+        Ok(String::from_utf8_lossy(&git(root, &["rev-parse", "HEAD"])?)
+            .trim()
+            .to_owned())
+    }
+
     pub fn read(root: &Path) -> io::Result<Self> {
         let say = |arguments: &[&str]| {
             git(root, arguments).map(|text| String::from_utf8_lossy(&text).trim().to_owned())
@@ -391,9 +410,27 @@ impl Commit {
         let head = say(&["rev-parse", "HEAD"])?;
         let tags = say(&["for-each-ref", "refs/tags"])?;
         let branch = say(&["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
-        let remote = say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
-        let tags = text_hash(format!("{head}\n{tags}\n{remote}").as_bytes());
+        let servers = say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
+        // У подмодуля свой коммит, и SDK пишет в его сборки именно его.
+        let modules = if root.join(".gitmodules").is_file() {
+            say(&[
+                "submodule",
+                "foreach",
+                "-q",
+                "--recursive",
+                "git rev-parse HEAD; git for-each-ref refs/tags",
+            ])?
+        } else {
+            String::new()
+        };
+        let tags = text_hash(format!("{head}\n{tags}\n{servers}\n{modules}").as_bytes());
         let all = text_hash(format!("{tags}\n{branch}").as_bytes());
-        Ok(Self { head, tags, all })
+        let servers = text_hash(servers.as_bytes());
+        Ok(Self {
+            head,
+            tags,
+            all,
+            servers,
+        })
     }
 }

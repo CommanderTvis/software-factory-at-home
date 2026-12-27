@@ -12,6 +12,7 @@ use crate::publish::facts::places;
 use crate::publish::hashes::{self, hash_file, hex, text_hash};
 use crate::publish::planted;
 use crate::publish::store::{Record, Stamp, Store};
+use crate::publish::strongname;
 
 /// Свойства со значением, похожим на дату или содержащим начало текущего коммита.
 pub fn among(properties: &[(String, String)], head: &str) -> Vec<Stamp> {
@@ -49,13 +50,15 @@ fn has_date(value: &str) -> bool {
 }
 
 /// Есть ли текст где-то ещё, кроме самих штампов.
-pub fn outside_of_stamps(data: &[u8], text: &str, stamps: &[Stamp]) -> bool {
-    let inside: Vec<std::ops::Range<usize>> = stamps
+pub fn outside_of_stamps(data: &[u8], text: &str, values: &[&str]) -> bool {
+    let inside: Vec<std::ops::Range<usize>> = values
         .iter()
-        .flat_map(|stamp| {
-            places(data, &stamp.value)
-                .into_iter()
-                .map(|at| at..at + 2 * stamp.value.len())
+        .flat_map(|value| {
+            let length = value.len();
+            memmem::find_iter(data, value.as_bytes())
+                .map(move |at| at..at + length)
+                .chain(memmem::find_iter(data, &wide(value)).map(move |at| at..at + 2 * length))
+                .collect::<Vec<_>>()
         })
         .collect();
     places(data, text)
@@ -98,25 +101,33 @@ pub fn refusal(
 }
 
 /// Первое место, где свойство не определяется, не сравнивается с пустотой и не становится значением атрибута.
-fn other_use(text: &str, name: &str) -> Option<String> {
+pub fn other_use(text: &str, name: &str) -> Option<String> {
+    words(text, name)
+        .into_iter()
+        .find(|(at, end)| !is_harmless(text, *at, *end))
+        .map(|(at, end)| line_of(text, at, end))
+}
+
+/// Где имя стоит целым словом.
+pub fn words(text: &str, name: &str) -> Vec<(usize, usize)> {
     let is_word = |byte: Option<&u8>| {
         byte.is_some_and(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
     };
     let bytes = text.as_bytes();
-    text.match_indices(name).find_map(|(at, _)| {
-        let end = at + name.len();
-        if at > 0 && is_word(bytes.get(at - 1)) || is_word(bytes.get(end)) {
-            return None;
-        }
-        (!is_harmless(text, at, end)).then(|| {
-            let line = text[..at].rfind('\n').map_or(0, |start| start + 1);
-            let rest = text[end..].find('\n').map_or(text.len(), |stop| end + stop);
-            text[line..rest].trim().chars().take(120).collect()
-        })
-    })
+    text.match_indices(name)
+        .map(|(at, _)| (at, at + name.len()))
+        .filter(|(at, end)| !(*at > 0 && is_word(bytes.get(at - 1)) || is_word(bytes.get(*end))))
+        .collect()
 }
 
-fn is_harmless(text: &str, at: usize, end: usize) -> bool {
+/// Строка файла вокруг этого места, для объяснения.
+pub fn line_of(text: &str, at: usize, end: usize) -> String {
+    let line = text[..at].rfind('\n').map_or(0, |start| start + 1);
+    let rest = text[end..].find('\n').map_or(text.len(), |stop| end + stop);
+    text[line..rest].trim().chars().take(120).collect()
+}
+
+pub fn is_harmless(text: &str, at: usize, end: usize) -> bool {
     let (before, after) = (&text[..at], &text[end..]);
     // Само определение: <Имя ...> и </Имя>.
     if before.ends_with('<') || before.ends_with("</") {
@@ -136,9 +147,11 @@ fn is_harmless(text: &str, at: usize, end: usize) -> bool {
         .take_while(|c| c.is_ascii_alphanumeric())
         .collect();
     let is_plain = before.ends_with("$(") && after.starts_with(')');
+    // Внутри функции, как в Copy('$(Имя)').Replace(...), в атрибут уходит уже не само значение.
+    let is_whole = is_plain && !before.ends_with("'$(");
     if before[open..].contains('>') {
         // Содержимое элемента: <InformationalVersion>1.0+$(Имя)</InformationalVersion>.
-        return is_plain && tag == "informationalversion";
+        return is_whole && tag == "informationalversion";
     }
     // Значение атрибута: что стоит перед его открывающей кавычкой.
     let quote = before[open..].rfind('"').map(|place| open + place);
@@ -162,31 +175,74 @@ fn is_harmless(text: &str, at: usize, end: usize) -> bool {
         }
         "removeproperties" => true,
         "include" => tag == "assemblymetadata",
-        "value" => is_plain && tag == "assemblymetadata",
+        "value" => is_whole && tag == "assemblymetadata",
         _ => false,
     }
 }
 
-/// Лежит ли штамп в готовом файле, либо отказ: править можно только машинную программу, и только целое значение.
-pub fn stamped(stamps: &[Stamp], name: &str, data: &[u8]) -> Result<bool, String> {
+/// Лежит ли значение в готовом файле, либо отказ. Править можно машинную программу и сборку с ресурсами: кода в ней нет.
+pub fn stamped(values: &[&str], name: &str, data: &[u8], keys: &[Vec<u8>]) -> Result<bool, String> {
     let mut found = false;
-    for stamp in stamps {
-        let wide: Vec<u8> = stamp
-            .value
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        if memmem::find(data, &wide).is_some() {
-            return Err(format!("{name} contains it as a string of the program"));
+    for value in values {
+        let (is_plain, is_wide) = (
+            memmem::find(data, value.as_bytes()).is_some(),
+            memmem::find(data, &wide(value)).is_some(),
+        );
+        if !is_plain && !is_wide {
+            continue;
         }
-        if memmem::find(data, stamp.value.as_bytes()).is_some() {
-            if !is_native(data) {
-                return Err(format!("{name} contains it and is not a native program"));
+        found = true;
+        if is_resources(name) {
+            if strongname::change(data, keys, |_| {}).is_none() {
+                return Err(format!("{name} contains it and cannot be signed again"));
             }
-            found = true;
+        } else if is_wide {
+            return Err(format!("{name} contains it as a string of the program"));
+        } else if !is_native(data) {
+            return Err(format!("{name} contains it and is not a native program"));
         }
     }
     Ok(found)
+}
+
+/// Место одного из значений в файле.
+pub struct Place {
+    pub at: usize,
+    /// Номер значения.
+    pub value: usize,
+    is_wide: bool,
+}
+
+/// Где лежат значения. Короткое внутри длинного отдельным местом не считается: начало коммита есть и в полном коммите.
+pub fn find(data: &[u8], values: &[&str]) -> Vec<Place> {
+    let mut all: Vec<(usize, usize, Place)> = Vec::new();
+    for (value, text) in values.iter().enumerate() {
+        for (is_wide, bytes) in [(false, text.as_bytes().to_vec()), (true, wide(text))] {
+            all.extend(
+                memmem::find_iter(data, &bytes)
+                    .map(|at| (at, at + bytes.len(), Place { at, value, is_wide })),
+            );
+        }
+    }
+    all.sort_by_key(|(start, end, _)| (*start, std::cmp::Reverse(*end)));
+    let mut last = 0;
+    all.into_iter()
+        .filter_map(|(_, end, place)| {
+            (end > last || planted("nested")).then(|| {
+                last = last.max(end);
+                place
+            })
+        })
+        .collect()
+}
+
+fn wide(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// Сборка с переводами: в ней только данные, а версия записана и атрибутом, и в сведениях для Windows.
+fn is_resources(name: &str) -> bool {
+    name.ends_with(".resources.dll")
 }
 
 /// ELF или Mach-O.
@@ -194,30 +250,42 @@ fn is_native(data: &[u8]) -> bool {
     data.starts_with(b"\x7fELF") || data.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
 }
 
-/// Вписывает новые значения в копии готовых программ. Код от штампа не зависит, поэтому меняется только сама строка.
+/// Вписывает новые значения той же длины в копии готовых файлов. Код от них не зависит, поэтому меняется только сама строка.
 /// Идентификаторы сборки (MVID, build-id) остаются от той сборки, которая дала код и отладочные сведения: по ним их и находят.
 pub fn apply(
     store: &Store,
     record: &Record,
-    stamps: &[Stamp],
+    changes: &[(String, String)],
+    root: &Path,
     scratch: &Path,
 ) -> io::Result<Record> {
-    let is_same = record.stamps.len() == stamps.len()
-        && record
-            .stamps
-            .iter()
-            .zip(stamps)
-            .all(|(old, new)| old.name == new.name && old.value.len() == new.value.len());
-    if !is_same {
+    if changes.iter().any(|(old, new)| old.len() != new.len()) {
         return Err(io::Error::other("it has another length"));
     }
+    if changes.iter().enumerate().any(|(at, (old, new))| {
+        changes[..at]
+            .iter()
+            .any(|(other, value)| old == other && new != value)
+    }) {
+        return Err(io::Error::other(
+            "two values were equal, and now they are not",
+        ));
+    }
+    if changes.iter().all(|(old, new)| old == new) {
+        return Ok(record.clone());
+    }
+    let olds: Vec<&str> = changes.iter().map(|(old, _)| old.as_str()).collect();
+    let keys: Vec<Vec<u8>> = record
+        .keys
+        .iter()
+        .map(|name| fs::read(root.join(name)))
+        .collect::<io::Result<_>>()?;
     let mut result = record.clone();
-    result.stamps = stamps.to_vec();
     for file in &mut result.files {
         if !record.stamped.contains(&file.name) {
             continue;
         }
-        let mut data = fs::read(store.blob(&file.hash))?;
+        let data = fs::read(store.blob(&file.hash))?;
         if text_hash(&data) != file.hash {
             return Err(io::Error::other(format!(
                 "the stored copy of {} is damaged",
@@ -225,22 +293,34 @@ pub fn apply(
             )));
         }
         // Сначала все места по старым данным: новое значение одного штампа не должно сойти за старое другого.
-        let places: Vec<(usize, &str)> = record
-            .stamps
-            .iter()
-            .zip(stamps)
-            .flat_map(|(old, new)| {
-                memmem::find_iter(&data, old.value.as_bytes())
-                    .map(|at| (at, new.value.as_str()))
-                    .collect::<Vec<_>>()
+        let places: Vec<(usize, Vec<u8>)> = find(&data, &olds)
+            .into_iter()
+            .map(|place| {
+                let new = &changes[place.value].1;
+                let bytes = if place.is_wide {
+                    wide(new)
+                } else {
+                    new.as_bytes().to_vec()
+                };
+                (place.at, bytes)
             })
             .collect();
-        if places.is_empty() {
-            return Err(io::Error::other(format!("{} has no stamp", file.name)));
+        if places.is_empty() || planted("stamp-old") {
+            continue;
         }
-        for (at, value) in places.into_iter().filter(|_| !planted("stamp-old")) {
-            data[at..at + value.len()].copy_from_slice(value.as_bytes());
-        }
+        let edit = |data: &mut [u8]| {
+            for (at, value) in &places {
+                data[*at..at + value.len()].copy_from_slice(value);
+            }
+        };
+        let data = if is_resources(&file.name) {
+            strongname::change(&data, &keys, edit)
+                .ok_or_else(|| io::Error::other(format!("{} cannot be signed", file.name)))?
+        } else {
+            let mut data = data;
+            edit(&mut data);
+            data
+        };
         fs::create_dir_all(scratch)?;
         let copy = scratch.join(format!("{}.stamp", std::process::id()));
         fs::write(&copy, &data)?;
@@ -258,7 +338,7 @@ pub fn apply(
 
 /// Подпись Mach-O считается по содержимому: с прежней изменённая программа на Mac не запустится.
 fn sign(file: &Path, data: &[u8]) -> io::Result<()> {
-    if !cfg!(target_os = "macos") || data.starts_with(b"\x7fELF") {
+    if !cfg!(target_os = "macos") || !data.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]) {
         return Ok(());
     }
     let status = std::process::Command::new("/usr/bin/codesign")
@@ -311,6 +391,8 @@ mod tests {
             r#"<CompilerVisibleProperty Include="Stamp" />"#,
             r#"<Exec Command="./make $(Stamp)" />"#,
             r#"<AssemblyMetadata Include="A" Value="$(Stamp.Substring(4))" />"#,
+            r#"<AssemblyMetadata Include="A" Value="$([System.String]::Copy('$(Stamp)').Replace('-', ''))" />"#,
+            r#"<InformationalVersion>$([System.String]::Copy('$(Stamp)').Trim())</InformationalVersion>"#,
             r#"<P Condition="'$(Stamp)' == '2026-01-01'">1</P>"#,
             r#"<P Condition="$(Stamp.StartsWith('2026'))">1</P>"#,
         ] {
@@ -319,19 +401,26 @@ mod tests {
     }
 
     #[test]
+    fn the_longest_value_owns_its_place() {
+        let values = ["0123456", "1.0+0123456789", "456789"];
+        let found: Vec<(usize, usize)> = find(b"..1.0+0123456789..0123456..", &values)
+            .iter()
+            .map(|place| (place.at, place.value))
+            .collect();
+        assert_eq!(found, [(2, 1), (18, 0)]);
+    }
+
+    #[test]
     fn a_stamp_is_changed_only_in_native_programs() {
-        let stamps = [Stamp {
-            name: "V".into(),
-            value: "2026-12-26".into(),
-        }];
-        assert_eq!(stamped(&stamps, "a", b"\x7fELF 2026-12-26"), Ok(true));
-        assert_eq!(stamped(&stamps, "a", b"\x7fELF 2026"), Ok(false));
-        assert!(stamped(&stamps, "a", b"MZ 2026-12-26").is_err());
+        let stamped = |data: &[u8]| super::stamped(&["2026-12-26"], "a", data, &[]);
+        assert_eq!(stamped(b"\x7fELF 2026-12-26"), Ok(true));
+        assert_eq!(stamped(b"\x7fELF 2026"), Ok(false));
+        assert!(stamped(b"MZ 2026-12-26").is_err());
         let wide: Vec<u8> = b"\x7fELF"
             .iter()
             .copied()
             .chain("2026-12-26".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
-        assert!(stamped(&stamps, "a", &wide).is_err());
+        assert!(stamped(&wide).is_err());
     }
 }

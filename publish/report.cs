@@ -117,13 +117,11 @@ internal static class Document
         Line("");
         Line("## What stays above the target");
         Line("");
-        var slow = subjects.SelectMany(subject => hits.Where(one => Middle(subject.Runs, "ours", one) > Target).Select(one => (subject.Title, subject.Runs, Case: one))).ToList();
-        foreach (var (title, runs, one) in slow)
-        {
-            Claim(title == "SourceGit" && one == "commit", $"причина известна: {title}, {one}");
-            Line($"- {title}, {Cases.First(known => known.Name == one).Title}: {Spread([.. Of(runs, "ours", one).Select(run => run.Total)])}. Its project runs `git describe` and writes the answer into the program, so a clean build after a new commit gives another program. This is a real change, not a false one. A value passed as a property from the script, as in the stand-in, avoids the build.");
-        }
+        Claim(subjects.All(subject => hits.All(one => Of(subject.Runs, "ours", one).All(run => run.By == "ours" && run.Total <= Target))), "все повторы обеих программ быстрее предела");
+        Line("No repeat of either program. What still runs the stock build in full:");
+        Line("");
         Line($"- The first build on a machine and the first build after an edit: {Spread([.. Of(big.Runs, "ours", "first").Select(run => run.Total)])} for the stand-in. See below.");
+        Line("- The first commit after a tag in a project that writes `git describe` into the program, as SourceGit does. The answer grows from `v2026.26` to `v2026.26-1-1a870305`, and text of another length does not fit into a finished program. The same happens when the number of commits after the tag gets one more digit. Every other commit without edits is a hit.");
         Line("");
         Line("## Step by step");
         Line("");
@@ -142,8 +140,10 @@ internal static class Document
         Claim(moved.Count == 1, "готовое всегда то же");
         Line($"All {moved[0]} files of the output folder are byte for byte those of the full build that filled the store, in the same worktree and in a new one. Two things differ from a clean stock build made at that moment in that folder:");
         Line("");
-        Line("- With a new version stamp the program carries the new text, but the module id, the build id and the checksum of its `.dbg` file stay those of the build that made the code. The debug file fits the program.");
-        Line("- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path. With `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props` both builds are equal to the byte.");
+        Line("- With a new version stamp or a new commit the program carries the new text, but the module ids, the build id and the checksum of its `.dbg` file stay those of the build that made the code. This is intended: only the stamp changed, the code is the same, and by these ids a debugger finds the debug files of exactly this code. A `.pdb` file may contain the source of the attributes, and it keeps the old text there.");
+        Line("- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path.");
+        Line("");
+        Line("Advice for projects that want the second difference gone: `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props`. Then a hit in a new worktree equals a clean build there to the byte. It is not needed for speed, and Software Factory at Home does not change any project by itself.");
         Line("");
         var cases = table("checks-cases.tsv");
         var planted = table("checks-planted.tsv");
