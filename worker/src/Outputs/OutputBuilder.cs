@@ -519,6 +519,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
             {
                 foreach (var file in files)
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                // Папку для файлов генераторов создаёт MSBuild, компилятору она нужна готовой.
+                if (compilation.Args.FirstOrDefault(Recorder.IsGeneratedFolder) is { } generated)
+                    Directory.CreateDirectory(Path.GetFullPath(generated[(generated.IndexOf(':') + 1)..].Trim('"'), compilation.Cwd));
                 compiled.Add(name);
                 var emitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var response = Task.Run(() => host.OnCompilerThread(() => host.Compile(compilation, stop.Token, emitted: () =>

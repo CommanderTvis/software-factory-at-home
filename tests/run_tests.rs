@@ -311,6 +311,16 @@ fn deleted_outputs_come_back_without_msbuild() {
         },
     )
     .unwrap();
+    // Файлы генераторов компилятор пишет на диск сам, поэтому такой результат из кэша брать нельзя.
+    bench.replace(
+        "NTests/NTests.csproj",
+        "</Project>",
+        "<PropertyGroup><EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles></PropertyGroup></Project>",
+    );
+    bench.write(
+        "NTests/Digits.cs",
+        "using System.Text.RegularExpressions; namespace NTests; public static partial class Digits { [GeneratedRegex(\"[0-9]+\")] public static partial Regex All(); }",
+    );
     bench.git(&["add", "-A"]);
     bench.git(&["commit", "-q", "-m", "place"]);
 
@@ -318,6 +328,11 @@ fn deleted_outputs_come_back_without_msbuild() {
     bench.test(&["PTests"]).expect(0, true);
     let built = outputs(&bench.root());
     assert!(built.keys().any(|name| name.ends_with("Placed/hello.txt")));
+    assert!(
+        built
+            .keys()
+            .any(|name| name.ends_with("RegexGenerator.g.cs"))
+    );
     bench.git(&["clean", "-xdfq"]);
     assert!(outputs(&bench.root()).is_empty());
     bench.test(&["NTests"]).expect(0, false);
@@ -341,7 +356,7 @@ fn deleted_outputs_come_back_without_msbuild() {
     bench.test(&["NTests"]).expect(0, true);
 }
 
-/// Файлы из bin и копии среди исходников, с правами.
+/// Файлы из bin, файлы генераторов и копии среди исходников, с правами.
 fn outputs(root: &Path) -> std::collections::BTreeMap<String, (u32, Vec<u8>)> {
     fn walk(folder: &Path, found: &mut std::collections::BTreeMap<String, (u32, Vec<u8>)>) {
         for entry in fs::read_dir(folder).unwrap() {
@@ -350,7 +365,10 @@ fn outputs(root: &Path) -> std::collections::BTreeMap<String, (u32, Vec<u8>)> {
                 walk(&path, found);
             } else {
                 let name = path.to_string_lossy().replace('\\', "/");
-                if name.contains("/bin/") || name.contains("/Placed/") {
+                if name.contains("/bin/")
+                    || name.contains("/Placed/")
+                    || name.contains("/generated/")
+                {
                     found.insert(name, (mode(&path), fs::read(&path).unwrap()));
                 }
             }

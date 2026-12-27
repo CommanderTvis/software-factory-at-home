@@ -239,7 +239,7 @@ internal sealed class CompilerHost
             {
                 Console.Error.WriteLine($"{request.Cwd}: на этих входах воркер падал, компилирует стоковый csc");
                 var stock = _solutions.CompileByStock(request, args, parsed, cancellationToken);
-                if (stock.ExitCode == 0 && key is not null && key == _results.GetKey(args, parsed, request with { Files = null }))
+                if (stock.ExitCode == 0 && key is not null && !ResultCache.HasGeneratedFiles(parsed) && key == _results.GetKey(args, parsed, request with { Files = null }))
                     _results.Store(key, dependsOnRoot: true, request, stock, outputs!);
                 return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
             }
@@ -377,7 +377,7 @@ internal sealed class CompilerHost
             }
             response = confirmed;
         }
-        else if (key is not null && !Moved())
+        else if (key is not null && (request.Check || !ResultCache.HasGeneratedFiles(parsed)) && !Moved())
         {
             var files = Store(response, mentionsRoot);
             if (files is not null && relocation?.Generated is not null)

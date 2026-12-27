@@ -46,16 +46,26 @@ internal static class SourceOrder
         project.Args.Any(arg => SourceModel.IsSource(arg) && !Path.IsPathRooted(arg) && !arg.StartsWith(ProjectPlans.RootMark, StringComparison.Ordinal))
         && source.StartsWith(project.Cwd + "/", StringComparison.Ordinal) ? source[(project.Cwd.Length + 1)..] : source;
 
-    /// <summary>Заменяет в списке задачи Hash прежние исходники новыми. Если они стоят не подряд, список остаётся старым и MSBuild соберёт проект ещё раз.</summary>
+    /// <summary>
+    /// Заменяет в списке задачи Hash прежние исходники новыми. Компилятор может знать о файлах, которых в списке ещё не было, поэтому новый файл
+    /// встаёт рядом с соседом из аргументов. Если место неоднозначно, список остаётся старым и MSBuild соберёт проект ещё раз.
+    /// </summary>
     public static string[] Replace(string[] items, string[] old, string[] current)
     {
-        if (old.Length == 0)
+        var (before, after) = (old.ToHashSet(StringComparer.Ordinal), current.ToHashSet(StringComparer.Ordinal));
+        if (!items.Where(before.Contains).SequenceEqual(old.Where(items.ToHashSet(StringComparer.Ordinal).Contains)))
             return items;
-        for (var start = Array.IndexOf(items, old[0]); start >= 0; start = Array.IndexOf(items, old[0], start + 1))
+        var result = items.Where(item => !before.Contains(item) || after.Contains(item)).ToList();
+        for (var index = 0; index < current.Length; index++)
         {
-            if (items.AsSpan(start).StartsWith(old))
-                return [.. items[..start], .. current, .. items[(start + old.Length)..]];
+            if (before.Contains(current[index]))
+                continue;
+            var previous = index == 0 ? -1 : result.IndexOf(current[index - 1]);
+            var next = current.Skip(index + 1).Where(before.Contains).Select(source => result.IndexOf(source)).FirstOrDefault(-1);
+            if (previous < 0 && next < 0 || previous >= 0 && next >= 0 && next != previous + 1)
+                return items;
+            result.Insert(previous >= 0 ? previous + 1 : next, current[index]);
         }
-        return items;
+        return [.. result];
     }
 }

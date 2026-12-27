@@ -67,8 +67,6 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
             || parsed.ErrorLogPath is not null || parsed.TouchedFilesPath is not null || parsed.AppConfigPath is not null
             || parsed.ReportAnalyzer || parsed.ReportInternalsVisibleToAttributes
-            // Файлы генераторов на диск пишет только сборка.
-            || !request.Check && !string.IsNullOrWhiteSpace(parsed.GeneratedFilesOutputDirectory)
             || parsed.SourceFiles.Any(f => f.IsInputRedirected || f.IsScript)
             || !request.Check && !parsed.CompilationOptions.Deterministic)
             return null;
@@ -177,6 +175,13 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             value, portable && request.Root.Length > 0 ? PlaceFinder.Digest(value + "\n" + request.Root) : null, Convert.ToHexStringLower(times.GetHashAndReset()),
             place is null ? null : Convert.ToHexStringLower(movable.GetHashAndReset()), place);
     }
+
+    /// <summary>
+    /// Записал ли компилятор файлы генераторов на диск. Кэш их не хранит, поэтому такой результат в него не попадает. Лишний файл прошлой
+    /// сборки тоже запрещает: чей он, неизвестно.
+    /// </summary>
+    public static bool HasGeneratedFiles(CSharpCommandLineArguments parsed) =>
+        parsed.GeneratedFilesOutputDirectory is { Length: > 0 } folder && Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any();
 
     /// <summary>Записал ли исходник MSBuild. Сам worktree тоже может лежать в папке obj, поэтому она ищется только под его корнем.</summary>
     public static bool IsIntermediate(string path, string root) =>
