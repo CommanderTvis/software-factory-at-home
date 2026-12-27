@@ -16,12 +16,12 @@
       "to": "package logic\n\nannotation class Outer\n"
     },
     {
-      "file": "logic/src/main/kotlin/logic/Middle.kt",
-      "to": "package logic\n\n@Outer\nannotation class Middle\n"
+      "file": "logic/src/main/kotlin/logic/Layer.kt",
+      "to": "package logic\n\n@Outer\nannotation class Layer\n"
     },
     {
       "file": "logic/src/main/kotlin/logic/Inner.kt",
-      "to": "package logic\n\n@Middle\nannotation class Inner\n"
+      "to": "package logic\n\n@Layer\nannotation class Inner\n"
     },
     {
       "file": "logic/src/main/kotlin/logic/Deep.kt",
@@ -34,7 +34,7 @@
   ],
   "edit": [
     {
-      "file": "logic/src/main/kotlin/logic/Middle.kt",
+      "file": "logic/src/main/kotlin/logic/Layer.kt",
       "from": "@Outer\n",
       "to": ""
     }

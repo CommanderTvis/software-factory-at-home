@@ -80,6 +80,9 @@ internal static class Sample
                 return (true, $"отказ ещё до правки: {early}");
             if (Differ(first, Build(root)) is { } before)
                 return (false, "до правки " + before);
+            // Красный проект не сохраняет состояние, и правка проверяла бы полную сборку вместо частичной.
+            if (first.Code != 0)
+                return (false, "до правки проект не компилируется");
             Apply(root, trap.Edit);
             if (Ask(pipe, root) is not { } second)
                 return (false, $"нет ответа за {Limit.TotalMinutes} минуты");
