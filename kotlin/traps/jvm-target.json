@@ -1,0 +1,10 @@
+{
+  "why": "The jvmTarget of Kotlin and Java differ. The Gradle task checks this itself, and the compiler never hears of it.",
+  "before": [],
+  "edit": [
+    {
+      "file": "core/build.gradle.kts",
+      "append": "\ntasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {\n    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n}\n"
+    }
+  ]
+}

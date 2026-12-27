@@ -101,6 +101,11 @@ def fill(project, task, unit) {
     // То же делает сам плагин перед вызовом компилятора.
     if (args.jdkHome == null && !args.noJdk)
         args.jdkHome = hidden(hidden(task, 'getDefaultKotlinJavaToolchain').get(), 'getBuildJvm').get().javaHome.path
+    // Эту проверку делает задача Gradle, а не компилятор.
+    def java = hidden(task, 'getAssociatedJavaCompileTaskTargetCompatibility')?.orNull
+    def number = { it.toString().replaceFirst(/^1\./, '') }
+    if (java != null && args.jvmTarget != null && hidden(task, 'getJvmTargetValidationMode')?.orNull?.name() == 'ERROR' && number(java) != number(args.jvmTarget))
+        unit.error = "Java собирается под ${number(java)}, а Kotlin под ${number(args.jvmTarget)}, такую сборку Gradle останавливает".toString()
     def base = loader.loadClass('org.jetbrains.kotlin.cli.common.arguments.CommonToolArguments')
     unit.args = loader.loadClass('org.jetbrains.kotlin.compilerRunner.ArgumentUtils').getMethod('convertArgumentsToStringList', base).invoke(null, args)
     unit.compiler = hidden(task, 'getDefaultCompilerClasspath').files*.path
@@ -175,5 +180,5 @@ def field(object, name) {
 
 /** Внутреннее свойство плагина: к имени таких методов компилятор Kotlin дописывает имя модуля. */
 def hidden(object, name) {
-    return object.class.methods.find { it.name.startsWith(name) && it.parameterCount == 0 }.invoke(object)
+    return object.class.methods.find { it.name.startsWith(name) && it.parameterCount == 0 }?.invoke(object)
 }
