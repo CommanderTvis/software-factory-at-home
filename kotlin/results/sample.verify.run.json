@@ -1,28 +1,38 @@
 {
   "sessions": [
     {
-      "date": "2026-12-26T15:29Z",
-      "command": "mise run kotlin:verify -- --save --steps 200",
+      "date": "2026-12-27T17:55Z",
+      "command": "mise run kotlin:verify -- --steps 60 --save",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
         "cores": 4,
-        "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
       },
       "code": {
         "scripts/lib/KotlinWorker.cs": "3a51b21b108e28557c13e7763c1cd4b88b7ddf82",
-        "kotlin/verify.cs": "47dbcc0ff3dc4078ea0b7c3d560e438fd8117d89",
+        "kotlin/verify.cs": "59903417b3a44a9db86737e85f0a046476b5dcf5",
         "kotlin/lib": "0669e3ffcd140395fef12a9f584f39a17cc48803",
         "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
-        "kotlin/worker": "d33917d70ef493932d94732a4d57693d6d747081",
+        "kotlin/worker": "4487665fac30f9dc88bfe075181f66df532d4166",
         "kotlin/sample": "644d6143e566c00c6cba38eca8757e7f837863ad",
         "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
       },
       "sources": {},
+      "program": {
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "kotlin/lib/Gradle.cs": "1436151f548746b3575919b6f99df1ccb7d12993",
+        "kotlin/lib/Subjects.cs": "6d0a6670b69f07225e96423d91909d9ec4f3d5a8",
+        "kotlin/verify.cs": "59903417b3a44a9db86737e85f0a046476b5dcf5",
+        "kotlin/worker/Worker.cs": "4e952a4bdeed34750f9210d6b9a98c0ffa9f96ca",
+        "scripts/lib/Host.cs": "497af1a044e19da2700b8d179fc41e06cdcb37c1",
+        "scripts/lib/KotlinWorker.cs": "3a51b21b108e28557c13e7763c1cd4b88b7ddf82",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
       "jdk": "temurin-25.0.5.1+2.0.LTS"
     }
   ],
   "files": {
-    "sample.verify.tsv": "c77f2964b69621c4ebef99615764593cfeadf0c685eb3ae97c451a4dec8a6987"
+    "sample.verify.tsv": "fcd73758a2554daa040621c4b3cc4b708a44f8c4a43e524cdee08531b63a22e1"
   }
 }
