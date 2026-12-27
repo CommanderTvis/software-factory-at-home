@@ -46,10 +46,14 @@ Checks gain far more than tests do: a test run is mostly the time of the tests a
 In the folder of your project:
 
 ```
+npx skills add <this repo>/releases/download/nightly/skill.tar.gz
+```
+
+```
 bunx skills add <this repo>/releases/download/nightly/skill.tar.gz
 ```
 
-Add `-g` for all your projects. `npx` works like `bunx`. You need a .NET SDK, 10.0.404 or 11.0.100. Then give your agent a C# task as usual.
+Add `-g` for all your projects. You need a .NET SDK, 10.0.404 or 11.0.100. Then give your agent a C# task as usual.
 
 By adding the skill you allow the agent to:
 
