@@ -2,6 +2,7 @@
 // Замер всей цепочки: команда пользователя как есть, от её начала до слов «ready» работающей программы. Одно за другим, обычная и наша.
 //   mise run publish:measure -- standin [--rounds 5] [--case имя ...] [--only stock|ours]
 //   mise run publish:measure -- sourcegit
+//   mise run publish:measure -- sourcegit --pairs 5    первая сборка парами, обычная и наша: цена наполнения хранилища
 // Каждый случай повторяется от того же начального состояния. Строки ложатся в publish/results/<программа>.tsv, рядом паспорт.
 #:include lib/Subjects.cs
 #:include ../scripts/lib/Options.cs
@@ -12,7 +13,7 @@ using System.Text.RegularExpressions;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run publish:measure -- <standin|sourcegit> [--rounds число] [--case имя ...] [--only stock|ours]", values: ["--rounds", "--case", "--only"]);
+    var options = new Options(args, "mise run publish:measure -- <standin|sourcegit> [--rounds число] [--case имя ...] [--only stock|ours] [--pairs число]", values: ["--rounds", "--case", "--only", "--pairs"]);
     if (OperatingSystem.IsWindows())
         throw new Refusal("замер идёт на Linux и macOS");
     var name = options.Rest is [var only] ? only : throw new Refusal("назовите одну программу: standin или sourcegit");
@@ -25,6 +26,25 @@ return Host.Script(() =>
         throw new Refusal("SourceGit замеряется на Linux: его скрипт смотрит в /proc");
     if (chosen.FirstOrDefault(one => !Bench.Cases.Contains(one)) is { } stranger)
         throw new Refusal($"нет случая {stranger}, есть: {string.Join(", ", Bench.Cases)}");
+    if (options["--pairs"] is { } pairs)
+    {
+        Provenance.Require(Bench.Code);
+        var table = Host.At($"publish/results/{name}-pairs.tsv");
+        List<string> lines = [Pair.Header];
+        // Первая сборка греет сервер компилятора и файловый кеш, она не в счёт. Порядок внутри пары чередуется.
+        _ = bench.Run("stock", "first", 1).ToList();
+        for (var pair = 1; pair <= int.Parse(pairs); pair++)
+            foreach (var variant in pair % 2 == 1 ? new[] { "ours", "stock" } : ["stock", "ours"])
+            {
+                var row = bench.Run(variant, "first", 1).Single();
+                lines.Add(Pair.Print(pair, row, bench.Own("restore"), bench.Own("publish")));
+                Console.WriteLine(lines[^1]);
+            }
+        File.WriteAllText(table, string.Join("\n", lines) + "\n");
+        Provenance.Write([table], $"mise run publish:measure -- {string.Join(' ', args)}", subject.Sources, [("sdk", Host.Output("dotnet", "--version").Trim()), ("size", subject.Size)], Bench.Code);
+        Console.WriteLine(table);
+        return;
+    }
     var file = Host.At($"publish/results/{name}{(OperatingSystem.IsMacOS() ? "-macos" : "")}.tsv");
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     var isNew = !File.Exists(file);
@@ -49,6 +69,14 @@ internal sealed record Row(string Variant, string Case, int Round, double Total,
     public const string Header = "variant\tcase\tround\ttotal_s\trestore_s\tpublish_s\tby\tequal_files\tload";
 
     public string Print() => string.Create(CultureInfo.InvariantCulture, $"{Variant}\t{Case}\t{Round}\t{Total:0.000}\t{Restore:0.000}\t{Publish:0.000}\t{By}\t{Same}\t{Load:0.00}");
+}
+
+internal static class Pair
+{
+    public const string Header = "pair\tvariant\ttotal_s\trestore_s\tpublish_s\town_restore_s\town_publish_s";
+
+    public static string Print(int pair, Row row, double restore, double publish) =>
+        string.Create(CultureInfo.InvariantCulture, $"{pair}\t{row.Variant}\t{row.Total:0.000}\t{row.Restore:0.000}\t{row.Publish:0.000}\t{restore:0.000}\t{publish:0.000}");
 }
 
 internal sealed class Bench(Subject subject, Setup setup, string display)
@@ -142,6 +170,17 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
         string[] Names(string folder) => [.. Host.Files(folder).Select(file => Path.GetRelativePath(folder, file)).Order(StringComparer.Ordinal)];
         var names = Names(output);
         return names.SequenceEqual(Names(first)) ? names.Count(name => File.ReadAllBytes(Path.Combine(output, name)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(first, name)))) : -1;
+    }
+
+    /// <summary>Сколько секунд команда ждала нас, а не настоящий dotnet: до его запуска и после его конца.</summary>
+    public double Own(string verb)
+    {
+        var fields = File.ReadAllLines(Path.Combine(_folder, "times")).Select(line => line.Split('\t')).First(fields => fields[0] == verb);
+        var marks = fields.ElementAtOrDefault(4)?.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(mark => mark.Split('=')).ToDictionary(mark => mark[0], mark => double.Parse(mark[1]));
+        if (marks is null || !marks.TryGetValue("command", out var ended))
+            return 0;
+        Console.WriteLine($"  {verb}: {fields[4]}");
+        return (double.Parse(fields[2]) - double.Parse(fields[1]) - (ended - marks["ready"])) / 1000;
     }
 
     private static IEnumerable<string> Results(string app) => Directory.EnumerateFiles(app, "*.csproj", SearchOption.AllDirectories)

@@ -857,6 +857,7 @@ impl Session {
                 return ExitCode::from(1);
             }
         };
+        self.times.mark("ready");
         let (began, clock) = (now(), Instant::now());
         let status = match wait_for(
             Command::new(&self.real)
@@ -874,6 +875,7 @@ impl Session {
             }
         };
         let took = clock.elapsed().as_secs_f64();
+        self.times.mark("command");
         if status.success() {
             let result = match logger {
                 Some(_) => self.record(&log, began, took),
@@ -1014,8 +1016,10 @@ impl Session {
                 stranger.display()
             ));
         }
+        self.times.mark("sources");
         let needs = facts.needs(&self.root, &self.real, &involved, &self.before.tree.text)?;
         let outside = outside::listing(&self.root, &self.real, &needs, &mut self.hashes)?;
+        self.times.mark("outside");
 
         let (base, names) = match &output {
             Some(output) if !is_restore => (output.clone(), self.published(output, &facts, began)?),
@@ -1084,6 +1088,7 @@ impl Session {
                 )?;
             }
         }
+        self.times.mark("trace");
         let next = std::sync::atomic::AtomicUsize::new(0);
         thread::scope(|scope| {
             let (next, record, store, paths) = (&next, &record, &self.store, &paths);
@@ -1105,6 +1110,7 @@ impl Session {
                 .map(|worker| worker.join().unwrap())
                 .collect::<io::Result<Vec<()>>>()
         })?;
+        self.times.mark("store");
         self.store.remember(
             &self.key,
             &record,
