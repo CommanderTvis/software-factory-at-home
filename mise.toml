@@ -145,6 +145,15 @@ run = "dotnet run --file profiling/firstcheck/run.cs --"
 description = "Пересобрать таблицы docs/first-check.md по данным замера, с --check проверить соответствие"
 run = "dotnet run --file profiling/firstcheck/report.cs --"
 
+[tasks."profile:linkbuild"]
+description = "Сборка после sfah link с патчем Roslyn 0004 и без него и стоковая: память, время, байты (Linux): [-- --runs 5]"
+depends = ["build"]
+run = "dotnet run --file profiling/linkbuild.cs --"
+
+[tasks."profile:linkbuild:report"]
+description = "Построить profiling/LINKBUILD.md по данным замера, с --check проверить соответствие"
+run = "dotnet run --file profiling/linkbuild.cs -- report"
+
 [tasks."profile:versions:report"]
 description = "Построить docs/merged-speed.md по данным замера, с --check проверить соответствие"
 run = "dotnet run --file profiling/versions.cs -- report"
