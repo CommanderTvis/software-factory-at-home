@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T01:50Z",
+      "date": "2026-12-27T03:17Z",
       "command": "mise run publish:check -- --record",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
@@ -11,10 +11,10 @@
       },
       "code": {
         "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
-        "publish/src": "b79ffb78c7bb03efdf3e1c7c2c8e86dcaba28060",
+        "publish/src": "12be9cad5d2676c67fe63ef7892276fdb8c33a43",
         "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
         "publish/mini": "8163eddff55bc9b475af28c0dd08255aa12d36b1",
-        "publish/lib": "2a2cf999a323f4efc7e63ea7485ef60c4a2e282a"
+        "publish/lib": "b04fea235d637a2baaab37310a4a834c6488ba3e"
       },
       "sources": {
         "example": "publish/mini"
@@ -23,6 +23,6 @@
     }
   ],
   "files": {
-    "checks-cases.tsv": "1d1e2493a5348f7d9e8b31f0a93877655e3fad1afa931d272ae40306df43fe30"
+    "checks-cases.tsv": "f8dd755234533270a9fc23b0ffe7be9024968227691b2d92472ccd74deaf5a76"
   }
 }

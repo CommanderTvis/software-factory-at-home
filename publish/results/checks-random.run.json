@@ -1,8 +1,8 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T01:54Z",
-      "command": "mise run publish:check -- --random 25 --seed 11 --record",
+      "date": "2026-12-27T03:22Z",
+      "command": "mise run publish:check -- --random 25 --seed 23 --record",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
         "cores": 4,
@@ -11,10 +11,10 @@
       },
       "code": {
         "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
-        "publish/src": "b79ffb78c7bb03efdf3e1c7c2c8e86dcaba28060",
+        "publish/src": "12be9cad5d2676c67fe63ef7892276fdb8c33a43",
         "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
         "publish/mini": "8163eddff55bc9b475af28c0dd08255aa12d36b1",
-        "publish/lib": "2a2cf999a323f4efc7e63ea7485ef60c4a2e282a"
+        "publish/lib": "b04fea235d637a2baaab37310a4a834c6488ba3e"
       },
       "sources": {
         "example": "publish/mini"
@@ -23,6 +23,6 @@
     }
   ],
   "files": {
-    "checks-random.tsv": "f2cb783a1f22de244a7d4cebb6095d6bbd561e272edf78ce89276377dd359336"
+    "checks-random.tsv": "bfa318bc80ff0fd4c21ac3b3882ac6066791651ff8ef83ff76e798e0f42a76fd"
   }
 }
