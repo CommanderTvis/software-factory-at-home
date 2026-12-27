@@ -3,9 +3,11 @@
 //! Иначе работает настоящая команда, а её результат запоминается. Описание: docs/publish.md.
 
 mod aside;
+mod background;
 mod command;
 mod commit;
 mod facts;
+mod front;
 mod hashes;
 mod keep;
 mod outside;
@@ -25,6 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths;
 use crate::publish::aside::{Aside, folder_of};
+use crate::publish::background::{capture, detach, each};
+use crate::publish::front::Asked;
 use command::{Order, Verb};
 use facts::Facts;
 use hashes::{Hashes, hash_file, hex, now, text_hash, write_whole};
@@ -283,7 +287,53 @@ struct Session {
     key: String,
     before: Snapshot,
     times: Times,
-    _lock: fs::File,
+    /// Анализаторы, которых надо спросить о новых значениях после ответа.
+    late: Option<Late>,
+    lock: Option<fs::File>,
+    /// Второй замок восстановления: публикация его не ждёт, хотя наполнение хранилища ещё идёт.
+    _restore: Option<fs::File>,
+}
+
+struct Late {
+    front: Asked,
+    news: Vec<String>,
+    root: PathBuf,
+}
+
+/// Снятое до ответа: после него скрипт волен менять и удалять что угодно.
+struct Captured {
+    facts: Facts,
+    /// Входы, которых git не хранит, и плоды этой сборки.
+    ignored: [BTreeMap<String, String>; 2],
+    needs: Needs,
+    base: PathBuf,
+    names: Vec<String>,
+    stats: Vec<hashes::Stat>,
+    folder: PathBuf,
+    questions: Result<Vec<commit::Question>, String>,
+    heads: Vec<String>,
+    keys: Vec<Vec<u8>>,
+    front: front::Inputs,
+    compiles: BTreeMap<PathBuf, Vec<String>>,
+    /// Всё, что изменится позже этого времени, для следующей сборки новое.
+    ended: i64,
+    took: f64,
+}
+
+impl Captured {
+    /// Копия файла результата.
+    fn copy(&self, at: usize) -> PathBuf {
+        if planted("capture") {
+            return self.base.join(&self.names[at]);
+        }
+        self.folder.join(at.to_string())
+    }
+}
+
+impl Drop for Captured {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
 }
 
 impl Session {
@@ -305,6 +355,13 @@ impl Session {
         // Две команды в одной рабочей копии идут по очереди: вторая видит готовое первой.
         let lock = fs::File::create(state_file.with_extension("lock"))?;
         lock.lock()?;
+        let restore = if order.verb == Verb::Restore {
+            let lock = fs::File::create(state_file.with_extension("restore"))?;
+            lock.lock()?;
+            Some(lock)
+        } else {
+            None
+        };
         let state: State = fs::read(&state_file)
             .ok()
             .and_then(|data| serde_json::from_slice(&data).ok())
@@ -336,7 +393,9 @@ impl Session {
             key,
             before,
             times,
-            _lock: lock,
+            late: None,
+            lock: Some(lock),
+            _restore: restore,
         }))
     }
 
@@ -348,6 +407,15 @@ impl Session {
                 }
                 self.times.mark("total");
                 self.times.write(self.order.verb, "ours");
+                if let Some(late) = self.late.take()
+                    && let Some(lock) = late.front.try_lock()
+                {
+                    drop(self);
+                    detach(move || {
+                        let _ = late.front.analyzers(&late.news, &late.root);
+                        drop(lock);
+                    });
+                }
                 return ExitCode::SUCCESS;
             }
             Ok(Some(reason)) => reason,
@@ -357,7 +425,16 @@ impl Session {
             "{PREFIX} running dotnet {}: {reason}",
             self.order.verb.name()
         );
+        if let Ok(note) = fs::read_to_string(self.note()) {
+            eprintln!("{PREFIX} the result of the last run was not kept: {note}");
+        }
         self.build(args)
+    }
+
+    /// Почему не запомнилась прошлая команда: это стало известно уже после её ответа.
+    fn note(&self) -> PathBuf {
+        self.state_file
+            .with_extension(format!("{}.note", self.order.verb.name()))
     }
 
     /// `None`: готово, результат на месте. Иначе причина, почему нужна настоящая команда.
@@ -483,6 +560,28 @@ impl Session {
                 continue;
             }
             let mut record = record;
+            if record.stamps == self.stamps
+                && !is_other_commit
+                && let Some(key) = &record.front
+            {
+                let news = values(&record.stamps, &record.questions);
+                let front = Asked::open(&self.folder, key, &self.real)?;
+                match front.is_asked(&news) {
+                    Ok(true) => {}
+                    // Прошлый раз спросить не успели.
+                    Ok(false) => {
+                        self.late = Some(Late {
+                            front,
+                            news,
+                            root: self.root.clone(),
+                        });
+                    }
+                    Err(error) => {
+                        miss(6, format!("the stamp or commit is new, and {error}"));
+                        continue;
+                    }
+                }
+            }
             if record.stamps != self.stamps || is_other_commit {
                 if record.stamps != self.stamps && !record.stamp_refusal.is_empty() {
                     miss(
@@ -496,7 +595,10 @@ impl Session {
                     continue;
                 }
                 match self.renew(&record, is_other_commit) {
-                    Ok(stamped) => record = stamped,
+                    Ok((stamped, late)) => {
+                        record = stamped;
+                        self.late = late;
+                    }
                     Err(error) => {
                         miss(
                             6,
@@ -557,8 +659,15 @@ impl Session {
         commit == self.before.commit.tags || commit == self.before.commit.all
     }
 
+    /// Те ли ещё исходники, что в начале команды.
+    fn is_same(&self) -> bool {
+        let mut hashes = Hashes::load(self.folder.join("hashes"));
+        Snapshot::take(&self.root, &self.order, &self.state, &mut hashes)
+            .is_ok_and(|now| now.listing == self.before.listing)
+    }
+
     /// Та же запись с теперешними штампами и ответами git.
-    fn renew(&self, record: &Record, is_other_commit: bool) -> io::Result<Record> {
+    fn renew(&self, record: &Record, is_other_commit: bool) -> io::Result<(Record, Option<Late>)> {
         if record.stamps.len() != self.stamps.len() {
             return Err(io::Error::other("there is another number of them"));
         }
@@ -584,19 +693,40 @@ impl Session {
                 changes.push((old, new));
             }
         }
-        let mut result = stamp::apply(
-            &self.store,
-            record,
-            &changes,
-            &self.root,
-            &self.folder.join("tmp"),
-        )?;
+        let front = record
+            .front
+            .as_ref()
+            .map(|key| Asked::open(&self.folder, key, &self.real))
+            .transpose()?;
+        let news = values(&self.stamps, &questions);
+        let (result, answer) = thread::scope(|scope| {
+            let asked = scope.spawn(|| {
+                front.as_ref().map_or(Ok(()), |front| {
+                    front.generators(&news, &self.root, &mut || self.is_same())
+                })
+            });
+            let result = stamp::apply(
+                &self.store,
+                record,
+                &changes,
+                &self.root,
+                &self.folder.join("tmp"),
+            );
+            (result, asked.join().unwrap())
+        });
+        answer?;
+        let mut result = result?;
         result.stamps.clone_from(&self.stamps);
         result.questions = questions;
         if is_other_commit {
             result.commit = Some(self.before.commit.tags.clone());
         }
-        Ok(result)
+        let late = front.map(|front| Late {
+            front,
+            news,
+            root: self.root.clone(),
+        });
+        Ok((result, late))
     }
 
     /// Ответ сети мог смениться: вышла новая версия под плавающий номер или у пакета нашли уязвимость. Сутки такой ответ считается прежним.
@@ -876,16 +1006,11 @@ impl Session {
         };
         let took = clock.elapsed().as_secs_f64();
         self.times.mark("command");
-        if status.success() {
-            let result = match logger {
-                Some(_) => self.record(&log, began, took),
-                None => Err(io::Error::other("the logger is missing beside the program")),
-            };
-            if let Err(error) = result {
-                eprintln!("{PREFIX} the result is not kept: {error}");
-            }
-        }
-        // После записи: возвращённый файл выглядел бы новым.
+        let captured = status.success().then(|| match logger {
+            Some(_) => self.capture(&log, began, took),
+            None => Err(io::Error::other("the logger is missing beside the program")),
+        });
+        // После снимка: возвращённый файл выглядел бы новым.
         let stale = if status.success() {
             ours
         } else {
@@ -895,8 +1020,17 @@ impl Session {
             eprintln!("{PREFIX} {error}");
         }
         let _ = fs::remove_file(&log);
-        let _ = self.hashes.save();
+        let _ = fs::remove_file(self.note());
+        self.times.mark("captured");
         self.times.write(self.order.verb, "stock, kept");
+        match captured {
+            Some(Ok(captured)) => detach(move || self.keep(captured)),
+            Some(Err(error)) => {
+                eprintln!("{PREFIX} the result is not kept: {error}");
+                let _ = self.hashes.save();
+            }
+            None => _ = self.hashes.save(),
+        }
         code(status)
     }
 
@@ -967,7 +1101,8 @@ impl Session {
         ))
     }
 
-    fn record(&mut self, log: &Path, began: i64, took: f64) -> io::Result<()> {
+    /// Часть работы до ответа: проверить, что запоминать можно, и снять всё, что может смениться.
+    fn capture(&mut self, log: &Path, began: i64, took: f64) -> io::Result<Captured> {
         let refuse = |reason: String| Err(io::Error::other(reason));
         let facts = Facts::read(log)?;
         if !facts.is_finished {
@@ -984,6 +1119,7 @@ impl Session {
             }
             self.state.outputs.entry(output.clone()).or_default();
         }
+        let ended = now();
         let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
         if after.listing != self.before.listing && !planted("race") {
             return refuse(named(
@@ -994,7 +1130,10 @@ impl Session {
         if !is_restore && after.packages != self.before.packages {
             return refuse("packages were restored during the build".into());
         }
-        let [ignored, products] = self.sort_ignored(&after.tree)?;
+        if after.commit.all != self.before.commit.all {
+            return refuse("the commit changed during the build".into());
+        }
+        let ignored = self.sort_ignored(&after.tree)?;
         let involved: Vec<PathBuf> = facts
             .projects
             .iter()
@@ -1018,8 +1157,6 @@ impl Session {
         }
         self.times.mark("sources");
         let needs = facts.needs(&self.root, &self.real, &involved, &self.before.tree.text)?;
-        let outside = outside::listing(&self.root, &self.real, &needs, &mut self.hashes)?;
-        self.times.mark("outside");
 
         let (base, names) = match &output {
             Some(output) if !is_restore => (output.clone(), self.published(output, &facts, began)?),
@@ -1028,33 +1165,154 @@ impl Session {
         if names.is_empty() {
             return refuse("it wrote nothing that is known".into());
         }
-        let paths: Vec<PathBuf> = names.iter().map(|name| base.join(name)).collect();
-        let mut files = Vec::with_capacity(names.len());
-        for ((name, path), found) in names.iter().zip(&paths).zip(self.hashes.of(&paths)?) {
-            let found =
-                found.ok_or_else(|| io::Error::other(format!("{} disappeared", path.display())))?;
-            files.push(Stored {
-                name: name.clone(),
-                hash: hex(&found.hash),
-                mode: found.stat.mode & 0o777,
-                modified: found.stat.modified,
-            });
+        self.times.mark("needs");
+        let folder = self
+            .folder
+            .join("tmp")
+            .join(format!("{}-captured", std::process::id()));
+        let mut captured = Captured {
+            facts,
+            ignored,
+            needs,
+            base,
+            names,
+            stats: Vec::new(),
+            folder,
+            questions: Ok(Vec::new()),
+            heads: Vec::new(),
+            keys: Vec::new(),
+            front: front::Inputs::default(),
+            compiles: BTreeMap::new(),
+            ended,
+            took,
+        };
+        fs::create_dir_all(&captured.folder)?;
+        let pairs: Vec<(PathBuf, PathBuf)> = captured
+            .names
+            .iter()
+            .enumerate()
+            .map(|(at, name)| (captured.base.join(name), captured.copy(at)))
+            .collect();
+        captured.stats = each(&pairs, |(file, copy)| {
+            if file == copy {
+                return Ok(hashes::Stat::of(&fs::metadata(file)?));
+            }
+            capture(file, copy)
+        })?;
+        self.times.mark("copies");
+        if is_restore {
+            return Ok(captured);
         }
+        let dotnet = self.real.parent().unwrap();
+        captured.compiles = self.compiles(&captured.facts);
+        let sources: BTreeSet<PathBuf> = self
+            .before
+            .tree
+            .entries
+            .iter()
+            .map(|entry| &entry.name)
+            .chain(captured.ignored[0].keys())
+            .map(|name| self.root.join(name))
+            .collect();
+        captured.front = front::inputs(
+            &captured.facts,
+            &captured.compiles,
+            &self.root,
+            dotnet,
+            |path| sources.contains(path),
+            &captured.folder.join("front"),
+        )?;
+        self.times.mark("front");
+        captured.questions =
+            commit::questions(&captured.facts, &self.before.tree, &self.root, dotnet)?;
+        captured.heads = tree::trees(&self.root)?
+            .iter()
+            .map(|tree| Ok(Commit::read_head(tree)?[..7].to_owned()))
+            .collect::<io::Result<_>>()?;
+        captured.keys = commit::keys(&captured.facts, &self.root)
+            .iter()
+            .map(|name| fs::read(self.root.join(name)))
+            .collect::<io::Result<_>>()?;
+        Ok(captured)
+    }
 
+    fn compiles_file(&self) -> PathBuf {
+        self.state_file.with_extension("compiles")
+    }
+
+    /// Команды компилятора всех проектов: теперешние, а для пропущенных те, с которыми он работал в прошлый раз.
+    fn compiles(&self, facts: &Facts) -> BTreeMap<PathBuf, Vec<String>> {
+        let mut known: BTreeMap<PathBuf, Vec<String>> = fs::read(self.compiles_file())
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        known.retain(|project, _| facts.skipped.contains(project) && !planted("front-skipped"));
+        for (project, lines) in &facts.compiles {
+            let all = known.entry(project.clone()).or_default();
+            for line in lines {
+                if !all.contains(line) {
+                    all.push(line.clone());
+                }
+            }
+        }
+        known
+    }
+
+    /// Часть работы после ответа.
+    fn keep(mut self, mut captured: Captured) {
+        if planted("capture") {
+            thread::sleep(std::time::Duration::from_secs(1));
+        }
+        if self.order.verb == Verb::Restore {
+            // Следующая команда — публикация, и ждать ей нечего.
+            self.lock = None;
+        } else {
+            // Восстановление перед нами уже посчитало пакеты.
+            self.hashes.refresh();
+        }
+        let result = self.store_all(&mut captured);
+        let _ = self.hashes.save();
+        let _ = match &result {
+            Ok(_) => fs::remove_file(self.note()),
+            Err(error) => fs::write(self.note(), error.to_string()),
+        };
+        drop(captured);
+        // Первый запуск генераторов заранее, уже без замка: он нужен, только если штамп или коммит сменится.
+        self.lock = None;
+        if let Ok(Some(key)) = result {
+            let _ = Asked::open(&self.folder, &key, &self.real)
+                .and_then(|front| front.first(&self.root, &mut || self.is_same()));
+        }
+    }
+
+    /// Отдаёт имя набора проектов, генераторы которых видят штамп или коммит.
+    fn store_all(&mut self, captured: &mut Captured) -> io::Result<Option<String>> {
+        let is_restore = self.order.verb == Verb::Restore;
+        let outside = outside::listing(&self.root, &self.real, &captured.needs, &mut self.hashes)?;
+        self.times.mark("outside");
+        let places: Vec<usize> = (0..captured.names.len()).collect();
+        let files: Vec<Stored> = each(&places, |at| {
+            Ok(Stored {
+                name: captured.names[*at].clone(),
+                hash: hex(&hash_file(&captured.copy(*at))?),
+                mode: captured.stats[*at].mode & 0o777,
+                modified: captured.stats[*at].modified,
+            })
+        })?;
         let mut record = Record {
             version: store::VERSION,
             root: self.root.clone(),
             built: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |time| time.as_secs()),
-            took,
+            took: captured.took,
             tree: text_hash(self.before.listing.as_bytes()),
             packages: text_hash(self.before.packages.as_bytes()),
-            ignored,
-            products,
+            ignored: std::mem::take(&mut captured.ignored[0]),
+            products: std::mem::take(&mut captured.ignored[1]),
             outside: text_hash(outside.as_bytes()),
             environment: self.environment.clone(),
-            needs,
+            needs: captured.needs.clone(),
             commit: None,
             commit_reason: String::new(),
             is_renewable: false,
@@ -1063,7 +1321,8 @@ impl Session {
             stamps: self.stamps.clone(),
             stamp_refusal: String::new(),
             stamped: Vec::new(),
-            keys: commit::keys(&facts, &self.root),
+            keys: commit::keys(&captured.facts, &self.root),
+            front: None,
             bound: String::new(),
             reads_clock: [
                 "datetime]::",
@@ -1074,41 +1333,28 @@ impl Session {
             .iter()
             .any(|clock| self.before.tree.text.contains(clock)),
             files,
-            warnings: facts.warnings.clone(),
+            warnings: captured.facts.warnings.clone(),
         };
         if !is_restore {
-            self.trace(&mut record, &facts, &base)?;
+            self.trace(&mut record, captured)?;
             if record.stamp_refusal.is_empty() {
                 record.stamp_refusal = stamp::refusal(
                     &self.stamps,
                     &self.before.tree.text,
-                    &facts.imports,
+                    &captured.facts.imports,
                     &self.root,
                     self.real.parent().unwrap(),
                 )?;
             }
         }
         self.times.mark("trace");
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        thread::scope(|scope| {
-            let (next, record, store, paths) = (&next, &record, &self.store, &paths);
-            let workers: Vec<_> = (0..hashes::threads(paths.len() * 16))
-                .map(|_| {
-                    scope.spawn(move || {
-                        loop {
-                            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(path) = paths.get(at) else {
-                                return Ok::<_, io::Error>(());
-                            };
-                            store.put(path, &record.files[at].hash)?;
-                        }
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .map(|worker| worker.join().unwrap())
-                .collect::<io::Result<Vec<()>>>()
+        each(&places, |at| {
+            if planted("capture") {
+                self.store.put(&captured.copy(*at), &record.files[*at].hash)
+            } else {
+                self.store
+                    .adopt(&captured.copy(*at), &record.files[*at].hash)
+            }
         })?;
         self.times.mark("store");
         self.store.remember(
@@ -1133,11 +1379,15 @@ impl Session {
                     .map(|(name, value)| format!("{name}\t{value}")),
             );
             self.state.observed = Some(Observed {
-                ended: now(),
+                ended: captured.ended,
                 state,
             });
+            write_whole(
+                &self.compiles_file(),
+                &serde_json::to_vec(&captured.compiles)?,
+            )?;
             self.state.outputs.insert(
-                base,
+                captured.base.clone(),
                 record
                     .files
                     .iter()
@@ -1147,24 +1397,7 @@ impl Session {
             self.save_state()?;
         }
         let _ = self.store.clean();
-        let nothing = String::new();
-        for (what, why) in [
-            ("in other worktrees", &record.bound),
-            (
-                "for another commit",
-                if !record.is_renewable {
-                    &record.commit_reason
-                } else {
-                    &nothing
-                },
-            ),
-            ("with another stamp", &record.stamp_refusal),
-        ] {
-            if !why.is_empty() {
-                eprintln!("{PREFIX} the result is kept, but not {what}: {why}");
-            }
-        }
-        Ok(())
+        Ok(record.front)
     }
 
     /// Файлы результата. То, что лежало в папке раньше и чего эта сборка не касалась, может быть остатком прошлой.
@@ -1188,19 +1421,11 @@ impl Session {
     }
 
     /// Ищет в готовых файлах путь рабочей копии, штампы и коммит.
-    fn trace(&self, record: &mut Record, facts: &Facts, base: &Path) -> io::Result<()> {
+    fn trace(&self, record: &mut Record, captured: &mut Captured) -> io::Result<()> {
         let root = self.root.to_string_lossy();
-        let keys: Vec<Vec<u8>> = record
-            .keys
-            .iter()
-            .map(|name| fs::read(self.root.join(name)))
-            .collect::<io::Result<_>>()?;
-        let sdk = self.real.parent().unwrap();
-        let mut questions = commit::questions(facts, &self.before.tree, &self.root, sdk)?;
-        let heads: Vec<String> = tree::trees(&self.root)?
-            .iter()
-            .map(|tree| Ok(Commit::read_head(tree)?[..7].to_owned()))
-            .collect::<io::Result<_>>()?;
+        let mut questions = std::mem::replace(&mut captured.questions, Ok(Vec::new()));
+        let inputs = std::mem::take(&mut captured.front);
+        let (facts, heads, keys) = (&captured.facts, &captured.heads, &captured.keys);
         let stamps: Vec<&str> = self
             .stamps
             .iter()
@@ -1208,8 +1433,8 @@ impl Session {
             .collect();
         let mut has_commit = None;
         let (mut refusal, mut found) = (None, BTreeSet::new());
-        for file in &record.files {
-            let data = fs::read(base.join(&file.name))?;
+        for (at, file) in record.files.iter().enumerate() {
+            let data = fs::read(captured.copy(at))?;
             let is_symbols = facts::is_symbols(&file.name);
             if record.bound.is_empty() && !is_symbols {
                 let debug = facts::debug_paths(&data);
@@ -1221,7 +1446,7 @@ impl Session {
                 }
             }
             let mut is_stamped = false;
-            match stamp::stamped(&stamps, &file.name, &data, &keys) {
+            match stamp::stamped(&stamps, &file.name, &data, keys) {
                 Ok(is_found) => is_stamped = is_found,
                 Err(reason) => record.stamp_refusal = reason,
             }
@@ -1243,7 +1468,7 @@ impl Session {
                 for place in stamp::find(&data, &values) {
                     found.insert(values[place.value].to_owned());
                 }
-                match stamp::stamped(&values, &file.name, &data, &keys) {
+                match stamp::stamped(&values, &file.name, &data, keys) {
                     Ok(is_found) => is_stamped |= is_found,
                     Err(reason) => refusal = Some(reason),
                 }
@@ -1254,6 +1479,23 @@ impl Session {
             if is_stamped {
                 record.stamped.push(file.name.clone());
             }
+        }
+        // Генератор мог взять коммит оттуда, откуда до программы он не дошёл: из атрибута сборки, который потом выброшен.
+        let mut values = stamps.clone();
+        values.extend(
+            questions
+                .iter()
+                .flatten()
+                .filter(|question| question.is_unique)
+                .map(|question| question.value.as_str()),
+        );
+        let traces = inputs.trace(&stamps, &values, heads)?;
+        found.extend(traces.found.iter().cloned());
+        if let Some(name) = &traces.other {
+            refusal = Some(format!("{name} contains it in another form"));
+        }
+        if has_commit.is_none() {
+            has_commit.clone_from(&traces.commit);
         }
         if let Ok(all) = &mut questions {
             // Коммит, который SDK никуда не вписал, спрашивать незачем. А потерянный ответ значит, что мы посчитали его иначе, чем MSBuild.
@@ -1317,8 +1559,46 @@ impl Session {
                 }
             }
         }
+        let values = self
+            .stamps
+            .iter()
+            .map(|stamp| (stamp.value.clone(), true))
+            .chain(
+                record
+                    .questions
+                    .iter()
+                    .map(|question| (question.value.clone(), question.is_unique)),
+            )
+            .collect();
+        match inputs.keep(&traces, values, &self.root, &self.folder)? {
+            Ok(front) => record.front = front,
+            Err(reason) => {
+                record.is_renewable = false;
+                if record.commit.is_none() {
+                    record.commit = Some(commit.tags.clone());
+                    "a source generator may have read it".clone_into(&mut record.commit_reason);
+                }
+                record.commit_reason += ", and ";
+                record.commit_reason += &reason;
+                record.stamp_refusal = reason;
+            }
+        }
+        // Задача, меняющая сборки после компилятора, прочтёт в них и штамп.
+        if record.needs.is_opaque && !planted("weaver") {
+            record.stamp_refusal =
+                "a program or task of the build may compute something from it".into();
+        }
         Ok(())
     }
+}
+
+/// Значения записи в том порядке, в каком их знают генераторы.
+fn values(stamps: &[Stamp], questions: &[commit::Question]) -> Vec<String> {
+    stamps
+        .iter()
+        .map(|stamp| stamp.value.clone())
+        .chain(questions.iter().map(|question| question.value.clone()))
+        .collect()
 }
 
 impl Snapshot {

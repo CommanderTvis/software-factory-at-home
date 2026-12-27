@@ -147,6 +147,13 @@ impl Hashes {
         Ok(result)
     }
 
+    /// Берёт то, что с тех пор посчитали другие команды.
+    pub fn refresh(&mut self) {
+        for (path, found) in Self::load(self.file.clone()).known {
+            self.known.entry(path).or_insert(found);
+        }
+    }
+
     pub fn one(&mut self, path: &Path) -> io::Result<Option<Found>> {
         Ok(self.of(&[path.to_path_buf()])?[0])
     }

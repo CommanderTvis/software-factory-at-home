@@ -16,7 +16,7 @@ return Host.Script(() =>
     var options = new Options(args, "mise run publish:check -- [случай ...] [--prove] [--random число] [--seed число] [--jobs число] [--record]",
         values: ["--random", "--seed", "--jobs"], flags: ["--prove", "--record"]);
     var isProof = options.Has("--prove");
-    string[] code = ["src", "publish/src", "publish/logger", "publish/mini", "publish/lib"];
+    string[] code = ["src", "publish/src", "publish/logger", "publish/front", "publish/mini", "publish/lib"];
     if (options.Has("--record"))
         Provenance.Require(code);
     var setup = Setup.Build(isPlanted: true);
@@ -94,8 +94,143 @@ internal static class Cases
           </Target>
         """);
 
+    /// <summary>Генератор в самом репозитории. Программа печатает то, что он вычислил.</summary>
+    /// <param name="value">Выражение, из которого он делает строку. Ему видна <c>compilation</c>.</param>
+    /// <param name="objection">Когда возражает анализатор: выражение от <c>stamp</c>.</param>
+    private static void Generate(Trial trial, string value, string objection = "false")
+    {
+        trial.Write("Made/Made.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><LangVersion>latest</LangVersion><NoWarn>$(NoWarn);RS1036;RS1038;RS1041;RS2008</NoWarn></PropertyGroup>
+              <ItemGroup>
+                <Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" />
+                <Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+              </ItemGroup>
+            </Project>
+            """);
+        trial.Write("Made/Made.cs", $$"""
+            using System.Collections.Immutable;
+            using Microsoft.CodeAnalysis;
+            using Microsoft.CodeAnalysis.Diagnostics;
+
+            [Generator]
+            public sealed class Maker : IIncrementalGenerator
+            {
+                public static string Attribute(IAssemblySymbol assembly, string name) => assembly.GetAttributes()
+                    .Where(one => one.ConstructorArguments.Length > 0 && (one.AttributeClass!.Name == name || one.ConstructorArguments[0].Value as string == name))
+                    .Select(one => (string)one.ConstructorArguments[^1].Value!).FirstOrDefault() ?? "";
+
+                public static int Sum(string text) => text.Aggregate(7, (sum, c) => sum * 31 + c);
+
+                public void Initialize(IncrementalGeneratorInitializationContext context) => context.RegisterSourceOutput(context.CompilationProvider, (output, compilation) =>
+                    output.AddSource("made.cs", "internal static class Made { public static string Text() => \"" + {{value}} + "\"; }"));
+            }
+
+            [DiagnosticAnalyzer(LanguageNames.CSharp)]
+            public sealed class Critic : DiagnosticAnalyzer
+            {
+                private static readonly DiagnosticDescriptor s_rule = new("MADE001", "stamp", "The stamp is not allowed", "Made", DiagnosticSeverity.Error, true);
+                public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [s_rule];
+
+                public override void Initialize(AnalysisContext context)
+                {
+                    context.EnableConcurrentExecution();
+                    context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+                    context.RegisterCompilationAction(one =>
+                    {
+                        var stamp = Maker.Attribute(one.Compilation.Assembly, "VersionStamp");
+                        if ({{objection}})
+                            one.ReportDiagnostic(Diagnostic.Create(s_rule, Location.None));
+                    });
+                }
+            }
+            """);
+        trial.Edit("App/App.csproj", "<ProjectReference Include=\"../Lib/Lib.csproj\" />",
+            "<ProjectReference Include=\"../Lib/Lib.csproj\" />\n    <ProjectReference Include=\"../Made/Made.csproj\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" />");
+        trial.Edit("App/Program.cs", "#if LOUD", "Console.WriteLine($\"made {Made.Text()}\");\n#if LOUD");
+        trial.Commit("generator");
+    }
+
+    private const string Stamped = "Sum(Attribute(compilation.Assembly, \"VersionStamp\"))";
+
     public static readonly Case[] All =
     [
+        // Генератор вычисляет что-то из штампа: вписать новый в готовую программу нельзя.
+        new("generator-of-stamp", "front", true, trial =>
+        {
+            Generate(trial, Stamped);
+            trial.Miss();
+            trial.VersionStamp = "2027-02-03+fedcba987654";
+            trial.Verify(trial.Miss());
+        }),
+        // Генератор есть, но штамп ему не важен. В соседней рабочей копии папок obj нет, входы берутся из хранилища.
+        new("generator-of-other", "", true, trial =>
+        {
+            Generate(trial, "compilation.AssemblyName");
+            trial.Miss();
+            trial.VersionStamp = "2027-02-03+fedcba987654";
+            trial.Verify(trial.Hit(), Likeness.Stamped);
+            var other = trial.Worktree("other-longer-name");
+            other.VersionStamp = "2028-03-04+0a1b2c3d4e5f";
+            other.Verify(other.Hit(), Likeness.Moved);
+        }),
+        // Генератор берёт коммит из атрибута чужой сборки, на которую ссылается проект.
+        new("generator-of-reference", "front-references", true, trial =>
+        {
+            trial.Edit("Directory.Build.props", "<IncludeSourceRevisionInInformationalVersion>false", "<IncludeSourceRevisionInInformationalVersion Condition=\"'$(MSBuildProjectName)' == 'Lib'\">true</IncludeSourceRevisionInInformationalVersion>\n    <IncludeSourceRevisionInInformationalVersion Condition=\"'$(MSBuildProjectName)' != 'Lib'\">false");
+            Generate(trial, "Sum(Attribute(compilation.SourceModule.ReferencedAssemblySymbols.First(one => one.Name == \"Lib\"), \"AssemblyInformationalVersionAttribute\"))");
+            trial.Miss();
+            trial.Commit("empty");
+            trial.Verify(trial.Both());
+        }),
+        // Вторая сборка проект с генератором не компилировала: с чем работал компилятор, известно только от первой.
+        new("generator-not-run", "front-skipped", true, trial =>
+        {
+            Generate(trial, Stamped);
+            trial.Miss();
+            trial.Write("Data/more.txt", "more");
+            trial.Miss();
+            trial.VersionStamp = "2027-02-03+fedcba987654";
+            trial.Verify(trial.Miss());
+        }),
+        // Анализатор против нового штампа. Программы он не меняет, поэтому один ответ до его слова уходит, а следующий уже нет.
+        new("analyzer-of-stamp", "front-analyzers", true, trial =>
+        {
+            Generate(trial, "compilation.AssemblyName", "stamp.StartsWith(\"2027\")");
+            trial.Miss();
+            trial.VersionStamp = "2028-03-04+0a1b2c3d4e5f";
+            trial.Hit();
+            trial.Settle();
+            trial.Hit();
+            trial.VersionStamp = "2027-02-03+fedcba987654";
+            trial.Hit();
+            trial.Settle();
+            trial.Verify(trial.Both());
+        }),
+        // Незнакомая программа считает что-то по входу компилятора, где лежит и штамп.
+        new("program-of-stamp", "weaver", true, trial =>
+        {
+            trial.Edit("App/App.csproj", "<Target Name=\"NativeFile\" AfterTargets=\"Native\">", """
+                <Target Name="Sum" BeforeTargets="ComputeResolvedFilesToPublishList">
+                    <Exec Command="cksum &lt; $(IntermediateOutputPath)App.AssemblyInfo.cs &gt; $(IntermediateOutputPath)sum.txt" />
+                    <ItemGroup><ResolvedFileToPublish Include="$(IntermediateOutputPath)sum.txt" RelativePath="sum.txt" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+                  </Target>
+                  <Target Name="NativeFile" AfterTargets="Native">
+                """);
+            trial.Commit("sum");
+            trial.Miss();
+            trial.VersionStamp = "2027-02-03+fedcba987654";
+            trial.Verify(trial.Miss());
+        }),
+        // Скрипт испортил результат сразу после ответа, пока хранилище ещё наполняется.
+        new("output-spoiled", "capture", false, trial =>
+        {
+            trial.Both().Require();
+            File.WriteAllText(trial.At("out/Lib.dll"), "not a library");
+            if (trial.Settle() is { } note)
+                throw new Refusal($"результат не запомнен: {note}");
+            trial.Verify(trial.Hit());
+        }),
         new("same", "present", false, trial =>
         {
             trial.Verify(trial.Miss());

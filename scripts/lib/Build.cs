@@ -68,8 +68,12 @@ internal static class Build
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
         }
-        Host.Run("dotnet", ["build", Host.At("publish/logger"), "-c", "Release", "-v", "q", .. Host.Frugal]);
-        files["libexec/sfah/publish/Sfah.Publish.Logger.dll"] = Host.At("artifacts/publish/logger/Sfah.Publish.Logger.dll");
+        // Приёмник событий публикации и запуск генераторов без остальной компиляции.
+        foreach (var name in new[] { "Logger", "Front" })
+        {
+            Host.Run("dotnet", ["build", Host.At($"publish/{name.ToLowerInvariant()}"), "-c", "Release", "-v", "q", .. Host.Frugal]);
+            files[$"libexec/sfah/publish/Sfah.Publish.{name}.dll"] = Host.At($"artifacts/publish/logger/Sfah.Publish.{name}.dll");
+        }
         Host.Mirror(files, dist);
         Console.WriteLine($"готово: {Path.Combine(dist, "bin", "sfah" + Host.Exe)}");
         return dist;

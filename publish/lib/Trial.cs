@@ -28,7 +28,8 @@ internal sealed record Setup(string Sfah, string Logger, string Dotnet)
     {
         string[] planted = isPlanted ? ["--features", "planted", "--target-dir", Host.At("target/planted")] : [];
         Host.Run("cargo", ["build", "--release", "--quiet", .. planted]);
-        Host.Run("dotnet", ["build", Host.At("publish/logger"), "-c", "Release", "-v", "q", .. Host.Frugal]);
+        foreach (var project in new[] { "publish/logger", "publish/front" })
+            Host.Run("dotnet", ["build", Host.At(project), "-c", "Release", "-v", "q", .. Host.Frugal]);
         var dotnet = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(folder => Path.Combine(folder, "dotnet")).First(File.Exists);
         return new Setup(Host.At(isPlanted ? "target/planted/release/sfah" : "target/release/sfah"), Host.At("artifacts/publish/logger/Sfah.Publish.Logger.dll"), dotnet);
     }
@@ -123,7 +124,7 @@ internal sealed class Trial
     /// <summary>Удаляет результаты: рабочая копия снова такая, как после клонирования.</summary>
     public void Clean(bool withOutput = true)
     {
-        foreach (var name in new[] { "App/obj", "App/bin", "Lib/obj", "Lib/bin" }.Concat(withOutput ? ["out"] : []))
+        foreach (var name in new[] { "App/obj", "App/bin", "Lib/obj", "Lib/bin", "Made/obj", "Made/bin" }.Concat(withOutput ? ["out"] : []))
             Host.Delete(At(name));
     }
 
@@ -147,6 +148,28 @@ internal sealed class Trial
 
     private Answer Call(bool isOurs, params string[] arguments) =>
         Probe.Run(isOurs ? Path.Combine(_front, "dotnet") : _setup.Dotnet, arguments, Root, Variables(isOurs), 180);
+
+    /// <summary>Ждёт работы после ответа. Замки держит тот процесс, который её делает.</summary>
+    /// <returns>Почему прошлый результат не запомнился.</returns>
+    public string? Settle()
+    {
+        var store = Path.Combine(_home, "cache/publish");
+        foreach (var pattern in new[] { ("roots", "*.lock"), ("roots", "*.restore"), ("fronts", "lock") })
+            if (Directory.Exists(Path.Combine(store, pattern.Item1)))
+                foreach (var file in Directory.EnumerateFiles(Path.Combine(store, pattern.Item1), pattern.Item2, SearchOption.AllDirectories))
+                    while (true)
+                        try
+                        {
+                            using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                            break;
+                        }
+                        catch (IOException)
+                        {
+                            Thread.Sleep(20);
+                        }
+        var note = Directory.Exists(Path.Combine(store, "roots")) ? Directory.EnumerateFiles(Path.Combine(store, "roots"), "*.publish.note").FirstOrDefault() : null;
+        return note is null ? null : File.ReadAllText(note);
+    }
 
     public Answer Restore(bool isOurs = true) => Call(isOurs, ["restore", "App", .. Common]);
 
@@ -172,7 +195,7 @@ internal sealed class Trial
         if (IsHit(answer))
             throw new Mismatch($"ждали сборки, а отдан готовый результат\n{answer.Text}");
         // Случай, в котором хранилище не работает, прошёл бы, ничего не проверив.
-        return answer.Text.Contains("is not kept", StringComparison.Ordinal) || answer.Text.Contains("not used for this command", StringComparison.Ordinal)
+        return Settle() is { } note ? throw new Refusal($"результат не запомнен: {note}") : answer.Text.Contains("is not kept", StringComparison.Ordinal) || answer.Text.Contains("not used for this command", StringComparison.Ordinal)
             ? throw new Refusal($"результат не запомнен\n{answer.Text}") : answer;
     }
 
@@ -181,6 +204,7 @@ internal sealed class Trial
     public void Verify(Answer ours, Likeness likeness = Likeness.Exact)
     {
         var (files, printed) = (Files(), ours.Code == 0 ? Start() : "");
+        Settle();
         var kept = At("out") + ".ours";
         Host.Delete(kept);
         if (Directory.Exists(At("out")))

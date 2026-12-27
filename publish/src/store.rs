@@ -12,12 +12,13 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::publish::commit::Question;
+use crate::publish::front;
 use crate::publish::hashes::{Hashes, hash_file, hex, temporary, threads, write_whole};
 use crate::publish::outside::Needs;
 use crate::publish::planted;
 
 /// Меняется вместе со смыслом записи: старые записи тогда не читаются.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// Чем не пользовались столько дней, удаляется.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
@@ -75,6 +76,8 @@ pub struct Record {
     pub stamped: Vec<String>,
     /// Ключи, которыми подписаны управляемые сборки среди них.
     pub keys: Vec<String>,
+    /// Проекты, генераторы и анализаторы которых видят штамп или коммит, см. front.rs.
+    pub front: Option<String>,
     /// Почему результат годится только в той рабочей копии, где собран. Пусто: в любой.
     pub bound: String,
     /// Проект берёт время сборки с часов.
@@ -118,6 +121,16 @@ impl Store {
             .collect()
     }
 
+    /// Забирает в хранилище готовую копию. Её хеш посчитан по ней самой, и больше её никто не видел.
+    pub fn adopt(&self, copy: &Path, hash: &str) -> io::Result<()> {
+        let blob = self.blob(hash);
+        if blob.is_file() && hash_file(&blob).is_ok_and(|known| hex(&known) == hash) {
+            return Ok(());
+        }
+        fs::create_dir_all(blob.parent().unwrap())?;
+        self.finish(copy, &blob)
+    }
+
     /// Кладёт файл в хранилище. Его хеш уже посчитан, а содержимое в хранилище сверяется ещё раз по копии.
     pub fn put(&self, file: &Path, hash: &str) -> io::Result<()> {
         let blob = self.blob(hash);
@@ -134,12 +147,16 @@ impl Store {
                 file.display()
             )));
         }
-        set_mode(&copy, 0o600)?;
+        self.finish(&copy, &blob)
+    }
+
+    fn finish(&self, copy: &Path, blob: &Path) -> io::Result<()> {
+        set_mode(copy, 0o600)?;
         // Клон на Mac сохраняет время исходного файла, а уборка судит по нему о возрасте.
-        set_modified(&copy, crate::publish::hashes::now())?;
+        set_modified(copy, crate::publish::hashes::now())?;
         // После сбоя питания в файле под верным именем могли бы оказаться нули.
-        File::open(&copy)?.sync_all()?;
-        fs::rename(&copy, &blob)
+        File::open(copy)?.sync_all()?;
+        fs::rename(copy, blob)
     }
 
     pub fn remember(
@@ -178,7 +195,7 @@ impl Store {
         records.sort_by_key(|(time, _, _)| std::cmp::Reverse(*time));
         let limit = crate::paths::limit("publish-disk-mb", LIMIT_MB) << 20;
         let mut size = 0;
-        let mut live = HashSet::new();
+        let (mut live, mut fronts) = (HashSet::new(), HashSet::new());
         let oldest = SystemTime::now() - KEPT;
         for (at, (time, path, record)) in records.iter().enumerate() {
             let fresh: Vec<_> = record
@@ -196,6 +213,7 @@ impl Store {
                 remove_record(path);
             } else {
                 live.extend(fresh);
+                fronts.extend(record.front.clone());
             }
         }
         // Файл моложе часа мог положить сосед, который ещё не дописал свою запись.
@@ -206,6 +224,21 @@ impl Store {
                     && entry.metadata()?.modified()? < recent
                 {
                     let _ = fs::remove_file(entry.path());
+                }
+            }
+        }
+        // Папка из tmp старше суток осталась от прерванной работы.
+        let old = SystemTime::now() - Duration::from_secs(24 * 3600);
+        for (name, before) in [(front::FOLDER, recent), ("tmp", old)] {
+            let Ok(entries) = fs::read_dir(self.folder.join(name)) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if !fronts.contains(entry.file_name().to_string_lossy().as_ref())
+                    && entry.metadata()?.modified()? < before
+                    && entry.path().is_dir()
+                {
+                    let _ = fs::remove_dir_all(entry.path());
                 }
             }
         }

@@ -1,6 +1,6 @@
 //! Что стало известно о сборке после неё: запись приёмника событий MSBuild, пакеты, программы и следы путей, коммита и штампа в результате.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,10 @@ pub struct Facts {
     pub tasks: BTreeSet<String>,
     /// Имя задачи и команда.
     pub commands: Vec<(String, String)>,
+    /// Команды компилятора C# по проектам.
+    pub compiles: BTreeMap<PathBuf, Vec<String>>,
+    /// Проекты, которые компилятор пропустил: их результат остался с прошлой сборки.
+    pub skipped: BTreeSet<PathBuf>,
     pub copies: BTreeSet<PathBuf>,
     pub warnings: Vec<String>,
     pub folders: BTreeSet<PathBuf>,
@@ -40,6 +44,17 @@ impl Facts {
                         facts.commands.push((task.to_owned(), line.to_owned()));
                     }
                 }
+                "compile" => {
+                    if let Some((project, line)) = value.split_once('\t') {
+                        let project = normal(Path::new(project));
+                        facts
+                            .compiles
+                            .entry(project)
+                            .or_default()
+                            .push(line.to_owned());
+                    }
+                }
+                "skipped" => _ = facts.skipped.insert(normal(Path::new(&value))),
                 "copy" => _ = facts.copies.insert(normal(Path::new(&value))),
                 "warning" => facts.warnings.push(value),
                 "publishdir" => _ = facts.folders.insert(normal(Path::new(&value))),

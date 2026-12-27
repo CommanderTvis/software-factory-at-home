@@ -53,6 +53,12 @@ public sealed partial class PublishLogger : INodeLogger
                 break;
             case TaskCommandLineEventArgs { CommandLine: { Length: > 0 } line } command:
                 Add("command", command.TaskName + "\t" + line);
+                if (command.TaskName is "Csc" or "Vbc")
+                    Add("compile", $"{command.ProjectFile}\t{line}");
+                break;
+            // Компилятор не запускался: с чем он работал, известно только с прошлого раза.
+            case TargetSkippedEventArgs { TargetName: "CoreCompile", SkipReason: TargetSkipReason.OutputsUpToDate, ProjectFile: { Length: > 0 } project }:
+                Add("skipped", project);
                 break;
             case BuildWarningEventArgs warning:
                 Add("warning", $"{Place(warning.File, warning.LineNumber, warning.ColumnNumber)}: {(warning.Subcategory is { Length: > 0 } kind ? kind + " " : "")}warning {warning.Code}: {warning.Message}{(warning.ProjectFile is { Length: > 0 } owner ? $" [{owner}]" : "")}");

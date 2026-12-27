@@ -213,6 +213,18 @@ pub struct Place {
     is_wide: bool,
 }
 
+impl Place {
+    /// Ставит на это место новое значение той же длины.
+    pub fn write(&self, data: &mut [u8], new: &str) {
+        let bytes = if self.is_wide {
+            wide(new)
+        } else {
+            new.as_bytes().to_vec()
+        };
+        data[self.at..self.at + bytes.len()].copy_from_slice(&bytes);
+    }
+}
+
 /// Где лежат значения. Короткое внутри длинного отдельным местом не считается: начало коммита есть и в полном коммите.
 pub fn find(data: &[u8], values: &[&str]) -> Vec<Place> {
     let mut all: Vec<(usize, usize, Place)> = Vec::new();
@@ -293,24 +305,13 @@ pub fn apply(
             )));
         }
         // Сначала все места по старым данным: новое значение одного штампа не должно сойти за старое другого.
-        let places: Vec<(usize, Vec<u8>)> = find(&data, &olds)
-            .into_iter()
-            .map(|place| {
-                let new = &changes[place.value].1;
-                let bytes = if place.is_wide {
-                    wide(new)
-                } else {
-                    new.as_bytes().to_vec()
-                };
-                (place.at, bytes)
-            })
-            .collect();
+        let places = find(&data, &olds);
         if places.is_empty() || planted("stamp-old") {
             continue;
         }
         let edit = |data: &mut [u8]| {
-            for (at, value) in &places {
-                data[*at..at + value.len()].copy_from_slice(value);
+            for place in &places {
+                place.write(data, &changes[place.value].1);
             }
         };
         let data = if is_resources(&file.name) {

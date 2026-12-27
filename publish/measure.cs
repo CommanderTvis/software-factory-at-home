@@ -81,7 +81,7 @@ internal static class Pair
 
 internal sealed class Bench(Subject subject, Setup setup, string display)
 {
-    public static readonly string[] Code = ["src", "publish/src", "publish/logger", "publish/standin", "publish/subjects", "publish/lib"];
+    public static readonly string[] Code = ["src", "publish/src", "publish/logger", "publish/front", "publish/standin", "publish/subjects", "publish/lib"];
 
     /// <summary>Случаи по порядку: первый наполняет хранилище для остальных.</summary>
     public static readonly string[] Cases = ["first", "nothing", "no-output", "no-obj", "worktree", "branch", "commit", "cold-disk"];
