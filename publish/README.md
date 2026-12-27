@@ -98,6 +98,7 @@ If a Mac shows that the bundle step is slow, one line may replace `mkdir`, `cp` 
 - `publish` without `-o`, with `UseArtifactsOutput`, or with a target of its own is not stored.
 - A project that writes the time of day into the program gets the stored time back, and the answer says so. This is intended: otherwise such a project would never be reused.
 - `dotnet restore` in a clean folder asks the network again when the stored answer is older than a day, unless `NuGetAudit` is off and no version is floating.
+- A build step that uses a known shell program (`sed`, `grep`, `cat`, and similar) to compute something from the generated `AssemblyInfo.cs` is not treated as an unknown program for a new stamp or commit.
 
 ## Tasks
 
