@@ -39,21 +39,27 @@ internal sealed record RootCheck(
 
     /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
     /// <param name="declared">Вызывается, когда объявления проверены и в них нет ошибок, до проверки тел.</param>
+    /// <param name="generated">Деревья генераторов. Их ошибки разбора, как и у csc, не отменяют проверку тел.</param>
     public static RootCheck Run(
-        CSharpCompilation compilation, bool isRoot = true, Action<ProjectCheck>? declared = null, CancellationToken cancellationToken = default)
+        CSharpCompilation compilation, bool isRoot = true, Action<ProjectCheck>? declared = null, CancellationToken cancellationToken = default,
+        ImmutableArray<SyntaxTree> generated = default)
     {
         var trace = isRoot ? new CheckTrace() : null;
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
         var found = Collect(compilation, CompilationStage.Declare, cancellationToken);
-        if (HasErrors(parsed) || HasErrors(found))
+        var isBroken = HasErrors(parsed);
+        var isWritten = isBroken && HasErrors(parsed.WhereAsArray(d => generated.IsDefault || d.Location.SourceTree is not { } tree || !generated.Contains(tree)));
+        if (isWritten || HasErrors(found))
         {
             // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
             compilation.CheckTrace = null;
             return new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace);
         }
         var attributes = (Hidden.NeededAttributes(compilation), Hidden.UsesNullable(compilation));
-        declared?.Invoke(new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace) { _attributes = attributes });
+        // Проект с ошибкой разбора сборки для зависимых не даст.
+        if (!isBroken)
+            declared?.Invoke(new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace) { _attributes = attributes });
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
         // Дальше хватает имён, а запись держит символы. Обращения из документации к телам не относятся.

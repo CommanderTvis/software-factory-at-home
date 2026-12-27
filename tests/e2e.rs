@@ -321,6 +321,47 @@ fn syntax_error_in_a_generated_file_is_reported() {
     });
 }
 
+/// Созданный генератором файл не разбирается, а в коде проекта ошибка в теле метода. csc сообщает обе, и проверка не должна
+/// останавливаться на первой: первая и по корню в соседнем worktree.
+#[test]
+fn syntax_error_in_a_generated_file_keeps_errors_in_bodies() {
+    let body = "namespace Core;\n\npublic static class Broken\n{\n    public static void Run() => Missing();\n}\n";
+    let both = |output: &str, what: &str| {
+        for (file, code) in [("Generated.g.cs", "CS1022"), ("Broken.cs", "CS0103")] {
+            assert!(
+                output
+                    .lines()
+                    .any(|line| line.contains(file) && line.contains(&format!("error {code}"))),
+                "{what}: нет {code}\n{output}"
+            );
+        }
+    };
+    Bench::each(|bench| {
+        let red = |root: &Path, what: &str| {
+            replace(
+                &root.join("Gen/Gen.cs"),
+                "class Hidden { } }",
+                "class Hidden { } } }",
+            );
+            fs::write(root.join("Core/Broken.cs"), body).unwrap();
+            for args in [&["check"][..], &["check", "--no-cache"]] {
+                let output = bench.sfah(root, args);
+                let answer = text(&output);
+                assert_eq!(output.status.code(), Some(1), "{what}, {args:?}\n{answer}");
+                both(&answer, &format!("{what}, {args:?}"));
+            }
+        };
+        let first = bench.worktree("first");
+        red(&first, "первая проверка");
+        both(&text(&bench.stock_build(&first)), "стоковый csc");
+
+        let second = bench.worktree("second");
+        let output = bench.sfah(&second, &["check"]);
+        assert!(output.status.success(), "{}", text(&output));
+        red(&second, "по корню соседа");
+    });
+}
+
 /// Метод с выражением, вложенным на `depth` уровней.
 fn nested(depth: usize) -> String {
     format!(
