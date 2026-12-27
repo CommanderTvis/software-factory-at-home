@@ -164,7 +164,7 @@ void PrepareSubject()
     string Hash(string extension)
     {
         var obj = Path.Combine(subject, "Portable/obj");
-        var file = Directory.GetFiles(obj, $"{Assembly}.{extension}", SearchOption.AllDirectories).Single(path => Path.GetDirectoryName(path)! is var at && !at.EndsWith("ref", StringComparison.Ordinal));
+        var file = Directory.GetFiles(obj, $"{Assembly}.{extension}", SearchOption.AllDirectories).Single(path => Path.GetFileName(Path.GetDirectoryName(path)) is not ("ref" or "refint"));
         return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
     }
 }
@@ -220,7 +220,7 @@ string Report()
     foreach (var (side, title) in sides)
         text.Append($"| {title} | {Cell(Column(side, 2), "0.0")} | {(side == "stock" ? "not measured" : Cell(Column(side, 3), "0"))} | {rows[side].Count()} |\n");
     var (with, without) = (Median(Column("patched", 3)), Median(Column("unpatched", 3)));
-    text.Append(CultureInfo.InvariantCulture, $"""
+    text.Append($"""
 
         Calculated from the medians: with the patch the worker needs {without - with:0} MB less memory at its largest, {(1 - with / without) * 100:0} % of what it needs without the patch.
 
