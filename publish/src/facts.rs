@@ -302,6 +302,8 @@ const KNOWN: &[&str] = &[
     "cat",
     "exec",
     "xcrun",
+    // Задача GenerateResource пишет такую команду в журнал, но работает внутри MSBuild.
+    "resgen.exe",
 ];
 
 fn is_assignment(word: &str) -> bool {

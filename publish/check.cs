@@ -286,6 +286,16 @@ internal static class Cases
         new("source-link", "", false, trial =>
         {
             trial.Edit("App/App.csproj", "<!-- extra -->", """<ItemGroup><PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.1.1" PrivateAssets="All" /></ItemGroup>""");
+            // И текстовые ресурсы: задача для них называет в журнале программу, которой не запускает.
+            trial.Write("Lib/Words.resx", """
+                <root>
+                  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+                  <resheader name="version"><value>2.0</value></resheader>
+                  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+                  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+                  <data name="Hello"><value>hello</value></data>
+                </root>
+                """);
             trial.Commit("link");
             trial.Miss();
             var other = trial.Worktree("other-longer-name");
