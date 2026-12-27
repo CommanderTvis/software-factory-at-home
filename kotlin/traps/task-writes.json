@@ -1,0 +1,10 @@
+{
+  "why": "A task that declares neither inputs nor outputs writes a source file before compileKotlin.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\nval stamp = tasks.register(\"stamp\") {\n    doLast { file(\"src/main/kotlin/logic/Stamp.kt\").writeText(\"package logic\\n\\nval stamp: Int = \\\"\\\"\\n\") }\n}\ntasks.named(\"compileKotlin\") { dependsOn(stamp) }\n"
+    }
+  ]
+}

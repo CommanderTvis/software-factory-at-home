@@ -1,0 +1,10 @@
+{
+  "why": "A check that runs before compileKotlin and declares no outputs fails the build.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\nval rules = tasks.register(\"rules\") {\n    doLast { throw GradleException(\"not allowed\") }\n}\ntasks.named(\"compileKotlin\") { dependsOn(rules) }\n"
+    }
+  ]
+}

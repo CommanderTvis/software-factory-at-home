@@ -79,6 +79,8 @@ def fill(project, task, unit) {
     // Действие из скрипта сборки может поменять исходники или остановить сборку, а мы его не выполняем.
     def added = task.actions.findAll { it.displayName ==~ /Execute do(First|Last) .*/ && !ours(it) }
     if (!added.isEmpty()) unit.error = "сборка добавила к ${unit.name} своё действие".toString()
+    def unknown = silent(project, task)
+    if (!unknown.isEmpty()) unit.error = "раньше выполняется задача, которая не говорит, что меняет: ${unknown*.path.join(', ')}".toString()
     unit.generated = sources.findAll { file -> made.any { (file.path + '/').startsWith(it + '/') } }.collectEntries { [it.path, it.getText('UTF-8')] }
     unit.madeRoots = unit.roots.findAll { root -> made.any { (root + '/').startsWith(it + '/') } }
 
@@ -116,6 +118,22 @@ def packed(project, file) {
 /** Действие самого плагина Kotlin, а не скрипта сборки. */
 def ours(action) {
     return action.hasProperty('action') && action.action != null && action.action.class.name.startsWith('org.jetbrains.kotlin.gradle.')
+}
+
+/**
+ * Задачи прямо перед компиляцией, которые что-то делают, но не объявили, что создают: они могут и поменять исходники, и остановить сборку.
+ * Задача без действий только собирает другие вместе. Проверки настроек самого плагина Kotlin не в счёт.
+ */
+def silent(project, task) {
+    def excluded = project.gradle.startParameter.excludedTaskNames
+    def seen = [] as LinkedHashSet
+    def queue = task.taskDependencies.getDependencies(task) as List
+    while (!queue.isEmpty()) {
+        def next = queue.remove(0)
+        if (next.name in excluded || next.path in excluded || !seen.add(next)) continue
+        if (next.actions.isEmpty()) queue.addAll(next.taskDependencies.getDependencies(next))
+    }
+    return seen.findAll { !it.actions.isEmpty() && !it.outputs.hasOutput && !it.class.name.startsWith('org.jetbrains.kotlin.gradle.') && !it.class.name.startsWith('org.gradle.kotlin.dsl.') }
 }
 
 /** Внутреннее свойство плагина: к имени таких методов компилятор Kotlin дописывает имя модуля. */
