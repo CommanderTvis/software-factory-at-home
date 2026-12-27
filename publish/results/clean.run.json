@@ -1,0 +1,28 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T01:29Z",
+      "command": "mise run publish:clean -- 40 70 101",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
+        "publish/src": "b79ffb78c7bb03efdf3e1c7c2c8e86dcaba28060",
+        "publish/standin": "e01ab34f4b9e4698a713dfdfe02c82b34e42b452",
+        "publish/lib": "2a2cf999a323f4efc7e63ea7485ef60c4a2e282a",
+        "ilc/patches": "3aa7a8f1f11cbec7951fc92c8cb426f15f034ff0"
+      },
+      "sources": {
+        "stand-in": "publish/standin.cs"
+      },
+      "sdk": "11.0.100"
+    }
+  ],
+  "files": {
+    "clean.tsv": "b384a321f189dd040597b7003d208daee45bfac8d6920e2bcbc664475938259c"
+  }
+}

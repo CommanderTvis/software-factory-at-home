@@ -173,7 +173,28 @@ internal static class Document
         var lines300 = large.Lines + (CleanLimit - Whole(large.Step)) / slope;
         var projects300 = large.Projects + (lines300 - large.Lines) * (large.Projects - small.Projects) / (large.Lines - small.Lines);
         Claim(slope > 0, "время растёт с размером");
-        line($"A straight line through the smallest and the largest size crosses {CleanLimit / 60:0} minutes at about {Math.Round(lines300 / 5000) * 5000:N0} lines in {Math.Round(projects300 / 5) * 5:0} projects.");
+        line($"A straight line through the smallest and the largest size crosses {CleanLimit / 60:0} minutes at about {Math.Round(lines300 / 5000) * 5000:N0} lines in {Math.Round(projects300 / 5) * 5:0} projects. {(Whole(large.Step) <= CleanLimit ? "The stand-in is within the limit." : $"The stand-in itself needs {Whole(large.Step):0} s: it is over the limit by {Whole(large.Step) - CleanLimit:0} s, and the store does not change that.")}");
         line("");
+        line("What stands in the way at the largest size, longest first. The parts of ILC come from a second run of it with clocks inside; its object file was the same to the byte.");
+        line("");
+        line("| Part | Time |");
+        line("|---|--:|");
+        var step1 = large.Step;
+        var parts = new (string Title, double Seconds)[]
+        {
+            ("ILC: write the object file", step1["phase.write"]),
+            ("ILC: find the code that the program can reach", step1["phase.scan"]),
+            ("ILC: machine code of the methods", step1["phase.compile.methods"]),
+            ("ILC: walk the graph of what needs what, sort it", step1["phase.compile.mark"] + step1["phase.compile.sort"]),
+            ("C# compiler, XAML, copying and the rest of MSBuild", step1["publish"] - step1["ilc"] - step1["link"]),
+            ("link and split off debug data", step1["link"]),
+            ("restore", step1["restore"]),
+        };
+        foreach (var (title, seconds) in parts.OrderByDescending(part => part.Seconds))
+            line($"| {title} | {seconds:0} s |");
+        line("");
+        var cores = step1["ilc.processor"] / step1["ilc"];
+        Claim(cores < 2.5, "ILC не занимает все ядра");
+        line($"ILC uses {cores:0.0} cores of 4 on average.");
     }
 }
