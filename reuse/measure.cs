@@ -100,7 +100,7 @@ static (string Plan, string Directory) Plan(string capture, string assembly)
     var directory = File.ReadAllText(Path.Combine(folder, "cwd")).Trim();
     // Измеритель не запускает генераторы, поэтому их файлы встают в план обычными исходниками.
     var generated = arguments.Select(a => Regex.Match(a, "^[/-]generatedfilesout:(.+)$")).FirstOrDefault(m => m.Success) is { } found2 ? Path.GetFullPath(found2.Groups[1].Value, directory) : "";
-    File.WriteAllLines(plan, [.. arguments, .. System.IO.Directory.Exists(generated) ? System.IO.Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : []]);
+    File.WriteAllLines(plan, [.. arguments, .. System.IO.Directory.Exists(generated) ? System.IO.Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray() : []]);
     return (plan, directory);
 }
 
