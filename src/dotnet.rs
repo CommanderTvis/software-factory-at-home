@@ -13,7 +13,7 @@ use crate::link;
 
 /// Выключатель: off оставляет сборку стоковой. Для одной сборки удобнее `-p:SfahDisabled=true`, как и в sfah.targets.
 const SWITCH: &str = "SFAH_BUILD";
-/// Файл, куда пишется строка на каждую сборку, которую получил настоящий dotnet с подменой. Для проверок: видно, что команда дошла до sfah.
+/// Файл, куда пишется строка на каждую сборку: через sfah или стоковая и почему. Для проверок и для диагностики: видно, что команда дошла до sfah.
 const LOG: &str = "SFAH_BUILD_LOG";
 /// Имя, под которым ставится dotnet: сюда же приходит `publish::NAME`.
 const NAME: &str = if cfg!(windows) {
@@ -48,40 +48,68 @@ fn is_disabled_here(args: &[OsString]) -> bool {
 /// Если это сборка и подмена для неё возможна, запускает настоящий dotnet с подменой вместо себя и не возвращается
 /// (на Unix процесс заменяется). Иначе возвращает None, и решает publish::front.
 pub fn build(args: &[OsString]) -> Option<ExitCode> {
-    if !is_build(args) || env::var(SWITCH).is_ok_and(|value| value == "off" || value == "0") {
+    if !is_build(args) {
         return None;
+    }
+    if env::var(SWITCH).is_ok_and(|value| value == "off" || value == "0") {
+        return stock(args, "SFAH_BUILD=off");
     }
     if is_disabled_here(args) {
-        return None;
+        return stock(args, "SfahDisabled=true");
     }
-    let real = real_dotnet()?;
+    let Some(real) = real_dotnet() else {
+        return stock(args, "no dotnet after sfah in PATH");
+    };
     // Папка SDK, который выберет сборка: тот же, что `dotnet --version` в этой папке, ведь global.json читают обе команды.
-    let sdk = sdk_folder(&real)?;
-    // Подмена без своей папки невозможна. Ошибку назовёт сама сборка, если есть что назвать.
-    let shim = link::shim().ok()?;
+    let Some(sdk) = sdk_folder(&real) else {
+        return stock(args, "the SDK folder is not found");
+    };
+    // Без своей папки подмена не работает: пишется причина, сборка идёт стоковой.
+    let shim = match link::shim() {
+        Ok(shim) => shim,
+        Err(error) => return stock(args, &format!("no csc substitute: {error}")),
+    };
+    let (Some(folder), Some(name)) = (shim.parent(), shim.file_name()) else {
+        return stock(args, "the csc substitute has no folder");
+    };
+    record(args, &format!("sfah\t{}", sdk.display()));
     let mut command = Command::new(&real);
     command
         .args(args)
         // Свойства из sfah.targets, по имени и значению. Без UseSharedCompilation MSBuild ждал бы VBCSCompiler, которого здесь нет.
-        .env("CscToolPath", shim.parent()?)
-        .env("CscToolExe", shim.file_name()?)
+        .env("CscToolPath", folder)
+        .env("CscToolExe", name)
         .env("UseSharedCompilation", "false")
         // Подмена сама читает SDK, как и `SFAH_SDK_DIR=$(MSBuildToolsPath)` в sfah.targets.
         .env("SFAH_SDK_DIR", &sdk);
-    if let Some(log) = env::var_os(LOG) {
-        let line = format!(
-            "{}\t{}\t{}\n",
-            args.first()?.to_string_lossy(),
-            env::current_dir().unwrap_or_default().display(),
-            sdk.display()
-        );
-        let _ = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log)
-            .and_then(|mut file| std::io::Write::write_all(&mut file, line.as_bytes()));
-    }
     Some(exec(&mut command, &real))
+}
+
+/// Сборка остаётся стоковой. Причину пишем только в SFAH_BUILD_LOG, а не в вывод: он должен совпадать со стоковым.
+fn stock(args: &[OsString], reason: &str) -> Option<ExitCode> {
+    if args.first().and_then(|word| word.to_str()).is_some() {
+        record(args, &format!("stock\t{reason}"));
+    }
+    None
+}
+
+/// Строка на сборку в файле SFAH_BUILD_LOG: команда, папка, что сделано и почему. Для проверок и для того, кто хочет знать.
+fn record(args: &[OsString], outcome: &str) {
+    let Some(log) = env::var_os(LOG) else {
+        return;
+    };
+    let line = format!(
+        "{}\t{}\t{outcome}\n",
+        args.first()
+            .map(|word| word.to_string_lossy())
+            .unwrap_or_default(),
+        env::current_dir().unwrap_or_default().display(),
+    );
+    let _ = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, line.as_bytes()));
 }
 
 /// Дальше работает настоящий dotnet на месте этого процесса: вывод и код выхода его собственные.
@@ -114,7 +142,9 @@ fn sdk_folder(real: &Path) -> Option<PathBuf> {
     if !output.status.success() {
         return None;
     }
-    let version = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    // Перед версией dotnet при первом запуске печатает приветствие, поэтому берётся последняя строка.
+    let text = String::from_utf8_lossy(&output.stdout);
+    let version = text.lines().last()?.trim().to_owned();
     // Одна строка без пробелов, иначе это не версия, а что-то другое.
     if version.is_empty() || version.contains(char::is_whitespace) {
         return None;
