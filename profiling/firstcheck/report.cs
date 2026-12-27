@@ -27,7 +27,7 @@ internal sealed record Row(string Subject, string Case, string Side, int Run, do
 
 internal static class Tables
 {
-    private static readonly Dictionary<string, string> s_names = new() { ["roslyn"] = "Microsoft.CodeAnalysis.CSharp, 1 project", ["eshop"] = "eShop.Web, 25 projects", ["orchard"] = "OrchardCore, 260 projects" };
+    private static readonly Dictionary<string, string> s_names = new() { ["roslyn"] = "Microsoft.CodeAnalysis.CSharp, 1 project", ["eshop"] = "eShop.Web, 25 projects", ["orchard"] = "OrchardCore, 260 projects", ["nopcommerce"] = "nopCommerce", ["wasabi"] = "Wasabi Wallet" };
 
     public static string Render(string table)
     {
@@ -38,7 +38,7 @@ internal static class Tables
         var rows = File.ReadAllLines(file).Skip(1).Select(line => line.Split('\t')).Select(p => new Row(p[0], p[1], p[2], int.Parse(p[3]), Number(p[4]), Number(p[5]), Number(p[6]), Number(p[7]), Number(p[8]), Number(p[9]), Number(p[10]))).ToList();
         var body = table switch
         {
-            "cold" => Cold(rows), "warm" => Warm(rows), "cases" => Cases(rows), "factors" => Factors(rows), "calculated" => Calculated([.. rows.Where(row => row.Side.EndsWith(" cores", StringComparison.Ordinal))]),
+            "cold" => Cold(rows), "warm" => Warm(rows), "phases" => Phases(rows), "cases" => Cases(rows), "factors" => Factors(rows), "calculated" => Calculated([.. rows.Where(row => row.Side.EndsWith(" cores", StringComparison.Ordinal))]),
             "stages" => Stages([.. rows.Where(row => !row.Side.EndsWith(" cores", StringComparison.Ordinal))]),
             _ => throw new Refusal($"нет таблицы {table}"),
         };
@@ -90,6 +90,27 @@ internal static class Tables
             return (string[])[$"{s_names[group.Key.Subject]}, {group.Key.Case}", Spread(stock, r => r.Wall), Spread(now, r => r.Wall), Spread(pgo, r => r.Wall),
                 Spread(stock, r => r.Cpu), Spread(now, r => r.Cpu), Spread(pgo, r => r.Cpu), now.Select(row => row.Run).Distinct().Count().ToString()];
         }));
+
+    private static string Phases(List<Row> rows)
+    {
+        string[] sides = ["stock", "now", "one thread", "pgo", "stock without PGO"];
+        return string.Join("\n", rows.GroupBy(row => row.Subject).Select(subject =>
+        {
+            string[] Line(string name, IEnumerable<Row> found, Func<Row, double> value) => [name, .. sides.Select(side => Spread([.. found.Where(row => row.Side == side)], value))];
+            var whole = subject.Where(row => row.Case == "whole").ToList();
+            // Стадии, где хоть одна сторона тратит заметное время. Строка есть в данных только с порога, поэтому пустая клетка значит «меньше».
+            var parts = subject.Where(row => row.Case != "whole").GroupBy(row => row.Case)
+                .Where(group => group.Key.StartsWith("all projects: ", StringComparison.Ordinal) || group.GroupBy(row => row.Side).Max(side => Median(side.Select(row => row.Wall))) >= 3000)
+                .OrderBy(group => group.Key.StartsWith("all projects: ", StringComparison.Ordinal) ? 0 : group.Key.StartsWith("generator ", StringComparison.Ordinal) ? 1 : 2)
+                .ThenByDescending(group => group.Key.StartsWith("all projects: ", StringComparison.Ordinal) ? 0 : group.Max(row => row.Wall));
+            return $"{s_names[subject.Key]}, {whole.Count(row => row.Side == "now")} runs:\n\n" + Table(["s", "stock", "now", "now, bodies bound on one thread", "now with PGO on", "stock with PGO off"],
+                [
+                    Line("whole check, wall", whole, row => row.Wall), Line("whole check, CPU", whole, row => row.Cpu),
+                    ["worker peak, MB", .. sides.Select(side => whole.Where(row => row.Side == side && row.Idle > 0).Select(row => row.Idle).ToArray() is { Length: > 0 } peaks ? $"{Median(peaks):0} ({peaks.Min():0}–{peaks.Max():0})" : "")],
+                    .. parts.Select(group => Line(group.Key, group, row => row.Wall)),
+                ]);
+        }));
+    }
 
     private static string Cases(List<Row> rows)
     {

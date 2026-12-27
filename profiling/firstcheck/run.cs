@@ -33,12 +33,12 @@ return Provenance.Run(() =>
         case "measure":
             Setup.RequireMachineCode();
             var tables = words.Skip(1).Where(Bench.Tables.ContainsKey).DefaultIfEmpty().SelectMany(name => name is null ? Bench.Tables.Keys.AsEnumerable() : [name]).ToArray();
-            var subjects = Subject.All.Where(subject => words.Count == 1 + words.Count(Bench.Tables.ContainsKey) || words.Contains(subject.Name)).ToArray();
+            var isAll = words.Count == 1 + words.Count(Bench.Tables.ContainsKey);
             foreach (var table in tables)
-                Bench.Measure(table, subjects, runs, string.Join(' ', args));
+                Bench.Measure(table, [.. Subject.Of(table).Where(subject => isAll || words.Contains(subject.Name))], runs, string.Join(' ', args));
             break;
         default:
-            throw new Refusal("команды: prepare, measure [cold|warm|cases|factors|calculated] [roslyn|eshop|orchard] [--runs N]");
+            throw new Refusal("команды: prepare, measure [cold|warm|phases|cases|factors|calculated] [roslyn|eshop|orchard|nopcommerce|wasabi] [--runs N]");
     }
 });
 
@@ -63,6 +63,16 @@ internal sealed record Subject(string Name, string Target, string Source, (strin
             ("src/OrchardCore/OrchardCore.Abstractions/Shell/Scope/ShellScope.cs", @"public ShellScope\([^)]*\)\s*\{"),
             ("src/OrchardCore/OrchardCore.Abstractions/Modules/Extensions/StringExtensions.cs", @"static class StringExtensions\s*\{")),
     ];
+
+    /// <summary>Только для таблицы phases: большие решения, где искать то же, что в OrchardCore. Правок в них нет.</summary>
+    public static readonly Subject[] Large =
+    [
+        All[2],
+        new("nopcommerce", "src/NopCommerce.sln", "github.com/nopSolutions/nopCommerce 3df67943621acec9ce23a6067a0e720c698cc566", default, default, default),
+        new("wasabi", "WalletWasabi.slnx", "github.com/WalletWasabi/WalletWasabi b7840895ef1e001dacbba9f8adf5b21cbf12b7b7", default, default, default),
+    ];
+
+    public static IEnumerable<Subject> Of(string table) => table == "phases" ? Large : All;
 
     public void EditBody(int number) => Insert(Body, $" _ = {number};");
 
@@ -117,7 +127,7 @@ internal static class Setup
             throw new Refusal("сначала mise run build");
         Directory.CreateDirectory(Path.Combine(Work, "subjects"));
         PrepareRoslyn();
-        foreach (var subject in Subject.All.Skip(1))
+        foreach (var subject in Subject.All.Union(Subject.Large).Skip(1))
         {
             if (Directory.Exists(subject.Root))
                 continue;
@@ -126,23 +136,37 @@ internal static class Setup
             Run("git", subject.Root, "fetch", "-q", "--depth", "1", "https://" + url, commit);
             Run("git", subject.Root, "checkout", "-q", "FETCH_HEAD");
         }
-        foreach (var subject in Subject.All)
+        foreach (var subject in Subject.All.Union(Subject.Large))
             Run("dotnet", subject.Root, "restore", Path.Combine(subject.Root, subject.Target), "-v:q", "-p:LibraryRestore=false");
 
         // Те же исходники без перевода в машинный код и воркер, каким он был до этой работы.
         Copy(Path.Combine(Provenance.Root, "artifacts/workers"), Workers("il"));
         var tree = Path.Combine(Work, "before");
-        if (!Directory.Exists(tree))
-            Run("git", Provenance.Root, "worktree", "add", "-q", "--detach", tree, Before);
-        BuildWorker(tree, "before");
+        if (!Directory.Exists(tree) && !HasCommit(Before))
+            Console.WriteLine($"коммита {Before} здесь нет, таблицу cold измерить не получится");
+        else
+        {
+            if (!Directory.Exists(tree))
+                Run("git", Provenance.Root, "worktree", "add", "-q", "--detach", tree, Before);
+            BuildWorker(tree, "before");
+        }
         // Два вопроса, на которые переменной среды не ответить: стек потока и запись зависимостей для будущих корней.
-        BuildVariant("stack", "CompilerHost.cs", "CompilerStackBytes = 8 * 1024 * 1024", "CompilerStackBytes = 1536 * 1024");
+        BuildVariant("stack", "CompilerHost.cs", "CompilerStackBytes = 64 * 1024 * 1024", "CompilerStackBytes = 1536 * 1024");
         BuildVariant("norecord", "RoslynCompiler.cs", "isRoot: _isPlain && Inputs is not null", "isRoot: false");
+        // Тела для генераторов связываются только на их потоке, как у csc.
+        BuildVariant("noahead", "ModelsAhead.cs", "if (_ahead == Ahead.Never ||", "if (true ||");
 
         var open = Path.Combine(Work, "public");
         Run("dotnet", Provenance.Root, "artifacts/publicize/publicize.dll", open, Path.Combine(Roslyn, "Microsoft.CodeAnalysis.dll"), Path.Combine(Roslyn, "Microsoft.CodeAnalysis.CSharp.dll"));
         Run("dotnet", Provenance.Root, "build", "-v:q", "-c", "Release", "profiling/firstcheck/stock", $"-p:PublicizedDir={open}",
             $"-p:BaseIntermediateOutputPath={Work}/obj/stock/", "-o", Path.Combine(Work, "stock"));
+    }
+
+    private static bool HasCommit(string commit)
+    {
+        using var process = Process.Start(new ProcessStartInfo("git", ["-C", Provenance.Root, "cat-file", "-e", commit + "^{commit}"]) { RedirectStandardError = true })!;
+        process.WaitForExit();
+        return process.ExitCode == 0;
     }
 
     /// <summary>
@@ -257,15 +281,20 @@ internal sealed class Sfah(string side, string environment = "", string? cores =
         start.Environment["SFAH_WORKERS"] = Setup.Workers(side);
         // Потолок памяти один на все замеры, как в docs/scheduling.md.
         start.Environment["SFAH_MEMORY_MB"] = "6000";
-        if (traced)
-            start.Environment["SFAH_TRACE"] = s_trace;
-        foreach (var pair in environment.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            start.Environment[pair.Split('=')[0]] = pair.Split('=')[1];
+        Set(start, environment, traced);
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         return (process.ExitCode, output + errors.Result);
+    }
+
+    public static void Set(ProcessStartInfo start, string environment, bool isTraced)
+    {
+        if (isTraced)
+            start.Environment["SFAH_TRACE"] = s_trace;
+        foreach (var pair in environment.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            start.Environment[pair.Split('=')[0]] = pair.Split('=')[1];
     }
 
     public void Stop() => Call(Setup.Work, false, "stop");
@@ -289,6 +318,10 @@ internal sealed class Sfah(string side, string environment = "", string? cores =
     }
 
     public static string Cache => Path.Combine(s_home, "cache");
+
+    /// <summary>Наибольшая память воркера за всю жизнь, МБ.</summary>
+    public static double Peak() => Worker() is { } id
+        ? double.Parse(File.ReadLines($"/proc/{id}/status").First(line => line.StartsWith("VmHWM:", StringComparison.Ordinal)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[1]) / 1024 : 0;
 
     public Sample Check(string root, string target, bool isGreen = true, bool isTraced = false, bool isFull = false)
     {
@@ -371,12 +404,13 @@ internal sealed class Sfah(string side, string environment = "", string? cores =
 internal static class Stock
 {
     /// <summary>Повторы в одном процессе: первый холодный, вместе с запуском, остальные прогретые.</summary>
-    public static Sample[] Check(Subject subject, string plan, int parallel, int repeats, bool isGreen = true)
+    public static Sample[] Check(Subject subject, string plan, int parallel, int repeats, bool isGreen = true, string environment = "", bool isTraced = false)
     {
         var start = new ProcessStartInfo("dotnet", [Path.Combine(Setup.Work, "stock/stockcheck.dll"), Setup.Roslyn, Sfah.Cache, plan, subject.Root, parallel.ToString(), repeats.ToString()])
         {
             RedirectStandardOutput = true, RedirectStandardError = true,
         };
+        Sfah.Set(start, environment, isTraced);
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
@@ -394,7 +428,7 @@ internal static class Bench
 
     public static readonly Dictionary<string, Action<Subject, int, Action<string, string, int, Sample>>> Tables = new()
     {
-        ["cold"] = Cold, ["warm"] = Warm, ["cases"] = Cases, ["factors"] = Factors, ["calculated"] = Calculated,
+        ["cold"] = Cold, ["warm"] = Warm, ["phases"] = Phases, ["cases"] = Cases, ["factors"] = Factors, ["calculated"] = Calculated,
     };
 
     // Одно изменение за раз относительно того, что поставляется. Числа в DOTNET_ шестнадцатеричные.
@@ -409,7 +443,7 @@ internal static class Bench
         ("quick JIT for loops off", "now", "DOTNET_TC_QuickJitForLoops=0", null),
         ("workstation GC", "now", "DOTNET_gcServer=0", null),
         ("non-concurrent GC", "now", "DOTNET_gcConcurrent=0", null),
-        ("thread stacks of 1.5 MB, not 8 MB", "stack", "", null),
+        ("thread stacks of 1.5 MB", "stack", "", null),
         ("nothing recorded for reuse", "norecord", "", null),
         ("2 cores", "now", "", "0,1"),
         ("1 core", "now", "", "0"),
@@ -500,6 +534,54 @@ internal static class Bench
             var samples = Stock.Check(subject, plan, s_cores, Repeats);
             for (var i = 0; i < Repeats; i++)
                 add(i == Repeats - 1 ? "first check, warm process" : "full check without the cache, " + (i == 0 ? "cold" : "warm"), "stock", run, samples[i]);
+        }
+    }
+
+    /// <summary>
+    /// Первая проверка в прогретом процессе по стадиям и проектам: сток, наш воркер и он же без связывания тел впрок. У обеих сторон
+    /// показано и другое значение PGO: код, собранный с ним, быстрее. Прогрев тот же, что в таблице warm.
+    /// </summary>
+    private static void Phases(Subject subject, int runs, Action<string, string, int, Sample> add)
+    {
+        const int Repeats = 4;
+        var plan = Sfah.Plan(subject);
+        (string Side, Func<Sample> Check)[] sides =
+        [
+            ("stock", () => Stock("")), ("now", () => Ours("now", "")), ("one thread", () => Ours("noahead", "")),
+            ("pgo", () => Ours("now", "DOTNET_TieredPGO=1")), ("stock without PGO", () => Stock("DOTNET_TieredPGO=0")),
+        ];
+        for (var run = 1; run <= runs; run++)
+        {
+            foreach (var (side, check) in run % 2 == 1 ? sides : sides.Reverse())
+            {
+                File.Delete(Sfah.Trace);
+                add("whole", side, run, check());
+                var lines = File.ReadLines(Sfah.Trace).Select(line => line.Split('\t')).ToList();
+                var last = lines[lines.FindLastIndex(parts => parts[0] == "begin")..];
+                var stages = last.Where(parts => parts[0] == "stage" && parts[2] is "read" or "generate" or "declare" or "bodies" or "reference")
+                    .Select(parts => (Project: Path.GetFileNameWithoutExtension(parts[1]), Stage: parts[2], Wall: double.Parse(parts[4]) - double.Parse(parts[3]))).ToList();
+                foreach (var stage in stages.GroupBy(stage => stage.Stage))
+                    add("all projects: " + stage.Key, side, run, new Sample(stage.Sum(part => part.Wall), 0));
+                // Мелких проектов сотни, на время они не влияют.
+                foreach (var part in stages.Where(stage => stage.Wall >= 1000))
+                    add($"{part.Project}: {part.Stage}", side, run, new Sample(part.Wall, 0));
+                foreach (var generator in last.Where(parts => parts[0] == "generator").GroupBy(parts => parts[2].Split('.')[^1]).Where(group => group.Sum(parts => double.Parse(parts[3])) >= 100))
+                    add("generator " + generator.Key, side, run, new Sample(generator.Sum(parts => double.Parse(parts[3])), 0));
+            }
+        }
+
+        Sample Stock(string environment) => global::Stock.Check(subject, plan, s_cores, Repeats, environment: environment, isTraced: true)[^1];
+
+        Sample Ours(string side, string environment)
+        {
+            var sfah = new Sfah(side, environment);
+            sfah.Stop();
+            Sfah.Forget();
+            for (var i = 1; i < Repeats; i++)
+                sfah.Check(subject.Root, subject.Target, isFull: true, isTraced: true);
+            var sample = sfah.Check(subject.Root, subject.Target, isTraced: true) with { Idle = Sfah.Peak() };
+            sfah.Stop();
+            return sample;
         }
     }
 
