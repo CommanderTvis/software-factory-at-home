@@ -78,6 +78,21 @@ internal sealed class Bench : IDisposable
         if (!File.Exists(Program))
             throw new Refusal($"нет {Program}: сначала mise run build");
         Host.Delete(work);
+        Warm();
+    }
+
+    /// <summary>
+    /// Одна обычная сборка примера в общем домашнем каталоге, до ссылок на него. На чистой машине ссылаться ещё не на что,
+    /// а ключ кэша конфигурации Gradle по ссылке не создаёт: воркер остался бы без списка входов, и случаи restart и inputs не сходились бы.
+    /// </summary>
+    private void Warm()
+    {
+        var root = Sample("warm");
+        var built = Probe.Run(Path.Combine(root, "gradlew"), ["-q", "--configuration-cache", "-I", Gradle.Scripts[1], "classes"], root,
+            [("GRADLE_USER_HOME", Gradle.Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))]);
+        if (built.Code != 0)
+            throw new Refusal($"пример не собрался:\n{built.Text}");
+        Probe.Run(Path.Combine(root, "gradlew"), ["--stop"], root, [("GRADLE_USER_HOME", Gradle.Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))]);
     }
 
     private static string Program => Host.At("artifacts/dist/bin/sfah");
