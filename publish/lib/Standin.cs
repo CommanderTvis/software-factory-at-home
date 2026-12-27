@@ -11,12 +11,15 @@ internal static class Standin
     public const string Rid = "linux-x64";
 
     /// <summary>Число порождённых библиотек и проектов с XAML. Вместе с каталогом Avalonia и служебными выходит 135 проектов.</summary>
-    private const int Libraries = 101, Views = 24, Layers = 7;
+    private const int Whole = 101, Views = 24, Layers = 7;
+    private static int Libraries = Whole;
     /// <summary>Файлов в библиотеке. Подобрано так, чтобы всего было около 236 000 строк C#.</summary>
     private const int LibraryFiles = 11;
 
-    public static void Create(string folder)
+    /// <param name="libraries">Меньше или больше библиотек, чем у замены: так видно, как время растёт с размером.</param>
+    public static void Create(string folder, int libraries = Whole)
     {
+        Libraries = libraries;
         Host.Delete(folder);
         Directory.CreateDirectory(folder);
         Host.Copy(Host.At("publish/standin"), folder, "bin", "obj");

@@ -16,7 +16,7 @@ use crate::publish::outside::Needs;
 use crate::publish::planted;
 
 /// Меняется вместе со смыслом записи: старые записи тогда не читаются.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Чем не пользовались столько дней, удаляется.
 const KEPT: Duration = Duration::from_secs(14 * 24 * 3600);
@@ -52,6 +52,10 @@ pub struct Record {
     pub took: f64,
     pub tree: String,
     pub packages: String,
+    /// Входы, которых git не хранит, и их содержимое.
+    pub ignored: BTreeMap<String, String>,
+    /// Что сборка сама положила среди исходников, например библиотеку на C. В чистой копии этого нет, и готовому результату оно не мешает.
+    pub products: BTreeMap<String, String>,
     pub outside: String,
     pub environment: BTreeMap<String, String>,
     pub needs: Needs,

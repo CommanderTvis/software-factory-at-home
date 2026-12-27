@@ -28,7 +28,7 @@ use facts::Facts;
 use hashes::{Hashes, hash_file, hex, now, text_hash, write_whole};
 use outside::Needs;
 use store::{Record, Stamp, Store, Stored};
-use tree::{Commit, Tree, name_from};
+use tree::{Commit, Tree, is_for_restore, name_from};
 
 pub use keep::keep;
 
@@ -50,6 +50,9 @@ struct State {
     /// Папки результатов и что мы в них видели: имя и хеш.
     outputs: BTreeMap<PathBuf, BTreeMap<String, String>>,
     observed: Option<Observed>,
+    /// Файлы, которые сборки положили среди исходников: имя, табуляция, содержимое.
+    #[serde(default)]
+    products: BTreeSet<String>,
 }
 
 /// Последняя удачная сборка. MSBuild верит временам файлов, поэтому всё, что изменилось после неё с прежним временем, он бы пропустил.
@@ -389,6 +392,10 @@ impl Session {
                 );
                 continue;
             }
+            if let Some(reason) = self.stranger(&record) {
+                miss(0, reason);
+                continue;
+            }
             if record.packages != packages {
                 let old = fs::read_to_string(path.with_extension("packages")).unwrap_or_default();
                 miss(
@@ -498,6 +505,14 @@ impl Session {
                     ],
                 )?;
             }
+            // Восстановление с чистого места спросило бы сеть, а повторное на своём месте её не спрашивает, и наше тоже.
+            if self.order.verb == Verb::Restore
+                && let Some(reason) = self.asks_the_network(&record)
+                && !self.is_in_place(&record)?
+            {
+                miss(8, reason);
+                continue;
+            }
             let count = match self.deliver(&record) {
                 Ok(count) => count,
                 Err(error) => {
@@ -507,7 +522,10 @@ impl Session {
             };
             // Пока файлы раскладывались, исходники могли измениться: отвечать надо о том, что на диске сейчас.
             let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
-            if after.listing != self.before.listing || after.packages != self.before.packages {
+            if after.listing != self.before.listing
+                || after.packages != self.before.packages
+                || after.tree.ignored != self.before.tree.ignored
+            {
                 return Ok(Some("the sources changed during the command".into()));
             }
             // Время записи — время последнего использования.
@@ -519,6 +537,106 @@ impl Session {
             return Ok(None);
         }
         Ok(first.map(|(_, reason)| reason))
+    }
+
+    /// Ответ сети мог смениться: вышла новая версия под плавающий номер или у пакета нашли уязвимость. Сутки такой ответ считается прежним.
+    fn asks_the_network(&self, record: &Record) -> Option<String> {
+        const DAY: u64 = 24 * 3600;
+        let age = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_secs())
+            .saturating_sub(record.built);
+        if age < DAY || planted("yesterday") {
+            return None;
+        }
+        let text = &self.before.tree.text;
+        let has_audit = !text.contains("<nugetaudit>false</nugetaudit>");
+        let is_floating = text.split("version=\"").skip(1).any(|rest| {
+            rest.split('"')
+                .next()
+                .is_some_and(|version| version.contains('*'))
+        });
+        if is_floating {
+            Some("a package has a floating version, and the answer is older than a day".into())
+        } else {
+            has_audit.then(|| {
+                "the packages were last checked for vulnerabilities more than a day ago".into()
+            })
+        }
+    }
+
+    /// Файлы восстановления уже такие, какие положили бы мы.
+    fn is_in_place(&mut self, record: &Record) -> io::Result<bool> {
+        if record.root != self.root {
+            return Ok(false);
+        }
+        let paths: Vec<PathBuf> = record
+            .files
+            .iter()
+            .map(|file| self.root.join(&file.name))
+            .collect();
+        Ok(self
+            .hashes
+            .of(&paths)?
+            .iter()
+            .zip(&record.files)
+            .all(|(found, file)| found.is_some_and(|found| hex(&found.hash) == file.hash)))
+    }
+
+    /// Файл, которого git не хранит и который для этой записи не тот. Плоды прошлых сборок не в счёт.
+    fn stranger(&self, record: &Record) -> Option<String> {
+        if planted("products") {
+            return None;
+        }
+        let now = &self.before.tree.ignored;
+        let is_seen = |name: &String| self.order.verb == Verb::Publish || is_for_restore(name);
+        let changed = record
+            .ignored
+            .iter()
+            .filter(|(name, _)| is_seen(name))
+            .find(|(name, value)| now.get(*name) != Some(value))
+            .map(|(name, _)| format!("the sources differ: {name} changed"));
+        changed.or_else(|| {
+            now.iter()
+                .filter(|(name, _)| is_seen(name) && !record.ignored.contains_key(*name))
+                .find(|(name, value)| {
+                    record.products.get(*name) != Some(value)
+                        && !self.state.products.contains(&format!("{name}\t{value}"))
+                })
+                .map(|(name, _)| format!("the sources differ: {name} is new"))
+        })
+    }
+
+    /// Делит файлы, которых git не хранит, на входы и плоды этой сборки.
+    fn sort_ignored(&self, after: &Tree) -> io::Result<[BTreeMap<String, String>; 2]> {
+        let before = &self.before.tree.ignored;
+        if let Some(name) = before
+            .keys()
+            .find(|name| !after.ignored.contains_key(*name))
+        {
+            return Err(io::Error::other(format!(
+                "{name} disappeared during the build"
+            )));
+        }
+        let (mut inputs, mut products) = (BTreeMap::new(), BTreeMap::new());
+        for (name, value) in &after.ignored {
+            let is_product = match before.get(name) {
+                Some(old) if old == value => {
+                    self.state.products.contains(&format!("{name}\t{value}"))
+                }
+                // Исходник, который был и сменился во время сборки, мог сменить и пользователь.
+                Some(_) if tree::is_source(name) => {
+                    return Err(io::Error::other(format!("{name} changed during the build")));
+                }
+                _ => true,
+            };
+            if is_product {
+                products.insert(name.clone(), value.clone());
+            } else {
+                inputs.insert(name.clone(), value.clone());
+            }
+        }
+        Ok([inputs, products])
     }
 
     fn say(&self, record: &Record, count: usize) {
@@ -739,14 +857,15 @@ impl Session {
             .clone()
             .filter(|observed| observed.state == state);
         let mut count = 0;
-        for entry in self
-            .before
-            .tree
-            .entries
-            .iter()
+        // Сначала то, чего git не хранит: плод прошлой сборки не должен стать новее своих исходников.
+        let tree = &self.before.tree;
+        for name in tree
+            .ignored
+            .keys()
+            .chain(tree.entries.iter().map(|entry| &entry.name))
             .filter(|_| !planted("refresh"))
         {
-            let path = self.root.join(&entry.name);
+            let path = self.root.join(name);
             let Ok(data) = fs::metadata(&path) else {
                 continue;
             };
@@ -813,6 +932,7 @@ impl Session {
         if !is_restore && after.packages != self.before.packages {
             return refuse("packages were restored during the build".into());
         }
+        let [ignored, products] = self.sort_ignored(&after.tree)?;
         let involved: Vec<PathBuf> = facts
             .projects
             .iter()
@@ -866,6 +986,8 @@ impl Session {
             took,
             tree: text_hash(self.before.listing.as_bytes()),
             packages: text_hash(self.before.packages.as_bytes()),
+            ignored,
+            products,
             outside: text_hash(outside.as_bytes()),
             environment: self.environment.clone(),
             needs,
@@ -930,6 +1052,16 @@ impl Session {
         )?;
         if !is_restore {
             let state = self.observed_state(Some(&record.needs))?;
+            // Предел на случай сборки, которая каждый раз пишет новое.
+            if self.state.products.len() > 20_000 {
+                self.state.products.clear();
+            }
+            self.state.products.extend(
+                record
+                    .products
+                    .iter()
+                    .map(|(name, value)| format!("{name}\t{value}")),
+            );
             self.state.observed = Some(Observed {
                 ended: now(),
                 state,

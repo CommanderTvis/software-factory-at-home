@@ -4,7 +4,7 @@
 //! Не входят: папки obj и bin рядом с проектом, папки с результатом публикации, .git и папки, которые git не хранит целиком и о которых
 //! не сказано ни в одном файле проекта. Файл, который git хранит, входит всегда, где бы он ни лежал.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,8 @@ pub struct Entry {
 
 pub struct Tree {
     pub entries: Vec<Entry>,
+    /// Файлы, которых git не хранит, но которые могли попасть в сборку: исходники из таких папок и то, что сборка положила туда сама.
+    pub ignored: BTreeMap<String, String>,
     /// Папки, где лежит файл проекта, полными путями.
     pub projects: Vec<PathBuf>,
     /// Текст всех файлов проектов строчными буквами.
@@ -59,13 +61,15 @@ struct Walk<'a> {
     skipped: &'a [PathBuf],
     ignored: HashSet<PathBuf>,
     files: BTreeSet<PathBuf>,
+    /// Те из `files`, которых git не хранит.
+    loose: HashSet<PathBuf>,
     projects: Vec<PathBuf>,
     left: Vec<PathBuf>,
 }
 
 impl Walk<'_> {
     /// `is_inside` — папка лежит в папке проекта.
-    fn directory(&mut self, directory: &Path, is_inside: bool) -> io::Result<()> {
+    fn directory(&mut self, directory: &Path, is_inside: bool, is_ignored: bool) -> io::Result<()> {
         let mut nested = Vec::new();
         let mut has_project = false;
         for entry in fs::read_dir(directory)? {
@@ -79,6 +83,9 @@ impl Walk<'_> {
                 nested.push(path);
             } else {
                 has_project |= PROJECTS.contains(&extension(&path).as_str());
+                if is_ignored || self.ignored.contains(&path) {
+                    self.loose.insert(path.clone());
+                }
                 self.files.insert(path);
             }
         }
@@ -103,7 +110,7 @@ impl Walk<'_> {
                 self.left.push(path);
                 continue;
             }
-            self.directory(&path, is_inside)?;
+            self.directory(&path, is_inside, is_ignored || self.ignored.contains(&path))?;
         }
         Ok(())
     }
@@ -124,10 +131,11 @@ impl Tree {
             skipped,
             ignored: ignored?,
             files: BTreeSet::new(),
+            loose: HashSet::new(),
             projects: Vec::new(),
             left: Vec::new(),
         };
-        walk.directory(root, false)?;
+        walk.directory(root, false, false)?;
         let mut text = rules(&walk.files)?;
         // Названная в проекте папка могла попасть в сборку, даже если git её не хранит. В ней могут найтись новые правила, отсюда повтор.
         while let Some(at) = walk.left.iter().position(|path| {
@@ -136,12 +144,13 @@ impl Tree {
         }) {
             let path = walk.left.swap_remove(at);
             let before = walk.files.clone();
-            walk.directory(&path, false)?;
+            walk.directory(&path, false, true)?;
             text.push_str(&rules(&walk.files.difference(&before).cloned().collect())?);
         }
         for path in tracked {
             // Удалённый, но ещё не закоммиченный файл git перечисляет, а на диске его нет.
             if fs::symlink_metadata(&path).is_ok_and(|data| !data.is_dir()) {
+                walk.loose.remove(&path);
                 walk.files.insert(path);
             }
         }
@@ -174,6 +183,7 @@ impl Tree {
         let known: Vec<PathBuf> = real.iter().flatten().cloned().collect();
         let mut found = hashes.of(&known)?.into_iter();
         let mut entries = Vec::with_capacity(files.len());
+        let mut ignored = BTreeMap::new();
         for (path, real) in files.iter().zip(&real) {
             let mut value = String::new();
             if links.contains(path) {
@@ -191,14 +201,17 @@ impl Tree {
                     value.push('x');
                 }
             }
-            entries.push(Entry {
-                name: name_from(root, path),
-                value,
-            });
+            let name = name_from(root, path);
+            if walk.loose.contains(path) {
+                ignored.insert(name, value);
+            } else {
+                entries.push(Entry { name, value });
+            }
         }
         walk.projects.sort();
         Ok(Self {
             entries,
+            ignored,
             projects: walk.projects,
             text,
         })
@@ -230,6 +243,18 @@ impl Tree {
             })
             .collect()
     }
+}
+
+/// Читает ли такой файл компилятор или MSBuild: он скорее вход сборки, чем её плод.
+pub fn is_source(name: &str) -> bool {
+    let kind = extension(Path::new(name));
+    CODE.contains(&kind.as_str()) || RULES.contains(&kind.as_str())
+}
+
+/// Может ли файл, которого git не хранит, повлиять на восстановление пакетов.
+pub fn is_for_restore(name: &str) -> bool {
+    let kind = extension(Path::new(name));
+    RULES.contains(&kind.as_str()) || ["json", "config"].contains(&kind.as_str())
 }
 
 /// Чем отличаются два перечня, первые несколько имён.
@@ -315,7 +340,7 @@ fn git_list(root: &Path, arguments: &[&str]) -> io::Result<Vec<PathBuf>> {
         .collect())
 }
 
-/// Папки, которые git не хранит целиком. У подмодуля свои правила, поэтому он спрашивается отдельно.
+/// Чего git не хранит: папки целиком и отдельные файлы. У подмодуля свои правила, поэтому он спрашивается отдельно.
 fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
     let mut trees = vec![root.to_path_buf()];
     if root.join(".gitmodules").is_file() {
@@ -334,21 +359,17 @@ fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
     }
     let mut result = HashSet::new();
     for tree in trees {
-        result.extend(
-            git_list(
-                &tree,
-                &[
-                    "ls-files",
-                    "-z",
-                    "-o",
-                    "-i",
-                    "--exclude-standard",
-                    "--directory",
-                ],
-            )?
-            .into_iter()
-            .filter(|path| path.is_dir()),
-        );
+        result.extend(git_list(
+            &tree,
+            &[
+                "ls-files",
+                "-z",
+                "-o",
+                "-i",
+                "--exclude-standard",
+                "--directory",
+            ],
+        )?);
     }
     Ok(result)
 }
