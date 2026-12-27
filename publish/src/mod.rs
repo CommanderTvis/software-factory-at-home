@@ -1140,10 +1140,22 @@ impl Session {
                 Some(&commit.all),
                 "a program or task of the build may have read it".to_owned(),
             )
+        } else if facts.reads_branch(&self.root, &self.real, &self.before.tree.text)?
+            && !planted("branch")
+        {
+            (
+                Some(&commit.all),
+                "the build uses the name of the branch".to_owned(),
+            )
         } else if let Some(is_simple) = facts.git() {
             (
                 Some(if is_simple { &commit.tags } else { &commit.all }),
                 "the build runs git".to_owned(),
+            )
+        } else if facts.links_sources() {
+            (
+                Some(&commit.tags),
+                "SourceLink may have written the commit id".to_owned(),
             )
         } else if let Some(name) = has_commit {
             (Some(&commit.tags), format!("{name} contains the commit id"))

@@ -101,6 +101,8 @@ internal sealed class Trial
         Git("commit", "-q", "--allow-empty", "-m", name);
     }
 
+    public void Branch(string name) => Git("switch", "-q", "-c", name);
+
     /// <summary>Удаляет результаты: рабочая копия снова такая, как после клонирования.</summary>
     public void Clean(bool withOutput = true)
     {

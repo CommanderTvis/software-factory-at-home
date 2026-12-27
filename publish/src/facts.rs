@@ -165,11 +165,45 @@ impl Facts {
             .any(|(_, place)| {
                 let place = Path::new(place);
                 !place.starts_with(sdk)
-                    && !place
-                        .strip_prefix(&packages)
-                        .is_ok_and(|name| TASKS.iter().any(|known| name.starts_with(known)))
+                    && !place.strip_prefix(&packages).is_ok_and(|name| {
+                        TASKS.iter().any(|known| name.starts_with(known))
+                            || LINKS.iter().any(|known| is_package(name, known))
+                    })
             });
         Ok(needs)
+    }
+
+    /// Пользуется ли сборка именем ветки: SDK кладёт его в эти свойства сам, без команды git.
+    pub fn reads_branch(&self, root: &Path, dotnet: &Path, text: &str) -> io::Result<bool> {
+        let is_named = |text: &str| {
+            ["sourcebranchname", "repositorybranch"]
+                .iter()
+                .any(|name| text.contains(name))
+        };
+        if is_named(text) {
+            return Ok(true);
+        }
+        let sdk = dotnet.parent().unwrap_or(Path::new("/"));
+        for path in &self.imports {
+            if !path.starts_with(root)
+                && !path.starts_with(sdk)
+                && path.is_file()
+                && is_named(&String::from_utf8_lossy(&fs::read(path)?).to_lowercase())
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Загружены ли задачи, которые пишут в отладочные сведения ссылку на исходники: им нужны коммит и адрес сервера.
+    pub fn links_sources(&self) -> bool {
+        let packages = crate::publish::outside::packages();
+        self.tasks
+            .iter()
+            .filter_map(|task| task.split_once('\t'))
+            .filter_map(|(_, place)| Path::new(place).strip_prefix(&packages).ok())
+            .any(|name| LINKS.iter().any(|known| is_package(name, known)))
     }
 
     /// Команды git, которым важны только коммит и метки. Любая другая видит и ветку.
@@ -206,6 +240,15 @@ const TASKS: &[&str] = &[
     "microsoft.dotnet.ilcompiler",
     "avalonia.buildservices",
 ];
+
+/// Пакеты самого .NET со ссылкой на исходники. Папка пакета начинается с этих слов.
+const LINKS: &[&str] = &["microsoft.build.tasks.git", "microsoft.sourcelink."];
+
+fn is_package(name: &Path, known: &str) -> bool {
+    name.components()
+        .next()
+        .is_some_and(|name| name.as_os_str().to_string_lossy().starts_with(known))
+}
 
 /// Эти программы читают то, что названо в команде, и файлы системы. О коммите, дате и сети они не спрашивают.
 const KNOWN: &[&str] = &[

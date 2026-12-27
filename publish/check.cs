@@ -268,6 +268,33 @@ internal static class Cases
             trial.Commit("empty");
             trial.Verify(trial.Both());
         }),
+        // Имя ветки SDK узнаёт сам, без команды git.
+        new("branch-name", "branch", false, trial =>
+        {
+            trial.Edit("App/App.csproj", "<!-- extra -->", """
+                <Target Name="Describe" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="InitializeSourceControlInformation">
+                    <ItemGroup><AssemblyMetadata Include="Day" Value="$(SourceBranchName)" /></ItemGroup>
+                  </Target>
+                """);
+            trial.Commit("describe");
+            trial.Miss();
+            trial.Hit();
+            trial.Branch("other");
+            trial.Verify(trial.Miss());
+        }),
+        // У каждой рабочей копии своя ветка. Пакет SourceLink её не читает, поэтому готовое годится и там.
+        new("source-link", "", false, trial =>
+        {
+            trial.Edit("App/App.csproj", "<!-- extra -->", """<ItemGroup><PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.1.1" PrivateAssets="All" /></ItemGroup>""");
+            trial.Commit("link");
+            trial.Miss();
+            var other = trial.Worktree("other-longer-name");
+            var answer = other.Hit();
+            other.SameAs(trial);
+            other.Verify(answer, Likeness.Moved);
+            trial.Commit("empty");
+            trial.Verify(trial.Both());
+        }),
         new("commit-unused", "", false, trial =>
         {
             trial.Miss();

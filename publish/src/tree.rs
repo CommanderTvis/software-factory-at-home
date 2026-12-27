@@ -377,9 +377,9 @@ fn git_ignored(root: &Path) -> io::Result<HashSet<PathBuf>> {
 /// Что git может сказать программе о версии.
 pub struct Commit {
     pub head: String,
-    /// Коммит и метки: от них зависит `git describe`.
+    /// Коммит, метки и адреса серверов: от них зависят `git describe` и ссылки на исходники.
     pub tags: String,
-    /// Ещё и ветка с адресом сервера.
+    /// Ещё и ветка. В каждой рабочей копии она своя, поэтому такая запись годится редко.
     pub all: String,
 }
 
@@ -389,11 +389,11 @@ impl Commit {
             git(root, arguments).map(|text| String::from_utf8_lossy(&text).trim().to_owned())
         };
         let head = say(&["rev-parse", "HEAD"])?;
-        let tags =
-            text_hash(format!("{head}\n{}", say(&["for-each-ref", "refs/tags"])?).as_bytes());
+        let tags = say(&["for-each-ref", "refs/tags"])?;
         let branch = say(&["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
         let remote = say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
-        let all = text_hash(format!("{tags}\n{branch}\n{remote}").as_bytes());
+        let tags = text_hash(format!("{head}\n{tags}\n{remote}").as_bytes());
+        let all = text_hash(format!("{tags}\n{branch}").as_bytes());
         Ok(Self { head, tags, all })
     }
 }
