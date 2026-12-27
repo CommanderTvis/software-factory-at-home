@@ -76,6 +76,9 @@ def fill(project, task, unit) {
     def made = producers(project, task).collectMany { it.outputs.files.files }*.path
     def sources = task.sources.asFileTree.files
     unit.sources = sources*.path
+    // Действие из скрипта сборки может поменять исходники или остановить сборку, а мы его не выполняем.
+    def added = task.actions.findAll { it.displayName ==~ /Execute do(First|Last) .*/ && !ours(it) }
+    if (!added.isEmpty()) unit.error = "сборка добавила к ${unit.name} своё действие".toString()
     unit.generated = sources.findAll { file -> made.any { (file.path + '/').startsWith(it + '/') } }.collectEntries { [it.path, it.getText('UTF-8')] }
     unit.madeRoots = unit.roots.findAll { root -> made.any { (root + '/').startsWith(it + '/') } }
 
@@ -108,6 +111,11 @@ def packed(project, file) {
     def usual = ['classes', 'compileJava', 'compileKotlin', 'processResources'] as Set
     if (jar.taskDependencies.getDependencies(jar).any { it.project != owner || !(it.name in usual) }) return null
     return (owner.path == ':' ? ':' : owner.path + ':') + 'compileKotlin'
+}
+
+/** Действие самого плагина Kotlin, а не скрипта сборки. */
+def ours(action) {
+    return action.hasProperty('action') && action.action != null && action.action.class.name.startsWith('org.jetbrains.kotlin.gradle.')
 }
 
 /** Внутреннее свойство плагина: к имени таких методов компилятор Kotlin дописывает имя модуля. */

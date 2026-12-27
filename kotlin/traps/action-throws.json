@@ -1,0 +1,10 @@
+{
+  "why": "An action added to compileKotlin fails the build after a successful compilation, without a compiler message.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\ntasks.named(\"compileKotlin\") {\n    doLast { throw GradleException(\"not allowed\") }\n}\n"
+    }
+  ]
+}

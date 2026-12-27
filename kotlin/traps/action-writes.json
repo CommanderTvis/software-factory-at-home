@@ -1,0 +1,10 @@
+{
+  "why": "An action added to compileKotlin changes a source file before the compiler starts.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\ntasks.named(\"compileKotlin\") {\n    doFirst { file(\"src/main/kotlin/logic/Unused.kt\").appendText(\"\\nval stamp: Int = \\\"\\\"\\n\") }\n}\n"
+    }
+  ]
+}
