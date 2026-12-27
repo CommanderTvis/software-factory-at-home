@@ -147,6 +147,21 @@ internal sealed class Noise
     }
 
     /// <summary>
+    /// Ждёт, пока чужие процессы перестанут заметно работать: после прогрева демон ещё пишет свои данные на диск.
+    /// Ожидание записывается в строку прогона; не утихли за <paramref name="seconds"/> — возвращает -1.
+    /// </summary>
+    public static double WaitForQuiet(int maxBusy, int seconds)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (OtherBusy() > maxBusy)
+        {
+            if (watch.Elapsed.TotalSeconds > seconds)
+                return -1;
+        }
+        return watch.Elapsed.TotalSeconds;
+    }
+
+    /// <summary>
     /// Чужие процессы, которые заметно работают: за секунду их процессорное время больше 5 % одного ядра.
     /// Считает по /proc/<pid>/stat, свой процесс не учитывает. Ядерные потоки тоже учитываются: они шумят так же.
     /// </summary>

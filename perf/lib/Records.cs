@@ -17,19 +17,20 @@ internal sealed record Run(
     double PeakMb,
     double IdleMb,
     double DiskMb,
-    double Steal)
+    double Steal,
+    double WaitS)
 {
-    public const string Header = "guarantee\ttool\tround\tvalid\treason\tstate_ok\texit\toutput_ok\twall_s\tpeak_mb\tidle_mb\tdisk_mb\tsteal";
+    public const string Header = "guarantee\ttool\tround\tvalid\treason\tstate_ok\texit\toutput_ok\twall_s\tpeak_mb\tidle_mb\tdisk_mb\tsteal\twait_s";
 
     public string ToLine() => string.Join('\t',
         Guarantee, Tool, Round, Valid ? 1 : 0, Reason.Replace('\t', ' ').Replace('\n', ' '), StateOk ? 1 : 0, ExitCode, OutputOk ? 1 : 0,
-        Format(Seconds), Format(PeakMb), Format(IdleMb), Format(DiskMb), Format(Steal));
+        Format(Seconds), Format(PeakMb), Format(IdleMb), Format(DiskMb), Format(Steal), Format(WaitS));
 
     public static Run Parse(string line)
     {
         var f = line.Split('\t');
         return new Run(f[0], f[1], int.Parse(f[2], CultureInfo.InvariantCulture), f[3] == "1", f[4], f[5] == "1", int.Parse(f[6], CultureInfo.InvariantCulture),
-            f[7] == "1", Number(f[8]), Number(f[9]), Number(f[10]), Number(f[11]), Number(f[12]));
+            f[7] == "1", Number(f[8]), Number(f[9]), Number(f[10]), Number(f[11]), Number(f[12]), Number(f[13]));
     }
 
     private static string Format(double value) => value.ToString("0.000", CultureInfo.InvariantCulture);

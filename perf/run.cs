@@ -159,7 +159,7 @@ static (string Scenario, string Size) ScenarioOf(Guarantee g)
 static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseline baseline, bool isBaseline)
 {
     var scenario = ScenarioOf(g).Scenario;
-    Run Invalid(string reason, bool stateOk) => new(g.Name, tool.Name, round, false, reason, stateOk, 0, false, 0, 0, 0, 0, 0);
+    Run Invalid(string reason, bool stateOk, double wait = 0) => new(g.Name, tool.Name, round, false, reason, stateOk, 0, false, 0, 0, 0, 0, 0, wait);
     if (Noise.FreeBytes(lab.Root) < baseline.MinFreeGiB * (1L << 30))
         return Invalid("мало места на диске", false);
     Prepared prepared;
@@ -171,11 +171,18 @@ static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseli
     {
         return Invalid(error.Message, false);
     }
-    var pre = Noise.Quiet(baseline.MaxSteal, isBaseline ? baseline.MaxOther : null);
+    // После прогрева демон ещё пишет свои данные: ждём тишины, ожидание записываем в строку.
+    var wait = isBaseline ? Noise.WaitForQuiet(baseline.MaxOther, 30) : 0;
+    if (wait < 0)
+    {
+        prepared.Cleanup();
+        return Invalid("чужие процессы не утихли за 30 с", true);
+    }
+    var pre = Noise.Quiet(baseline.MaxSteal, null);
     if (pre is not null)
     {
         prepared.Cleanup();
-        return Invalid(pre, true);
+        return Invalid(pre, true, wait);
     }
     var window = new Noise();
     window.Begin();
@@ -208,8 +215,8 @@ static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseli
     var disk = Folder.Megabytes(prepared.Home) - homeBefore;
     prepared.Cleanup();
     if (post is not null)
-        return new Run(g.Name, tool.Name, round, false, post, true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal);
-    return new Run(g.Name, tool.Name, round, true, answer ?? "", true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal);
+        return new Run(g.Name, tool.Name, round, false, post, true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal, wait);
+    return new Run(g.Name, tool.Name, round, true, answer ?? "", true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal, wait);
 }
 
 static (Process Process, Task<string> Output, Task<string> Error) Start(Command command, Prepared prepared)
