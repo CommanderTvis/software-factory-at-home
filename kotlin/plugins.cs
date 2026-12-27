@@ -1,17 +1,16 @@
 #!/usr/bin/env dotnet
 // Цена правила о плагинах компилятора: в модуле с ними правка, которую видно из других файлов, собирает его целиком.
 // Один и тот же воркер меряется на проекте service без правила (--fault plugins) и с ним, для новой публичной функции
-// и, для сравнения, для правки внутри тела функции. Воркер и Gradle живут в cgroup с пределом памяти.
+// и, для сравнения, для правки внутри тела функции.
 //
 //   mise run kotlin:plugins                      пять правок каждого вида
 //   mise run kotlin:plugins -- --save            записать строки с паспортом в kotlin/results
-//
-// Сначала должны быть скачаны зависимости проекта: mise run kotlin:verify -- --subject service.
 #:property PublishAot=false
 #:include worker/Worker.cs
 #:include lib/Gradle.cs
 #:include ../scripts/lib/Options.cs
 
+using System.Diagnostics;
 using System.Globalization;
 
 return Host.Script(() =>
@@ -25,19 +24,31 @@ return Host.Script(() =>
     Gradle.Prepare(Subject.All().Values);
     subject.Prepare(1);
     var root = subject.At(1);
+    // Воркер спрашивает план без сети: на чистой машине зависимости проекта скачиваются заранее, без фоновых демонов.
+    Host.Run(Path.Combine(root, "gradlew"), ["--no-daemon", "-q", "-I", Gradle.Scripts[1], "-Pkotlin.compiler.execution.strategy=in-process", .. subject.Tasks],
+        [("GRADLE_USER_HOME", Gradle.Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))], root);
+    subject.Clean(1);
     var source = Path.Combine(root, subject.File);
     var original = File.ReadAllText(source);
     var classpath = Worker.Build();
     var rows = new List<string> { "rule\tedit\trun\tms\thow" };
-    using var box = new Box();
     foreach (var rule in new[] { "off", "on" })
     {
         var cache = Path.Combine(Subject.Work, "plugins");
         Host.Delete(cache);
         Directory.CreateDirectory(cache);
         var pipe = Path.Combine(cache, "worker.sock");
-        var (program, arguments, environment) = Worker.Command(classpath, cache, pipe, rule == "off" ? ["--fault", "plugins"] : []);
-        using var worker = box.Start(new(program, arguments, root, [.. environment, ("JAVA_HOME", Subject.Java(Subject.GradleJdk))]), input: true);
+        string[] extra = rule == "off" ? ["--cores", "4", "--fault", "plugins"] : ["--cores", "4"];
+        var (program, arguments, environment) = Worker.Command(classpath, cache, pipe, extra);
+        var start = new ProcessStartInfo(program, arguments)
+        {
+            WorkingDirectory = root, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        foreach (var (name, value) in environment)
+            start.Environment[name] = value;
+        start.Environment["JAVA_HOME"] = Subject.Java(Subject.GradleJdk);
+        start.Environment.Remove("JAVA_TOOL_OPTIONS");
+        using var worker = Process.Start(start)!;
         var output = worker.StandardOutput.ReadToEndAsync();
         var errors = worker.StandardError.ReadToEndAsync();
         try
@@ -79,6 +90,6 @@ return Host.Script(() =>
         var file = Host.At("kotlin/results/service.plugins.tsv");
         File.WriteAllLines(file, rows);
         Console.WriteLine(Provenance.Write([file], $"mise run kotlin:plugins -- {string.Join(' ', args)}", [("service", $"{subject.Url}@{subject.Commit}")],
-            [("jdk", Subject.GradleJdk), ("memory_limit_gb", $"{Box.LimitGb}")], code));
+            [("jdk", Subject.GradleJdk), ("threads", "4")], code));
     }
 });

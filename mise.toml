@@ -264,7 +264,7 @@ description = "Случаи, на которых воркер Kotlin ошиба�
 run = "dotnet run --file kotlin/traps.cs --"
 
 [tasks."kotlin:plugins"]
-description = "Цена правила о плагинах компилятора: новая публичная функция в service без него и с ним (Linux с cgroup v1, root): -- [--runs 5] [--save]"
+description = "Цена правила о плагинах компилятора: новая публичная функция в service без него и с ним: -- [--runs 5] [--save]"
 run = "dotnet run --file kotlin/plugins.cs --"
 
 [tasks."kotlin:check"]

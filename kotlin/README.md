@@ -14,7 +14,7 @@ It accepts Kotlin 2.4 and newer. A build with an older compiler goes to Gradle.
 | `mise run kotlin:verify` | Applies a series of edits in three worktrees and compares every answer with a clean Gradle build, then repeats it with each planted bug. The worker is restarted on the way and its states on disk are damaged |
 | `mise run kotlin:verify-cli` | Compares the built `sfah check` with a clean Gradle build: restarts, damaged states, refusals, C# next to Kotlin |
 | `mise run kotlin:traps` | Runs the cases where the worker once answered wrongly, one file each in `traps/`. The answer has to match a clean Gradle build or be a refusal. `-- --only <name>` runs one; about a quarter of an hour for all |
-| `mise run kotlin:plugins` | Measures what the compiler plugin rule below costs on the service project. Linux with cgroup v1 and root |
+| `mise run kotlin:plugins` | Measures what the compiler plugin rule below costs on the service project |
 | `mise run kotlin:coverage` | Counts how many popular projects each refusal hits |
 | `mise run kotlin:measure` | Repeats the measurement, several hours. Linux x64 with cgroup v1, root and 16 GB |
 
