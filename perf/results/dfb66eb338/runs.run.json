@@ -1,0 +1,70 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T23:17Z",
+      "command": "mise run perf -- --quick --only check-nothing@small --seed 1",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "a72e5ae6a7389f1b9e7a87c33bc37e441cd51ced",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "2742b1b1fb07b908a1f10b7fe1969dc8ecd815d3",
+        "perf/lib/Machine.cs": "8d52a7f246aee2a8f42d31b40d91e787545b2903",
+        "perf/lib/Records.cs": "baeac5c010bbe015320b1727d3dff867afcedde5",
+        "perf/lib/Scenarios.cs": "b7a67d678b562db5b76896eb028365598b31dfed",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "90ae61f9181753dc573c3957904c04df55c06c10",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "1",
+      "time limit": "4 h",
+      "baseline": "yes",
+      "quick": "yes",
+      "guarantees": "sfah-check.nothing.small"
+    },
+    {
+      "date": "2026-12-27T23:17Z",
+      "command": "mise run perf -- --quick --only check-nothing@small --seed 1",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "a72e5ae6a7389f1b9e7a87c33bc37e441cd51ced",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "2742b1b1fb07b908a1f10b7fe1969dc8ecd815d3",
+        "perf/lib/Machine.cs": "8d52a7f246aee2a8f42d31b40d91e787545b2903",
+        "perf/lib/Records.cs": "baeac5c010bbe015320b1727d3dff867afcedde5",
+        "perf/lib/Scenarios.cs": "b7a67d678b562db5b76896eb028365598b31dfed",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "90ae61f9181753dc573c3957904c04df55c06c10",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "1",
+      "time limit": "4 h",
+      "baseline": "yes",
+      "quick": "yes",
+      "guarantees": "sfah-check.nothing.small"
+    }
+  ],
+  "files": {
+    "runs.tsv": "980b6029684e037d1ad60c1eccdf8acb84fc6d6a83c2afb5124a4fa413b9382e",
+    "calibration.tsv": "d7ab315db96cb0348645f0e33e6eb1f1e4eb2cc64bb6441aa1064d34595cfbe0"
+  }
+}

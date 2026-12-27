@@ -11,10 +11,14 @@ internal sealed record Workload(string Name, double Reference, double Tolerance,
 
 internal static class Calibration
 {
-    /// <summary>Все работы, с эталонами и допусками из baseline.toml. Время каждой — отдельно.</summary>
+    /// <summary>
+    /// Все работы, с эталонами и допусками из baseline.toml. Перед заходом пишет на диск то, что осталось от прошлого прогона,
+    /// и каждая работа идёт три раза: в данные попадает медиана. Это измерение машины, результат им не исправляется.
+    /// </summary>
     public static Workload[] Measure(Baseline baseline, string scratch)
     {
         Directory.CreateDirectory(scratch);
+        Sync();
         return
         [
             Timed("cpu-one", baseline, () => Spin(200_000_000)),
@@ -28,9 +32,22 @@ internal static class Calibration
     private static Workload Timed(string name, Baseline baseline, Action work)
     {
         var (reference, tolerance) = baseline.Calibration[name];
-        var watch = Stopwatch.StartNew();
-        work();
-        return new Workload(name, reference, tolerance, watch.Elapsed.TotalSeconds);
+        var times = new List<double>();
+        for (var i = 0; i < 3; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            work();
+            times.Add(watch.Elapsed.TotalSeconds);
+        }
+        times.Sort();
+        return new Workload(name, reference, tolerance, times[1]);
+    }
+
+    /// <summary>Сброс грязных страниц на диск: иначе запись прошлого прогона замедлит работу с файлами.</summary>
+    private static void Sync()
+    {
+        using var process = Process.Start(new ProcessStartInfo("sync") { UseShellExecute = false })!;
+        process.WaitForExit();
     }
 
     /// <summary>Целочисленный генератор, без обращений к памяти: только такт процессора.</summary>
