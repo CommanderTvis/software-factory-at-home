@@ -63,6 +63,28 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public bool WantReference { get; init; }
 
+    /// <summary>
+    /// Проход анализаторов: csc идёт своим обычным путём до конца, поэтому диагностики, подавители, severity и порядок стадий
+    /// те же, что у <c>dotnet build</c>. Ничего из записанного им на диск не попадает.
+    /// </summary>
+    public bool Analyzes
+    {
+        get => _analyzes;
+        init
+        {
+            _analyzes = value;
+            if (!value)
+                return;
+            Arguments.DisplayLogo = false;
+            FileSystem = new DiscardedOutputs();
+        }
+    }
+
+    private readonly bool _analyzes;
+
+    /// <summary>Кроме подавителей анализаторов нет: у проекта их не подключили или <c>RunAnalyzers</c> выключен.</summary>
+    public bool HasNothingToAnalyze { get; private set; }
+
     /// <summary>Сборку никто не ждёт: вместо неё готовится <see cref="LateReference"/>.</summary>
     public bool IsReferenceLate { get; init; }
 
@@ -309,6 +331,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
         ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken, out object? cacheState)
     {
         cacheState = null;
+        if (Analyzes)
+        {
+            HasNothingToAnalyze = analyzers.All(analyzer => analyzer is DiagnosticSuppressor);
+            return HasNothingToAnalyze ? Succeeded : null;
+        }
         if (!_check)
             Trace?.Mark("read");
         if (!_check)

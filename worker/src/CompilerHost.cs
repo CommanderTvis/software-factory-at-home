@@ -334,9 +334,10 @@ internal sealed class CompilerHost
                     return VerifiesIncremental ? Difference(quick, full) : full with { CacheMismatch = true };
                 }
             }
-            if (quick.ExitCode == 0 && !Moved())
-                Store(quick);
-            return quick with { Incremental = true };
+            var analyzed = Analyze(request, args, parsed, quick, kindred?.Paths, trace, cancellationToken);
+            if (analyzed.ExitCode == 0 && !Moved())
+                Store(analyzed);
+            return analyzed with { Incremental = true };
         }
 
         // PathMap скрывает корень от компилятора, но не от генераторов: их файлы вложены в PDB, а путь из них мог попасть и в код.
@@ -356,6 +357,7 @@ internal sealed class CompilerHost
                 return response;
             response = Run(request, args, parsed, inputs, shared: true, trace, out root, publish: null, cancellationToken);
         }
+        var isStorable = false;
         if (response.ExitCode != 0 && !request.NoCache && !VerifiesIncremental && IsConfirmed(response))
         {
             if (root is not null)
@@ -376,15 +378,24 @@ internal sealed class CompilerHost
             }
             response = confirmed;
         }
-        else if (key is not null && (request.Check || !ResultCache.HasGeneratedFiles(parsed)) && !Moved())
+        else
         {
-            var files = Store(response, mentionsRoot);
-            if (files is not null && relocation?.Generated is not null)
-                _relocator.Store(relocation, files, response.Output, parsed);
+            isStorable = true;
+        }
+        // Корень запоминает проверку компилятором, и красный ответ анализаторов ему не мешает. На диск идёт только зелёный.
+        var answer = request.Check ? Analyze(request, args, parsed, response, kindred?.Paths, trace, cancellationToken) : response;
+        if (isStorable && key is not null && (request.Check || !ResultCache.HasGeneratedFiles(parsed)) && !Moved())
+        {
+            if (!request.Check || answer.ExitCode == 0)
+            {
+                var files = Store(answer, mentionsRoot);
+                if (files is not null && relocation?.Generated is not null)
+                    _relocator.Store(relocation, files, answer.Output, parsed);
+            }
             if (root is not null)
                 Add(root);
         }
-        return response;
+        return answer;
 
         // Входы изменились во время компиляции: результат к ним не относится, а два прохода могли разойтись и без вины кэша.
         // Поэтому файлы спрашиваются заново, а не берутся из начала проверки.
@@ -445,6 +456,45 @@ internal sealed class CompilerHost
                 return false;
             }
         }
+    }
+
+    /// <summary>
+    /// Диагностики анализаторов. Проверка компилятором их не запускает, поэтому за ней идёт проход csc с анализаторами в путях самого
+    /// worktree, без корня: анализатор видит те же файлы, настройки и символы, что и при сборке. Его вывод заменяет вывод проверки.
+    /// </summary>
+    private Response Analyze(
+        Request request, string[] args, CSharpCommandLineArguments parsed, Response checkedByCompiler, IReadOnlySet<string>? moved, StageTrace? trace,
+        CancellationToken cancellationToken)
+    {
+        if (parsed.AnalyzerReferences.IsEmpty || checkedByCompiler.Error is not null)
+            return checkedByCompiler;
+        var own = request.NoCache ? new OwnMetadata() : null;
+        var loader = GetLoader(parsed, request.Cwd);
+        CSharpCompilation? compiled = null;
+        var compiler = new RoslynCompiler(
+            args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
+            own is not null ? own.GetReference : (path, properties) => _metadata.GetReference(path, properties, path), check: false, request.Root)
+        {
+            Trees = request.NoCache ? null : _trees, Analyzes = true, Cores = _slots.Cores, Compiled = (compilation, _) => compiled = compilation,
+        };
+        var exitCode = compiler.Run(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        trace?.Mark("analyzers");
+        // После ошибок csc прерывает анализаторы, не дожидаясь их потоков, и метаданные те ещё могут читать.
+        if (exitCode == 0)
+            own?.Dispose();
+        if (compiler.HasNothingToAnalyze)
+            return checkedByCompiler;
+        // Ошибка компилятора не пропадает, даже если проход анализаторов её не увидел.
+        var disagrees = exitCode == 0 && checkedByCompiler.ExitCode != 0;
+        return checkedByCompiler with
+        {
+            ExitCode = disagrees ? checkedByCompiler.ExitCode : exitCode,
+            Output = disagrees ? checkedByCompiler.Output + compiler.Output : compiler.Output,
+            Unexplained = checkedByCompiler.Unexplained || exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
+            IsPortable = checkedByCompiler.IsPortable && compiled is not null && moved is not null
+                && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files),
+        };
     }
 
     /// <param name="move">Возвращает путям корня вид, который они имеют в worktree.</param>

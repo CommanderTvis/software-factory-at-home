@@ -88,7 +88,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             }
 
             var check = Timed("check", () => host.Compile(request with { Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true }, cancellationToken));
-            Compare("диагностики проверки", CompilerDiagnostics(stockOutput.Output), CompilerDiagnostics(check.Output));
+            Compare("диагностики проверки", Diagnostics(stockOutput.Output), Diagnostics(check.Output));
 
             string? assembly = null;
             if (node.IsAnalyzer && check.ExitCode == 0)
@@ -409,7 +409,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             string[] actual = !request.Check ? args :
             [
                 .. args.Where(arg => !arg.StartsWith("/refout:", StringComparison.OrdinalIgnoreCase)).Select(arg => Redirect(arg, directory)).OfType<string>(),
-                "/refout:" + reference, "/skipanalyzers+",
+                "/refout:" + reference,
             ];
             Directory.CreateDirectory(Path.GetDirectoryName(reference)!);
             var (exitCode, output) = RunStock(request, actual, request.Cwd, directory, cancellationToken);
@@ -489,9 +489,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     private static string Normalize(string output) =>
         string.Join('\n', output.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).Order(StringComparer.Ordinal));
 
-    private static string CompilerDiagnostics(string output) =>
-        Normalize(string.Join('\n', output.Split('\n').Where(line => CompilerDiagnostic().IsMatch(line))));
+    /// <summary>Диагностики компилятора и анализаторов без остального вывода.</summary>
+    private static string Diagnostics(string output) =>
+        Normalize(string.Join('\n', output.Split('\n').Where(line => Diagnostic().IsMatch(line))));
 
-    [GeneratedRegex(@"\b(error|warning) CS\d+:")]
-    private static partial Regex CompilerDiagnostic();
+    [GeneratedRegex(@"\b(error|warning) [A-Za-z]\w*:")]
+    private static partial Regex Diagnostic();
 }

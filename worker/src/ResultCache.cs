@@ -14,7 +14,7 @@ namespace Sfah.Worker;
 internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "11";
+    private const string Format = "12";
     public const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
