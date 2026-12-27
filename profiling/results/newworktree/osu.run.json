@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T04:12Z",
+      "command": "dotnet run --file profiling/newworktree.cs -- --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "4be24d540c8ebddce1fff065aa027dd0f42da609",
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "profiling/newworktree.cs": "519fdd49ea44149a87493b561faf09fe28294fea"
+      },
+      "sources": {
+        "osu": "https://github.com/ppy/osu@fbbb469a0f91864804a1bd2b1f39a03b020a8add"
+      },
+      "sdk": "10.0.404",
+      "runs": "5",
+      "solution": "osu.Desktop.slnf"
+    }
+  ],
+  "files": {
+    "osu.tsv": "f0d85f85419aacaf788f47a7d53384275028b3d5427fd29229b72574c668f596"
+  }
+}

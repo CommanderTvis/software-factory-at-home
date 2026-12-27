@@ -1,0 +1,21 @@
+run	step	seconds	exit	from_cache	bodies_only	full	same_as_no_cache
+1	first worktree, first check	33.39	0	0	0	22	yes
+1	second worktree, same content	0.21	0	22	0	0	yes
+1	second worktree, first body edit	9.62	0	21	0	1	yes
+1	first worktree, body edit	4.16	0	21	1	0	yes
+2	first worktree, first check	32.28	0	0	0	22	yes
+2	second worktree, same content	0.17	0	22	0	0	yes
+2	second worktree, first body edit	8.69	0	21	0	1	yes
+2	first worktree, body edit	3.71	0	21	1	0	yes
+3	first worktree, first check	32.86	0	0	0	22	yes
+3	second worktree, same content	0.22	0	22	0	0	yes
+3	second worktree, first body edit	9.04	0	21	0	1	yes
+3	first worktree, body edit	3.12	0	21	1	0	yes
+4	first worktree, first check	32.22	0	0	0	22	yes
+4	second worktree, same content	0.25	0	22	0	0	yes
+4	second worktree, first body edit	8.61	0	21	0	1	yes
+4	first worktree, body edit	3.15	0	21	1	0	yes
+5	first worktree, first check	29.91	0	0	0	22	yes
+5	second worktree, same content	0.15	0	22	0	0	yes
+5	second worktree, first body edit	8.41	0	21	0	1	yes
+5	first worktree, body edit	3.08	0	21	1	0	yes
