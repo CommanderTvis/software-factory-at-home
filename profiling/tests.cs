@@ -7,7 +7,8 @@
 //   mise run profile:tests -- --from 3                       продолжить прерванный замер с третьего круга
 //
 // Перед каждым рядом шагов оба дерева как после git clone и dotnet restore, ни один сервер сборки не запущен. Документ по данным строит
-// profile:tests:doc. Нужны Linux, root, cgroup v1 cpuacct и 16 ГБ памяти.
+// profile:tests:doc. Нужны Linux и 16 ГБ памяти. С root процессы команды собираются в cgroup v1 cpuacct, без root находятся по метке
+// в окружении (PROFILE_SIDE_MODE=marks выбирает метки и с root): процессор у них считается по опросам, мелкие процессы могут выпасть.
 #:property PublishAot=false
 #:property AllowUnsafeBlocks=true
 #:property InvariantGlobalization=true
@@ -51,8 +52,8 @@ return Provenance.Run(() =>
                 throw new Refusal($"непонятно «{args[i]}»: нужны --runs, --from и --ways");
         }
     }
-    if (!OperatingSystem.IsLinux() || Linux.geteuid() != 0)
-        throw new Refusal("нужны Linux и root");
+    if (!OperatingSystem.IsLinux())
+        throw new Refusal("нужен Linux");
     using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
     using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
     Rounds.CheckCode(isNew: from == 0);
@@ -67,6 +68,7 @@ return Provenance.Run(() =>
     var project = Rounds.Project;
     Console.WriteLine(Provenance.Write(files, $"mise run profile:tests -- --runs {runs}{(ways.Length < Rounds.Ways.Length ? $" --ways {string.Join(',', ways)}" : "")}", [(project.Name, $"{project.Url}@{project.Commit}")],
         [("stage", runs < Rounds.Final ? "pilot" : "final"), ("sdk", project.Sdk), ("runs", $"{runs}"), ("target", Rounds.Target), ("filter", Rounds.Filter),
+            ("side", Side.UseCgroup ? "cgroup v1 cpuacct" : "метка в окружении"),
             ("edit", $"{project.File}: {project.Difference.After.Trim().Split('\n')[^1].Trim()}"), ("public_edit", $"{Rounds.Public.File}: {Rounds.Public.After.Split('\n')[0].Trim()}")], Rounds.Code));
 
     static void Stop(PosixSignalContext context)
@@ -112,7 +114,7 @@ internal static class Rounds
     private static readonly (string, string)[] s_settings =
     [
         .. Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name => name.StartsWith("SFAH_", StringComparison.Ordinal) || name.StartsWith("MSBUILD", StringComparison.Ordinal)).Select(name => (name, "")),
-        ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("SFAH_HOME", Home),
+        ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("SFAH_HOME", Home), (Side.MarkName, Side.Mark),
     ];
 
     // sfah link пишет импорт в папку расширений MSBuild. Здесь она своя, поэтому прочие способы и настройки пользователя его не видят.

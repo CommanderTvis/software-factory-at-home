@@ -28,6 +28,13 @@ internal static class Proc
         return (long.Parse(fields[11], CultureInfo.InvariantCulture) + long.Parse(fields[12], CultureInfo.InvariantCulture)) / 100.0;
     }
 
+    /// <summary>Как <see cref="CpuSeconds"/>, но null, если процесс уже вышел.</summary>
+    public static double? CpuSecondsOrNull(int pid)
+    {
+        try { return CpuSeconds(pid); }
+        catch (IOException) { return null; }
+    }
+
     /// <summary>Время, которое отнял гипервизор, и всё прошедшее, в тиках по всем ядрам.</summary>
     public static (long Stolen, long Total) MachineTime()
     {

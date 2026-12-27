@@ -1,5 +1,7 @@
-// Одна сторона замера: команда и все процессы, которые она запустила, в одной группе cgroup. Группа даёт и список процессов,
-// и точное время процессора, даже для тех, кто жил доли секунды. Пределов у группы нет.
+// Одна сторона замера: команда и все процессы, которые она запустила. С root процессы собираются в одну группу cgroup v1 cpuacct:
+// группа даёт и список процессов, и точное время процессора, даже для тех, кто жил доли секунды. Без root (или с PROFILE_SIDE_MODE=marks)
+// процессы находятся по метке SFAH_PROFILE_SIDE в окружении: её наследуют все потомки, а время каждого берётся из /proc при опросе.
+// Пределов у группы нет.
 using System.Globalization;
 
 /// <summary>Память одного вида процессов в момент опроса: сколько их и сколько у них своей памяти, в байтах.</summary>
@@ -22,19 +24,32 @@ internal sealed class Side : IDisposable
     private const double Interval = 0.05;
     private const long Cap = 14_000L << 20;
 
+    /// <summary>Имя переменной, по которой без cgroup находят процессы замера. Её надо передавать командам вместе с остальным окружением.</summary>
+    public const string MarkName = "SFAH_PROFILE_SIDE";
+
+    /// <summary>Метка этого запуска программы: у двух замеров одновременно она разная.</summary>
+    public static readonly string Mark = $"{Environment.ProcessId}-{Clock.Now:F0}";
+
+    /// <summary>cgroup нужен root и доступная папка cpuacct. Иначе, или по PROFILE_SIDE_MODE=marks, процессы ищутся по метке.</summary>
+    public static readonly bool UseCgroup = Linux.geteuid() == 0 && Directory.Exists("/sys/fs/cgroup/cpuacct")
+        && Environment.GetEnvironmentVariable("PROFILE_SIDE_MODE") != "marks";
+
     private static Side? s_current;
 
     private readonly string _group;
     private readonly Thread _thread;
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<int, (string Name, double Until)> _names = [];
+    // Без cgroup: последнее известное время процессора каждого процесса. Процесс, который уже вышел, остаётся в сумме.
+    private readonly Dictionary<int, double> _cpu = [];
     private Exception? _failure;
     private volatile bool _finished;
 
     public Side()
     {
         _group = $"/sys/fs/cgroup/cpuacct/profile-{Environment.ProcessId}-{Clock.Now:F0}";
-        Directory.CreateDirectory(_group);
+        if (UseCgroup)
+            Directory.CreateDirectory(_group);
         s_current = this;
         _thread = new Thread(Watch) { IsBackground = true, Priority = ThreadPriority.Highest };
         _thread.Start();
@@ -42,12 +57,43 @@ internal sealed class Side : IDisposable
 
     public static void Abort() => s_current?.Dispose();
 
-    /// <summary>Программа, запущенная через эту команду, и все её потомки попадают в группу.</summary>
-    public string[] Inside(params string[] command) => ["-c", $"echo $$ > {_group}/cgroup.procs && exec \"$@\"", "sh", .. command];
+    /// <summary>Программа, запущенная через эту команду, и все её потомки попадают в группу, или, без cgroup, наследуют метку.</summary>
+    public string[] Inside(params string[] command) => UseCgroup
+        ? ["-c", $"echo $$ > {_group}/cgroup.procs && exec \"$@\"", "sh", .. command]
+        : ["-c", "exec \"$@\"", "sh", .. command];
 
-    public double Cpu => long.Parse(File.ReadAllText(Path.Combine(_group, "cpuacct.usage")), CultureInfo.InvariantCulture) / 1e9;
+    /// <summary>Процессор, в секундах: точный из cpuacct, а без cgroup сумма последних известных значений по процессам.</summary>
+    public double Cpu
+    {
+        get
+        {
+            if (UseCgroup)
+                return long.Parse(File.ReadAllText(Path.Combine(_group, "cpuacct.usage")), CultureInfo.InvariantCulture) / 1e9;
+            lock (_cpu)
+                return _cpu.Values.Sum();
+        }
+    }
 
-    private int[] Pids => [.. File.ReadAllLines(Path.Combine(_group, "cgroup.procs")).Select(int.Parse)];
+    private int[] Pids => UseCgroup
+        ? [.. File.ReadAllLines(Path.Combine(_group, "cgroup.procs")).Select(int.Parse)]
+        : [.. Proc.All().Where(Marked)];
+
+    /// <summary>Есть ли у процесса метка этого запуска в окружении. Чужие процессы, которые нельзя прочитать, метку не имеют.</summary>
+    private static bool Marked(int pid)
+    {
+        try
+        {
+            return File.ReadAllText($"/proc/{pid}/environ").Contains($"{MarkName}={Mark}\0", StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     public Sample[] Between(double start, double end)
     {
@@ -68,7 +114,14 @@ internal sealed class Side : IDisposable
                 foreach (var pid in Pids)
                 {
                     if (Proc.Memory(pid) is { } memory && Name(pid, at) is { } name)
+                    {
                         seen.Add((name, memory[0] + memory[2], memory[1]));
+                        if (!UseCgroup && Proc.CpuSecondsOrNull(pid) is { } cpu)
+                        {
+                            lock (_cpu)
+                                _cpu[pid] = cpu;
+                        }
+                    }
                 }
                 var files = seen.GroupBy(p => p.Name.StartsWith("sfah ", StringComparison.Ordinal)).Sum(g => g.Max(p => p.Files));
                 var sample = new Sample(at, [.. seen.GroupBy(p => p.Name).Select(g => new Kind(g.Key, g.Count(), g.Sum(p => p.Own)))], files);
@@ -119,6 +172,7 @@ internal sealed class Side : IDisposable
                 Linux.Signal(pid, Linux.Kill);
             Thread.Sleep(50);
         }
-        Directory.Delete(_group);
+        if (UseCgroup)
+            Directory.Delete(_group);
     }
 }
