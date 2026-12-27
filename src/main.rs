@@ -5,6 +5,7 @@ mod channel;
 mod client;
 mod csharp;
 mod daemon;
+mod dotnet;
 mod job;
 mod kotlin;
 mod link;
@@ -196,7 +197,12 @@ fn main() -> ExitCode {
     let mut args = env::args_os();
     let name = args.next().unwrap_or_default();
     if Path::new(&name).file_stem() == Some(publish::NAME.as_ref()) {
-        return publish::front(args.collect());
+        let args: Vec<OsString> = args.collect();
+        // Сборка и тесты идут через подмену csc; остальное, включая restore и publish, как и раньше.
+        if let Some(code) = dotnet::build(&args) {
+            return code;
+        }
+        return publish::front(args);
     }
     let called_as_shim = Path::new(&name).file_name() == Some(link::SHIM.as_ref());
     // Демон, запущенный из подмены, носит её имя. Приняв себя за csc, он запускал бы следующий демон без конца.
