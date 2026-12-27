@@ -1,20 +1,20 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T03:19Z",
+      "date": "2026-12-27T11:08Z",
       "command": "mise run publish:check -- --prove --record",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
+        "system": "Linux 6.18.44-fc-v5796 X64"
       },
       "code": {
         "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
-        "publish/src": "12be9cad5d2676c67fe63ef7892276fdb8c33a43",
+        "publish/src": "8756ee9cce4a8c7473a298457d9d8d84a941310d",
         "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
         "publish/mini": "8163eddff55bc9b475af28c0dd08255aa12d36b1",
-        "publish/lib": "b04fea235d637a2baaab37310a4a834c6488ba3e"
+        "publish/lib": "29e7356414a084e122e96b983f7113eeceb75f39"
       },
       "sources": {
         "example": "publish/mini"
@@ -23,6 +23,6 @@
     }
   ],
   "files": {
-    "checks-planted.tsv": "47e9baf24bb94a7adc367b72cd28132aee6b6035893713467a1beb486b5e5c93"
+    "checks-planted.tsv": "cce95b21a82c57d81527e8b2553b767244061de9a291ec740fb1e0c3bcf9810e"
   }
 }
