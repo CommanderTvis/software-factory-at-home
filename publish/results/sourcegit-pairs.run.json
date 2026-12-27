@@ -1,0 +1,30 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T12:44Z",
+      "command": "mise run publish:measure -- sourcegit --pairs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
+        "publish/src": "01fb244f6d1d9a1bfe709e1ace2e7cc4dc315929",
+        "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
+        "publish/standin": "e01ab34f4b9e4698a713dfdfe02c82b34e42b452",
+        "publish/subjects": "0ea0b782ff7331bc029db6eba00a5d363644ab2f",
+        "publish/lib": "29e7356414a084e122e96b983f7113eeceb75f39"
+      },
+      "sources": {
+        "SourceGit": "https://github.com/sourcegit-scm/sourcegit/tree/50d7101d461be04c6871f8fbe9a2ed53c7633689"
+      },
+      "sdk": "11.0.100",
+      "size": "5 projects, 117062 lines of C#, 184 XAML files"
+    }
+  ],
+  "files": {
+    "sourcegit-pairs.tsv": "9cbeb541c7b813d5fb692eff98a19a5bc0c8b755e1b9befd00773d5b166a72bb"
+  }
+}
