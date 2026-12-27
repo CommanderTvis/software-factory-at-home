@@ -2,8 +2,8 @@
 name: software-factory-at-home
 description: >-
   Type-check C# / .NET and Kotlin / Gradle with `sfah check` after every edit
-  instead of running `dotnet build` or `./gradlew`. A full build is only for
-  running tests or the program and for producing an artifact. Use it before you
+  instead of running `dotnet build` or `./gradlew`, and run the tests of a C#
+  change with `sfah test`. A check never replaces the tests. Use it before you
   build, type-check or test a C# or Kotlin project, including in a new git
   worktree, and before you split such work across subagents.
 ---
@@ -37,9 +37,10 @@ of the system. `dotnet` itself cannot be substituted through them yet: use
 
 ## Check instead of build
 
-Only type-check while you work. Do not run `dotnet build` to see whether the
-code is correct. Build only when you need the result: to run tests or the
-program, or to publish an artifact.
+While you edit, only type-check: do not run `dotnet build` to see whether the
+code compiles. A check is not a test. Before you say that a change works, run the
+tests that cover it (see Tests below). Build only when you need the result: the
+program or an artifact.
 
 After each edit that touches C#, Kotlin or project files, run from the repository root:
 
@@ -87,8 +88,8 @@ second worktree of `HEAD` instead.
 
 ## When you still need a full build
 
-- To run the code or tests. `dotnet test` and `dotnet run` build by
-  themselves, so do not run `dotnet build` before them.
+- To run the program. `dotnet run` builds by itself, so do not run
+  `dotnet build` before it.
 - To produce an artifact that goes somewhere: `dotnet publish`, `dotnet pack`.
 - `check` does not run analyzers or code after compilation (custom MSBuild
   targets, publish, pack). If your change can break those, or the project fails
@@ -120,8 +121,18 @@ means they differ. Report that to the user.
 
 ## Tests
 
-Run the tests your change can affect. Run the full suite once before merging
-into the main branch.
+Every change of behaviour needs a test run. Run the tests your change can affect,
+and the full suite once before merging into the main branch.
+
+For C#, after `sfah check` is clean, from the repository root:
+
+    sfah test tests/App.Tests --filter FullyQualifiedName~Orders
+
+It builds what changed and runs the chosen tests, so do not run `dotnet build`
+first. Exit 0 passed, 1 errors in the code, 2 the tests could not run (use
+`dotnet test`), 3 tests failed, 4 still running: run the same command again.
+
+For Gradle, run `./gradlew test --tests <pattern>`.
 
 ## Parallel work
 

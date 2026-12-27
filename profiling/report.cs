@@ -87,7 +87,7 @@ internal static class Page
 
     private const string Setup = "<p>Two agents work on it at the same time. Each has its own worktree. An agent changes the code, builds it and runs one test, again and again.</p>"
         + "<p>Several agents often wait at the same moment: in 20 agent sessions that we measured, 40% of the time went to waiting for builds.</p>"
-        + "<p><b>Important: we assume that most of the time agents only need to typecheck and run a small number of tests.</b></p>";
+        + "<p><b>Agents need tests: code that compiles is not yet code that works. We assume that most of the time an agent only checks types and runs a small number of tests.</b></p>";
     private const double Width = 800;
 
     /// <summary>Из двух стандартных способов взят тот, что быстрее после правки. Второй, просто dotnet test, есть в таблице.</summary>
@@ -146,13 +146,13 @@ internal static class Page
     {
         const string name = "skills/software-factory-at-home/SKILL.md";
         var paragraphs = File.ReadAllText(Path.Combine(Provenance.Root, name)).ReplaceLineEndings("\n").Split("\n\n");
-        string[] chosen = ["## Check instead of build", "Only type-check", "After each edit", "    sfah check", "<...>", "## When you still need", "- To run the code or tests", "<...>"];
+        string[] chosen = ["## Check instead of build", "While you edit", "After each edit", "    sfah check", "<...>", "## Tests", "Every change of behaviour", "<...>", "## When you still need", "- To run the program", "<...>"];
         var text = chosen.Select(start => start == "<...>" ? start : paragraphs.FirstOrDefault(p => p.StartsWith(start, StringComparison.Ordinal)) ?? throw new Refusal($"{name}: нет абзаца «{start}», поправьте выдержку в отчёте"));
         // Из списка нужны только два повода для полной сборки, остальное в нём оговорки.
         text = text.Select(p => p.StartsWith("- ", StringComparison.Ordinal) ? string.Join("\n- ", p.Split("\n- ").Take(2)) : p)
             // Переносы внутри абзаца в файле стоят по 80 знаков, на странице строка переносится сама.
             .Select(p => p.Replace("\n- ", "\r").Replace("\n  ", " ").Replace('\n', ' ').Replace("\r", "\n- "));
-        return "<section><h2 id=\"skill\">The skill</h2><p>Software Factory at Home comes with a skill. It tells the agent to only check the code while it works:</p>"
+        return "<section><h2 id=\"skill\">The skill</h2><p>Software Factory at Home comes with a skill. It tells the agent to check types while it edits, and then to run the tests:</p>"
             + $"<pre>{Escape(string.Join("\n\n", text))}</pre></section>";
     }
 

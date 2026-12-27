@@ -6,28 +6,40 @@
 
 When several coding agents work on one repository, each in its own git worktree, the compiler does the same work again for each of them. Software Factory at Home runs one background process that shares this work between the worktrees.
 
-It is made for agents. You add a skill, and your agent (Claude Code, Codex) does the rest: it installs the program, checks code with it, updates and removes it. There are no commands for you to learn.
+It is made for agents. You add a skill, and your agent (Claude Code, Codex) does the rest: it installs the program, checks and tests code with it, updates and removes it. There are no commands for you to learn.
 
 **Status: early.** It supports C#. Nothing is published yet, so the install command below does not work so far. Everything was measured on Linux only, not yet on a Mac or on Windows.
 
 ## What you get
 
-How long an agent waits to find out whether its C# code compiles, on [nopCommerce](https://github.com/nopSolutions/nopCommerce), 40 projects:
+Agents need tests. Code that compiles is not yet code that works, so an agent changes a few lines, builds them, runs the tests that cover them, and repeats this all day. How long it waits for one test, on [nopCommerce](https://github.com/nopSolutions/nopCommerce), 40 projects:
 
-| | Full `dotnet build` | Software Factory at Home |
+| Build and run one test | `dotnet build`, `dotnet test` | `sfah test` |
+|---|--:|--:|
+| First worktree | 95.8 s | 70.9 s |
+| Next worktree, one line changed | 48.5 s | 24.5 s |
+| After an edit inside one method | 20.7 s | 15.7 s |
+| After a new public method | 41.6 s | 38.5 s |
+| Memory, two agents at once, after an edit | 4.7 GB | 3.4 GB |
+
+Medians of 5 runs on a Linux VM with 4 cores and 16 GB. The [report](docs/memory-areas.html) has all the numbers and a calculator for your number of agents.
+
+Between test runs an agent often only asks whether the code compiles, and a check answers that without a build:
+
+| Find the compile errors | Full `dotnet build` | `sfah check` |
 |---|--:|--:|
 | First worktree | 84.6 s | 34.2 s |
 | Next worktree, one line changed | 42.1 s | 0.7 s |
 | After an edit inside one method | 13.5 s | 0.4 s |
 | Memory, two agents at once | 5.9 GB | 2.0 GB |
 
-One run on a Linux VM with 4 cores and 16 GB. A full build also produces the program; a check only finds the errors. The [report](docs/memory-areas.html) shows the other half of the work, building an edit and running a test, with a calculator for your number of agents.
+One run on the same kind of VM.
 
 - The agent checks its code without building it. The first check of a project still takes a while, the ones after it reuse the results, in every worktree.
 - Ordinary `dotnet build`, `dotnet test` and `dotnet run` in that repository go through the same process. If it cannot compile something, the standard compiler does.
 - When a check finds errors after reusing earlier results, it checks that project again from scratch before it tells the agent.
 
-You gain most when agents check often. A gain for agents that mostly build to run tests is [not proven yet](docs/ROI.md).
+Checks gain far more than tests do: a test run is mostly the time of the tests and of the build around the compiler. Both test columns were measured on this one project.
 
 ## Add it
 
