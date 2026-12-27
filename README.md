@@ -22,7 +22,7 @@ How long an agent waits to find out whether its C# code compiles, on [nopCommerc
 | After an edit inside one method | 13.5 s | 0.4 s |
 | Memory, two agents at once | 5.9 GB | 2.0 GB |
 
-One run on a Linux VM with 4 cores and 16 GB. A full build also produces the program; a check only finds the errors. The [report](docs/memory-areas.html) has more projects, a fairer comparison with a script that only looks for errors, and a calculator for your number of agents.
+One run on a Linux VM with 4 cores and 16 GB. A full build also produces the program; a check only finds the errors. The [report](docs/memory-areas.html) shows the other half of the work, building an edit and running a test, with a calculator for your number of agents.
 
 - The agent checks its code without building it. The first check of a project still takes a while, the ones after it reuse the results, in every worktree.
 - Ordinary `dotnet build`, `dotnet test` and `dotnet run` in that repository go through the same process. If it cannot compile something, the standard compiler does.

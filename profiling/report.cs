@@ -1,8 +1,7 @@
 #!/usr/bin/env dotnet
-// Рисует HTML-отчёт: сколько времени и памяти стоит ответ «компилируется ли код» на целом решении, у стока и у демона sfah.
+// Рисует HTML-отчёт: сколько агент ждёт после правки, пока соберётся код и пройдёт один тест, со стандартным .NET и с sfah.
 //
-// Каждый ряд — один способ работы двух агентов: сборка стоковым компилятором, скрипт, который только ищет ошибки, и демон.
-// Масштаб у всех рядов один, ширина подписана временем компиляции. Данные готовит mise run profile:solution, формат описан у Subject.Load.
+// Пара полос — один случай. Масштаб у всех один. Данные готовит mise run profile:tests, формат описан у Subject.Load.
 // Что рисовать, перечислено в profiling/report.json. Одни и те же данные дают тот же файл до байта.
 //
 //   mise run report               пересоздать docs/memory-areas.html
@@ -32,42 +31,24 @@ return Provenance.Run(() =>
     Console.WriteLine(args.Contains("--check") ? $"{target}: соответствует данным" : target);
 });
 
-internal sealed record Moment(double At, string Phase, Dictionary<string, double> Areas)
-{
-    public double Total => Areas.Values.Sum();
-}
-
-internal sealed record Scenario(List<Moment> Moments, Dictionary<string, string> Summary, double Seconds)
-{
-    public Moment Peak { get; } = Moments.MaxBy(m => m.Total)!;
-}
+/// <summary>Один способ в одном случае: медианы нескольких запусков. Tests — сколько из времени работал сам тест.</summary>
+internal sealed record Measured(double Seconds, double Fastest, double Slowest, double Runs, double Megabytes, double Processor, double Tests);
 
 internal static class Subject
 {
-    /// <summary>Длинная таблица: way, step, ms, process, mb. Рядом .summary.tsv: way, step, seconds, runs, peak_mb, cpu_s. Сценарий — способ и шаг.</summary>
-    public static Dictionary<string, Scenario> Load(string path, string summaryPath)
+    /// <summary>Таблица .summary.tsv: way, step, seconds, min, max, runs, peak_mb, cpu_s. Рядом .parts.tsv с временем сборки и теста каждого агента. Ключ — способ и случай.</summary>
+    public static Dictionary<(string Way, string Step), Measured> Load(string path, string partsPath)
     {
-        static string Name(Dictionary<string, string> row) => $"{row["way"]}-{row["step"]}";
-        var summaries = Rows(summaryPath).ToDictionary(Name);
-        var scenarios = new Dictionary<string, Scenario>();
-        foreach (var rows in Rows(path).GroupBy(Name))
-        {
-            if (!summaries.TryGetValue(rows.Key, out var summary))
-                throw new Refusal($"{path}: нет сводки для {rows.Key}");
-            var moments = rows.GroupBy(row => Number(row["ms"])).OrderBy(g => g.Key)
-                .Select(g => new Moment(g.Key / 1000, "", g.GroupBy(row => Area(row["process"])).ToDictionary(a => a.Key, a => a.Sum(row => Number(row["mb"]))))).ToList();
-            var seconds = Number(summary["seconds"]);
-            var last = moments[^1].At is > 0 and var end ? end : 1;
-            scenarios[rows.Key] = new([.. moments.Select(m => m with { At = m.At * seconds / last })], summary, seconds);
-        }
-        return scenarios;
+        var tests = Rows(partsPath).Where(row => row["tests_s"] != "").ToLookup(row => (row["way"], row["step"]), row => Number(row["tests_s"]));
+        return Rows(path).ToDictionary(row => (row["way"], row["step"]), row => new Measured(Number(row["seconds"]), Number(row["min"]), Number(row["max"]), Number(row["runs"]),
+            Number(row["peak_mb"]), Number(row["cpu_s"]), Median([.. tests[(row["way"], row["step"])]])));
+    }
 
-        static string Area(string process) => process switch
-        {
-            "compiler server" or "errors-only compiler" or "worker" => "compiler",
-            "MSBuild" or "MSBuild node" => "msbuild",
-            _ => "rest",
-        };
+    /// <summary>Ноль, если значений нет: у этого способа сборка и тест не разделены.</summary>
+    private static double Median(double[] values)
+    {
+        Array.Sort(values);
+        return values.Length == 0 ? 0 : (values[(values.Length - 1) / 2] + values[values.Length / 2]) / 2;
     }
 
     public static double Number(string text) => text == "" ? 0 : double.Parse(text, CultureInfo.InvariantCulture);
@@ -80,125 +61,67 @@ internal static class Subject
     }
 }
 
-/// <summary>Часть проекта, которую читатель отмечает у слайдера: какого она рода и на чём измерена.</summary>
-internal sealed record Part(string Label, string Project, string Url, Dictionary<string, Scenario> Data, JsonObject Passport)
-{
-    public double Lines => Subject.Number((string)Passport["sessions"]!.AsArray()[^1]!["lines"]!);
-
-    public static Part Load(JsonNode part, string directory)
-    {
-        var path = Path.Combine(directory, (string)part["data"]!);
-        var summary = Path.ChangeExtension(path, ".summary.tsv");
-        return new((string)part["label"]!, (string)part["project"]!, (string)part["url"]!, Subject.Load(path, summary), Provenance.Load(path, summary));
-    }
-}
-
 internal static class Page
 {
     private const string Title = "Software Factory at Home: C# compilation for many coding agents";
     private const string Thesis = "People move to cloud software factories for a banal reason: compilers are not good enough.";
     private static readonly string Intro = "<p>Compilers were designed for one developer with one copy of the project. You build once in a while, so waiting is fine.</p>"
-        + "<p>Coding agents work differently. An agent changes a few lines, asks whether the code still compiles, and repeats this all day. Several agents work at the same time, each in its own worktree. The worktrees are almost identical, but the compiler does not know that: it reads and checks the same code again for each of them.</p>"
+        + "<p>Coding agents work differently. An agent changes a few lines, builds the code, runs a few tests, and repeats this all day. Several agents work at the same time, each in its own worktree. The worktrees are almost identical, but the compiler does not know that: it reads and checks the same code again for each of them.</p>"
         + "<p>There are tools that share work between worktrees, but they share only finished results. Build caches such as ccache or those of Bazel and Gradle store the result of a whole build step: change one line, and that step runs again. Go keeps such a cache by default. The C# compiler in .NET 10 and 11 has one too, but it is switched off by default. IntelliJ can download shared indexes: the editor is ready sooner, but your code still has to be compiled.</p>"
         + $"<p class=\"answer\"><svg viewBox=\"-12 -12 24 24\" aria-hidden=\"true\">{Icon("sfah-")}</svg><span>Software Factory at Home runs one background process, a daemon, for all worktrees. It keeps the results of compiling the first worktree in memory and reuses them for everything that is the same in the others.</span></p>";
     private const string Trust = "<section><h2 id=\"trust\">Do you not trust our compiler?</h2><p><b>Keep the standard compiler in CI.</b> We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse. Your agents get quick answers while they work, and the standard compiler still checks everything before you merge.</p></section>";
 
-    private const string Setup = "<p>Two agents work on it at the same time. Each has its own worktree. Both check the code, change one line and check again.</p><p>That often happens at the same moment: in 20 agent sessions that we measured, 40% of the time went to waiting for builds.</p>"
-        + "<p>We compare three ways to find out whether the code still compiles:</p><ol>"
-        + "<li>A full build.</li>"
-        + "<li>A script that only looks for errors. We wrote it ourselves, because the standard compiler has no such option. It gets the files that MSBuild generates ready-made, and after an edit it skips the projects that the edit does not affect.</li>"
-        + "<li>Software Factory at Home.</li></ol>";
-    private const double Pad = 4, Agents = 100, Axis = 72, Width = 1100, Plot = 170;
+    private const string Setup = "<p>Two agents work on it at the same time. Each has its own worktree. An agent changes the code, builds it and runs one test, again and again.</p>"
+        + "<p>Several agents often wait at the same moment: in 20 agent sessions that we measured, 40% of the time went to waiting for builds.</p>"
+        + "<p><b>Important: we assume that most of the time agents only need to typecheck and run a small number of tests.</b></p>";
+    private const double Width = 1100;
 
-    // Снизу вверх.
-    public static readonly OrderedDictionary<string, string> Areas = new()
-    {
-        ["compiler"] = "The compiler",
-        ["msbuild"] = "MSBuild, which plans the build",
-        ["rest"] = "Other processes",
-    };
+    /// <summary>Из двух стандартных способов взят тот, что быстрее после правки. Второй, просто dotnet test, есть в таблице.</summary>
+    private const string Stock = "dotnet-build-test", Own = "sfah-test";
 
-    /// <summary>Способ работы двух агентов сразу. Frame — подпись рамки. Own — оба агента обращаются к одному процессу, у остальных способов у каждого свой.</summary>
-    private sealed record Way(string Title, string Note, string Short, string Name, string Frame, bool Own = false)
-    {
-        public string[] Runs => [Step("both"), Step("both-again")];
+    private static readonly (string Name, string Title)[] Ways = [(Stock, "Standard .NET"), (Own, "Software Factory at Home")];
 
-        public string Step(string step) => $"{Name}-{step}";
-    }
-
-    private sealed record Figure(string Title, string Note, Way[] Ways)
-    {
-        public IEnumerable<string> Scenarios => Ways.SelectMany(way => way.Runs).Distinct();
-    }
-
-    private static readonly Figure[] Figures =
+    private static readonly (string Step, string Title)[] Cases =
     [
-        new("Does it still compile?", "The type check alone, without tests.",
-        [
-            new("1. Standard compiler, full build", "You also pay for the files needed to run the program.", "Full build", "dotnet-build", "two builds"),
-            new("2. Standard compiler, errors only", "You still pay for every worktree.", "With a script", "stock-errors", "two checks"),
-            new("3. Software Factory at Home", "One daemon for both agents. The second worktree costs only the difference.", "Software Factory at Home", "sfah-check", "one daemon", Own: true),
-        ]),
+        ("both-again", "Both agents change a line in a method"),
+        ("second", "An agent starts in a new worktree and changes one line"),
+        ("second-public", "An agent adds a public method that all other projects can see"),
+        ("both", "Both agents start from zero: nothing is built yet"),
     ];
 
     private static readonly (string Step, string Title)[] Steps =
     [
-        ("first", "first worktree, from zero"), ("second", "second worktree, one line different"), ("second-again", "second worktree again after an edit"),
-        ("both", "both agents at once, from zero"), ("both-again", "both agents again after an edit each"),
+        ("first", "one agent, from zero"), ("second", "new worktree, one line different"), ("second-again", "one agent, a line in a method"),
+        ("second-public", "one agent, new public method"), ("both", "two agents at once, from zero"), ("both-again", "two agents at once, a line in a method each"),
     ];
 
     public static string Render(JsonNode contents, string directory)
     {
-        var body = "";
-        var zones = new JsonArray();
+        var (body, cloud) = ("", "");
         foreach (var subject in contents["subjects"]!.AsArray())
         {
             var path = Path.Combine(directory, (string)subject!["data"]!);
-            var summary = Path.ChangeExtension(path, ".summary.tsv");
-            var passport = Provenance.Load(path, summary);
+            var split = path.Replace(".summary.tsv", ".parts.tsv");
+            var passport = Provenance.Load(path, split);
             if (Provenance.Outdated(passport) is { Length: > 0 } changed)
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
-            var data = Subject.Load(path, summary);
-            var id = Path.GetFileNameWithoutExtension(path);
-            var numbers = "";
-            body += $"<section><h2 id=\"{id}\">{Escape((string)subject["label"]!)}</h2><p>{Escape($"{(string?)subject["about"]}{Files(passport)}.").Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}{Result(data)}{((string?)subject["version"] is { } version ? $"<p>{Escape(version)}</p>" : "")}";
-            foreach (var figure in Figures)
-            {
-                // Первая картинка рисуется всегда, с пустыми местами вместо того, что не измерено. Остальные только целиком.
-                if (figure != Figures[0] && !figure.Scenarios.All(data.ContainsKey))
-                    continue;
-                var (svg, found) = Draw(data, figure);
-                zones.Add(found);
-                var place = $"{id}-{Array.IndexOf(Figures, figure) + 1}";
-                body += $"<h3 id=\"{place}\">{Escape(figure.Title)}</h3><p>{Escape(figure.Note)}</p><div class=\"chart\">{svg}</div>{Legend(data, figure)}{Important(data)}";
-                if (contents["machines"] is { } machines && Complete(data, figure))
-                {
-                    body += Game([.. contents["parts"]!.AsArray().Select(part => Part.Load(part!, directory))], figure, machines);
-                }
-                numbers += $"<h4>{Escape(figure.Title)}</h4>{Price(data, figure)}{Breakdown(data, figure)}";
-            }
-            body += $"<details><summary>All numbers and how they were measured</summary>{numbers}<h4>All runs</h4><p class=\"note\">Memory is the total of all processes that work for the agents, including those that wait for the next command. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data, figures: Figures[0])}{(contents["machines"] is { } used ? $"<h4>Price on AWS</h4><p class=\"note\">{used["aws"]!["name"]}, on demand in {used["aws_region"]}, ${used["aws"]!["hour"]} an hour on {used["aws_date"]}. We multiply it by the processor time of the compilations. Agents and tests are not included.</p>" : "")}{Origin(passport)}</details></section>";
+            var data = Subject.Load(path, split);
+            body += $"<section><h2 id=\"{subject["id"]}\">{Escape((string)subject["label"]!)}</h2><p>{Escape((string)subject["about"]!).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}"
+                + $"<h3 id=\"tests\">Change the code, build it, run one test</h3><div class=\"chart\">{Bars(data)}</div>{Legend}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!)}"
+                + $"<details><summary>All numbers and how they were measured</summary><h4>All runs</h4><p class=\"note\">Medians. Memory is the total of all processes that work for the agents. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data)}"
+                + $"<h4>Price on AWS</h4><p class=\"note\">{contents["machines"]!["aws"]!["name"]}, on demand in {contents["machines"]!["aws_region"]}, ${contents["machines"]!["aws"]!["hour"]} an hour on {contents["machines"]!["aws_date"]}. We multiply it by the processor time of the builds and tests. Agents are not included.</p>{Origin(passport)}</details></section>";
+            cloud = Cloud(data);
         }
         // Текст «</» закрыл бы тег script раньше времени.
         var options = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         string Embed(JsonNode node) => node.ToJsonString(options).Replace("</", "<\\/");
-        var areas = new JsonObject(Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value)));
-        var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{(contents["typescript"] is { } typescript ? TypeScript(typescript, directory, contents["machines"]!) : "")}{Cloud()}{Trust}";
+        var main = $"<p class=\"thesis\">{Thesis}</p><section><h2 id=\"why\">Compilers were not designed for this</h2>{Intro}</section>{body}{Skill()}{(contents["typescript"] is { } typescript ? TypeScript(typescript, directory, contents["machines"]!) : "")}{cloud}{Trust}";
         const string Heading = "<h1 id=\"title\">Mom, can we have a software factory?</h1>";
         return $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{Title}</title><style>{Fonts()}{Style}</style></head><body>"
             + $"<a class=\"skip-link\" href=\"#main-content\">Skip to content</a><header>{Heading}<p class=\"subtitle\">We have <b>Software Factory at Home</b>.</p></header>"
             + $"<nav class=\"outline\" aria-label=\"On this page\">{Outline(Heading + main)}</nav><hr><main id=\"main-content\" tabindex=\"-1\">"
             + main + "</main>"
-            + $"<div id=\"tip\"></div><script>const AREAS={Embed(areas)},ZONES={Embed(zones)},MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
-    }
-
-    /// <summary>Допущение архитектора и то, чего проверка не даёт: тестам нужна сборка, а она у нас пока почти не быстрее.</summary>
-    private static string Important(Dictionary<string, Scenario> data)
-    {
-        var text = "<p><b>Important: we assume that most of the time agents only need to typecheck and run a small number of tests.</b></p>";
-        if (data.TryGetValue("dotnet-build-second-again", out var stock) && data.TryGetValue("sfah-build-second-again", out var own))
-            text += $"<p>Even one test needs a real build, and the numbers above are only for the type check. In the same run a build after an edit took {Seconds(stock.Seconds)} with the standard compiler and {Seconds(own.Seconds)} through Software Factory at Home, so there is no gain yet. We are working on it.</p>";
-        return text;
+            + $"<script>const MACHINES={Embed(contents["machines"] ?? new JsonObject())};{Script}</script></body></html>\n";
     }
 
     /// <summary>Главное из скилла его же словами. Абзацы берутся из файла, пропуски отмечены.</summary>
@@ -230,90 +153,49 @@ internal static class Page
         return $"<ul>{text}{(open ? "</ul>" : "")}</li></ul>";
     }
 
-    private static string Files(JsonObject passport) =>
-        passport["sessions"]!.AsArray()[^1]!["files"] is { } files ? $" and about {Number(Rough(Subject.Number(files.ToString())))} source files" : "";
-
     /// <summary>Одна значащая цифра: в тексте важен порядок величины.</summary>
     private static double Rough(double value) => Math.Pow(10, Math.Floor(Math.Log10(value))) is var unit ? Math.Round(value / unit) * unit : value;
 
-    private static double Processor(Dictionary<string, Scenario> data, string name) => Subject.Number(data[name].Summary["cpu_s"]);
-
-    /// <summary>Во что способ обходится: ожидание и память. Всё измерено, в том числе оба агента сразу.</summary>
-    private static string Price(Dictionary<string, Scenario> data, Figure figure)
+    /// <summary>Что видно на графике: числа из данных, причины и слабое место.</summary>
+    private static string Reading(Dictionary<(string Way, string Step), Measured> data)
     {
-        if (!Complete(data, figure))
-            return "";
-        string[] Column(Func<double, string> show, Func<Way, double> value) => Colored(show, [.. figure.Ways.Select(value)]);
-        string[][] columns =
-        [
-            Column(Seconds, way => data[way.Step("first")].Seconds), Column(Seconds, way => data[way.Step("second")].Seconds), Column(Seconds, way => data[way.Step("second-again")].Seconds),
-            Column(Seconds, way => data[way.Step("both")].Seconds), Column(gb => Number(gb, 1) + " GB", way => data[way.Step("both")].Peak.Total / 1000),
-        ];
-        var rows = string.Concat(figure.Ways.Select((way, i) => $"<tr><td>{Escape(way.Title)}</td>{string.Concat(columns.Select(column => $"<td>{column[i]}</td>"))}</tr>"));
-        string[] head = ["What it costs", "Agent 1 waits", "Agent 2 waits", "After an edit", "Both at once", "Memory, both"];
-        return $"<div class=\"table-wrap price\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
+        Measured stock = data[(Stock, "both-again")], own = data[(Own, "both-again")], low = data[(Stock, "second-public")], lowOwn = data[(Own, "second-public")];
+        return $"<p>The test itself takes about {Number(own.Tests)} seconds in every case, because nopCommerce first installs a shop into a database. No build tool can change that. Without the test, two agents wait {Seconds(own.Seconds - own.Tests)} for their builds instead of {Seconds(stock.Seconds - stock.Tests)}.</p>"
+            + "<p>After an edit, Software Factory at Home does not start MSBuild. In a new worktree, it takes most of what has not changed from the other one.</p>"
+            + $"<p><b>The weak spot is a new public method in a project that all others use.</b> Almost everything has to be compiled again, and we save little: {Seconds(lowOwn.Seconds)} instead of {Seconds(low.Seconds)}. We are working on it.</p>";
     }
-
-    private static bool Complete(Dictionary<string, Scenario> data, Figure figure) =>
-        figure.Ways.All(way => Steps.All(step => data.TryGetValue(way.Step(step.Step), out var scenario) && scenario.Summary.GetValueOrDefault("cpu_s") is { Length: > 0 }));
 
     /// <summary>
     /// Память на n worktree сразу: постоянная часть и добавка за каждый, МБ. Добавка измерена: насколько два агента сразу занимают больше одного.
-    /// Дальше двух это расчёт. На eShop прямая держалась до 16 worktree у стока и до 30 у нас.
+    /// Дальше двух это расчёт.
     /// </summary>
-    private static (double Fixed, double Each) Load(Dictionary<string, Scenario> data, Way way)
+    private static (double Fixed, double Each) Load(Dictionary<(string Way, string Step), Measured> data, string way)
     {
-        var first = data[way.Step("first")].Peak.Total;
-        var each = data[way.Step("both")].Peak.Total - first;
-        // Каждый агент держит свой процесс, и общего у них нет: тогда на каждого приходится половина памяти двоих.
-        return each > first ? (0, Math.Round((first + each) / 2)) : (Math.Round(first - each), Math.Round(each));
+        var first = data[(way, "first")].Megabytes;
+        var each = data[(way, "both")].Megabytes - first;
+        return (Math.Round(first - each), Math.Round(each));
     }
 
-    /// <summary>Условия замера одной строкой, из паспортов.</summary>
-    private static string Conditions(Part[] parts)
+    /// <summary>Слайдер: сколько памяти займут n задач сразу, с какой рабочей машиной это сравнимо и сколько стоят их сборки и тесты на AWS. Кривой памяти в данных нет, поэтому слои ровные, высотой в пик.</summary>
+    private static string Game(Dictionary<(string Way, string Step), Measured> data, string project, JsonObject passport, JsonNode machines)
     {
-        var sessions = parts.Select(part => part.Passport["sessions"]!.AsArray()[^1]!).ToArray();
-        var machine = sessions[0]["machine"]!;
-        var versions = string.Join(" and ", sessions.Select(s => ((string)s["sdk"]!).Split('.')[0]).Distinct().Order());
-        return $"C#, .NET {versions}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees{(sessions.All(s => (string?)s["runs"] == "1") ? ", one run" : "")}.";
-    }
-
-    /// <summary>Форма кривой памяти: доли пика в равноотстоящих точках. У всех проектов точек поровну, поэтому их можно сложить.</summary>
-    private static JsonArray Curve(Scenario scenario)
-    {
-        const int points = 60;
-        var (shares, last) = (new JsonArray(), 0.0);
-        for (var i = 0; i <= points; i++)
+        var columns = string.Concat(Ways.Select((way, i) =>
         {
-            var near = scenario.Moments.Where(m => Math.Abs(m.At / scenario.Seconds * points - i) <= .5).Select(m => m.Total / scenario.Peak.Total).ToArray();
-            last = near.Length > 0 ? near.Max() : last;
-            shares.Add(Math.Round(last, 3));
-        }
-        return shares;
-    }
-
-    /// <summary>Слайдер: сколько памяти займут n задач сразу, с какой рабочей машиной это сравнимо и сколько стоят их компиляции на AWS.</summary>
-    private static string Game(Part[] parts, Figure figure, JsonNode machines)
-    {
-        var rows = string.Concat(figure.Ways.Select((way, i) =>
-        {
-            var numbers = new JsonArray([.. parts.Select(part =>
-            {
-                var (constant, each) = Load(part.Data, way);
-                // Процессорное время: в новом worktree первая компиляция дороже следующих, а самая первая из всех — с нуля.
-                var (zero, open, again) = (Processor(part.Data, way.Step("first")), Processor(part.Data, way.Step("second")), Processor(part.Data, way.Step("second-again")));
-                return (JsonNode)new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = Curve(part.Data[way.Step("first")]) };
-            })]);
-            return Column(i, way.Title, way.Own, numbers);
+            var (constant, each) = Load(data, way.Name);
+            // Процессорное время: в новом worktree первая сборка дороже следующих, а самая первая из всех — с нуля.
+            var (zero, open, again) = (data[(way.Name, "first")].Processor, data[(way.Name, "second")].Processor, data[(way.Name, "second-again")].Processor);
+            return Column(i, way.Title, way.Name == Own,
+                [new JsonObject { ["fixed"] = constant, ["each"] = each, ["once"] = Math.Round(zero - open, 2), ["open"] = open, ["cpu"] = again, ["curve"] = new JsonArray(1, 1) }]);
         }));
-        var choice = string.Concat(parts.Select((part, i) => $"<label><input type=\"radio\" name=\"project\"{(i == 0 ? " checked" : "")}><span>{Escape(part.Label)}, {Number(Rough(part.Lines))} lines (<a href=\"{Escape(part.Url)}\">{Escape(part.Project)}</a>)</span></label>"));
+        var session = passport["sessions"]!.AsArray()[^1]!;
+        var machine = session["machine"]!;
+        var conditions = $"{project}, .NET {((string)session["sdk"]!).Split('.')[0]}. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
         return "<h3 id=\"game\">How many tasks can you give your agents in parallel?</h3>"
-            + $"<div class=\"game\"><fieldset><legend>What is your project?</legend>{choice}</fieldset>"
-            + Slider(10, Conditions(parts), rows, "Compiling takes") + "</div>"
+            + $"<div class=\"game\">{Slider(10, conditions, columns, Ways.Length, "Builds and tests")}</div>"
             + "<p class=\"note\">Each layer is one more worktree. A dashed line is all the memory of that machine. Most are also sold with other amounts.</p><p class=\"note\">This is a calculation, and it assumes:</p><ul class=\"note\">"
-            + "<li>all tasks check the code at the same moment;</li>"
-            + $"<li>one task is {machines["compilations_per_task"]} compilations: one in a new worktree, the others after an edit inside one method. A new file or a changed declaration takes us longer;</li>"
-            + $"<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
+            + "<li>all tasks build and test at the same moment, from zero;</li>"
+            + $"<li>one task is {machines["compilations_per_task"]} rounds of a build and one test: one in a new worktree, the others after an edit inside one method. A changed declaration takes longer;</li>"
+            + "<li>the agents, the editor and the system need memory too, and it is not counted;</li>"
             + $"<li>an AWS machine with {machines["aws"]!["cores"]} cores costs ${(double)machines["aws"]!["hour"]!:0.00} an hour.</li></ul>";
     }
 
@@ -321,8 +203,8 @@ internal static class Page
     private static string Column(int index, string title, bool own, JsonArray numbers) =>
         $"<div class=\"load\" style=\"--column:{index + 2}\" data-parts=\"{Escape(numbers.ToJsonString())}\"><div class=\"head{(own ? " own" : "")}\"><b>{Escape(title)}</b><strong></strong></div><div class=\"foot\"><span class=\"sum\"></span><span class=\"time\"></span><span class=\"cost\"></span></div></div>";
 
-    private static string Slider(int tasks, string conditions, string columns, string time) =>
-        $"<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"{tasks}\" aria-label=\"Tasks in parallel\"><output>{tasks}</output></label><div class=\"stage\"><div class=\"loads\"><p class=\"note conditions\">{Escape(conditions)}</p>{columns}<div class=\"foot names\"><span>Memory</span><span>{time}</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div>";
+    private static string Slider(int tasks, string conditions, string columns, int ways, string time) =>
+        $"<label class=\"count\"><input type=\"range\" min=\"1\" max=\"100\" value=\"{tasks}\" aria-label=\"Tasks in parallel\"><output>{tasks}</output></label><div class=\"stage\"><div class=\"loads\" style=\"--ways:{ways};--track:{804.0 / ways:0.##}fr\"><p class=\"note conditions\">{Escape(conditions)}</p>{columns}<div class=\"foot names\"><span>Memory</span><span>{time}</span><span>AWS costs</span></div><svg viewBox=\"0 0 1100 340\" aria-hidden=\"true\"></svg></div></div>";
 
     /// <summary>TypeScript: та же задача уже решена. Данные — проверка целиком, медианы. Кривой памяти в них нет, поэтому слои ровные, высотой в пик.</summary>
     private static string TypeScript(JsonNode subject, string directory, JsonNode machines)
@@ -348,36 +230,20 @@ internal static class Page
         string[] head = ["What was run", "One check", "Memory", "Two checks at once", "Memory of two"];
         var table = string.Concat(checkers.Select(checker => $"<tr><td>{Escape(checker.Title)}</td><td>{Seconds(Median(checker.Tool, "scratch", "seconds"))}</td><td>{Number(Median(checker.Tool, "scratch", "peak_rss_mb"))} MB</td><td>{Seconds(Median(checker.Tool, "pair", "seconds"))}</td><td>{Number(Median(checker.Tool, "pair", "peak_pss_mb"))} MB</td></tr>"));
         return $"<section><h2 id=\"typescript\">TypeScript already does it fine</h2><p>{subject["about"]}</p>"
-            + $"<h3 id=\"typescript-game\">How many tasks that need a TypeScript check can you give?</h3><div class=\"game\">{Slider(100, conditions, columns, "Checking takes")}</div>"
+            + $"<h3 id=\"typescript-game\">How many tasks that need a TypeScript check can you give?</h3><div class=\"game\">{Slider(100, conditions, columns, checkers.Length, "Checking takes")}</div>"
             + $"<p class=\"note\">Calculated in the same way as for C#: all tasks check the code at the same moment, and one task is {machines["compilations_per_task"]} checks. {subject["limits"]}</p>"
             + $"<details><summary>All numbers and how they were measured</summary><div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{table}</tbody></table></div>{Origin(passport)}</details></section>";
     }
 
-    /// <summary>Возражение: чем плоха фабрика в облаке.</summary>
-    private static string Cloud()
-    {
-        return "<section><h2 id=\"cloud\">What is wrong with a cloud software factory?</h2>"
-            + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
-            + "<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine, as long as the agents mostly check the code and rarely need a full build.</b></p>"
-            + "<p>How many more features depends on how the agents work. We calculated it for another project, eShop, also with an earlier version. Agents that check often gain the most. For agents that check only ten times an hour we could not show a gain. If one check in ten is a full build, for example to run tests, most of the gain is lost.</p></section>";
-    }
+    /// <summary>Возражение: чем плоха фабрика в облаке. Память взята из тех же данных, что и график.</summary>
+    private static string Cloud(Dictionary<(string Way, string Step), Measured> data) =>
+        "<section><h2 id=\"cloud\">What is wrong with a cloud software factory?</h2>"
+        + "<p>Nothing. The work goes on when you close the lid of your laptop. And if your laptop is weak, renting a machine can be cheaper than buying a better one.</p>"
+        + $"<p><b>With Software Factory at Home, you can work on more features at the same time on the same rented machine.</b> In our measurement a second worktree added {Number(Load(data, Own).Each / 1000, 1)} GB of memory instead of {Number(Load(data, Stock).Each / 1000, 1)} GB.</p></section>";
 
     /// <summary>IBM Plex Sans лежит внутри страницы: её открывают и пересылают одним файлом.</summary>
     private static string Fonts() => string.Concat(new[] { ("Regular", 400), ("Bold", 700) }.Select(font =>
         $"@font-face{{font-family:\"IBM Plex Sans\";font-weight:{font.Item2};src:url(data:font/woff2;base64,{Convert.ToBase64String(File.ReadAllBytes(Path.Combine(Provenance.Root, "profiling/fonts", $"IBMPlexSans-{font.Item1}.woff2")))}) format(\"woff2\")}}"));
-
-    /// <summary>Главный вывод словами, при равной работе. Числа берутся из данных.</summary>
-    private static string Result(Dictionary<string, Scenario> data)
-    {
-        if (!Complete(data, Figures[0]))
-            return "";
-        string Row(string what, string step)
-        {
-            var times = Colored(Seconds, [.. Figures[0].Ways.Select(way => data[way.Step(step)].Seconds)]);
-            return $"<li>{what}: {times[0]} for a full build, {times[1]} with the script, <b>{times[2]} with Software Factory at Home</b>.</li>";
-        }
-        return "<p>How long they wait until both have the answer:</p><ul>" + Row("From zero", "both") + Row("After an edit in each worktree", "both-again") + Row("Another agent that joins later, in a new worktree", "second") + "</ul>";
-    }
 
     /// <summary>Откуда числа и как их получить снова. Всё берётся из паспорта, руками не пишется.</summary>
     private static string Origin(JsonObject passport)
@@ -405,22 +271,6 @@ internal static class Page
     private static string[] Colored(Func<double, string> show, params double[] values) =>
         [.. values.Zip(Judge(values), (v, style) => style == "" ? show(v) : $"<span class=\"{style}\">{show(v)}</span>")];
 
-    /// <summary>Цвета времени и пика памяти на графике. Способы сравниваются отдельно на первом и на втором worktree.</summary>
-    private static Dictionary<string, (string Time, string Peak)> Marks(Dictionary<string, Scenario> data, Figure figure)
-    {
-        var marks = new Dictionary<string, (string, string)>();
-        if (!figure.Scenarios.All(data.ContainsKey))
-            return marks;
-        for (var i = 0; i < 2; i++)
-        {
-            var times = Judge([.. figure.Ways.Select(way => data[way.Runs[i]].Seconds)]);
-            var peaks = Judge([.. figure.Ways.Select(way => data[way.Runs[i]].Peak.Total)]);
-            foreach (var (way, time, peak) in figure.Ways.Zip(times, peaks))
-                marks[way.Runs[i]] = (time, peak);
-        }
-        return marks;
-    }
-
     private static string Escape(string text) => WebUtility.HtmlEncode(text);
 
     private static string Number(double value, int digits = 0) => value.ToString("N" + digits).Replace('-', '−');
@@ -431,47 +281,32 @@ internal static class Page
     private static string Text(double x, double y, string value, string style, string anchor = "start") =>
         $"<text class=\"{style}\" x=\"{x:F1}\" y=\"{y:F1}\" text-anchor=\"{anchor}\">{Escape(value)}</text>";
 
-    private static string Line(string style, double x1, double y1, double x2, double y2, string extra = "") =>
-        $"<line class=\"{style}\" x1=\"{x1:F1}\" y1=\"{y1:F1}\" x2=\"{x2:F1}\" y2=\"{y2:F1}\"{extra}/>";
+    private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The time is until the later agent has its answer. The memory is the most that all processes took together.</p>";
 
-    private static (string Svg, JsonArray Zones) Draw(Dictionary<string, Scenario> data, Figure figure)
+    /// <summary>Пара полос на каждый случай: сколько ждать сборку и сколько сам тест.</summary>
+    private static string Bars(Dictionary<(string Way, string Step), Measured> data)
     {
-        double Time(string name) => data.TryGetValue(name, out var scenario) ? scenario.Seconds : 0;
-        var limit = figure.Scenarios.Where(data.ContainsKey).Max(name => data[name].Peak.Total) * 1.12;
-        const double left = Pad + Agents + Axis;
-        // Справа 40 точек на подписи короткого второго worktree.
-        const double free = Width - Pad - left - 40;
-        var sx = figure.Ways.Where(way => way.Runs.Any(data.ContainsKey)).Min(way => free / way.Runs.Sum(Time));
-        var sy = Plot / limit;
-        var y = 18.0;
-        var parts = new List<string>();
-        var zones = new JsonArray();
-        var marks = Marks(data, figure);
-        foreach (var way in figure.Ways)
+        const double left = 210, after = 160, height = 26;
+        var scale = (Width - left - after) / Cases.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Seconds).Max();
+        var y = 24.0;
+        var parts = "";
+        foreach (var (step, title) in Cases)
         {
-            parts.Add(Text(Pad, y, way.Title, way.Own ? "way own" : "way"));
-            parts.Add(Text(Pad, y + 23, way.Note, "lead"));
-            double top = y + 74, middle = top + Plot / 2;
-            Scale(left, left + Math.Max(way.Runs.Sum(Time) * sx, 150), top, sy, limit, parts);
-            Panel(data, way, left, top, sx, sy, parts, zones, marks);
-            // Стрелка везде значит одно: агент просит скомпилировать. У стока у каждого агента свой компилятор, у нас оба сходятся в одну точку.
-            foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
+            parts += Text(0, y, title, "way");
+            y += 14;
+            var times = Judge([.. Ways.Select(way => data[(way.Name, step)].Seconds)]);
+            foreach (var (way, style) in Ways.Zip(times))
             {
-                Agent(Pad + 20, middle + side * 44, label, parts);
-                Flow(Pad + 44, middle + side * 44, left - Axis - 11, middle + side * (way.Own ? 6 : 44), parts);
-                if (!way.Own)
-                    Compiler(left - Axis + 8, middle + side * 44, way.Name, parts);
+                var run = data[(way.Name, step)];
+                double build = (run.Seconds - run.Tests) * scale, all = run.Seconds * scale, line = y + height / 2 + 5;
+                parts += Text(0, line, way.Title, way.Name == Own ? "own" : "")
+                    + $"<rect class=\"build\" x=\"{left:F1}\" y=\"{y:F1}\" width=\"{build:F1}\" height=\"{height:F0}\"/><rect class=\"test\" x=\"{left + build + 2:F1}\" y=\"{y:F1}\" width=\"{all - build - 2:F1}\" height=\"{height:F0}\"/>"
+                    + $"<text x=\"{left + all + 10:F1}\" y=\"{line:F1}\"><tspan class=\"value {style}\">{Seconds(run.Seconds)}</tspan><tspan class=\"label\" dx=\"10\">{Number(run.Megabytes / 1000, 1)} GB</tspan></text>";
+                y += height + 6;
             }
-            if (way.Own)
-                Compiler(left - Axis + 8, middle, way.Name, parts);
-            y = top + Plot + 108;
+            y += 40;
         }
-        var height = y - 24;
-        const double width = Width;
-        var head = $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {width:F0} {height:F0}\" width=\"100%\" role=\"img\" aria-label=\"Compiler memory areas over time\">"
-            + "<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" class=\"arrowhead\"/></marker></defs>"
-            + $"<rect class=\"bg\" width=\"{width:F0}\" height=\"{height:F0}\"/>";
-        return (head + string.Concat(parts) + "<line class=\"cursor\" visibility=\"hidden\"/></svg>", zones);
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"bench\" viewBox=\"0 0 {Width:F0} {y - 34:F0}\" width=\"100%\" role=\"img\" aria-label=\"Seconds until the code is built and one test has passed\">{parts}</svg>";
     }
 
     /// <summary>Значок компилятора, 20 на 20 вокруг нуля: стандартный — шестерёнка, наш демон — дом с фабричной трубой.</summary>
@@ -479,142 +314,22 @@ internal static class Page
         ? "<path class=\"icon own\" d=\"M-9,9V-1L0,-9L9,-1V9ZM3,-6.3V-11H7V-2.8M-2.5,9V3H2.5V9\"/>"
         : "<path class=\"icon\" d=\"M-1.9,-6.7L-1.7,-9.9L1.7,-9.9L1.9,-6.7L3.5,-6.1L5.8,-8.2L8.2,-5.8L6.1,-3.5L6.7,-1.9L9.9,-1.7L9.9,1.7L6.7,1.9L6.1,3.5L8.2,5.8L5.8,8.2L3.5,6.1L1.9,6.7L1.7,9.9L-1.7,9.9L-1.9,6.7L-3.5,6.1L-5.8,8.2L-8.2,5.8L-6.1,3.5L-6.7,1.9L-9.9,1.7L-9.9,-1.7L-6.7,-1.9L-6.1,-3.5L-8.2,-5.8L-5.8,-8.2L-3.5,-6.1ZM3,0A3,3 0 1 1 -3,0A3,3 0 1 1 3,0Z\"/>";
 
-    /// <summary>Компилятор стоит на рамке своего процесса, в него упирается стрелка агента.</summary>
-    private static void Compiler(double x, double y, string run, List<string> parts) =>
-        parts.Add($"<g transform=\"translate({x:F1} {y:F1}) scale(1.2)\"><circle class=\"bg\" r=\"14\"/>{Icon(run)}</g>");
-
-    /// <summary>Значок агента, голова робота, и подпись под ним.</summary>
-    private static void Agent(double x, double y, string label, List<string> parts)
+    private static string Table(Dictionary<(string Way, string Step), Measured> data)
     {
-        parts.Add($"<g class=\"agent\" transform=\"translate({x:F1} {y:F1})\"><rect x=\"-14\" y=\"-10\" width=\"28\" height=\"21\" rx=\"6\"/><path d=\"M0,-10V-16M-18,-3V4M18,-3V4M-5,6H5\"/>"
-            + "<circle cx=\"0\" cy=\"-18\" r=\"2\"/><circle cx=\"-6\" cy=\"-1\" r=\"2\"/><circle cx=\"6\" cy=\"-1\" r=\"2\"/></g>");
-        parts.Add(Text(x, y + 31, label, "label", "middle"));
-    }
-
-    private static void Flow(double x1, double y1, double x2, double y2, List<string> parts)
-    {
-        var middle = (x1 + x2) / 2;
-        parts.Add($"<path class=\"flow\" d=\"M{x1:F1},{y1:F1}C{middle:F1},{y1:F1} {middle:F1},{y2:F1} {x2:F1},{y2:F1}\" marker-end=\"url(#head)\"/>");
-    }
-
-    /// <summary>Линии шкалы памяти и её числа слева.</summary>
-    private static void Scale(double left, double right, double top, double sy, double limit, List<string> parts)
-    {
-        var step = new[] { 50, 100, 200, 250, 500, 1000, 2000 }.First(s => limit / s <= 4);
-        for (var mb = 0; mb <= limit; mb += step)
-        {
-            parts.Add(Line("grid", left, top + Plot - mb * sy, right, top + Plot - mb * sy));
-            parts.Add(Text(left - 6, top + Plot - mb * sy + 4, Number(mb), "tick", "end"));
-        }
-        parts.Add(Text(left - 6, top - 10, "MB", "tick", "end"));
-    }
-
-    /// <summary>График в подписанной рамке: сценарии идут подряд, под каждым выносная линия с временем.</summary>
-    private static void Panel(Dictionary<string, Scenario> data, Way way, double left, double top, double sx, double sy, List<string> parts, JsonArray zones, Dictionary<string, (string Time, string Peak)> marks)
-    {
-        string[] names = way.Runs, labels = ["from zero", "after an edit"];
-        var (floor, edge) = (top + Plot, left - Axis + 8);
-        var known = names.Where(data.ContainsKey).ToArray();
-        var width = known.Sum(name => data[name].Seconds) * sx;
-        if (known.Length == 0)
-        {
-            parts.Add($"<rect class=\"missing\" x=\"{left:F1}\" y=\"{top:F1}\" width=\"150\" height=\"{Plot:F0}\"/>");
-            parts.Add(Text(left + 75, top + Plot / 2, "not measured yet", "label", "middle"));
-            return;
-        }
-        // Подпись короткого последнего worktree шире его самого, рамка обходит и её.
-        var start = left + width - data[known[^1]].Seconds * sx;
-        var last = Math.Max((start + left + width) / 2 + labels[Array.IndexOf(names, known[^1])].Length * 3.7, start + 68);
-        parts.Add($"<rect class=\"process{(way.Own ? " own" : "")}\" x=\"{edge:F1}\" y=\"{top - 34:F1}\" width=\"{Math.Max(left + width, last) + 8 - edge:F1}\" height=\"{Plot + 92:F0}\" rx=\"6\"/>");
-        parts.Add(Text(left, top - 14, way.Frame, "name"));
-        var x0 = left;
-        foreach (var name in known)
-        {
-            var scenario = data[name];
-            var moments = scenario.Moments;
-            var x1 = x0 + scenario.Seconds * sx;
-            double[] xs = [.. moments.Select(m => x0 + m.At * sx)];
-            var low = new double[moments.Count];
-            foreach (var area in Areas.Keys)
-            {
-                double[] high = [.. low.Zip(moments, (v, m) => v + m.Areas.GetValueOrDefault(area))];
-                if (moments.Any(m => m.Areas.GetValueOrDefault(area) > 0))
-                    parts.Add(Shape("area", $"var(--{area})", low, high));
-                low = high;
-            }
-            double px = x0 + scenario.Peak.At * sx, py = floor - scenario.Peak.Total * sy;
-            parts.Add($"<circle class=\"peak\" cx=\"{px:F1}\" cy=\"{py:F1}\" r=\"3\"/>");
-            // Подпись пика не выходит за свой сценарий, если он достаточно широк.
-            parts.Add(Text(Math.Min(Math.Max(px, x0 + 38), Math.Max(x1 - 38, x0 + 38)), py - 8, Number(scenario.Peak.Total) + " MB", "value " + marks.GetValueOrDefault(name).Peak, "middle"));
-            // Выносная линия с временем.
-            var dimension = floor + 14;
-            parts.Add(Line("extension", x0, floor + 2, x0, dimension + 4));
-            parts.Add(Line("extension", x1, floor + 2, x1, dimension + 4));
-            // Между близкими линиями стрелкам нет места, остаётся сама линия.
-            parts.Add(Line("arrow", x0 + 1, dimension, x1 - 1, dimension, x1 - x0 > 16 ? " marker-start=\"url(#head)\" marker-end=\"url(#head)\"" : ""));
-            parts.Add(Text((x0 + x1) / 2, dimension + 19, Seconds(scenario.Seconds), "value " + marks.GetValueOrDefault(name).Time, "middle"));
-            parts.Add(Text((x0 + x1) / 2, dimension + 37, labels[Array.IndexOf(names, name)], "label", "middle"));
-            zones.Add(new JsonObject
-            {
-                ["x0"] = Math.Round(x0, 1), ["x1"] = Math.Round(x1, 1), ["top"] = top, ["base"] = floor,
-                ["moments"] = new JsonArray([.. moments.Zip(xs, (m, x) => (JsonNode)new JsonArray(Math.Round(x, 1), Math.Round(m.At, 2), m.Phase,
-                    new JsonObject(m.Areas.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)Math.Round(p.Value, 1))))))]),
-            });
-            x0 = x1;
-
-            string Shape(string style, string fill, double[] bottom, double[] ceiling)
-            {
-                var points = xs.Zip(ceiling).Concat(xs.Zip(bottom).Reverse()).Select(p => $"{p.First:F1},{floor - p.Second * sy:F1}");
-                return $"<path class=\"{style}\" style=\"fill:{fill}\" d=\"M{string.Join('L', points)}Z\"/>";
-            }
-        }
-        parts.Add(Line("axis", left, floor, left + width, floor));
-    }
-
-    private static IEnumerable<string> Shown(Dictionary<string, Scenario> data, Figure figure) =>
-        Areas.Keys.Reverse().Where(area => figure.Scenarios.Any(name => data.TryGetValue(name, out var scenario) && scenario.Moments.Any(m => m.Areas.GetValueOrDefault(area) > 0)));
-
-    private static string Swatch(string area) => $"<i style=\"background:var(--{area})\"></i>{Escape(Areas[area])}";
-
-    /// <summary>Что значат цвета, в том же порядке, что и на графике сверху вниз.</summary>
-    private static string Legend(Dictionary<string, Scenario> data, Figure figure) =>
-        $"<ul class=\"legend\">{string.Concat(Shown(data, figure).Select(area => $"<li>{Swatch(area)}</li>"))}</ul><p class=\"note\">Among the ways compared, <span class=\"good\">green</span> is the best number, <span class=\"bad\">red</span> the worst{(figure.Ways.Length > 2 ? ", <span class=\"mid\">yellow</span> in between" : "")}. The memory is the total of all processes.</p>";
-
-    /// <summary>Числа на пике каждого сценария: видно, какая область дала разницу.</summary>
-    private static string Breakdown(Dictionary<string, Scenario> data, Figure figure)
-    {
-        string Row(string title, Func<Moment, double> value) =>
-            $"<tr><td>{title}</td>{string.Concat(figure.Ways.SelectMany(way => way.Runs).Select(name => $"<td>{(data.TryGetValue(name, out var scenario) ? Number(value(scenario.Peak)) : "—")}</td>"))}</tr>";
-        var ways = string.Concat(figure.Ways.Select(way => $"<th colspan=\"{way.Runs.Length}\">{Escape(way.Short)}</th>"));
-        var runs = string.Concat(figure.Ways.SelectMany(way => way.Runs.Select((_, i) => $"<th>{(i == 0 ? "from zero" : "after an edit")}</th>")));
-        return $"<div class=\"table-wrap\"><table><thead><tr><th></th>{ways}</tr><tr><th>What the memory is spent on, MB</th>{runs}</tr></thead><tbody>"
-            + string.Concat(Shown(data, figure).Select(area => Row(Swatch(area), moment => moment.Areas.GetValueOrDefault(area)))) + Row("<b>Total</b>", moment => moment.Total) + "</tbody></table></div>";
-    }
-
-    private static string Table(Dictionary<string, Scenario> data, Figure figures)
-    {
-        string[] head = ["What was run", "Time", "Fastest – slowest", "Most memory, MB", "Processor time", "Runs"];
+        string[] head = ["What was run", "Time", "Fastest – slowest", "The test", "Most memory, MB", "Processor time", "Runs"];
         var rows = "";
-        foreach (var way in figures.Ways)
-        {
+        foreach (var (way, name) in new[] { (Stock, "dotnet build, then dotnet test --no-build"), ("dotnet-test", "dotnet test"), (Own, "sfah test") })
             foreach (var (step, title) in Steps)
             {
-                if (!data.TryGetValue(way.Step(step), out var scenario))
-                    continue;
-                string Field(string key, Func<double, string> show) => scenario.Summary.GetValueOrDefault(key) is { Length: > 0 } text ? show(Subject.Number(text)) : "—";
-                string[] cells =
-                [
-                    $"{way.Short}, {title}", Seconds(scenario.Seconds), scenario.Summary["runs"] != "1" ? Field("min", Seconds) + " – " + Field("max", Seconds) : "—",
-                    Field("peak_mb", v => Number(v)), Field("cpu_s", Seconds), Field("runs", v => Number(v)),
-                ];
+                var run = data[(way, step)];
+                string[] cells = [$"{name}: {title}", Seconds(run.Seconds), $"{Seconds(run.Fastest)} – {Seconds(run.Slowest)}", run.Tests > 0 ? Seconds(run.Tests) : "—", Number(run.Megabytes), Seconds(run.Processor), Number(run.Runs)];
                 rows += "<tr>" + string.Concat(cells.Select(c => $"<td>{Escape(c)}</td>")) + "</tr>";
             }
-        }
         return $"<div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{rows}</tbody></table></div>";
     }
 
-    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--mid:#8f6400;--bad:#c62828;--own:#7c3aed;--compiler:#257de0;--msbuild:#f2a600;--rest:#a9a9b0";
-    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--mid:#f0c541;--bad:#ff6f6f;--own:#b794ff;--compiler:#338ced;--msbuild:#d28e05;--rest:#66666e";
+    private const string Light = "--bg:#fff;--fg:#222;--muted:#555;--line:#ccc;--grid:#e4e4e4;--link:#1a0dab;--good:#0a7a2f;--mid:#8f6400;--bad:#c62828;--own:#7c3aed;--compiler:#257de0;--rest:#a9a9b0";
+    private const string Dark = "--bg:#111;--fg:#ddd;--muted:#aaa;--line:#444;--grid:#2c2c2c;--link:#8ab4f8;--good:#4cd07d;--mid:#f0c541;--bad:#ff6f6f;--own:#b794ff;--compiler:#338ced;--rest:#66666e";
     private static readonly string Style = """
         :root{color-scheme:light dark;LIGHT}
         @media(prefers-color-scheme:dark){:root{DARK}}
@@ -625,12 +340,12 @@ internal static class Page
         hr{border:none;border-top:1px solid var(--line);margin-block:24px}a,a:visited{color:var(--link)}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}
         header,.outline,hr,.thesis,section>:is(h2,h3,p,pre,ul,ol),.game .count,.legend,summary,details>:is(h4,p){max-width:43rem;margin-inline:auto}h2{margin-block:56px 8px}h3{margin-block:40px 8px}ul,ol{padding-left:20px}li{margin-bottom:6px}
         .answer{display:flex;gap:20px;align-items:center;box-sizing:border-box;margin-block:32px;padding:20px 24px;border:2px solid var(--own);border-radius:8px;font-size:1.25rem;font-weight:600;line-height:1.45}.answer svg{flex:none;width:56px;height:56px}
-        .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}.price{margin-top:16px}.price table{margin-bottom:4px}
+        .thesis{font-size:2rem;font-weight:700;line-height:1.25;margin-block:40px 8px;text-wrap:balance}
         .subtitle{font-size:1.25rem;margin-top:0}.note{color:var(--muted);margin-block:4px}ul.note{max-width:43rem;box-sizing:border-box;margin-inline:auto;padding-left:1.25rem}ul.note li{margin-block:4px}
         code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875em}
-        .game fieldset{max-width:43rem;margin:8px auto 24px;padding:0;border:0}.game legend{padding:0;margin-bottom:4px}.game fieldset label{display:flex;align-items:center;gap:10px;padding-block:4px;cursor:pointer}.game [type=radio]{width:20px;height:20px;margin:0;accent-color:var(--link)}.game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-        /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, по 268 на способ, 148 на макбуки. */
-        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(3,268fr) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
+        .game .count{display:flex;align-items:center;gap:16px;margin-block:8px 24px}.game [type=range]{flex:1;height:28px;accent-color:var(--link);cursor:pointer}.game output{min-width:3ch;text-align:right;font-size:2rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+        /* Столбцы совпадают с координатами общего графика: 148 на шкалу и названия строк, 804 поровну на способы, 148 на машины. */
+        .stage{overflow-x:auto;margin-bottom:16px}.loads{display:grid;grid-template-columns:148fr repeat(var(--ways),var(--track)) 148fr;min-width:980px;font-variant-numeric:tabular-nums}.load{display:contents}.load .head,.load .foot{grid-column:var(--column);padding-right:8px;min-width:0}
         .load .head{grid-row:1;display:flex;flex-direction:column;justify-content:flex-end}.conditions{grid-row:2;grid-column:2/-1;margin:8px 0 -12px}.foot{grid-row:4;padding-top:8px}.foot span{display:block;white-space:nowrap}.foot.names{grid-column:1;font-weight:700}.load strong{font-size:2rem;line-height:1.3}
         .loads>svg{grid-row:3;grid-column:1/-1;display:block;width:100%}.loads>svg path{fill:var(--compiler);stroke-width:.6}.loads text{font:14px "IBM Plex Sans","Helvetica Neue",Arial,sans-serif;fill:var(--muted)}.loads .full text{fill:var(--fg);font-weight:700}.loads line{stroke:var(--grid)}.loads .full line{stroke:var(--fg);stroke-dasharray:5 4}.loads .floor{stroke:var(--fg)}
         pre{box-sizing:border-box;margin-block:16px;padding:16px;border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;font:.9375rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -643,23 +358,16 @@ internal static class Page
         .outline a[aria-current]{color:var(--fg)}}
         @media(max-width:480px){body{margin-block:24px;padding-inline:16px}h1{font-size:1.625rem}.thesis{font-size:1.5rem}}
         .chart{overflow-x:auto}.bench{min-width:860px}
-        .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:14px;font-variant-numeric:tabular-nums}.bench .bg{fill:var(--bg)}
-        .bench .way{font-size:18px}.bench .lead{font-size:16px}.bench .name,.bench .value{font-size:15px;font-weight:600}.bench .label{fill:var(--muted)}
-        .bench .tick{font-size:13px;fill:var(--muted)}
-        .bench .area{stroke:var(--fg);stroke-width:.7;stroke-linejoin:round}        .bench .peak{fill:var(--fg)}
-        .bench .grid{stroke:var(--grid);stroke-width:1}.bench .axis,.bench .extension,.bench .arrow,.bench .cursor{stroke:var(--fg);stroke-width:1}
-        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.bench .way.own{fill:var(--own);font-weight:700}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
-        .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .missing{fill:none;stroke:var(--muted);stroke-dasharray:4 4}
+        .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
+        .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}
+        .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
         td,th{border-bottom:1px solid var(--line);padding:4px 0 4px 24px;text-align:right}td:first-child,th:first-child{text-align:left;padding-left:0}
-        #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;box-shadow:0 2px 10px #0003}
-        #tip div{display:flex;gap:8px;justify-content:space-between}#tip i{display:inline-block;width:9px;height:9px;margin-right:6px}
         """.Replace("LIGHT", Light).Replace("DARK", Dark);
     private const string Script = """
-        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=268,W=244,RIGHT=LEFT+3*STEP-24,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),boxes=[...game.querySelectorAll('[type=radio]')],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+        document.querySelectorAll('.game').forEach(game=>{const LEFT=148,STEP=804/game.querySelectorAll('.load').length,W=STEP-24,RIGHT=LEFT+780,H=338,svg=game.querySelector('.loads>svg'),input=game.querySelector('[type=range]'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
         const loads=[...game.querySelectorAll('.load')].map(l=>({l,parts:JSON.parse(l.dataset.parts)}));
-        // Отмеченные части складываются: и числа, и кривые, каждая со своим весом.
-        const pick=()=>loads.forEach(o=>{const on=o.parts.filter((_,i)=>!boxes.length||boxes[i].checked),sum=f=>on.reduce((v,p)=>v+f(p),0);
+        const pick=()=>loads.forEach(o=>{const sum=f=>o.parts.reduce((v,p)=>v+f(p),0);
         for(const key of ['fixed','each','once','open','cpu'])o[key]=sum(p=>p[key]);
         o.curve=o.parts[0].curve.map((_,i,all)=>[i/(all.length-1),sum(p=>p.curve[i]*(p.fixed+p.each))/(o.fixed+o.each)])});
         const spent=(o,n)=>(o.once+n*(o.open+o.cpu*(MACHINES.compilations_per_task-1)))/3600/MACHINES.aws.cores;
@@ -680,26 +388,11 @@ internal static class Page
         time.textContent=hours>=1?hours.toFixed(1)+' hours':hours*60>=1?(hours*60).toFixed(hours*60<10?1:0)+' minutes':Math.round(hours*3600)+' seconds';price.textContent='$'+cost.toFixed(cost<.1?3:2)});
         cancelAnimationFrame(frame);const zoom=()=>{scale=!scale||still||Math.abs(goal-scale)<goal*.01?goal:scale+(goal-scale)*.2;draw(n);if(scale!==goal)frame=requestAnimationFrame(zoom)};zoom()};
         input.addEventListener('input',play);
-        // Без единой части считать нечего, последняя отметка не снимается.
-        boxes.forEach(b=>b.addEventListener('change',()=>{pick();play()}));pick();play()});
-        const tip=document.getElementById('tip');
+        pick();play()});
         const links=[...document.querySelectorAll('.outline a')],targets=links.map(a=>document.getElementById(a.hash.slice(1)));
         const mark=()=>{const end=scrollY>0&&innerHeight+scrollY>=document.documentElement.scrollHeight-2;
         const current=end?targets.length-1:targets.findLastIndex(t=>t.getBoundingClientRect().top<=innerHeight/4);
         links.forEach((a,i)=>i===current?a.setAttribute('aria-current','location'):a.removeAttribute('aria-current'))};
         addEventListener('scroll',mark,{passive:true});addEventListener('resize',mark);mark();
-        document.querySelectorAll('svg.bench').forEach((svg,i)=>{const cursor=svg.querySelector('.cursor');
-        const hide=()=>{tip.style.display='none';cursor.setAttribute('visibility','hidden')};
-        svg.addEventListener('pointerleave',hide);svg.addEventListener('pointermove',e=>{
-        const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-        const z=ZONES[i].find(z=>p.x>=z.x0&&p.x<=z.x1&&p.y>=z.top-20&&p.y<=z.base);if(!z)return hide();
-        const m=z.moments.reduce((a,b)=>Math.abs(b[0]-p.x)<Math.abs(a[0]-p.x)?b:a);
-        for(const [k,v] of Object.entries({x1:m[0],x2:m[0],y1:z.top,y2:z.base,visibility:'visible'}))cursor.setAttribute(k,v);
-        const f=v=>Math.round(v).toLocaleString('en');const sum=Object.values(m[3]).reduce((a,b)=>a+b,0);tip.replaceChildren();
-        const row=(name,value,color)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('b');
-        if(color){const c=document.createElement('i');c.style.background='var(--'+color+')';s.append(c)}s.append(name);b.textContent=value;d.append(s,b);tip.append(d)};
-        row(m[1].toLocaleString('en')+' s',f(sum)+' MB');for(const [a,name] of Object.entries(AREAS).reverse())if(m[3][a]>=.5)row(name,f(m[3][a]),a);
-        tip.style.display='block';const r=tip.getBoundingClientRect();
-        tip.style.left=Math.min(e.clientX+14,innerWidth-r.width-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-r.height-8)+'px'})});
         """;
 }

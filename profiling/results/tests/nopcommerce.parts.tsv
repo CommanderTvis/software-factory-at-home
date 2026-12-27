@@ -1,0 +1,161 @@
+way	step	run	agent	seconds	build_s	tests_s	built_by
+dotnet-test	first	1	1	92.51			msbuild
+dotnet-test	first	2	1	86.56			msbuild
+dotnet-test	first	3	1	104.48			msbuild
+dotnet-test	first	4	1	92.10			msbuild
+dotnet-test	first	5	1	92.78			msbuild
+dotnet-test	second	1	2	50.33			msbuild
+dotnet-test	second	2	2	47.99			msbuild
+dotnet-test	second	3	2	55.53			msbuild
+dotnet-test	second	4	2	50.01			msbuild
+dotnet-test	second	5	2	49.03			msbuild
+dotnet-test	second-again	1	2	22.14			msbuild
+dotnet-test	second-again	2	2	21.37			msbuild
+dotnet-test	second-again	3	2	27.97			msbuild
+dotnet-test	second-again	4	2	22.61			msbuild
+dotnet-test	second-again	5	2	22.68			msbuild
+dotnet-test	second-public	1	2	44.86			msbuild
+dotnet-test	second-public	2	2	43.35			msbuild
+dotnet-test	second-public	3	2	51.68			msbuild
+dotnet-test	second-public	4	2	47.49			msbuild
+dotnet-test	second-public	5	2	44.67			msbuild
+dotnet-test	both	1	1	122.97			msbuild
+dotnet-test	both	1	2	122.96			msbuild
+dotnet-test	both	2	1	135.14			msbuild
+dotnet-test	both	2	2	133.69			msbuild
+dotnet-test	both	3	1	129.90			msbuild
+dotnet-test	both	3	2	129.16			msbuild
+dotnet-test	both	4	1	132.94			msbuild
+dotnet-test	both	4	2	131.86			msbuild
+dotnet-test	both	5	1	129.34			msbuild
+dotnet-test	both	5	2	125.83			msbuild
+dotnet-test	both-again	1	1	32.93			msbuild
+dotnet-test	both-again	1	2	31.85			msbuild
+dotnet-test	both-again	2	1	30.53			msbuild
+dotnet-test	both-again	2	2	29.36			msbuild
+dotnet-test	both-again	3	1	32.79			msbuild
+dotnet-test	both-again	3	2	32.88			msbuild
+dotnet-test	both-again	4	1	34.97			msbuild
+dotnet-test	both-again	4	2	35.30			msbuild
+dotnet-test	both-again	5	1	30.67			msbuild
+dotnet-test	both-again	5	2	30.25			msbuild
+dotnet-build-test	first	1	1	100.66	87.41	13.25	msbuild
+dotnet-build-test	first	2	1	95.74	84.62	11.12	msbuild
+dotnet-build-test	first	3	1	91.85	77.70	14.14	msbuild
+dotnet-build-test	first	4	1	87.78	75.27	12.51	msbuild
+dotnet-build-test	first	5	1	96.37	84.55	11.83	msbuild
+dotnet-build-test	second	1	2	50.07	37.03	13.04	msbuild
+dotnet-build-test	second	2	2	45.49	33.80	11.69	msbuild
+dotnet-build-test	second	3	2	52.05	39.28	12.76	msbuild
+dotnet-build-test	second	4	2	48.50	35.72	12.78	msbuild
+dotnet-build-test	second	5	2	46.64	34.62	12.02	msbuild
+dotnet-build-test	second-again	1	2	21.15	8.09	13.07	msbuild
+dotnet-build-test	second-again	2	2	19.42	8.01	11.41	msbuild
+dotnet-build-test	second-again	3	2	21.63	8.76	12.86	msbuild
+dotnet-build-test	second-again	4	2	20.69	8.18	12.51	msbuild
+dotnet-build-test	second-again	5	2	20.18	7.46	12.71	msbuild
+dotnet-build-test	second-public	1	2	46.19	32.63	13.56	msbuild
+dotnet-build-test	second-public	2	2	39.11	27.18	11.93	msbuild
+dotnet-build-test	second-public	3	2	42.86	30.74	12.13	msbuild
+dotnet-build-test	second-public	4	2	41.52	29.10	12.42	msbuild
+dotnet-build-test	second-public	5	2	40.35	28.00	12.35	msbuild
+dotnet-build-test	both	1	1	131.86	118.63	13.23	msbuild
+dotnet-build-test	both	1	2	131.52	117.93	13.58	msbuild
+dotnet-build-test	both	2	1	122.12	109.72	12.40	msbuild
+dotnet-build-test	both	2	2	121.66	109.78	11.88	msbuild
+dotnet-build-test	both	3	1	119.42	107.48	11.94	msbuild
+dotnet-build-test	both	3	2	118.30	104.57	13.73	msbuild
+dotnet-build-test	both	4	1	123.12	110.24	12.88	msbuild
+dotnet-build-test	both	4	2	123.05	110.20	12.84	msbuild
+dotnet-build-test	both	5	1	120.97	107.33	13.64	msbuild
+dotnet-build-test	both	5	2	123.42	110.84	12.58	msbuild
+dotnet-build-test	both-again	1	1	26.25	13.05	13.20	msbuild
+dotnet-build-test	both-again	1	2	26.96	13.94	13.02	msbuild
+dotnet-build-test	both-again	2	1	29.24	14.66	14.58	msbuild
+dotnet-build-test	both-again	2	2	28.19	13.75	14.44	msbuild
+dotnet-build-test	both-again	3	1	25.52	13.27	12.25	msbuild
+dotnet-build-test	both-again	3	2	28.38	15.83	12.55	msbuild
+dotnet-build-test	both-again	4	1	27.07	14.19	12.88	msbuild
+dotnet-build-test	both-again	4	2	26.94	14.00	12.94	msbuild
+dotnet-build-test	both-again	5	1	27.90	14.71	13.18	msbuild
+dotnet-build-test	both-again	5	2	27.59	14.20	13.38	msbuild
+sfah-link	first	1	1	65.36			msbuild
+sfah-link	first	2	1	60.67			msbuild
+sfah-link	first	3	1	62.23			msbuild
+sfah-link	first	4	1	63.57			msbuild
+sfah-link	first	5	1	63.83			msbuild
+sfah-link	second	1	2	36.03			msbuild
+sfah-link	second	2	2	31.95			msbuild
+sfah-link	second	3	2	33.77			msbuild
+sfah-link	second	4	2	32.17			msbuild
+sfah-link	second	5	2	31.35			msbuild
+sfah-link	second-again	1	2	25.01			msbuild
+sfah-link	second-again	2	2	24.66			msbuild
+sfah-link	second-again	3	2	23.62			msbuild
+sfah-link	second-again	4	2	22.18			msbuild
+sfah-link	second-again	5	2	23.13			msbuild
+sfah-link	second-public	1	2	52.63			msbuild
+sfah-link	second-public	2	2	48.66			msbuild
+sfah-link	second-public	3	2	49.82			msbuild
+sfah-link	second-public	4	2	47.97			msbuild
+sfah-link	second-public	5	2	48.73			msbuild
+sfah-link	both	1	1	87.53			msbuild
+sfah-link	both	1	2	79.45			msbuild
+sfah-link	both	2	1	79.24			msbuild
+sfah-link	both	2	2	71.68			msbuild
+sfah-link	both	3	1	78.23			msbuild
+sfah-link	both	3	2	86.63			msbuild
+sfah-link	both	4	1	75.42			msbuild
+sfah-link	both	4	2	82.16			msbuild
+sfah-link	both	5	1	77.66			msbuild
+sfah-link	both	5	2	86.41			msbuild
+sfah-link	both-again	1	1	33.52			msbuild
+sfah-link	both-again	1	2	33.33			msbuild
+sfah-link	both-again	2	1	29.58			msbuild
+sfah-link	both-again	2	2	30.10			msbuild
+sfah-link	both-again	3	1	30.94			msbuild
+sfah-link	both-again	3	2	31.68			msbuild
+sfah-link	both-again	4	1	30.12			msbuild
+sfah-link	both-again	4	2	30.87			msbuild
+sfah-link	both-again	5	1	32.27			msbuild
+sfah-link	both-again	5	2	33.77			msbuild
+sfah-test	first	1	1	74.03	61.00	13.00	msbuild
+sfah-test	first	2	1	70.85	59.20	11.60	msbuild
+sfah-test	first	3	1	71.87	59.70	12.10	msbuild
+sfah-test	first	4	1	68.35	56.70	11.60	msbuild
+sfah-test	first	5	1	68.40	56.80	11.50	msbuild
+sfah-test	second	1	2	26.34	13.00	13.30	direct
+sfah-test	second	2	2	23.33	11.60	11.60	direct
+sfah-test	second	3	2	23.64	12.10	11.50	direct
+sfah-test	second	4	2	24.41	12.30	12.10	direct
+sfah-test	second	5	2	24.51	11.70	12.70	direct
+sfah-test	second-again	1	2	15.62	3.60	12.00	direct
+sfah-test	second-again	2	2	15.00	3.90	11.10	direct
+sfah-test	second-again	3	2	15.12	3.90	11.10	direct
+sfah-test	second-again	4	2	15.87	4.10	11.70	direct
+sfah-test	second-again	5	2	18.57	5.20	13.30	direct
+sfah-test	second-public	1	2	39.05	26.30	12.60	direct
+sfah-test	second-public	2	2	35.72	25.60	10.10	direct
+sfah-test	second-public	3	2	38.41	26.30	12.10	direct
+sfah-test	second-public	4	2	38.33	26.30	12.00	direct
+sfah-test	second-public	5	2	38.54	26.50	12.00	direct
+sfah-test	both	1	1	90.05	78.30	11.70	msbuild
+sfah-test	both	1	2	84.11	71.90	12.10	msbuild
+sfah-test	both	2	1	81.68	69.00	12.60	msbuild
+sfah-test	both	2	2	86.37	74.40	11.90	msbuild
+sfah-test	both	3	1	85.24	72.20	12.90	msbuild
+sfah-test	both	3	2	89.56	77.30	12.20	msbuild
+sfah-test	both	4	1	87.95	76.20	11.70	msbuild
+sfah-test	both	4	2	81.93	69.80	12.10	msbuild
+sfah-test	both	5	1	82.12	70.20	11.90	msbuild
+sfah-test	both	5	2	87.88	75.90	11.90	msbuild
+sfah-test	both-again	1	1	19.39	7.40	11.90	direct
+sfah-test	both-again	1	2	19.83	7.10	12.60	direct
+sfah-test	both-again	2	1	20.08	8.60	11.40	direct
+sfah-test	both-again	2	2	19.82	7.10	12.70	direct
+sfah-test	both-again	3	1	20.34	7.90	12.30	direct
+sfah-test	both-again	3	2	19.82	7.60	12.20	direct
+sfah-test	both-again	4	1	18.86	6.70	12.10	direct
+sfah-test	both-again	4	2	20.36	8.40	11.90	direct
+sfah-test	both-again	5	1	18.59	6.50	12.00	direct
+sfah-test	both-again	5	2	19.34	7.00	12.30	direct
