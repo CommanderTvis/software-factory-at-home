@@ -28,17 +28,23 @@ internal static class Substitute
         return [.. changes];
     }
 
-    /// <summary>Строит архив релиза из папки сборки и ставит его скриптом packaging/install.sh, как это делает агент у пользователя.</summary>
-    public static void Install(string dist, string work, string home, (string Name, string? Value)[] environment)
+    /// <summary>Архив релиза из папки сборки, как его выкладывают: папка sfah-ВЕРСИЯ-linux-x64 и SHA256SUMS рядом. Возвращает путь к архиву.</summary>
+    public static string Archive(string dist, string work)
     {
         var version = Probe.Run(Path.Combine(dist, "bin", "sfah"), ["--version"]).Require().Trim().Split(' ').Last();
         var name = $"sfah-{version}-linux-x64";
         var release = Path.Combine(work, "release");
-        var folder = Path.Combine(release, name);
-        Host.Copy(dist, folder);
-        var archive = $"{name}.tar.gz";
-        Probe.Run("tar", ["-czf", archive, name], release).Require();
-        File.WriteAllText(Path.Combine(release, "SHA256SUMS"), Probe.Run("sha256sum", [archive], release).Require());
+        Host.Copy(dist, Path.Combine(release, name));
+        Probe.Run("tar", ["-czf", $"{name}.tar.gz", name], release).Require();
+        File.WriteAllText(Path.Combine(release, "SHA256SUMS"), Probe.Run("sha256sum", [$"{name}.tar.gz"], release).Require());
+        return Path.Combine(release, $"{name}.tar.gz");
+    }
+
+    /// <summary>Ставит sfah из архива скриптом packaging/install.sh, как это делает агент у пользователя.</summary>
+    public static void Install(string dist, string work, string home, (string Name, string? Value)[] environment)
+    {
+        Archive(dist, work);
+        var release = Path.Combine(work, "release");
         var base_ = "file://" + Host.Slashes(release);
         var settings = new List<(string Name, string? Value)>(environment)
         {

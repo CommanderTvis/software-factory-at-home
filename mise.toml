@@ -74,6 +74,11 @@ description = "Проверить подмену dotnet через mise на ч�
 depends = ["build"]
 run = "dotnet run --file packaging/mise-check.cs --"
 
+[tasks."packaging:nix"]
+description = "Проверить подмену dotnet через Nix на чистой машине: mise run packaging:nix -- [папка сборки] [адрес nixpkgs]"
+depends = ["build"]
+run = "dotnet run --file packaging/nix-check.cs --"
+
 [tasks."check:machine"]
 description = "Проверить sfah на этой машине, прежде всего на Mac: -- [--quick] <архив или artifacts/dist>, см. docs/macos.md"
 run = "dotnet run --file scripts/machine-check.cs --"
