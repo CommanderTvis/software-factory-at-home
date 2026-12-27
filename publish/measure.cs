@@ -94,6 +94,7 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
     public IEnumerable<Row> Run(string variant, string one, int rounds)
     {
         _isStock = variant == "stock";
+        Settle();
         Directory.CreateDirectory(_front);
         var link = Path.Combine(_front, "dotnet");
         File.Delete(link);
@@ -148,6 +149,8 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
                     File.WriteAllText("/proc/sys/vm/drop_caches", "3");
                     break;
             }
+            // Работа после прошлого ответа кончилась: следующую команду она не задерживает и не меряется вместе с ней.
+            Settle();
             var load = OperatingSystem.IsLinux() ? double.Parse(File.ReadAllText("/proc/loadavg").Split(' ')[0]) : 0;
             var row = Chain(place) with { Variant = variant, Case = one, Round = round, Load = load };
             row = row with { Same = Compare(Path.Combine(place, "out"), one) };
@@ -156,6 +159,12 @@ internal sealed class Bench(Subject subject, Setup setup, string display)
             if (one == "worktree")
                 Git("worktree", "remove", "--force", place);
         }
+    }
+
+    private void Settle()
+    {
+        if (Trial.Settle(Home) is { } note)
+            throw new Refusal($"результат не запомнен: {note}");
     }
 
     /// <summary>Сколько файлов результата до байта те же, что у первой сборки. -1 — их стало другое число.</summary>

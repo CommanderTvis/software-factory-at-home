@@ -151,9 +151,11 @@ internal sealed class Trial
 
     /// <summary>Ждёт работы после ответа. Замки держит тот процесс, который её делает.</summary>
     /// <returns>Почему прошлый результат не запомнился.</returns>
-    public string? Settle()
+    public string? Settle() => Settle(_home);
+
+    public static string? Settle(string home)
     {
-        var store = Path.Combine(_home, "cache/publish");
+        var store = Path.Combine(home, "cache/publish");
         foreach (var pattern in new[] { ("roots", "*.lock"), ("roots", "*.restore"), ("fronts", "lock") })
             if (Directory.Exists(Path.Combine(store, pattern.Item1)))
                 foreach (var file in Directory.EnumerateFiles(Path.Combine(store, pattern.Item1), pattern.Item2, SearchOption.AllDirectories))

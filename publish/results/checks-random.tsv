@@ -1,26 +1,26 @@
 case	planted	result	seconds
-001 all file times	store	good	0.1
-002 an embedded file	build	good	4.8
-003 all file times	store	good	0.1
-004 C code	build	good	4.8
-005 obj and bin deleted	store	good	0.1
-006 an empty commit	store	good	0.1
-007 all file times	store	good	0.1
-008 content files deleted	store	good	0.1
-009 an empty commit	store	good	0.1
-010 an empty commit	store	good	0.1
-011 C code	build	good	5.0
-012 an environment variable	build	good	5.0
-013 C code	store	good	0.1
-014 an environment variable	store	good	0.1
-015 an embedded file	build	good	3.3
-016 a constant in C#	build	good	3.2
-017 an embedded file	build	good	3.2
-018 a new or changed content file	build	good	1.7
-019 an empty commit	store	good	0.1
-020 a new or changed content file	build	good	1.7
-021 all file times	store	good	0.1
-022 all file times	store	good	0.1
-023 all file times	store	good	0.1
-024 a constant in C#	store	good	0.1
-025 obj and bin deleted	store	good	0.1
+001 a new or changed content file	build	good	1.5
+002 a new or changed content file	build	good	1.5
+003 C code	build	good	1.6
+004 all file times	store	good	0.1
+005 a constant in C#	build	good	4.9
+006 a new or changed content file	build	good	1.5
+007 a constant in C#	build	good	2.9
+008 content files deleted	build	good	1.5
+009 a new or changed content file	build	good	1.4
+010 an environment variable	build	good	4.8
+011 an environment variable	build	good	4.8
+012 an embedded file	build	good	2.9
+013 an embedded file	build	good	2.9
+014 an embedded file	build	good	2.9
+015 an empty commit	store	good	0.1
+016 a new or changed content file	build	good	1.5
+017 all file times	store	good	0.1
+018 an environment variable	store	good	0.1
+019 content files deleted	build	good	4.9
+020 content files deleted	store	good	0.1
+021 a constant in C#	build	good	2.9
+022 a constant in C#	build	good	2.9
+023 a constant in C#	build	good	3.0
+024 C code	build	good	1.6
+025 C code	build	good	1.6
