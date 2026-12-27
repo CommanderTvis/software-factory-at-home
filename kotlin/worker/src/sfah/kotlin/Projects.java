@@ -435,7 +435,8 @@ final class Projects {
                 Call.current().check();
                 raw.clear();
                 once(root, gradle, environment, List.of("--no-configuration-cache"), raw);
-                return new BuildInputs.Found(Set.of(), "the build does not work with the configuration cache");
+                // Причину пишем целиком в журнал: ею бывает и не сама сборка, а, например, недоступный ключ кэша.
+                return new BuildInputs.Found(Set.of(), "the build does not work with the configuration cache: " + first.getMessage().lines().findFirst().orElse(""));
             }
         } finally {
             turn.release();
