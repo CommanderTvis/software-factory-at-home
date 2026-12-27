@@ -1,67 +1,94 @@
 {
   "sessions": [
     {
-      "reconstructed": "yes",
-      "date": "2026-12-25T19:20Z",
-      "command": "python3 profiling/areas.py --subject roslyn --edit body measure snapshot join",
+      "date": "2026-12-27T00:35Z",
+      "command": "mise run profile:areas -- --subject roslyn --edit body --groups stock,own,noemit,own-noemit,check,build --runs 5 --shots 10",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
         "system": "Linux 6.18.44-fc-v5705 X64"
       },
       "code": {
-        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
-        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
-        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
-        "profiling/areas.py": "4673ee59c8db1ac0a1b9826de7d298ccef743ce0",
-        "profiling/areas_join.py": "544cf025451adae3de192cab4ba67782f0bde3c0",
-        "profiling/areas-subject.sh": "7350d13f8e57ef7912e5e98b549d2a0a1650fecd",
-        "profiling/tool": "db17fedea905a35e7d544f95ef6b4f6bdd5c5ce0"
-      },
-      "sources": {
-        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
-      },
-      "sdk": "11.0.100",
-      "runs": "5",
-      "files": "1173",
-      "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;",
-      "commit": "44cb34c",
-      "notes": "stock-worktree-own is removed: its snapshots took a wrong range for the GC heap. In stock-worktree the last dumps failed because the disk was full, so the composition after the last snapshot, in the emit phase, is held constant."
-    },
-    {
-      "date": "2026-12-25T20:42Z",
-      "command": "mise run profile:areas -- --subject roslyn --edit body --groups own-noemit --runs 1 --shots 10",
-      "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
-        "cores": 4,
-        "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
-      },
-      "code": {
-        "src": "6bea38339403de549f549dede96cbef5eed8d25f",
-        "worker": "709b106aad9f9ef9d02fd848c6ad4c6a4b1aff46",
-        "roslyn": "b0beda533429b81e41c06f86ad4b64732c34c68d",
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "b5a06cd387469ddf7ab84329cf3180850f9ec86b",
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
         "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
-        "profiling/areas": "1409b1d0d3536e5fe7af184bbc73a938d1bbf1fc",
-        "profiling/lib": "e8dbefcdd137eeafa927f594519ea8e9f5f25ca8",
-        "profiling/tool": "9829b9ab12830f2f5c6ce9d5a92deda4df5138aa",
+        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
+        "profiling/lib": "f84c87c8c31e17dd43ce3b6b52109043e047a482",
+        "profiling/tool": "2abc5590d2df7384f5a0e13a06fdadcb584f6f57",
         "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
       },
       "sources": {
         "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
       },
+      "program": {
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas/Agents.cs": "8dd5f2facac54077210ccbb0f0994aebd2dae63c",
+        "profiling/areas/Join.cs": "ed1fda5be6c3c75094230610275fcc4491b025db",
+        "profiling/areas/Marks.cs": "5e3aeb123da0d15519ba63d31e7ec53566cb870d",
+        "profiling/areas/Monitor.cs": "8ed24ef9f774f4625958edb279c2e166959bf523",
+        "profiling/areas/NoEmitHost.cs": "ca0e03c8fe66babaeb83e93df3a67b39bd3b21ae",
+        "profiling/areas/Session.cs": "1d72089bc491d00829993e48b563b4c1ee9e5767",
+        "profiling/areas/Study.cs": "99a2fd58bb04f4afac3d55b5824c6b3a19fe6703",
+        "profiling/areas/Subject.cs": "be4c0176e0622c6cc81e47de2f679e6cf5b8ab57",
+        "profiling/lib/Shell.cs": "cb5a9b8cba15ebffe703ec3504bafc2de8326d24",
+        "profiling/lib/Table.cs": "b85382f0d0b16e7f48cc97a0899e81bf47a643f5",
+        "profiling/lib/Toolchain.cs": "e8ab7fb794a7ef06ed603d7672b160aac71d1e1e"
+      },
       "sdk": "11.0.100",
-      "runs": "1",
+      "runs": "5",
+      "files": "1173",
+      "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;"
+    },
+    {
+      "date": "2026-12-27T01:08Z",
+      "command": "mise run profile:areas -- --subject roslyn --edit body --groups check,build --runs 5 --shots 10",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "b5a06cd387469ddf7ab84329cf3180850f9ec86b",
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas": "37f1f17630aea53405ff11caca2d7f70afcb6fe6",
+        "profiling/lib": "f84c87c8c31e17dd43ce3b6b52109043e047a482",
+        "profiling/tool": "2abc5590d2df7384f5a0e13a06fdadcb584f6f57",
+        "profiling/capture-csc.cs": "30473c70a8179aa0343bea8d84cf4f058f924952"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      },
+      "program": {
+        "profiling/areas.cs": "def8902e729f575413e1d7fc5ae0b18eb305975f",
+        "profiling/areas/Agents.cs": "8dd5f2facac54077210ccbb0f0994aebd2dae63c",
+        "profiling/areas/Join.cs": "ed1fda5be6c3c75094230610275fcc4491b025db",
+        "profiling/areas/Marks.cs": "5e3aeb123da0d15519ba63d31e7ec53566cb870d",
+        "profiling/areas/Monitor.cs": "8ed24ef9f774f4625958edb279c2e166959bf523",
+        "profiling/areas/NoEmitHost.cs": "ca0e03c8fe66babaeb83e93df3a67b39bd3b21ae",
+        "profiling/areas/Session.cs": "2eb06fff208cfedb9019cac001fe2787310d9dd9",
+        "profiling/areas/Study.cs": "99a2fd58bb04f4afac3d55b5824c6b3a19fe6703",
+        "profiling/areas/Subject.cs": "be4c0176e0622c6cc81e47de2f679e6cf5b8ab57",
+        "profiling/lib/Shell.cs": "cb5a9b8cba15ebffe703ec3504bafc2de8326d24",
+        "profiling/lib/Table.cs": "b85382f0d0b16e7f48cc97a0899e81bf47a643f5",
+        "profiling/lib/Toolchain.cs": "e8ab7fb794a7ef06ed603d7672b160aac71d1e1e"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
       "files": "1173",
       "edit": "Binder/Semantics/OverloadResolution/OverloadResolutionResult.cs: _ = this.ResultsBuilder.Count;"
     }
   ],
   "files": {
-    "roslyn-body.tsv": "5c2aa40fbc4886fc5df09d7749820597daf77cfdbf3b73914db2d3e7856c007f",
-    "roslyn-body.summary.tsv": "1510c09368ef12df5e5e15bc41056a1ea7e77a5433591a0857feefc99dbfc11d",
-    "roslyn-body.runs.tsv": "f34585f5e52060154a472940803f10c07b93a6c8eb67aa19a2f722b7abcfc1fe",
-    "roslyn-body.shots.tsv": "2477e1489b5fdae96c19fdafa84b629b9444ba5dbb5e6364be44ff4fcb0a36e3",
-    "roslyn-body.error.tsv": "75f124adc377bb23b92b8d5848b7c26f90ee6ff7eddb17b8f171c010fa9c7541"
+    "roslyn-body.tsv": "c7972ae68e7a967f38fa021f457a5f6f56a058a3bd318392aef04b5e482be703",
+    "roslyn-body.summary.tsv": "4705b2b8d2c813c3f50c3e14d75eca23a29f07f6efced609d735e38748475dfe",
+    "roslyn-body.runs.tsv": "6bf73eec51a36aa064d43dc7bcbb2ea74355fbd35719ba637d6337847d1e6c36",
+    "roslyn-body.shots.tsv": "19cb000a2db77436d0ecb43919d7d446af40167884e3064031b40938c67ce9e1",
+    "roslyn-body.error.tsv": "54c4a16f330a7d71e9d4c8367586cac74a12950f565bbcb26ed9f578ae64cde7",
+    "roslyn-body.live.tsv": "34e397f290d6e67c7f708fe4b08080f9aeaf6a4d89861516e26bbad21bc14cb4"
   }
 }

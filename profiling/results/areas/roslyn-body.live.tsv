@@ -1,0 +1,9 @@
+phase_start	live_after_gc_mb	live_in_shots_mb
+refs	153.70	127.70
+generators	153.99	102.54
+declare	157.82	166.44
+bodies	157.82	247.36
+generators	167.05	102.54
+bodies	246.83	247.36
+analyze	770.38	749.17
+emit	444.09	744.74

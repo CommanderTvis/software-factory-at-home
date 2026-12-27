@@ -74,14 +74,14 @@ Thirty of either are above our 1 GB limit in every project, even the small one. 
 
 | What | Time | Memory | Time per 100,000 lines | Memory per 100,000 lines |
 |---|---|---|---|---|
-| C#, standard compiler, one worktree | 15 s | 703 MB | 2.7 s | 128 MB |
-| C#, Software Factory at Home, first worktree | 25 s | 808 MB | 4.6 s | 147 MB |
-| C#, Software Factory at Home, second worktree | 0.83 s | 850 MB | 0.15 s | 155 MB |
+| C#, standard compiler, one worktree | 21 s | 729 MB | 3.8 s | 133 MB |
+| C#, Software Factory at Home, first worktree | 11 s | 706 MB | 2.1 s | 129 MB |
+| C#, Software Factory at Home, second worktree | 0.37 s | 852 MB | 0.07 s | 155 MB |
 | TypeScript 7, Hono | 0.75 s | 445 MB | 0.87 s | 517 MB |
 | TypeScript 7, TypeORM | 0.84 s | 448 MB | 0.29 s | 155 MB |
 | TypeScript 7, VS Code | 18 s | 7.1 GB | 0.37 s | 153 MB |
 
-The C# rows come from [profiling/results/areas/roslyn-body.summary.tsv](../profiling/results/areas/roslyn-body.summary.tsv): the C# compiler project, 548,000 lines, errors only, on the same type of machine. They are not like for like: other projects, another language, and memory taken from the cgroup instead of the process. The last C# row is the memory of the daemon with both worktrees, and the time of the second one only. For 30 worktrees of Quartz.NET the worker of Software Factory at Home held 334 MB of live heap ([reuse.md](reuse.md)).
+The C# rows come from [profiling/results/areas/roslyn-body.summary.tsv](../profiling/results/areas/roslyn-body.summary.tsv): the C# compiler project, 548,000 lines, errors only, on a 4-core cloud machine of the same kind, but in another run and maybe on another processor (see its passport). They are not like for like: other projects, another language, and memory taken from the cgroup instead of the process. The last C# row is the memory of the daemon with both worktrees, and the time of the second one only. For 30 worktrees of Quartz.NET the worker of Software Factory at Home held 334 MB of live heap ([reuse.md](reuse.md)).
 
 ## How it was measured
 

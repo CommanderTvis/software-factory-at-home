@@ -205,7 +205,7 @@ internal static class Page
         {
             $"TypeScript 7, {Text.Project(p)}", Text.Seconds(p.Seconds("ts7")), Text.Memory(p.One("ts7")), Text.Seconds(p.Seconds("ts7") / p.Lines * 1e5), Text.Memory(p.One("ts7") / p.Lines * 1e5),
         })));
-        Say($"The C# rows come from [profiling/results/areas/roslyn-body.summary.tsv](../profiling/results/areas/roslyn-body.summary.tsv): the C# compiler project, {Text.Lines(csharp.Lines)} lines, errors only, on the same type of machine. They are not like for like: other projects, another language, and memory taken from the cgroup instead of the process. The last C# row is the memory of the daemon with both worktrees, and the time of the second one only. For 30 worktrees of Quartz.NET the worker of Software Factory at Home held {csharp.Thirty} of live heap ([reuse.md](reuse.md)).");
+        Say($"The C# rows come from [profiling/results/areas/roslyn-body.summary.tsv](../profiling/results/areas/roslyn-body.summary.tsv): the C# compiler project, {Text.Lines(csharp.Lines)} lines, errors only, on a 4-core cloud machine of the same kind, but in another run and maybe on another processor (see its passport). They are not like for like: other projects, another language, and memory taken from the cgroup instead of the process. The last C# row is the memory of the daemon with both worktrees, and the time of the second one only. For 30 worktrees of Quartz.NET the worker of Software Factory at Home held {csharp.Thirty} of live heap ([reuse.md](reuse.md)).");
 
         Say("## How it was measured");
         var session = small.Passport["sessions"]!.AsArray()[^1]!;
