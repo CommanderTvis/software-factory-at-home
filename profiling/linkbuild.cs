@@ -222,7 +222,7 @@ string Report()
     var (with, without) = (Median(Column("patched", 3)), Median(Column("unpatched", 3)));
     text.Append($"""
 
-        Calculated from the medians: with the patch the worker needs {without - with:0} MB less memory at its largest, {(1 - with / without) * 100:0} % of what it needs without the patch.
+        Calculated from the medians: with the patch the worker needs {without - with:0} MB less memory at its largest: {(1 - with / without) * 100:0} % less than without the patch.
 
         The built library is {Same(4)}, and its debugging file is {Same(5)}.
 
