@@ -79,9 +79,9 @@ def fill(project, task, unit) {
     unit.sources = sources*.path
     // Действие из скрипта сборки может поменять исходники или остановить сборку, а мы его не выполняем.
     def added = task.actions.findAll { it.displayName ==~ /Execute do(First|Last) .*/ && !ours(it) }
-    if (!added.isEmpty()) unit.error = "сборка добавила к ${unit.name} своё действие".toString()
+    if (!added.isEmpty()) unit.error = "the build added its own action to ${unit.name}".toString()
     def unknown = silent(project, task)
-    if (!unknown.isEmpty()) unit.error = "раньше выполняется задача, которая не говорит, что меняет: ${unknown*.path.join(', ')}".toString()
+    if (!unknown.isEmpty()) unit.error = "a task that does not say what it changes runs before it: ${unknown*.path.join(', ')}".toString()
     unit.generated = sources.findAll { file -> made.any { (file.path + '/').startsWith(it + '/') } }.collectEntries { [it.path, it.getText('UTF-8')] }
     unit.madeRoots = unit.roots.findAll { root -> made.any { (root + '/').startsWith(it + '/') } }
 
@@ -105,7 +105,7 @@ def fill(project, task, unit) {
     def java = hidden(task, 'getAssociatedJavaCompileTaskTargetCompatibility')?.orNull
     def number = { it.toString().replaceFirst(/^1\./, '') }
     if (java != null && args.jvmTarget != null && hidden(task, 'getJvmTargetValidationMode')?.orNull?.name() == 'ERROR' && number(java) != number(args.jvmTarget))
-        unit.error = "Java собирается под ${number(java)}, а Kotlin под ${number(args.jvmTarget)}, такую сборку Gradle останавливает".toString()
+        unit.error = "Java targets ${number(java)} and Kotlin ${number(args.jvmTarget)}, Gradle stops such a build".toString()
     def base = loader.loadClass('org.jetbrains.kotlin.cli.common.arguments.CommonToolArguments')
     unit.args = loader.loadClass('org.jetbrains.kotlin.compilerRunner.ArgumentUtils').getMethod('convertArgumentsToStringList', base).invoke(null, args)
     unit.compiler = hidden(task, 'getDefaultCompilerClasspath').files*.path

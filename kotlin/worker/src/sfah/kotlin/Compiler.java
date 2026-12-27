@@ -74,7 +74,7 @@ final class Compiler {
         // ходит по кругу и затирает классы чужих файлов.
         var version = toolchains.getCompilerVersion().split("[.-]");
         if (Integer.parseInt(version[0]) == 2 && Integer.parseInt(version[1]) < 4 || Integer.parseInt(version[0]) < 2)
-            throw new Broken("Kotlin " + toolchains.getCompilerVersion() + ", а нужен 2.4 или новее");
+            throw new Broken("Kotlin " + toolchains.getCompilerVersion() + ", and 2.4 or newer is needed");
         jvm = JvmPlatformToolchain.from(toolchains);
         session = toolchains.createBuildSession();
         lexer = new Shape.Lexer(loader);
