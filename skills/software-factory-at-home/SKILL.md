@@ -24,6 +24,17 @@ files. If neither does, install it now, before the first check, by following
 skill. If that is refused or fails, work with `dotnet build` or `./gradlew` and tell the user
 in one line; do not try other ways to install.
 
+## Pinned toolchain
+
+Before the first command look in the repository root for a way it pins its tools:
+`mise.toml`, `.mise.toml`, `.tool-versions`, `flake.nix`, `shell.nix`,
+`devenv.nix`, `.sdkmanrc`, `global.json`, `gradle/wrapper`. If mise, Nix, devenv
+or asdf provides `dotnet` or Java there, run `sfah` inside that environment
+(`mise exec -- sfah check`, `nix develop -c sfah check`,
+`devenv shell -- sfah check`), so that it uses the pinned version and not the one
+of the system. `dotnet` itself cannot be substituted through them yet: use
+`sfah`.
+
 ## Check instead of build
 
 Only type-check while you work. Do not run `dotnet build` to see whether the
