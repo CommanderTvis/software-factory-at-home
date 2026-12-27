@@ -87,6 +87,8 @@ A case found in the real sfah and not fixed yet goes to `found`. Once fixed, it 
 - `moved-column` — in a relocated PDB the end of a statement stays in the old column;
 - `no-incremental` — the edit path is not used at all, the run must become invalid.
 
+Every solution of `builds` has a project `Lengths` with the worktree path and texts of three lengths in its assembly attributes. It depends on nothing, so it relocates whatever else the seed chose, and `moved-long-blob` shows up in the first build.
+
 Bugs in `worker/src/Reuse/` and `Roots.cs` are searched for with `--self-check`, bugs in `worker/src/Relocation/` with `builds`. `mise run fuzz:prove <name>` tests one bug, `--jobs` sets how many are tested at once, `--time` how long one search may take and `--tries` how many seeds are tried.
 
 If the worker sources changed and a patch no longer applies, it has to be made again.

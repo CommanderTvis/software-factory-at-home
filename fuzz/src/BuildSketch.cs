@@ -67,13 +67,28 @@ internal static class BuildSketch
         }
         for (var count = random.Next(1, 5); count > 0; count--)
             state = Add(random, state, random.Next(1000)).State;
-        return state;
+        return Lengths(random, state);
+    }
+
+    /// <summary>
+    /// Отдельный проект, у которого в атрибутах сборки путь worktree и тексты разной длины. Путь меняет длину, и все блобы записываются заново,
+    /// а длина блоба занимает один байт, два или четыре. Ни от кого не зависит, и от него никто, поэтому переносится в каждом наборе настроек.
+    /// </summary>
+    private static State Lengths(Random random, State state)
+    {
+        if (!state.Files.TryGetValue("Shop.slnx", out var solution))
+            return state;
+        // Границы — 128 и 256 байтов, а блоб длиннее своего текста байтов на 13.
+        string[] texts = [.. new[] { random.Next(1, 100), random.Next(130, 230), random.Next(260, 1000) }.Select((length, index) => $"<AssemblyMetadata Include=\"Text{index}\" Value=\"{new string('t', length)}\" />")];
+        return state.With("Shop.slnx", solution.Replace("</Solution>", "  <Project Path=\"Lengths/Lengths.csproj\" />\n</Solution>", StringComparison.Ordinal))
+            .With("Lengths/Lengths.csproj", $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup><AssemblyMetadata Include=\"Folder\" Value=\"$(MSBuildProjectDirectory)\" />{string.Concat(texts)}</ItemGroup>\n</Project>\n")
+            .With("Lengths/Lengths.cs", "public static class Lengths { public static int Get() => 1; }\n");
     }
 
     /// <summary>Проект, у которого путь попал в саму сборку, в каждом worktree свой, и зависимых уже не перенести. Поэтому чаще берутся те, от кого зависят немногие.</summary>
     private static string Choose(Random random, State state)
     {
-        string[] projects = [.. state.Projects.All.Where(project => !project.StartsWith("Web/", StringComparison.Ordinal))];
+        string[] projects = [.. state.Projects.All.Where(project => !project.StartsWith("Web/", StringComparison.Ordinal) && !project.StartsWith("Lengths/", StringComparison.Ordinal))];
         return projects[random.Next(projects.Length)] is var first && random.Next(4) == 0 ? first
             : Pick(random, [.. projects.OrderBy(project => state.Projects.Dependents[project].Length).Take((projects.Length + 1) / 2)]);
     }
