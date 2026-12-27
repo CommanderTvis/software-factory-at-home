@@ -1,7 +1,8 @@
 # Software Factory at Home
 
-<img src="docs/slogan.png" width="800" alt="Mom, can we have a software factory? We have Software Factory at Home.">
-
+> **Mom, can we have a** <img src="docs/software-factory.png" height="24" align="top" alt="software factory">**?**
+> We have <img src="docs/software-factory.png" height="24" align="top" alt="software factory"> at Home.
+>
 > *The software factory at home:* 30 agents, 30 worktrees, one MacBook, one compiler daemon. AWS bill: $0.
 
 When several coding agents work on one repository, each in its own git worktree, the compiler does the same work again for each of them. Software Factory at Home runs one background process that shares this work between the worktrees.
