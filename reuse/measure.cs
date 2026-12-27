@@ -98,9 +98,13 @@ static (string Plan, string Directory) Plan(string capture, string assembly)
         throw new Refusal($"{assembly}: перехвачено компиляций {found.Length}, нужна одна");
     var plan = Path.Combine(folder, "plan.rsp");
     var directory = File.ReadAllText(Path.Combine(folder, "cwd")).Trim();
-    // Измеритель не запускает генераторы, поэтому их файлы встают в план обычными исходниками.
-    var generated = arguments.Select(a => Regex.Match(a, "^[/-]generatedfilesout:(.+)$")).FirstOrDefault(m => m.Success) is { } found2 ? Path.GetFullPath(found2.Groups[1].Value, directory) : "";
-    File.WriteAllLines(plan, [.. arguments, .. System.IO.Directory.Exists(generated) ? System.IO.Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray() : []]);
+    // Измеритель не запускает генераторы, поэтому их файлы встают в план обычными исходниками. Только из папки по умолчанию
+    // рядом с выходом: если проект сам пишет их в другое место (компилятор C#), они уже есть среди его исходников.
+    string Value(string option) => arguments.Select(a => Regex.Match(a, $"^[/-]{option}:(.+)$")).FirstOrDefault(m => m.Success) is { } match ? Path.GetFullPath(match.Groups[1].Value, directory) : "";
+    var (generated, output) = (Value("generatedfilesout"), Value("out"));
+    var extra = generated.StartsWith(Path.GetDirectoryName(output)! + Path.DirectorySeparatorChar, StringComparison.Ordinal) && System.IO.Directory.Exists(generated)
+        ? System.IO.Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray() : [];
+    File.WriteAllLines(plan, [.. arguments, .. extra]);
     return (plan, directory);
 }
 
