@@ -95,9 +95,33 @@
       },
       "sdk": "11.0.100",
       "size": "135 projects, 236365 lines of C#, 114 XAML files"
+    },
+    {
+      "date": "2026-12-27T11:47Z",
+      "command": "mise run publish:measure -- standin --only ours",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
+        "publish/src": "8756ee9cce4a8c7473a298457d9d8d84a941310d",
+        "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
+        "publish/standin": "e01ab34f4b9e4698a713dfdfe02c82b34e42b452",
+        "publish/subjects": "0ea0b782ff7331bc029db6eba00a5d363644ab2f",
+        "publish/lib": "29e7356414a084e122e96b983f7113eeceb75f39"
+      },
+      "sources": {
+        "stand-in": "publish/standin.cs",
+        "ControlCatalog": "https://github.com/AvaloniaUI/Avalonia/tree/627ae9ef921621e27e7aa58df2796fbadb50af88"
+      },
+      "sdk": "11.0.100",
+      "size": "135 projects, 236365 lines of C#, 114 XAML files"
     }
   ],
   "files": {
-    "standin.tsv": "eb4cc460dad081c1c8afb007cb1d913931bec630b0a9a559400db60d4fdcd7ea"
+    "standin.tsv": "12c5444bc94fffa6a1d50d51d195c069c7a383f05e071d47850ca4ecebc2335f"
   }
 }

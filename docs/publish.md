@@ -4,7 +4,7 @@
 
 ## Result
 
-The whole command, from typing it to the running program, takes 0.88 s when nothing has changed; stock takes 17.2 s. In a new worktree with the same sources it takes 3.11 s, stock 320 s. The slowest of all repeats took 3.14 s; the target is 5 s.
+The whole command, from typing it to the running program, takes 0.97 s when nothing has changed; stock takes 17.2 s. In a new worktree with the same sources it takes 4.01 s, stock 320 s. The slowest of all repeats took 4.33 s; the target is 5 s.
 
 An edit is a miss: the first publish after it runs the stock build in full. Only a repeat is fast.
 
@@ -14,14 +14,14 @@ An edit is a miss: the first publish after it runs the stock build in full. Only
 
 | Case | stock | Software Factory at Home | runs |
 |---|--:|--:|--:|
-| same worktree, nothing changed | 17.2 s (16.2–17.8) | 0.88 s (0.8–0.9) | 5 / 5 |
-| output folder deleted | 17.2 s (16.5–17.6) | 0.96 s (0.9–1.1) | 5 / 5 |
-| all `obj` and `bin` deleted | 355 s | 0.85 s (0.8–1.1) | 1 / 5 |
-| new worktree with the same sources | 320 s | 3.11 s (3.0–3.1) | 1 / 5 |
-| switched to another branch and back | 293 s | 1.04 s (0.8–1.3) | 1 / 5 |
-| new commit in the version stamp, same sources | 261 s | 1.47 s (1.4–1.5) | 1 / 5 |
-| nothing changed, file cache of the system empty | 14.9 s (13.5–18.9) | 1.45 s (1.4–1.5) | 5 / 5 |
-| first build, empty store | 308 s | 417 s | 1 / 1 |
+| same worktree, nothing changed | 17.2 s (16.2–17.8) | 0.97 s (0.9–1.0) | 5 / 5 |
+| output folder deleted | 17.2 s (16.5–17.6) | 1.10 s (1.1–1.3) | 5 / 5 |
+| all `obj` and `bin` deleted | 355 s | 1.02 s (1.0–1.4) | 1 / 5 |
+| new worktree with the same sources | 320 s | 4.01 s (3.7–4.3) | 1 / 5 |
+| switched to another branch and back | 293 s | 0.99 s (1.0–1.6) | 1 / 5 |
+| new commit in the version stamp, same sources | 261 s | 1.86 s (1.7–2.0) | 1 / 5 |
+| nothing changed, file cache of the system empty | 14.9 s (13.5–18.9) | 1.82 s (1.8–1.9) | 5 / 5 |
+| first build, empty store | 308 s | 492 s | 1 / 1 |
 
 ### SourceGit
 
@@ -29,21 +29,23 @@ An edit is a miss: the first publish after it runs the stock build in full. Only
 
 | Case | stock | Software Factory at Home | runs |
 |---|--:|--:|--:|
-| same worktree, nothing changed | 2.59 s (2.5–2.6) | 0.37 s (0.4–0.4) | 5 / 5 |
-| output folder deleted | 2.56 s (2.5–2.6) | 0.39 s (0.4–0.5) | 5 / 5 |
-| all `obj` and `bin` deleted | 89.3 s | 0.38 s (0.3–0.5) | 1 / 5 |
-| new worktree with the same sources | 98.1 s | 1.52 s (1.5–1.7) | 1 / 5 |
-| switched to another branch and back | 92.5 s | 0.50 s (0.4–0.6) | 1 / 5 |
-| new commit in the version stamp, same sources | 92.5 s | 89.6 s (88.0–95.8) | 1 / 5 |
-| nothing changed, file cache of the system empty | 2.76 s (2.5–2.8) | 0.71 s (0.6–0.7) | 5 / 5 |
-| first build, empty store | 90.6 s | 102 s | 1 / 1 |
+| same worktree, nothing changed | 3.27 s (3.3–3.6) | 0.47 s (0.5–0.5) | 5 / 5 |
+| output folder deleted | 3.30 s (3.2–3.4) | 0.53 s (0.5–0.7) | 5 / 5 |
+| all `obj` and `bin` deleted | 111 s | 0.48 s (0.5–0.6) | 1 / 5 |
+| new worktree with the same sources | 114 s | 2.22 s (2.2–2.4) | 1 / 5 |
+| switched to another branch and back | 109 s | 0.47 s (0.5–0.8) | 1 / 5 |
+| new commit in the version stamp, same sources | 108 s | 0.99 s (1.0–1.0) | 1 / 5 |
+| nothing changed, file cache of the system empty | 3.82 s (3.8–4.0) | 0.92 s (0.9–1.0) | 5 / 5 |
+| first build, empty store | 115 s | 155 s | 1 / 1 |
 
 Median and range of the time from the command `dotnet run --file run.cs` to the first words of the running program. The packages are already downloaded.
 
 ## What stays above the target
 
-- SourceGit, new commit in the version stamp, same sources: 89.6 s (88.0–95.8). Its project runs `git describe` and writes the answer into the program, so a clean build after a new commit gives another program. This is a real change, not a false one. A value passed as a property from the script, as in the stand-in, avoids the build.
-- The first build on a machine and the first build after an edit: 417 s for the stand-in. See below.
+No repeat of either program. What still runs the stock build in full:
+
+- The first build on a machine and the first build after an edit: 492 s for the stand-in. See below.
+- The first commit after a tag in a project that writes `git describe` into the program, as SourceGit does. The answer grows from `v2026.26` to `v2026.26-1-1a870305`, and text of another length does not fit into a finished program. The same happens when the number of commits after the tag gets one more digit. Every other commit without edits is a hit.
 
 ## Step by step
 
@@ -51,30 +53,34 @@ The stand-in with nothing changed, medians.
 
 | Step | stock | Software Factory at Home |
 |---|--:|--:|
-| `dotnet restore` | 5.51 s | 0.20 s |
-| `dotnet publish` | 11.2 s | 0.19 s |
-| start of the script, start of the program | 0.45 s | 0.48 s |
+| `dotnet restore` | 5.51 s | 0.22 s |
+| `dotnet publish` | 11.2 s | 0.22 s |
+| start of the script, start of the program | 0.45 s | 0.52 s |
 
 ## Is it the same result
 
 All 147 files of the output folder are byte for byte those of the full build that filled the store, in the same worktree and in a new one. Two things differ from a clean stock build made at that moment in that folder:
 
-- With a new version stamp the program carries the new text, but the module id, the build id and the checksum of its `.dbg` file stay those of the build that made the code. The debug file fits the program.
-- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path. With `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props` both builds are equal to the byte.
+- With a new version stamp or a new commit the program carries the new text, but the module ids, the build id and the checksum of its `.dbg` file stay those of the build that made the code. This is intended: only the stamp changed, the code is the same, and by these ids a debugger finds the debug files of exactly this code. A `.pdb` file may contain the source of the attributes, and it keeps the old text there.
+- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path.
 
-`mise run publish:check` compares answers with clean stock builds of a small program with C# and C code: files, permissions, messages, exit code and what the program prints. 28 cases pass. `mise run publish:prove` plants 23 bugs, one in each rule, and the checks find all of them. Then 25 random edits in a row: 12 answers came from the store and 13 from a build, all equal to a clean one.
+Advice for projects that want the second difference gone: `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props`. Then a hit in a new worktree equals a clean build there to the byte. It is not needed for speed, and Software Factory at Home does not change any project by itself.
+
+`mise run publish:check` compares answers with clean stock builds of a small program with C# and C code: files, permissions, messages, exit code and what the program prints. 31 cases pass. `mise run publish:prove` plants 26 bugs, one in each rule, and the checks find all of them. Then 25 random edits in a row: 16 answers came from the store and 9 from a build, all equal to a clean one.
 
 | Planted bug | Found by |
 |---|---|
 | `bound` | path-in-program |
 | `branch` | branch-name |
 | `commit` | commit |
+| `commit-use` | commit-changed-by-project |
 | `damaged` | damaged-store |
 | `environment` | environment |
 | `ignored` | ignored-source |
 | `leftover` | branch |
 | `mode` | output-deleted |
 | `native` | native-source |
+| `nested` | commit-inside-stamp |
 | `options` | options |
 | `packages` | package-content |
 | `present` | same |
@@ -84,6 +90,7 @@ All 147 files of the output folder are byte for byte those of the full build tha
 | `refresh` | older-source |
 | `restore` | package-version |
 | `root` | worktree |
+| `signature` | commit-in-attributes |
 | `stamp-old` | stamp |
 | `stamp-use` | stamp-in-code |
 | `time` | same-size-and-time |

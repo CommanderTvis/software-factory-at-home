@@ -22,9 +22,32 @@
       },
       "sdk": "11.0.100",
       "size": "5 projects, 117062 lines of C#, 184 XAML files"
+    },
+    {
+      "date": "2026-12-27T11:29Z",
+      "command": "mise run publish:measure -- sourcegit",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "5818627b8520ec532f86180ccec9a1c90386a4e9",
+        "publish/src": "8756ee9cce4a8c7473a298457d9d8d84a941310d",
+        "publish/logger": "a5fc3ba2725369a8d05ab6a1baecd2298ecb19e5",
+        "publish/standin": "e01ab34f4b9e4698a713dfdfe02c82b34e42b452",
+        "publish/subjects": "0ea0b782ff7331bc029db6eba00a5d363644ab2f",
+        "publish/lib": "29e7356414a084e122e96b983f7113eeceb75f39"
+      },
+      "sources": {
+        "SourceGit": "https://github.com/sourcegit-scm/sourcegit/tree/50d7101d461be04c6871f8fbe9a2ed53c7633689"
+      },
+      "sdk": "11.0.100",
+      "size": "5 projects, 117062 lines of C#, 184 XAML files"
     }
   ],
   "files": {
-    "sourcegit.tsv": "6838bcd607e71197e09adba70859ac9a67d11fa860afed6725be9daecf6eecfd"
+    "sourcegit.tsv": "e5d396785178c8d5492e86be95f0789c5925eabd61e293cba6ba73ab3ed374ae"
   }
 }
