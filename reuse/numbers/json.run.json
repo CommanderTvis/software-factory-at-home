@@ -1,0 +1,42 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T02:32Z",
+      "command": "mise run reuse:measure",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "worker/src/Reuse": "84b517ca7ee7b8122b8e93f8241ecc57a196fa7f",
+        "reuse/meter": "ed74e5b4966b9ce92398885523d9379e07197850",
+        "reuse/build.cs": "f7d4cd21cd1874689ee64f01955281be3cf8262b"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+        "json": "https://github.com/JamesNK/Newtonsoft.Json@0a2e291c0d9c0c7675d445703e51750363a549ef",
+        "polly": "https://github.com/App-vNext/Polly@5f9462dc28e42c8ecacde41b208fdd0ed17b34ec"
+      },
+      "program": {
+        "profiling/lib/Shell.cs": "cb5a9b8cba15ebffe703ec3504bafc2de8326d24",
+        "profiling/lib/Toolchain.cs": "e8ab7fb794a7ef06ed603d7672b160aac71d1e1e",
+        "reuse/measure.cs": "f5a4002bf42f3dd44072aca2e5a5d24c60f8cf73"
+      },
+      "sdk": "11.0.100",
+      "dependency": "System.Console",
+      "files json": "235",
+      "files cs": "1173",
+      "files core": "1058",
+      "files polly": "177"
+    }
+  ],
+  "files": {
+    "json.tsv": "669a896c2e39c7fd136f42ae618db5189def73bbf362b58878c331fecea69f92",
+    "cs.tsv": "4885a7e22ce21573f28c4a3b9dfe14935cda1d7aa9695d326a6036ebccab132d",
+    "core.tsv": "2d94a96811a5af063190cde0b08c745e172426ecb3601a59b0369b59313fd8f2",
+    "polly.tsv": "afab8ed82d6384f25230fbf414cec656fc9287193fc124dfcc84602f34476564"
+  }
+}
