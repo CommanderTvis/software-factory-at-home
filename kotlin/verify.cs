@@ -199,6 +199,9 @@ internal sealed class Real(Subject subject) : Project
         subject.Prepare(Worktrees);
         for (var i = 1; i <= Worktrees; i++)
             Set(i, new HashSet<int>());
+        // Воркер спрашивает план без сети. На чистой машине плагинов и библиотек проекта ещё нет, и он отказывался бы на каждом шаге.
+        Host.Run(Path.Combine(At(1), "gradlew"), ["-q", "-I", Gradle.Scripts[1], .. Tasks],
+            [("GRADLE_USER_HOME", Gradle.Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))], At(1));
     }
 }
 
