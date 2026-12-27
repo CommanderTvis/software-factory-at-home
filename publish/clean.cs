@@ -34,11 +34,15 @@ return Host.Script(() =>
         var restore = Probe.Run("dotnet", ["restore", "App.slnx", "-p:SelfContained=true", "-p:PublishReadyToRun=true"], folder, environment);
         restore.Require();
         Add("restore", restore.Seconds);
+        var server = $"sfah-clean-{Environment.ProcessId}-{size}";
         using var stop = new CancellationTokenSource();
         var peak = Task.Run(() => Peak(stop.Token));
         var publish = Probe.Run("dotnet", ["publish", "src/App", "-c", "Release", "-r", "linux-x64", "--no-restore", "-p:IlcInstructionSet=native", "-p:OptimizationPreference=Speed",
-            "-p:VersionStamp=2026-01-01+0123456789ab", "-o", Path.Combine(folder, "out"), "-clp:PerformanceSummary"], folder, environment, 1800);
+            "-p:VersionStamp=2026-01-01+0123456789ab", "-o", Path.Combine(folder, "out"), "-clp:PerformanceSummary",
+            // Первая сборка начинает холодной: ни сервера компилятора, ни процессов MSBuild от прошлого размера.
+            $"-p:SharedCompilationId={server}", "-nodeReuse:false"], folder, environment, 1800);
         stop.Cancel();
+        Stop(server);
         var text = publish.Require();
         double Target(string name) => Regex.Matches(text, $@"^\s*(\d+) ms\s+{name}\s", RegexOptions.Multiline).Sum(match => double.Parse(match.Groups[1].Value)) / 1000;
         var (ilc, link) = (Target("IlcCompile"), Target("LinkNative"));
@@ -70,6 +74,26 @@ return Host.Script(() =>
     Provenance.Write([file], $"mise run publish:clean -- {string.Join(' ', sizes)}", [("stand-in", "publish/standin.cs")], [("sdk", Host.Output("dotnet", "--version").Trim())], code);
     Console.WriteLine(file);
 });
+
+// Сервер компилятора, запущенный этим замером: иначе он занимал бы память следующего.
+static void Stop(string server)
+{
+    foreach (var folder in Directory.EnumerateDirectories("/proc").Where(name => int.TryParse(Path.GetFileName(name), out _)))
+    {
+        try
+        {
+            if (File.ReadAllText(Path.Combine(folder, "cmdline")).Contains(server, StringComparison.Ordinal))
+            {
+                using var process = Process.GetProcessById(int.Parse(Path.GetFileName(folder)));
+                process.Kill();
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            // Процесс уже завершился.
+        }
+    }
+}
 
 // Наибольшая память ILC и его процессорное время.
 static async Task<(double Memory, double Processor)> Peak(CancellationToken stop)
