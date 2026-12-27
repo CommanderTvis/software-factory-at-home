@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T23:15Z",
+      "date": "2026-12-27T23:20Z",
       "command": "mise run perf:calibrate -- --sets 10 --write",
       "machine": "dfb66eb338",
       "code": {
@@ -12,10 +12,10 @@
       "sources": {},
       "program": {
         "perf/calibrate.cs": "610a5e7859d42630b0cdb3dbef26108501060f97",
-        "perf/lib/Calibration.cs": "a72e5ae6a7389f1b9e7a87c33bc37e441cd51ced",
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
         "perf/lib/Guarantees.cs": "2742b1b1fb07b908a1f10b7fe1969dc8ecd815d3",
-        "perf/lib/Machine.cs": "c956c9385437b883f76551569b77925a3cbdbc08",
-        "perf/lib/Records.cs": "adbdc7b0d8e7f02af2984c8dbd1c7cc0f9161763",
+        "perf/lib/Machine.cs": "8d52a7f246aee2a8f42d31b40d91e787545b2903",
+        "perf/lib/Records.cs": "baeac5c010bbe015320b1727d3dff867afcedde5",
         "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
         "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
       },
@@ -23,6 +23,6 @@
     }
   ],
   "files": {
-    "dfb66eb338.tsv": "ed5e7e9432c9661a2daa896479a3fa9875ab941bfc639c9a5c34b390453e4d15"
+    "dfb66eb338.tsv": "6b84b4f9fdabc1789fd588192b23d4a921bc133bc86a3b7006feb4b699979483"
   }
 }
