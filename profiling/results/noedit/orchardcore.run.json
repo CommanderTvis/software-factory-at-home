@@ -1,0 +1,33 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T02:37Z",
+      "command": "mise run profile:noedit",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "b5a06cd387469ddf7ab84329cf3180850f9ec86b",
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a"
+      },
+      "sources": {
+        "orchardcore": "https://github.com/OrchardCMS/OrchardCore@61ed01683a5fa7d5ac9f9bc60cdba3acda0aef84"
+      },
+      "program": {
+        "profiling/noedit.cs": "fc3a6db9a44200f57bdcef6206b9682cfd32fb3b",
+        "scripts/lib/Host.cs": "497af1a044e19da2700b8d179fc41e06cdcb37c1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
+      "solution": "OrchardCore.slnx"
+    }
+  ],
+  "files": {
+    "orchardcore.tsv": "8e9c109a227a1bb6d0afed412e55fda5d156ef9c14128cc6fd5c63dfc064a2b6"
+  }
+}

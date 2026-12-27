@@ -36,6 +36,7 @@ A process started from a terminal, an IDE or an agent gets the default class, an
 ## Files
 
 <!-- begin noedit -->
+On Linux, a check of OrchardCore with no edits takes 413 ms (393–469, 5 runs) and makes 107 thousand system calls in the client, the daemon and the workers together; with a second worktree checked, 108 thousand. Measured with `mise run profile:noedit` on 2026-12-27: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 15.7 GB, Linux 6.18.44-fc-v5705 X64.
 <!-- end noedit -->
 
 FSEvents is not worth it for now. It would save walking folders and reading file times, which can be no more than the whole time above. In exchange a check would have to wait for events to arrive: until an edit is delivered, the answer would be green for the old files. This is worth another look if «без правок» on a large solution takes more than a second on a Mac.
