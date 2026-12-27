@@ -7,6 +7,7 @@
 //   mise run perf -- --time 1h             остановиться через час; повтор той же командой продолжает с места остановки
 //   mise run perf -- --other               другая машина для сравнения: данные есть, слова «гарантировано» нет
 //   mise run perf -- --seed 7              порядок прогонов по числу 7 (печатается всегда)
+//   mise run perf -- --pilot               пилотный замер для выбора границ: runs-pilot.tsv, вердикт его не читает
 //
 // Порядок: круги. В каждом круге каждая гарантия ещё раз, в случайном порядке; версии в паре чередуются.
 // Так прерванный замер полезен: у каждой гарантии уже есть первые круги. Калибровка идёт до первого круга, между кругами и после.
@@ -61,8 +62,10 @@ return Host.Script(() =>
 
     var dir = Host.At($"perf/results/{id}");
     Directory.CreateDirectory(dir);
-    var runsFile = Path.Combine(dir, "runs.tsv");
-    var calibrationFile = Path.Combine(dir, "calibration.tsv");
+    // Пилотный замер подбирает границы и не решает ничего: его данные лежат отдельно, вердикт читает только runs.tsv.
+    var stem = args.Contains("--pilot") ? "pilot" : "runs";
+    var runsFile = Path.Combine(dir, $"{stem}.tsv");
+    var calibrationFile = Path.Combine(dir, $"calibration-{stem}.tsv");
     if (!File.Exists(runsFile))
         File.WriteAllText(runsFile, Run.Header + "\n");
     if (!File.Exists(calibrationFile))
