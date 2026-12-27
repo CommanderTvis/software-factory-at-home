@@ -1,0 +1,89 @@
+// Общее для проверок подмены dotnet через mise и Nix: чистая домашняя папка, установка sfah скриптом install.sh из архива
+// и сравнение с настоящим dotnet. Проверки ставят SDK и пакеты NuGet в свою домашнюю папку, поэтому запускаются в контейнере или на CI.
+
+using System.Collections;
+using System.Text.RegularExpressions;
+
+internal static class Substitute
+{
+    /// <summary>Переменные, которые меняют сборку или подменяют dotnet. Остальные окружения сохраняются.</summary>
+    private static readonly string[] Leaking = ["MISE_", "DOTNET_", "MSBUILD", "NUGET_", "SFAH_", "NIX_"];
+
+    /// <summary>Системный PATH без чего-либо от пользователя: dotnet из mise или nix должен прийти только из своего менеджера.</summary>
+    public const string SystemPath = "/usr/local/bin:/usr/bin:/bin";
+
+    /// <summary>Окружение чистой машины: домашняя папка новая, PATH системный, переменные инструментов убраны.</summary>
+    public static (string Name, string? Value)[] Clean(string home, string path)
+    {
+        var changes = new List<(string Name, string? Value)>();
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            var name = (string)entry.Key;
+            if (Leaking.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
+                changes.Add((name, null));
+        }
+        changes.Add(("HOME", home));
+        changes.Add(("PATH", path));
+        changes.Add(("DOTNET_CLI_TELEMETRY_OPTOUT", "1"));
+        return [.. changes];
+    }
+
+    /// <summary>Строит архив релиза из папки сборки и ставит его скриптом packaging/install.sh, как это делает агент у пользователя.</summary>
+    public static void Install(string dist, string work, string home, (string Name, string? Value)[] environment)
+    {
+        var version = Probe.Run(Path.Combine(dist, "bin", "sfah"), ["--version"]).Require().Trim().Split(' ').Last();
+        var name = $"sfah-{version}-linux-x64";
+        var release = Path.Combine(work, "release");
+        var folder = Path.Combine(release, name);
+        Host.Copy(dist, folder);
+        var archive = $"{name}.tar.gz";
+        Probe.Run("tar", ["-czf", archive, name], release).Require();
+        File.WriteAllText(Path.Combine(release, "SHA256SUMS"), Probe.Run("sha256sum", [archive], release).Require());
+        var base_ = "file://" + Host.Slashes(release);
+        var settings = new List<(string Name, string? Value)>(environment)
+        {
+            ("SFAH_URL_BASE", base_),
+            ("SFAH_INSTALL", Path.Combine(home, ".local", "share", "sfah")),
+            ("SFAH_BIN", Path.Combine(home, ".local", "bin")),
+        };
+        var answer = Probe.Run("/bin/sh", [Host.At("packaging/install.sh")], work, settings);
+        if (answer.Code != 0 || !answer.Text.Contains("Installed ", StringComparison.Ordinal))
+            throw new Refusal($"install.sh не установил sfah: {answer.Text}");
+    }
+
+    /// <summary>Строки, которые зависят от времени, пути и порядка загрузки. Они не сравниваются.</summary>
+    public static string Normalize(string text, params string[] trees)
+    {
+        foreach (var tree in trees)
+            text = text.Replace(tree.TrimEnd('/') + "/", "<TREE>/").Replace(tree.TrimEnd('/'), "<TREE>");
+        var lines = text.Split('\n')
+            .Where(line => !line.Contains("Time Elapsed", StringComparison.Ordinal))
+            .Select(line => Regex.Replace(line, @"\b\d+(\.\d+)? ?(ms|sec|s)\b", "<T>"));
+        return string.Join('\n', lines).TrimEnd();
+    }
+
+    /// <summary>Сравнивает две команды: стоковую и с подменой. Вывод и код выхода должны совпасть.</summary>
+    public static string Same(string label, Answer stock, Answer served, params string[] trees)
+    {
+        var left = Normalize(stock.Text, trees);
+        var right = Normalize(served.Text, trees);
+        if (stock.Code != served.Code)
+            throw new Refusal($"{label}: код выхода {stock.Code} у стокового и {served.Code} с подменой\n{served.Text}");
+        if (left != right)
+            throw new Refusal($"{label}: вывод отличается\n--- stock\n{left}\n--- sfah\n{right}");
+        return $"{label}: same output ({left.Split('\n').Length} lines), exit {stock.Code}";
+    }
+
+    /// <summary>Строки журнала SFAH_BUILD_LOG: команда, папка, sfah или stock с причиной.</summary>
+    public static string[] Trace(string file) => File.Exists(file) ? File.ReadAllLines(file) : [];
+
+    /// <summary>Все сборки должны были пройти через sfah: строка stock — это провал подмены, а не результат.</summary>
+    public static int Served(string file)
+    {
+        var lines = Trace(file);
+        var stock = lines.Where(line => line.Split('\t')[2] != "sfah").ToList();
+        if (stock.Count > 0)
+            throw new Refusal("сборки не прошли через sfah:\n" + string.Join('\n', stock));
+        return lines.Length;
+    }
+}

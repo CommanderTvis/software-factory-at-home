@@ -69,6 +69,11 @@ run = "dotnet run --file packaging/manifests.cs --"
 description = "Проверить архив на чистой машине: mise run release:smoke <архив>"
 run = "dotnet run --file packaging/smoke.cs --"
 
+[tasks."packaging:mise"]
+description = "Проверить подмену dotnet через mise на чистой машине: mise run packaging:mise -- [папка сборки] [программа mise]"
+depends = ["build"]
+run = "dotnet run --file packaging/mise-check.cs --"
+
 [tasks."check:machine"]
 description = "Проверить sfah на этой машине, прежде всего на Mac: -- [--quick] <архив или artifacts/dist>, см. docs/macos.md"
 run = "dotnet run --file scripts/machine-check.cs --"
