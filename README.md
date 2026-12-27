@@ -78,4 +78,4 @@ TypeScript is not planned: its checkers are already light enough, except in very
 
 ---
 
-Developing Software Factory at Home itself: [AGENTS.md](AGENTS.md).
+Developing Software Factory at Home itself: [AGENTS.md](AGENTS.md). License: [PolyForm Shield 1.0.0](LICENSE.md).

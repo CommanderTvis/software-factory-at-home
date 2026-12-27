@@ -1,0 +1,6 @@
+Required Notice: Copyright 2026 Iaroslav Postovalov (https://github.com/CommanderTvis/software-factory-at-home)
+
+Software Factory at Home is licensed under the PolyForm Shield License 1.0.0 (see LICENSE.md). That
+license covers the code and documentation its author wrote. Third-party code stays under its own terms:
+the Roslyn patches in roslyn/patches modify MIT-licensed code of .NET, and the libraries, compilers and
+runtimes put into a release archive keep the licenses listed in its licenses/ folder.

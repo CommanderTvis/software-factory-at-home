@@ -149,8 +149,7 @@ internal static class Contents
         AddKotlinLicenses(files);
         AddRuntimeLicenses(files, platform);
         files["licenses/rust-crates.txt"] = Encoding.UTF8.GetBytes(CrateLicenses(platform.Target));
-        // Лицензии самого sfah в репозитории пока нет. Появится файл LICENSE*, и он попадёт в архив.
-        foreach (var file in Directory.GetFiles(Host.Root, "LICENSE*"))
+        foreach (var file in Directory.GetFiles(Host.Root, "LICENSE*").Append(Host.At("NOTICE")))
             files[Path.GetFileName(file)] = File.ReadAllBytes(file);
         var sdks = workers.Select(worker => worker[(worker.LastIndexOf("roslyn-", StringComparison.Ordinal) + 7)..]).Order(StringComparer.Ordinal);
         files["README.txt"] = Encoding.UTF8.GetBytes(
