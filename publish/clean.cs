@@ -3,7 +3,6 @@
 //   mise run publish:clean [-- 40 70 101]    число библиотек в открытой замене; 101 — она сама
 // Результат в publish/results/clean.tsv с паспортом.
 #:include lib/Subjects.cs
-#:include ../scripts/lib/Probe.cs
 #:include ../scripts/lib/Options.cs
 
 using System.Diagnostics;
@@ -13,8 +12,10 @@ using System.Text.RegularExpressions;
 return Host.Script(() =>
 {
     var options = new Options(args, "mise run publish:clean [-- число библиотек ...]");
-    string[] code = ["src", "publish/src", "publish/standin", "publish/lib"];
+    string[] code = ["src", "publish/src", "publish/standin", "publish/lib", "ilc/patches"];
     Provenance.Require(code);
+    if (!File.Exists(Host.At("artifacts/ilc/bin/ilc")))
+        throw new InvalidOperationException("сначала mise run ilc:build");
     int[] sizes = options.Rest.Count > 0 ? [.. options.Rest.Select(int.Parse)] : [40, 70, 101];
     var file = Host.At("publish/results/clean.tsv");
     List<string> rows = ["libraries\tprojects\tcsharp_lines\tstep\tseconds"];
@@ -49,6 +50,20 @@ return Host.Script(() =>
         Add("xaml.tasks", Target("CompileAvaloniaXamlTask"));
         Add("ilc.processor", peak.Result.Processor);
         Add("ilc.memory.gb", peak.Result.Memory);
+        // Этапы внутри ILC: тот же вызов ещё раз, компилятором с часами из ilc/patches. Объектный файл обязан совпасть.
+        var project = Path.Combine(folder, "src/App");
+        var response = Path.Combine(project, "obj/Release/net11.0/linux-x64/native/App.ilc.rsp");
+        var original = Path.Combine(project, "obj/Release/net11.0/linux-x64/native/App.o");
+        var (again, phases) = (Host.At("artifacts/publish/clean/again.o"), Host.At("artifacts/publish/clean/phases.tsv"));
+        var changed = Host.At("artifacts/publish/clean/again.rsp");
+        File.WriteAllLines(changed, File.ReadLines(response).Select(line => line.StartsWith("-o:", StringComparison.Ordinal) ? "-o:" + again : line));
+        File.Delete(phases);
+        Probe.Run(Host.At("artifacts/ilc/bin/ilc"), ["@" + changed], project, [("ILC_PHASES", phases)], 1800).Require();
+        if (!File.ReadAllBytes(original).AsSpan().SequenceEqual(File.ReadAllBytes(again)))
+            throw new InvalidOperationException("ILC с часами дал другой объектный файл");
+        File.Delete(again);
+        foreach (var part in File.ReadLines(phases).Select(line => line.Split('\t')).Where(part => part[0] is "process" or "scan" or "compile.mark" or "compile.sort" or "compile.methods" or "write"))
+            Add("phase." + part[0], double.Parse(part[1], CultureInfo.InvariantCulture));
     }
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, string.Join("\n", rows) + "\n");
