@@ -1,0 +1,32 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T03:56Z",
+      "command": "mise run profile:linkbuild -- --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "f862c18895a25315e818cd7dce73654ff34357d5",
+        "worker": "4be24d540c8ebddce1fff065aa027dd0f42da609",
+        "roslyn": "5dcb736359973f57d40abffe5e4d700ba59c1f9a",
+        "scripts/build.cs": "ec0a244c48d7f4f60620e58e5881772b810c351b",
+        "scripts/lib": "9a8ebef5af3ec1bbb9687e43e9ca61ddb3b9bbf1",
+        "profiling/linkbuild.cs": "a8fbe1446744e125d456cf79c039a13de6d4fa7e"
+      },
+      "sources": {
+        "roslyn": "https://github.com/dotnet/dotnet@297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"
+      },
+      "sdk": "11.0.100",
+      "runs": "5",
+      "memory_budget_mb": "6000",
+      "without": "0004-no-bodies-for-suppressors.patch"
+    }
+  ],
+  "files": {
+    "roslyn.tsv": "3bf2d02e909f0bcea137a705bf1999d191a381f14fda4cc7b0a6e5d087295d58"
+  }
+}

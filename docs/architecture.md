@@ -132,7 +132,7 @@ A project is compiled as before if the path is anywhere else in the assembly or 
 
 When several worktrees build the same project at once, the first one compiles and the others wait for its result without holding a place in the worker. If it fails, they all compile. `sfah verify` in a second worktree compares relocated files with the stock `csc` too, and says how many there were.
 
-Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. When building `Microsoft.CodeAnalysis.CSharp` the worker's peak fell from 1256–1289 to 882–890 MB, with the same time and the same bytes of the assembly. The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.
+Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. What this saves in memory and time when a large project is built, and that the result stays the same, is measured in [profiling/LINKBUILD.md](../profiling/LINKBUILD.md). The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.
 
 ## Kotlin
 
