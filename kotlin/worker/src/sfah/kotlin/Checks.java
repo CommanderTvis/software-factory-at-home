@@ -48,6 +48,8 @@ final class Checks {
         DAMAGED,
         /** Первым ошибкам верят, даже если нетронутые файлы могли устареть. */
         HASTY,
+        /** С плагинами компилятора частичной компиляции верят и тогда, когда правку видят другие файлы. Этим же меряется цена правила. */
+        PLUGINS,
     }
 
     private static final int STATES_KEPT = 8, REDS_KEPT = 64, LOOKS_KEPT = 30_000;
@@ -504,7 +506,7 @@ final class Checks {
             var sameUpstream = inputs.upstream.equals(base.inputs.upstream);
             var inside = sameUpstream && removed.isEmpty() && changed.stream().allMatch(f -> inside(compiler, root, f, base.inputs, inputs));
             // Частичная компиляция следит за тем, что читает сам компилятор, но не за тем, на что в других файлах смотрят плагины.
-            if (!inside && acting(unit))
+            if (!inside && !faults.contains(Fault.PLUGINS) && acting(unit))
                 return full(unit, root, upstream, compiler, module, inputs, "full: a compiler plugin and an edit that other files can see");
             var started = System.nanoTime();
             copy(base.folder, folder);

@@ -263,6 +263,10 @@ run = "dotnet run --file kotlin/coverage.cs --"
 description = "Случаи, на которых воркер Kotlin ошибался: ответ должен совпасть с Gradle или быть отказом: -- [--only имя]"
 run = "dotnet run --file kotlin/traps.cs --"
 
+[tasks."kotlin:plugins"]
+description = "Цена правила о плагинах компилятора: новая публичная функция в service без него и с ним (Linux с cgroup v1, root): -- [--runs 5] [--save]"
+run = "dotnet run --file kotlin/plugins.cs --"
+
 [tasks."kotlin:check"]
 description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
 run = "dotnet run --file kotlin/check.cs --"

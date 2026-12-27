@@ -36,7 +36,7 @@ return Host.Script(() =>
         throw new Refusal($"неверных ответов: {wrong}");
 });
 
-/// <param name="Why">Что здесь обманывает воркер, по-английски: из этого собран INCREMENTAL-TRAPS.md.</param>
+/// <param name="Why">Что здесь обманывает воркер, по-английски.</param>
 /// <param name="Before">Каким пример должен быть до первой проверки.</param>
 /// <param name="Edit">Правка, после которой ответ был неверным.</param>
 internal sealed record Trap(string Why, Change[] Before, Change[] Edit);
