@@ -50,7 +50,8 @@ internal sealed record Subject(string Name, string Folder, string Edited, string
         File.WriteAllText(project, File.ReadAllText(project).Replace("echo v2026.26", "git describe --abbrev=8 --dirty", StringComparison.Ordinal));
         File.Copy(Host.At("publish/subjects/sourcegit.run.cs"), Path.Combine(folder, "run.cs"));
         File.AppendAllText(Path.Combine(folder, ".gitignore"), "\n/out/\n");
-        Git(folder, "add", "-A");
+        // Часть хранимых файлов SourceGit подходит под его же .gitignore: без -f их не было бы в новой рабочей копии.
+        Git(folder, "add", "-A", "-f");
         Git(folder, "commit", "-q", "-m", "SourceGit");
         Git(folder, "tag", "-a", "v2026.26", "-m", "v2026.26");
     }
