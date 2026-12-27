@@ -28,6 +28,22 @@ using System.Security.Cryptography;
 
 return Host.Script(() =>
 {
+    if (args.Contains("--help") || args.Contains("-h"))
+    {
+        // Без этой проверки помощь запускала бы полный замер: см. описание наверху файла.
+        Console.WriteLine("""
+            mise run perf -- [ПАРАМЕТРЫ]
+
+              --only ИМЯ,...     гарантии по имени (sfah-check.body.small) или по сценарию@размеру (check-body@small)
+              --quick            по три прогона на гарантию: проверить, что всё работает; гарантий не даёт
+              --pilot            пилотный замер для выбора границ: runs-pilot.tsv, вердикт его не читает
+              --time 4           предел в часах, по умолчанию 4; повтор той же командой продолжает
+              --rounds N         не больше N кругов на гарантию (пилот); доля в вердикте считается по плану гарантии
+              --seed N           порядок прогонов по числу N, печатается в начале
+              --other            другая машина для сравнения: данные есть, «гарантировано» не пишется
+            """);
+        return;
+    }
     string? Option(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : null;
     var quick = args.Contains("--quick");
     var other = args.Contains("--other");
@@ -86,7 +102,8 @@ return Host.Script(() =>
     if (!before)
         throw new Refusal("калибровка до замера вне допуска: машина не тихая или не базовая, см. perf/results");
 
-    var planned = selected.ToDictionary(g => g.Name, g => quick ? Math.Min(g.Runs, 3) : g.Runs);
+    var cap = Option("--rounds") is { } rounds ? int.Parse(rounds, CultureInfo.InvariantCulture) : int.MaxValue;
+    var planned = selected.ToDictionary(g => g.Name, g => Math.Min(quick ? 3 : int.MaxValue, Math.Min(cap, g.Runs)));
     var failed = new HashSet<string>();
     var rounds = planned.Values.Max();
     var consecutive = 0;
