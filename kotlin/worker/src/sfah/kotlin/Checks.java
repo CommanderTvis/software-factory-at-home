@@ -122,6 +122,8 @@ final class Checks {
     private final Map<String, Module> modules = new ConcurrentHashMap<>();
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
     private final Map<String, Boolean> generators = new ConcurrentHashMap<>();
+    /** По хешу jar: регистрирует ли он плагин, который работает с файлами .kt. */
+    private final Map<String, Boolean> plugins = new ConcurrentHashMap<>();
     private final Map<String, String> libraries = new ConcurrentHashMap<>();
     private final Map<String, Object> snapshotLocks = new ConcurrentHashMap<>();
     private final AtomicLong clock = new AtomicLong();
@@ -501,6 +503,9 @@ final class Checks {
             var removed = removed(base.inputs, inputs);
             var sameUpstream = inputs.upstream.equals(base.inputs.upstream);
             var inside = sameUpstream && removed.isEmpty() && changed.stream().allMatch(f -> inside(compiler, root, f, base.inputs, inputs));
+            // Частичная компиляция следит за тем, что читает сам компилятор, но не за тем, на что в других файлах смотрят плагины.
+            if (!inside && acting(unit))
+                return full(unit, root, upstream, compiler, module, inputs, "full: a compiler plugin and an edit that other files can see");
             var started = System.nanoTime();
             copy(base.folder, folder);
             var copied = System.nanoTime();
@@ -594,6 +599,29 @@ final class Checks {
                 return true;
             }
         });
+    }
+
+
+    /** Работают ли в модуле плагины компилятора. Плагин скриптов Gradle подключает к каждому модулю, но он касается только .kts, а такие модули не принимаются. */
+    private boolean acting(Plan.Unit unit) {
+        return unit.plugins().stream().anyMatch(file -> plugins.computeIfAbsent(external(unit, file), hash -> registers(file)))
+            || unit.args().stream().anyMatch(a -> a.startsWith("-Xplugin") || a.startsWith("-Xcompiler-plugin"));
+    }
+
+    private static boolean registers(String file) {
+        try (var jar = new java.util.zip.ZipFile(file)) {
+            for (var service : List.of("CompilerPluginRegistrar", "ComponentRegistrar")) {
+                var entry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin." + service);
+                if (entry == null)
+                    continue;
+                var names = new String(jar.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8).lines().map(l -> l.replaceAll("#.*", "").strip()).filter(l -> !l.isEmpty()).toList();
+                if (!names.stream().allMatch(n -> n.startsWith("org.jetbrains.kotlin.scripting.compiler.plugin.")))
+                    return true;
+            }
+            return false;
+        } catch (IOException unreadable) {
+            return true;
+        }
     }
 
     /** Частичной компиляции верить нельзя: собираем модуль целиком, как стоковый компилятор. */

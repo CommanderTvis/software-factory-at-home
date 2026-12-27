@@ -1,0 +1,42 @@
+{
+  "why": "all-open: a class is open because of an annotation two files away. The incremental compiler does not follow this link.",
+  "before": [
+    {
+      "file": "build.gradle.kts",
+      "from": "    kotlin(\"jvm\") version \"2.5.0\" apply false\n",
+      "to": "    kotlin(\"jvm\") version \"2.5.0\" apply false\n    kotlin(\"plugin.allopen\") version \"2.5.0\" apply false\n"
+    },
+    {
+      "file": "build.gradle.kts",
+      "from": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n",
+      "to": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n    apply(plugin = \"org.jetbrains.kotlin.plugin.allopen\")\n    extensions.configure<org.jetbrains.kotlin.allopen.gradle.AllOpenExtension> { annotation(\"logic.Outer\") }\n"
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Outer.kt",
+      "to": "package logic\n\nannotation class Outer\n"
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Middle.kt",
+      "to": "package logic\n\n@Outer\nannotation class Middle\n"
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Inner.kt",
+      "to": "package logic\n\n@Middle\nannotation class Inner\n"
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Deep.kt",
+      "to": "package logic\n\n@Inner\nclass Deep\n"
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Deeper.kt",
+      "to": "package logic\n\nclass Deeper : Deep()\n"
+    }
+  ],
+  "edit": [
+    {
+      "file": "logic/src/main/kotlin/logic/Middle.kt",
+      "from": "@Outer\n",
+      "to": ""
+    }
+  ]
+}
