@@ -1,0 +1,10 @@
+{
+  "why": "An action added to the jar task changes the finished jar.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\ntasks.named<Jar>(\"jar\") {\n    doLast { archiveFile.get().asFile.delete() }\n}\n"
+    }
+  ]
+}

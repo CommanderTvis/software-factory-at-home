@@ -1,0 +1,10 @@
+{
+  "why": "The jar of a neighbour leaves out classes through eachFile, which is not visible in its include and exclude patterns.",
+  "before": [],
+  "edit": [
+    {
+      "file": "logic/build.gradle.kts",
+      "append": "\ntasks.named<Jar>(\"jar\") {\n    eachFile { if (name.startsWith(\"Words\")) exclude() }\n}\n"
+    }
+  ]
+}

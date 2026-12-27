@@ -112,6 +112,16 @@ def packed(project, file) {
     if (jar == null || jar.archiveFile.get().asFile != file || !jar.includes.isEmpty() || !jar.excludes.isEmpty() || !jar.enabled) return null
     def usual = ['classes', 'compileJava', 'compileKotlin', 'processResources'] as Set
     if (jar.taskDependencies.getDependencies(jar).any { it.project != owner || !(it.name in usual) }) return null
+    // Готовый jar могут поменять добавленное действие и задача после него, а отбор файлов по условию не виден в includes и excludes.
+    if (jar.actions.any { it.displayName ==~ /Execute do(First|Last) .*/ }) return null
+    if (jar.finalizedBy.getDependencies(jar).any { !it.actions.isEmpty() && !it.outputs.hasOutput }) return null
+    def whole = true
+    jar.rootSpec.walk { spec ->
+        // Манифест соседних папок отбрасывает сам Gradle.
+        if (spec.destPath.pathString != 'META-INF' && (!spec.allIncludes.isEmpty() || !spec.allExcludes.isEmpty() || !spec.allIncludeSpecs.isEmpty() || !spec.allExcludeSpecs.isEmpty()
+            || spec.allCopyActions.any { !it.class.name.contains('ExcludeManifest') })) whole = false
+    }
+    if (!whole) return null
     return (owner.path == ':' ? ':' : owner.path + ':') + 'compileKotlin'
 }
 
