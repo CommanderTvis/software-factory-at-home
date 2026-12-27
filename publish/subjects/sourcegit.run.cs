@@ -8,7 +8,8 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 
 string root = Path.GetDirectoryName(Here())!, output = Path.Combine(root, "out");
-Run("dotnet", "restore", "src/SourceGit.csproj", "-r", "linux-x64");
+// The native compiler is a package of the Release configuration only, so restore has to know it.
+Run("dotnet", "restore", "src/SourceGit.csproj", "-r", "linux-x64", "-p:Configuration=Release");
 Run("dotnet", "publish", "src/SourceGit.csproj", "-c", "Release", "-r", "linux-x64", "--no-restore", "-o", output);
 
 using var app = Process.Start(new ProcessStartInfo(Path.Combine(output, "SourceGit")) { WorkingDirectory = root })!;
