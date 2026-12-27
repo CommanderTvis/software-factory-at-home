@@ -35,6 +35,9 @@ return Provenance.Run(() =>
 internal sealed record Measured(double Seconds, double Fastest, double Slowest, double Runs, double Megabytes, double Processor, double Tests)
 {
     /// <summary>Память по ходу шага из .curve.tsv: секунда от начала и мегабайты компилятора, MSBuild и остального. Пусто, если кривую не записали.</summary>
+    /// <summary>Сборка и тест каждого агента отдельно, по номеру агента: медианы из .parts.tsv.</summary>
+    public (double Build, double Tests)[] Agents { get; init; } = [];
+
     public (double At, double Compiler, double Msbuild, double Other)[] Curve { get; init; } = [];
 }
 
@@ -44,11 +47,15 @@ internal static class Subject
     public static Dictionary<(string Way, string Step), Measured> Load(string path, string partsPath)
     {
         var tests = Rows(partsPath).Where(row => row["tests_s"] != "").ToLookup(row => (row["way"], row["step"]), row => Number(row["tests_s"]));
+        var agents = Rows(partsPath).Where(row => row["build_s"] != "").GroupBy(row => (Way: row["way"], Step: row["step"], Agent: Number(row["agent"])))
+            .OrderBy(group => group.Key.Agent)
+            .ToLookup(group => (group.Key.Way, group.Key.Step),
+                group => (Median([.. group.Select(row => Number(row["build_s"]))]), Median([.. group.Select(row => Number(row["tests_s"]))])));
         var curve = path.Replace(".summary.tsv", ".curve.tsv");
         var curves = (File.Exists(curve) ? Rows(curve) : []).ToLookup(row => (row["way"], row["step"]),
             row => (Number(row["at"]), Number(row["compiler_mb"]), Number(row["msbuild_mb"]), Number(row["other_mb"])));
         return Rows(path).ToDictionary(row => (row["way"], row["step"]), row => new Measured(Number(row["seconds"]), Number(row["min"]), Number(row["max"]), Number(row["runs"]),
-            Number(row["peak_mb"]), Number(row["cpu_s"]), Median([.. tests[(row["way"], row["step"])]])) { Curve = [.. curves[(row["way"], row["step"])]] });
+            Number(row["peak_mb"]), Number(row["cpu_s"]), Median([.. tests[(row["way"], row["step"])]])) { Curve = [.. curves[(row["way"], row["step"])]], Agents = [.. agents[(row["way"], row["step"])]] });
     }
 
     /// <summary>Ноль, если значений нет: у этого способа сборка и тест не разделены.</summary>
@@ -97,7 +104,7 @@ internal static class Page
     ];
 
     /// <summary>На графике только два случая: обычная правка и новый worktree. Остальные есть в таблице.</summary>
-    private static readonly (string Step, string Title)[] Shown = [("second", "first edit, new worktree"), ("both-again", "next edit, both agents")];
+    private static readonly (string Step, string Title)[] Shown = [("both", "from zero"), ("both-again", "after an edit")];
 
     private static readonly (string Step, string Title)[] Steps =
     [
@@ -117,7 +124,7 @@ internal static class Page
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, split);
             body += $"<section><h2 id=\"{subject["id"]}\">{Escape((string)subject["label"]!)}</h2><h3 id=\"tests\" class=\"subtitle\">Change the code, build it, run one test</h3><p>{Escape((string)subject["about"]!).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}"
-                + $"<div class=\"chart\">{Bars(data)}</div>{(data[(Own, "second")].Curve.Length > 1 ? AreaLegend : Legend)}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!).Replace($"conditions\">{Escape((string)subject["project"]!)},", $"conditions\"><a href=\"{Escape((string)subject["url"]!)}\">{Escape((string)subject["project"]!)}</a>,")}"
+                + $"<div class=\"chart\">{Bars(data)}</div>{(data[(Own, "both")].Curve.Length > 1 ? AreaLegend : Legend)}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!).Replace($"conditions\">{Escape((string)subject["project"]!)},", $"conditions\"><a href=\"{Escape((string)subject["url"]!)}\">{Escape((string)subject["project"]!)}</a>,")}"
                 + $"<details><summary>All numbers and how they were measured</summary><h4>All runs</h4><p class=\"note\">Medians. Memory is the total of all processes that work for the agents. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data)}"
                 + $"<h4>Price on AWS</h4><p class=\"note\">{contents["machines"]!["aws"]!["name"]}, on demand in {contents["machines"]!["aws_region"]}, ${contents["machines"]!["aws"]!["hour"]} an hour on {contents["machines"]!["aws_date"]}. We multiply it by the processor time of the builds and tests. Agents are not included.</p>{Origin(passport)}</details></section>";
             cloud = Cloud(data);
@@ -288,7 +295,19 @@ internal static class Page
 
     private const string AreaLegend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>The compiler</li><li><i style=\"background:var(--mid)\"></i>MSBuild, which plans the build</li><li><i style=\"background:var(--rest)\"></i>Tests and other processes</li></ul><p class=\"note\">Height is memory over time. The test starts at the dashed line.</p>";
 
-    private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The height is the most memory all processes took together.</p>";
+    private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">Each agent has its own row. Both rows together are as high as the memory the two took; how it divides between them was not measured.</p>";
+
+    /// <summary>Агенты работают одновременно: у каждого своя строка от общего начала. Вместе строки высотой в пик памяти обоих.</summary>
+    private static string Lanes(Measured run, double x, double floor, double scale, double height)
+    {
+        var lane = (height - 3) / run.Agents.Length;
+        return string.Concat(run.Agents.Select((agent, i) =>
+        {
+            var top = floor - height + i * (lane + 3);
+            return $"<rect class=\"build\" x=\"{x:F1}\" y=\"{top:F1}\" width=\"{agent.Build * scale:F1}\" height=\"{lane:F1}\"/>"
+                + $"<rect class=\"test\" x=\"{x + agent.Build * scale:F1}\" y=\"{top:F1}\" width=\"{Math.Max(agent.Tests * scale - 2, 1):F1}\" height=\"{lane:F1}\"/>";
+        }));
+    }
 
     /// <summary>Площади друг на друге: компилятор снизу, над ним MSBuild, сверху остальное.</summary>
     private static string Areas(Measured run, double x, double floor, double width, double rise)
@@ -320,7 +339,7 @@ internal static class Page
         const double left = 140, plot = 150, frame = 100;
         var scale = (Width - left - 24) / Ways.Max(way => Shown.Sum(item => data[(way.Name, item.Step)].Seconds));
         var rise = plot / (Shown.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Megabytes).Max() * 1.1);
-        var (y, parts) = (58.0, Text(0, 20, "An agent edits one line and runs one test. This is how long it waits for the result.", "way"));
+        var (y, parts) = (58.0, Text(0, 20, "Two agents run a test at the same time. Their waiting time and memory:", "way"));
         foreach (var way in Ways)
         {
             var own = way.Name == Own;
@@ -344,9 +363,7 @@ internal static class Page
                 var others = Ways.Select(other => data[(other.Name, step)]).ToArray();
                 var index = Array.FindIndex(Ways, other => other.Name == way.Name);
                 string time = Judge([.. others.Select(o => o.Seconds)])[index], memory = Judge([.. others.Select(o => o.Megabytes)])[index];
-                parts += (run.Curve.Length > 1
-                        ? Areas(run, x, floor, width - 2, rise) + Line("tests", x + build, floor - height, x + build, floor)
-                        : $"<rect class=\"build\" x=\"{x:F1}\" y=\"{floor - height:F1}\" width=\"{build:F1}\" height=\"{height:F1}\"/><rect class=\"test\" x=\"{x + build:F1}\" y=\"{floor - height:F1}\" width=\"{width - build - 2:F1}\" height=\"{height:F1}\"/>")
+                parts += (run.Curve.Length > 1 ? Areas(run, x, floor, width - 2, rise) : Lanes(run, x, floor, scale, height))
                     + Text(x + width / 2, floor - height - 8, $"{Number(run.Megabytes / 1000, 1)} GB", "value " + memory, "middle")
                     + Line("extension", x, floor + 2, x, floor + 18) + Line("extension", end - 2, floor + 2, end - 2, floor + 18)
                     + Line("arrow", x + 1, floor + 14, end - 3, floor + 14, " marker-start=\"url(#head)\" marker-end=\"url(#head)\"")
