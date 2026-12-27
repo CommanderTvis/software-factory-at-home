@@ -1,0 +1,673 @@
+subject	case	side	run	wall_ms	cpu_ms	cpu_with_later_ms	idle_mb	jit_ms	jit_methods	gc_pause_ms
+orchard	whole	stock	1	29105	83512	0	0	0	0	0
+orchard	all projects: read	stock	1	8144	0	0	0	0	0	0
+orchard	all projects: generate	stock	1	36112	0	0	0	0	0	0
+orchard	all projects: declare	stock	1	8300	0	0	0	0	0	0
+orchard	all projects: bodies	stock	1	18000	0	0	0	0	0	0
+orchard	all projects: reference	stock	1	2996	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock	1	1084	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock	1	1492	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock	1	9740	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock	1	2732	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock	1	186	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	stock	1	177	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock	1	115	0	0	0	0	0	0
+orchard	generator PublicProgramSourceGenerator	stock	1	107	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock	1	1038	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock	1	1106	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock	1	24812	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock	1	122	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock	1	2437	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock	1	178	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock	1	237	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock	1	143	0	0	0	0	0	0
+orchard	whole	now	1	31689	107000	0	3555	36719	66451	28717
+orchard	all projects: read	now	1	8348	0	0	0	0	0	0
+orchard	all projects: generate	now	1	25252	0	0	0	0	0	0
+orchard	all projects: declare	now	1	6784	0	0	0	0	0	0
+orchard	all projects: bodies	now	1	15660	0	0	0	0	0	0
+orchard	all projects: reference	now	1	2680	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	now	1	5124	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	now	1	3484	0	0	0	0	0	0
+orchard	generator ComClassGenerator	now	1	140	0	0	0	0	0	0
+orchard	generator ComInterfaceGenerator	now	1	339	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	now	1	366	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	now	1	169	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	now	1	237	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	now	1	1119	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	now	1	1083	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	now	1	11208	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	now	1	630	0	0	0	0	0	0
+orchard	generator MetricsGenerator	now	1	239	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	now	1	2977	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	now	1	331	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	now	1	505	0	0	0	0	0	0
+orchard	whole	one thread	1	33382	100150	0	3264	33717	66463	26698
+orchard	all projects: read	one thread	1	7108	0	0	0	0	0	0
+orchard	all projects: generate	one thread	1	36684	0	0	0	0	0	0
+orchard	all projects: declare	one thread	1	5632	0	0	0	0	0	0
+orchard	all projects: bodies	one thread	1	16372	0	0	0	0	0	0
+orchard	all projects: reference	one thread	1	2624	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	one thread	1	15600	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	one thread	1	3552	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	one thread	1	508	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	one thread	1	167	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	one thread	1	148	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	one thread	1	956	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	one thread	1	1282	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	one thread	1	26713	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	one thread	1	271	0	0	0	0	0	0
+orchard	generator MetricsGenerator	one thread	1	188	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	one thread	1	2094	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	one thread	1	205	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	one thread	1	175	0	0	0	0	0	0
+orchard	whole	pgo	1	27872	93890	0	3378	101913	101675	26535
+orchard	all projects: read	pgo	1	7380	0	0	0	0	0	0
+orchard	all projects: generate	pgo	1	22500	0	0	0	0	0	0
+orchard	all projects: declare	pgo	1	7704	0	0	0	0	0	0
+orchard	all projects: bodies	pgo	1	13984	0	0	0	0	0	0
+orchard	all projects: reference	pgo	1	5108	0	0	0	0	0	0
+orchard	AdminThemeSample: reference	pgo	1	2484	0	0	0	0	0	0
+orchard	OrchardCore.Demo: generate	pgo	1	2556	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	pgo	1	3844	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	pgo	1	3444	0	0	0	0	0	0
+orchard	generator VtableIndexStubGenerator	pgo	1	105	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	pgo	1	230	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	pgo	1	129	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	pgo	1	187	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	pgo	1	1132	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	pgo	1	965	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	pgo	1	9461	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	pgo	1	162	0	0	0	0	0	0
+orchard	generator MetricsGenerator	pgo	1	180	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	pgo	1	2446	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	pgo	1	205	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	pgo	1	254	0	0	0	0	0	0
+orchard	whole	stock without PGO	1	32591	88716	0	0	0	0	0
+orchard	all projects: read	stock without PGO	1	7348	0	0	0	0	0	0
+orchard	all projects: generate	stock without PGO	1	39508	0	0	0	0	0	0
+orchard	all projects: declare	stock without PGO	1	8592	0	0	0	0	0	0
+orchard	all projects: bodies	stock without PGO	1	18628	0	0	0	0	0	0
+orchard	all projects: reference	stock without PGO	1	2560	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock without PGO	1	1348	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock without PGO	1	1596	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock without PGO	1	12444	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock without PGO	1	3432	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock without PGO	1	200	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock without PGO	1	141	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock without PGO	1	1092	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock without PGO	1	1044	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock without PGO	1	28082	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock without PGO	1	145	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock without PGO	1	2660	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock without PGO	1	204	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock without PGO	1	147	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock without PGO	1	158	0	0	0	0	0	0
+orchard	whole	stock without PGO	2	30739	84636	0	0	0	0	0
+orchard	all projects: read	stock without PGO	2	6556	0	0	0	0	0	0
+orchard	all projects: generate	stock without PGO	2	37592	0	0	0	0	0	0
+orchard	all projects: declare	stock without PGO	2	8452	0	0	0	0	0	0
+orchard	all projects: bodies	stock without PGO	2	18236	0	0	0	0	0	0
+orchard	all projects: reference	stock without PGO	2	3216	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock without PGO	2	1144	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock without PGO	2	1400	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock without PGO	2	11544	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock without PGO	2	3096	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock without PGO	2	191	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock without PGO	2	129	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock without PGO	2	975	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock without PGO	2	895	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock without PGO	2	26835	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock without PGO	2	144	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock without PGO	2	3177	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock without PGO	2	173	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock without PGO	2	151	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock without PGO	2	206	0	0	0	0	0	0
+orchard	whole	pgo	2	27185	92310	0	3293	97394	101695	25069
+orchard	all projects: read	pgo	2	6348	0	0	0	0	0	0
+orchard	all projects: generate	pgo	2	19628	0	0	0	0	0	0
+orchard	all projects: declare	pgo	2	6236	0	0	0	0	0	0
+orchard	all projects: bodies	pgo	2	13004	0	0	0	0	0	0
+orchard	all projects: reference	pgo	2	2428	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	pgo	2	3456	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	pgo	2	2972	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	pgo	2	291	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	pgo	2	267	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	pgo	2	192	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	pgo	2	1072	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	pgo	2	1533	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	pgo	2	8549	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	pgo	2	262	0	0	0	0	0	0
+orchard	generator MetricsGenerator	pgo	2	157	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	pgo	2	2210	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	pgo	2	198	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	pgo	2	196	0	0	0	0	0	0
+orchard	whole	one thread	2	32311	100760	0	3364	30060	66436	26545
+orchard	all projects: read	one thread	2	6920	0	0	0	0	0	0
+orchard	all projects: generate	one thread	2	35288	0	0	0	0	0	0
+orchard	all projects: declare	one thread	2	6908	0	0	0	0	0	0
+orchard	all projects: bodies	one thread	2	16816	0	0	0	0	0	0
+orchard	all projects: reference	one thread	2	2432	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	one thread	2	14272	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	one thread	2	3628	0	0	0	0	0	0
+orchard	generator LibraryImportGenerator	one thread	2	118	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	one thread	2	307	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	one thread	2	135	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	one thread	2	1051	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	one thread	2	829	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	one thread	2	25200	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	one thread	2	270	0	0	0	0	0	0
+orchard	generator MetricsGenerator	one thread	2	131	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	one thread	2	2619	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	one thread	2	365	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	one thread	2	172	0	0	0	0	0	0
+orchard	whole	now	2	30698	103810	0	3491	33975	66467	26603
+orchard	all projects: read	now	2	6924	0	0	0	0	0	0
+orchard	all projects: generate	now	2	25712	0	0	0	0	0	0
+orchard	all projects: declare	now	2	7332	0	0	0	0	0	0
+orchard	all projects: bodies	now	2	16992	0	0	0	0	0	0
+orchard	all projects: reference	now	2	3720	0	0	0	0	0	0
+orchard	OrchardCore.Demo: generate	now	2	3748	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	now	2	4504	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	now	2	3708	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	now	2	245	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	now	2	134	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	now	2	296	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	now	2	1143	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	now	2	914	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	now	2	10368	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	now	2	427	0	0	0	0	0	0
+orchard	generator MetricsGenerator	now	2	223	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	now	2	3114	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	now	2	258	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	now	2	261	0	0	0	0	0	0
+orchard	whole	stock	2	26623	77035	0	0	0	0	0
+orchard	all projects: read	stock	2	7228	0	0	0	0	0	0
+orchard	all projects: generate	stock	2	32996	0	0	0	0	0	0
+orchard	all projects: declare	stock	2	8076	0	0	0	0	0	0
+orchard	all projects: bodies	stock	2	15412	0	0	0	0	0	0
+orchard	all projects: reference	stock	2	2796	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock	2	1048	0	0	0	0	0	0
+orchard	OrchardCore.Contents: generate	stock	2	1088	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock	2	1440	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock	2	9072	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock	2	2556	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock	2	181	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock	2	122	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock	2	949	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock	2	1048	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock	2	22099	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock	2	124	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock	2	2661	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock	2	174	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock	2	171	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock	2	246	0	0	0	0	0	0
+orchard	whole	stock	3	27908	82080	0	0	0	0	0
+orchard	all projects: read	stock	3	7336	0	0	0	0	0	0
+orchard	all projects: generate	stock	3	35180	0	0	0	0	0	0
+orchard	all projects: declare	stock	3	7588	0	0	0	0	0	0
+orchard	all projects: bodies	stock	3	16208	0	0	0	0	0	0
+orchard	all projects: reference	stock	3	2652	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock	3	1004	0	0	0	0	0	0
+orchard	OrchardCore.Contents: generate	stock	3	1180	0	0	0	0	0	0
+orchard	OrchardCore.ContentFields: generate	stock	3	1044	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock	3	1584	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock	3	9612	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock	3	2712	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock	3	188	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock	3	122	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock	3	1161	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock	3	1072	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock	3	23344	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock	3	130	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock	3	3160	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock	3	272	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock	3	146	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock	3	143	0	0	0	0	0	0
+orchard	whole	now	3	29941	101850	0	3277	32727	66475	25686
+orchard	all projects: read	now	3	6160	0	0	0	0	0	0
+orchard	all projects: generate	now	3	21820	0	0	0	0	0	0
+orchard	all projects: declare	now	3	7412	0	0	0	0	0	0
+orchard	all projects: reference	now	3	3480	0	0	0	0	0	0
+orchard	all projects: bodies	now	3	16244	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	now	3	4532	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	now	3	3728	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	now	3	283	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	now	3	194	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	now	3	206	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	now	3	1035	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	now	3	904	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	now	3	10957	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	now	3	234	0	0	0	0	0	0
+orchard	generator MetricsGenerator	now	3	173	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	now	3	2524	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	now	3	284	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	now	3	219	0	0	0	0	0	0
+orchard	whole	one thread	3	30893	95960	0	3359	28672	66430	26265
+orchard	all projects: read	one thread	3	6516	0	0	0	0	0	0
+orchard	all projects: generate	one thread	3	37024	0	0	0	0	0	0
+orchard	all projects: declare	one thread	3	5520	0	0	0	0	0	0
+orchard	all projects: bodies	one thread	3	16272	0	0	0	0	0	0
+orchard	all projects: reference	one thread	3	3060	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	one thread	3	1004	0	0	0	0	0	0
+orchard	OrchardCore.DataPipelines: generate	one thread	3	1032	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	one thread	3	13500	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	one thread	3	3548	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	one thread	3	273	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	one thread	3	141	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	one thread	3	826	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	one thread	3	800	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	one thread	3	25916	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	one thread	3	390	0	0	0	0	0	0
+orchard	generator MetricsGenerator	one thread	3	194	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	one thread	3	2933	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	one thread	3	149	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	one thread	3	161	0	0	0	0	0	0
+orchard	whole	pgo	3	27102	89520	0	3598	96635	101492	27064
+orchard	all projects: read	pgo	3	6044	0	0	0	0	0	0
+orchard	all projects: generate	pgo	3	21416	0	0	0	0	0	0
+orchard	all projects: declare	pgo	3	6132	0	0	0	0	0	0
+orchard	all projects: bodies	pgo	3	12464	0	0	0	0	0	0
+orchard	all projects: reference	pgo	3	2860	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	pgo	3	3744	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	pgo	3	2708	0	0	0	0	0	0
+orchard	generator JSExportGenerator	pgo	3	137	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	pgo	3	205	0	0	0	0	0	0
+orchard	generator FactoryBridgeGenerator	pgo	3	103	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	pgo	3	158	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	pgo	3	865	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	pgo	3	1229	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	pgo	3	9459	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	pgo	3	189	0	0	0	0	0	0
+orchard	generator MetricsGenerator	pgo	3	126	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	pgo	3	2605	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	pgo	3	196	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	pgo	3	244	0	0	0	0	0	0
+orchard	whole	stock without PGO	3	31916	87977	0	0	0	0	0
+orchard	all projects: read	stock without PGO	3	7500	0	0	0	0	0	0
+orchard	all projects: generate	stock without PGO	3	38404	0	0	0	0	0	0
+orchard	all projects: declare	stock without PGO	3	9424	0	0	0	0	0	0
+orchard	all projects: bodies	stock without PGO	3	19072	0	0	0	0	0	0
+orchard	all projects: reference	stock without PGO	3	3352	0	0	0	0	0	0
+orchard	OrchardCore.Workflows: generate	stock without PGO	3	1224	0	0	0	0	0	0
+orchard	OrchardCore.Contents: generate	stock without PGO	3	1108	0	0	0	0	0	0
+orchard	OrchardCore.Users: generate	stock without PGO	3	1288	0	0	0	0	0	0
+orchard	OrchardCore.Tests: generate	stock without PGO	3	11892	0	0	0	0	0	0
+orchard	OrchardCore.Tests: bodies	stock without PGO	3	3084	0	0	0	0	0	0
+orchard	generator BufferConstraintsGenerator	stock without PGO	3	207	0	0	0	0	0	0
+orchard	generator MessagePackGenerator	stock without PGO	3	144	0	0	0	0	0	0
+orchard	generator ValidationsGenerator	stock without PGO	3	1094	0	0	0	0	0	0
+orchard	generator ArgumentsFromInterceptor	stock without PGO	3	1044	0	0	0	0	0	0
+orchard	generator ShapeFactoryGenerator	stock without PGO	3	27137	0	0	0	0	0	0
+orchard	generator AutoDatabaseGenerator	stock without PGO	3	146	0	0	0	0	0	0
+orchard	generator RazorSourceGenerator	stock without PGO	3	2763	0	0	0	0	0	0
+orchard	generator DomRegistrationGenerator	stock without PGO	3	275	0	0	0	0	0	0
+orchard	generator MetricsGenerator	stock without PGO	3	154	0	0	0	0	0	0
+orchard	generator XmlCommentGenerator	stock without PGO	3	164	0	0	0	0	0	0
+nopcommerce	whole	stock	1	12368	37809	0	0	0	0	0
+nopcommerce	all projects: read	stock	1	1420	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock	1	3756	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock	1	3332	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock	1	7672	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock	1	1296	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	stock	1	1044	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock	1	2884	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock	1	1852	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock	1	3568	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock	1	432	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock	1	472	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock	1	1165	0	0	0	0	0	0
+nopcommerce	whole	now	1	14260	42530	0	2736	21244	44429	10793
+nopcommerce	all projects: read	now	1	1116	0	0	0	0	0	0
+nopcommerce	all projects: generate	now	1	4584	0	0	0	0	0	0
+nopcommerce	all projects: declare	now	1	6112	0	0	0	0	0	0
+nopcommerce	all projects: reference	now	1	628	0	0	0	0	0	0
+nopcommerce	all projects: bodies	now	1	8840	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	now	1	1164	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	now	1	3412	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	now	1	2104	0	0	0	0	0	0
+nopcommerce	Nop.Tests: declare	now	1	3220	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	now	1	4356	0	0	0	0	0	0
+nopcommerce	generator LibraryImportGenerator	now	1	111	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	now	1	188	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	now	1	554	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	now	1	1540	0	0	0	0	0	0
+nopcommerce	whole	one thread	1	14341	42780	0	2623	21457	44324	11130
+nopcommerce	all projects: read	one thread	1	1412	0	0	0	0	0	0
+nopcommerce	all projects: generate	one thread	1	4568	0	0	0	0	0	0
+nopcommerce	all projects: declare	one thread	1	9240	0	0	0	0	0	0
+nopcommerce	all projects: reference	one thread	1	612	0	0	0	0	0	0
+nopcommerce	all projects: bodies	one thread	1	8608	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	one thread	1	1228	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	one thread	1	3384	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	one thread	1	2092	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Misc.Zettle: declare	one thread	1	3160	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Payments.PayPalCommerce: declare	one thread	1	3096	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	one thread	1	3836	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	one thread	1	204	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	one thread	1	557	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	one thread	1	1519	0	0	0	0	0	0
+nopcommerce	whole	pgo	1	12561	39690	0	2687	66137	63987	11254
+nopcommerce	all projects: read	pgo	1	1184	0	0	0	0	0	0
+nopcommerce	all projects: generate	pgo	1	4620	0	0	0	0	0	0
+nopcommerce	all projects: declare	pgo	1	5536	0	0	0	0	0	0
+nopcommerce	all projects: reference	pgo	1	528	0	0	0	0	0	0
+nopcommerce	all projects: bodies	pgo	1	7932	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	pgo	1	1248	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	pgo	1	3332	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	pgo	1	1444	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Misc.Zettle: declare	pgo	1	3048	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	pgo	1	3676	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	pgo	1	279	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	pgo	1	729	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	pgo	1	1280	0	0	0	0	0	0
+nopcommerce	whole	stock without PGO	1	13996	38298	0	0	0	0	0
+nopcommerce	all projects: read	stock without PGO	1	1456	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock without PGO	1	4536	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock without PGO	1	3592	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock without PGO	1	8964	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock without PGO	1	916	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	stock without PGO	1	1152	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock without PGO	1	3388	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock without PGO	1	2280	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock without PGO	1	3864	0	0	0	0	0	0
+nopcommerce	generator LibraryImportGenerator	stock without PGO	1	126	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock without PGO	1	154	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock without PGO	1	683	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock without PGO	1	1442	0	0	0	0	0	0
+nopcommerce	whole	stock without PGO	2	14596	39709	0	0	0	0	0
+nopcommerce	all projects: read	stock without PGO	2	1276	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock without PGO	2	4540	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock without PGO	2	3560	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock without PGO	2	9420	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock without PGO	2	1140	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	stock without PGO	2	1212	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock without PGO	2	3428	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock without PGO	2	2340	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock without PGO	2	4188	0	0	0	0	0	0
+nopcommerce	generator RegexGenerator	stock without PGO	2	114	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock without PGO	2	184	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock without PGO	2	682	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock without PGO	2	1445	0	0	0	0	0	0
+nopcommerce	whole	pgo	2	12596	39800	0	2640	63260	64325	10542
+nopcommerce	all projects: read	pgo	2	1340	0	0	0	0	0	0
+nopcommerce	all projects: generate	pgo	2	7588	0	0	0	0	0	0
+nopcommerce	all projects: declare	pgo	2	2872	0	0	0	0	0	0
+nopcommerce	all projects: reference	pgo	2	744	0	0	0	0	0	0
+nopcommerce	all projects: bodies	pgo	2	7572	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	pgo	2	1212	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	pgo	2	3204	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	pgo	2	1396	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Payments.PayPalCommerce: generate	pgo	2	3228	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	pgo	2	3880	0	0	0	0	0	0
+nopcommerce	generator RegexGenerator	pgo	2	150	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	pgo	2	221	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	pgo	2	714	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	pgo	2	1310	0	0	0	0	0	0
+nopcommerce	whole	one thread	2	14058	41620	0	2353	22203	44375	10496
+nopcommerce	all projects: read	one thread	2	1340	0	0	0	0	0	0
+nopcommerce	all projects: generate	one thread	2	5412	0	0	0	0	0	0
+nopcommerce	all projects: declare	one thread	2	9908	0	0	0	0	0	0
+nopcommerce	all projects: reference	one thread	2	644	0	0	0	0	0	0
+nopcommerce	all projects: bodies	one thread	2	9220	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	one thread	2	1172	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	one thread	2	3532	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	one thread	2	1660	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Tax.Avalara: declare	one thread	2	3460	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Misc.RFQ: declare	one thread	2	3460	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	one thread	2	4148	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	one thread	2	340	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	one thread	2	838	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	one thread	2	1341	0	0	0	0	0	0
+nopcommerce	whole	now	2	13834	42200	0	3080	21665	44340	11209
+nopcommerce	all projects: read	now	2	1624	0	0	0	0	0	0
+nopcommerce	all projects: generate	now	2	5404	0	0	0	0	0	0
+nopcommerce	all projects: declare	now	2	11832	0	0	0	0	0	0
+nopcommerce	all projects: reference	now	2	644	0	0	0	0	0	0
+nopcommerce	all projects: bodies	now	2	9120	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	now	2	1352	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	now	2	3596	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	now	2	1700	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Widgets.FacebookPixel: declare	now	2	2940	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Tax.Avalara: declare	now	2	3120	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Payments.PayPalCommerce: declare	now	2	3124	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	now	2	4004	0	0	0	0	0	0
+nopcommerce	generator RegexGenerator	now	2	112	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	now	2	375	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	now	2	790	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	now	2	1718	0	0	0	0	0	0
+nopcommerce	whole	stock	2	12390	38210	0	0	0	0	0
+nopcommerce	all projects: read	stock	2	1140	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock	2	3656	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock	2	3480	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock	2	7828	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock	2	976	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock	2	2760	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock	2	2416	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock	2	3376	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock	2	135	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock	2	455	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock	2	1183	0	0	0	0	0	0
+nopcommerce	whole	stock	3	12404	38631	0	0	0	0	0
+nopcommerce	all projects: read	stock	3	1300	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock	3	4592	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock	3	3048	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock	3	7532	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock	3	1236	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock	3	3356	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock	3	1772	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock	3	3472	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock	3	342	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock	3	494	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock	3	1354	0	0	0	0	0	0
+nopcommerce	whole	now	3	13999	41160	0	2442	22758	44558	10543
+nopcommerce	all projects: read	now	3	1108	0	0	0	0	0	0
+nopcommerce	all projects: generate	now	3	4636	0	0	0	0	0	0
+nopcommerce	all projects: declare	now	3	3132	0	0	0	0	0	0
+nopcommerce	all projects: reference	now	3	640	0	0	0	0	0	0
+nopcommerce	all projects: bodies	now	3	9136	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	now	3	1268	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	now	3	3628	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	now	3	1628	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	now	3	3744	0	0	0	0	0	0
+nopcommerce	generator RegexGenerator	now	3	105	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	now	3	244	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	now	3	493	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	now	3	1590	0	0	0	0	0	0
+nopcommerce	whole	one thread	3	14409	43150	0	3090	22958	44326	12106
+nopcommerce	all projects: read	one thread	3	2524	0	0	0	0	0	0
+nopcommerce	all projects: generate	one thread	3	4708	0	0	0	0	0	0
+nopcommerce	all projects: declare	one thread	3	9916	0	0	0	0	0	0
+nopcommerce	all projects: reference	one thread	3	784	0	0	0	0	0	0
+nopcommerce	all projects: bodies	one thread	3	9304	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	one thread	3	1408	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	one thread	3	3440	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	one thread	3	1660	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Misc.Zettle: declare	one thread	3	3508	0	0	0	0	0	0
+nopcommerce	Nop.Plugin.Payments.PayPalCommerce: declare	one thread	3	3588	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	one thread	3	4596	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	one thread	3	237	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	one thread	3	691	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	one thread	3	1446	0	0	0	0	0	0
+nopcommerce	whole	pgo	3	13341	42520	0	2691	65985	65118	11017
+nopcommerce	all projects: read	pgo	3	980	0	0	0	0	0	0
+nopcommerce	all projects: generate	pgo	3	4548	0	0	0	0	0	0
+nopcommerce	all projects: declare	pgo	3	2696	0	0	0	0	0	0
+nopcommerce	all projects: reference	pgo	3	528	0	0	0	0	0	0
+nopcommerce	all projects: bodies	pgo	3	8156	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	pgo	3	1140	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	pgo	3	3452	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	pgo	3	1668	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	pgo	3	3488	0	0	0	0	0	0
+nopcommerce	generator RegexGenerator	pgo	3	124	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	pgo	3	191	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	pgo	3	659	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	pgo	3	1816	0	0	0	0	0	0
+nopcommerce	whole	stock without PGO	3	14417	39480	0	0	0	0	0
+nopcommerce	all projects: read	stock without PGO	3	1584	0	0	0	0	0	0
+nopcommerce	all projects: generate	stock without PGO	3	4340	0	0	0	0	0	0
+nopcommerce	all projects: declare	stock without PGO	3	3600	0	0	0	0	0	0
+nopcommerce	all projects: bodies	stock without PGO	3	9288	0	0	0	0	0	0
+nopcommerce	all projects: reference	stock without PGO	3	932	0	0	0	0	0	0
+nopcommerce	Nop.Services: bodies	stock without PGO	3	1116	0	0	0	0	0	0
+nopcommerce	Nop.Web: generate	stock without PGO	3	3392	0	0	0	0	0	0
+nopcommerce	Nop.Web: declare	stock without PGO	3	2396	0	0	0	0	0	0
+nopcommerce	Nop.Web: bodies	stock without PGO	3	4156	0	0	0	0	0	0
+nopcommerce	generator PublicProgramSourceGenerator	stock without PGO	3	186	0	0	0	0	0	0
+nopcommerce	generator ValidationsGenerator	stock without PGO	3	503	0	0	0	0	0	0
+nopcommerce	generator RazorSourceGenerator	stock without PGO	3	1461	0	0	0	0	0	0
+wasabi	whole	stock	1	10717	35016	0	0	0	0	0
+wasabi	all projects: read	stock	1	920	0	0	0	0	0	0
+wasabi	all projects: generate	stock	1	1448	0	0	0	0	0	0
+wasabi	all projects: declare	stock	1	1212	0	0	0	0	0	0
+wasabi	all projects: bodies	stock	1	7868	0	0	0	0	0	0
+wasabi	all projects: reference	stock	1	1196	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	stock	1	2168	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	stock	1	1800	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	stock	1	2312	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	stock	1	326	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	stock	1	130	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	stock	1	203	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	stock	1	180	0	0	0	0	0	0
+wasabi	generator StaticViewLocatorGenerator	stock	1	126	0	0	0	0	0	0
+wasabi	whole	now	1	3776	13080	0	833	13457	32806	2081
+wasabi	all projects: read	now	1	420	0	0	0	0	0	0
+wasabi	all projects: generate	now	1	828	0	0	0	0	0	0
+wasabi	all projects: declare	now	1	588	0	0	0	0	0	0
+wasabi	all projects: bodies	now	1	3064	0	0	0	0	0	0
+wasabi	all projects: reference	now	1	436	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	now	1	245	0	0	0	0	0	0
+wasabi	whole	one thread	1	3772	13140	0	708	13377	30664	2157
+wasabi	all projects: read	one thread	1	680	0	0	0	0	0	0
+wasabi	all projects: generate	one thread	1	584	0	0	0	0	0	0
+wasabi	all projects: declare	one thread	1	628	0	0	0	0	0	0
+wasabi	all projects: bodies	one thread	1	2972	0	0	0	0	0	0
+wasabi	all projects: reference	one thread	1	456	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	one thread	1	117	0	0	0	0	0	0
+wasabi	whole	pgo	1	7259	25000	0	705	20797	31506	2235
+wasabi	all projects: read	pgo	1	1316	0	0	0	0	0	0
+wasabi	all projects: generate	pgo	1	2032	0	0	0	0	0	0
+wasabi	all projects: declare	pgo	1	1196	0	0	0	0	0	0
+wasabi	all projects: bodies	pgo	1	6880	0	0	0	0	0	0
+wasabi	all projects: reference	pgo	1	832	0	0	0	0	0	0
+wasabi	WalletWasabi.IntegrationTests: bodies	pgo	1	1176	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	pgo	1	2056	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	pgo	1	1532	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	pgo	1	1600	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	pgo	1	209	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	pgo	1	522	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	pgo	1	300	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	pgo	1	138	0	0	0	0	0	0
+wasabi	generator StaticViewLocatorGenerator	pgo	1	107	0	0	0	0	0	0
+wasabi	whole	stock without PGO	1	4747	16086	0	0	0	0	0
+wasabi	all projects: read	stock without PGO	1	408	0	0	0	0	0	0
+wasabi	all projects: generate	stock without PGO	1	476	0	0	0	0	0	0
+wasabi	all projects: declare	stock without PGO	1	588	0	0	0	0	0	0
+wasabi	all projects: bodies	stock without PGO	1	3508	0	0	0	0	0	0
+wasabi	all projects: reference	stock without PGO	1	480	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	stock without PGO	1	1076	0	0	0	0	0	0
+wasabi	whole	stock without PGO	2	4693	15976	0	0	0	0	0
+wasabi	all projects: read	stock without PGO	2	460	0	0	0	0	0	0
+wasabi	all projects: generate	stock without PGO	2	648	0	0	0	0	0	0
+wasabi	all projects: declare	stock without PGO	2	556	0	0	0	0	0	0
+wasabi	all projects: bodies	stock without PGO	2	3480	0	0	0	0	0	0
+wasabi	all projects: reference	stock without PGO	2	340	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	stock without PGO	2	1048	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	stock without PGO	2	130	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	stock without PGO	2	139	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	stock without PGO	2	101	0	0	0	0	0	0
+wasabi	whole	pgo	2	7002	24300	0	680	20691	32186	2231
+wasabi	all projects: read	pgo	2	1540	0	0	0	0	0	0
+wasabi	all projects: generate	pgo	2	1820	0	0	0	0	0	0
+wasabi	all projects: declare	pgo	2	2100	0	0	0	0	0	0
+wasabi	all projects: bodies	pgo	2	5888	0	0	0	0	0	0
+wasabi	all projects: reference	pgo	2	660	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	pgo	2	1864	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	pgo	2	1644	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	pgo	2	1464	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	pgo	2	318	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	pgo	2	263	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	pgo	2	207	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	pgo	2	177	0	0	0	0	0	0
+wasabi	generator StaticViewLocatorGenerator	pgo	2	129	0	0	0	0	0	0
+wasabi	whole	one thread	2	3957	13630	0	723	15489	33627	2476
+wasabi	all projects: read	one thread	2	468	0	0	0	0	0	0
+wasabi	all projects: generate	one thread	2	628	0	0	0	0	0	0
+wasabi	all projects: declare	one thread	2	804	0	0	0	0	0	0
+wasabi	all projects: bodies	one thread	2	3172	0	0	0	0	0	0
+wasabi	all projects: reference	one thread	2	368	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	one thread	2	168	0	0	0	0	0	0
+wasabi	whole	now	2	3658	12770	0	687	14460	32866	2323
+wasabi	all projects: read	now	2	364	0	0	0	0	0	0
+wasabi	all projects: generate	now	2	556	0	0	0	0	0	0
+wasabi	all projects: declare	now	2	416	0	0	0	0	0	0
+wasabi	all projects: bodies	now	2	2652	0	0	0	0	0	0
+wasabi	all projects: reference	now	2	384	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	now	2	109	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	now	2	101	0	0	0	0	0	0
+wasabi	whole	stock	2	11017	36283	0	0	0	0	0
+wasabi	all projects: read	stock	2	916	0	0	0	0	0	0
+wasabi	all projects: generate	stock	2	1612	0	0	0	0	0	0
+wasabi	all projects: declare	stock	2	1232	0	0	0	0	0	0
+wasabi	all projects: bodies	stock	2	7892	0	0	0	0	0	0
+wasabi	all projects: reference	stock	2	1192	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	stock	2	2084	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	stock	2	2092	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	stock	2	2324	0	0	0	0	0	0
+wasabi	generator RegexGenerator	stock	2	126	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	stock	2	334	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	stock	2	129	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	stock	2	255	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	stock	2	201	0	0	0	0	0	0
+wasabi	generator StaticViewLocatorGenerator	stock	2	137	0	0	0	0	0	0
+wasabi	whole	stock	3	10631	35924	0	0	0	0	0
+wasabi	all projects: read	stock	3	956	0	0	0	0	0	0
+wasabi	all projects: generate	stock	3	1328	0	0	0	0	0	0
+wasabi	all projects: declare	stock	3	1112	0	0	0	0	0	0
+wasabi	all projects: bodies	stock	3	7984	0	0	0	0	0	0
+wasabi	all projects: reference	stock	3	1196	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	stock	3	2040	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	stock	3	1944	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	stock	3	2432	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	stock	3	263	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	stock	3	128	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	stock	3	203	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	stock	3	163	0	0	0	0	0	0
+wasabi	generator StaticViewLocatorGenerator	stock	3	106	0	0	0	0	0	0
+wasabi	whole	now	3	3761	12910	0	705	14038	31049	2215
+wasabi	all projects: read	now	3	480	0	0	0	0	0	0
+wasabi	all projects: generate	now	3	588	0	0	0	0	0	0
+wasabi	all projects: declare	now	3	652	0	0	0	0	0	0
+wasabi	all projects: bodies	now	3	3032	0	0	0	0	0	0
+wasabi	all projects: reference	now	3	428	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	now	3	130	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	now	3	134	0	0	0	0	0	0
+wasabi	whole	one thread	3	3762	12880	0	688	11798	31311	2121
+wasabi	all projects: read	one thread	3	356	0	0	0	0	0	0
+wasabi	all projects: generate	one thread	3	596	0	0	0	0	0	0
+wasabi	all projects: declare	one thread	3	452	0	0	0	0	0	0
+wasabi	all projects: bodies	one thread	3	2848	0	0	0	0	0	0
+wasabi	all projects: reference	one thread	3	408	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	one thread	3	111	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	one thread	3	143	0	0	0	0	0	0
+wasabi	whole	pgo	3	7009	23890	0	878	19770	31119	2089
+wasabi	all projects: read	pgo	3	1260	0	0	0	0	0	0
+wasabi	all projects: generate	pgo	3	1808	0	0	0	0	0	0
+wasabi	all projects: declare	pgo	3	1472	0	0	0	0	0	0
+wasabi	all projects: bodies	pgo	3	5444	0	0	0	0	0	0
+wasabi	all projects: reference	pgo	3	700	0	0	0	0	0	0
+wasabi	WalletWasabi: bodies	pgo	3	1760	0	0	0	0	0	0
+wasabi	WalletWasabi.Fluent: bodies	pgo	3	1416	0	0	0	0	0	0
+wasabi	WalletWasabi.Tests: bodies	pgo	3	1372	0	0	0	0	0	0
+wasabi	generator RegexGenerator	pgo	3	100	0	0	0	0	0	0
+wasabi	generator PublicProgramSourceGenerator	pgo	3	158	0	0	0	0	0	0
+wasabi	generator ValidationsGenerator	pgo	3	164	0	0	0	0	0	0
+wasabi	generator AvaloniaNameSourceGenerator	pgo	3	390	0	0	0	0	0	0
+wasabi	generator AutoNotifyGenerator	pgo	3	359	0	0	0	0	0	0
+wasabi	generator NavigationMetaDataGenerator	pgo	3	121	0	0	0	0	0	0
+wasabi	whole	stock without PGO	3	3930	13417	0	0	0	0	0
+wasabi	all projects: read	stock without PGO	3	296	0	0	0	0	0	0
+wasabi	all projects: generate	stock without PGO	3	416	0	0	0	0	0	0
+wasabi	all projects: declare	stock without PGO	3	424	0	0	0	0	0	0
+wasabi	all projects: bodies	stock without PGO	3	3072	0	0	0	0	0	0
+wasabi	all projects: reference	stock without PGO	3	340	0	0	0	0	0	0
