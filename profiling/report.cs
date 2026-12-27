@@ -32,7 +32,11 @@ return Provenance.Run(() =>
 });
 
 /// <summary>Один способ в одном случае: медианы нескольких запусков. Tests — сколько из времени работал сам тест.</summary>
-internal sealed record Measured(double Seconds, double Fastest, double Slowest, double Runs, double Megabytes, double Processor, double Tests);
+internal sealed record Measured(double Seconds, double Fastest, double Slowest, double Runs, double Megabytes, double Processor, double Tests)
+{
+    /// <summary>Память по ходу шага из .curve.tsv: секунда от начала и мегабайты компилятора, MSBuild и остального. Пусто, если кривую не записали.</summary>
+    public (double At, double Compiler, double Msbuild, double Other)[] Curve { get; init; } = [];
+}
 
 internal static class Subject
 {
@@ -40,8 +44,11 @@ internal static class Subject
     public static Dictionary<(string Way, string Step), Measured> Load(string path, string partsPath)
     {
         var tests = Rows(partsPath).Where(row => row["tests_s"] != "").ToLookup(row => (row["way"], row["step"]), row => Number(row["tests_s"]));
+        var curve = path.Replace(".summary.tsv", ".curve.tsv");
+        var curves = (File.Exists(curve) ? Rows(curve) : []).ToLookup(row => (row["way"], row["step"]),
+            row => (Number(row["at"]), Number(row["compiler_mb"]), Number(row["msbuild_mb"]), Number(row["other_mb"])));
         return Rows(path).ToDictionary(row => (row["way"], row["step"]), row => new Measured(Number(row["seconds"]), Number(row["min"]), Number(row["max"]), Number(row["runs"]),
-            Number(row["peak_mb"]), Number(row["cpu_s"]), Median([.. tests[(row["way"], row["step"])]])));
+            Number(row["peak_mb"]), Number(row["cpu_s"]), Median([.. tests[(row["way"], row["step"])]])) { Curve = [.. curves[(row["way"], row["step"])]] });
     }
 
     /// <summary>Ноль, если значений нет: у этого способа сборка и тест не разделены.</summary>
@@ -110,7 +117,7 @@ internal static class Page
                 Console.Error.WriteLine($"{Path.GetFileName(path)}: после замера изменились {string.Join(", ", changed)}");
             var data = Subject.Load(path, split);
             body += $"<section><h2 id=\"{subject["id"]}\">{Escape((string)subject["label"]!)}</h2><h3 id=\"tests\" class=\"subtitle\">Change the code, build it, run one test</h3><p>{Escape((string)subject["about"]!).Replace("nopCommerce", $"<a href=\"{Escape((string)subject["url"]!)}\">nopCommerce</a>")}</p>{Setup}"
-                + $"<div class=\"chart\">{Bars(data)}</div>{Legend}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!).Replace($"conditions\">{Escape((string)subject["project"]!)},", $"conditions\"><a href=\"{Escape((string)subject["url"]!)}\">{Escape((string)subject["project"]!)}</a>,")}"
+                + $"<div class=\"chart\">{Bars(data)}</div>{(data[(Own, "second")].Curve.Length > 1 ? AreaLegend : Legend)}{Reading(data)}{Game(data, (string)subject["project"]!, passport, contents["machines"]!).Replace($"conditions\">{Escape((string)subject["project"]!)},", $"conditions\"><a href=\"{Escape((string)subject["url"]!)}\">{Escape((string)subject["project"]!)}</a>,")}"
                 + $"<details><summary>All numbers and how they were measured</summary><h4>All runs</h4><p class=\"note\">Medians. Memory is the total of all processes that work for the agents. Files shared by several processes are counted once. For two agents, the time is until the later answer.</p>{Table(data)}"
                 + $"<h4>Price on AWS</h4><p class=\"note\">{contents["machines"]!["aws"]!["name"]}, on demand in {contents["machines"]!["aws_region"]}, ${contents["machines"]!["aws"]!["hour"]} an hour on {contents["machines"]!["aws_date"]}. We multiply it by the processor time of the builds and tests. Agents are not included.</p>{Origin(passport)}</details></section>";
             cloud = Cloud(data);
@@ -279,7 +286,26 @@ internal static class Page
     private static string Text(double x, double y, string value, string style, string anchor = "start") =>
         $"<text class=\"{style}\" x=\"{x:F1}\" y=\"{y:F1}\" text-anchor=\"{anchor}\">{Escape(value)}</text>";
 
+    private const string AreaLegend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>The compiler</li><li><i style=\"background:var(--mid)\"></i>MSBuild, which plans the build</li><li><i style=\"background:var(--rest)\"></i>Tests and other processes</li></ul><p class=\"note\">Height is memory over time. The test starts at the dashed line.</p>";
+
     private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The height is the most memory all processes took together.</p>";
+
+    /// <summary>Площади друг на друге: компилятор снизу, над ним MSBuild, сверху остальное.</summary>
+    private static string Areas(Measured run, double x, double floor, double width, double rise)
+    {
+        var last = run.Curve[^1].At;
+        var low = run.Curve.Select(_ => 0.0).ToArray();
+        var svg = "";
+        foreach (var (style, value) in new (string, Func<(double At, double Compiler, double Msbuild, double Other), double>)[] { ("build", p => p.Compiler), ("msbuild", p => p.Msbuild), ("test", p => p.Other) })
+        {
+            var high = low.Zip(run.Curve, (under, point) => under + value(point)).ToArray();
+            var top = run.Curve.Select((point, i) => $"{x + point.At / last * width:F1},{floor - high[i] * rise:F1}");
+            var bottom = run.Curve.Select((point, i) => $"{x + point.At / last * width:F1},{floor - low[i] * rise:F1}").Reverse();
+            svg += $"<path class=\"{style}\" d=\"M{string.Join('L', top.Concat(bottom))}Z\"/>";
+            low = high;
+        }
+        return svg;
+    }
 
     /// <summary>Команды замера из profiling/tests.cs, фильтр записан коротко.</summary>
     private static readonly string[] s_stock = ["$ dotnet build", "$ dotnet test --no-build --filter CanParseRequiredProductIds"];
@@ -318,7 +344,9 @@ internal static class Page
                 var others = Ways.Select(other => data[(other.Name, step)]).ToArray();
                 var index = Array.FindIndex(Ways, other => other.Name == way.Name);
                 string time = Judge([.. others.Select(o => o.Seconds)])[index], memory = Judge([.. others.Select(o => o.Megabytes)])[index];
-                parts += $"<rect class=\"build\" x=\"{x:F1}\" y=\"{floor - height:F1}\" width=\"{build:F1}\" height=\"{height:F1}\"/><rect class=\"test\" x=\"{x + build:F1}\" y=\"{floor - height:F1}\" width=\"{width - build - 2:F1}\" height=\"{height:F1}\"/>"
+                parts += (run.Curve.Length > 1
+                        ? Areas(run, x, floor, width - 2, rise) + Line("tests", x + build, floor - height, x + build, floor)
+                        : $"<rect class=\"build\" x=\"{x:F1}\" y=\"{floor - height:F1}\" width=\"{build:F1}\" height=\"{height:F1}\"/><rect class=\"test\" x=\"{x + build:F1}\" y=\"{floor - height:F1}\" width=\"{width - build - 2:F1}\" height=\"{height:F1}\"/>")
                     + Text(x + width / 2, floor - height - 8, $"{Number(run.Megabytes / 1000, 1)} GB", "value " + memory, "middle")
                     + Line("extension", x, floor + 2, x, floor + 18) + Line("extension", end - 2, floor + 2, end - 2, floor + 18)
                     + Line("arrow", x + 1, floor + 14, end - 3, floor + 14, " marker-start=\"url(#head)\" marker-end=\"url(#head)\"")
@@ -399,7 +427,7 @@ internal static class Page
         @media(max-width:480px){body{margin-block:24px;padding-inline:16px}h1{font-size:1.625rem}.thesis{font-size:1.5rem}}
         .chart{overflow-x:auto}.bench{min-width:700px}.chart,.loads{max-width:50rem;margin-inline:auto}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
-        .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}.bench .tick{font-size:14px;fill:var(--muted)}.bench .command{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.bench circle.bg{fill:var(--bg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .extension,.bench .arrow{stroke:var(--fg);stroke-width:1}
+        .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}.bench .msbuild{fill:var(--mid)}.bench .tests{stroke:var(--fg);stroke-dasharray:4 3}.bench .tick{font-size:14px;fill:var(--muted)}.bench .command{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.bench circle.bg{fill:var(--bg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .extension,.bench .arrow{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .icon,.bench .icon.own{fill:none}
         .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}

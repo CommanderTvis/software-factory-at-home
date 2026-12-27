@@ -225,6 +225,33 @@ internal static class Rounds
         }
     }
 
+    /// <summary>
+    /// Память по ходу шага, по видам процессов: из круга со средним временем, по одной точке на полсекунды, самой высокой в ней.
+    /// Из этого рисуется площадной график отчёта.
+    /// </summary>
+    private static List<object[]> Curve(int runs, string[] ways)
+    {
+        List<object[]> rows = [];
+        foreach (var way in ways)
+        {
+            Round[] all = [.. Enumerable.Range(0, runs).Select(run => JsonSerializer.Deserialize<Round>(File.ReadAllText(FileOf(way, run)), Json.Options)!)];
+            foreach (var step in Steps)
+            {
+                var stage = all.Select(round => round.Stages.Single(s => s.Step == step)).OrderBy(s => s.End - s.Start).ElementAt(runs / 2);
+                foreach (var bucket in stage.Samples.GroupBy(sample => (int)((sample.At - stage.Start) * 2)))
+                {
+                    var sample = bucket.MaxBy(s => s.Total)!;
+                    double Sum(Func<string, bool> of) => sample.Kinds.Where(kind => of(kind.Name)).Sum(kind => kind.Bytes) / Study.Mb;
+                    bool Compiles(string name) => name is "compiler server" or "csc" or "worker" or "errors-only compiler" or "sfah daemon" or "sfah client";
+                    bool Plans(string name) => name is "MSBuild" or "MSBuild node" or "dotnet build";
+                    rows.Add([way, step, Math.Round(sample.At - stage.Start, 2), Math.Round(Sum(Compiles)), Math.Round(Sum(Plans)),
+                        Math.Round(sample.Files / Study.Mb + Sum(name => !Compiles(name) && !Plans(name)))]);
+                }
+            }
+        }
+        return rows;
+    }
+
     public static string[] Write(int runs, string[] ways)
     {
         var folder = Path.Combine(Toolchain.Repo, "profiling/results/tests");
@@ -248,10 +275,11 @@ internal static class Rounds
                 }
             }
         }
+        Table.Write(file + ".curve.tsv", ["way", "step", "at", "compiler_mb", "msbuild_mb", "other_mb"], Curve(runs, ways));
         Table.Write(file + ".summary.tsv", ["way", "step", "seconds", "min", "max", "runs", "peak_mb", "cpu_s"], summary);
         Table.Write(file + ".runs.tsv", ["way", "step", "run", "seconds", "peak_mb", "cpu_s", "steal_pct"], each);
         Table.Write(file + ".parts.tsv", ["way", "step", "run", "agent", "seconds", "build_s", "tests_s", "built_by"], parts);
         Console.Write(File.ReadAllText(file + ".summary.tsv"));
-        return [file + ".summary.tsv", file + ".runs.tsv", file + ".parts.tsv"];
+        return [file + ".summary.tsv", file + ".runs.tsv", file + ".parts.tsv", file + ".curve.tsv"];
     }
 }
