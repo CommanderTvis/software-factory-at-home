@@ -4,6 +4,39 @@ This page is built by `mise run profile:tests:doc` from `profiling/results/tests
 
 nopCommerce, one test of `src/Tests/Nop.Tests/Nop.Tests.csproj`, SDK 11.0.100, cpu Intel(R) Xeon(R) Processor @ 2.10GHz, cores 4, memory_gb 15.7, system Linux 6.18.44-fc-v5705 X64. Packages are restored before every series. Medians of 5 runs, in brackets the fastest and the slowest. With two worktrees at once the time is that of the slower one.
 
+## A full cache hit: at most 5 seconds
+
+The whole command with restore, a few fast tests, medians of 3 runs, in brackets the fastest and the slowest. `mise run profile:tests:bars` repeats this measurement. The last column is `sfah test` without the time its tests took, and the verdict is about that column: the run time of tests is no part of the bar.
+
+nopCommerce: 6 projects, 305,157 lines of C#, 791 Razor files.
+
+| Seconds | `dotnet test` | `dotnet test` after `sfah link` | `sfah test` | Without the tests | |
+|---|---:|---:|---:|---:|---|
+| Same worktree, nothing changed | 21.2 (20.2–21.7) | 20.7 (20.0–23.1) | 13.2 (12.9–14.2) | 0.3 (0.2–0.3) | met |
+| The same after the daemon was restarted |  | 21.3 (19.1–22.1) | 14.3 (13.6–16.6) | 1.2 (1.2–1.3) | met |
+| `bin` and `obj` deleted | 56.8 (54.7–64.7) | 24.5 (23.1–26.8) | 15.0 (14.4–16.1) | 1.4 (1.2–1.4) | met |
+| Another worktree with equal content | 53.5 (49.5–56.4) | 30.6 (30.4–33.7) | 23.9 (22.7–24.4) | 9.8 (8.9–10.6) | not met |
+
+Orchard Core: 199 projects, 295,366 lines of C#, 1490 Razor files.
+
+| Seconds | `dotnet test` | `dotnet test` after `sfah link` | `sfah test` | Without the tests | |
+|---|---:|---:|---:|---:|---|
+| Same worktree, nothing changed | 50.1 (47.4–56.0) | 52.0 (50.8–56.9) | 2.7 (2.4–2.9) | 1.0 (0.8–1.1) | met |
+| The same after the daemon was restarted |  | 50.3 (43.6–52.8) | 3.6 (3.3–4.1) | 1.9 (1.8–2.3) | met |
+| `bin` and `obj` deleted | 87.1 (84.0–93.3) | 58.3 (53.4–58.9) | 5.3 (4.6–5.7) | 3.4 (3.1–4.0) | met |
+| Another worktree with equal content | 91.0 (87.5–98.1) | 110.3 (101.9–120.9) | 94.2 (88.2–114.4) | 91.4 (85.3–111.4) | not met |
+
+## A clean build: at most 5 minutes
+
+An empty cache and a fresh clone, with restore and the same tests; the packages are already downloaded. The last column assumes that time grows in proportion to the lines of C# and shows how many would take 5 minutes with `sfah test`.
+
+| Seconds | `dotnet test` | `dotnet test` after `sfah link` | `sfah test` | CPU seconds, `sfah test` | Lines for 5 minutes |
+|---|---:|---:|---:|---:|---:|
+| nopCommerce | 106.4 (100.5–106.6) | 69.0 (68.1–82.8) | 78.2 (70.2–78.5) | 205 | 1410 thousand |
+| Orchard Core | 165.3 (161.7–170.7) | 146.6 (144.1–152.4) | 172.9 (151.9–176.9) | 533 | 518 thousand |
+
+## An edit and one test
+
 | Seconds | `dotnet test` | `dotnet build`, then `dotnet test --no-build` | `dotnet test` after `sfah link` | `sfah test` |
 |---|---:|---:|---:|---:|
 | First worktree, nothing built | 92.5 (86.6–104.5) | 95.7 (87.8–100.7) | 63.6 (60.7–65.4) | 70.8 (68.4–74.0) |

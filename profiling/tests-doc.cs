@@ -25,10 +25,12 @@ return Provenance.Run(() =>
     var results = Path.Combine(Provenance.Root, "profiling/results/tests");
     string[] data = [.. new[] { ".summary.tsv", ".runs.tsv", ".parts.tsv" }.Select(end => Path.Combine(results, "nopcommerce" + end))];
     var survey = Path.Combine(results, "survey.tsv");
+    var barsFile = Path.Combine(results, "bars.tsv");
     var passport = Provenance.Load(data);
+    var limits = Provenance.Load(barsFile);
     var other = Provenance.Load(survey);
-    var text = Document(Table.Read(data[0]), Table.Read(data[2]), Table.Read(survey), passport["sessions"]![0]!);
-    foreach (var old in Provenance.Outdated(passport).Union(Provenance.Outdated(other)))
+    var text = Document(Table.Read(data[0]), Table.Read(data[2]), Table.Read(survey), passport["sessions"]![0]!, Bars(Table.Read(barsFile), Table.Read(Path.Combine(results, "bars.sizes.tsv"))));
+    foreach (var old in Provenance.Outdated(passport).Union(Provenance.Outdated(other)).Union(Provenance.Outdated(limits)))
         Console.WriteLine($"после замера изменилось: {old}");
     var document = Path.Combine(Provenance.Root, "docs/test-command-times.md");
     if (args.Length == 0)
@@ -38,7 +40,7 @@ return Provenance.Run(() =>
     Console.WriteLine(args.Length == 0 ? document : "документ соответствует данным");
 });
 
-string Document(List<Dictionary<string, string>> summary, List<Dictionary<string, string>> parts, List<Dictionary<string, string>> survey, System.Text.Json.Nodes.JsonNode session)
+string Document(List<Dictionary<string, string>> summary, List<Dictionary<string, string>> parts, List<Dictionary<string, string>> survey, System.Text.Json.Nodes.JsonNode session, string bars)
 {
     double Of(string way, string step, string column) => Numbers.Parse(summary.Single(row => row["way"] == way && row["step"] == step)[column]);
     double Part(string way, string step, string column) => Numbers.Median(parts.Where(row => row["way"] == way && row["step"] == step).Select(row => Numbers.Parse(row[column])));
@@ -61,6 +63,9 @@ string Document(List<Dictionary<string, string>> summary, List<Dictionary<string
     Line();
     var machine = session["machine"]!.AsObject();
     Line($"nopCommerce, one test of `{session["target"]}`, SDK {session["sdk"]}, {string.Join(", ", machine.Select(pair => $"{pair.Key} {pair.Value}"))}. Packages are restored before every series. Medians of {runs} runs, in brackets the fastest and the slowest. With two worktrees at once the time is that of the slower one.");
+    Line();
+    text.Append(bars);
+    Line("## An edit and one test");
     Line();
     Grid("Seconds", (way, step) => $"{Of(way, step, "seconds"):F1} ({Of(way, step, "min"):F1}–{Of(way, step, "max"):F1})");
     Grid("CPU seconds", (way, step) => $"{Of(way, step, "cpu_s"):F0}");
@@ -105,4 +110,48 @@ string Document(List<Dictionary<string, string>> summary, List<Dictionary<string
         Line();
     }
     return text.ToString().TrimEnd('\n') + "\n";
+}
+
+string Bars(List<Dictionary<string, string>> rows, List<Dictionary<string, string>> sizes)
+{
+    (string Id, string Name)[] sides = [("dotnet-test", "`dotnet test`"), ("sfah-link", "`dotnet test` after `sfah link`"), ("sfah-test", "`sfah test`")];
+    (string Id, string Name)[] cases =
+    [
+        ("same", "Same worktree, nothing changed"), ("restarted", "The same after the daemon was restarted"), ("deleted", "`bin` and `obj` deleted"), ("other", "Another worktree with equal content"),
+    ];
+    (string Id, string Name)[] subjects = [("nopcommerce", "nopCommerce"), ("orchard", "Orchard Core")];
+    double[] Of(string subject, string way, string step, string column) => [.. rows.Where(row => row["subject"] == subject && row["way"] == way && row["step"] == step).Select(row => Numbers.Parse(row[column]))];
+    double[] Beyond(string subject, string step) => [.. Of(subject, "sfah-test", step, "seconds").Zip(Of(subject, "sfah-test", step, "tests_s"), (all, tests) => all - tests)];
+    string Cell(double[] values) => values.Length == 0 ? "" : $"{Numbers.Median(values):F1} ({values.Min():F1}–{values.Max():F1})";
+    var runs = rows.Max(row => int.Parse(row["run"], CultureInfo.InvariantCulture));
+    var text = new StringBuilder();
+    void Line(string line = "") => text.Append(line).Append('\n');
+    Line("## A full cache hit: at most 5 seconds");
+    Line();
+    Line($"The whole command with restore, a few fast tests, medians of {runs} runs, in brackets the fastest and the slowest. `mise run profile:tests:bars` repeats this measurement. The last column is `sfah test` without the time its tests took, and the verdict is about that column: the run time of tests is no part of the bar.");
+    Line();
+    foreach (var (subject, name) in subjects)
+    {
+        var size = sizes.Single(row => row["subject"] == subject);
+        Line($"{name}: {size["projects"]} projects, {int.Parse(size["cs_lines"], CultureInfo.InvariantCulture):N0} lines of C#, {size["cshtml_files"]} Razor files.");
+        Line();
+        Line($"| Seconds | {string.Join(" | ", sides.Select(side => side.Name))} | Without the tests | |");
+        Line("|---|---:|---:|---:|---:|---|");
+        foreach (var step in cases)
+            Line($"| {step.Name} | {string.Join(" | ", sides.Select(side => Cell(Of(subject, side.Id, step.Id, "seconds"))))} | {Cell(Beyond(subject, step.Id))} | {(Numbers.Median(Beyond(subject, step.Id)) <= 5 ? "met" : "not met")} |");
+        Line();
+    }
+    Line("## A clean build: at most 5 minutes");
+    Line();
+    Line("An empty cache and a fresh clone, with restore and the same tests; the packages are already downloaded. The last column assumes that time grows in proportion to the lines of C# and shows how many would take 5 minutes with `sfah test`.");
+    Line();
+    Line($"| Seconds | {string.Join(" | ", sides.Select(side => side.Name))} | CPU seconds, `sfah test` | Lines for 5 minutes |");
+    Line("|---|---:|---:|---:|---:|---:|");
+    foreach (var (subject, name) in subjects)
+    {
+        var lines = Numbers.Parse(sizes.Single(row => row["subject"] == subject)["cs_lines"]);
+        Line($"| {name} | {string.Join(" | ", sides.Select(side => Cell(Of(subject, side.Id, "clean", "seconds"))))} | {Numbers.Median(Of(subject, "sfah-test", "clean", "cpu_s")):F0} | {lines * 300 / Numbers.Median(Beyond(subject, "clean")) / 1000:F0} thousand |");
+    }
+    Line();
+    return text.ToString();
 }
