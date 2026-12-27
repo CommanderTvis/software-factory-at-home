@@ -156,14 +156,15 @@ internal static class Document
         foreach (var row in planted.OrderBy(row => row[1], StringComparer.Ordinal))
             Line($"| `{row[1]}` | {row[0]} |");
         Line("");
-        Clean(Line, table("clean.tsv"));
+        string[] full = ["first", "no-obj", "worktree", "branch", "commit"];
+        Clean(Line, table("clean.tsv"), [.. full.SelectMany(one => Of(big.Runs, "stock", one)).Select(run => run.Total)]);
         return text.ToString();
     }
 
     /// <summary>Требование к чистой сборке с пустым хранилищем, секунды.</summary>
     private const double CleanLimit = 300;
 
-    private static void Clean(Action<string> line, string[][] rows)
+    private static void Clean(Action<string> line, string[][] rows, double[] others)
     {
         var sizes = rows.GroupBy(row => int.Parse(row[0])).OrderBy(group => group.Key)
             .Select(group => (Projects: int.Parse(group.First()[1]), Lines: int.Parse(group.First()[2]), Step: group.ToDictionary(row => row[3], row => double.Parse(row[4])))).ToList();
@@ -184,6 +185,10 @@ internal static class Document
         var projects300 = large.Projects + (lines300 - large.Lines) * (large.Projects - small.Projects) / (large.Lines - small.Lines);
         Claim(slope > 0, "время растёт с размером");
         line($"A straight line through the smallest and the largest size crosses {CleanLimit / 60:0} minutes at about {Math.Round(lines300 / 5000) * 5000:N0} lines in {Math.Round(projects300 / 5) * 5:0} projects. {(Whole(large.Step) <= CleanLimit ? "The stand-in is within the limit." : $"The stand-in itself needs {Whole(large.Step):0} s: it is over the limit by {Whole(large.Step) - CleanLimit:0} s, and the store does not change that.")}");
+        line("");
+        double[] all = [.. others, Whole(large.Step)];
+        Claim(all.Max() - all.Min() > 60, "разброс полных сборок велик");
+        line($"Both numbers are rough. The {all.Length} full stock builds of the stand-in on this page took from {all.Min():0} to {all.Max():0} s, and only this table starts each build with a new compiler server. So the stand-in is near the limit, not clearly on one side of it. One run also cannot show what filling the store adds to a build.");
         line("");
         line("What stands in the way at the largest size, longest first. The parts of ILC come from a second run of it with clocks inside; its object file was the same to the byte.");
         line("");
