@@ -244,8 +244,10 @@ internal sealed class Session : IDisposable
         }
         Shell.Delete(results);
         Shell.Copy(dependencies, results);
-        // Сохранённые корни тоже готовая работа: с ними «первая проверка» не компилирует, а поднимает корень прошлого прогона.
+        // Сохранённые корни и переносимые записи тоже готовая работа: с ними «первая проверка» и «первая сборка» не компилируют,
+        // а поднимают то, что оставил прошлый прогон.
         Shell.Delete(Path.Combine(home, "cache/roots"));
+        Shell.Delete(Path.Combine(home, "cache/movable"));
     }
 
     /// <summary>Запускает демон с пустым кэшем результатов и возвращает способ найти его воркер.</summary>
