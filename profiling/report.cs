@@ -90,7 +90,7 @@ internal static class Page
     ];
 
     /// <summary>На графике только два случая: обычная правка и новый worktree. Остальные есть в таблице.</summary>
-    private static readonly (string Step, string Title)[] Shown = [("second", "Agent 2 joins in a new worktree"), ("both-again", "both agents change a line")];
+    private static readonly (string Step, string Title)[] Shown = [("second", "first edit in a new worktree"), ("both-again", "next edit, both agents at once")];
 
     private static readonly (string Step, string Title)[] Steps =
     [
@@ -290,12 +290,13 @@ internal static class Page
         const double left = 190, plot = 150, frame = 124;
         var scale = (Width - left - 24) / Ways.Max(way => Shown.Sum(item => data[(way.Name, item.Step)].Seconds));
         var rise = plot / (Shown.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Megabytes).Max() * 1.1);
-        var (y, parts) = (20.0, "");
+        var (y, parts) = (58.0, Text(0, 20, "An agent edits one line and runs a test. This is how long it waits for the result.", "way"));
         foreach (var way in Ways)
         {
             var own = way.Name == Own;
             double top = y + 46, floor = top + plot, middle = top + plot / 2, x = left;
             parts += Text(0, y, way.Title, own ? "way own" : "way")
+                + Text(left, y + 34, own ? "the agent runs: sfah test" : "the agent runs: dotnet build, then dotnet test", "label")
                 + $"<rect class=\"process{(own ? " own" : "")}\" x=\"{frame:F1}\" y=\"{y + 12:F1}\" width=\"{left + Shown.Sum(item => data[(way.Name, item.Step)].Seconds) * scale + 16 - frame:F1}\" height=\"{plot + 100:F0}\" rx=\"6\"/>";
             foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
             {
