@@ -993,7 +993,9 @@ fn bodies_bound_ahead_of_a_generator_change_nothing() {
             };
             write(
                 &format!("Root/Many/File{i:02}.cs"),
-                &format!("using System.Text;\n\nnamespace Many;\n\ninternal sealed class File{i:02}\n{{\n    {body}\n}}\n"),
+                &format!(
+                    "using System.Text;\n\nnamespace Many;\n\ninternal sealed class File{i:02}\n{{\n    {body}\n}}\n"
+                ),
             );
         }
         // Текст предупреждения — сам список, поэтому он сравнивается целиком.
