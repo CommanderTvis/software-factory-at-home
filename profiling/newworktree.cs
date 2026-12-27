@@ -122,7 +122,7 @@ void Prepare()
         var from = timing.Groups["from"].Value.Trim();
         cached += from == "кэш" ? 1 : 0;
         bodies += from == "тела" ? 1 : 0;
-        full += from == "" && timing.Groups["name"].Value != "план проектов" ? 1 : 0;
+        full += from == "" && !timing.Groups["name"].Value.StartsWith("план проектов", StringComparison.Ordinal) ? 1 : 0;
     }
     return (answer.Seconds, answer.Code, diagnostics, notes, cached, bodies, full);
 }
