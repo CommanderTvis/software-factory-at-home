@@ -91,15 +91,14 @@ internal sealed class CompilerHost
         return _solutions.Verify(request, cancellationToken);
     }
 
+    /// <summary>Пока ответа ждут, отложенная работа не начинается.</summary>
+    public Later.Pause Pause() => _later.Begin();
+
     /// <summary>Сборка файлов для тестов без MSBuild.</summary>
     public OutputBuilder Outputs { get; }
 
     /// <summary>Ключ всех входов компиляции или null, если повторить её нельзя.</summary>
     public string? KeyOf(Request request) => _results.GetKey(request.Args, ParseArguments(request), request)?.Value;
-
-    /// <summary>Готов ли результат этих же входов, здесь или в другом worktree.</summary>
-    public bool IsReady(Request request) => _results.GetKey(request.Args, ParseArguments(request), request) is { } key
-        && (_results.Has(key) || key.Movable is not null && _relocator.Find(key.Movable) is { Refusal: null });
 
     private CSharpCommandLineArguments ParseArguments(Request request) => CSharpCommandLineParser.Default.Parse(request.Args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
 

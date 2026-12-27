@@ -74,6 +74,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
         busy.Wait(cancellationToken);
         try
         {
+            using var pause = host.Pause();
             return work();
         }
         finally
