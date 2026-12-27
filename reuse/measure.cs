@@ -55,9 +55,9 @@ return Provenance.Run(() =>
     foreach (var (name, assembly) in corpora)
     {
         var (plan, directory) = Plan(Path.Combine(work, "capture", name is "cs" or "core" ? "roslyn" : name), assembly);
-        var sources = File.ReadLines(plan).Count(line => line.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || line.EndsWith(".cs\"", StringComparison.OrdinalIgnoreCase));
+        var sources = File.ReadLines(plan).Count(line => line.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(line, "^[/-][a-z]+:"));
         files.Add(($"files {name}", $"{sources}"));
-        var reference = File.ReadLines(plan).Select(line => Regex.Match(line, $@"^[/-]r(?:eference)?:""?(.*?{Regex.Escape(Dependency)}\.dll)""?$")).FirstOrDefault(m => m.Success)?.Groups[1].Value
+        var reference = File.ReadLines(plan).Select(line => Regex.Match(line, $@"^[/-]r(?:eference)?:(.*[/\\]{Regex.Escape(Dependency)}\.dll)$")).FirstOrDefault(m => m.Success)?.Groups[1].Value
             ?? throw new Refusal($"{assembly}: нет ссылки на {Dependency}");
         var next = Path.Combine(work, "next", name, Dependency + ".dll");
         Directory.CreateDirectory(Path.GetDirectoryName(next)!);
@@ -87,11 +87,17 @@ return Provenance.Run(() =>
         [("sdk", Toolchain.Sdk), ("dependency", Dependency), .. files], code));
 });
 
-// Командная строка сборки этой сборки и папка, от которой в ней пути.
+// Командная строка компиляции этой сборки, по аргументу в строке, и папка, от которой в ней пути.
 static (string Plan, string Directory) Plan(string capture, string assembly)
 {
-    var found = System.IO.Directory.GetDirectories(capture).Where(folder => File.ReadLines(Path.Combine(folder, "args.rsp"))
-        .Any(line => Regex.IsMatch(line.Trim('"'), $@"^[/-]out:.*[/\\""]{Regex.Escape(assembly)}\.dll""?$"))).ToArray();
-    return found is [var folder] ? (Path.Combine(folder, "args.rsp"), File.ReadAllText(Path.Combine(folder, "cwd")).Trim())
-        : throw new Refusal($"{assembly}: перехвачено компиляций {found.Length}, нужна одна");
+    var found = System.IO.Directory.GetDirectories(capture).Select(folder => (Folder: folder, Arguments: Split(File.ReadAllText(Path.Combine(folder, "args.rsp")))))
+        .Where(c => c.Arguments.Any(a => Regex.IsMatch(a, $@"^[/-]out:(.*[/\\])?{Regex.Escape(assembly)}\.dll$"))).ToArray();
+    if (found is not [var (folder, arguments)])
+        throw new Refusal($"{assembly}: перехвачено компиляций {found.Length}, нужна одна");
+    var plan = Path.Combine(folder, "plan.rsp");
+    File.WriteAllLines(plan, arguments);
+    return (plan, File.ReadAllText(Path.Combine(folder, "cwd")).Trim());
 }
+
+// MSBuild пишет файл ответов в одну строку: аргументы разделены пробелами, кавычки держат пробел внутри аргумента.
+static string[] Split(string line) => [.. Regex.Matches(line, """(?:"[^"]*"|[^\s"])+""").Select(m => m.Value.Replace("\"", ""))];
