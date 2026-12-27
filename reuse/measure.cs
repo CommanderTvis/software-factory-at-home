@@ -41,7 +41,7 @@ return Provenance.Run(() =>
 
     Toolchain.PrepareRoslyn();
     Toolchain.BuildAndCapture(Path.Combine(work, "capture/roslyn"), Path.Combine(Toolchain.RoslynSource, "src/roslyn/src/Compilers/CSharp/Portable"), "Microsoft.CodeAnalysis.CSharp.csproj",
-        Path.Combine(work, "roslyn.log"), ["-m:1", "-noAutoResponse", .. Toolchain.RoslynProperties, $"-p:CompilerObj={work}/obj/roslyn", "-o", $"{work}/out/roslyn"]);
+        Path.Combine(work, "roslyn.log"), ["-m:1", "-noAutoResponse", .. Toolchain.RoslynProperties, $"-p:CompilerObj={work}/obj/roslyn", "-p:EmitCompilerGeneratedFiles=true", "-o", $"{work}/out/roslyn"]);
     foreach (var clone in clones)
     {
         var folder = Path.Combine(work, "subjects", clone.Name);
@@ -72,6 +72,8 @@ return Provenance.Run(() =>
             Console.WriteLine($"{assembly}, {side}");
             var log = Shell.Output("dotnet", [meter, "rows", plan, "all", "--dir", directory, "--next", next, "--dump", dump, .. side == "before" ? new[] { "--today" } : []]);
             Console.Write(log);
+            if (log.Contains("в корне ошибки", StringComparison.Ordinal))
+                throw new Refusal($"{assembly}: корень не компилируется без ошибок, числа были бы не о переиспользовании");
             Shell.Run("dotnet", [meter, "heap", dump, "--rows", rows]);
             File.Delete(dump);
             var repeated = Regex.Matches(log, @"^([a-z-]+): [\d.,]+ с, повторено файлов (\d+)", RegexOptions.Multiline).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
@@ -95,8 +97,11 @@ static (string Plan, string Directory) Plan(string capture, string assembly)
     if (found is not [var (folder, arguments)])
         throw new Refusal($"{assembly}: перехвачено компиляций {found.Length}, нужна одна");
     var plan = Path.Combine(folder, "plan.rsp");
-    File.WriteAllLines(plan, arguments);
-    return (plan, File.ReadAllText(Path.Combine(folder, "cwd")).Trim());
+    var directory = File.ReadAllText(Path.Combine(folder, "cwd")).Trim();
+    // Измеритель не запускает генераторы, поэтому их файлы встают в план обычными исходниками.
+    var generated = arguments.Select(a => Regex.Match(a, "^[/-]generatedfilesout:(.+)$")).FirstOrDefault(m => m.Success) is { } found2 ? Path.GetFullPath(found2.Groups[1].Value, directory) : "";
+    File.WriteAllLines(plan, [.. arguments, .. System.IO.Directory.Exists(generated) ? System.IO.Directory.GetFiles(generated, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : []]);
+    return (plan, directory);
 }
 
 // MSBuild пишет файл ответов в одну строку: аргументы разделены пробелами, кавычки держат пробел внутри аргумента.
