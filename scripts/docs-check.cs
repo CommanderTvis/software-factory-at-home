@@ -15,6 +15,7 @@
     ("kotlin:report", "docs/kotlinc-worktrees.md, kotlin/results.md", ["--check"]),
     ("profile:areas:doc", "profiling/AREAS.md", ["--check"]),
     ("profile:firstcheck:report", "docs/first-check.md", ["--check"]),
+    ("profile:linkbuild:report", "profiling/LINKBUILD.md", ["--check"]),
     ("profile:memory", "docs/memory-profile.md", ["check"]),
     ("profile:noedit:report", "docs/macos.md", ["--check"]),
     ("profile:startup:report", "docs/precompiled-roslyn.md", ["--check"]),
