@@ -147,7 +147,9 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
     }
 
     /// <param name="filter">null — весь проект вместе с точкой входа и неиспользуемыми полями.</param>
-    internal static void Bind(CSharpCompilation compilation, Predicate<Symbol>? filter, BindingDiagnosticBag bodies, CancellationToken cancellationToken)
+    /// <param name="isBroken">В созданных файлах есть ошибки разбора: тела связываются, но не понижаются, как у csc.</param>
+    internal static void Bind(
+        CSharpCompilation compilation, Predicate<Symbol>? filter, BindingDiagnosticBag bodies, CancellationToken cancellationToken, bool isBroken = false)
     {
         var module = (PEModuleBuilder?)compilation.CreateModuleBuilder(
             EmitOptions.Default, debugEntryPoint: null, sourceLinkStream: null, embeddedTexts: null, manifestResources: null,
@@ -155,7 +157,7 @@ internal record ProjectCheck(CSharpCompilation Compilation, RawDiagnostics Raw, 
         if (module is null)
             return;
         MethodCompiler.CompileMethodBodies(
-            compilation, module, emittingPdb: false, hasDeclarationErrors: false, emitMethodBodies: false, bodies, filterOpt: filter, cancellationToken);
+            compilation, module, emittingPdb: false, hasDeclarationErrors: isBroken, emitMethodBodies: false, bodies, filterOpt: filter, cancellationToken);
         module.CompilationFinished();
     }
 

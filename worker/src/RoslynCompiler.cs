@@ -404,7 +404,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         }
         else if (Base is null)
         {
-            var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, Declared, cancellationToken, generated);
+            var root = RootCheck.Run(final, isRoot: _isPlain && Inputs is not null, Declared, cancellationToken);
             Refusal ??= root.Unfit is "" ? null : root.Unfit;
             result = root with { IncludedNames = Inputs?.IncludedNames ?? [] };
         }

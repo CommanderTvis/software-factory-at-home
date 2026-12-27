@@ -39,27 +39,29 @@ internal sealed record RootCheck(
 
     /// <param name="isRoot">false, если по этой проверке никто не будет проверять другие: записи зависимостей тогда не нужны.</param>
     /// <param name="declared">Вызывается, когда объявления проверены и в них нет ошибок, до проверки тел.</param>
-    /// <param name="generated">Деревья генераторов. Их ошибки разбора, как и у csc, не отменяют проверку тел.</param>
     public static RootCheck Run(
-        CSharpCompilation compilation, bool isRoot = true, Action<ProjectCheck>? declared = null, CancellationToken cancellationToken = default,
-        ImmutableArray<SyntaxTree> generated = default)
+        CSharpCompilation compilation, bool isRoot = true, Action<ProjectCheck>? declared = null, CancellationToken cancellationToken = default)
     {
         var trace = isRoot ? new CheckTrace() : null;
         compilation.CheckTrace = trace;
         var parsed = Collect(compilation, CompilationStage.Parse, cancellationToken);
         var found = Collect(compilation, CompilationStage.Declare, cancellationToken);
-        var isBroken = HasErrors(parsed);
-        var isWritten = isBroken && HasErrors(parsed.WhereAsArray(d => generated.IsDefault || d.Location.SourceTree is not { } tree || !generated.Contains(tree)));
-        if (isWritten || HasErrors(found))
+        if (HasErrors(parsed) || HasErrors(found))
         {
             // Дальше csc не идёт, а понижение тел рассчитывает на верные объявления. Корнем такая проверка не станет.
             compilation.CheckTrace = null;
-            return new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace);
+            var broken = RawDiagnostics.Empty with { Parsed = parsed, Declared = found };
+            // До ошибок разбора в авторских файлах дело здесь не доходит, а об ошибках в созданных csc узнаёт вместе с телами и сообщает и те, и другие.
+            if (!HasErrors(found))
+            {
+                var others = NewBag();
+                Bind(compilation, filter: null, others, cancellationToken, isBroken: true);
+                broken = broken with { Bodies = Free(others) };
+            }
+            return new RootCheck(compilation, broken, s_noTraces, s_noTrace);
         }
         var attributes = (Hidden.NeededAttributes(compilation), Hidden.UsesNullable(compilation));
-        // Проект с ошибкой разбора сборки для зависимых не даст.
-        if (!isBroken)
-            declared?.Invoke(new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace) { _attributes = attributes });
+        declared?.Invoke(new RootCheck(compilation, RawDiagnostics.Empty with { Parsed = parsed, Declared = found }, s_noTraces, s_noTrace) { _attributes = attributes });
         var bodies = NewBag();
         Bind(compilation, filter: null, bodies, cancellationToken);
         // Дальше хватает имён, а запись держит символы. Обращения из документации к телам не относятся.
@@ -90,13 +92,11 @@ internal sealed record RootCheck(
     public static ProjectCheck Repeat(CSharpCompilation compilation, IReadOnlySet<string> files, bool isDeclared, CancellationToken cancellationToken)
     {
         var raw = RawDiagnostics.Empty with { Parsed = Collect(compilation, CompilationStage.Parse, cancellationToken) };
-        if (HasErrors(raw.Parsed))
-            return new ProjectCheck(compilation, raw, Repeated: 0, SameReference: false);
         if (isDeclared)
             return new ProjectCheck(compilation, raw with { Declared = Collect(compilation, CompilationStage.Declare, cancellationToken) }, Repeated: 0, SameReference: false);
         var bodies = NewBag();
         Bind(compilation, symbol => symbol is not NamedTypeSymbol type || type.ContainingType is not null || Surface.Files(type).Any(tree => files.Contains(tree.FilePath)),
-            bodies, cancellationToken);
+            bodies, cancellationToken, isBroken: HasErrors(raw.Parsed));
         return new ProjectCheck(compilation, raw with { Bodies = Free(bodies) }, files.Count, SameReference: false);
     }
 

@@ -1,0 +1,41 @@
+{
+  "Sdk": "10.0.404",
+  "Target": "Shop.slnx",
+  "Seed": 5,
+  "Difference": {
+    "Kind": "другие диагностики",
+    "Against": "стоковый csc",
+    "Missing": [
+      "{root}/Core/Rules.cs(10,22): error CS1061: 'Order' does not contain a definition for 'Lines' and no accessible extension method 'Lines' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assembly reference?)",
+      "{root}/Core/Rules.cs(12,18): error CS0103: The name 'Limits' does not exist in the current context",
+      "{root}/Core/Rules.cs(14,18): error CS0103: The name 'Limits' does not exist in the current context",
+      "{root}/Core/Rules.cs(17,34): error CS1061: 'Order' does not contain a definition for 'Comment' and no accessible extension method 'Comment' accepting a first argument of type 'Order' could be found (are you missing a using directive or an assembly reference?)",
+      "{root}/Core/Rules.cs(17,54): error CS0103: The name 'Limits' does not exist in the current context",
+      "{root}/Core/Rules.cs(27,18): warning CS0169: The field 'Counter.closed' is never used",
+      "{root}/Core/Rules.cs(30,25): warning CS0649: Field 'Counter.Opened' is never assigned to, and will always have its default value 0",
+      "{root}/Core/Rules.cs(32,32): error CS0103: The name 'Limits' does not exist in the current context",
+      "{root}/Core/Rules.cs(9,9): error CS0103: The name 'Pricing' does not exist in the current context"
+    ],
+    "Extra": [],
+    "Ids": [
+      "CS0103",
+      "CS0169",
+      "CS0649",
+      "CS1061"
+    ],
+    "Signature": "другие диагностики, стоковый csc, CS0103 CS0169 CS0649 CS1061"
+  },
+  "Steps": [
+    {
+      "Round": 0,
+      "Tree": 0,
+      "Kind": "состояние",
+      "Note": "полная проверка",
+      "Commit": false,
+      "RaceMs": 0,
+      "Build": false,
+      "Folder": "steps/01-tree0",
+      "RestartMs": null
+    }
+  ]
+}
