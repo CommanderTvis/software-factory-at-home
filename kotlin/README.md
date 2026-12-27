@@ -4,6 +4,8 @@ How much of the Kotlin compiler's work can be reused between git worktrees of on
 
 The worker is part of Software Factory at Home: `sfah check` uses it. Everything else here measures and tests it. It needs no compiler patches.
 
+It accepts Kotlin 2.4 and newer. A build with an older compiler goes to Gradle.
+
 ## Commands
 
 | Command | What it does |
@@ -11,6 +13,8 @@ The worker is part of Software Factory at Home: `sfah check` uses it. Everything
 | `mise run kotlin:check -- <worktree>` | Checks a Kotlin/JVM project with the worker alone, without the daemon. The worker stays running; `-- --stop` ends it. Exit code 2 means "not supported, run Gradle" |
 | `mise run kotlin:verify` | Applies a series of edits in three worktrees and compares every answer with a clean Gradle build, then repeats it with each planted bug. The worker is restarted on the way and its states on disk are damaged |
 | `mise run kotlin:verify-cli` | Compares the built `sfah check` with a clean Gradle build: restarts, damaged states, refusals, C# next to Kotlin |
+| `mise run kotlin:traps` | Runs the cases where the worker once answered wrongly, one file each in `traps/`. The answer has to match a clean Gradle build or be a refusal. `-- --only <name>` runs one; about a quarter of an hour for all |
+| `mise run kotlin:plugins` | Measures what the compiler plugin rule below costs on the service project. Linux with cgroup v1 and root |
 | `mise run kotlin:coverage` | Counts how many popular projects each refusal hits |
 | `mise run kotlin:measure` | Repeats the measurement, several hours. Linux x64 with cgroup v1, root and 16 GB |
 
@@ -33,6 +37,7 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 ## Where the incremental answer is not trusted
 
 - When it finds errors, the incremental compiler stops after the first round and may miss some. The caller either gets these first errors with a mark that the list may be incomplete, or asks for the full list, and then the module is compiled whole. An edit inside function bodies cannot break other files, so its list is always full.
+- It follows what the compiler itself reads, not what compiler plugins look at in other files. In a module with compiler plugins, an edit that other files can see compiles the module whole. An edit inside function bodies stays incremental. The cost is in [results.md](results.md#compiler-plugins-and-edits-other-files-can-see).
 - It prints warnings only for the files it recompiled. The worker keeps the others from the earlier state.
 - If a library file is replaced under the same name, a new compiler instance is started: the old one keeps the previous file open.
 - If a source changes while it is being compiled, the answer is thrown away and the check starts again.
@@ -40,6 +45,15 @@ Clones, JDKs and caches go to `~/.cache/sfah-kotlin`; `SFAH_KOTLIN_WORK` moves t
 ## What still goes to Gradle
 
 The worker refuses these, `sfah check` runs Gradle and says so. One module of this kind sends the whole build to Gradle. The list is not going to be worked off: building Kotlin without Gradle is a non-goal. Such projects become fast by a faster Gradle, in which the Kotlin compile tasks start from the work of other worktrees. A wrong answer of the worker is still a bug to fix.
+
+These builds are left to Gradle too, because Gradle does something there that the compiler never hears of:
+
+- The compiler is older than Kotlin 2.4. Its messages arrive another way, and the incremental compiler of 2.3 can loop or overwrite classes of other files.
+- The build script adds its own `doFirst` or `doLast` to a `compileKotlin` task.
+- A task that does something but declares no outputs runs directly before `compileKotlin`: it may change sources or fail the build.
+- A module reads the jar of a neighbour that may differ from the neighbour's classes: the `jar` task has added actions, includes, excludes or copy actions, or a task without outputs finalizes it.
+- Java and Kotlin target different JVM versions and the build treats that as an error.
+- The build selects sources itself, so that they are not every `.kt` file of the source folders. Until a file is left out, such a build is accepted, and the plan is asked for again after every edit in those folders.
 
 The counts are from `mise run kotlin:coverage`: 96 Gradle builds among the 100 most starred Kotlin repositories on GitHub ([data](results/coverage.tsv)). They come from file lists and build files, without running the builds, so they are estimates, and one project can have several causes.
 
@@ -57,6 +71,6 @@ These causes are not counted, because file lists do not show them:
 - Sources generated from other sources by any other task.
 - A compiler option with a path inside the worktree: nobody watches the file it names.
 - A library file or an unusual jar inside the repository on the class path.
-- Sources that Gradle filters, so that they are not every `.kt` file of the source folders.
+- Everything in the list above: the old compiler, the build's own actions and tasks, changed jars, JVM targets and selected sources.
 - A Gradle build in a subfolder that uses files of the repository outside that folder: its plan would hold full paths of one worktree.
 - Windows, where the worker does not run, and machines without a JDK 21 or newer.
