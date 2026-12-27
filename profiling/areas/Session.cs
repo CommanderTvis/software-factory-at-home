@@ -244,6 +244,8 @@ internal sealed class Session : IDisposable
         }
         Shell.Delete(results);
         Shell.Copy(dependencies, results);
+        // Сохранённые корни тоже готовая работа: с ними «первая проверка» не компилирует, а поднимает корень прошлого прогона.
+        Shell.Delete(Path.Combine(home, "cache/roots"));
     }
 
     /// <summary>Запускает демон с пустым кэшем результатов и возвращает способ найти его воркер.</summary>
