@@ -71,7 +71,7 @@ internal sealed record TestProject(string Project, string Framework, Dictionary<
 /// </summary>
 internal sealed record BuildRecord
 {
-    public const string CurrentFormat = "8";
+    public const string CurrentFormat = "9";
 
     public string Format { get; init; } = CurrentFormat;
     public required string Root { get; init; }

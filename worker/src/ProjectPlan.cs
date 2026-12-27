@@ -268,7 +268,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     /// Файлы над worktree, которые MSBuild находит по имени: у worktree внутри основного репозитория это файлы самого репозитория.
     /// Полные пути к ним стоят в аргументах, поэтому план годится только там, где над корнем лежит то же самое.
     /// </summary>
-    private IEnumerable<string> Above(string root)
+    public IEnumerable<string> Above(string root)
     {
         var isShadowed = IsShadowed(root);
         for (var directory = Path.GetDirectoryName(root); directory is not null; directory = Path.GetDirectoryName(directory))
@@ -290,6 +290,22 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     /// <summary>Корневой <c>.editorconfig</c> с <c>root = true</c> отменяет все, что лежат выше.</summary>
     private static bool IsShadowed(string root) =>
         Path.Combine(root, ".editorconfig") is var path && File.Exists(path) && AnalyzerConfig.Parse(File.ReadAllText(path), path).IsRoot;
+
+    /// <summary>
+    /// Аргументы без отменённых настроек. Они ни на что не влияют, а план или запись сборки с путём к ним не подошли бы самому репозиторию:
+    /// там это его собственный файл.
+    /// </summary>
+    public static List<string> WithoutShadowed(IEnumerable<string> args, string root)
+    {
+        const string Option = "/analyzerconfig:";
+        var result = args.ToList();
+        if (IsShadowed(root))
+        {
+            result.RemoveAll(arg => arg.StartsWith(Option, StringComparison.OrdinalIgnoreCase) && arg[Option.Length..].Trim('"') is var path
+                && Path.GetFileName(path) == ".editorconfig" && Path.IsPathRooted(path) && root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        }
+        return result;
+    }
 
     private PlanFiles Snapshot(string root)
     {
@@ -418,13 +434,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         var args = values["arg"].Select(parts => string.Join('\t', parts)).ToList();
         if (args.Count == 0)
             return null;
-        // Отменённые настройки ни на что не влияют, а план с путём к ним не подошёл бы самому репозиторию: там это его собственный файл.
-        if (IsShadowed(root))
-        {
-            const string Option = "/analyzerconfig:";
-            args.RemoveAll(arg => arg.StartsWith(Option, StringComparison.OrdinalIgnoreCase) && arg[Option.Length..].Trim('"') is var path
-                && Path.GetFileName(path) == ".editorconfig" && Path.IsPathRooted(path) && root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
-        }
+        args = WithoutShadowed(args, root);
 
         var project = values["project"].First()[0];
         var directory = Path.GetDirectoryName(project)!;

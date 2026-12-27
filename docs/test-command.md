@@ -35,6 +35,8 @@ A target of a package may copy files into a project folder: Orchard Core gets it
 
 ## A second worktree
 
+A record serves another worktree only if the same settings lie above both: a worktree inside the main repository also gets the `.editorconfig` and the `Directory.Build` files of that repository, unless its own file cancels them.
+
 Files are written, never linked. A hard link or a shared file would let a tool that writes in place, such as a coverage tool that instruments an assembly in `bin`, change the other worktree. Assemblies and PDB files without a path inside are written from the cache by content; the others are rewritten by `worker/src/Relocation`. A copy-on-write clone would be as safe as a copy, but the time is not spent on copying: it goes to the source generators, which must run again, and to the rewriting.
 
 ## What is handed to MSBuild

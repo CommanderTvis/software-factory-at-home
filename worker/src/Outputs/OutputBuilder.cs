@@ -29,7 +29,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     {
         if (request.Target.Length == 0 || response.ExitCode != 0 || response.Error is not null)
             return response;
-        var args = CompilerHost.ExpandResponseFiles(request.Args, request.Cwd);
+        string[] args = [.. ProjectPlans.WithoutShadowed(CompilerHost.ExpandResponseFiles(request.Args, request.Cwd), request.Root)];
         if (host.OutputsOf(request with { Args = args }) is { } outputs)
             _emitted[outputs[0]] = new Emitted(args, request.Cwd, outputs, [.. outputs.Select(path => hashes.Get(path).Hash)], Diagnostics(response));
         return response;
@@ -39,8 +39,9 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     private static string Diagnostics(Response response) => string.Concat(response.Output.Split('\n')
         .Where(line => line.Trim().Length > 0 && !line.StartsWith("Microsoft (R) ", StringComparison.Ordinal) && !line.StartsWith("Copyright (C) Microsoft", StringComparison.Ordinal)).Select(line => line + "\n"));
 
+    // Настройки над worktree MSBuild берёт тоже, поэтому запись годится только там, где над корнем лежит то же самое.
     private string Family(Request request) => Digest(
-        [BuildRecord.CurrentFormat, sdkVersion, Path.GetRelativePath(request.Root, request.Target), request.Configuration, .. Named(request, "property").Select(pair => $"{pair.Key}={pair.Value}").Order(StringComparer.Ordinal)]);
+        [BuildRecord.CurrentFormat, sdkVersion, Path.GetRelativePath(request.Root, request.Target), request.Configuration, .. plans.Above(request.Root), .. Named(request, "property").Select(pair => $"{pair.Key}={pair.Value}").Order(StringComparer.Ordinal)]);
 
     private static string Digest(IEnumerable<string> lines) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))))[..24];
 

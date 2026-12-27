@@ -88,8 +88,12 @@ impl Bench {
     }
 
     fn test(&self, args: &[&str]) -> Answer {
+        self.test_in(&self.root(), args)
+    }
+
+    fn test_in(&self, root: &Path, args: &[&str]) -> Answer {
         let output = self
-            .command(common::dist_program(), &self.root())
+            .command(common::dist_program(), root)
             .arg("test")
             .args(args)
             .output()
@@ -354,6 +358,46 @@ fn deleted_outputs_come_back_without_msbuild() {
     bench.test(&["NTests"]).expect(0, false);
     fs::remove_file(bench.root().join("Core/Placed/hello.txt")).unwrap();
     bench.test(&["NTests"]).expect(0, true);
+}
+
+/// Worktree внутри репозитория: MSBuild берёт ещё и `.editorconfig` из папок над ним. Запись сборки самого репозитория о нём не знает,
+/// и без проверки ответ был бы зелёным там, где `dotnet build` красная.
+#[test]
+fn worktree_inside_a_repository_is_built_with_the_settings_above_it() {
+    let bench = Bench::new();
+    bench.write(".editorconfig", "[*.cs]\nindent_size = 4\n");
+    bench.write(
+        "Core/Unused.cs",
+        "namespace Core; public static class Unused { public static void Run() { int unused = 0; } }",
+    );
+    bench.git(&["add", "-A"]);
+    bench.git(&["commit", "-q", "-m", "settings"]);
+    bench.test(&["XTests"]).expect(0, true);
+    bench.test(&["XTests"]).expect(0, false);
+    bench.git(&["worktree", "add", "-q", "--detach", ".trees/inner"]);
+    let inner = bench.root().join(".trees/inner");
+    bench.write(
+        ".editorconfig",
+        "[*.cs]\ndotnet_diagnostic.CS0219.severity = error\n",
+    );
+    bench
+        .test_in(&inner, &["XTests"])
+        .expect(ERRORS, true)
+        .says("error CS0219");
+}
+
+/// С `root = true` настройки сверху ни на что не влияют, хотя MSBuild всё равно называет их компилятору. Запись вложенного worktree
+/// годится и самому репозиторию: тот же файл не должен попасть в аргументы дважды.
+#[test]
+fn record_is_shared_with_a_worktree_inside_when_the_settings_above_are_off() {
+    let bench = Bench::new();
+    bench.write(".editorconfig", "root = true\n");
+    bench.git(&["add", "-A"]);
+    bench.git(&["commit", "-q", "-m", "settings"]);
+    bench.git(&["worktree", "add", "-q", "--detach", ".trees/inner"]);
+    let inner = bench.root().join(".trees/inner");
+    bench.test_in(&inner, &["XTests"]).expect(0, true);
+    bench.test(&["XTests"]).expect(0, false);
 }
 
 /// Файлы из bin, файлы генераторов и копии среди исходников, с правами.
