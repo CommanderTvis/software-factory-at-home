@@ -1,0 +1,31 @@
+{
+  "why": "Kotlin 2.3: a new class has the name of the class generated for the functions of another file. The incremental compiler overwrites it and reports success.",
+  "before": [
+    {
+      "file": "build.gradle.kts",
+      "from": "\"2.5.0\"",
+      "to": "\"2.3.21\""
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Words.kt",
+      "from": "import core.OldText\n",
+      "to": ""
+    },
+    {
+      "file": "logic/src/main/kotlin/logic/Words.kt",
+      "from": "OldText(\"x\").value",
+      "to": "\"x\""
+    },
+    {
+      "file": "core/src/main/kotlin/core/Service.kt",
+      "from": "        val unusedHere = argument.length\n",
+      "to": ""
+    }
+  ],
+  "edit": [
+    {
+      "file": "logic/src/main/kotlin/logic/Facade.kt",
+      "to": "package logic\n\nclass LabelsKt\n"
+    }
+  ]
+}

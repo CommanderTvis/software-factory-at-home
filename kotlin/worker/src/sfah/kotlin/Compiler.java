@@ -70,6 +70,11 @@ final class Compiler {
             urls[i] = Path.of(classpath.get(i)).toUri().toURL();
         var loader = new URLClassLoader(urls, SharedApiClassesClassLoader.newInstance());
         toolchains = KotlinToolchains.loadImplementation(loader);
+        // До 2.4 сообщения приходят другим путём и модуль без предупреждений всё же проходил, а частичная компиляция 2.3 с нашими настройками
+        // ходит по кругу и затирает классы чужих файлов.
+        var version = toolchains.getCompilerVersion().split("[.-]");
+        if (Integer.parseInt(version[0]) == 2 && Integer.parseInt(version[1]) < 4 || Integer.parseInt(version[0]) < 2)
+            throw new Broken("Kotlin " + toolchains.getCompilerVersion() + ", а нужен 2.4 или новее");
         jvm = JvmPlatformToolchain.from(toolchains);
         session = toolchains.createBuildSession();
         lexer = new Shape.Lexer(loader);
