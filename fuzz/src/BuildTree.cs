@@ -50,7 +50,8 @@ internal sealed record Unit(string Name, string Folder, string[] Args)
 internal sealed record Compiled(int ExitCode, string[] Lines, SortedDictionary<string, byte[]> Files)
 {
     /// <summary>Чем отличается от ответа стокового csc. Пусто, если ничем.</summary>
-    public string[] Against(Compiled stock)
+    /// <param name="isSolution">Это сборка решения: файлы в ней только от проектов, которые собрались, и ошибка в другом проекте их не портит.</param>
+    public string[] Against(Compiled stock, bool isSolution = false)
     {
         var lines = new List<string>();
         if (ExitCode != stock.ExitCode)
@@ -58,7 +59,7 @@ internal sealed record Compiled(int ExitCode, string[] Lines, SortedDictionary<s
         lines.AddRange(stock.Lines.Except(Lines).Select(line => "нет строки: " + line));
         lines.AddRange(Lines.Except(stock.Lines).Select(line => "лишняя строка: " + line));
         // После ошибки файлы остаются недописанными и у csc, их никто не читает.
-        if (stock.ExitCode != 0)
+        if (stock.ExitCode != 0 && !isSolution)
             return [.. lines];
         lines.AddRange(stock.Files.Keys.Except(Files.Keys).Select(name => "нет файла: " + name));
         lines.AddRange(Files.Keys.Except(stock.Files.Keys).Select(name => "лишний файл: " + name));
@@ -110,16 +111,20 @@ internal sealed partial class BuildTree(string root, Settings settings, Sfah sfa
     }
 
     /// <summary>Настоящий dotnet build с пустого места: сначала стоковый, потом через подмену csc, как после sfah link.</summary>
+    /// <param name="partly">
+    /// Годится и решение, где собралась только часть проектов: она и сравнивается. Находка быстрого шага держится на одном проекте,
+    /// а соседний в том же состоянии может быть с ошибкой.
+    /// </param>
     /// <returns>Расхождения или null, если решение не собирается и стоковым csc.</returns>
-    public string[]? Build(out int count, out Compiled stock, out Compiled ours)
+    public string[]? Build(out int count, out Compiled stock, out Compiled ours, bool partly = false)
     {
         compiled = [];
         ours = stock = Run("-p:SfahDisabled=true", "-p:UseSharedCompilation=false");
         count = Units.Length;
-        if (stock.ExitCode != 0)
+        if (stock.ExitCode != 0 && !(partly && Units.Length > 0))
             return null;
         ours = Run("-p:SfahLinked=true");
-        return ours.Against(stock);
+        return ours.Against(stock, isSolution: true);
 
         Compiled Run(params string[] mode)
         {

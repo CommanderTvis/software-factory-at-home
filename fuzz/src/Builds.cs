@@ -193,7 +193,17 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
         var folder = Path.Combine(cases, $"build-{settings.Sdk}-seed{seed}");
         Tool.Delete(folder);
         var trials = 0;
-        string[]? Try(State state, int first) => Repeat(settings, state, binary, parent, sameCommit, places, first, finding.Tree, Path.Combine(temporary, "shrink" + trials++), out _);
+        // Сжатие не должно добавлять ошибок компиляции: красное состояние годится, только если таким оно было с самого начала.
+        var canBeRed = true;
+        string[]? Try(State state, int first)
+        {
+            var again = Repeat(settings, state, binary, parent, sameCommit, places, first, finding.Tree, Path.Combine(temporary, "shrink" + trials++), out _, out var isGreen);
+            if (!isGreen && !canBeRed)
+                return null;
+            if (again is { Length: > 0 })
+                canBeRed = !isGreen;
+            return again;
+        }
         var (state, lines, from) = (finding.State, (string[]?)null, -1);
         for (var first = 0; first < places.Length && lines is null; first++)
         {
@@ -239,16 +249,18 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
 
     private static string[] Removable(State state) => [.. state.Sources.Where(path => state.Projects.Owner(path) is not null).OrderByDescending(BuildSketch.IsExtra)];
 
-    /// <returns>Расхождения во втором worktree, пусто, если их нет, null, если решение не собирается.</returns>
-    private string[]? Repeat(Settings settings, State state, IReadOnlyDictionary<string, byte[]> binary, string parent, bool sameCommit, string[] places, int first, int second, string directory, out string served, string? keep = null)
+    /// <param name="isGreen">Решение собралось целиком. Если нет, сравнивались только собранные проекты.</param>
+    /// <returns>Расхождения во втором worktree, пусто, если их нет, null, если не собирается ни один проект.</returns>
+    private string[]? Repeat(Settings settings, State state, IReadOnlyDictionary<string, byte[]> binary, string parent, bool sameCommit, string[] places, int first, int second, string directory, out string served, out bool isGreen, string? keep = null)
     {
-        served = "";
+        (served, isGreen) = ("", false);
         using var site = new Site(settings, directory, parent, sameCommit, places, repository);
         foreach (var tree in new[] { first, second })
         {
             site.Trees[tree].Write(state, binary);
-            if (site.Trees[tree].Build(out _, out var stock, out var ours) is not { } different)
+            if (site.Trees[tree].Build(out _, out var stock, out var ours, partly: true) is not { } different)
                 return null;
+            isGreen = stock.ExitCode == 0;
             if (different.Length == 0 && tree == first)
                 continue;
             var (moved, cached, whole) = site.Served();
@@ -264,8 +276,8 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
     {
         var info = JsonSerializer.Deserialize<Info>(System.IO.File.ReadAllText(Path.Combine(folder, File)), Json)!;
         var (state, binary) = State.Read(Path.Combine(folder, "start"));
-        var different = Repeat(new Settings(program, info.Sdk, info.Target, Number("--memory", 1536)), state, binary, info.Parent, info.SameCommit, info.Places, Math.Max(info.First, 0), info.Second, temporary, out var served, keep: folder);
-        output.WriteLine($"{Path.GetFileName(folder.TrimEnd('/'))}: {(different is null ? "решение не собирается" : different.Length == 0 ? "расхождения нет" : "расхождение: " + string.Join("\n  ", different))} ({served})");
+        var different = Repeat(new Settings(program, info.Sdk, info.Target, Number("--memory", 1536)), state, binary, info.Parent, info.SameCommit, info.Places, Math.Max(info.First, 0), info.Second, temporary, out var served, out var isGreen, keep: folder);
+        output.WriteLine($"{Path.GetFileName(folder.TrimEnd('/'))}: {(different is null ? "решение не собирается" : different.Length == 0 ? "расхождения нет" : "расхождение: " + string.Join("\n  ", different))} ({served}{(isGreen ? "" : "; в решении есть ошибки, сравнивались собранные проекты")})");
         return different is null ? 2 : different.Length == 0 ? 0 : 1;
     }
 

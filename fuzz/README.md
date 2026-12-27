@@ -56,7 +56,7 @@ The first build of a sequence is a real `dotnet build`, once with `sfah link` an
 
 The summary says how many results were relocated, copied and compiled, and why some were not relocated. If too few were relocated, or some builds went past the worker, the run is invalid: exit code 2.
 
-A difference is repeated with two builds on an empty cache and shrunk by files. The case holds `build.json`, `start` and both versions of the files in `files`. It has no `repro.cs`; `mise run fuzz replay` repeats it.
+A difference is repeated with two builds on an empty cache and shrunk by files. The case holds `build.json`, `start` and both versions of the files in `files`. It has no `repro.cs`; `mise run fuzz replay` repeats it. The code of a case may have a compile error in one project: the fast steps compile project by project, so a difference in another one still counts. The replay then compares the projects that were built and says so.
 
 ## A case
 
