@@ -181,7 +181,7 @@ static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseli
         prepared.Cleanup();
         return Invalid("чужие процессы не утихли за 30 с", true);
     }
-    var pre = Noise.Quiet(baseline.MaxSteal, null);
+    var pre = Noise.Quiet(baseline.MaxSteal, baseline.MinSteal, null);
     if (pre is not null)
     {
         prepared.Cleanup();
@@ -211,8 +211,9 @@ static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseli
     }
     wall.Stop();
     var peak = memory.PeakMb;
-    var steal = window.StealSince();
-    var post = Noise.Quiet(baseline.MaxSteal, null, window);
+    var (stolen, capacity) = window.Since();
+    var steal = capacity > 0 ? stolen / capacity : 0;
+    var post = Noise.Quiet(baseline.MaxSteal, baseline.MinSteal, null, window);
     var answer = prepared.Check(outcomes.ToArray());
     var exit = outcomes.FirstOrDefault(o => o.Exit != 0)?.Exit ?? 0;
     var disk = Folder.Megabytes(prepared.Home) - homeBefore;

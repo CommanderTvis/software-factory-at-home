@@ -85,6 +85,8 @@ internal sealed class Baseline
     public required string Filesystem { get; init; }
     public required bool Hypervisor { get; init; }
     public required double MaxSteal { get; init; }
+    /// <summary>Абсолютный пол украденного времени за прогон, секунды: короткий прогон на одном тике не считается.</summary>
+    public required double MinSteal { get; init; }
     /// <summary>Сколько других готовых к работе процессов допускается перед прогоном.</summary>
     public required int MaxOther { get; init; }
     public required double MinFreeGiB { get; init; }
@@ -109,6 +111,7 @@ internal sealed class Baseline
             Filesystem = (string)machine["filesystem"],
             Hypervisor = (bool)machine["hypervisor"],
             MaxSteal = Convert.ToDouble(noise["max_steal"]),
+            MinSteal = Convert.ToDouble(noise["min_steal_s"]),
             MaxOther = (int)(long)noise["max_other_busy"],
             MinFreeGiB = Convert.ToDouble(noise["min_free_gib"]),
             MaxInvalidShare = Convert.ToDouble(noise["max_invalid_share"]),

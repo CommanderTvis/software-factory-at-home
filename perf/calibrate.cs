@@ -38,7 +38,7 @@ return Host.Script(() =>
         var measured = Calibration.Measure(baseline, Path.Combine(work, "calibration"));
         all.AddRange(measured);
         lines.AddRange(measured.Select(w => CalibrationLog.Line("reference", set, w)));
-        Console.WriteLine($"заход {set}: " + string.Join(", ", measured.Select(w => $"{w.Name} {w.Seconds:0.000} с")) + $", украдено {window.StealSince():P2}");
+        Console.WriteLine($"заход {set}: " + string.Join(", ", measured.Select(w => $"{w.Name} {w.Seconds:0.000} с")) + $", украдено {(window.Since() is var (s, c) && c > 0 ? s / c : 0):P2}");
     }
     Console.WriteLine("медиана по заходам (эталон для perf/baseline.toml):");
     foreach (var name in all.Select(w => w.Name).Distinct())

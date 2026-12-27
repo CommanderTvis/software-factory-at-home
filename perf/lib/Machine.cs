@@ -112,28 +112,32 @@ internal static class MachineNonce
     }
 }
 
-/// <summary>Шум за окно замера: украденное гипервизором время процессора, своп, нагрузка и место на диске.</summary>
+/// <summary>Шум за окно замера: украденное гипервизором время процессора, своп, чужие процессы и место на диске.</summary>
 internal sealed class Noise
 {
-    private (long Busy, long Total, long Steal) _start;
+    /// <summary>Тик /proc/stat — сотая секунды, принятая в Linux (USER_HZ). Суммы по всем ядрам.</summary>
+    private const double TicksPerSecond = 100;
+
+    private (long Total, long Steal) _start;
 
     /// <summary>Начало окна: запоминает счётчики процессора.</summary>
     public void Begin() => _start = Counters();
 
-    /// <summary>Доля украденного гипервизором времени с <see cref="Begin"/>, от 0 до 1.</summary>
-    public double StealSince()
+    /// <summary>Украденное гипервизором время с <see cref="Begin"/> (секунды) и всё процессорное время окна (секунды, по всем ядрам).</summary>
+    public (double Stolen, double Capacity) Since()
     {
         var now = Counters();
-        var total = now.Total - _start.Total;
-        return total <= 0 ? 0 : (double)(now.Steal - _start.Steal) / total;
+        return ((now.Steal - _start.Steal) / TicksPerSecond, (now.Total - _start.Total) / TicksPerSecond);
     }
 
     /// <summary>
-    /// Ошибка, если машина не тихая: украдено больше допуска, есть своп или чужие процессы готовы к работе.
+    /// Ошибка, если машина не тихая: украдено больше допуска, есть своп или чужие процессы заметно работают.
+    /// Допуск украденного — доля от всего процессорного времени окна, но не меньше <paramref name="minStolen"/> секунд:
+    /// тик /proc/stat — сотая секунды, и короткий прогон на одном тике уже показал бы больше одного процента.
     /// Нагрузку за минуту не берём: она помнит прошлые прогоны этого же замера и не говорит о чужой работе.
     /// </summary>
-    /// <param name="maxOther">Сколько других готовых процессов допускается; null — не проверять (после прогона).</param>
-    public static string? Quiet(double maxSteal, int? maxOther, Noise? window = null)
+    /// <param name="maxOther">Сколько других занятых процессов допускается; null — не проверять (после прогона).</param>
+    public static string? Quiet(double maxSteal, double minStolen, int? maxOther, Noise? window = null)
     {
         if (maxOther is { } allowed && OtherBusy() is var others && others > allowed)
             return $"чужих процессов с заметной работой {others}, допуск {allowed}";
@@ -141,8 +145,13 @@ internal sealed class Noise
         var swapUsed = Kilobytes(meminfo, "SwapTotal") - Kilobytes(meminfo, "SwapFree");
         if (swapUsed > 0)
             return $"в свопе {swapUsed / 1024} МБ: память не хватает";
-        if (window is not null && window.StealSince() > maxSteal)
-            return $"гипервизор украл {window.StealSince():P1} времени процессора: допуск {maxSteal:P1}";
+        if (window is not null)
+        {
+            var (stolen, capacity) = window.Since();
+            var limit = Math.Max(maxSteal * capacity, minStolen);
+            if (stolen > limit)
+                return $"гипервизор украл {stolen:0.000} с из {capacity:0.00} с процессорного времени: допуск {limit:0.000} с";
+        }
         return null;
     }
 
@@ -197,13 +206,12 @@ internal sealed class Noise
         return result;
     }
 
-    private static (long Busy, long Total, long Steal) Counters()
+    private static (long Total, long Steal) Counters()
     {
         var fields = File.ReadLines("/proc/stat").First(line => line.StartsWith("cpu ", StringComparison.Ordinal))
             .Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(long.Parse).ToArray();
         var total = fields.Sum();
-        var idle = fields[3] + fields[4];
-        return (total - idle, total, fields[7]);
+        return (total, fields[7]);
     }
 
     private static long Kilobytes(string[] meminfo, string key) =>

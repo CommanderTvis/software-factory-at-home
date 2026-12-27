@@ -1,4 +1,0 @@
-guarantee	tool	round	valid	reason	state_ok	exit	output_ok	wall_s	peak_mb	idle_mb	disk_mb	steal	wait_s
-sfah-check.nothing.small	sfah	1	1		1	0	1	0.029	157.523	0.000	0.000	0.000	1.006
-sfah-check.nothing.small	sfah	2	1		1	0	1	0.023	161.875	0.000	0.000	0.000	1.004
-sfah-check.nothing.small	sfah	3	1		1	0	1	0.025	170.883	0.000	0.000	0.000	1.003
