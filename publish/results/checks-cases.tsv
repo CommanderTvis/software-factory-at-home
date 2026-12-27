@@ -1,0 +1,27 @@
+case	planted	result	seconds
+branch		good	20.8
+commit		good	15.1
+commit-unused		good	12.2
+damaged-store		good	12.9
+day-old-restore		good	8.5
+edit-during-build		good	12.6
+environment		good	18.3
+error		good	14.0
+ignored-source		good	14.6
+native-source		good	15.3
+obj-deleted		good	12.0
+older-source		good	18.3
+options		good	17.6
+output-deleted		good	12.3
+package-content		good	21.4
+package-version		good	16.1
+path-in-program		good	16.4
+processor		good	11.4
+product-among-sources		good	8.1
+same		good	18.6
+same-size-and-time		good	17.6
+stamp		good	31.2
+stamp-in-code		good	26.4
+worktree		good	11.4
+worktree-mapped		good	20.7
+worktree-native		good	20.6
