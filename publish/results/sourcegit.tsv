@@ -1,0 +1,57 @@
+variant	case	round	total_s	restore_s	publish_s	by	equal_files	load
+ours	first	1	101.724	2.537	99.099	stock, kept	8	1.24
+ours	nothing	1	0.385	0.142	0.158	ours	8	1.66
+ours	nothing	2	0.367	0.125	0.155	ours	8	1.66
+ours	nothing	3	0.360	0.133	0.122	ours	8	1.93
+ours	nothing	4	0.371	0.125	0.164	ours	8	1.93
+ours	nothing	5	0.350	0.123	0.138	ours	8	1.93
+ours	no-output	1	0.476	0.131	0.260	ours	8	1.85
+ours	no-output	2	0.399	0.143	0.159	ours	8	1.85
+ours	no-output	3	0.375	0.133	0.153	ours	8	1.85
+ours	no-output	4	0.392	0.156	0.151	ours	8	1.70
+ours	no-output	5	0.385	0.136	0.164	ours	8	1.70
+ours	no-obj	1	0.508	0.159	0.266	ours	8	1.57
+ours	no-obj	2	0.395	0.147	0.162	ours	8	1.57
+ours	no-obj	3	0.384	0.154	0.137	ours	8	1.57
+ours	no-obj	4	0.354	0.125	0.146	ours	8	1.52
+ours	no-obj	5	0.346	0.131	0.131	ours	8	1.52
+ours	worktree	1	1.688	0.148	0.182	ours	8	1.52
+ours	worktree	2	1.629	0.145	0.196	ours	8	1.48
+ours	worktree	3	1.501	0.137	0.163	ours	8	1.36
+ours	worktree	4	1.508	0.161	0.177	ours	8	1.36
+ours	worktree	5	1.521	0.150	0.196	ours	8	1.25
+ours	branch	1	0.581	0.141	0.355	ours	8	2.46
+ours	branch	2	0.503	0.152	0.245	ours	8	2.46
+ours	branch	3	0.533	0.151	0.291	ours	8	2.46
+ours	branch	4	0.391	0.146	0.149	ours	8	2.26
+ours	branch	5	0.360	0.146	0.128	ours	8	2.26
+ours	commit	1	89.624	0.178	89.354	stock, kept	4	2.08
+ours	commit	2	88.014	0.148	87.768	stock, kept	4	2.22
+ours	commit	3	90.202	0.152	89.962	stock, kept	4	2.11
+ours	commit	4	95.752	0.137	95.523	stock, kept	4	3.21
+ours	commit	5	89.092	0.128	88.880	stock, kept	4	2.34
+ours	cold-disk	1	0.749	0.448	0.136	ours	4	2.13
+ours	cold-disk	2	0.709	0.419	0.135	ours	4	2.13
+ours	cold-disk	3	0.604	0.328	0.145	ours	4	2.13
+ours	cold-disk	4	0.712	0.428	0.157	ours	4	2.12
+ours	cold-disk	5	0.727	0.460	0.134	ours	4	2.12
+stock	first	1	90.628	1.484	89.064	stock	8	1.95
+stock	nothing	1	2.568	1.192	1.290	stock	8	1.59
+stock	nothing	2	2.608	1.120	1.405	stock	8	1.54
+stock	nothing	3	2.629	1.088	1.463	stock	8	1.54
+stock	nothing	4	2.589	1.099	1.414	stock	8	1.50
+stock	nothing	5	2.468	1.045	1.334	stock	8	1.46
+stock	no-output	1	2.589	1.048	1.457	stock	8	1.42
+stock	no-output	2	2.533	1.042	1.412	stock	8	1.39
+stock	no-output	3	2.470	1.073	1.317	stock	8	1.44
+stock	no-output	4	2.643	1.126	1.442	stock	8	1.32
+stock	no-output	5	2.559	1.154	1.316	stock	8	1.32
+stock	no-obj	1	89.323	1.276	87.955	stock	8	1.35
+stock	worktree	1	98.129	1.406	95.268	stock	4	1.56
+stock	branch	1	92.473	1.110	91.283	stock	8	2.22
+stock	commit	1	92.456	1.107	91.259	stock	4	2.06
+stock	cold-disk	1	2.823	1.271	1.418	stock	4	1.87
+stock	cold-disk	2	2.719	1.235	1.354	stock	4	1.80
+stock	cold-disk	3	2.509	1.046	1.349	stock	4	1.82
+stock	cold-disk	4	2.759	1.180	1.440	stock	4	1.82
+stock	cold-disk	5	2.817	1.110	1.585	stock	4	1.75

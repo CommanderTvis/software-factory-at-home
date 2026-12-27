@@ -29,7 +29,8 @@ A stored result is used only if all of this equals the state in which it was bui
 - linker programs, system libraries (the package database of the system, `/usr/local`), user-wide NuGet and MSBuild files, and build files in the folders above the worktree
 - environment variables, apart from a list of those that describe the terminal. A variable that a project names always counts
 - the processor, because `IlcInstructionSet=native` depends on it
-- the commit, if the build runs git or an unknown program, or if the commit id is in the result
+- the commit, tags and addresses of the remotes, if the build runs git, uses a SourceLink package, or if the commit id is in the result
+- also the name of the branch, if a project uses `SourceBranchName` or `RepositoryBranch`, or if the build runs a program or a task from a package that we do not know. Every worktree has its own branch, so such a project is built once in each
 - the worktree path, if it is in the result outside of debug information
 
 Files are compared by content. A hash is remembered with size, inode, mode and both times of the file, so an edit that puts the old time back is still seen. The sources are read again after the files are in place.
@@ -82,6 +83,7 @@ If the bundle step is too slow, the smallest change to such a script is one line
 | `mise run publish:check` | compares each reuse rule with a clean stock build of a small example |
 | `mise run publish:prove` | plants a known bug in each rule and requires that a check finds it |
 | `mise run publish:measure -- standin` | measures the whole chain, stock and with the store |
+| `mise run publish:clean` | measures the first build at several program sizes |
 | `mise run publish:report` | builds `docs/publish.md` from the data, `-- --check` verifies it |
 
 ## Files

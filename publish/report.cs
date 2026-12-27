@@ -115,6 +115,16 @@ internal static class Document
         }
         Line("Median and range of the time from the command `dotnet run --file run.cs` to the first words of the running program. The packages are already downloaded.");
         Line("");
+        Line("## What stays above the target");
+        Line("");
+        var slow = subjects.SelectMany(subject => hits.Where(one => Middle(subject.Runs, "ours", one) > Target).Select(one => (subject.Title, subject.Runs, Case: one))).ToList();
+        foreach (var (title, runs, one) in slow)
+        {
+            Claim(title == "SourceGit" && one == "commit", $"причина известна: {title}, {one}");
+            Line($"- {title}, {Cases.First(known => known.Name == one).Title}: {Spread([.. Of(runs, "ours", one).Select(run => run.Total)])}. Its project runs `git describe` and writes the answer into the program, so a clean build after a new commit gives another program. This is a real change, not a false one. A value passed as a property from the script, as in the stand-in, avoids the build.");
+        }
+        Line($"- The first build on a machine and the first build after an edit: {Spread([.. Of(big.Runs, "ours", "first").Select(run => run.Total)])} for the stand-in. See below.");
+        Line("");
         Line("## Step by step");
         Line("");
         Line("The stand-in with nothing changed, medians.");
