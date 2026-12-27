@@ -43,7 +43,7 @@ A script may pass today's date and the commit as a property. No stored result wo
 - the new value has the same length
 - the old value is in the result only as the text of the attribute in a native program
 
-Otherwise the publish runs in full. The module id, the build id and the checksum of the `.dbg` file stay those of the build that made the code: the code is the same, and debuggers still find its symbols.
+Source generators and analyzers are asked too, see below. Otherwise the publish runs in full. The module id, the build id and the checksum of the `.dbg` file stay those of the build that made the code: the code is the same, and debuggers still find its symbols.
 
 ## New commits
 
@@ -55,6 +55,20 @@ Many projects write the commit into the program: the SDK adds it to `Information
 - the files with it are native programs or assemblies with translations, which contain no code. If those are signed, they are signed again with the key of the project, and only if the same calculation gives the signature of the untouched file
 
 Otherwise the publish runs in full. The first commit after a tag makes `git describe` longer, so it is a miss. Debug files stay as they are.
+
+## Generators and analyzers
+
+A source generator can compute something from the version attribute, and that lands in the code. So a new stamp or commit is not simply written in if a generator or analyzer from outside the SDK can see it: in the project, in a generated file, or in an assembly the project references.
+
+`publish/front` runs the generators of just these projects with the new text, with the compiler of the SDK and the command line of the build. They must produce the same files as for the stored build. The comparison itself is checked once per build: what the generators give for the old text must have the checksums that the real build wrote into its debug file. Without a debug file, or if a generator gives something else each time, the publish runs in full.
+
+Analyzers cannot change the program, they can only object, and they take longer. They are asked right after the answer. If one says something else for the new stamp, this stamp is refused from then on: the next publish runs in full and shows the message. So one publish can succeed that an analyzer would have stopped.
+
+What belongs to the SDK is read from the SDK: its own folder, and the packs that it names with their versions. If the build ran a program or task that we do not know, a new stamp always means a full build.
+
+## After the answer
+
+After a full build the command waits only until the output is copied aside. Hashes, search for the stamp and storing follow in a separate process with low priority. The next publish in the same worktree waits for it, restore does not delay publish. If the result could not be kept, the next run says why. In a container that is stopped right after the command nothing is kept.
 
 ## A script with more steps
 
@@ -83,7 +97,6 @@ If a Mac shows that the bundle step is slow, one line may replace `mkdir`, `cp` 
 - An edit is a miss, and the stock build runs in full.
 - `publish` without `-o`, with `UseArtifactsOutput`, or with a target of its own is not stored.
 - A project that writes the time of day into the program gets the stored time back, and the answer says so. This is intended: otherwise such a project would never be reused.
-- A generator that reads the version attribute from the source and computes something from it would keep the old value. No check sees this.
 - `dotnet restore` in a clean folder asks the network again when the stored answer is older than a day, unless `NuGetAudit` is off and no version is floating.
 
 ## Tasks
@@ -94,13 +107,15 @@ If a Mac shows that the bundle step is slow, one line may replace `mkdir`, `cp` 
 | `mise run publish:check` | compares each reuse rule with a clean stock build of a small example |
 | `mise run publish:prove` | plants a known bug in each rule and requires that a check finds it |
 | `mise run publish:measure -- standin` | measures the whole chain, stock and with the store |
+| `mise run publish:measure -- sourcegit --pairs 5` | measures what filling the store costs |
 | `mise run publish:clean` | measures the first build at several program sizes |
 | `mise run publish:report` | builds `docs/publish.md` from the data, `-- --check` verifies it |
 
 ## Files
 
 - `src/`: the cache, a module of the `sfah` program
-- `logger/`: an MSBuild logger that records which projects, programs, tasks and copies took part
+- `logger/`: an MSBuild logger that records which projects, programs, compiler commands and copies took part
+- `front/`: runs the generators and analyzers of a project without the rest of the compilation
 - `standin/`, `lib/Standin.cs`: the stand-in, with ControlCatalog from Avalonia as its real part
 - `mini/`: the example for the checks
 - `results/`: measured data with its passports

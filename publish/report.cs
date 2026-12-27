@@ -121,7 +121,11 @@ internal static class Document
         Line("No repeat of either program. What still runs the stock build in full:");
         Line("");
         Line($"- The first build on a machine and the first build after an edit: {Spread([.. Of(big.Runs, "ours", "first").Select(run => run.Total)])} for the stand-in. See below.");
-        Line("- The first commit after a tag in a project that writes `git describe` into the program, as SourceGit does. The answer grows from `v2026.26` to `v2026.26-1-1a870305`, and text of another length does not fit into a finished program. The same happens when the number of commits after the tag gets one more digit. Every other commit without edits is a hit.");
+        Line("- The first commit after a tag in a project that writes `git describe` into the program, as SourceGit does. The answer grows from `v2026.26` to `v2026.26-1-1a870305`, and text of another length does not fit into a finished program. The same happens when the number of commits after the tag gets one more digit.");
+        Line("");
+        Line("Why longer text cannot be put in: a release program is compiled as a whole. The text of an attribute lies in one block with all other reflection data, records there are found by their position, and the tables that hold these positions are spread over the program. One more character moves everything behind it. So the compiler for native code (ILC) has to run again over the whole program, and that is most of the build. The stock build already compiles only the assemblies whose text changed, if `obj` is still there.");
+        Line("");
+        Line("Separate object files do not help a release. In that mode a changed assembly is compiled alone, but only because nothing is optimised or removed across assemblies: the program is another one, larger and slower. Its own description says that release builds stay as they are. What could help is an ILC that keeps its analysis from the last build and writes only the reflection data and the object file again. The research on an incremental ILC has a prototype like that. It takes a clean build for a changed attribute today, so this is a large piece of work and is not done here.");
         Line("");
         Line("## Step by step");
         Line("");
@@ -140,7 +144,7 @@ internal static class Document
         Claim(moved.Count == 1, "готовое всегда то же");
         Line($"All {moved[0]} files of the output folder are byte for byte those of the full build that filled the store, in the same worktree and in a new one. Two things differ from a clean stock build made at that moment in that folder:");
         Line("");
-        Line("- With a new version stamp or a new commit the program carries the new text, but the module ids, the build id and the checksum of its `.dbg` file stay those of the build that made the code. This is intended: only the stamp changed, the code is the same, and by these ids a debugger finds the debug files of exactly this code. A `.pdb` file may contain the source of the attributes, and it keeps the old text there.");
+        Line("- With a new version stamp or a new commit the program carries the new text, but the module ids, the build id and the checksum of its `.dbg` file stay those of the build that made the code. This is intended: only the stamp changed, the code is the same, and by these ids a debugger finds the debug files of exactly this code. A `.pdb` file may contain the source of the attributes, and it keeps the old text there. If source generators from outside the SDK see the stamp, they are run again with the new text first, and the finished program is used only if they produce the same.");
         Line("- In another worktree the debug files name the sources of the worktree that was built. A clean build there also writes the methods in another order, because the module id depends on that path.");
         Line("");
         Line("Advice for projects that want the second difference gone: `<PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>` in `Directory.Build.props`. Then a hit in a new worktree equals a clean build there to the byte. It is not needed for speed, and Software Factory at Home does not change any project by itself.");
@@ -157,8 +161,35 @@ internal static class Document
             Line($"| `{row[1]}` | {row[0]} |");
         Line("");
         string[] full = ["first", "no-obj", "worktree", "branch", "commit"];
+        Filling(Line, [("SourceGit", table("sourcegit-pairs.tsv")), ("the stand-in", table("standin-pairs.tsv"))]);
         Clean(Line, table("clean.tsv"), [.. full.SelectMany(one => Of(big.Runs, "stock", one)).Select(run => run.Total)]);
         return text.ToString();
+    }
+
+    /// <summary>Больше этой доли сборки наполнение хранилища занимать не должно.</summary>
+    private const double FillingLimit = 0.02;
+
+    private static void Filling(Action<string> line, (string Title, string[][] Rows)[] programs)
+    {
+        line("## What filling the store costs");
+        line("");
+        line("First builds in pairs, stock and with an empty store, in changing order. Clocks inside show how long the command waited for the store and not for `dotnet`.");
+        line("");
+        line("| Program | Pairs | stock | with an empty store | difference in a pair | waited for the store | share |");
+        line("|---|--:|--:|--:|--:|--:|--:|");
+        foreach (var (title, rows) in programs)
+        {
+            var pairs = rows.GroupBy(row => row[0]).Select(pair => pair.ToDictionary(row => row[1], row => row.Skip(2).Select(double.Parse).ToArray())).ToList();
+            double[] Total(string variant) => [.. pairs.Select(pair => pair[variant][0])];
+            double[] differences = [.. pairs.Select(pair => pair["ours"][0] - pair["stock"][0])], own = [.. pairs.Select(pair => pair["ours"][3] + pair["ours"][4])];
+            Claim(own.Max() <= FillingLimit * Total("stock").Min(), "до ответа наполнение занимает не больше предела");
+            line($"| {title} | {pairs.Count} | {Median(Total("stock")):0} s ({Total("stock").Min():0}–{Total("stock").Max():0}) | {Median(Total("ours")):0} s ({Total("ours").Min():0}–{Total("ours").Max():0}) | {Median(differences):+0.0;-0.0} s ({differences.Min():+0.0;-0.0} to {differences.Max():+0.0;-0.0}) | {Median(own):0.00} s | {Median(own) / Median(Total("stock")) * 100:0.0} % |");
+        }
+        line("");
+        line($"The limit is {FillingLimit * 100:0} %. While the command waits, the output is copied aside, because a script may move or sign it right away. Hashing and storing come after the answer, in a process with low priority.");
+        line("");
+        line("In the tables above, the stock rows of the stand-in come from an earlier session in which the same machine was faster. Only the pairs compare first builds fairly.");
+        line("");
     }
 
     /// <summary>Требование к чистой сборке с пустым хранилищем, секунды.</summary>
@@ -188,7 +219,7 @@ internal static class Document
         line("");
         double[] all = [.. others, Whole(large.Step)];
         Claim(all.Max() - all.Min() > 60, "разброс полных сборок велик");
-        line($"Both numbers are rough. The {all.Length} full stock builds of the stand-in on this page took from {all.Min():0} to {all.Max():0} s, and only this table starts each build with a new compiler server. So the stand-in is near the limit, not clearly on one side of it. One run also cannot show what filling the store adds to a build.");
+        line($"Both numbers are rough. The {all.Length} full stock builds of the stand-in on this page took from {all.Min():0} to {all.Max():0} s, and only this table starts each build with a new compiler server. So the stand-in is near the limit, not clearly on one side of it.");
         line("");
         line("What stands in the way at the largest size, longest first. The parts of ILC come from a second run of it with clocks inside; its object file was the same to the byte.");
         line("");

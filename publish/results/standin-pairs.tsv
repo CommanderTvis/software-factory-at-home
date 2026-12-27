@@ -1,0 +1,5 @@
+pair	variant	total_s	restore_s	publish_s	own_restore_s	own_publish_s
+1	ours	457.074	11.572	444.837	0.193	0.642
+1	stock	479.079	11.361	467.135	0.000	0.000
+2	stock	486.957	10.790	475.647	0.000	0.000
+2	ours	486.105	11.074	474.364	0.202	0.613
