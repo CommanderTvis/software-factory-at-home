@@ -281,6 +281,10 @@ internal static class Page
 
     private const string Legend = "<ul class=\"legend\"><li><i style=\"background:var(--compiler)\"></i>Building</li><li><i style=\"background:var(--rest)\"></i>Running the test</li></ul><p class=\"note\">The height is the most memory all processes took together.</p>";
 
+    /// <summary>Команды замера из profiling/tests.cs, фильтр записан коротко.</summary>
+    private static readonly string[] s_stock = ["$ dotnet build src/Tests/Nop.Tests", "$ dotnet test src/Tests/Nop.Tests --no-build --filter CanParseRequiredProductIds"];
+    private static readonly string[] s_ours = ["$ sfah test src/Tests/Nop.Tests --filter CanParseRequiredProductIds"];
+
     /// <summary>
     /// Две рамки, по одной на способ: слева агенты и их компиляторы, справа прогоны подряд. Ширина прогона это время, высота это пик памяти,
     /// под каждым выносная линия. Кривой памяти в этих замерах нет, поэтому прямоугольники ровные.
@@ -290,14 +294,14 @@ internal static class Page
         const double left = 190, plot = 150, frame = 124;
         var scale = (Width - left - 24) / Ways.Max(way => Shown.Sum(item => data[(way.Name, item.Step)].Seconds));
         var rise = plot / (Shown.SelectMany(item => Ways, (item, way) => data[(way.Name, item.Step)].Megabytes).Max() * 1.1);
-        var (y, parts) = (58.0, Text(0, 20, "An agent edits one line and runs a test. This is how long it waits for the result.", "way"));
+        var (y, parts) = (58.0, Text(0, 20, "An agent edits one line and runs one test. This is how long it waits for the result.", "way"));
         foreach (var way in Ways)
         {
             var own = way.Name == Own;
-            double top = y + 46, floor = top + plot, middle = top + plot / 2, x = left;
+            double top = y + 70, floor = top + plot, middle = top + plot / 2, x = left;
             parts += Text(0, y, way.Title, own ? "way own" : "way")
-                + Text(left, y + 34, own ? "the agent runs: sfah test" : "the agent runs: dotnet build, then dotnet test", "label")
-                + $"<rect class=\"process{(own ? " own" : "")}\" x=\"{frame:F1}\" y=\"{y + 12:F1}\" width=\"{left + Shown.Sum(item => data[(way.Name, item.Step)].Seconds) * scale + 16 - frame:F1}\" height=\"{plot + 100:F0}\" rx=\"6\"/>";
+                + string.Concat((own ? s_ours : s_stock).Select((command, line) => Text(left, y + 34 + 19 * line, command, "command")))
+                + $"<rect class=\"process{(own ? " own" : "")}\" x=\"{frame:F1}\" y=\"{y + 12:F1}\" width=\"{left + Math.Max(Shown.Sum(item => data[(way.Name, item.Step)].Seconds) * scale, (own ? s_ours : s_stock).Max(command => command.Length) * 8.5) + 16 - frame:F1}\" height=\"{plot + 124:F0}\" rx=\"6\"/>";
             foreach (var (label, side) in new[] { ("Agent 1", -1), ("Agent 2", 1) })
             {
                 double from = middle + side * 40, to = own ? middle + side * 6 : from;
@@ -395,7 +399,7 @@ internal static class Page
         @media(max-width:480px){body{margin-block:24px;padding-inline:16px}h1{font-size:1.625rem}.thesis{font-size:1.5rem}}
         .chart{overflow-x:auto}.bench{min-width:860px}
         .bench{display:block;margin-top:8px}.bench text{fill:var(--fg);font-size:16px;font-variant-numeric:tabular-nums}
-        .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}.bench .tick{font-size:14px;fill:var(--muted)}.bench circle.bg{fill:var(--bg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .extension,.bench .arrow{stroke:var(--fg);stroke-width:1}
+        .bench .way{font-size:18px}.bench .value{font-size:18px;font-weight:700}.bench .label{font-size:16px;fill:var(--muted)}.bench .own{fill:var(--own);font-weight:700}.bench .build{fill:var(--compiler)}.bench .test{fill:var(--rest)}.bench .tick{font-size:14px;fill:var(--muted)}.bench .command{font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.bench circle.bg{fill:var(--bg)}.bench .process{fill:none;stroke:var(--line);stroke-width:1.5}.bench .process.own{stroke:var(--own);stroke-width:2.5}.bench .extension,.bench .arrow{stroke:var(--fg);stroke-width:1}
         .bench .agent rect,.bench .agent path{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round}.bench .agent circle{fill:var(--fg)}.bench .flow{fill:none;stroke:var(--fg);stroke-width:1.5}.bench .arrowhead{fill:var(--fg)}.bench .icon,.bench .icon.own{fill:none}
         .icon{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linejoin:round}.icon.own{stroke:var(--own);stroke-width:2}.head b{white-space:nowrap;font-size:.95rem;font-weight:400}.head.own b{color:var(--own);font-weight:700}
         .table-wrap{width:fit-content;max-width:100%;margin-inline:auto;overflow-x:auto}.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}.bench .good{fill:var(--good)}.bench .mid{fill:var(--mid)}.bench .bad{fill:var(--bad)}h4{font-size:1rem;margin-block:32px 8px}.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin-block:12px 0;padding:0;list-style:none;color:var(--muted)}.legend li{margin:0}.legend i,td i{display:inline-block;width:12px;height:12px;border-radius:1px;margin-right:8px}details{margin-top:40px}details td:first-child{white-space:normal;min-width:16rem}summary{cursor:pointer}table{border-collapse:collapse;margin:8px 0 16px;white-space:nowrap;font-variant-numeric:tabular-nums}
