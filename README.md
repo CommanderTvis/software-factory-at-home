@@ -17,11 +17,11 @@ Agents need tests. Code that compiles is not yet code that works, so an agent ch
 
 | Build and run one test | `dotnet build`, `dotnet test` | `sfah test` |
 |---|--:|--:|
-| First worktree | 95.8 s | 70.9 s |
-| Next worktree, one line changed | 48.5 s | 24.5 s |
-| After an edit inside one method | 20.7 s | 15.7 s |
-| After a new public method | 41.6 s | 38.5 s |
-| Memory, two agents at once, after an edit | 4.7 GB | 3.4 GB |
+| First worktree | 95.8 s | **70.9 s** |
+| Next worktree, one line changed | 48.5 s | **24.5 s** |
+| After an edit inside one method | 20.7 s | **15.7 s** |
+| After a new public method | 41.6 s | **38.5 s** |
+| Memory, two agents at once, after an edit | 4.7 GB | **3.4 GB** |
 
 Medians of 5 runs on a Linux VM with 4 cores and 16 GB. The [report](docs/memory-areas.html) has all the numbers and a calculator for your number of agents.
 
@@ -29,10 +29,10 @@ Between test runs an agent often only asks whether the code compiles, and a chec
 
 | Find the compile errors | Full `dotnet build` | `sfah check` |
 |---|--:|--:|
-| First worktree | 84.6 s | 34.2 s |
-| Next worktree, one line changed | 42.1 s | 0.7 s |
-| After an edit inside one method | 13.5 s | 0.4 s |
-| Memory, two agents at once | 5.9 GB | 2.0 GB |
+| First worktree | 84.6 s | **34.2 s** |
+| Next worktree, one line changed | 42.1 s | **0.7 s** |
+| After an edit inside one method | 13.5 s | **0.4 s** |
+| Memory, two agents at once | 5.9 GB | **2.0 GB** |
 
 One run on the same kind of VM.
 
