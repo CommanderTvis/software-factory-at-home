@@ -279,7 +279,7 @@ internal static class Scenarios
         {
             return File.ReadAllText($"/proc/{pid}/environ");
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return "";
         }
@@ -321,7 +321,7 @@ internal sealed class Memory : IDisposable
                         total += double.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1], CultureInfo.InvariantCulture) / 1024;
                 }
             }
-            catch (IOException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // Процесс уже ушёл.
             }
@@ -329,12 +329,20 @@ internal sealed class Memory : IDisposable
         return total;
     }
 
+    /// <summary>Выборка по таймеру. Исключение здесь уронило бы процесс замера, поэтому ошибка выборки пропускается.</summary>
     private void Sample()
     {
-        var now = Now(_scope);
-        lock (this)
+        try
         {
-            _peak = Math.Max(_peak, now);
+            var now = Now(_scope);
+            lock (this)
+            {
+                _peak = Math.Max(_peak, now);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Один пропущенный отсчёт не меняет пик существенно: процессы живут дольше 50 мс.
         }
     }
 
@@ -355,7 +363,7 @@ internal static class Folder
             {
                 total += new FileInfo(file).Length;
             }
-            catch (IOException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // Файл исчез во время подсчёта.
             }

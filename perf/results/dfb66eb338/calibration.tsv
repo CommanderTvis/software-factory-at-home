@@ -1,0 +1,16 @@
+point	round	workload	seconds	reference	inside
+before	0	cpu-one	1.461	1.415	1
+before	0	cpu-all	2.305	1.865	1
+before	0	memory	0.284	0.261	1
+before	0	files	0.360	0.320	1
+before	0	process	0.123	0.100	1
+between	1	cpu-one	1.465	1.415	1
+between	1	cpu-all	2.273	1.865	1
+between	1	memory	0.288	0.261	1
+between	1	files	0.581	0.320	0
+between	1	process	0.110	0.100	1
+between	2	cpu-one	1.476	1.415	1
+between	2	cpu-all	1.769	1.865	1
+between	2	memory	0.282	0.261	1
+between	2	files	0.333	0.320	1
+between	2	process	0.102	0.100	1
