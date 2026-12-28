@@ -203,7 +203,9 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             ExitCode = responses.Any(r => r.ExitCode != 0) ? 1 : 0,
             Error = responses.Select(r => r.Error).FirstOrDefault(e => e is not null),
             // Проект с несколькими target framework повторяет одни и те же строки.
-            Output = timings + string.Concat(responses.SelectMany(r => r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)).Distinct().Select(l => l.TrimEnd('\r') + "\n")),
+            // Сообщения уровня info csc печатает, а MSBuild их не показывает: dotnet build о них молчит.
+            Output = timings + string.Concat(responses.SelectMany(r => r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                .Where(l => !InfoLine().IsMatch(l)).Distinct().Select(l => l.TrimEnd('\r') + "\n")),
             CacheMismatch = responses.Any(r => r.CacheMismatch),
             Unexplained = responses.Any(r => r.Unexplained),
             Projects = nodes.Length,
@@ -488,6 +490,9 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     // Порядок диагностик csc не задан: тела методов связываются параллельно.
     private static string Normalize(string output) =>
         string.Join('\n', output.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).Order(StringComparer.Ordinal));
+
+    [GeneratedRegex(@"^([^(]*\([\d,]+\): )?info [A-Za-z]+\d+: ")]
+    private static partial Regex InfoLine();
 
     /// <summary>Диагностики компилятора и анализаторов без остального вывода.</summary>
     private static string Diagnostics(string output) =>
