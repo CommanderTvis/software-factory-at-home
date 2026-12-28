@@ -30,6 +30,14 @@ What this means for decisions:
 - Any typical project has to become fast without changes to it. The only time we do not answer for is spent in bad code of the user or of a plugin, for example slow work in a Gradle build script. Prove that with a profile and name the plugin or script and the seconds. Code that is slow because the tool runs it cold or repeats it is our problem.
 - The daemon, the shared cache and the memory budget are common to all languages. Do not build them again for each one.
 
+## Isolation: the other reason people go to the cloud
+
+Speed and memory are not the only reasons to rent a cloud software factory. An important one is to keep your own computer safe from what agents do on it.
+
+The local answer exists: a well restricted container per agent, with Docker or Apple's `container`. It is too heavy today, because every container needs its own build system, compiler server and caches, and that is gigabytes for each agent. If a container holds only the agent and a very light compiler, a laptop can run many of them. So light tools do not only save memory: they make isolation at home affordable.
+
+This is a direction. It is neither built nor measured yet, and one question is open. Our savings come from one daemon that all worktrees share, and a build runs code of the project: MSBuild tasks, generators, analyzers, Gradle plugins, tests. A daemon outside the containers must not run that code for them, or an agent gets out of its container through its own build, and one agent must not be able to put a wrong result into the cache of another. Keep this in mind when you decide what runs in the daemon and what runs beside the agent.
+
 ## Layout
 
 - `src/`: the Rust program `sfah`. It is the CLI, the stand-in for `csc` and the daemon.
