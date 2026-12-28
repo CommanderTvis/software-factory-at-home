@@ -1,7 +1,4 @@
-    // Названная гарантия тянет за собой прогоны своего измерения: память или байты без времени не измеряются.
-    var wanted = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
-    var measures = wanted.Select(g => g.Measure).ToHashSet();
-    var selected = guarantees.Where(g => !g.Missing && (only is null || wanted.Contains(g) || measures.Contains(g.Name))).ToList();#!/usr/bin/env dotnet
+#!/usr/bin/env dotnet
 // Замер гарантий: проверяет perf/guarantees.toml на этой машине и дописывает данные в perf/results/<идентификатор>/.
 //
 //   mise run perf                          всё, что в файле, на базовой машине, в пределах четырёх часов
@@ -68,7 +65,10 @@ return Host.Script(() =>
     if (!isBaseline && !other)
         throw new Refusal($"машина не базовая, гарантий не будет. Причины: {string.Join("; ", mismatches)}. Для сравнения: --other");
 
-    var selected = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
+    // Названная гарантия тянет за собой прогоны своего измерения: память или байты без времени не измеряются.
+    var wanted = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
+    var measures = wanted.Select(g => g.Measure).ToHashSet();
+    var selected = guarantees.Where(g => !g.Missing && (only is null || wanted.Contains(g) || measures.Contains(g.Name))).ToList();
     if (only is { } wanted && wanted.FirstOrDefault(w => !guarantees.Any(g => g.Name == w || g.Scenario == w)) is { } unknown)
         throw new Refusal($"нет гарантии {unknown}");
     if (selected.Count == 0)
