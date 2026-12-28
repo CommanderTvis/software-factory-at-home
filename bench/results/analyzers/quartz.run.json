@@ -1,24 +1,24 @@
 {
   "sessions": [
     {
-      "date": "2026-12-28T03:34Z",
-      "command": "mise run bench:analyzers -- --before 8b4d138 --project quartz --runs 3",
+      "date": "2026-12-28T17:47Z",
+      "command": "mise run bench:analyzers -- --before beeeae5 --project quartz --runs 3",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
         "system": "Linux 6.18.44-fc-v5796 X64"
       },
       "code": {
-        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
-        "worker": "a72319330f439899d97c8f1148c634411886c051",
-        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+        "src": "c2399893a6a602dc5d5e44248e83ed02fd5df00f",
+        "worker": "7c4566bd689221e76822bdfe702315287c3543af",
+        "roslyn": "3f9550fa4e4a35cc684ddf7312f19e6d3b2e2e7f"
       },
       "sources": {
         "quartz": "https://github.com/quartznet/quartznet@12c8a2598aa9c7862061d31b4658cba970853526"
       },
       "program": {
-        "bench/analyzers.cs": "e457b5a039330bc9f57099ff249e4ff4cfd14b63",
+        "bench/analyzers.cs": "92b1bcbc0f79e26372b9744725ac2fd92d349fc1",
         "bench/lib/Shell.cs": "106b2f13fb1e483a34dbfd829fb2ce0ed114d853",
         "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89",
         "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
@@ -26,10 +26,11 @@
       "sdk": "11.0.100",
       "runs": "3",
       "cap_mb": "12288",
-      "before": "8b4d138"
+      "before": "beeeae5"
     }
   ],
   "files": {
-    "quartz.tsv": "01fd87e411239e3177d782b4d88d943d01a470b63b035fac700302b6444a9787"
+    "quartz.tsv": "63937d5f385f43774f67f3393655b991ab557c556de80cea5e616c1b881a5da8",
+    "quartz.profile.tsv": "f365411a4a5fafaee4f8c9fe7c60d0a099a4d757f00f3414263b00d97bd629da"
   }
 }

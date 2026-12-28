@@ -1,0 +1,36 @@
+version	step	stage	seconds	projects
+before	cold	wait	3666.91	75
+before	cold	analyzers	306.50	49
+before	cold	bodies	38.14	49
+before	cold	generate	29.26	49
+before	cold	declare	9.96	49
+before	cold	rest	9.43	99
+before	cold	read	6.35	50
+before	cold	reference	5.19	74
+before	cold	key	1.55	50
+before	body	analyzers	33.64	2
+before	body	wait	18.38	4
+before	body	generate	2.04	2
+before	body	declare	0.23	2
+before	body	bodies	0.07	2
+before	body	cached	0.07	47
+after	cold	wait	3626.10	75
+after	cold	compiled	190.29	99
+after	cold	bodies	32.87	49
+after	cold	generate	27.79	49
+after	cold	declare	11.52	49
+after	cold	rest	8.13	99
+after	cold	reference	7.18	74
+after	cold	read	6.21	50
+after	cold	analysis saved	4.90	50
+after	cold	key	1.28	50
+after	cold	analyzers	0.11	49
+after	body	wait	1.88	4
+after	body	generate	1.82	2
+after	body	declare	0.22	2
+after	body	analysis rest	0.13	2
+after	body	analysis saved	0.11	2
+after	body	bodies	0.08	2
+after	body	cached	0.06	47
+after	body	analysis generate	0.06	2
+after	body	analysis declare	0.06	2
