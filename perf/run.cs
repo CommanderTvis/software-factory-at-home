@@ -1,4 +1,7 @@
-#!/usr/bin/env dotnet
+    // Названная гарантия тянет за собой прогоны своего измерения: память или байты без времени не измеряются.
+    var wanted = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
+    var measures = wanted.Select(g => g.Measure).ToHashSet();
+    var selected = guarantees.Where(g => !g.Missing && (only is null || wanted.Contains(g) || measures.Contains(g.Name))).ToList();#!/usr/bin/env dotnet
 // Замер гарантий: проверяет perf/guarantees.toml на этой машине и дописывает данные в perf/results/<идентификатор>/.
 //
 //   mise run perf                          всё, что в файле, на базовой машине, в пределах четырёх часов

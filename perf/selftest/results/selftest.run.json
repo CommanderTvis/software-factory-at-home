@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-28T00:45Z",
+      "date": "2026-12-28T01:03Z",
       "command": "mise run perf:selftest",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
@@ -15,7 +15,7 @@
         "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
       },
       "sources": {
-        "fake-sfah": "perf/selftest/fake/Program.cs sha256 81eedbddd4cd0b51cc03c31ef6f99c92dc90e581cf47ad4311da7086f0f50fa5"
+        "fake-sfah": "perf/selftest/fake/Program.cs sha256 854c6036ab572a91b45b0fc18564a552343d30d0887c1224ee24df35a22408bc"
       },
       "program": {
         "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
@@ -27,13 +27,13 @@
         "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
         "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
         "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
-        "perf/selftest.cs": "09f808f99d7365cf355fbd4004e9590c7b583a40",
+        "perf/selftest.cs": "f16ff8d7d6372ec15e1303e993dbc3a3f454296e",
         "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
       },
       "rounds": "60"
     }
   ],
   "files": {
-    "selftest.tsv": "05deca289a7fb17982c00db2a0c3afe2d46469eab273f48296d21af4b4a5ba13"
+    "selftest.tsv": "68b0845539fdbbc467094d57fc80541731cfcbd75624cb283578fd1911e34de7"
   }
 }
