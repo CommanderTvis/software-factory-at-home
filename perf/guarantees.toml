@@ -1,10 +1,14 @@
-# Гарантии Software Factory at Home: что обещано, в каком состоянии, с какой границей и долей прогонов.
-# Проверяет `mise run perf`, пишет docs/guarantees.md `mise run perf:report`. Смысл полей: perf/README.md.
+# Гарантии Software Factory at Home: что проверяется, в каком состоянии, с какой границей и долей прогонов.
+# Проверяет `mise run perf`, docs/guarantees.md строит `mise run perf:report`. Метод и добавление конвейера: perf/README.md.
 #
-# status = "guaranteed" — граница обещана и проверена на базовых машинах; "target" — измеряется и показывается, но не обещано.
-# bound и unit — граница; share — доля прогонов, которая должна в неё уложиться с уверенностью 95 %;
-# runs — сколько прогонов в плане. Доля 0.95 при 59 прогонах без промахов, при меньшем числе доля ниже (см. отчёт).
-# Границы пока предварительные: их выберут по пилотному замеру (perf/pilot.tsv), потом проверка на свежих прогонах.
+# status: "guaranteed" — граница обещана после подтверждения тремя базовыми машинами (сейчас ни одна не подтверждена);
+#         "target"     — измеряется и показывается, но не обещано;
+#         "missing"    — пока не измеряется: в note причина, сценария нет.
+# bound и unit — граница; share — доля прогонов, которая в неё укладывается с уверенностью 95 %; runs — число прогонов плана.
+# measure — чьи прогоны читает строка: память и байты берутся из прогонов времени того же сценария (имя его гарантии).
+# Границы: 1.5 × наибольшее время пилота (perf/results/dfb66eb338/pilot.tsv), округлено вверх: до 0.01 с, 0.05 с, 0.5 с, 5 с, 10 с.
+# Память и байты: тот же запас, до 50 МБ и 1 МБ. Пилот выбирает границы, вердикт читает только свежие прогоны (runs.tsv).
+# Размеры: small — 10 проектов, medium — 100, large — 300 (perf/lib/Generated.cs). Малый, средний и большой размер — рост по ним.
 
 [[guarantee]]
 name = "sfah-check.first.small"
@@ -12,103 +16,12 @@ command = "sfah check"
 scenario = "check-first@small"
 state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
 metric = "time"
-bound = 60
+bound = 15
 unit = "s"
 share = 0.95
 runs = 59
 status = "target"
-note = "sfah check, first check of a worktree. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.body.small"
-command = "sfah check"
-scenario = "check-body@small"
-state = "warm daemon, same worktree, one method body edited"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after an edit in a method body. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.api.small"
-command = "sfah check"
-scenario = "check-api@small"
-state = "warm daemon, a new public method in the project others depend on"
-metric = "time"
-bound = 10
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after a new public method in the root project. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.new-file.small"
-command = "sfah check"
-scenario = "check-new-file@small"
-state = "warm daemon, a new .cs file in the deepest project"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after a new source file. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.nothing.small"
-command = "sfah check"
-scenario = "check-nothing@small"
-state = "warm daemon, no change"
-metric = "time"
-bound = 1
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check with nothing changed. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.new-worktree.small"
-command = "sfah check"
-scenario = "check-new-worktree@small"
-state = "warm daemon, a new worktree at the checked commit"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check in a new worktree with the same content. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.error.small"
-command = "sfah check"
-scenario = "check-error@small"
-state = "warm daemon, a type error CS0029 in a new file; the answer must be exit 1 with CS0029"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after an edit with a type error. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.four-worktrees.small"
-command = "sfah check (four worktrees at once)"
-scenario = "check-four-worktrees@small"
-state = "warm daemon, four worktrees each with a body edit, checked at the same time"
-metric = "time"
-bound = 20
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "Время от первого до последнего ответа из четырёх одновременных проверок."
+note = "First check of a fresh worktree, daemon start included."
 
 [[guarantee]]
 name = "sfah-check.first.medium"
@@ -116,103 +29,12 @@ command = "sfah check"
 scenario = "check-first@medium"
 state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
 metric = "time"
-bound = 60
+bound = 45
 unit = "s"
-share = 0.95
-runs = 59
+share = 0.90
+runs = 30
 status = "target"
-note = "sfah check, first check of a worktree. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.body.medium"
-command = "sfah check"
-scenario = "check-body@medium"
-state = "warm daemon, same worktree, one method body edited"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after an edit in a method body. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.api.medium"
-command = "sfah check"
-scenario = "check-api@medium"
-state = "warm daemon, a new public method in the project others depend on"
-metric = "time"
-bound = 10
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after a new public method in the root project. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.new-file.medium"
-command = "sfah check"
-scenario = "check-new-file@medium"
-state = "warm daemon, a new .cs file in the deepest project"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after a new source file. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.nothing.medium"
-command = "sfah check"
-scenario = "check-nothing@medium"
-state = "warm daemon, no change"
-metric = "time"
-bound = 1
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check with nothing changed. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.new-worktree.medium"
-command = "sfah check"
-scenario = "check-new-worktree@medium"
-state = "warm daemon, a new worktree at the checked commit"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check in a new worktree with the same content. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.error.medium"
-command = "sfah check"
-scenario = "check-error@medium"
-state = "warm daemon, a type error CS0029 in a new file; the answer must be exit 1 with CS0029"
-metric = "time"
-bound = 5
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "sfah check after an edit with a type error. Граница-заглушка до пилотного замера."
-
-[[guarantee]]
-name = "sfah-check.four-worktrees.medium"
-command = "sfah check (four worktrees at once)"
-scenario = "check-four-worktrees@medium"
-state = "warm daemon, four worktrees each with a body edit, checked at the same time"
-metric = "time"
-bound = 20
-unit = "s"
-share = 0.95
-runs = 59
-status = "target"
-note = "Время от первого до последнего ответа из четырёх одновременных проверок."
+note = "First check of a fresh worktree, daemon start included. Cold check is slow, so 30 runs."
 
 [[guarantee]]
 name = "sfah-check.first.large"
@@ -220,12 +42,38 @@ command = "sfah check"
 scenario = "check-first@large"
 state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
 metric = "time"
-bound = 60
+bound = 130
+unit = "s"
+share = 0.74
+runs = 10
+status = "target"
+note = "First check of a fresh worktree, 300 projects. Minutes-long runs: 10 runs, share 74 %."
+
+[[guarantee]]
+name = "sfah-check.body.small"
+command = "sfah check"
+scenario = "check-body@small"
+state = "warm daemon, same worktree, one method body edited"
+metric = "time"
+bound = 0.1
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check, first check of a worktree. Граница-заглушка до пилотного замера."
+note = "Check after an edit in a method body."
+
+[[guarantee]]
+name = "sfah-check.body.medium"
+command = "sfah check"
+scenario = "check-body@medium"
+state = "warm daemon, same worktree, one method body edited"
+metric = "time"
+bound = 0.45
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check after an edit in a method body."
 
 [[guarantee]]
 name = "sfah-check.body.large"
@@ -233,77 +81,233 @@ command = "sfah check"
 scenario = "check-body@large"
 state = "warm daemon, same worktree, one method body edited"
 metric = "time"
+bound = 2
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check after an edit in a method body, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.api.small"
+command = "sfah check"
+scenario = "check-api@small"
+state = "warm daemon, one public method added to the root project"
+metric = "time"
+bound = 0.55
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check after an API edit in the root project, which all others use."
+
+[[guarantee]]
+name = "sfah-check.api.medium"
+command = "sfah check"
+scenario = "check-api@medium"
+state = "warm daemon, one public method added to the root project"
+metric = "time"
 bound = 5
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check after an edit in a method body. Граница-заглушка до пилотного замера."
+note = "Check after an API edit in the root project, which all others use."
 
 [[guarantee]]
 name = "sfah-check.api.large"
 command = "sfah check"
 scenario = "check-api@large"
-state = "warm daemon, a new public method in the project others depend on"
+state = "warm daemon, one public method added to the root project"
 metric = "time"
-bound = 10
+bound = 15
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check after an API edit in the root project, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.new-file.small"
+command = "sfah check"
+scenario = "check-new-file@small"
+state = "warm daemon, one new source file in the deepest project"
+metric = "time"
+bound = 0.08
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check after a new public method in the root project. Граница-заглушка до пилотного замера."
+note = "Check after a new file."
+
+[[guarantee]]
+name = "sfah-check.new-file.medium"
+command = "sfah check"
+scenario = "check-new-file@medium"
+state = "warm daemon, one new source file in the deepest project"
+metric = "time"
+bound = 0.55
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check after a new file."
 
 [[guarantee]]
 name = "sfah-check.new-file.large"
 command = "sfah check"
 scenario = "check-new-file@large"
-state = "warm daemon, a new .cs file in the deepest project"
+state = "warm daemon, one new source file in the deepest project"
 metric = "time"
-bound = 5
+bound = 2
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check after a new file, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.nothing.small"
+command = "sfah check"
+scenario = "check-nothing@small"
+state = "warm daemon, nothing changed"
+metric = "time"
+bound = 0.05
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check after a new source file. Граница-заглушка до пилотного замера."
+note = "Check with nothing changed."
+
+[[guarantee]]
+name = "sfah-check.nothing.medium"
+command = "sfah check"
+scenario = "check-nothing@medium"
+state = "warm daemon, nothing changed"
+metric = "time"
+bound = 0.45
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check with nothing changed."
 
 [[guarantee]]
 name = "sfah-check.nothing.large"
 command = "sfah check"
 scenario = "check-nothing@large"
-state = "warm daemon, no change"
+state = "warm daemon, nothing changed"
 metric = "time"
-bound = 1
+bound = 2
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check with nothing changed, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.new-worktree.small"
+command = "sfah check"
+scenario = "check-new-worktree@small"
+state = "warm daemon, a new worktree with the content already checked"
+metric = "time"
+bound = 0.07
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check with nothing changed. Граница-заглушка до пилотного замера."
+note = "Check in a new worktree with equal content."
+
+[[guarantee]]
+name = "sfah-check.new-worktree.medium"
+command = "sfah check"
+scenario = "check-new-worktree@medium"
+state = "warm daemon, a new worktree with the content already checked"
+metric = "time"
+bound = 0.5
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check in a new worktree with equal content."
 
 [[guarantee]]
 name = "sfah-check.new-worktree.large"
 command = "sfah check"
 scenario = "check-new-worktree@large"
-state = "warm daemon, a new worktree at the checked commit"
+state = "warm daemon, a new worktree with the content already checked"
 metric = "time"
-bound = 5
+bound = 2
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check in a new worktree with equal content, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.error.small"
+command = "sfah check"
+scenario = "check-error@small"
+state = "warm daemon, one type error (CS0029) in a new file"
+metric = "time"
+bound = 2.5
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check in a new worktree with the same content. Граница-заглушка до пилотного замера."
+note = "Check after an edit with a type error. The answer is checked: exit 1 and CS0029, else a miss."
+
+[[guarantee]]
+name = "sfah-check.error.medium"
+command = "sfah check"
+scenario = "check-error@medium"
+state = "warm daemon, one type error (CS0029) in a new file"
+metric = "time"
+bound = 2.5
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "Check after an edit with a type error. The answer is checked: exit 1 and CS0029, else a miss."
 
 [[guarantee]]
 name = "sfah-check.error.large"
 command = "sfah check"
 scenario = "check-error@large"
-state = "warm daemon, a type error CS0029 in a new file; the answer must be exit 1 with CS0029"
+state = "warm daemon, one type error (CS0029) in a new file"
 metric = "time"
-bound = 5
+bound = 3.5
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "Check after an edit with a type error, 300 projects. The answer is checked."
+
+[[guarantee]]
+name = "sfah-check.four-worktrees.small"
+command = "sfah check (four worktrees at once)"
+scenario = "check-four-worktrees@small"
+state = "warm daemon, four worktrees each with a body edit, checked at the same time"
+metric = "time"
+bound = 0.15
 unit = "s"
 share = 0.95
-runs = 20
+runs = 59
 status = "target"
-note = "sfah check after an edit with a type error. Граница-заглушка до пилотного замера."
+note = "From the first start to the last answer of four checks at once."
+
+[[guarantee]]
+name = "sfah-check.four-worktrees.medium"
+command = "sfah check (four worktrees at once)"
+scenario = "check-four-worktrees@medium"
+state = "warm daemon, four worktrees each with a body edit, checked at the same time"
+metric = "time"
+bound = 0.6
+unit = "s"
+share = 0.95
+runs = 59
+status = "target"
+note = "From the first start to the last answer of four checks at once."
 
 [[guarantee]]
 name = "sfah-check.four-worktrees.large"
@@ -311,10 +315,222 @@ command = "sfah check (four worktrees at once)"
 scenario = "check-four-worktrees@large"
 state = "warm daemon, four worktrees each with a body edit, checked at the same time"
 metric = "time"
-bound = 20
+bound = 2.5
+unit = "s"
+share = 0.90
+runs = 30
+status = "target"
+note = "From the first start to the last answer of four checks at once, 300 projects."
+
+[[guarantee]]
+name = "sfah-check.first.medium.memory"
+command = "sfah check"
+scenario = "check-first@medium"
+state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
+metric = "peak_mb"
+bound = 1850
+unit = "MB"
+share = 0.90
+runs = 30
+status = "target"
+note = "Peak memory of the daemon, its workers and the client together (RSS sum), first check."
+measure = "sfah-check.first.medium"
+
+[[guarantee]]
+name = "sfah-check.first.large.memory"
+command = "sfah check"
+scenario = "check-first@large"
+state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
+metric = "peak_mb"
+bound = 4500
+unit = "MB"
+share = 0.74
+runs = 10
+status = "target"
+note = "Peak memory of the daemon, its workers and the client together (RSS sum), first check, 300 projects."
+measure = "sfah-check.first.large"
+
+[[guarantee]]
+name = "sfah-check.four-worktrees.medium.memory"
+command = "sfah check (four worktrees at once)"
+scenario = "check-four-worktrees@medium"
+state = "warm daemon, four worktrees each with a body edit, checked at the same time"
+metric = "peak_mb"
+bound = 600
+unit = "MB"
+share = 0.95
+runs = 59
+status = "target"
+note = "Peak memory for all four worktrees together; per worktree it is a quarter of this bound."
+measure = "sfah-check.four-worktrees.medium"
+
+[[guarantee]]
+name = "sfah-check.first.medium.disk"
+command = "sfah check"
+scenario = "check-first@medium"
+state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
+metric = "disk_mb"
+bound = 17
+unit = "MB"
+share = 0.90
+runs = 30
+status = "target"
+note = "Bytes the cache takes after the first check (SFAH_HOME), medium solution."
+measure = "sfah-check.first.medium"
+
+[[guarantee]]
+name = "sfah-check.first.large.disk"
+command = "sfah check"
+scenario = "check-first@large"
+state = "cold machine: new SFAH_HOME, no daemon, no build outputs"
+metric = "disk_mb"
+bound = 35
+unit = "MB"
+share = 0.74
+runs = 10
+status = "target"
+note = "Bytes the cache takes after the first check (SFAH_HOME), 300 projects."
+measure = "sfah-check.first.large"
+
+[[guarantee]]
+name = "sfah-check.idle-memory"
+command = "sfah status (memory after 30 s idle)"
+scenario = ""
+state = "warm daemon, 30 s after a check"
+metric = "idle_mb"
+bound = 1
+unit = "MB"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Memory kept when idle. Needs the 30 s wait in the runner after the command; not written yet."
+
+[[guarantee]]
+name = "sfah-daemon-start"
+command = "sfah check (daemon start)"
+scenario = ""
+state = "cold machine"
+metric = "time"
+bound = 1
 unit = "s"
 share = 0.95
-runs = 20
-status = "target"
-note = "Время от первого до последнего ответа из четырёх одновременных проверок."
+runs = 1
+status = "missing"
+note = "Start of the daemon alone. The first check includes it, but it is not measured on its own yet."
 
+[[guarantee]]
+name = "sfah-cli-start"
+command = "sfah status"
+scenario = ""
+state = "daemon running"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Start of the CLI with a running daemon. Not measured yet."
+
+[[guarantee]]
+name = "sfah-link-build"
+command = "dotnet build (after sfah link)"
+scenario = ""
+state = "warm daemon, linked repository"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "dotnet build through sfah link, compared with stock. Not written yet: needs a stock build of the same generated solution."
+
+[[guarantee]]
+name = "sfah-build-overhead"
+command = "dotnet build (linked, ordinary build)"
+scenario = ""
+state = "ordinary build, no cache hit"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "An ordinary build through sfah at most a few percent slower than stock. Not written yet."
+
+[[guarantee]]
+name = "sfah-cache-hit"
+command = "dotnet build (full cache hit)"
+scenario = ""
+state = "outputs deleted, same worktree or another worktree with equal content"
+metric = "time"
+bound = 5
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Full cache hit in at most 5 s in every pipeline (AGENTS.md). Only check-level answers exist so far; build, tests and publish are not measured."
+
+[[guarantee]]
+name = "sfah-restore-no-change"
+command = "dotnet restore (nothing changed)"
+scenario = ""
+state = "restored worktree"
+metric = "time"
+bound = 0.3
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Restore with no change, 0.3 s (brief). Restore is not measured yet."
+
+[[guarantee]]
+name = "sfah-restore-new-worktree"
+command = "dotnet restore (new worktree)"
+scenario = ""
+state = "new worktree, packages in the cache"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Restore in a new worktree, 1 s (brief). Restore is not measured yet."
+
+[[guarantee]]
+name = "sfah-edit-build-tests"
+command = "edit, build and a few tests"
+scenario = ""
+state = "N worktrees at once"
+metric = "time"
+bound = 240
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Edit, build and a few tests in 4 minutes for N worktrees (brief). Tests are not measured yet."
+
+[[guarantee]]
+name = "sfah-kotlin-check"
+command = "sfah check (Kotlin, master)"
+scenario = ""
+state = "warm daemon, Kotlin project"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "The same checks for Kotlin on master. No Kotlin subject in this harness yet; kotlin:measure has its own data."
+
+[[guarantee]]
+name = "pipelines-after-this-branch"
+command = "tests without MSBuild, build engine, restore, NativeAOT publish, Gradle, Android, Cargo"
+scenario = ""
+state = "other branches"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Other branches. Each adds its entries with one scenario and one small state file (perf/README.md)."

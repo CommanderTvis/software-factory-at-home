@@ -31,7 +31,9 @@ Regression between two versions compares pairs of runs from the same round, with
 
 1. Write a scenario in `lib/Scenarios.cs`: how the state is prepared and verified, the command, and how its answer is checked. Use `lib/Generated.cs` for a fixture if the pipeline needs a project.
 2. Add one `[[guarantee]]` per state and size to `guarantees.toml`, with `status = "target"` until the bound is set from a pilot.
-3. Run the pilot, set bounds with a margin, then run the confirmation. The verdict reads only the confirmation data.
+3. Run the pilot, set bounds, then run the confirmation. The verdict reads only the confirmation data.
+
+The bound rule, fixed in advance: 1.5 times the slowest pilot run, rounded up to a step: 0.01 s below 0.1 s, 0.05 s below 1 s, 0.5 s below 10 s, 5 s below 100 s, 10 s above. Memory and bytes: 1.5 times the largest pilot value, rounded up to 50 MB or 1 MB. The margin covers the spread of the baseline computer itself (calibration: all-core speed moves by about 20 % between sets) and the rare slow run the pilot did not show. A larger margin needs a reason in the note.
 
 No other change is needed, and the release gate picks the new guarantee up.
 

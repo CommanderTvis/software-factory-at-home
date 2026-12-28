@@ -135,11 +135,11 @@ static void PlantedChecks(List<string> report, List<string> failures)
     if (!File.Exists(fake))
         Host.Run("dotnet", ["build", Host.At("perf/selftest/fake/fake.csproj"), "-o", Host.At("artifacts/perf-fake"), "-nodeReuse:false", "-p:UseSharedCompilation=false"]);
     var root = Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? "/root", ".cache", "sfah-perf", "selftest");
-    const int rounds = 30;
-    var time = new Guarantee("selftest.body", "sfah check", "check-body@small", "warm daemon, one body edited", "time", 1, "s", 0.95, rounds, "target", "", "selftest.body");
-    var correct = new Guarantee("selftest.error", "sfah check", "check-error@small", "warm daemon, one type error", "time", 1, "s", 0.95, rounds, "target", "", "selftest.error");
+    const int rounds = 60;
+    var time = new Guarantee("selftest.body", "sfah check", "check-body@small", "warm daemon, one body edited", "time", 1, "s", 0.95, rounds, "guaranteed", "", "selftest.body");
+    var correct = new Guarantee("selftest.error", "sfah check", "check-error@small", "warm daemon, one type error", "time", 1, "s", 0.95, rounds, "guaranteed", "", "selftest.error");
     var lines = new List<string> { "case\texpect\tresult\tdetail" };
-    report.Add($"самопроверка на подделке ({rounds} кругов, версии в каждом круге чередуются):");
+    report.Add($"самопроверка на подделке ({rounds} кругов, версии в каждом круге чередуются; гарантии тестовые, со статусом guaranteed):");
 
     Tool Plant(string plant) => new("fake-" + plant, fake, new Dictionary<string, string> { ["FAKE_PLANT"] = plant });
     string Home(string plant) => Path.Combine(root, plant);

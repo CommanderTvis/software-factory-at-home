@@ -1,0 +1,7 @@
+case	expect	result	detail
+control	no regression	none	slowdown 0.36 %, lower -3.70 %, detectable 6.40 %
+delay50	regression	regression	slowdown 41.06 %, lower 32.19 %, detectable 10.24 %
+work10	regression	none	slowdown 4.12 %, lower -2.20 %, detectable 9.86 %
+leak	leak	leak	slope 41.8 MB per round, lower 41.4
+miss10	guarantee fails	fails	цель: не гарантия
+wrong	guarantee fails	fails	цель: не гарантия

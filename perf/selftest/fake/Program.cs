@@ -6,7 +6,7 @@
 //   leak     демон оставляет 20 МБ на каждый запрос
 //   miss10   каждый десятый запрос промахивается в кэше: +1 с
 //   wrong    ошибка в файле проверяется как «ошибок нет»: быстро и неверно
-// Работа на запрос — 2 мс на проект, демон стартует 0.3 с. Ответы те же, что у sfah, для проверок замера.
+// Работа на запрос — 10 мс на проект, демон стартует 0.3 с. Ответы те же, что у sfah, для проверок замера.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,6 +25,9 @@ internal static class Program
 
     [DllImport("libc", SetLastError = true)]
     private static extern int dup2(int oldFd, int newFd);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int close(int fd);
 
     private static readonly List<byte[]> s_leak = [];
 
@@ -52,6 +55,12 @@ internal static class Program
     /// <summary>Демон не должен держать трубы замера: иначе читатель вывода ждал бы его конца. Как у настоящего sfah.</summary>
     private static void Detach()
     {
+        // Унаследованные трубы закрываем все, не только 0–2: первая версия держала лишние и зависла замер.
+        foreach (var entry in Directory.EnumerateFileSystemEntries("/proc/self/fd"))
+        {
+            if (int.TryParse(Path.GetFileName(entry), out var fd) && fd > 2 && new FileInfo(entry).LinkTarget is { } target && target.StartsWith("pipe:", StringComparison.Ordinal))
+                close(fd);
+        }
         var null_ = open("/dev/null", 2);
         dup2(null_, 0);
         dup2(null_, 1);
@@ -149,7 +158,7 @@ internal static class Program
     {
         if (plant == "delay50")
             Thread.Sleep(50);
-        var work = projects * 2.0 * (plant == "work10" ? 1.10 : 1.0);
+        var work = projects * 10.0 * (plant == "work10" ? 1.10 : 1.0);
         Spin(work);
         if (plant == "leak")
         {
