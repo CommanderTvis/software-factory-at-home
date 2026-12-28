@@ -67,9 +67,10 @@ Adding or deleting a file, or editing a project file, makes the next check run
 MSBuild, which is slow in a large solution. Create all the new files first, then
 check.
 
-In a project with many analyzers a check after an edit can take tens of
-seconds: all analyzers of the changed project run again. Wait for it; a full
-build takes longer.
+In a project with many analyzers the first check, and a check after a changed
+declaration, can take tens of seconds: all analyzers of the changed project
+run again. Wait for it; a full build takes longer. An edit inside a method
+repeats only what it can affect.
 
 Diagnostics are ordinary `csc` lines, errors first, at most 30 (`--limit 0`
 shows all). The last line is a summary. Some notes of the compiler worker are

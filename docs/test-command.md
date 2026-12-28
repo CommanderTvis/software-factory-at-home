@@ -23,7 +23,7 @@ A new or deleted source file is followed without MSBuild when the project lists 
 
 ## Answer before the analyzers finish
 
-The compiler writes the files as soon as they are ready, while analyzers are still working, and the tests start on them. An error from an analyzer stops the tests, and the answer is "errors in the code". Until the verdict is in, the assemblies carry the year 2000 as their time, so that an ordinary build compiles them again if the daemon dies in between.
+The compiler writes the files as soon as they are ready, while analyzers are still working, and the tests start on them. After an edit inside a method the analyzers repeat only what the edit can affect. An error from an analyzer stops the tests, and the answer is "errors in the code". Until the verdict is in, the assemblies carry the year 2000 as their time, so that an ordinary build compiles them again if the daemon dies in between.
 
 ## File times
 

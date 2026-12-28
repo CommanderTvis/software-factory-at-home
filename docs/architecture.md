@@ -72,9 +72,28 @@ Roslyn runs generators on one thread and walks the files for them one by one. A 
 
 A check that passes the compiler then runs the analyzers, unless the project has none besides suppressors. This second pass is the stock `csc` pipeline inside the worker: the same driver, analyzers, suppressors, severities and `TreatWarningsAsErrors`, in the paths of the asking worktree, with the files it writes thrown away. Its diagnostics replace those of the compiler pass, so the answer is the one `csc` gives for these arguments. `RunAnalyzers=false` reaches the pass as `/skipanalyzers`. Declaration and syntax errors stop it before the analyzers, as in `csc`; errors in method bodies do not.
 
-A project is answered from the cache only when none of its inputs changed, and the inputs include the analyzer assemblies, `.editorconfig` files and additional files. Another worktree can take such an answer. A project that changed runs every analyzer on every file again. Diagnostics of single files are not reused: an analyzer is arbitrary code that may carry what it saw in one file into another, and Roslyn does not say what a callback read. A wrong clean answer costs more than the time.
+A project is answered from the cache only when none of its inputs changed, and the inputs include the analyzer assemblies, `.editorconfig` files and additional files. Another worktree can take such an answer. After an edit that touches only method bodies the diagnostics of the other files are reused.
 
-The second key for assemblies that differ only in a path (see "What is shared") holds for this pass only if no analyzer asked for their attributes and none can read references in another way. The .NET analyzers of the SDK ask, so with them on, the dependents of such a project are checked in every worktree. An analyzer is assumed not to decide by the folder the worktree lies in, the same as a suppressor.
+An analyzer is arbitrary code, and Roslyn does not say what a callback read. Patch `0006` adds an observer to the analyzer driver. During a full pass it records, for each analyzer, its diagnostics and the files whose syntax or symbol locations it read outside the file or symbol it was called for. Reads that the compiler makes to answer a question about a symbol do not count: what they return is part of the declarations. The record is stored next to the answers, in memory and on disk, under a key made of the compiler arguments, references, analyzers, settings, and a hash of every file without its method bodies, whitespace and ordinary comments.
+
+If the next check has the same key, the edit changed no symbol, and each analyzer repeats the least it can:
+
+| What the analyzer does | What is repeated |
+|---|---|
+| no action at the end of the compilation or for a whole namespace | the edited files and the other parts of their partial types |
+| it read an edited file while working on another one, or its message points there | the whole project |
+| an action at the end that saw only symbols | nothing |
+| an action at the end after seeing method bodies | the whole project |
+
+Declarations are built again for the project, so an analyzer always sees real symbols. Suppressors run on every check, because they look at the code themselves. An analyzer that crashed, a message that cannot be stored, a changed declaration, setting, reference or analyzer lead to a full pass. With `SFAH_VERIFY_INCREMENTAL=1` every such answer is compared with a full pass.
+
+Some analyzers fall into the last row and yet cannot be affected by most edits. `worker/src/Analysis/Reviewed.cs` lists five of them that a profile showed to be expensive, with the reason found in their source and the commits of the builds that were read. A different build of the same analyzer is treated like any other.
+
+The LoggerMessage generator of the SDK writes the same namespaces in another order in every process. The stored order is put back before the comparison, or a restart of the daemon would cost a full pass.
+
+`sfah test` waits for analyzers in the same way: it takes the assembly of the compiler pass and repeats only these parts, while the tests already run.
+
+The second key for assemblies that differ only in a path (see "What is shared") holds for this pass only if no analyzer asked for their attributes and none can read references in another way. The .NET analyzers of the SDK ask, so with them on, the dependents of such a project are checked in every worktree, and the stored diagnostics of a project that has code-style analyzers stay in the worktree that made them. An analyzer is assumed not to decide by the folder the worktree lies in, the same as a suppressor.
 
 An analyzer or generator of the same solution is compiled by the check itself. A design-time build does not make resources, so for projects built for `netstandard` or referencing Roslyn the capture target also runs `PrepareResources`; the `.resources` files are stored with the plan, and a changed `.resx` plans the project again. What this costs and how the answers compare with `dotnet build` on real projects is in [analyzers.md](analyzers.md).
 

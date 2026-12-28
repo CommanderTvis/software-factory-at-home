@@ -60,7 +60,7 @@ Every worktree and round has its own edits. Projects, commits and edit locations
 | compiler | variant | command |
 |---|---|---|
 | stock | `shared` | `dotnet build <solution>`: one compiler server for all worktrees, which is the default |
-| stock | `no-analyzers` | same as `shared` with `-p:RunAnalyzers=false`: `sfah check` does not run analyzers, and this variant separates their cost from the gain of Software Factory at Home |
+| stock | `no-analyzers` | same as `shared` with `-p:RunAnalyzers=false`: the measured version of `sfah check` did not run analyzers yet, and this variant separates their cost from the gain of Software Factory at Home |
 | stock | `per-worktree` | the same with `-p:SharedCompilationId=<own>`: a server for each worktree |
 | stock | `no-server` | the same with `-p:UseSharedCompilation=false` |
 | stock | `project` | `dotnet build <changed project>`: projects that depend on it are not checked |
