@@ -87,7 +87,7 @@ If the next check has the same key, the edit changed no symbol, and each analyze
 
 Declarations are built again for the project, so an analyzer always sees real symbols. Suppressors run on every check, because they look at the code themselves. An analyzer that crashed, a message that cannot be stored, a changed declaration, setting, reference or analyzer lead to a full pass. With `SFAH_VERIFY_INCREMENTAL=1` every such answer is compared with a full pass.
 
-Some analyzers fall into the last row and yet cannot be affected by most edits. `worker/src/Analysis/Reviewed.cs` lists five of them that a profile showed to be expensive, with the reason found in their source and the commits of the builds that were read. A different build of the same analyzer is treated like any other.
+Some analyzers fall into the last row and yet cannot be affected by most edits. `worker/src/Analysis/Reviewed.cs` lists six of them, chosen because a profile showed their cost, with the reason found in their source and the commits of the builds that were read. A different build of the same analyzer is treated like any other.
 
 The LoggerMessage generator of the SDK writes the same namespaces in another order in every process. The stored order is put back before the comparison, or a restart of the daemon would cost a full pass.
 

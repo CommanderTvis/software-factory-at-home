@@ -36,7 +36,7 @@ Between test runs an agent often only asks whether the code compiles, and a chec
 
 One run on the same kind of VM.
 
-These `sfah check` numbers were measured before the check ran analyzers. It runs them now, so it reports what `dotnet build` reports, and that costs time. After an edit inside a method a check took 20 s on Quartz.NET against 66 s for `dotnet build`, 40 s on MudBlazor against 93 s, and 3.5 s on Jellyfin against 27 s ([measurements](docs/analyzers.md)).
+These `sfah check` numbers were measured before the check ran analyzers. It runs them now, so it reports what `dotnet build` reports, and that costs time. After an edit inside a method a check repeats only what the edit can affect: it took 2.4 s on Quartz.NET against 93 s for `dotnet build`, 5.7 s on MudBlazor against 157 s, and 3.2 s on Jellyfin against 41 s ([measurements](docs/analyzers.md)).
 
 - The agent checks its code without building it. The first check of a project still takes a while, the ones after it reuse the results, in every worktree.
 - Ordinary `dotnet build`, `dotnet test` and `dotnet run` in that repository go through the same process. If it cannot compile something, the standard compiler does.
@@ -79,7 +79,7 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 ## What does not work yet
 
 - Other versions of the .NET SDK. They build with the standard compiler as before, and the agent goes back to `dotnet build`.
-- A check reruns every analyzer of a project that changed. Unchanged projects come from the cache; unchanged files inside a changed project do not.
+- A change of a declaration reruns every analyzer of the project. After an edit inside a method unchanged files are reused, except by the analyzers that sum up all method bodies.
 - A change that affects the whole solution, such as a file that every project imports, makes the next check slow: about 50 seconds on a solution of 224 projects.
 - Kotlin works for the type check of Kotlin/JVM modules in Gradle builds. Modules with Java, KSP, kapt, Android or Multiplatform are still checked by Gradle itself: correct, but slow. Of 96 popular Kotlin projects almost all contain one of these, so for most projects the gain is still to come. It will come from a drop-in replacement for Gradle that keeps your build scripts and plugins. Rust is being studied.
 

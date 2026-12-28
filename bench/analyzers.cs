@@ -313,7 +313,9 @@ void Report(bool check)
 
         `sfah check` runs the analyzers of a project after the compiler check, so it reports what `dotnet build` reports. After an edit inside a method it repeats only what the edit can change: the edited files, and the whole project only for analyzers that sum up all method bodies. The tables compare stock `dotnet build`, Software Factory at Home when it repeated every analyzer, and now. Seconds are the whole command: the median, the smallest and the largest in parentheses. The first check starts with an empty cache and a new daemon, the packages already restored. The edit adds one statement to a method body in a project others depend on; stock then runs an incremental `dotnet build`.
 
-        A change of a declaration still repeats every analyzer of the project. Five analyzers of .NET and Meziantou that ask for the whole project are repeated for less, because their source was reviewed: `worker/src/Analysis/Reviewed.cs` names the exact builds, and any other build is repeated in full.
+        A change of a declaration still repeats every analyzer of the project. Six analyzers of .NET, ASP.NET Core and Meziantou that ask for the whole project are repeated for less, because their source was reviewed: `worker/src/Analysis/Reviewed.cs` names the exact builds, and any other build is repeated in full.
+
+        The edit is the first one after a check of the whole solution. If that check ran short of memory, the daemon moved the compiled state of some projects to disk, and the first edit also reads it back (stage `restore`) and starts the generators of the project from nothing (`generate`).
 
         "Missing" counts lines `dotnet build --no-incremental` prints and the check does not: any number above zero is a wrong answer. "Extra" counts lines only the check prints. A check goes on to the dependents of a failed project and a build stops there, so extra lines are expected after a failure.
 
