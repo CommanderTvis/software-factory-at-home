@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-28T01:03Z",
+      "date": "2026-12-28T04:43Z",
       "command": "mise run perf:selftest",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
@@ -22,18 +22,18 @@
         "perf/lib/Compare.cs": "9c6ebbdf101947a5bf0e434f551f114c9f7651d4",
         "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
         "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
-        "perf/lib/Machine.cs": "19b58454b1357511e762ddb7cdcaaeb7fa88b998",
-        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "7d0b633e72e299e8ef1334070bfb213448d1bc2e",
         "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
         "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
         "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
-        "perf/selftest.cs": "f16ff8d7d6372ec15e1303e993dbc3a3f454296e",
+        "perf/selftest.cs": "f368018e39e203355c99e2afcfba9b501ec472c5",
         "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
       },
       "rounds": "60"
     }
   ],
   "files": {
-    "selftest.tsv": "68b0845539fdbbc467094d57fc80541731cfcbd75624cb283578fd1911e34de7"
+    "selftest.tsv": "a6ed844db9c0e22dcb9a1d94222a314e3de7bfe40ddaefdab70eebad72943708"
   }
 }

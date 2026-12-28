@@ -17,7 +17,7 @@ A guarantee is one line in `guarantees.toml`, checked by `mise run perf` on the 
 
 ## How a measurement works
 
-Each run starts from a state the harness prepares and checks: a warm daemon must carry the measurement's label in its environment, a cold start needs an empty home folder. Before a measured run the machine must be quiet: no other busy process, no swap, stolen time under the limit. Calibration (five fixed workloads) runs before the first round, between rounds and after the last. The time is taken from the start of the command to its end. The answer is checked: exit code, message and project count. A wrong answer is a miss.
+Each run starts from a state the harness prepares and checks: a warm daemon must carry the measurement's label in its environment, a cold start needs an empty home folder. Before a measured run the machine must be quiet: no other busy process, no swap, stolen time under the limit. Calibration (five fixed workloads, three repetitions each, median) runs before the first round, before every round and after the last. A calibration outside its tolerance is retried after 30 s, up to five times; every attempt is recorded, and a round never runs without a passing calibration. The time is taken from the start of the command to its end. The answer is checked: exit code, message and project count. A wrong answer is a miss.
 
 Within a round every guarantee runs once, in random order with a printed seed. Every attempt is written to `runs.tsv`, with its reason if it is invalid.
 
@@ -40,3 +40,14 @@ No other change is needed, and the release gate picks the new guarantee up.
 ## Promotion
 
 A guarantee becomes `guaranteed` when the confirmation run passes on at least three baseline computers, separately, with data from the code of the release. Fresh confirmation rounds are required after a bound changes: pilot data never decides a verdict.
+
+## Other computers
+
+A guarantee holds when three baseline computers pass it separately. Each of them, with the same commit:
+
+1. `mise install` and `mise run build`, so that the product is the same code.
+2. `mise run perf:calibrate -- --sets 10 --write`: its own calibration, checked against the references in `baseline.toml`. A computer outside the baseline rules is refused by `perf` and does not count.
+3. `mise run perf -- --time 3.9`: the whole file, about 1.5 hours on the reference VM. It can be stopped and repeated; the data goes on where it stopped.
+4. Returns `perf/results/<id>/` and `perf/calibration/<id>.tsv` with their passports, as a folder with `results/` and `calibration/`.
+
+On the reference VM: `mise run perf:merge -- <folder>`, then `mise run perf:report`. Merge refuses data whose passport does not match its files and a computer without a calibration file. Data of a computer that is not a baseline one can be shown with `--other`, but never counts as a guarantee.

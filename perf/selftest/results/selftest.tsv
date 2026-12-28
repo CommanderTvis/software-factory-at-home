@@ -1,7 +1,16 @@
 case	expect	result	detail
-control	no regression	none	slowdown 0.22 %, lower -0.28 %, detectable 0.76 %
-delay50	regression	regression	slowdown 10.55 %, lower 10.12 %, detectable 0.58 %
-work10	regression	regression	slowdown 8.87 %, lower 8.43 %, detectable 0.61 %
-leak	leak	leak	slope 40.6 MB per round, lower 40.6
+control	no regression	none	slowdown -0.03 %, lower -0.28 %, detectable 0.37 %
+control-1	no regression	none	slowdown -0.03 %, lower -0.22 %, detectable 0.28 %
+control-2	no regression	none	slowdown 0.05 %, lower -0.09 %, detectable 0.21 %
+control-3	no regression	none	slowdown -0.04 %, lower -0.22 %, detectable 0.28 %
+control-4	no regression	none	slowdown -0.04 %, lower -0.21 %, detectable 0.25 %
+control-5	no regression	none	slowdown 0.05 %, lower -0.10 %, detectable 0.23 %
+control-6	no regression	none	slowdown 0.20 %, lower 0.01 %, detectable 0.28 %
+control-7	no regression	none	slowdown 0.22 %, lower 0.00 %, detectable 0.32 %
+control-8	no regression	none	slowdown 0.02 %, lower -0.19 %, detectable 0.32 %
+control-9	no regression	none	slowdown 0.09 %, lower -0.20 %, detectable 0.43 %
+delay50	regression	regression	slowdown 11.43 %, lower 11.16 %, detectable 0.35 %
+work10	regression	regression	slowdown 8.93 %, lower 8.78 %, detectable 0.21 %
+leak	leak	leak	slope 40.5 MB per round, lower 40.4
 miss10	guarantee fails	fails	нижняя граница доли 69.6 % ниже 95.0 %
 wrong	guarantee fails	fails	нижняя граница доли 0.0 % ниже 95.0 %

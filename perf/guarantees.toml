@@ -534,3 +534,16 @@ share = 0.95
 runs = 1
 status = "missing"
 note = "Other branches. Each adds its entries with one scenario and one small state file (perf/README.md)."
+
+[[guarantee]]
+name = "regression-against-previous-version"
+command = "mise run perf -- --against <commit>"
+scenario = ""
+state = "two versions interleaved, the same scenarios"
+metric = "time"
+bound = 1
+unit = "s"
+share = 0.95
+runs = 1
+status = "missing"
+note = "Regression against the last merged version, with the smallest slowdown that the runs can see. Not built yet: --against needs a build of the old commit; the pattern is in profiling/versions.cs. The statistics for it exist (perf/lib/Compare.cs, selftest)."

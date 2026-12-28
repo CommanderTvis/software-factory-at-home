@@ -1,0 +1,38 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T04:11Z",
+      "command": "mise run perf:selftest",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {},
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Compare.cs": "9c6ebbdf101947a5bf0e434f551f114c9f7651d4",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "7d0b633e72e299e8ef1334070bfb213448d1bc2e",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/selftest.cs": "f368018e39e203355c99e2afcfba9b501ec472c5",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "20260101",
+      "simulations": "20000 per line"
+    }
+  ],
+  "files": {
+    "stats.txt": "a0967d722c47eb010f4eaf623629deec91b7f10f7f394c8c359412ab55b25a3f"
+  }
+}

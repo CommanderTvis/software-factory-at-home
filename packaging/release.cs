@@ -70,6 +70,20 @@ return Host.Script(() =>
 });
 
 /// <summary>Платформа архива и то, чем её бинарник собирается на этой системе.</summary>
+/// <summary>Проверка гарантий для этого кода: perf/report.cs --gate. Истина, если все гарантии подтверждены тремя базовыми машинами.</summary>
+static bool Gate()
+{
+    try
+    {
+        Host.Run("dotnet", ["run", "--file", Host.At("perf/report.cs"), "--", "--gate"]);
+        return true;
+    }
+    catch (Refusal)
+    {
+        return false;
+    }
+}
+
 internal sealed class Platform
 {
     public static readonly string[] Names = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64"];
@@ -269,18 +283,4 @@ internal static class Contents
 
     /// <summary>Текст с LF. ReplaceLineEndings не годится: заменил бы и другие разделители строк Unicode.</summary>
     private static string Text(string file) => Encoding.UTF8.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n").Replace('\r', '\n');
-}
-
-/// <summary>Проверка гарантий для этого кода: perf/report.cs --gate. Истина, если все гарантии подтверждены тремя базовыми машинами.</summary>
-static bool Gate()
-{
-    try
-    {
-        Host.Run("dotnet", ["run", "--file", Host.At("perf/report.cs"), "--", "--gate"]);
-        return true;
-    }
-    catch (Refusal)
-    {
-        return false;
-    }
 }

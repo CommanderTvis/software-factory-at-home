@@ -206,6 +206,24 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
     Line();
     foreach (var line in SelfTest())
         Line(line);
+    Line("## Growth with size");
+    Line();
+    Line("Median and slowest valid run of each check, by solution size (small 10 projects, medium 100, large 300), on the baseline computers measured here. Measured, not calculated.");
+    Line();
+    Line("| check | small | medium | large |");
+    Line("|---|---|---|---|");
+    foreach (var check in new[] { "first", "body", "api", "new-file", "nothing", "new-worktree", "error", "four-worktrees" })
+    {
+        var cells = new List<string>();
+        foreach (var size in new[] { "small", "medium", "large" })
+        {
+            var name = $"sfah-check.{check}.{size}";
+            var seconds = machines.Where(m => m.Baseline).SelectMany(m => m.Runs).Where(r => r.Guarantee == name && r.Valid).Select(r => r.Seconds).OrderBy(s => s).ToList();
+            cells.Add(seconds.Count == 0 ? "not measured" : $"{seconds[seconds.Count / 2]:0.###} s, slowest {seconds[^1]:0.###} s");
+        }
+        Line($"| {check} | {string.Join(" | ", cells)} |");
+    }
+    Line();
     Line("## Data");
     Line();
     Line("| machine | baseline | valid runs | invalid runs | measured | code changed since |");
@@ -213,7 +231,7 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
     foreach (var m in machines)
         Line($"| {m.Id} | {(m.Baseline ? "yes" : "no")} | {m.Valid} | {m.Invalid} | {m.Date} | {(m.Outdated.Length == 0 ? "no" : m.Outdated)} |");
     Line();
-    Line("Invalid runs are not in the shares. Each one is kept in `runs.tsv` with its reason, and a run is repeated once.");
+    Line("Invalid runs are not in the shares. Each one is kept in `runs.tsv` with its reason, and a run is repeated once. Data of an earlier run that was superseded by a fixed verdict rule is kept beside the current data, in `superseded-*` folders, and is not used.");
     Line();
     Line("## Method");
     Line();
@@ -225,7 +243,7 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
     Line();
     Line("A plan stops early only when it can no longer reach the share (`Stats.FailedEarly`). It never stops early because it has already passed.");
     Line();
-    Line("Calibration runs before the first round, between rounds and after the last. It never corrects a result: outside its tolerance a round is not run.");
+    Line("Calibration runs before the first round, before every round and after the last. A calibration outside its tolerance is retried after 30 s, up to five times; every attempt is recorded in calibration-runs.tsv, and a round never runs without a passing calibration. It never corrects a result."); 
     Line();
     Line("Calculated, not measured: the number of runs per share, the bounds of shares, the detectable slowdown. Measured: all times, memory and bytes in the data.");
     return text.ToString();
