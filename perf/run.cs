@@ -66,9 +66,9 @@ return Host.Script(() =>
         throw new Refusal($"машина не базовая, гарантий не будет. Причины: {string.Join("; ", mismatches)}. Для сравнения: --other");
 
     // Названная гарантия тянет за собой прогоны своего измерения: память или байты без времени не измеряются.
-    var wanted = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
-    var measures = wanted.Select(g => g.Measure).ToHashSet();
-    var selected = guarantees.Where(g => !g.Missing && (only is null || wanted.Contains(g) || measures.Contains(g.Name))).ToList();
+    var named = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
+    var measures = named.Select(g => g.Measure).ToHashSet();
+    var selected = guarantees.Where(g => !g.Missing && (only is null || named.Contains(g) || measures.Contains(g.Name))).ToList();
     if (only is { } wanted && wanted.FirstOrDefault(w => !guarantees.Any(g => g.Name == w || g.Scenario == w)) is { } unknown)
         throw new Refusal($"нет гарантии {unknown}");
     if (selected.Count == 0)
