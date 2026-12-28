@@ -1,0 +1,7 @@
+way	step	seconds	min	max	runs	peak_mb	cpu_s
+sfah-test	first	64.33	64.33	64.33	1	4148.38	169.67
+sfah-test	second	23.22	23.22	23.22	1	3805.94	37.84
+sfah-test	second-again	15.12	15.12	15.12	1	2590.05	25.99
+sfah-test	second-public	37.35	37.35	37.35	1	3436.87	94.05
+sfah-test	both	87.21	87.21	87.21	1	4744.58	275.19
+sfah-test	both-again	17.84	17.84	17.84	1	3592.79	50.77

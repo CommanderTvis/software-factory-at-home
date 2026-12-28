@@ -1,0 +1,7 @@
+way	step	run	seconds	peak_mb	cpu_s	steal_pct
+sfah-test	first	1	64.33	4148.38	169.67	0.07
+sfah-test	second	1	23.22	3805.94	37.84	0.03
+sfah-test	second-again	1	15.12	2590.05	25.99	0.05
+sfah-test	second-public	1	37.35	3436.87	94.05	0.16
+sfah-test	both	1	87.21	4744.58	275.19	0.19
+sfah-test	both-again	1	17.84	3592.79	50.77	0.04

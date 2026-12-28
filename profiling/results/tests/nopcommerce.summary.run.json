@@ -1,38 +1,56 @@
 {
   "sessions": [
     {
-      "date": "2026-12-26T22:23Z",
+      "date": "2026-12-28T00:59Z",
       "command": "mise run profile:tests -- --runs 5",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
-        "system": "Linux 6.18.44-fc-v5705 X64"
+        "system": "Linux 6.18.44-fc-v5796 X64"
       },
       "code": {
-        "src": "8e3f9a6c6d589b527891606009540623715fdf1b",
-        "worker": "cc70950ce3556cc284344b441404970f6f9f6ded",
-        "roslyn": "43a1351ad2343702c45397bb7fee5c1f03a0d5f7",
-        "profiling/tests.cs": "91814fd6026ddb21678b8550448f7cfcf381063f",
-        "profiling/solution": "15637e93fcaddee87e4ad4bb3011ab2a56d75cae",
-        "profiling/areas": "74db7515c5acf8b3d7fe705363586ec546109570",
-        "profiling/lib": "825f93b0b92d97f9846506294e14e9d4723688cf"
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b",
+        "profiling/tests.cs": "f7623e46279a98714bfd9082f40a6f774df33c65",
+        "profiling/solution": "07aa228c2c177cc20cd9ffb1ec4db1e52e1942da",
+        "profiling/areas": "b9595e41d6682453b270a1f365f73690a9f8d0a3",
+        "profiling/lib": "b2ef82d57bbf4a2a733129024e07a013233995b4"
       },
       "sources": {
         "nopcommerce": "https://github.com/nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566"
+      },
+      "program": {
+        "profiling/areas/Join.cs": "ed1fda5be6c3c75094230610275fcc4491b025db",
+        "profiling/areas/Marks.cs": "5e3aeb123da0d15519ba63d31e7ec53566cb870d",
+        "profiling/areas/Monitor.cs": "4bea7e69ec64572f0aaa68f26df2299593d15e3b",
+        "profiling/areas/NoEmitHost.cs": "ca0e03c8fe66babaeb83e93df3a67b39bd3b21ae",
+        "profiling/areas/Session.cs": "2eb06fff208cfedb9019cac001fe2787310d9dd9",
+        "profiling/areas/Study.cs": "99a2fd58bb04f4afac3d55b5824c6b3a19fe6703",
+        "profiling/areas/Subject.cs": "be4c0176e0622c6cc81e47de2f679e6cf5b8ab57",
+        "profiling/lib/Shell.cs": "cb5a9b8cba15ebffe703ec3504bafc2de8326d24",
+        "profiling/lib/Table.cs": "b85382f0d0b16e7f48cc97a0899e81bf47a643f5",
+        "profiling/lib/Toolchain.cs": "9ad3c3ef1ce4b21d1ee61e8cb9757870d4b655dc",
+        "profiling/solution/Projects.cs": "3b5690e3e77161bca21e7c3aa2594ddd4d711e4a",
+        "profiling/solution/Shop.cs": "c2508f56b255308e23646a7c10281f456d2f8410",
+        "profiling/solution/Side.cs": "40b099cd38d39e9c2cd68732c43deb7db278ec48",
+        "profiling/tests.cs": "f7623e46279a98714bfd9082f40a6f774df33c65"
       },
       "stage": "final",
       "sdk": "11.0.100",
       "runs": "5",
       "target": "src/Tests/Nop.Tests/Nop.Tests.csproj",
       "filter": "FullyQualifiedName~ProductServiceTests.CanParseRequiredProductIds",
+      "side": "cgroup v1 cpuacct",
       "edit": "src/Libraries/Nop.Services/Catalog/ProductService.cs: ArgumentNullException.ThrowIfNull(product);",
       "public_edit": "src/Libraries/Nop.Core/CommonHelper.cs: public static int SfahAdded(int value) => value + 1;"
     }
   ],
   "files": {
-    "nopcommerce.summary.tsv": "7d1bbb2c5370c9a6449751119ca369162bebd7546be3ffce140632e27c2ef369",
-    "nopcommerce.runs.tsv": "4f2a01d3fda516e4c32c0a7b76ad38189d6ed3166447b057b0c0c25dd0363ec9",
-    "nopcommerce.parts.tsv": "22366a67d1774232ef1668239c3bd8cea8f0c4fbb6056ab5590c298c4787f23e"
+    "nopcommerce.summary.tsv": "791b261e267e4c4480950c49e0f4a75580e779589b05c998874c729aad1c1af2",
+    "nopcommerce.runs.tsv": "c6e2e0f74c20369ec6eb98ba3f879b6ef5e25e52ff97e4fb69b3bc73df2e0740",
+    "nopcommerce.parts.tsv": "738c574e5f29608db91eba089bc5fb9cbfe344e38bebee107462fac2b5cb35fb",
+    "nopcommerce.curve.tsv": "c74778be3617f416d410d7e708dd870c8d0fc586b4a8458e77c8c99c5585ab62"
   }
 }
