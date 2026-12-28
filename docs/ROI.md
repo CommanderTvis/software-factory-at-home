@@ -13,8 +13,7 @@ Software Factory at Home version: 8abdc53. Machine: Intel(R) Xeon(R) Processor @
 - `dotnet build` through Software Factory at Home takes about as long after an edit as without it, and longer after an API edit at N = 4: 27 s against 22. It is faster only in a fresh worktree with code the daemon has seen, and after an edit is undone.
 - With stock, 8 eShop worktrees fit in 16 GB; at 16 a build did not finish in 900 s. With `sfah check` all 30 completed, with a memory peak of 3.1 GB.
 - More features at once on this VM: at 60 checks per agent and hour in existing files, 10 to 14 agents with stock and 30 or more with `sfah check`. This is calculated, and full builds for tests take most of it away.
-- `sfah check` does not run analyzers. On eShop that hardly matters after an edit. On Quartz.NET, switching analyzers off alone brings an API edit from 71 s to 42 s, without Software Factory at Home.
-- If your CI fails on analyzer warnings, you still need `dotnet build` before you push.
+- All `sfah check` times here are from a version that did not run analyzers. The check runs them now and is slower, most of all in projects with many analyzers: the measured cost on three such projects is in [analyzers.md](analyzers.md). This document was not measured again.
 
 It is worth moving if you run several agents and they often ask "does it compile". If you need the built programs, for tests for example, this version of Software Factory at Home gives almost nothing.
 
@@ -107,7 +106,7 @@ eShop, N = 4, seconds:
 
 ## How much of this comes from analyzers
 
-`dotnet build` runs analyzers and `sfah check` does not, so part of the gain does not come from Software Factory at Home. The "stock without analyzers" column is `dotnet build -p:RunAnalyzers=false`: you can have that saving without moving. Source generators run in all three cases.
+`dotnet build` runs analyzers and the measured `sfah check` did not, so part of the gain does not come from Software Factory at Home and is gone now that the check runs them. The "stock without analyzers" column is `dotnet build -p:RunAnalyzers=false`: you can have that saving without moving. Source generators run in all three cases.
 
 eShop, N = 1, seconds:
 

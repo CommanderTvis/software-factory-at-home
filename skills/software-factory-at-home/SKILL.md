@@ -67,6 +67,10 @@ Adding or deleting a file, or editing a project file, makes the next check run
 MSBuild, which is slow in a large solution. Create all the new files first, then
 check.
 
+In a project with many analyzers a check after an edit can take tens of
+seconds: all analyzers of the changed project run again. Wait for it; a full
+build takes longer.
+
 Diagnostics are ordinary `csc` lines, errors first, at most 30 (`--limit 0`
 shows all). The last line is a summary. Some notes of the compiler worker are
 still in Russian; rely on the exit code, or use `--json`.
@@ -104,9 +108,10 @@ second worktree of `HEAD` instead.
   `dotnet build` before it. It runs the stock build, also in a project with the
   stand-in on.
 - To produce an artifact that goes somewhere: `dotnet publish`, `dotnet pack`.
-- `check` does not run analyzers or code after compilation (custom MSBuild
-  targets, publish, pack). If your change can break those, or the project fails
-  CI on analyzer warnings, run `dotnet build` once at the end.
+- `check` runs analyzers and suppressors and reports their diagnostics as
+  `dotnet build` does, but it runs no code after compilation (custom MSBuild
+  targets, publish, pack). If your change can break those, run `dotnet build`
+  once at the end.
 
 ## Builds through the daemon
 

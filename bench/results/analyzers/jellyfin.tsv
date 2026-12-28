@@ -1,0 +1,28 @@
+version	run	step	seconds	exit	diagnostics	missing	extra
+stock	1	cold	169.48	0	209		
+stock	1	body	26.90	0	199		
+stock	1	planted	15.86	1	17		
+stock	1	editorconfig	101.66	1	372		
+stock	1	update	171.45	0	209		
+before	1	cold	18.07	0	0	209	0
+before	1	body	0.43	0	0		
+before	1	planted	3.03	1	1	16	0
+before	1	editorconfig	0.54	0	0	372	0
+before	1	update	7.60	0	0	209	0
+after	1	cold	70.98	0	209	0	0
+after	1	body	3.98	0	209		
+after	1	planted	34.22	1	226	0	209
+after	1	editorconfig	37.69	1	453	0	81
+after	1	update	41.42	0	209	0	0
+stock	2	cold	157.81	0	209		
+stock	2	body	24.11	0	199		
+after	2	cold	63.35	0	209	0	0
+after	2	body	3.17	0	209		
+before	2	cold	16.22	0	0	209	0
+before	2	body	0.34	0	0		
+stock	3	cold	146.66	0	209		
+stock	3	body	26.95	0	199		
+before	3	cold	17.83	0	0	209	0
+before	3	body	0.34	0	0		
+after	3	cold	63.51	0	209	0	0
+after	3	body	3.48	0	209		

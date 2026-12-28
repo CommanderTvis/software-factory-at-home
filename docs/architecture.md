@@ -76,6 +76,8 @@ A project is answered from the cache only when none of its inputs changed, and t
 
 The second key for assemblies that differ only in a path (see "What is shared") holds for this pass only if no analyzer asked for their attributes and none can read references in another way. The .NET analyzers of the SDK ask, so with them on, the dependents of such a project are checked in every worktree. An analyzer is assumed not to decide by the folder the worktree lies in, the same as a suppressor.
 
+An analyzer or generator of the same solution is compiled by the check itself. A design-time build does not make resources, so for projects built for `netstandard` or referencing Roslyn the capture target also runs `PrepareResources`; the `.resources` files are stored with the plan, and a changed `.resx` plans the project again. What this costs and how the answers compare with `dotnet build` on real projects is in [analyzers.md](analyzers.md).
+
 An answer with an analyzer error is not written to disk. The dependents of a failed project are still checked, so the check can report more than `dotnet build`, which stops there.
 
 ## Red result

@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T03:56Z",
+      "command": "mise run bench:analyzers -- --before 8b4d138 --project jellyfin --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "a72319330f439899d97c8f1148c634411886c051",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "jellyfin": "https://github.com/jellyfin/jellyfin@8d9b2e8f7a75476ef4a9830960d8a38991f7144a"
+      },
+      "program": {
+        "bench/analyzers.cs": "e457b5a039330bc9f57099ff249e4ff4cfd14b63",
+        "bench/lib/Shell.cs": "106b2f13fb1e483a34dbfd829fb2ce0ed114d853",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "sdk": "11.0.100",
+      "runs": "3",
+      "cap_mb": "12288",
+      "before": "8b4d138"
+    }
+  ],
+  "files": {
+    "jellyfin.tsv": "85f06961d9ede0058ff2d24694695f30af3583d68b352d8517acddfa5ccf78ed"
+  }
+}
