@@ -179,8 +179,18 @@ internal sealed class Noise
         var before = Ticks();
         Thread.Sleep(1000);
         var after = Ticks();
+        // Свой процесс и его родитель — `dotnet run`, который запустил замер, — не чужие.
         var self = Environment.ProcessId;
-        return after.Count(pair => pair.Key != self && before.TryGetValue(pair.Key, out var old) && (pair.Value - old) > 5);
+        var parent = ParentId();
+        return after.Count(pair => pair.Key != self && pair.Key != parent && before.TryGetValue(pair.Key, out var old) && (pair.Value - old) > 5);
+    }
+
+    /// <summary>Номер родительского процесса из /proc/self/stat: после имени в скобках, второе поле.</summary>
+    private static int ParentId()
+    {
+        var fields = File.ReadAllText("/proc/self/stat");
+        var rest = fields[(fields.LastIndexOf(')') + 2)..].Split(' ');
+        return int.Parse(rest[1], CultureInfo.InvariantCulture);
     }
 
     /// <summary>Тики процессора (сотые секунды) по каждому процессу: utime + stime.</summary>

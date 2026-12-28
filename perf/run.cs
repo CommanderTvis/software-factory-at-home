@@ -102,9 +102,17 @@ return Host.Script(() =>
     foreach (var size in sizes.Values)
         commits[size.Name] = lab.Commit(size);
 
-    var before = Calibrate(baseline, lab, work, calibrationFile, "before", 0, other);
+    // До первого круга: до пяти заходов с паузой в полминуты. Каждый заход записан, ни один не выброшен;
+    // если все пять вне допуска, замер не начинается. Ждём тихого окна у хоста, а не выбираем удобный результат.
+    var before = false;
+    for (var attempt = 1; attempt <= 5 && !before; attempt++)
+    {
+        before = Calibrate(baseline, lab, work, calibrationFile, "before", attempt, other);
+        if (!before && attempt < 5)
+            Thread.Sleep(TimeSpan.FromSeconds(30));
+    }
     if (!before)
-        throw new Refusal("калибровка до замера вне допуска: машина не тихая или не базовая, см. perf/results");
+        throw new Refusal("калибровка до замера вне допуска пять раз подряд: машина не тихая или не базовая, см. perf/results");
 
     var cap = Option("--rounds") is { } capText ? int.Parse(capText, CultureInfo.InvariantCulture) : int.MaxValue;
     // Гарантии с одним измерением (время, память, байты одного запуска) читают одни и те же прогоны.
