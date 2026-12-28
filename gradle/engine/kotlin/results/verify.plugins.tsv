@@ -1,0 +1,67 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference	from_base	from_own	whole	refused	why
+plugins	1	feature	first build	0	10	0	7	calculated	126	0	0	0	44.78	49.73		0	0	9	0	:atomic:compileKotlin: no state; :shared:compileKotlin: no state; :assertions:compileKotlin: no state; :graph:compileKotlin: no state; :sam:compileKotlin: no state; :serial:compileKotlin: no state
+plugins	2	fix-2	serial-body	0	1	8	8	reused	126	0	0	0	1.32	5.28		1	0	0	0	
+plugins	3	fix-2	serial-field	0	1	8	8	reused	126	0	0	0	1.36	4.47		1	0	0	0	
+plugins	4	fix-2	serial-name	0	1	8	8	reused	126	0	0	0	1.02	4.39		1	0	0	0	
+plugins	5	fix-2	serial-gone	0	1	8	8	reused	125	0	0	0	0.85	3.66		1	0	0	0	
+plugins	6	fix-2	serial-gone-pet	0	1	8	8	reused	125	0	0	0	1.24	3.13		1	0	0	0	
+plugins	7	fix-2	serial-gone-person	0	1	8	8	reused	124	0	0	0	0.99	3.73		1	0	0	0	
+plugins	8	fix-2	serial-new-case	0	1	8	8	reused	127	0	0	0	1.14	3.10		1	0	0	0	
+plugins	9	fix-2	serial-case-file	0	1	8	8	reused	130	0	0	0	1.50	3.30		1	0	0	0	
+plugins	10	fix-2	serial-transient	0	1	8	8	reused	126	0	0	0	1.25	3.05		1	0	0	0	
+plugins	11	fix-2	serial-plain	1	1	8	7	reused	0	0	0	0	0.46	2.70		1	0	0	0	
+plugins	12	fix-2	shared-field	0	4	5	8	reused	126	0	0	0	1.37	2.82		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	13	fix-2	shared-gone	1	4	5	6	reused	0	0	0	0	1.27	2.75		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	14	fix-2	shared-plain	0	4	5	8	reused	128	0	0	0	1.51	3.04		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	15	fix-2	shared-with	0	4	5	8	reused	127	0	0	0	1.51	2.65		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	16	fix-2	shared-name	0	4	5	8	reused	126	0	0	0	1.18	3.15		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	17	fix-2	shared-body	0	1	8	8	reused	126	0	0	0	0.59	2.58		1	0	0	0	
+plugins	18	fix-2	shared-var	0	4	5	8	reused	126	0	0	0	1.31	2.59		3	0	1	0	:compose:compileKotlin: other modules have changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	19	fix-2	open-far-gone	0	1	8	8	reused	126	0	0	0	0.53	2.62		0	0	1	0	:spring:compileKotlin: an annotation class has changed, and a compiler plugin looks at annotations
+plugins	20	fix-2	open-body	0	1	8	8	reused	126	0	0	0	0.41	2.65		1	0	0	0	
+plugins	21	fix-2	open-gone	1	1	8	7	reused	0	0	0	0	0.63	3.01		1	0	0	0	
+plugins	22	fix-2	open-extra-gone	1	1	8	7	reused	0	0	0	0	0.59	2.85		1	0	0	0	
+plugins	23	fix-2	open-meta	0	1	8	8	reused	126	0	0	0	0.56	2.25		0	0	1	0	:spring:compileKotlin: an annotation class has changed, and a compiler plugin looks at annotations
+plugins	24	fix-2	open-meta-spring	0	1	8	8	reused	126	0	0	0	0.47	2.38		0	0	1	0	:spring:compileKotlin: an annotation class has changed, and a compiler plugin looks at annotations
+plugins	25	fix-2	open-final	1	1	8	7	reused	0	0	0	0	0.51	2.41		1	0	0	0	
+plugins	26	fix-2	open-option	0	1	8	8	calculated	126	0	0	0	2.01	3.82		0	0	1	0	:spring:compileKotlin: no state
+plugins	27	fix-2	open-option-gone	1	1	8	7	calculated	0	0	0	0	2.10	4.49		0	0	1	0	:spring:compileKotlin: no state
+plugins	28	fix-2	noarg-body	0	1	8	8	reused	126	0	0	0	0.55	2.98		1	0	0	0	
+plugins	29	fix-2	noarg-gone	0	1	8	8	reused	126	0	0	0	0.63	2.84		1	0	0	0	
+plugins	30	fix-2	noarg-field	0	1	8	8	reused	126	0	0	0	0.77	2.89		1	0	0	0	
+plugins	31	fix-2	noarg-blank-gone	0	1	8	8	reused	126	0	0	0	0.63	2.68		1	0	0	0	
+plugins	32	fix-2	noarg-super	1	1	8	7	reused	0	0	0	0	0.40	2.30		1	0	0	0	
+plugins	33	fix-2	noarg-option	0	1	8	8	calculated	126	0	0	0	1.56	3.42		0	0	1	0	:spring:compileKotlin: no state
+plugins	34	fix-2	sam-body	0	1	8	8	reused	126	0	0	0	0.48	2.53		1	0	0	0	
+plugins	35	fix-2	sam-gone	1	1	7	7	reused	0	0	0	0	0.44	2.48		1	0	0	0	
+plugins	36	fix-2	sam-added	1	1	7	7	reused	0	0	0	0	0.32	2.18		1	0	0	0	
+plugins	37	fix-2	sam-option	1	1	7	7	calculated	0	0	0	0	1.10	2.73		0	0	1	0	:sam:compileKotlin: no state
+plugins	38	fix-2	assert-body	0	1	8	8	reused	126	0	0	0	0.47	2.53		1	0	0	0	
+plugins	39	fix-2	assert-text	0	1	8	8	reused	126	0	0	0	0.44	2.23		1	0	0	0	
+plugins	40	fix-2	assert-message	1	1	8	7	reused	0	0	0	0	0.31	1.93		1	0	0	0	
+plugins	41	fix-2	assert-message-2	1	1	8	7	reused	0	0	0	0	0.51	1.82		1	0	0	0	
+plugins	42	fix-2	assert-option	0	1	8	8	calculated	126	0	0	0	1.31	3.10		0	0	1	0	:assertions:compileKotlin: no state
+plugins	43	fix-2	assert-shift	0	1	8	8	calculated	126	0	0	0	0.86	1.97		1	0	0	0	
+plugins	44	fix-2	atomic-body	0	1	8	8	calculated	126	0	0	0	0.72	2.28		1	0	0	0	
+plugins	45	fix-2	atomic-type	1	1	8	7	reused	0	0	0	0	0.50	1.77		1	0	0	0	
+plugins	46	fix-2	atomic-private	1	1	8	7	reused	0	0	0	0	0.55	2.15		1	0	0	0	
+plugins	47	fix-2	atomic-long	1	1	8	7	reused	0	0	0	0	0.32	1.82		1	0	0	0	
+plugins	48	fix-2	compose-body	0	1	8	8	reused	126	0	0	0	0.49	2.12		1	0	0	0	
+plugins	49	fix-2	compose-static	0	1	8	8	reused	126	0	0	0	0.50	2.44		1	0	0	0	
+plugins	50	fix-2	compose-var	0	1	8	8	reused	126	0	0	0	0.93	2.54		0	0	1	0	:compose:compileKotlin: a declaration has changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	51	fix-2	compose-far-var	0	1	8	8	reused	126	0	0	0	0.79	2.14		0	0	1	0	:compose:compileKotlin: a declaration has changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	52	fix-2	compose-field	0	1	8	8	reused	126	0	0	0	0.56	2.06		0	0	1	0	:compose:compileKotlin: a declaration has changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	53	fix-2	compose-gone	0	1	8	8	reused	126	0	0	0	0.56	2.25		0	0	1	0	:compose:compileKotlin: a declaration has changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	54	fix-2	compose-default	0	1	8	8	reused	126	0	0	0	0.61	2.07		0	0	1	0	:compose:compileKotlin: a declaration has changed, and a compiler plugin may link files: kotlin-compose-compiler-plugin-embeddable-2.5.0.jar
+plugins	55	fix-2	compose-file	0	0	9	8	reused	126	0	0	0	0.14	1.99	compose/build/classes/kotlin/main/compose/Cart.class: different; compose/build/classes/kotlin/main/compose/ScreensKt.class: different	0	0	0	0	
+plugins	56	fix-2	compose-file-less	0	0	9	8	reused	126	0	0	0	0.20	4.01		0	0	0	0	
+plugins	57	fix-2	compose-option	0	1	8	8	calculated	126	0	0	0	1.50	8.61		0	0	1	0	:compose:compileKotlin: no state
+plugins	58	fix-2	metro-body	0	1	8	8	calculated	126	0	0	0	1.19	3.99		1	0	0	0	
+plugins	59	fix-2	metro-gone	1	1	8	7	calculated	0	0	0	0	1.05	3.33		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	60	fix-2	metro-parameter	0	1	8	8	reused	126	0	0	0	0.87	3.39		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	61	fix-2	metro-missing	1	1	8	7	reused	0	0	0	0	0.75	3.07		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	62	fix-2	metro-binding-gone	1	1	8	7	reused	0	0	0	0	0.69	3.32		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	63	fix-2	metro-scope	0	1	8	8	reused	126	0	0	0	0.90	2.90		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	64	fix-2	metro-contributed	0	1	8	8	reused	132	0	0	0	0.92	2.95		0	0	1	0	:graph:compileKotlin: a declaration has changed, and a compiler plugin may link files: compiler-1.6.1.jar
+plugins	65	fix-2	metro-version	0	8	1	8	calculated	126	0	0	0	10.36	16.24		0	0	8	0	:assertions:compileKotlin: no state; :shared:compileKotlin: no state; :atomic:compileKotlin: no state; :graph:compileKotlin: no state; :sam:compileKotlin: no state; :serial:compileKotlin: no state
+plugins	66	fix-2	kotlin-version	0	8	1	8	calculated	126	0	0	0	7.10	8.24		0	0	8	0	:assertions:compileKotlin: no state; :shared:compileKotlin: no state; :graph:compileKotlin: no state; :atomic:compileKotlin: no state; :sam:compileKotlin: no state; :serial:compileKotlin: no state

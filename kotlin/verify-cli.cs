@@ -158,7 +158,7 @@ internal sealed class Bench : IDisposable
     /// <summary>То же от чистой сборки Gradle: без кэшей и без частичной компиляции.</summary>
     public Said Stock(string build)
     {
-        var answer = Probe.Run(Path.Combine(build, "gradlew"), ["--console=plain", "--continue", "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", "classes"],
+        var answer = Probe.Run(Path.Combine(build, "gradlew"), ["--console=plain", "--no-scan", "--continue", "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", "classes"],
             build, [.. environment, ("JAVA_TOOL_OPTIONS", null)]);
         string[] messages = [.. answer.Text.Split('\n').Select(l => Regex.Match(l.TrimEnd(), @"^([ew]): (?:file://(.*?):(\d+):(\d+) )?(.*)$")).Where(m => m.Success)
             .Select(m => Message(m.Groups[1].Value == "e" ? "error" : "warning", m.Groups[2].Success ? Path.GetRelativePath(build, m.Groups[2].Value) : "", $"{m.Groups[3]}:{m.Groups[4]}", m.Groups[5].Value))

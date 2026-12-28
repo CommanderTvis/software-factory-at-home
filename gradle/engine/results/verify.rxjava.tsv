@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	engine_s	stock_s	difference
+rxjava	1	feature	first build	0	7	0	0	calculated	4667	0	30.79	31.44	
+rxjava	2	fix-2	first build with a built neighbour	0	3	3	1	reused	4667	0	10.11	18.68	
+rxjava	3	main	first build with built neighbours	0	1	4	2	calculated	4666	0	8.91	19.34	
+rxjava	4	main	new class Sfah0	0	6	0	1	reused	4668	0	10.88	16.34	
+rxjava	5	feature	comment in build.gradle	0	0	0	7	calculated	4667	0	1.30	20.11	
+rxjava	6	main	the same files as in feature	0	2	3	2	calculated	4666	0	1.87	17.69	
+rxjava	7	main	comment in build.gradle	0	0	0	7	calculated	4666	0	0.63	17.03	
+rxjava	8	feature	a syntax error	1	2	0	1	reused	0	0	0.97	1.79	
+rxjava	9	feature	the error is taken back	0	0	1	6	reused	4667	0	0.11	16.96	
+rxjava	10	fix-2	comment in src/main/java/io/reactivex/rxjava4/internal/jdk8/ParallelCollector.java	0	5	0	2	reused	4667	0	11.67	16.58	
+rxjava	11	main	the same files as in fix-2	0	1	2	4	reused	4666	0	10.11	17.14	
+rxjava	12	fix-2	build/classes/java/main/io/reactivex/rxjava4/internal/schedulers/BlockingCurrentThreadScheduler$BlockingWorker$BlockingTask.class is deleted	0	0	1	6	reused	4667	0	0.43	17.40	
+rxjava	13	fix-2	comment in build.gradle	0	0	0	7	calculated	4667	0	0.74	16.00	
+rxjava	14	fix-2	all edits are taken back	0	0	3	4	reused	4667	0	0.41	16.96	
+rxjava	15	main	new class Sfah9	0	6	0	1	reused	4668	0	10.34	14.71	
+rxjava	16	fix-2	the same files as in main	0	3	2	2	reused	4669	0	9.20	14.76	

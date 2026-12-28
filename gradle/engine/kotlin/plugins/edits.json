@@ -1,0 +1,455 @@
+[
+  {
+    "name": "serial-body",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Person.kt",
+    "from": "        return name + address.city",
+    "to": "        println(name)\n        return name + address.city"
+  },
+  {
+    "name": "serial-field",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Pet.kt",
+    "from": "data class Dog(val name: String)",
+    "to": "data class Dog(val name: String, val age: Int = 1)"
+  },
+  {
+    "name": "serial-name",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Role.kt",
+    "from": "@SerialName(\"admin\")",
+    "to": "@SerialName(\"root\")"
+  },
+  {
+    "name": "serial-gone",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Role.kt",
+    "from": "@Serializable\nenum",
+    "to": "enum"
+  },
+  {
+    "name": "serial-gone-pet",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Pet.kt",
+    "from": "@Serializable\nsealed",
+    "to": "sealed"
+  },
+  {
+    "name": "serial-gone-person",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Person.kt",
+    "from": "@Serializable\ndata",
+    "to": "data"
+  },
+  {
+    "name": "serial-new-case",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Pet.kt",
+    "from": "data class Cat(val name: String, val lives: Int) : Pet",
+    "to": "data class Cat(val name: String, val lives: Int) : Pet\n\n@Serializable\ndata object Fish : Pet"
+  },
+  {
+    "name": "serial-case-file",
+    "kind": "serialization",
+    "create": "serial/src/main/kotlin/serial/Bird.kt",
+    "text": "package serial\n\nimport kotlinx.serialization.Serializable\n\n@Serializable\ndata class Bird(val name: String) : Pet\n"
+  },
+  {
+    "name": "serial-transient",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Person.kt",
+    "from": "    @Transient\n",
+    "to": ""
+  },
+  {
+    "name": "serial-plain",
+    "kind": "serialization",
+    "file": "serial/src/main/kotlin/serial/Person.kt",
+    "from": "    val role: Role = Role.GUEST,",
+    "to": "    val role: Role = Role.GUEST,\n    val plain: shared.Plain? = null,"
+  },
+  {
+    "name": "shared-field",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "val house: Int = 1",
+    "to": "val house: Long = 1"
+  },
+  {
+    "name": "shared-gone",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "@Serializable\n",
+    "to": ""
+  },
+  {
+    "name": "shared-plain",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "data class Plain(",
+    "to": "@Serializable\ndata class Plain("
+  },
+  {
+    "name": "shared-with",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "data class Plain(",
+    "to": "@Serializable(with = PlainSerializer::class)\ndata class Plain("
+  },
+  {
+    "name": "shared-name",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "val city: String,",
+    "to": "@kotlinx.serialization.SerialName(\"town\") val city: String,"
+  },
+  {
+    "name": "shared-body",
+    "kind": "serialization",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "    return \"$city $house\"",
+    "to": "    return \"$house $city\""
+  },
+  {
+    "name": "shared-var",
+    "kind": "compose",
+    "file": "shared/src/main/kotlin/shared/Address.kt",
+    "from": "data class Address(val city",
+    "to": "data class Address(var city"
+  },
+  {
+    "name": "open-far-gone",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Outer.kt",
+    "from": "@Opened\n",
+    "to": ""
+  },
+  {
+    "name": "open-body",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Services.kt",
+    "from": "        return \"hi $name\"",
+    "to": "        return \"hello $name\""
+  },
+  {
+    "name": "open-gone",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Services.kt",
+    "from": "@Component\n",
+    "to": ""
+  },
+  {
+    "name": "open-extra-gone",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Services.kt",
+    "from": "@Opened\n",
+    "to": ""
+  },
+  {
+    "name": "open-meta",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Marks.kt",
+    "from": "annotation class Custom",
+    "to": "@Opened\nannotation class Custom"
+  },
+  {
+    "name": "open-meta-spring",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Marks.kt",
+    "from": "annotation class Custom",
+    "to": "@org.springframework.stereotype.Component\nannotation class Custom"
+  },
+  {
+    "name": "open-final",
+    "kind": "all-open",
+    "file": "spring/src/main/kotlin/spring/Services.kt",
+    "from": "    fun greet(name",
+    "to": "    final fun greet(name"
+  },
+  {
+    "name": "open-option",
+    "kind": "all-open",
+    "file": "spring/build.gradle.kts",
+    "from": "    annotation(\"spring.Opened\")\n",
+    "to": "    annotation(\"spring.Opened\")\n    annotation(\"spring.Custom\")\n"
+  },
+  {
+    "name": "open-option-gone",
+    "kind": "all-open",
+    "file": "spring/build.gradle.kts",
+    "from": "    annotation(\"spring.Opened\")\n",
+    "to": ""
+  },
+  {
+    "name": "noarg-body",
+    "kind": "no-arg",
+    "file": "spring/src/main/kotlin/spring/Uses.kt",
+    "from": "    return listOf(User(1, \"a\"))",
+    "to": "    return listOf(User(2, \"b\"))"
+  },
+  {
+    "name": "noarg-gone",
+    "kind": "no-arg",
+    "file": "spring/src/main/kotlin/spring/Entities.kt",
+    "from": "@Entity\n",
+    "to": ""
+  },
+  {
+    "name": "noarg-field",
+    "kind": "no-arg",
+    "file": "spring/src/main/kotlin/spring/Entities.kt",
+    "from": "var name: String)",
+    "to": "var name: String, val age: Int = 1)"
+  },
+  {
+    "name": "noarg-blank-gone",
+    "kind": "no-arg",
+    "file": "spring/src/main/kotlin/spring/Entities.kt",
+    "from": "@Blank\n",
+    "to": ""
+  },
+  {
+    "name": "noarg-super",
+    "kind": "no-arg",
+    "file": "spring/src/main/kotlin/spring/Entities.kt",
+    "from": "class Draft(val title: String) {",
+    "to": "class Draft(val title: String) : shared.Ticket(1) {"
+  },
+  {
+    "name": "noarg-option",
+    "kind": "no-arg",
+    "file": "spring/build.gradle.kts",
+    "from": "invokeInitializers = false",
+    "to": "invokeInitializers = true"
+  },
+  {
+    "name": "sam-body",
+    "kind": "sam",
+    "file": "sam/src/main/kotlin/sam/Calls.kt",
+    "from": "    return execute { append(\"a\").append(length) }",
+    "to": "    return execute { append(\"b\").append(length) }"
+  },
+  {
+    "name": "sam-gone",
+    "kind": "sam",
+    "file": "sam/src/main/java/sam/Task.java",
+    "from": "@Receiver\n",
+    "to": ""
+  },
+  {
+    "name": "sam-added",
+    "kind": "sam",
+    "file": "sam/src/main/java/sam/Step.java",
+    "from": "public interface Step",
+    "to": "@Receiver\npublic interface Step"
+  },
+  {
+    "name": "sam-option",
+    "kind": "sam",
+    "file": "sam/build.gradle.kts",
+    "from": "\"sam.Receiver\"",
+    "to": "\"sam.Other\""
+  },
+  {
+    "name": "assert-body",
+    "kind": "power-assert",
+    "file": "assertions/src/main/kotlin/assertions/Checks.kt",
+    "from": "    require(size > 0)",
+    "to": "    require(size > 0 && names.size > 1)"
+  },
+  {
+    "name": "assert-text",
+    "kind": "power-assert",
+    "file": "assertions/src/main/kotlin/assertions/Checks.kt",
+    "from": "names.first().isNotEmpty()",
+    "to": "names.first().isEmpty()"
+  },
+  {
+    "name": "assert-message",
+    "kind": "power-assert",
+    "file": "assertions/src/main/kotlin/assertions/Verify.kt",
+    "from": "fun verify(condition: Boolean, message: () -> String = { \"wrong\" })",
+    "to": "fun verify(condition: Boolean, message: String = \"wrong\")"
+  },
+  {
+    "name": "assert-message-2",
+    "kind": "power-assert",
+    "file": "assertions/src/main/kotlin/assertions/Verify.kt",
+    "from": "fun verifyMore(",
+    "to": "fun verifyAll("
+  },
+  {
+    "name": "assert-option",
+    "kind": "power-assert",
+    "file": "assertions/build.gradle.kts",
+    "from": "\"assertions.verify\"",
+    "to": "\"assertions.verify\", \"assertions.verifyMore\""
+  },
+  {
+    "name": "assert-shift",
+    "kind": "power-assert",
+    "file": "assertions/src/main/kotlin/assertions/Checks.kt",
+    "from": "package assertions\n",
+    "to": "package assertions\n\n// сдвиг\n"
+  },
+  {
+    "name": "atomic-body",
+    "kind": "atomicfu",
+    "file": "atomic/src/main/kotlin/atomic/Counter.kt",
+    "from": "        return count.incrementAndGet()",
+    "to": "        return count.addAndGet(2)"
+  },
+  {
+    "name": "atomic-type",
+    "kind": "atomicfu",
+    "file": "atomic/src/main/kotlin/atomic/Counter.kt",
+    "from": "atomic<String?>(null)",
+    "to": "atomic<CharSequence?>(null)"
+  },
+  {
+    "name": "atomic-private",
+    "kind": "atomicfu",
+    "file": "atomic/src/main/kotlin/atomic/Counter.kt",
+    "from": "    internal val last",
+    "to": "    private val last"
+  },
+  {
+    "name": "atomic-long",
+    "kind": "atomicfu",
+    "file": "atomic/src/main/kotlin/atomic/Counter.kt",
+    "from": "private val count = atomic(0)",
+    "to": "private val count = atomic(0L)"
+  },
+  {
+    "name": "compose-body",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Rows.kt",
+    "from": "    println(item.title + size)",
+    "to": "    println(item.title)"
+  },
+  {
+    "name": "compose-static",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Rows.kt",
+    "from": "    onClick()\n",
+    "to": ""
+  },
+  {
+    "name": "compose-var",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Model.kt",
+    "from": "data class Item(val title",
+    "to": "data class Item(var title"
+  },
+  {
+    "name": "compose-far-var",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Label.kt",
+    "from": "class Label(val text",
+    "to": "class Label(var text"
+  },
+  {
+    "name": "compose-field",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Model.kt",
+    "from": "val price: Int)",
+    "to": "val price: Int, val tags: List<String> = emptyList())"
+  },
+  {
+    "name": "compose-gone",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Rows.kt",
+    "from": "@Composable\nfun rememberTitle",
+    "to": "fun rememberTitle"
+  },
+  {
+    "name": "compose-default",
+    "kind": "compose",
+    "file": "compose/src/main/kotlin/compose/Rows.kt",
+    "from": "size: Int = 1",
+    "to": "size: Int = item.price"
+  },
+  {
+    "name": "compose-file",
+    "kind": "file",
+    "file": "stability.conf",
+    "from": "java.math.BigDecimal\n",
+    "to": "java.math.BigDecimal\nshared.Address\nkotlin.collections.List\n"
+  },
+  {
+    "name": "compose-file-less",
+    "kind": "file",
+    "file": "stability.conf",
+    "from": "java.math.BigDecimal\n",
+    "to": "// пусто\n"
+  },
+  {
+    "name": "compose-option",
+    "kind": "compose",
+    "file": "compose/build.gradle.kts",
+    "from": "composeCompiler {\n",
+    "to": "composeCompiler {\n    includeSourceInformation = false\n"
+  },
+  {
+    "name": "metro-body",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Services.kt",
+    "from": "        return \"/tmp\"",
+    "to": "        return \"/var\""
+  },
+  {
+    "name": "metro-gone",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Reader.kt",
+    "from": "@Inject\n",
+    "to": ""
+  },
+  {
+    "name": "metro-parameter",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Reader.kt",
+    "from": "class Reader(private val store: Store)",
+    "to": "class Reader(private val store: Store, private val path: String)"
+  },
+  {
+    "name": "metro-missing",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Reader.kt",
+    "from": "class Reader(private val store: Store)",
+    "to": "class Reader(private val store: Store, private val count: Int)"
+  },
+  {
+    "name": "metro-binding-gone",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Services.kt",
+    "from": "@ContributesBinding(AppScope::class)\n",
+    "to": ""
+  },
+  {
+    "name": "metro-scope",
+    "kind": "metro",
+    "file": "graph/src/main/kotlin/graph/Services.kt",
+    "from": "@SingleIn(AppScope::class)\n",
+    "to": ""
+  },
+  {
+    "name": "metro-contributed",
+    "kind": "metro",
+    "create": "graph/src/main/kotlin/graph/More.kt",
+    "text": "package graph\n\nimport dev.zacsweers.metro.AppScope\nimport dev.zacsweers.metro.ContributesTo\nimport dev.zacsweers.metro.Provides\n\n@ContributesTo(AppScope::class)\ninterface More {\n    val more: Int\n\n    @Provides\n    fun more(): Int {\n        return 1\n    }\n}\n"
+  },
+  {
+    "name": "metro-version",
+    "kind": "version",
+    "file": "build.gradle.kts",
+    "from": "version \"1.6.1\"",
+    "to": "version \"1.6.0\""
+  },
+  {
+    "name": "kotlin-version",
+    "kind": "version",
+    "file": "build.gradle.kts",
+    "from": "kotlin(\"plugin.serialization\") version \"2.5.0\"",
+    "to": "kotlin(\"plugin.serialization\") version \"2.4.21\""
+  }
+]

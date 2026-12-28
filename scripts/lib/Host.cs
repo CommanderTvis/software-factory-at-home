@@ -127,9 +127,13 @@ internal static class Host
     /// </summary>
     public static void Delete(string directory)
     {
-        if (new DirectoryInfo(directory) is { Exists: true, LinkTarget: not null } link)
+        if (new DirectoryInfo(directory) is { LinkTarget: not null } link)
         {
-            link.Delete();
+            // Цель могла исчезнуть раньше самой ссылки: `lib64` в окружении Python ведёт в соседнюю `lib`.
+            if (link.Exists)
+                link.Delete();
+            else
+                File.Delete(directory);
             return;
         }
         if (!Directory.Exists(directory))

@@ -7,10 +7,13 @@ mod csharp;
 mod daemon;
 mod dotnet;
 mod engine;
+#[cfg(unix)]
+mod gradle;
 mod job;
 mod kotlin;
 mod link;
 mod machine;
+mod maven;
 mod paths;
 mod protocol;
 #[path = "../publish/src/mod.rs"]
@@ -103,9 +106,26 @@ enum Commands {
     /// Find the reasons why a build does not go through sfah
     #[command(help_template = TEMPLATE, override_usage = "sfah doctor [OPTIONS]", after_help = "Example: sfah doctor --json\n\nExit codes: 0 no problems, 1 problems found, 2 could not look.")]
     Doctor(Format),
+    /// Run a Gradle build in one daemon shared by all worktrees
+    #[command(help_template = TEMPLATE, override_usage = "sfah gradle [GRADLE ARGUMENTS]...", disable_help_flag = true, after_help = "Takes the arguments of gradle and prints what gradle prints.\n\nExample: sfah gradle test --tests '*UserTest'")]
+    Gradle {
+        #[arg(
+            trailing_var_arg = true,
+            allow_hyphen_values = true,
+            value_name = "ARGUMENTS",
+            help_heading = "Arguments"
+        )]
+        args: Vec<OsString>,
+    },
     /// Show workers, memory, cache hits and whether this repository is linked
     #[command(help_template = TEMPLATE, override_usage = "sfah status [OPTIONS]", after_help = "Example: sfah status --json")]
     Status(Format),
+    /// Download the dependencies of Gradle builds once for all worktrees
+    #[command(help_template = TEMPLATE, override_usage = "sfah maven on|off|status", after_help = "on: Gradle builds of this user download through the daemon. Gradle still chooses the versions and checks them.\noff: back to the downloads of Gradle.\nstatus: what was downloaded, and what was left to Gradle and why.\n\nNo file of a project changes: on writes one init script into the Gradle user home.\nExperimental: on one tested project some configurations got modules that Gradle excludes. sfah gradle uses it only with SFAH_MAVEN=on.")]
+    Maven {
+        #[arg(value_name = "ACTION", help_heading = "Arguments")]
+        action: Maven,
+    },
     /// Stop the daemon and the workers
     #[command(help_template = TEMPLATE)]
     Stop,
@@ -186,6 +206,16 @@ struct RestoreArgs {
     /// Не отдавать восстановление dotnet restore, а завершиться с кодом 2 (для замеров и сверки)
     #[arg(long, hide = true)]
     strict: bool,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Maven {
+    On,
+    Off,
+    Status,
+    /// Адрес работающего демона (вызывается из Gradle)
+    #[value(hide = true)]
+    Endpoint,
 }
 
 #[derive(Args)]
@@ -276,6 +306,12 @@ fn main() -> ExitCode {
         }
         return publish::front(args);
     }
+    #[cfg(unix)]
+    match Path::new(&name).file_name().and_then(|name| name.to_str()) {
+        Some("gradle") => return gradle::front(&args.collect::<Vec<_>>()),
+        Some("java") => return gradle::java_front(&args.collect::<Vec<_>>()),
+        _ => {}
+    }
     let called_as_shim = Path::new(&name).file_name() == Some(link::SHIM.as_ref());
     // Демон, запущенный из подмены, носит её имя. Приняв себя за csc, он запускал бы следующий демон без конца.
     if called_as_shim && env::var_os(client::DAEMON_MARK).is_none() {
@@ -293,6 +329,7 @@ fn main() -> ExitCode {
         Commands::Check(_) | Commands::Verify(_) => "dotnet build; sfah doctor names the reason",
         Commands::Test(_) => "dotnet test",
         Commands::Doctor(_) => "dotnet build",
+        Commands::Gradle { .. } => "gradle with the same arguments",
         _ => "sfah doctor",
     };
     let result = match command {
@@ -305,6 +342,14 @@ fn main() -> ExitCode {
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
         Commands::Status(format) => status(format),
+        #[cfg(unix)]
+        Commands::Gradle { args } => gradle::run(&args),
+        #[cfg(not(unix))]
+        Commands::Gradle { .. } => Err(advise(
+            "sfah gradle works on macOS and Linux only",
+            "gradle",
+        )),
+        Commands::Maven { action } => maven(action),
         Commands::Front { remove } => publish::switch(remove),
         Commands::Keep { from, to, command } => publish::keep(&from, &to, &command),
         Commands::Stop => stop(),
@@ -1051,6 +1096,8 @@ fn uninstall() -> io::Result<ExitCode> {
     };
     // Молчащий демон не мешает: он завершится сам, когда не найдёт своей программы.
     let _ = client::request_running(&request);
+    // Без программы init-скрипт бездействует, но и оставаться ему незачем.
+    let _ = maven::link::off();
     let (removed, left) = link::uninstall(|| Sdk::find(&env::current_dir()?))?;
     println!("sfah is removed, dotnet build uses stock csc everywhere");
     for path in removed {
@@ -1230,6 +1277,22 @@ fn describe(daemon: &DaemonStatus) -> String {
         text.push('\n');
     }
     text
+}
+
+fn maven(action: Maven) -> io::Result<ExitCode> {
+    match action {
+        Maven::On => println!("on: {}", maven::link::on()?.display()),
+        Maven::Off if maven::link::off()? => {
+            println!("off: Gradle downloads the dependencies itself")
+        }
+        Maven::Off => println!("it was off"),
+        Maven::Endpoint => println!("{}", client::running()?),
+        Maven::Status => {
+            let state = if maven::link::is_on() { "on" } else { "off" };
+            println!("{state}\n{}", client::maven_status()?);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn stop() -> io::Result<ExitCode> {

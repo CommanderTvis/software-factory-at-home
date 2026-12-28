@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+turbine-9.0	1	feature	first build	0	6	0	0	calculated	407	0	0	0	85.42	83.83	
+turbine-9.0	2	fix-2	first build with a built neighbour	0	0	4	2	reused	407	0	0	0	0.51	31.40	
+turbine-9.0	3	main	first build with built neighbours	0	0	4	2	reused	406	0	0	0	0.30	31.94	
+turbine-9.0	4	main	new class Sfah0	1	1	0	0	reused	0	0	0	0	1.60	3.60	
+turbine-9.0	5	feature	comment in build.gradle	0	0	0	6	calculated	407	0	0	0	1.73	33.31	
+turbine-9.0	6	main	the same files as in feature	0	0	1	5	reused	406	0	0	0	0.29	30.69	
+turbine-9.0	7	main	comment in build.gradle	0	0	0	6	calculated	406	0	0	0	1.30	39.80	
+turbine-9.0	8	feature	a syntax error	1	1	0	0	reused	0	0	0	0	2.86	3.74	
+turbine-9.0	9	feature	the error is taken back	0	0	1	5	reused	407	0	0	0	0.33	33.39	
+turbine-9.0	10	fix-2	comment in src/commonMain/kotlin/app/cash/turbine/ReceiveTurbine.kt	0	2	0	4	reused	407	0	0	0	2.30	29.65	
+turbine-9.0	11	main	the same files as in fix-2	0	0	1	5	reused	406	0	0	0	0.24	28.92	
+turbine-9.0	12	fix-2	build/classes/kotlin/jvm/test/app/cash/turbine/FlowTest.class is deleted	0	0	1	5	reused	407	0	0	0	0.28	28.48	
+turbine-9.0	13	fix-2	comment in build.gradle	0	0	0	6	calculated	407	0	0	0	1.22	28.50	
+turbine-9.0	14	fix-2	all edits are taken back	0	0	1	5	reused	407	0	0	0	0.27	28.01	
+turbine-9.0	15	main	new class Sfah9	1	1	0	0	reused	0	0	0	0	0.83	2.76	
+turbine-9.0	16	fix-2	the same files as in main	1	1	0	0	reused	0	0	0	0	1.35	3.14	

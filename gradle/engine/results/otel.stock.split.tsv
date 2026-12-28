@@ -1,0 +1,242 @@
+project	setup	case	round	step	part	class	seconds
+otel	stock	edit	1	1	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.918
+otel	stock	edit	1	1	client and connection		0.590
+otel	stock	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.568
+otel	stock	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.537
+otel	stock	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.207
+otel	stock	edit	1	1	configuration		0.167
+otel	stock	edit	1	1	end of the build		0.162
+otel	stock	edit	1	1	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.085
+otel	stock	edit	1	1	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.077
+otel	stock	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.063
+otel	stock	edit	1	1	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.053
+otel	stock	edit	1	1	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.021
+otel	stock	edit	1	1	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.010
+otel	stock	edit	1	1	between tasks		0.007
+otel	stock	edit	1	1	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+otel	stock	edit	1	1	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+otel	stock	edit	1	1	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+otel	stock	edit	1	1	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.004
+otel	stock	edit	1	1	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.003
+otel	stock	edit	1	1	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	1	1	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.003
+otel	stock	edit	1	1	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	1	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	1	1	:custom-checks:jar	org.gradle.api.tasks.bundling.Jar	0.002
+otel	stock	edit	1	1	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	1	:testing:testing-common:with-shaded-dependencies:classes	org.gradle.api.DefaultTask	0.001
+otel	stock	edit	1	1	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	1	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	1	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	2	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.890
+otel	stock	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	0.719
+otel	stock	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.617
+otel	stock	edit	1	2	client and connection		0.551
+otel	stock	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.200
+otel	stock	edit	1	2	configuration		0.192
+otel	stock	edit	1	2	end of the build		0.144
+otel	stock	edit	1	2	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.084
+otel	stock	edit	1	2	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.079
+otel	stock	edit	1	2	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.050
+otel	stock	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.044
+otel	stock	edit	1	2	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.026
+otel	stock	edit	1	2	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.018
+otel	stock	edit	1	2	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.016
+otel	stock	edit	1	2	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.011
+otel	stock	edit	1	2	between tasks		0.008
+otel	stock	edit	1	2	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.007
+otel	stock	edit	1	2	:testing:testing-common:with-shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+otel	stock	edit	1	2	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.005
+otel	stock	edit	1	2	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.004
+otel	stock	edit	1	2	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.003
+otel	stock	edit	1	2	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	1	2	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	1	2	:declarative-config-bridge:jar	org.gradle.api.tasks.bundling.Jar	0.002
+otel	stock	edit	1	2	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	2	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	1	2	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	2	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	2	:declarative-config-bridge:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	3	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.815
+otel	stock	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	0.615
+otel	stock	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.531
+otel	stock	edit	1	3	client and connection		0.512
+otel	stock	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.203
+otel	stock	edit	1	3	configuration		0.167
+otel	stock	edit	1	3	end of the build		0.148
+otel	stock	edit	1	3	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.081
+otel	stock	edit	1	3	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.080
+otel	stock	edit	1	3	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.060
+otel	stock	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.055
+otel	stock	edit	1	3	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.021
+otel	stock	edit	1	3	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.009
+otel	stock	edit	1	3	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+otel	stock	edit	1	3	between tasks		0.003
+otel	stock	edit	1	3	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	1	3	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	3	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	1	3	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	1	3	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.002
+otel	stock	edit	1	3	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	3	:testing:shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	3	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	1	3	:declarative-config-bridge:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	3	:instrumentation-api-incubator:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	3	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	3	:instrumentation-api-incubator:classes	org.gradle.api.DefaultTask	0.001
+otel	stock	edit	1	3	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	3	:testing:testing-common:with-shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	1	3	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	3	:testing:shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	1	3	:instrumentation-api:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	3	:custom-checks:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	4	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.828
+otel	stock	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.682
+otel	stock	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.538
+otel	stock	edit	1	4	client and connection		0.535
+otel	stock	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.234
+otel	stock	edit	1	4	configuration		0.150
+otel	stock	edit	1	4	end of the build		0.149
+otel	stock	edit	1	4	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.078
+otel	stock	edit	1	4	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.077
+otel	stock	edit	1	4	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.054
+otel	stock	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.040
+otel	stock	edit	1	4	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.018
+otel	stock	edit	1	4	between tasks		0.008
+otel	stock	edit	1	4	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.008
+otel	stock	edit	1	4	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+otel	stock	edit	1	4	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+otel	stock	edit	1	4	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.004
+otel	stock	edit	1	4	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	1	4	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	1	4	:testing:shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	4	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	1	4	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	1	4	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.001
+otel	stock	edit	1	4	:testing:testing-common:with-shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	4	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	1	4	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	4	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	4	:instrumentation-api:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	1	4	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	1	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.867
+otel	stock	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	0.789
+otel	stock	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.780
+otel	stock	edit	2	1	client and connection		0.549
+otel	stock	edit	2	1	configuration		0.204
+otel	stock	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.192
+otel	stock	edit	2	1	end of the build		0.150
+otel	stock	edit	2	1	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.104
+otel	stock	edit	2	1	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.086
+otel	stock	edit	2	1	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.081
+otel	stock	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.051
+otel	stock	edit	2	1	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.018
+otel	stock	edit	2	1	between tasks		0.014
+otel	stock	edit	2	1	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.012
+otel	stock	edit	2	1	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.004
+otel	stock	edit	2	1	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+otel	stock	edit	2	1	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+otel	stock	edit	2	1	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	1	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	2	1	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	2	1	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	1	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	1	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	1	:custom-checks:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	1	:testing:testing-common:with-shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	1	:testing:testing-common:with-shaded-dependencies:classes	org.gradle.api.DefaultTask	0.001
+otel	stock	edit	2	1	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	1	:instrumentation-api:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	1	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.001
+otel	stock	edit	2	1	:testing:shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	2	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.904
+otel	stock	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	0.719
+otel	stock	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.626
+otel	stock	edit	2	2	client and connection		0.556
+otel	stock	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.186
+otel	stock	edit	2	2	configuration		0.155
+otel	stock	edit	2	2	end of the build		0.146
+otel	stock	edit	2	2	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.088
+otel	stock	edit	2	2	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.088
+otel	stock	edit	2	2	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.055
+otel	stock	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.047
+otel	stock	edit	2	2	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.020
+otel	stock	edit	2	2	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.010
+otel	stock	edit	2	2	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.008
+otel	stock	edit	2	2	between tasks		0.007
+otel	stock	edit	2	2	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+otel	stock	edit	2	2	:declarative-config-bridge:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+otel	stock	edit	2	2	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+otel	stock	edit	2	2	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.003
+otel	stock	edit	2	2	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	2	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	2	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	2	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.002
+otel	stock	edit	2	2	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	2	:instrumentation-api:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	2	:declarative-config-bridge:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	2	:javaagent-bootstrap:classes	org.gradle.api.DefaultTask	0.001
+otel	stock	edit	2	2	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	2	:testing:testing-common:with-shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	2	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	2	:testing:shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	2	:testing:shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	3	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.956
+otel	stock	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.662
+otel	stock	edit	2	3	client and connection		0.654
+otel	stock	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	0.643
+otel	stock	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.341
+otel	stock	edit	2	3	configuration		0.221
+otel	stock	edit	2	3	end of the build		0.165
+otel	stock	edit	2	3	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.084
+otel	stock	edit	2	3	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.084
+otel	stock	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.071
+otel	stock	edit	2	3	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.056
+otel	stock	edit	2	3	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.028
+otel	stock	edit	2	3	between tasks		0.012
+otel	stock	edit	2	3	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.010
+otel	stock	edit	2	3	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.008
+otel	stock	edit	2	3	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.004
+otel	stock	edit	2	3	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	3	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+otel	stock	edit	2	3	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	3	:testing:shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+otel	stock	edit	2	3	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	3	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	3	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	3	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	3	:instrumentation-api:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	3	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.001
+otel	stock	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	0.980
+otel	stock	edit	2	4	:instrumentation-api:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.971
+otel	stock	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.759
+otel	stock	edit	2	4	client and connection		0.575
+otel	stock	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.216
+otel	stock	edit	2	4	configuration		0.199
+otel	stock	edit	2	4	end of the build		0.158
+otel	stock	edit	2	4	:instrumentation-api:jar	org.gradle.api.tasks.bundling.Jar	0.090
+otel	stock	edit	2	4	:instrumentation-api-incubator:jar	org.gradle.api.tasks.bundling.Jar	0.085
+otel	stock	edit	2	4	:testing:shaded-dependencies:extractShadowJar	org.gradle.api.tasks.Copy	0.067
+otel	stock	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.056
+otel	stock	edit	2	4	:instrumentation-api:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.041
+otel	stock	edit	2	4	:testing:testing-common:jar	org.gradle.api.tasks.bundling.Jar	0.025
+otel	stock	edit	2	4	:instrumentation-api-incubator:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.009
+otel	stock	edit	2	4	between tasks		0.006
+otel	stock	edit	2	4	:instrumentation-api-incubator:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+otel	stock	edit	2	4	:javaagent-bootstrap:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+otel	stock	edit	2	4	:testing:shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+otel	stock	edit	2	4	:testing:shaded-dependencies:shadowJar	com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar	0.003
+otel	stock	edit	2	4	:javaagent-bootstrap:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	4	:testing:testing-common:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+otel	stock	edit	2	4	:testing:testing-common:with-shaded-dependencies:jar	org.gradle.api.tasks.bundling.Jar	0.002
+otel	stock	edit	2	4	:custom-checks:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+otel	stock	edit	2	4	:testing:shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	4	:testing:testing-common:with-shaded-dependencies:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	4	:testing:testing-common:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	4	:instrumentation-api-incubator:generateJflex	org.gradle.api.tasks.JavaExec	0.001
+otel	stock	edit	2	4	:declarative-config-bridge:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	4	:custom-checks:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+otel	stock	edit	2	4	:instrumentation-api:classes	org.gradle.api.DefaultTask	0.001
+otel	stock	edit	2	4	:javaagent-bootstrap:jar	org.gradle.api.tasks.bundling.Jar	0.001
+otel	stock	edit	2	4	:testing:testing-common:with-shaded-dependencies:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+otel	stock	edit	2	4	:instrumentation-api:testClasses	org.gradle.api.DefaultTask	0.001

@@ -1,0 +1,10 @@
+project	setup	round	case	number	seconds	cpu_s	peak_pss_mb
+detekt	stock	1	first	1	96.3	273.3	5066.5
+detekt	stock	1	warming	1	4.610	13.7	5114.9
+detekt	stock	1	warming	2	4.556	14.1	5118.0
+detekt	stock	1	edit	1	4.316	13.0	5186.5
+detekt	stock	1	edit	2	4.194	12.8	5131.1
+detekt	stock	1	edit	3	4.256	12.8	5218.0
+detekt	stock	1	new-worktree	1	7.455	21.2	5272.6
+detekt	stock	1	new-worktree	2	6.985	19.7	5336.7
+detekt	stock	1	new-worktree	3	6.601	18.3	5369.0

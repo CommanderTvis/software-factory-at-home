@@ -9,7 +9,7 @@ When several coding agents work on one repository, each in its own git worktree,
 
 It is made for agents. You add a skill, and your agent (Claude Code, Codex) does the rest: it installs the program, checks and tests code with it, updates and removes it. There are no commands for you to learn.
 
-**Status: early.** It supports C#. Everything was measured on Linux only, not yet on a Mac or on Windows.
+**Status: early.** It supports C# and Gradle projects (Java and Kotlin). Everything was measured on Linux only, not yet on a Mac or on Windows.
 
 ## What you get
 
@@ -81,6 +81,8 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 - Other versions of the .NET SDK. They build with the standard compiler as before, and the agent goes back to `dotnet build`.
 - A change of a declaration reruns every analyzer of the project. After an edit inside a method unchanged files are reused, except by the analyzers that sum up all method bodies.
 - A change that affects the whole solution, such as a file that every project imports, makes the next check slow: about 50 seconds on a solution of 224 projects.
-- Kotlin works for the type check of Kotlin/JVM modules in Gradle builds. Modules with Java, KSP, kapt, Android or Multiplatform are still checked by Gradle itself: correct, but slow. Of 96 popular Kotlin projects almost all contain one of these, so for most projects the gain is still to come. It will come from a drop-in replacement for Gradle that keeps your build scripts and plugins. Rust is being studied.
+- Gradle builds go through a faster build of the project's own Gradle version, with your build scripts and plugins unchanged. It covers the versions in [versions.json](gradle/engine/patches/gradle/versions.json); a project on another version runs its own Gradle at the usual speed. Android projects have not been tested, because the Android SDK asks for a licence.
+- The type check of Kotlin without Gradle covers only modules that hold nothing but Kotlin/JVM. Modules with Java, KSP, kapt, Android or Multiplatform go through Gradle.
+- Rust is being studied.
 
 TypeScript is not planned: its checkers are already light enough, except in very large projects ([measurements](docs/typescript.md)).

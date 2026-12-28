@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+dgs	1	feature	first build	0	23	0	2	calculated	755	8	0	63.97	65.72	
+dgs	2	fix-2	first build with a built neighbour	0	18	5	2	calculated	755	8	0	13.22	28.03	
+dgs	3	main	first build with built neighbours	0	12	9	4	calculated	754	8	0	7.79	15.58	
+dgs	4	main	new class Sfah0	0	7	0	18	calculated	756	8	0	21.19	16.11	
+dgs	5	feature	comment in graphql-dgs/build.gradle.kts	0	1	0	24	calculated	755	8	0	9.52	20.41	
+dgs	6	main	the same files as in feature	0	4	2	19	calculated	754	8	0	5.68	16.67	
+dgs	7	main	comment in graphql-dgs/build.gradle.kts	0	1	0	24	calculated	754	8	0	4.73	18.65	
+dgs	8	feature	a syntax error	1	4	0	17	calculated	0	0	0	14.21	15.96	
+dgs	9	feature	the error is taken back	0	3	1	21	calculated	755	8	0	5.61	27.23	
+dgs	10	fix-2	comment in graphql-dgs/src/main/java/com/netflix/graphql/dgs/DgsDataLoaderRegistryConsumer.java	0	6	0	19	calculated	755	8	0	19.94	15.92	
+dgs	11	main	the same files as in fix-2	0	5	1	19	calculated	754	8	0	6.41	15.61	
+dgs	12	fix-2	graphql-dgs/build/classes/kotlin/main/com/netflix/graphql/dgs/internal/utils/SelectionSetUtil.class is deleted	0	1	1	23	calculated	755	8	0	4.35	15.29	
+dgs	13	fix-2	comment in graphql-dgs/build.gradle.kts	0	1	0	24	calculated	755	8	0	5.64	19.45	
+dgs	14	fix-2	all edits are taken back	0	3	2	20	calculated	755	8	0	4.84	15.95	
+dgs	15	main	new class Sfah9	0	7	0	18	calculated	756	8	0	13.87	15.47	
+dgs	16	fix-2	the same files as in main	0	6	1	18	calculated	757	8	0	4.82	15.86	

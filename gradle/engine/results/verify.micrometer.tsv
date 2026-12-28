@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+micrometer	1	feature	first build	0	17	6	2	calculated	2835	0	0	44.54	72.63	
+micrometer	2	fix-2	first build with a built neighbour	0	11	10	4	calculated	2835	0	0	4.75	32.59	
+micrometer	3	main	first build with built neighbours	0	0	20	5	calculated	2834	0	0	3.66	28.67	
+micrometer	4	main	new class Sfah0	0	15	0	10	calculated	2836	0	0	21.70	22.57	
+micrometer	5	feature	comment in micrometer-commons/build.gradle	0	0	0	25	calculated	2835	0	0	1.98	24.23	
+micrometer	6	main	the same files as in feature	0	4	7	14	calculated	2834	0	0	2.89	22.62	
+micrometer	7	main	comment in micrometer-commons/build.gradle	0	0	0	25	calculated	2834	0	0	1.98	21.67	
+micrometer	8	feature	a syntax error	1	1	0	9	calculated	0	0	0	3.59	2.82	
+micrometer	9	feature	the error is taken back	0	0	0	25	calculated	2835	0	0	1.94	22.97	
+micrometer	10	fix-2	comment in micrometer-commons/src/main/java/io/micrometer/common/ValidatedKeyValue.java	0	2	0	23	calculated	2835	0	0	4.02	21.55	
+micrometer	11	main	the same files as in fix-2	0	0	1	24	calculated	2834	0	0	1.70	21.01	
+micrometer	12	fix-2	micrometer-core/build/classes/java/main/io/micrometer/core/util/internal/logging/InternalLogger.class is deleted	0	0	1	24	reused	2835	0	0	0.49	21.57	
+micrometer	13	fix-2	comment in micrometer-commons/build.gradle	0	0	0	25	calculated	2835	0	0	2.43	23.84	
+micrometer	14	fix-2	all edits are taken back	0	0	1	24	calculated	2835	0	0	1.90	22.21	
+micrometer	15	main	new class Sfah9	0	15	0	10	calculated	2836	0	0	13.35	21.49	
+micrometer	16	fix-2	the same files as in main	0	4	7	14	calculated	2837	0	0	2.61	21.14	

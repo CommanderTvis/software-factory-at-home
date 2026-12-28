@@ -1,0 +1,401 @@
+subject	case	tool	owner	what	samples	share
+petclinic	empty	stock	ours	Gradle, compiled	574	0.508
+petclinic	empty	stock	ours	Gradle, interpreted	252	0.223
+petclinic	empty	stock	ours	dependency resolution	152	0.135
+petclinic	empty	stock	ours	compiling build scripts	55	0.049
+petclinic	empty	stock	ours	call site linking	37	0.033
+petclinic	empty	stock	ours	class loading	23	0.020
+petclinic	empty	stock	theirs	io.spring.gradle	23	0.020
+petclinic	empty	stock	ours	plugin code, interpreted	14	0.012
+petclinic	unchanged	stock	ours	class loading	2	0.333
+petclinic	unchanged	stock	ours	Gradle, compiled	2	0.333
+petclinic	unchanged	stock	ours	Gradle, interpreted	1	0.167
+petclinic	unchanged	stock	ours	call site linking	1	0.167
+petclinic	worktree	stock	ours	Gradle, compiled	35	0.461
+petclinic	worktree	stock	ours	Gradle, interpreted	16	0.211
+petclinic	worktree	stock	theirs	io.spring.gradle	16	0.211
+petclinic	worktree	stock	ours	dependency resolution	6	0.079
+petclinic	worktree	stock	ours	call site linking	2	0.026
+petclinic	worktree	stock	ours	plugin code, interpreted	1	0.013
+petclinic	changed	stock	ours	Gradle, compiled	22	0.319
+petclinic	changed	stock	theirs	io.spring.gradle	19	0.275
+petclinic	changed	stock	ours	Gradle, interpreted	11	0.159
+petclinic	changed	stock	ours	dependency resolution	10	0.145
+petclinic	changed	stock	ours	compiling build scripts	4	0.058
+petclinic	changed	stock	ours	plugin code, interpreted	2	0.029
+petclinic	changed	stock	ours	call site linking	1	0.014
+petclinic	empty	sfah	ours	Gradle, compiled	446	0.480
+petclinic	empty	sfah	ours	Gradle, interpreted	180	0.194
+petclinic	empty	sfah	ours	dependency resolution	126	0.136
+petclinic	empty	sfah	ours	compiling build scripts	67	0.072
+petclinic	empty	sfah	ours	call site linking	32	0.034
+petclinic	empty	sfah	ours	class loading	30	0.032
+petclinic	empty	sfah	theirs	io.spring.gradle	21	0.023
+petclinic	empty	sfah	ours	plugin code, interpreted	19	0.020
+petclinic	empty	sfah	ours	JVM	7	0.008
+petclinic	empty	sfah	lab	resolve.init.gradle	1	0.001
+petclinic	unchanged	sfah	ours	Gradle, interpreted	6	0.545
+petclinic	unchanged	sfah	ours	Gradle, compiled	4	0.364
+petclinic	unchanged	sfah	ours	call site linking	1	0.091
+petclinic	worktree	sfah	ours	Gradle, compiled	33	0.478
+petclinic	worktree	sfah	theirs	io.spring.gradle	12	0.174
+petclinic	worktree	sfah	ours	Gradle, interpreted	9	0.130
+petclinic	worktree	sfah	ours	plugin code, interpreted	6	0.087
+petclinic	worktree	sfah	ours	dependency resolution	6	0.087
+petclinic	worktree	sfah	ours	call site linking	3	0.043
+petclinic	changed	sfah	theirs	io.spring.gradle	21	0.356
+petclinic	changed	sfah	ours	Gradle, compiled	15	0.254
+petclinic	changed	sfah	ours	dependency resolution	9	0.153
+petclinic	changed	sfah	ours	Gradle, interpreted	6	0.102
+petclinic	changed	sfah	ours	compiling build scripts	4	0.068
+petclinic	changed	sfah	ours	call site linking	2	0.034
+petclinic	changed	sfah	ours	JVM	1	0.017
+petclinic	changed	sfah	ours	class loading	1	0.017
+resilience4j	empty	stock	ours	Gradle, compiled	662	0.459
+resilience4j	empty	stock	ours	Gradle, interpreted	333	0.231
+resilience4j	empty	stock	ours	dependency resolution	219	0.152
+resilience4j	empty	stock	ours	compiling build scripts	110	0.076
+resilience4j	empty	stock	ours	call site linking	67	0.046
+resilience4j	empty	stock	ours	class loading	35	0.024
+resilience4j	empty	stock	ours	plugin code, interpreted	12	0.008
+resilience4j	empty	stock	ours	JVM	4	0.003
+resilience4j	empty	stock	lab	resolve.init.gradle	1	0.001
+resilience4j	unchanged	stock	ours	Gradle, compiled	12	0.600
+resilience4j	unchanged	stock	ours	Gradle, interpreted	7	0.350
+resilience4j	unchanged	stock	ours	class loading	1	0.050
+resilience4j	worktree	stock	ours	Gradle, compiled	88	0.579
+resilience4j	worktree	stock	ours	Gradle, interpreted	28	0.184
+resilience4j	worktree	stock	ours	dependency resolution	19	0.125
+resilience4j	worktree	stock	ours	call site linking	15	0.099
+resilience4j	worktree	stock	ours	class loading	1	0.007
+resilience4j	worktree	stock	ours	JVM	1	0.007
+resilience4j	changed	stock	ours	Gradle, compiled	67	0.657
+resilience4j	changed	stock	ours	dependency resolution	15	0.147
+resilience4j	changed	stock	ours	Gradle, interpreted	11	0.108
+resilience4j	changed	stock	ours	call site linking	7	0.069
+resilience4j	changed	stock	ours	plugin code, interpreted	2	0.020
+resilience4j	empty	sfah	ours	Gradle, compiled	635	0.458
+resilience4j	empty	sfah	ours	Gradle, interpreted	260	0.188
+resilience4j	empty	sfah	ours	dependency resolution	227	0.164
+resilience4j	empty	sfah	ours	compiling build scripts	135	0.097
+resilience4j	empty	sfah	ours	call site linking	74	0.053
+resilience4j	empty	sfah	ours	class loading	33	0.024
+resilience4j	empty	sfah	ours	plugin code, interpreted	12	0.009
+resilience4j	empty	sfah	ours	JVM	9	0.006
+resilience4j	empty	sfah	theirs	org.jetbrains.kotlin	1	0.001
+resilience4j	unchanged	sfah	ours	Gradle, compiled	15	0.517
+resilience4j	unchanged	sfah	ours	Gradle, interpreted	8	0.276
+resilience4j	unchanged	sfah	ours	call site linking	3	0.103
+resilience4j	unchanged	sfah	ours	class loading	2	0.069
+resilience4j	unchanged	sfah	ours	JVM	1	0.034
+resilience4j	worktree	sfah	ours	Gradle, compiled	81	0.579
+resilience4j	worktree	sfah	ours	dependency resolution	21	0.150
+resilience4j	worktree	sfah	ours	call site linking	18	0.129
+resilience4j	worktree	sfah	ours	Gradle, interpreted	15	0.107
+resilience4j	worktree	sfah	ours	plugin code, interpreted	3	0.021
+resilience4j	worktree	sfah	ours	class loading	1	0.007
+resilience4j	worktree	sfah	lab	resolve.init.gradle	1	0.007
+resilience4j	changed	sfah	ours	Gradle, compiled	62	0.653
+resilience4j	changed	sfah	ours	dependency resolution	15	0.158
+resilience4j	changed	sfah	ours	Gradle, interpreted	8	0.084
+resilience4j	changed	sfah	ours	call site linking	6	0.063
+resilience4j	changed	sfah	ours	plugin code, interpreted	2	0.021
+resilience4j	changed	sfah	theirs	org.jetbrains.kotlin	1	0.011
+resilience4j	changed	sfah	ours	JVM	1	0.011
+detekt	empty	stock	ours	Gradle, compiled	2035	0.550
+detekt	empty	stock	ours	Gradle, interpreted	699	0.189
+detekt	empty	stock	ours	compiling build scripts	521	0.141
+detekt	empty	stock	ours	dependency resolution	173	0.047
+detekt	empty	stock	ours	call site linking	102	0.028
+detekt	empty	stock	ours	plugin code, interpreted	78	0.021
+detekt	empty	stock	ours	class loading	59	0.016
+detekt	empty	stock	theirs	com.gradle.scan	17	0.005
+detekt	empty	stock	ours	JVM	15	0.004
+detekt	empty	stock	theirs	com.gradle.enterprise	1	0.000
+detekt	unchanged	stock	ours	Gradle, compiled	13	0.619
+detekt	unchanged	stock	ours	Gradle, interpreted	3	0.143
+detekt	unchanged	stock	ours	plugin code, interpreted	2	0.095
+detekt	unchanged	stock	ours	call site linking	2	0.095
+detekt	unchanged	stock	theirs	com.gradle.scan	1	0.048
+detekt	worktree	stock	ours	Gradle, compiled	129	0.635
+detekt	worktree	stock	ours	dependency resolution	24	0.118
+detekt	worktree	stock	ours	Gradle, interpreted	16	0.079
+detekt	worktree	stock	ours	plugin code, interpreted	12	0.059
+detekt	worktree	stock	ours	call site linking	8	0.039
+detekt	worktree	stock	theirs	com.gradle.scan	7	0.034
+detekt	worktree	stock	theirs	org.jetbrains.kotlin	4	0.020
+detekt	worktree	stock	ours	class loading	1	0.005
+detekt	worktree	stock	ours	JVM	1	0.005
+detekt	worktree	stock	theirs	com.gradle.enterprise	1	0.005
+detekt	changed	stock	ours	Gradle, compiled	96	0.552
+detekt	changed	stock	ours	dependency resolution	27	0.155
+detekt	changed	stock	ours	Gradle, interpreted	12	0.069
+detekt	changed	stock	ours	call site linking	12	0.069
+detekt	changed	stock	ours	plugin code, interpreted	11	0.063
+detekt	changed	stock	theirs	com.gradle.scan	9	0.052
+detekt	changed	stock	theirs	org.jetbrains.kotlin	5	0.029
+detekt	changed	stock	ours	class loading	2	0.011
+detekt	empty	sfah	ours	Gradle, compiled	1885	0.533
+detekt	empty	sfah	ours	Gradle, interpreted	677	0.191
+detekt	empty	sfah	ours	compiling build scripts	553	0.156
+detekt	empty	sfah	ours	dependency resolution	161	0.046
+detekt	empty	sfah	ours	plugin code, interpreted	96	0.027
+detekt	empty	sfah	ours	call site linking	90	0.025
+detekt	empty	sfah	ours	class loading	45	0.013
+detekt	empty	sfah	ours	JVM	16	0.005
+detekt	empty	sfah	theirs	com.gradle.scan	11	0.003
+detekt	empty	sfah	theirs	org.jetbrains.kotlin	2	0.001
+detekt	empty	sfah	lab	resolve.init.gradle	2	0.001
+detekt	unchanged	sfah	ours	Gradle, compiled	8	0.421
+detekt	unchanged	sfah	ours	Gradle, interpreted	7	0.368
+detekt	unchanged	sfah	ours	call site linking	2	0.105
+detekt	unchanged	sfah	theirs	com.gradle.scan	1	0.053
+detekt	unchanged	sfah	ours	plugin code, interpreted	1	0.053
+detekt	worktree	sfah	ours	Gradle, compiled	143	0.659
+detekt	worktree	sfah	ours	Gradle, interpreted	23	0.106
+detekt	worktree	sfah	ours	dependency resolution	16	0.074
+detekt	worktree	sfah	ours	plugin code, interpreted	14	0.065
+detekt	worktree	sfah	ours	call site linking	11	0.051
+detekt	worktree	sfah	theirs	com.gradle.scan	6	0.028
+detekt	worktree	sfah	ours	class loading	3	0.014
+detekt	worktree	sfah	theirs	org.jetbrains.kotlin	1	0.005
+detekt	changed	sfah	ours	Gradle, compiled	103	0.617
+detekt	changed	sfah	ours	dependency resolution	20	0.120
+detekt	changed	sfah	ours	Gradle, interpreted	13	0.078
+detekt	changed	sfah	ours	call site linking	8	0.048
+detekt	changed	sfah	ours	plugin code, interpreted	8	0.048
+detekt	changed	sfah	theirs	com.gradle.scan	8	0.048
+detekt	changed	sfah	ours	class loading	3	0.018
+detekt	changed	sfah	theirs	org.jetbrains.kotlin	2	0.012
+detekt	changed	sfah	theirs	com.autonomousapps.artifacts	1	0.006
+detekt	changed	sfah	theirs	Module_gradle	1	0.006
+spring-boot	empty	sfah	ours	Gradle, compiled	2991	0.489
+spring-boot	empty	sfah	ours	dependency resolution	1066	0.174
+spring-boot	empty	sfah	ours	compiling build scripts	775	0.127
+spring-boot	empty	sfah	ours	Gradle, interpreted	520	0.085
+spring-boot	empty	sfah	ours	call site linking	331	0.054
+spring-boot	empty	sfah	theirs	com.gradle.scan	210	0.034
+spring-boot	empty	sfah	ours	plugin code, interpreted	117	0.019
+spring-boot	empty	sfah	ours	class loading	57	0.009
+spring-boot	empty	sfah	theirs	com.gradle.enterprise	19	0.003
+spring-boot	empty	sfah	ours	JVM	10	0.002
+spring-boot	empty	sfah	theirs	org.springframework.boot	10	0.002
+spring-boot	empty	sfah	theirs	com.tngtech.archunit	9	0.001
+spring-boot	empty	sfah	lab	resolve.init.gradle	1	0.000
+spring-boot	empty	sfah	theirs	com.google.gson	1	0.000
+spring-boot	empty	sfah	theirs	io.spring.gradle	1	0.000
+spring-boot	empty	sfah	theirs	net.ltgt.gradle	1	0.000
+spring-boot	unchanged	sfah	ours	Gradle, compiled	664	0.468
+spring-boot	unchanged	sfah	ours	dependency resolution	448	0.315
+spring-boot	unchanged	sfah	theirs	com.gradle.scan	139	0.098
+spring-boot	unchanged	sfah	ours	call site linking	104	0.073
+spring-boot	unchanged	sfah	ours	Gradle, interpreted	24	0.017
+spring-boot	unchanged	sfah	ours	plugin code, interpreted	10	0.007
+spring-boot	unchanged	sfah	theirs	com.tngtech.archunit	9	0.006
+spring-boot	unchanged	sfah	theirs	org.springframework.boot	9	0.006
+spring-boot	unchanged	sfah	theirs	com.gradle.enterprise	7	0.005
+spring-boot	unchanged	sfah	ours	class loading	2	0.001
+spring-boot	unchanged	sfah	ours	JVM	1	0.001
+spring-boot	unchanged	sfah	theirs	com.google.gson	1	0.001
+spring-boot	unchanged	sfah	theirs	net.ltgt.gradle	1	0.001
+spring-boot	unchanged	sfah	theirs	org.jetbrains.kotlin	1	0.001
+spring-boot	worktree	sfah	ours	Gradle, compiled	729	0.482
+spring-boot	worktree	sfah	ours	dependency resolution	424	0.280
+spring-boot	worktree	sfah	theirs	com.gradle.scan	154	0.102
+spring-boot	worktree	sfah	ours	call site linking	140	0.093
+spring-boot	worktree	sfah	ours	class loading	12	0.008
+spring-boot	worktree	sfah	theirs	com.gradle.enterprise	11	0.007
+spring-boot	worktree	sfah	ours	Gradle, interpreted	9	0.006
+spring-boot	worktree	sfah	theirs	org.springframework.boot	9	0.006
+spring-boot	worktree	sfah	ours	plugin code, interpreted	8	0.005
+spring-boot	worktree	sfah	theirs	com.tngtech.archunit	6	0.004
+spring-boot	worktree	sfah	ours	JVM	2	0.001
+spring-boot	worktree	sfah	theirs	com.google.gson	1	0.001
+spring-boot	worktree	sfah	lab	resolve.init.gradle	1	0.001
+spring-boot	worktree	sfah	theirs	org.jetbrains.dokka	1	0.001
+spring-boot	worktree	sfah	theirs	org.apache.maven	1	0.001
+spring-boot	worktree	sfah	theirs	org.jetbrains.kotlin	1	0.001
+spring-boot	worktree	sfah	theirs	io.spring.gradle	1	0.001
+spring-boot	worktree	sfah	theirs	com.gradle.develocity	1	0.001
+spring-boot	worktree	sfah	theirs	net.ltgt.gradle	1	0.001
+spring-boot	changed	sfah	ours	Gradle, compiled	781	0.404
+spring-boot	changed	sfah	ours	dependency resolution	458	0.237
+spring-boot	changed	sfah	ours	compiling build scripts	385	0.199
+spring-boot	changed	sfah	theirs	com.gradle.scan	151	0.078
+spring-boot	changed	sfah	ours	call site linking	105	0.054
+spring-boot	changed	sfah	ours	plugin code, interpreted	10	0.005
+spring-boot	changed	sfah	ours	Gradle, interpreted	8	0.004
+spring-boot	changed	sfah	ours	class loading	8	0.004
+spring-boot	changed	sfah	theirs	org.springframework.boot	8	0.004
+spring-boot	changed	sfah	theirs	com.gradle.enterprise	8	0.004
+spring-boot	changed	sfah	theirs	com.tngtech.archunit	7	0.004
+spring-boot	changed	sfah	theirs	org.jetbrains.kotlin	3	0.002
+spring-boot	changed	sfah	ours	JVM	1	0.001
+spring-boot	changed	sfah	theirs	io.spring.javaformat	1	0.001
+spring-boot	changed	sfah	theirs	com.gradle.develocity	1	0.001
+spring-boot	empty	stock	ours	Gradle, compiled	2745	0.480
+spring-boot	empty	stock	ours	dependency resolution	970	0.169
+spring-boot	empty	stock	ours	compiling build scripts	747	0.131
+spring-boot	empty	stock	ours	Gradle, interpreted	571	0.100
+spring-boot	empty	stock	ours	call site linking	309	0.054
+spring-boot	empty	stock	theirs	com.gradle.scan	192	0.034
+spring-boot	empty	stock	ours	plugin code, interpreted	82	0.014
+spring-boot	empty	stock	ours	class loading	57	0.010
+spring-boot	empty	stock	theirs	com.gradle.enterprise	13	0.002
+spring-boot	empty	stock	theirs	com.tngtech.archunit	12	0.002
+spring-boot	empty	stock	theirs	org.springframework.boot	12	0.002
+spring-boot	empty	stock	ours	JVM	8	0.001
+spring-boot	empty	stock	lab	resolve.init.gradle	3	0.001
+spring-boot	empty	stock	theirs	com.google.gson	1	0.000
+spring-boot	empty	stock	theirs	net.ltgt.gradle	1	0.000
+spring-boot	empty	stock	theirs	io.spring.javaformat	1	0.000
+spring-boot	unchanged	stock	ours	Gradle, compiled	703	0.471
+spring-boot	unchanged	stock	ours	dependency resolution	438	0.294
+spring-boot	unchanged	stock	theirs	com.gradle.scan	168	0.113
+spring-boot	unchanged	stock	ours	call site linking	118	0.079
+spring-boot	unchanged	stock	ours	Gradle, interpreted	21	0.014
+spring-boot	unchanged	stock	theirs	com.gradle.enterprise	13	0.009
+spring-boot	unchanged	stock	ours	plugin code, interpreted	9	0.006
+spring-boot	unchanged	stock	theirs	com.tngtech.archunit	9	0.006
+spring-boot	unchanged	stock	theirs	org.springframework.boot	7	0.005
+spring-boot	unchanged	stock	ours	class loading	3	0.002
+spring-boot	unchanged	stock	theirs	com.gradle.develocity	1	0.001
+spring-boot	unchanged	stock	theirs	net.ltgt.gradle	1	0.001
+spring-boot	unchanged	stock	theirs	org.jetbrains.kotlin	1	0.001
+spring-boot	worktree	stock	ours	Gradle, compiled	730	0.471
+spring-boot	worktree	stock	ours	dependency resolution	455	0.294
+spring-boot	worktree	stock	theirs	com.gradle.scan	180	0.116
+spring-boot	worktree	stock	ours	call site linking	116	0.075
+spring-boot	worktree	stock	ours	class loading	17	0.011
+spring-boot	worktree	stock	theirs	com.gradle.enterprise	13	0.008
+spring-boot	worktree	stock	ours	plugin code, interpreted	11	0.007
+spring-boot	worktree	stock	theirs	org.springframework.boot	9	0.006
+spring-boot	worktree	stock	theirs	com.tngtech.archunit	8	0.005
+spring-boot	worktree	stock	ours	Gradle, interpreted	4	0.003
+spring-boot	worktree	stock	theirs	org.jetbrains.kotlin	4	0.003
+spring-boot	worktree	stock	theirs	com.google.gson	1	0.001
+spring-boot	worktree	stock	theirs	net.ltgt.gradle	1	0.001
+spring-boot	worktree	stock	theirs	org.jetbrains.dokka	1	0.001
+spring-boot	changed	stock	ours	Gradle, compiled	823	0.412
+spring-boot	changed	stock	ours	dependency resolution	476	0.238
+spring-boot	changed	stock	ours	compiling build scripts	367	0.184
+spring-boot	changed	stock	theirs	com.gradle.scan	161	0.081
+spring-boot	changed	stock	ours	call site linking	114	0.057
+spring-boot	changed	stock	theirs	com.tngtech.archunit	13	0.007
+spring-boot	changed	stock	theirs	com.gradle.enterprise	13	0.007
+spring-boot	changed	stock	ours	plugin code, interpreted	12	0.006
+spring-boot	changed	stock	ours	Gradle, interpreted	6	0.003
+spring-boot	changed	stock	ours	class loading	5	0.003
+spring-boot	changed	stock	theirs	org.springframework.boot	4	0.002
+spring-boot	changed	stock	lab	resolve.init.gradle	1	0.001
+spring-boot	changed	stock	ours	JVM	1	0.001
+http4k	empty	sfah	ours	Gradle, compiled	5216	0.530
+http4k	empty	sfah	ours	compiling build scripts	2153	0.219
+http4k	empty	sfah	ours	Gradle, interpreted	989	0.101
+http4k	empty	sfah	ours	dependency resolution	867	0.088
+http4k	empty	sfah	ours	call site linking	288	0.029
+http4k	empty	sfah	ours	plugin code, interpreted	178	0.018
+http4k	empty	sfah	ours	class loading	95	0.010
+http4k	empty	sfah	theirs	org.jetbrains.kotlin	32	0.003
+http4k	empty	sfah	ours	JVM	17	0.002
+http4k	empty	sfah	theirs	org.jetbrains.dokka	2	0.000
+http4k	empty	sfah	theirs	com.github.benmanes	1	0.000
+http4k	empty	sfah	theirs	io.gitlab.arturbosch	1	0.000
+http4k	empty	sfah	lab	resolve.init.gradle	1	0.000
+http4k	unchanged	sfah	ours	Gradle, compiled	489	0.672
+http4k	unchanged	sfah	ours	dependency resolution	142	0.195
+http4k	unchanged	sfah	ours	call site linking	44	0.060
+http4k	unchanged	sfah	theirs	org.jetbrains.kotlin	21	0.029
+http4k	unchanged	sfah	ours	Gradle, interpreted	18	0.025
+http4k	unchanged	sfah	ours	plugin code, interpreted	4	0.005
+http4k	unchanged	sfah	theirs	com.github.jk1	4	0.005
+http4k	unchanged	sfah	theirs	org.jetbrains.dokka	3	0.004
+http4k	unchanged	sfah	ours	class loading	1	0.001
+http4k	unchanged	sfah	theirs	io.gitlab.arturbosch	1	0.001
+http4k	unchanged	sfah	theirs	com.google.devtools	1	0.001
+http4k	worktree	sfah	ours	Gradle, compiled	477	0.663
+http4k	worktree	sfah	ours	dependency resolution	135	0.188
+http4k	worktree	sfah	ours	call site linking	52	0.072
+http4k	worktree	sfah	theirs	org.jetbrains.kotlin	27	0.038
+http4k	worktree	sfah	ours	Gradle, interpreted	15	0.021
+http4k	worktree	sfah	theirs	com.github.jk1	5	0.007
+http4k	worktree	sfah	ours	class loading	2	0.003
+http4k	worktree	sfah	theirs	com.vanniktech.maven	1	0.001
+http4k	worktree	sfah	theirs	org.jetbrains.dokka	1	0.001
+http4k	worktree	sfah	theirs	org.http4k.connect	1	0.001
+http4k	worktree	sfah	theirs	io.gitlab.arturbosch	1	0.001
+http4k	worktree	sfah	theirs	com.diffplug.gradle	1	0.001
+http4k	worktree	sfah	theirs	com.github.benmanes	1	0.001
+http4k	changed	sfah	ours	Gradle, compiled	507	0.675
+http4k	changed	sfah	ours	dependency resolution	144	0.192
+http4k	changed	sfah	ours	call site linking	61	0.081
+http4k	changed	sfah	theirs	org.jetbrains.kotlin	20	0.027
+http4k	changed	sfah	ours	Gradle, interpreted	6	0.008
+http4k	changed	sfah	ours	plugin code, interpreted	3	0.004
+http4k	changed	sfah	theirs	org.jetbrains.dokka	3	0.004
+http4k	changed	sfah	theirs	com.vanniktech.maven	2	0.003
+http4k	changed	sfah	ours	JVM	1	0.001
+http4k	changed	sfah	theirs	io.gitlab.arturbosch	1	0.001
+http4k	changed	sfah	theirs	org.http4k.connect	1	0.001
+http4k	changed	sfah	theirs	org.http4k	1	0.001
+http4k	changed	sfah	theirs	com.github.benmanes	1	0.001
+http4k	empty	stock	ours	Gradle, compiled	5493	0.556
+http4k	empty	stock	ours	compiling build scripts	1933	0.196
+http4k	empty	stock	ours	Gradle, interpreted	1006	0.102
+http4k	empty	stock	ours	dependency resolution	856	0.087
+http4k	empty	stock	ours	call site linking	287	0.029
+http4k	empty	stock	ours	plugin code, interpreted	166	0.017
+http4k	empty	stock	ours	class loading	72	0.007
+http4k	empty	stock	theirs	org.jetbrains.kotlin	33	0.003
+http4k	empty	stock	ours	JVM	30	0.003
+http4k	empty	stock	theirs	org.jetbrains.dokka	3	0.000
+http4k	empty	stock	lab	resolve.init.gradle	2	0.000
+http4k	empty	stock	theirs	io.gitlab.arturbosch	1	0.000
+http4k	unchanged	stock	ours	Gradle, compiled	647	0.616
+http4k	unchanged	stock	ours	dependency resolution	227	0.216
+http4k	unchanged	stock	ours	call site linking	85	0.081
+http4k	unchanged	stock	theirs	org.jetbrains.kotlin	32	0.030
+http4k	unchanged	stock	ours	Gradle, interpreted	24	0.023
+http4k	unchanged	stock	ours	plugin code, interpreted	7	0.007
+http4k	unchanged	stock	theirs	com.github.jk1	7	0.007
+http4k	unchanged	stock	theirs	org.jetbrains.dokka	7	0.007
+http4k	unchanged	stock	theirs	io.gitlab.arturbosch	3	0.003
+http4k	unchanged	stock	ours	class loading	2	0.002
+http4k	unchanged	stock	theirs	org.http4k.internal	2	0.002
+http4k	unchanged	stock	theirs	com.vanniktech.maven	2	0.002
+http4k	unchanged	stock	theirs	com.diffplug.gradle	1	0.001
+http4k	unchanged	stock	theirs	org.http4k	1	0.001
+http4k	unchanged	stock	theirs	com.google.devtools	1	0.001
+http4k	unchanged	stock	theirs	com.github.benmanes	1	0.001
+http4k	unchanged	stock	theirs	org.cyclonedx.gradle	1	0.001
+http4k	unchanged	stock	ours	JVM	1	0.001
+http4k	worktree	stock	ours	Gradle, compiled	533	0.682
+http4k	worktree	stock	ours	dependency resolution	145	0.185
+http4k	worktree	stock	ours	call site linking	55	0.070
+http4k	worktree	stock	theirs	org.jetbrains.kotlin	25	0.032
+http4k	worktree	stock	ours	Gradle, interpreted	10	0.013
+http4k	worktree	stock	ours	plugin code, interpreted	3	0.004
+http4k	worktree	stock	theirs	org.jetbrains.dokka	3	0.004
+http4k	worktree	stock	theirs	com.diffplug.gradle	1	0.001
+http4k	worktree	stock	theirs	gradle.kotlin.dsl	1	0.001
+http4k	worktree	stock	theirs	com.github.jk1	1	0.001
+http4k	worktree	stock	theirs	org.http4k	1	0.001
+http4k	worktree	stock	ours	JVM	1	0.001
+http4k	worktree	stock	theirs	io.gitlab.arturbosch	1	0.001
+http4k	worktree	stock	theirs	com.github.benmanes	1	0.001
+http4k	worktree	stock	theirs	org.cyclonedx.gradle	1	0.001
+http4k	changed	stock	ours	Gradle, compiled	473	0.651
+http4k	changed	stock	ours	dependency resolution	144	0.198
+http4k	changed	stock	ours	call site linking	59	0.081
+http4k	changed	stock	theirs	org.jetbrains.kotlin	26	0.036
+http4k	changed	stock	ours	Gradle, interpreted	9	0.012
+http4k	changed	stock	theirs	com.github.jk1	3	0.004
+http4k	changed	stock	theirs	org.jetbrains.dokka	2	0.003
+http4k	changed	stock	theirs	io.gitlab.arturbosch	2	0.003
+http4k	changed	stock	theirs	org.http4k	2	0.003
+http4k	changed	stock	theirs	com.github.benmanes	2	0.003
+http4k	changed	stock	ours	plugin code, interpreted	1	0.001
+http4k	changed	stock	theirs	gradle.kotlin.dsl	1	0.001
+http4k	changed	stock	theirs	org.http4k.connect	1	0.001
+http4k	changed	stock	theirs	com.diffplug.gradle	1	0.001
+http4k	changed	stock	theirs	com.vanniktech.maven	1	0.001

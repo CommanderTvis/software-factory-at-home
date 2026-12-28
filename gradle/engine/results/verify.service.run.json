@@ -1,0 +1,39 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T09:09Z",
+      "command": "mise run gradle:verify -- --subject service",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle-engine/verify.cs": "f4833873d6c1dac374f32680ae4373d0a3398c0e",
+        "gradle-engine/verify.json": "be76f701b4bb8cedda8ed66cbf0c1781a0b8b09a",
+        "gradle-engine/bugs.json": "0ad4715854cb5c8a984e2dda30fca0f84c78c570",
+        "gradle-engine/sample": "2d02998b55353e1751a8f76fc0400d7b1b7d85fd",
+        "gradle-engine/lib": "924c49bf12bf73808e7ad646e4f7d9661f6f97a2",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/patches": "8ca653a138814d3a79e689ebfc66e59c6f1d2700",
+        "gradle-engine/java": "1b79ba8c3c8dd6ecbd1b2876097fbf7b578efece",
+        "gradle-engine/plugins": "e19188c824654dbdf4cc2afd18d2307825dc9c3f",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
+        "src": "9914644629d8530dfc0b92f413802a756f255848",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35"
+      },
+      "sources": {
+        "service": "https://github.com/ministryofjustice/hmpps-approved-premises-api@86570b99f3f0b082d08cd2e979f29668c6aef363"
+      },
+      "gradle": "9.9.4",
+      "tasks": "compileKotlin -x generateCas1Roles",
+      "steps": "10",
+      "seed": "1"
+    }
+  ],
+  "files": {
+    "verify.service.tsv": "6d3ad314a81889310e433ad933c6477022ae45140972ef29ee5254c9a9f7192e"
+  }
+}

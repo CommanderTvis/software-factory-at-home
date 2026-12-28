@@ -1,0 +1,2 @@
+rootProject.name = 'traps'
+include 'lib', 'app'

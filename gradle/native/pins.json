@@ -1,0 +1,15 @@
+{
+  "gradle": {
+    "version": "9.9.4",
+    "bin": { "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip", "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b" },
+    "src": { "url": "https://services.gradle.org/distributions/gradle-9.9.4-src.zip", "sha256": "83bab661e3061e8523af54f5dc2c11ec226c2ad1256dc77401539b60afe1deb8" }
+  },
+  "graal": { "url": "https://github.com/CommanderTvis/graal", "commit": "78505d07d5e36f692ce14be57a35037f0e280061" },
+  "mx": { "url": "https://github.com/graalvm/mx", "commit": "14d497f12cba5b0f33445fa3a894d83dd7e665f2" },
+  "labsjdk": {
+    "name": "labsjdk-ce-25.0.5.1-jvmci-25.7-b28",
+    "url": "https://github.com/graalvm/labs-openjdk/releases/download/jvmci-25.7-b28/labsjdk-ce-25.0.5.1+2-jvmci-25.7-b28-linux-amd64.tar.gz",
+    "sha256": "62f6c403b3314c6228a50d56c7db234915a3f07473aaa8e20dda7a9da7388fcb"
+  },
+  "jdks": { "11": "temurin-11.0.33.1+1", "17": "temurin-17.0.21.1+2", "21": "temurin-21.0.13.1+2.0.LTS", "25": "temurin-25.0.5.1+2.0.LTS", "26": "temurin-26.0.2.1+1", "27": "temurin-27.0.1.1+4" }
+}

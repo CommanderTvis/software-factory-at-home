@@ -1,0 +1,53 @@
+import traps.*
+
+plugins {
+    id 'application'
+    id 'jacoco'
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation project(':lib')
+    testImplementation 'junit:junit:4.13.2'
+}
+
+application { mainClass = 'app.Main' }
+
+def greeting = providers.fileContents(rootProject.layout.projectDirectory.file('greeting.txt')).asText.get().trim()
+
+tasks.register('listing', Listing) {
+    names = file('names.txt')
+    output = layout.buildDirectory.dir('listing')
+}
+tasks.register('launcher', Launcher) {
+    text = greeting
+    output = layout.buildDirectory.file('launcher/run.sh')
+}
+tasks.register('where', Where) {
+    folder = rootDir.path
+    output = layout.buildDirectory.file('where/path.txt')
+}
+tasks.register('place', Place) {
+    names = file('names.txt')
+    output = layout.buildDirectory.file('place/name.txt')
+}
+tasks.register('itself', Itself) {
+    names = file('names.txt')
+    output = layout.buildDirectory.file('itself/path.txt')
+}
+tasks.register('surroundings', Surroundings) {
+    names = file('names.txt')
+    output = layout.buildDirectory.file('surroundings/variable.txt')
+}
+tasks.register('traps') { dependsOn 'listing', 'launcher', 'where', 'place', 'itself', 'surroundings' }
+
+if (providers.gradleProperty('folder').present) {
+    // The name of the folder gets into the configuration itself.
+    tasks.named('jar') { manifest { attributes 'Folder': rootDir.name } }
+}
+
+test {
+    jacoco.enabled = providers.gradleProperty('coverage').present
+    testLogging { showStandardStreams = true }
+}

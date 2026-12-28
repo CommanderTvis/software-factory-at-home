@@ -1,0 +1,10 @@
+project	setup	round	case	number	seconds	cpu_s	peak_pss_mb
+service	stock	1	first	1	120.9	336.6	5409.4
+service	stock	1	warming	1	7.535	22.4	5540.2
+service	stock	1	warming	2	5.619	15.9	5546.2
+service	stock	1	edit	1	5.290	15.2	5584.3
+service	stock	1	edit	2	5.239	15.0	5570.9
+service	stock	1	edit	3	5.446	15.5	5569.9
+service	stock	1	new-worktree	1	21.0	52.2	6161.9
+service	stock	1	new-worktree	2	20.6	47.0	6648.4
+service	stock	1	new-worktree	3	19.5	39.2	6703.9

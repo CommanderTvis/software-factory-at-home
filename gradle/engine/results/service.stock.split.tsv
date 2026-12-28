@@ -1,0 +1,122 @@
+project	setup	case	round	step	part	class	seconds
+service	stock	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	4.979
+service	stock	edit	1	1	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.318
+service	stock	edit	1	1	client and connection		0.758
+service	stock	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.694
+service	stock	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.564
+service	stock	edit	1	1	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.307
+service	stock	edit	1	1	configuration		0.107
+service	stock	edit	1	1	end of the build		0.105
+service	stock	edit	1	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.040
+service	stock	edit	1	1	between tasks		0.011
+service	stock	edit	1	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+service	stock	edit	1	1	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.003
+service	stock	edit	1	1	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	1	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	4.588
+service	stock	edit	1	2	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.182
+service	stock	edit	1	2	client and connection		0.813
+service	stock	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.650
+service	stock	edit	1	2	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.314
+service	stock	edit	1	2	end of the build		0.136
+service	stock	edit	1	2	configuration		0.104
+service	stock	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.075
+service	stock	edit	1	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.037
+service	stock	edit	1	2	between tasks		0.004
+service	stock	edit	1	2	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	1	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	1	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	1	2	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	stock	edit	1	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	stock	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	4.216
+service	stock	edit	1	3	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.196
+service	stock	edit	1	3	client and connection		0.716
+service	stock	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.632
+service	stock	edit	1	3	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.360
+service	stock	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.189
+service	stock	edit	1	3	configuration		0.114
+service	stock	edit	1	3	end of the build		0.114
+service	stock	edit	1	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.042
+service	stock	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.032
+service	stock	edit	1	3	between tasks		0.004
+service	stock	edit	1	3	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	1	3	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.002
+service	stock	edit	1	3	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	stock	edit	1	3	:classes	org.gradle.api.DefaultTask	0.001
+service	stock	edit	1	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	stock	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	4.192
+service	stock	edit	1	4	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.115
+service	stock	edit	1	4	client and connection		0.676
+service	stock	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.602
+service	stock	edit	1	4	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.299
+service	stock	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.235
+service	stock	edit	1	4	end of the build		0.124
+service	stock	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.083
+service	stock	edit	1	4	configuration		0.080
+service	stock	edit	1	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.029
+service	stock	edit	1	4	between tasks		0.006
+service	stock	edit	1	4	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	1	4	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.002
+service	stock	edit	1	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+service	stock	edit	1	4	:testClasses	org.gradle.api.DefaultTask	0.001
+service	stock	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	4.462
+service	stock	edit	2	1	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.282
+service	stock	edit	2	1	client and connection		0.691
+service	stock	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.594
+service	stock	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.356
+service	stock	edit	2	1	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.312
+service	stock	edit	2	1	end of the build		0.107
+service	stock	edit	2	1	configuration		0.097
+service	stock	edit	2	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.035
+service	stock	edit	2	1	between tasks		0.006
+service	stock	edit	2	1	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.002
+service	stock	edit	2	1	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.002
+service	stock	edit	2	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	2	1	:testClasses	org.gradle.api.DefaultTask	0.001
+service	stock	edit	2	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	stock	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	4.160
+service	stock	edit	2	2	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.132
+service	stock	edit	2	2	client and connection		0.654
+service	stock	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.623
+service	stock	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.452
+service	stock	edit	2	2	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.325
+service	stock	edit	2	2	end of the build		0.096
+service	stock	edit	2	2	configuration		0.084
+service	stock	edit	2	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.023
+service	stock	edit	2	2	between tasks		0.006
+service	stock	edit	2	2	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.002
+service	stock	edit	2	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	stock	edit	2	2	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	stock	edit	2	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	2	2	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	stock	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	4.379
+service	stock	edit	2	3	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.250
+service	stock	edit	2	3	client and connection		0.650
+service	stock	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.527
+service	stock	edit	2	3	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.293
+service	stock	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.156
+service	stock	edit	2	3	end of the build		0.092
+service	stock	edit	2	3	configuration		0.089
+service	stock	edit	2	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.034
+service	stock	edit	2	3	between tasks		0.005
+service	stock	edit	2	3	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	2	3	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	stock	edit	2	3	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	stock	edit	2	3	:jar	org.gradle.api.tasks.bundling.Jar	0.001
+service	stock	edit	2	3	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	2	3	:testClasses	org.gradle.api.DefaultTask	0.001
+service	stock	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	3.714
+service	stock	edit	2	4	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.281
+service	stock	edit	2	4	client and connection		0.663
+service	stock	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.629
+service	stock	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.447
+service	stock	edit	2	4	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.369
+service	stock	edit	2	4	end of the build		0.115
+service	stock	edit	2	4	configuration		0.085
+service	stock	edit	2	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.026
+service	stock	edit	2	4	between tasks		0.004
+service	stock	edit	2	4	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	stock	edit	2	4	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	stock	edit	2	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	stock	edit	2	4	:testClasses	org.gradle.api.DefaultTask	0.001
+service	stock	edit	2	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001

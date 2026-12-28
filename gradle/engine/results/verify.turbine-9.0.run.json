@@ -1,0 +1,51 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T18:28Z",
+      "command": "SFAH_GRADLE_VERSION=9.0.0 mise run gradle:verify -- --subject turbine-9.0 --steps 10 --seed 1",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/engine/verify.cs": "ad45ddbbb40e2c662def16db28e9db50b0c4a8cd",
+        "gradle/engine/verify.json": "e5d819a97336ab767263438838d4d6bf5b97a695",
+        "gradle/engine/bugs.json": "bde5cfdeae59399f10ae39c021a42201a7f82930",
+        "gradle/engine/sample": "44056a9e577bf963f3b56787c4a16a0c0ab3c1d9",
+        "gradle/engine/lib": "dae83593e853cd4756ce140d8979de0e12fb5a3f",
+        "gradle/engine/pins.json": "9610ada4b661d5d00f5addfc93f9167ad2ea8ac7",
+        "gradle/engine/patches": "29dec0bc9596e3115e726add3a2156808215c104",
+        "gradle/engine/java": "5c7ff92e1f4645e57af19244e8dba523ebd0d44b",
+        "gradle/engine/plugins": "9ad773646f440ffb8a60419a73d04ea613d8492d",
+        "gradle/engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle/engine/compat": "4d8b51c54e161658fcc77961c1a79655efd49e30",
+        "gradle/engine/init": "00c75fc42eee0768e3bfd3f3d199d3acb01c207a",
+        "gradle/engine/build.cs": "b4560c00a699c5d143480acf3c18a1889e218753",
+        "src": "23cf1134a11e05babe99029fe1af312a8370fa6c",
+        "gradle/engine/gradle": "6659ac20659352d9cc9ccbf7fb658c20328764e6"
+      },
+      "sources": {
+        "turbine-9.0": "https://github.com/cashapp/turbine@873cd80ffa310d4e46c28c066940bfdf926d69b4"
+      },
+      "program": {
+        "gradle/engine/kotlin/lib/Edits.cs": "7e083d86a60443265c9114f6d9449dc32fc8f7d9",
+        "gradle/engine/lib/Box.cs": "382af6cac2fec740e12d661814cf51dc2493acef",
+        "gradle/engine/lib/Runner.cs": "d0fafd09aa2b35156b481940270c74e8e72963d9",
+        "gradle/engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle/engine/lib/Work.cs": "51d6d9934bf25135fa0dae6f35e7c59e1d853d51",
+        "gradle/engine/verify.cs": "ad45ddbbb40e2c662def16db28e9db50b0c4a8cd",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "gradle": "9.0.0",
+      "tasks": "jvmTest",
+      "steps": "10",
+      "seed": "1"
+    }
+  ],
+  "files": {
+    "verify.turbine-9.0.tsv": "05c126e21efe09f57809230b22446c9bb69321634d530f7920ca29cb6d4e6ff5"
+  }
+}

@@ -1,0 +1,322 @@
+[
+  {
+    "name": "body-core",
+    "kind": "body",
+    "file": "core/src/main/kotlin/core/Service.kt",
+    "from": "        return argument\n",
+    "to": "        println(1)\n        return argument\n"
+  },
+  {
+    "name": "body-warning",
+    "kind": "body",
+    "file": "logic/src/main/kotlin/logic/Area.kt",
+    "from": "    return area(shape) < LIMIT\n",
+    "to": "    val extra = shape.name!!\n    return area(shape) < LIMIT\n"
+  },
+  {
+    "name": "body-no-warning",
+    "kind": "body",
+    "file": "core/src/main/kotlin/core/Service.kt",
+    "from": "        val unusedHere = argument.length\n",
+    "to": ""
+  },
+  {
+    "name": "body-error",
+    "kind": "body",
+    "file": "logic/src/main/kotlin/logic/Words.kt",
+    "from": "    return OldText(\"x\").value\n",
+    "to": "    return OldText(1).value\n"
+  },
+  {
+    "name": "body-two-errors",
+    "kind": "body",
+    "file": "app/src/main/kotlin/app/Helper.kt",
+    "from": "    val length: Int? = text.find(\"w\")\n",
+    "to": "    val length: Int? = text.find(3) + unknownName\n"
+  },
+  {
+    "name": "inline-body",
+    "kind": "body",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "    return Pair(action(), action())\n",
+    "to": "    println(2)\n    return Pair(action(), action())\n"
+  },
+  {
+    "name": "inferred-type",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Area.kt",
+    "from": "fun describe(shape: Shape) = shape.name + area(shape)",
+    "to": "fun describe(shape: Shape) = area(shape)"
+  },
+  {
+    "name": "return-not-null",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "    fun find(part: String): Int? {\n        return if (part in value) value.indexOf(part) else null",
+    "to": "    fun find(part: String): Int {\n        return if (part in value) value.indexOf(part) else 0"
+  },
+  {
+    "name": "parameter-added",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "    fun same(other: String): Boolean {",
+    "to": "    fun same(other: String, strict: Boolean): Boolean {"
+  },
+  {
+    "name": "parameter-default",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "    open fun size(): Int = value.length",
+    "to": "    open fun size(base: Int = 0): Int = value.length + base"
+  },
+  {
+    "name": "parameter-renamed",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Shapes.kt",
+    "from": "data class Circle(val radius: Double) : Shape {",
+    "to": "data class Circle(val r: Double) : Shape {\n    val radius get() = r"
+  },
+  {
+    "name": "deprecated-added",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Service.kt",
+    "from": "@Marker\nfun marked()",
+    "to": "@Deprecated(\"use nothing\")\nfun marked()"
+  },
+  {
+    "name": "deprecated-text",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "@Deprecated(\"use Text\")",
+    "to": "@Deprecated(\"use Text instead\")"
+  },
+  {
+    "name": "deprecated-error",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "class OldText(val value: String)",
+    "to": "class OldText(val value: String) {\n    @Deprecated(\"no\", level = DeprecationLevel.ERROR)\n    fun gone() = 1\n}"
+  },
+  {
+    "name": "const-value",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Shapes.kt",
+    "from": "const val LIMIT = 100",
+    "to": "const val LIMIT = 200"
+  },
+  {
+    "name": "const-type",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Shapes.kt",
+    "from": "typealias Area = Double",
+    "to": "typealias Area = Float"
+  },
+  {
+    "name": "member-wins",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "    protected fun secret() = value",
+    "to": "    protected fun secret() = value\n    fun shout(): String = value"
+  },
+  {
+    "name": "made-final",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Text.kt",
+    "from": "open class Text(",
+    "to": "class Text("
+  },
+  {
+    "name": "made-internal",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Service.kt",
+    "from": "abstract class Base : Service {",
+    "to": "internal abstract class Base : Service {"
+  },
+  {
+    "name": "abstract-added",
+    "kind": "signature",
+    "file": "core/src/main/kotlin/core/Service.kt",
+    "from": "    fun call(argument: String): String\n}\n\nabstract",
+    "to": "    fun call(argument: String): String\n    fun other(): Int\n}\n\nabstract"
+  },
+  {
+    "name": "smart-cast-lost",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Area.kt",
+    "from": "class Holder(val current: Text2?) {",
+    "to": "class Holder(start: Text2?) {\n    val current: Text2? get() = null\n    val start2 = start"
+  },
+  {
+    "name": "smart-cast-open",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Area.kt",
+    "from": "    val label: String? = null",
+    "to": "    var label: String? = null"
+  },
+  {
+    "name": "jvm-clash",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Labels.kt",
+    "from": "fun usesOther(): Int = hidden()",
+    "to": "fun usesOther(): Int = hidden()\n\nfun List<String>.clash() = 1\n\nfun List<Int>.clash() = 2"
+  },
+  {
+    "name": "override-type",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Labels.kt",
+    "from": "    open fun child(): Node? = null",
+    "to": "    open fun child(): Leaf? = null"
+  },
+  {
+    "name": "override-gone",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Labels.kt",
+    "from": "open class Node {\n",
+    "to": "open class Node {\n    open fun extra() = 1\n"
+  },
+  {
+    "name": "overload-same-package",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Unused.kt",
+    "from": "fun nobodyCallsThis(argument: Any): Int {",
+    "to": "fun area(shape: core.Circle): String = shape.name\n\nfun nobodyCallsThis(argument: Any): Int {"
+  },
+  {
+    "name": "conflict-other-file",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Unused.kt",
+    "from": "    return (argument as String).length\n}",
+    "to": "    return (argument as String).length\n}\n\nfun capped(shape: core.Shape): Boolean = true"
+  },
+  {
+    "name": "conflict-class",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Words.kt",
+    "from": "fun usesHidden(): Int = hidden()",
+    "to": "fun usesHidden(): Int = hidden()\n\nclass Text2"
+  },
+  {
+    "name": "private-same-name",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Area.kt",
+    "from": "fun describe(",
+    "to": "private fun hidden() = 3\n\nfun describe("
+  },
+  {
+    "name": "comment",
+    "kind": "body",
+    "file": "core/src/main/kotlin/core/Shapes.kt",
+    "from": "package core\n",
+    "to": "// note\npackage core\n"
+  },
+  {
+    "name": "suppress",
+    "kind": "signature",
+    "file": "logic/src/main/kotlin/logic/Words.kt",
+    "from": "package logic\n",
+    "to": "@file:Suppress(\"DEPRECATION\")\n\npackage logic\n"
+  },
+  {
+    "name": "new-file",
+    "kind": "new file",
+    "create": "app/src/main/kotlin/app/New.kt",
+    "text": "package app\n\nimport core.OldText\n\nfun fresh() = OldText(\"y\")\n"
+  },
+  {
+    "name": "new-subclass",
+    "kind": "new file",
+    "create": "core/src/main/kotlin/core/Triangle.kt",
+    "text": "package core\n\nclass Triangle : Shape {\n    override val name = \"triangle\"\n}\n"
+  },
+  {
+    "name": "new-conflict",
+    "kind": "new file",
+    "create": "app/src/main/kotlin/app/Second.kt",
+    "text": "package app\n\nimport core.Text\n\nfun helper(text: Text): String = text.value\n"
+  },
+  {
+    "name": "new-shadow",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Shadow.kt",
+    "text": "package logic\n\nfun String.uppercase(): Int = 1\n\nclass Pair<A, B>\n"
+  },
+  {
+    "name": "delete-unused",
+    "kind": "deleted file",
+    "delete": "logic/src/main/kotlin/logic/Unused.kt"
+  },
+  {
+    "name": "delete-used",
+    "kind": "deleted file",
+    "delete": "app/src/main/kotlin/app/Helper.kt"
+  },
+  {
+    "name": "delete-upstream",
+    "kind": "deleted file",
+    "delete": "logic/src/main/kotlin/logic/Labels.kt"
+  },
+  {
+    "name": "move-folder",
+    "kind": "moved file",
+    "move": "logic/src/main/kotlin/logic/Words.kt",
+    "to": "logic/src/main/kotlin/logic/sub/Words.kt"
+  },
+  {
+    "name": "move-module",
+    "kind": "moved file",
+    "move": "logic/src/main/kotlin/logic/Unused.kt",
+    "to": "app/src/main/kotlin/app/Unused.kt"
+  },
+  {
+    "name": "library-version",
+    "kind": "changed dependency",
+    "file": "core/build.gradle.kts",
+    "from": "commons-lang3:3.12.0",
+    "to": "commons-lang3:3.18.0"
+  },
+  {
+    "name": "dependency-gone",
+    "kind": "changed dependency",
+    "file": "app/build.gradle.kts",
+    "from": "dependencies {\n    \"implementation\"(project(\":logic\"))\n}",
+    "to": ""
+  },
+  {
+    "name": "option-werror",
+    "kind": "changed options",
+    "file": "logic/build.gradle.kts",
+    "from": "        freeCompilerArgs.add(\"-Xjsr305=warn\")",
+    "to": "        allWarningsAsErrors.set(true)"
+  },
+  {
+    "name": "option-language",
+    "kind": "changed options",
+    "file": "build.gradle.kts",
+    "from": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n",
+    "to": "    apply(plugin = \"org.jetbrains.kotlin.jvm\")\n    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {\n        compilerOptions.languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3)\n        compilerOptions.extraWarnings.set(true)\n    }\n"
+  },
+  {
+    "name": "same-file-name",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/sub/Area.kt",
+    "text": "package logic\n\nfun elsewhere(): Int = 1\n"
+  },
+  {
+    "name": "same-jvm-name",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Named.kt",
+    "text": "@file:JvmName(\"LabelsKt\")\n\npackage logic\n\nfun named(): Int = 1\n"
+  },
+  {
+    "name": "class-as-facade",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Facade.kt",
+    "text": "package logic\n\nclass LabelsKt\n"
+  },
+  {
+    "name": "same-class-nested",
+    "kind": "new file",
+    "create": "logic/src/main/kotlin/logic/Dollar.kt",
+    "text": "package logic\n\nclass `Holder$Inner`\n\nclass Outer {\n    class Inner\n}\n\nclass `Outer$Inner`\n"
+  }
+]

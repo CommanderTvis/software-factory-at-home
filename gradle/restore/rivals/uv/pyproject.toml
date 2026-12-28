@@ -1,0 +1,12 @@
+[project]
+name = "service"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp", "alembic", "anthropic", "apache-airflow-client", "azure-identity", "azure-storage-blob", "black", "bokeh", "boto3", "celery[redis]",
+    "cryptography", "dask[complete]", "django", "django-filter", "djangorestframework", "elasticsearch", "fastapi[standard]", "flask-sqlalchemy",
+    "google-cloud-bigquery", "google-cloud-pubsub", "google-cloud-storage", "grpcio-tools", "hypothesis==6.100.0", "ipython", "jupyterlab", "kubernetes", "locust",
+    "matplotlib", "moto[s3]", "mypy", "nltk", "notebook", "opentelemetry-exporter-otlp", "opentelemetry-instrumentation-fastapi", "pandas", "plotly",
+    "polars", "pre-commit", "psycopg[binary]", "pyarrow", "pydantic-settings", "pylint", "pymongo", "pytest-asyncio", "pytest-cov", "pytest-xdist",
+    "redis", "scikit-learn", "scrapy", "seaborn", "sentry-sdk", "sphinx", "sqlalchemy", "statsmodels", "streamlit", "sympy", "tox", "twine", "uvicorn", "xgboost-cpu",
+]

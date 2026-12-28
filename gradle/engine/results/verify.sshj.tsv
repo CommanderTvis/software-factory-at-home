@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+sshj	1	feature	first build	0	8	0	0	calculated	1767	0	0	0	13.56	11.95	
+sshj	2	fix-2	first build with a built neighbour	0	3	4	1	calculated	1767	0	0	0	0.89	4.96	
+sshj	3	main	first build with built neighbours	0	1	5	2	calculated	1766	0	0	0	0.60	4.98	
+sshj	4	main	new class Sfah0	0	7	0	1	calculated	1768	0	0	0	3.46	4.41	
+sshj	5	feature	comment in build.gradle	0	1	0	7	calculated	1767	0	0	0	1.36	5.84	
+sshj	6	main	the same files as in feature	0	3	3	2	calculated	1766	0	0	0	0.69	4.41	
+sshj	7	main	comment in build.gradle	0	1	0	7	calculated	1766	0	0	0	0.90	5.04	
+sshj	8	feature	a syntax error	1	1	0	0	calculated	0	0	0	0	0.30	0.89	
+sshj	9	feature	the error is taken back	0	1	0	7	calculated	1767	0	0	0	0.28	4.32	
+sshj	10	fix-2	comment in src/main/java/com/hierynomus/sshj/transport/cipher/StreamCipher.java	0	6	0	2	calculated	1767	0	0	0	3.35	4.43	
+sshj	11	main	the same files as in fix-2	0	1	3	4	calculated	1766	0	0	0	0.44	4.55	
+sshj	12	fix-2	build/classes/java/main/net/schmizz/sshj/userauth/method/AbstractAuthMethod.class is deleted	0	1	1	6	calculated	1767	0	0	0	0.28	4.38	
+sshj	13	fix-2	comment in build.gradle	0	1	0	7	calculated	1767	0	0	0	0.82	5.01	
+sshj	14	fix-2	all edits are taken back	0	1	3	4	calculated	1767	0	0	0	0.38	4.36	
+sshj	15	main	new class Sfah9	0	7	0	1	calculated	1768	0	0	0	3.46	4.31	
+sshj	16	fix-2	the same files as in main	0	3	3	2	calculated	1769	0	0	0	0.61	4.41	

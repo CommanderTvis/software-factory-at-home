@@ -171,6 +171,14 @@ Chosen: Roslyn for C# — the first compiler, and .NET has no light check of its
 
 Gradle projects get a drop-in replacement for Gradle: the same commands, build scripts and plugins, the same results, much faster. Building Kotlin without Gradle is not a goal. Inside Gradle's own compile tasks the Kotlin compiler starts from the nearest state another worktree has left, so compiler plugins, annotation processors, Java in the same module, Android and Multiplatform keep working the way the project set them up. The type check of plain Kotlin/JVM modules without Gradle stays as a light mode and is not extended.
 
+### Gradle
+
+The engine is the project's own Gradle version with our classes in front of its class path. It is put together on the user's machine from the distribution that the project's wrapper has downloaded, so the program ships only the patches, about 1 MB per version. One process serves all worktrees. A worktree takes from its neighbours the configuration, the outputs of tasks and the nearest state for incremental compilers. Dependencies are fetched by the common daemon, many at a time, into one store for the machine.
+
+A configuration or an output that Gradle itself would not share is shared only after a proof: two runs in folders with different names have to give equal bytes, and everything they read is part of the key. Whatever cannot be proven runs as in stock Gradle.
+
+`./gradlew` and `gradle` reach the engine through a `java` and a `gradle` that stand first in `PATH`, or as `sfah gradle` where `JAVA_HOME` or a system-wide tool gets in the way. A version without a patch runs as the project's own Gradle, and the command says so.
+
 ## System shape
 
 ```mermaid

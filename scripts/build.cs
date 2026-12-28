@@ -6,6 +6,7 @@
 //   dotnet run --file scripts/build.cs -- roslyn [SDK...]   и Roslyn с патчами, artifacts/roslyn/<SDK>
 //   dotnet run --file scripts/build.cs -- worker [SDK...]   и воркер, artifacts/workers/roslyn-<SDK>
 //   dotnet run --file scripts/build.cs -- kotlin            только воркер Kotlin, artifacts/workers/kotlin
+//   dotnet run --file scripts/build.cs -- gradle            только файлы движка Gradle, artifacts/gradle/<версия>
 #:include lib/Build.cs
 
 return Host.Script(() => Build.Step(args.FirstOrDefault() ?? "dist", args.Skip(1).ToList()));

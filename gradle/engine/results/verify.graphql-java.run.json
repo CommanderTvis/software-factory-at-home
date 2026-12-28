@@ -1,0 +1,39 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T06:55Z",
+      "command": "mise run gradle:verify -- --subject graphql-java",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle-engine/verify.cs": "c98f27c5381717d2159088e9acbe6937583442a3",
+        "gradle-engine/verify.json": "e43829bd43acb3e0fde49a0704ef79f390e5e49f",
+        "gradle-engine/bugs.json": "0ad4715854cb5c8a984e2dda30fca0f84c78c570",
+        "gradle-engine/sample": "2d02998b55353e1751a8f76fc0400d7b1b7d85fd",
+        "gradle-engine/lib": "924c49bf12bf73808e7ad646e4f7d9661f6f97a2",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/patches": "8ca653a138814d3a79e689ebfc66e59c6f1d2700",
+        "gradle-engine/java": "1b79ba8c3c8dd6ecbd1b2876097fbf7b578efece",
+        "gradle-engine/plugins": "e19188c824654dbdf4cc2afd18d2307825dc9c3f",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
+        "src": "9914644629d8530dfc0b92f413802a756f255848",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35"
+      },
+      "sources": {
+        "graphql-java": "https://github.com/graphql-java/graphql-java@be9c6b5a1c77606fe2a753b7231e196c1813a246"
+      },
+      "gradle": "9.9.4",
+      "tasks": "assemble",
+      "steps": "10",
+      "seed": "1"
+    }
+  ],
+  "files": {
+    "verify.graphql-java.tsv": "79b2ada184f2b1b1c351e1cbe8326980215c76f34c7f1153c9414f57373be2dc"
+  }
+}

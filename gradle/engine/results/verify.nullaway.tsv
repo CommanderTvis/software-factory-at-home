@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+nullaway	1	feature	first build	0	12	0	0	calculated	901	0	0	43.67	44.65	
+nullaway	2	fix-2	first build with a built neighbour	0	1	9	2	calculated	901	0	27	1.09	12.79	
+nullaway	3	main	first build with built neighbours	0	2	9	2	calculated	900	0	27	1.15	12.77	
+nullaway	4	main	new class Sfah0	0	1	0	4	reused	902	0	27	2.00	8.40	
+nullaway	5	feature	comment in nullaway/build.gradle	0	0	0	12	calculated	901	0	0	1.29	9.76	
+nullaway	6	main	the same files as in feature	0	0	1	12	calculated	900	0	27	0.67	7.81	
+nullaway	7	main	comment in nullaway/build.gradle	0	0	0	13	calculated	900	0	27	0.81	8.69	
+nullaway	8	feature	a syntax error	1	1	0	3	reused	0	0	0	0.70	4.45	
+nullaway	9	feature	the error is taken back	0	0	0	12	calculated	901	0	0	0.87	9.17	
+nullaway	10	fix-2	comment in nullaway/src/main/java/com/uber/nullaway/dataflow/AccessPathNullnessPropagation.java	0	1	0	3	reused	901	0	27	7.54	7.67	
+nullaway	11	main	the same files as in fix-2	0	0	1	12	calculated	900	0	27	0.78	7.65	
+nullaway	12	fix-2	nullaway/build/classes/java/main/com/uber/nullaway/handlers/contract/ContractCheckHandler$1.class is deleted	0	0	1	3	reused	901	0	27	0.15	7.86	
+nullaway	13	fix-2	comment in nullaway/build.gradle	0	0	0	12	calculated	901	0	27	0.89	7.35	
+nullaway	14	fix-2	all edits are taken back	0	0	1	11	calculated	901	0	27	0.47	7.42	
+nullaway	15	main	new class Sfah9	0	1	0	4	reused	902	0	27	0.82	7.06	
+nullaway	16	fix-2	the same files as in main	0	0	1	3	reused	903	0	27	0.16	6.62	

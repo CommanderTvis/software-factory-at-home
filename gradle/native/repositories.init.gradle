@@ -1,0 +1,24 @@
+// На облачной машине repo.maven.apache.org отвечает 429 на редиректы с plugins.gradle.org для отсутствующих .module файлов.
+// Читаем POM на plugins.gradle.org без редиректа в .module; адрес репозитория не меняется, поэтому оффлайн-кэш совместим.
+def fixPortal = { repo ->
+    if (repo instanceof MavenArtifactRepository && repo.url.host == 'plugins.gradle.org') {
+        repo.metadataSources {
+            mavenPom()
+            artifact()
+            ignoreGradleMetadataRedirection()
+        }
+        repo.content {
+            excludeGroupByRegex('com\\.android.*')
+            excludeGroupByRegex('androidx\\..*')
+        }
+    }
+}
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.all(fixPortal)
+    settings.dependencyResolutionManagement.repositories.all(fixPortal)
+    settings.buildscript.repositories.all(fixPortal)
+}
+beforeProject { project ->
+    project.repositories.all(fixPortal)
+    project.buildscript.repositories.all(fixPortal)
+}

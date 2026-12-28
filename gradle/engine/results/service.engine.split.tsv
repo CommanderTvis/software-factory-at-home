@@ -1,0 +1,116 @@
+project	setup	case	round	step	part	class	seconds
+service	engine	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	2.666
+service	engine	edit	1	1	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.072
+service	engine	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.556
+service	engine	edit	1	1	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.321
+service	engine	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.299
+service	engine	edit	1	1	configuration		0.110
+service	engine	edit	1	1	end of the build		0.108
+service	engine	edit	1	1	client and connection		0.100
+service	engine	edit	1	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.059
+service	engine	edit	1	1	between tasks		0.007
+service	engine	edit	1	1	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.001
+service	engine	edit	1	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	engine	edit	1	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	engine	edit	1	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+service	engine	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	3.277
+service	engine	edit	1	2	client and connection		1.946
+service	engine	edit	1	2	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.466
+service	engine	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.472
+service	engine	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.374
+service	engine	edit	1	2	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.289
+service	engine	edit	1	2	end of the build		0.093
+service	engine	edit	1	2	configuration		0.080
+service	engine	edit	1	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.035
+service	engine	edit	1	2	between tasks		0.006
+service	engine	edit	1	2	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	engine	edit	1	2	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	engine	edit	1	2	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	engine	edit	1	2	:classes	org.gradle.api.DefaultTask	0.001
+service	engine	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	2.575
+service	engine	edit	1	3	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.031
+service	engine	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.576
+service	engine	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.325
+service	engine	edit	1	3	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.266
+service	engine	edit	1	3	end of the build		0.098
+service	engine	edit	1	3	client and connection		0.086
+service	engine	edit	1	3	configuration		0.075
+service	engine	edit	1	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.042
+service	engine	edit	1	3	between tasks		0.007
+service	engine	edit	1	3	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.003
+service	engine	edit	1	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+service	engine	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	2.450
+service	engine	edit	1	4	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.099
+service	engine	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.637
+service	engine	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.284
+service	engine	edit	1	4	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.270
+service	engine	edit	1	4	configuration		0.103
+service	engine	edit	1	4	end of the build		0.100
+service	engine	edit	1	4	client and connection		0.052
+service	engine	edit	1	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.031
+service	engine	edit	1	4	between tasks		0.005
+service	engine	edit	1	4	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.005
+service	engine	edit	1	4	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.003
+service	engine	edit	1	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+service	engine	edit	1	4	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	engine	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	3.320
+service	engine	edit	2	1	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.273
+service	engine	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.431
+service	engine	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.396
+service	engine	edit	2	1	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.318
+service	engine	edit	2	1	end of the build		0.143
+service	engine	edit	2	1	client and connection		0.109
+service	engine	edit	2	1	configuration		0.092
+service	engine	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.056
+service	engine	edit	2	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.038
+service	engine	edit	2	1	between tasks		0.006
+service	engine	edit	2	1	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.002
+service	engine	edit	2	1	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.002
+service	engine	edit	2	1	:classes	org.gradle.api.DefaultTask	0.001
+service	engine	edit	2	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	engine	edit	2	1	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+service	engine	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	3.222
+service	engine	edit	2	2	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.387
+service	engine	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.636
+service	engine	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.406
+service	engine	edit	2	2	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.321
+service	engine	edit	2	2	client and connection		0.155
+service	engine	edit	2	2	end of the build		0.132
+service	engine	edit	2	2	configuration		0.102
+service	engine	edit	2	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.036
+service	engine	edit	2	2	between tasks		0.007
+service	engine	edit	2	2	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.001
+service	engine	edit	2	2	:testClasses	org.gradle.api.DefaultTask	0.001
+service	engine	edit	2	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+service	engine	edit	2	2	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	engine	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	3.150
+service	engine	edit	2	3	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.612
+service	engine	edit	2	3	client and connection		1.175
+service	engine	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.415
+service	engine	edit	2	3	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.370
+service	engine	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.320
+service	engine	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.278
+service	engine	edit	2	3	configuration		0.124
+service	engine	edit	2	3	end of the build		0.118
+service	engine	edit	2	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.042
+service	engine	edit	2	3	between tasks		0.005
+service	engine	edit	2	3	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.005
+service	engine	edit	2	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+service	engine	edit	2	3	:classes	org.gradle.api.DefaultTask	0.001
+service	engine	edit	2	3	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	engine	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	3.374
+service	engine	edit	2	4	:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	1.219
+service	engine	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.438
+service	engine	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.409
+service	engine	edit	2	4	:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.363
+service	engine	edit	2	4	end of the build		0.143
+service	engine	edit	2	4	client and connection		0.113
+service	engine	edit	2	4	configuration		0.088
+service	engine	edit	2	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.032
+service	engine	edit	2	4	between tasks		0.006
+service	engine	edit	2	4	:bootBuildInfo	org.springframework.boot.gradle.tasks.buildinfo.BuildInfo	0.005
+service	engine	edit	2	4	:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.002
+service	engine	edit	2	4	:generateGitProperties	com.gorylenko.GenerateGitPropertiesTask	0.001
+service	engine	edit	2	4	:classes	org.gradle.api.DefaultTask	0.001
+service	engine	edit	2	4	:jar	org.gradle.api.tasks.bundling.Jar	0.001
+service	engine	edit	2	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001

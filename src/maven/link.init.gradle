@@ -1,0 +1,20 @@
+// Written by `sfah maven on`, removed by `sfah maven off`.
+// Gradle resolves the dependencies as before; the sfah daemon downloads them once for all builds of this machine.
+def hook = new File(@HOOK@)
+if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17)) {
+    logger.lifecycle("sfah: Gradle runs on Java ${JavaVersion.current()} and downloads the dependencies itself, sfah needs Java 17")
+} else if (File.separatorChar == '\\' as char) {
+    logger.lifecycle('sfah: on Windows Gradle downloads the dependencies itself')
+} else if (hook.file) {
+    try {
+        def services = gradle.services
+        def types = services.get(gradle.class.classLoader.loadClass('org.gradle.api.internal.artifacts.DependencyManagementServices')).class.classLoader
+        def log = logger
+        // До Gradle 9.9 класс лежал в другом пакете.
+        def transports = services.get(['org.gradle.internal.resource.transport', 'org.gradle.api.internal.artifacts.repositories.transport'].findResult { try { types.loadClass(it + '.RepositoryTransportFactory') } catch (ClassNotFoundException ignored) { null } })
+        new URLClassLoader([hook.toURI().toURL()] as URL[], types).loadClass('Hook')
+            .install(transports, services.get(gradle.class.classLoader.loadClass('org.gradle.internal.event.ListenerManager')), @PROGRAM@, gradle.gradleVersion, { log.lifecycle(it) } as java.util.function.Consumer<String>)
+    } catch (Exception | LinkageError error) {
+        logger.lifecycle("sfah: Gradle ${gradle.gradleVersion} is not supported and downloads the dependencies itself (${error.class.simpleName})")
+    }
+}

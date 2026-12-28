@@ -1,0 +1,62 @@
+{
+  "empty": {
+    "title": "Empty project",
+    "sample": "gradle/native/samples/empty",
+    "tasks": ["help"]
+  },
+  "library": {
+    "title": "Java library",
+    "sample": "gradle/native/samples/library",
+    "tasks": ["assemble"],
+    "file": "src/main/java/library/Shapes.java",
+    "line": "        return 0;",
+    "body": "        return {n};"
+  },
+  "java": {
+    "title": "Spring PetClinic (Java)",
+    "url": "https://github.com/spring-projects/spring-petclinic",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "tasks": ["classes"],
+    "file": "src/main/java/org/springframework/samples/petclinic/system/WelcomeController.java",
+    "line": "\tpublic String welcome() {",
+    "body": "\tpublic String welcome() {\n\t\tSystem.out.println({n});"
+  },
+  "boot": {
+    "title": "Spring PetClinic (Kotlin, Spring Boot)",
+    "url": "https://github.com/spring-petclinic/spring-petclinic-kotlin",
+    "commit": "a2a84574c73051783dbe6ef8dc02490a47ebc0c0",
+    "tasks": ["classes"],
+    "file": "src/main/kotlin/org/springframework/samples/petclinic/system/WelcomeController.kt",
+    "line": "    fun welcome(): String = \"welcome\"",
+    "body": "    fun welcome(): String = \"welcome{n}\".take(7)"
+  },
+  "kotlin-modules": {
+    "title": "Hoplite (Kotlin library, 24 modules)",
+    "url": "https://github.com/sksamuel/hoplite",
+    "commit": "8ed7a950769d2684bf5a4489e2b52f6dc82ea6b3",
+    "tasks": ["classes"],
+    "file": "hoplite-core/src/main/kotlin/com/sksamuel/hoplite/ParameterMapper.kt",
+    "line": "private fun splitOnWordBoundaries(name: String): List<String> {",
+    "body": "private fun splitOnWordBoundaries(name: String): List<String> {\n  if (name == \"{n}\") return listOf(name)"
+  },
+  "java-modules": {
+    "title": "Resilience4j (Java library, 27 modules)",
+    "url": "https://github.com/resilience4j/resilience4j",
+    "commit": "2671d78c7b9852f9947199a932b26e050c0c6d65",
+    "tasks": ["classes"],
+    "file": "resilience4j-core/src/main/java/io/github/resilience4j/core/StringUtils.java",
+    "line": "    public static boolean isNotEmpty(@Nullable String string) {",
+    "body": "    public static boolean isNotEmpty(@Nullable String string) {\n        assert {n} != 0;"
+  },
+  "huge": {
+    "title": "http4k (Kotlin, 250 modules)",
+    "url": "https://github.com/http4k/http4k",
+    "commit": "9ebdc16d1a09a9e8ff0e748c199914a68328bb3c",
+    "tasks": ["classes"],
+    "file": "core/core/src/main/kotlin/org/http4k/core/Uri.kt",
+    "line": "fun Uri.isSameOrigin(other: Uri): Boolean {",
+    "body": "fun Uri.isSameOrigin(other: Uri): Boolean {\n    println({n})"
+  },
+  "service": { "subject": "service" },
+  "detekt": { "subject": "detekt" }
+}

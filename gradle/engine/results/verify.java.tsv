@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	engine_s	stock_s	difference
+java	1	feature	first build	0	5	0	0	calculated	214	1	26.23	28.92	
+java	2	fix-2	first build with a built neighbour	0	0	4	1	calculated	214	1	1.39	6.70	
+java	3	main	first build with built neighbours	0	0	4	1	calculated	213	1	1.20	6.97	
+java	4	main	new class Sfah0	0	2	0	3	reused	215	1	1.33	4.18	
+java	5	feature	comment in build.gradle	0	0	0	5	calculated	214	1	1.28	8.43	
+java	6	main	the same files as in feature	0	0	1	4	calculated	213	1	0.96	6.33	
+java	7	main	comment in build.gradle	0	0	0	5	calculated	213	1	0.88	5.75	
+java	8	feature	a syntax error	1	1	0	0	reused	0	0	0.35	3.61	
+java	9	feature	the error is taken back	0	0	0	5	calculated	214	1	0.93	5.46	
+java	10	fix-2	comment in src/main/java/org/springframework/samples/petclinic/model/Person.java	0	2	0	3	reused	214	1	1.58	5.49	
+java	11	main	the same files as in fix-2	0	0	1	4	calculated	213	1	0.95	6.44	
+java	12	fix-2	build/resources/main/templates/fragments/selectField.html is deleted	0	0	1	4	reused	214	1	0.12	5.57	
+java	13	fix-2	comment in build.gradle	0	0	0	5	calculated	214	1	0.98	5.91	
+java	14	fix-2	all edits are taken back	0	0	1	4	calculated	214	1	0.84	4.96	
+java	15	main	new class Sfah9	0	2	0	3	reused	215	1	0.39	5.61	
+java	16	fix-2	the same files as in main	0	0	1	4	reused	216	1	0.10	5.68	

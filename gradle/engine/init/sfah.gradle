@@ -1,0 +1,1 @@
+gradle.class.classLoader.loadClass('org.gradle.internal.sfah.Loader').install(gradle)

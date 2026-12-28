@@ -12,11 +12,12 @@ memchr = "2"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "rustls-no-provider"] }
 roxmltree = "0.21.3"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
+md-5 = "0.10"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 interprocess = "2"
@@ -41,6 +42,8 @@ windows-sys = { version = "0.61", features = [
 [features]
 # Известные ошибки для `mise run publish:prove`: их включает SFAH_PUBLISH_BUG, а проверки обязаны их найти. В обычной сборке их нет.
 planted = []
+# Нарочные ошибки загрузчика Maven, чтобы проверить саму сверку. В выпуск не входят.
+faults = []
 
 [dev-dependencies]
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }

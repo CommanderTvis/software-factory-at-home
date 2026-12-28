@@ -19,11 +19,13 @@ use crate::protocol::{
 };
 use crate::queue::{Kind, Queue, shares};
 use crate::relief::{self, Relief};
-use crate::{client, paths, tiering};
+use crate::{client, maven, paths, tiering};
 
 /// Как часто клиент слышит, что демон жив, а демон проверяет, что жив клиент.
 const BEAT: Duration = Duration::from_millis(250);
 const READ_REQUEST: Duration = Duration::from_secs(10);
+/// Gradle сам закрывает соединения, которыми не пользуется.
+const READ_MAVEN: Duration = Duration::from_secs(60 * 60);
 const WRITE_RESPONSE: Duration = Duration::from_secs(30);
 const PROBE: Duration = Duration::from_secs(1);
 const TRIM: Duration = Duration::from_secs(10);
@@ -199,6 +201,8 @@ struct Daemon {
     workers_changed: Condvar,
     failures: Mutex<HashMap<String, (Instant, String)>>,
     trees: Mutex<HashMap<String, Tree>>,
+    /// Загрузчик зависимостей Gradle. Появляется при первом обращении.
+    maven: Mutex<Option<Arc<maven::Service>>>,
     /// Поток надзора. Запрос будит его, если он уснул надолго.
     monitor: OnceLock<thread::Thread>,
 }
@@ -412,6 +416,7 @@ pub fn run() -> io::Result<()> {
         workers_changed: Condvar::new(),
         failures: Mutex::default(),
         trees: Mutex::default(),
+        maven: Mutex::default(),
         monitor: OnceLock::new(),
     });
     let cores = machine::cores();
@@ -545,11 +550,38 @@ impl Daemon {
                 life.last_used = Instant::now();
                 return;
             }
+            "maven" => return self.serve_maven(&mut stream),
             op => Response::failure(format!("unknown operation {op}")),
         };
         if let Err(error) = protocol::write(&mut stream, &response) {
             self.log(&format!("ответ не доставлен: {error}"));
         }
+    }
+
+    /// Дальше на соединении говорят кадрами загрузчика, пока Gradle его не закроет.
+    fn serve_maven(&self, stream: &mut Stream) {
+        lock(&self.life).last_used = Instant::now();
+        let service = {
+            let mut maven = lock(&self.maven);
+            match &*maven {
+                Some(service) => Ok(Arc::clone(service)),
+                None => maven::Service::new(self.home.join("maven")).map(|service| {
+                    let service = Arc::new(service);
+                    let sweeper = Arc::clone(&service);
+                    thread::spawn(move || sweeper.sweep());
+                    Arc::clone(maven.insert(service))
+                }),
+            }
+        };
+        let result = service.and_then(|service| {
+            protocol::write(stream, &Response::default())?;
+            stream.limit_reads(READ_MAVEN);
+            service.serve(stream)
+        });
+        if let Err(error) = result {
+            self.log(&format!("загрузчик зависимостей: {error}"));
+        }
+        lock(&self.life).last_used = Instant::now();
     }
 
     // Запросы

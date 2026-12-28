@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+archunit	1	feature	first build	0	18	0	0	calculated	3633	0	0	0	38.07	37.76	
+archunit	2	fix-2	first build with a built neighbour	0	2	12	4	calculated	3633	0	162	0	2.37	9.96	
+archunit	3	main	first build with built neighbours	0	2	12	4	calculated	3632	0	162	0	1.91	7.96	
+archunit	4	main	new class Sfah0	0	7	0	11	calculated	3634	0	162	0	5.46	7.26	
+archunit	5	feature	comment in archunit/build.gradle	0	1	0	17	calculated	3633	0	0	0	1.13	7.40	
+archunit	6	main	the same files as in feature	0	1	5	12	calculated	3632	0	162	0	1.25	7.08	
+archunit	7	main	comment in archunit/build.gradle	0	1	0	17	calculated	3632	0	162	0	1.03	6.79	
+archunit	8	feature	a syntax error	1	2	0	8	calculated	0	0	0	0	1.12	1.99	
+archunit	9	feature	the error is taken back	0	1	0	17	calculated	3633	0	0	0	0.91	7.17	
+archunit	10	fix-2	comment in archunit/src/main/java/com/tngtech/archunit/core/domain/ReverseDependencies.java	0	7	0	11	calculated	3633	0	162	14	6.62	7.65	
+archunit	11	main	the same files as in fix-2	0	1	4	13	calculated	3632	0	162	14	1.12	7.49	
+archunit	12	fix-2	archunit/build/classes/java/main/com/tngtech/archunit/library/modules/ArchModules$DescriptorCreator.class is deleted	0	1	1	16	calculated	3633	0	162	14	0.92	8.15	
+archunit	13	fix-2	comment in archunit/build.gradle	0	1	0	17	calculated	3633	0	162	14	1.13	8.68	
+archunit	14	fix-2	all edits are taken back	0	1	4	13	calculated	3633	0	162	0	1.15	8.38	
+archunit	15	main	new class Sfah9	0	7	0	11	calculated	3634	0	162	14	5.27	7.63	
+archunit	16	fix-2	the same files as in main	0	1	5	12	calculated	3635	0	162	14	1.15	8.81	

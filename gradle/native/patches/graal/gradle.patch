@@ -1,0 +1,2153 @@
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/CompactingOldGeneration.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/CompactingOldGeneration.java
+index 2f23eac4fdb3303a5346fd79d65ab661b1abdc74..1a5ce9d25e1e1476676884d2d6730c0cad697b90 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/CompactingOldGeneration.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/CompactingOldGeneration.java
+@@ -423,13 +423,7 @@ final class CompactingOldGeneration extends OldGeneration {
+         if (!Metaspace.isSupported()) {
+             return;
+         }
+-
+-        if (SerialGCOptions.useRememberedSet()) {
+-            /* Cards have been cleaned and roots re-marked during the initial scan. */
+-            MetaspaceImpl.singleton().walkDirtyObjects(fixupVisitor, refFixupVisitor, false);
+-        } else {
+-            MetaspaceImpl.singleton().walkObjects(fixupVisitor);
+-        }
++        MetaspaceImpl.singleton().fixupAndSweep(fixupVisitor);
+     }
+ 
+     @Uninterruptible(reason = CORE_GC_CODE)
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/FillerObjectUtil.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/FillerObjectUtil.java
+index b17e9ca619c341f91035bf15170bca0b3621f48e..10b50bc6f5221aaaa83c8f44e6f6d80cd2b28080 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/FillerObjectUtil.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/FillerObjectUtil.java
+@@ -60,12 +60,12 @@ public class FillerObjectUtil {
+     }
+ 
+     @Fold
+-    static int instanceMinSize() {
++    public static int instanceMinSize() {
+         return ObjectLayout.singleton().getMinRuntimeHeapInstanceSize();
+     }
+ 
+     @Fold
+-    static int arrayMinSize() {
++    public static int arrayMinSize() {
+         return NumUtil.safeToInt(ObjectLayoutCompilerSupport.getArraySize(ObjectLayout.singleton(), ARRAY_ELEMENT_KIND, 0, false));
+     }
+ 
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GCImpl.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GCImpl.java
+index 00f3562f07b32fd69744fc81a64ec501445917a1..64be38151af86fd02721e6f7435a1b469510af70 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GCImpl.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GCImpl.java
+@@ -681,6 +681,9 @@ public final class GCImpl implements GC {
+                      */
+                     assert chunkReleaser.isEmpty();
+                     sweepAndPromotePinnedChunks();
++                    if (completeCollection && Metaspace.isSupported()) {
++                        MetaspaceImpl.singleton().fixupAndSweep(null);
++                    }
+                 } finally {
+                     JfrGCEvents.emitGCPhasePauseEvent(getCollectionEpoch(), "Sweep and Promote Pinned Chunks", startTicks);
+                 }
+@@ -816,7 +819,9 @@ public final class GCImpl implements GC {
+             blackenStackRoots();
+             blackenThreadLocals();
+             blackenImageHeapRoots();
+-            blackenMetaspace();
++            if (!completeCollection) {
++                blackenMetaspace();
++            }
+         } finally {
+             JfrGCEvents.emitGCPhasePauseEvent(getCollectionEpoch(), "Scan Roots", startTicks);
+         }
+@@ -1237,6 +1242,9 @@ public final class GCImpl implements GC {
+         Space originalSpace = HeapChunk.getSpace(originalChunk);
+         if (originalSpace.isToSpace()) {
+             assert !SerialGCOptions.useCompactingOldGen() || !completeCollection || originalSpace.isMetaspace();
++            if (completeCollection && originalSpace.isMetaspace()) {
++                markMetaspaceObject(original);
++            }
+             return original;
+         }
+         if (isAligned && mustSweep((AlignedHeader) originalChunk, originalSpace)) {
+@@ -1363,6 +1371,35 @@ public final class GCImpl implements GC {
+         pushOntoMarkStack(obj);
+     }
+ 
++    @AlwaysInline("GC performance")
++    @Uninterruptible(reason = Uninterruptible.CORE_GC_CODE, mayBeInlined = true)
++    void markMetaspaceObject(Object obj) {
++        assert completeCollection;
++        assert Metaspace.singleton().isInAddressSpace(obj);
++        if (ParallelGC.isEnabled()) {
++            if (ObjectHeaderImpl.tryMarkParallel(obj)) {
++                pushMetaspaceObjectIfNeeded(obj);
++            }
++        } else if (!ObjectHeaderImpl.isMarked(obj)) {
++            ObjectHeaderImpl.setMarked(obj);
++            pushMetaspaceObjectIfNeeded(obj);
++        }
++    }
++
++    @AlwaysInline("GC performance")
++    @Uninterruptible(reason = Uninterruptible.CORE_GC_CODE, mayBeInlined = true)
++    private void pushMetaspaceObjectIfNeeded(Object obj) {
++        DynamicHub objHub = KnownIntrinsics.readHub(obj);
++        if (objHub.getHubType() == HubType.PRIMITIVE_ARRAY) {
++            return;
++        }
++        MarkStack objects = markStack;
++        if (ParallelGC.isEnabled()) {
++            objects = threadMarkStacks[ParallelGC.singleton().getCurrentThreadIndex()];
++        }
++        objects.pushObject(obj);
++    }
++
+     @AlwaysInline("GC performance")
+     @Uninterruptible(reason = Uninterruptible.CORE_GC_CODE, mayBeInlined = true)
+     private void pushOntoMarkStack(Object obj) {
+@@ -1374,6 +1411,9 @@ public final class GCImpl implements GC {
+             arrays = threadArrayMarkStacks[threadIndex];
+         }
+         DynamicHub objHub = KnownIntrinsics.readHub(obj);
++        if (Metaspace.isSupported() && completeCollection && Metaspace.singleton().isInAddressSpace(objHub)) {
++            markMetaspaceObject(objHub);
++        }
+         if (objHub.getHubType() == HubType.OBJECT_ARRAY) {
+             if (ArrayLengthNode.arrayLength(obj) != 0) {
+                 arrays.pushObject(obj);
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GreyToBlackObjectVisitor.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GreyToBlackObjectVisitor.java
+index 731d4c8704fde5c1eb27dd56c328e7c69870e583..41796f1e33f858d235b553450ea27dcc1d3144e6 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GreyToBlackObjectVisitor.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/GreyToBlackObjectVisitor.java
+@@ -34,6 +34,8 @@ import com.oracle.svm.core.genscavenge.parallel.ParallelGC;
+ import com.oracle.svm.core.heap.UninterruptibleObjectVisitor;
+ import com.oracle.svm.core.hub.InteriorObjRefWalker;
+ import com.oracle.svm.guest.staging.core.graal.KnownIntrinsics;
++import com.oracle.svm.guest.staging.core.hub.DynamicHub;
++import com.oracle.svm.guest.staging.core.metaspace.Metaspace;
+ import com.oracle.svm.guest.staging.hub.HubType;
+ import com.oracle.svm.shared.Uninterruptible;
+ 
+@@ -55,8 +57,12 @@ public final class GreyToBlackObjectVisitor implements UninterruptibleObjectVisi
+     @AlwaysInline("GC performance")
+     @Uninterruptible(reason = "Forced inlining (StoredContinuation objects must not move).", callerMustBe = true)
+     public void visitObject(Object o) {
++        DynamicHub hub = KnownIntrinsics.readHub(o);
++        if (Metaspace.isSupported() && GCImpl.getGCImpl().isCompleteCollection() && Metaspace.singleton().isInAddressSpace(hub)) {
++            GCImpl.getGCImpl().markMetaspaceObject(hub);
++        }
+         if (ParallelGC.isEnabled() && ParallelGC.singleton().isInParallelPhase() &&
+-                        KnownIntrinsics.readHub(o).getHubType() == HubType.STORED_CONTINUATION_INSTANCE) {
++                        hub.getHubType() == HubType.STORED_CONTINUATION_INSTANCE) {
+             /*
+              * Walking the frames of a continuation updates derived references with state that is
+              * shared by all threads, so only the GC thread visits continuations.
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/ReferenceObjectProcessing.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/ReferenceObjectProcessing.java
+index 40dc2d7170269d1bac4318cd8184b79c6b8f0da5..eacd0abbce087f4bfa475f2e6db19c5f3a96ae8b 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/ReferenceObjectProcessing.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/ReferenceObjectProcessing.java
+@@ -294,7 +294,7 @@ final class ReferenceObjectProcessing {
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+     private static boolean isNeverReclaimed(Pointer ptr) {
+-        return Heap.getHeap().isInImageHeap(ptr) || (Metaspace.isSupported() && Metaspace.singleton().isInAddressSpace(ptr));
++        return Heap.getHeap().isInImageHeap(ptr);
+     }
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+@@ -329,6 +329,9 @@ final class ReferenceObjectProcessing {
+         }
+         HeapChunk.Header<?> chunk = HeapChunk.getEnclosingHeapChunk(ptr, header);
+         Space space = HeapChunk.getSpace(chunk);
++        if (space.isMetaspace()) {
++            return !GCImpl.getGCImpl().isCompleteCollection();
++        }
+         return space.isToSpace() || space.isCompactingOldSpace();
+     }
+ 
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/RuntimeCodeCacheReachabilityAnalyzer.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/RuntimeCodeCacheReachabilityAnalyzer.java
+index 1ff6b3bd664388243520912907ae0af9da532b70..ae71a1b0fce860d637392a4f9f6f60608e82a32a 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/RuntimeCodeCacheReachabilityAnalyzer.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/RuntimeCodeCacheReachabilityAnalyzer.java
+@@ -101,6 +101,9 @@ final class RuntimeCodeCacheReachabilityAnalyzer implements ObjectReferenceVisit
+             return true;
+         }
+         Space space = HeapChunk.getSpace(HeapChunk.getEnclosingHeapChunk(ptrToObj, header));
++        if (space.isMetaspace()) {
++            return !GCImpl.getGCImpl().isCompleteCollection();
++        }
+         if (space.isToSpace()) {
+             return true;
+         }
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/Space.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/Space.java
+index 1b403461211430a8e5ccd338192fe770ce894b6a..6f73ae56e4179c1e593e95ecaf3f4dac8f336cfd 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/Space.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/Space.java
+@@ -260,7 +260,7 @@ public final class Space {
+     }
+ 
+     @Uninterruptible(reason = "GC must see a consistent state.")
+-    void extractAlignedHeapChunk(AlignedHeapChunk.AlignedHeader aChunk) {
++    public void extractAlignedHeapChunk(AlignedHeapChunk.AlignedHeader aChunk) {
+         assert VMOperation.isGCInProgress() : "Should only be called by the collector.";
+ 
+         AlignedHeapChunk.AlignedHeader chunkNext = HeapChunk.getNext(aChunk);
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/ChunkedMetaspaceMemory.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/ChunkedMetaspaceMemory.java
+index f18f3f546e89ebd18e2b3c69df9b8cd16001798d..e8a98cd8feff7f50e7ad2a2d6e44f50efdd41f0f 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/ChunkedMetaspaceMemory.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/ChunkedMetaspaceMemory.java
+@@ -37,6 +37,8 @@ import org.graalvm.word.impl.Word;
+ import com.oracle.svm.core.genscavenge.AddressRangeCommittedMemoryProvider;
+ import com.oracle.svm.core.genscavenge.AlignedHeapChunk;
+ import com.oracle.svm.core.genscavenge.AlignedHeapChunk.AlignedHeader;
++import com.oracle.svm.core.genscavenge.FillerObjectUtil;
++import com.oracle.svm.core.genscavenge.HeapChunk;
+ import com.oracle.svm.core.genscavenge.HeapChunk.Header;
+ import com.oracle.svm.core.genscavenge.HeapParameters;
+ import com.oracle.svm.core.genscavenge.Space;
+@@ -54,10 +56,15 @@ import jdk.internal.misc.Unsafe;
+ class ChunkedMetaspaceMemory {
+     private static final Unsafe U = Unsafe.getUnsafe();
+     private static final long LOCK_OFFSET = U.objectFieldOffset(ChunkedMetaspaceMemory.class, "lock");
++    private static final int MAX_FREE_GAPS = 4096;
+ 
+     private final Space space;
++    private final long[] freeGapStarts = new long[MAX_FREE_GAPS];
++    private final long[] freeGapSizes = new long[MAX_FREE_GAPS];
++    private int freeGapCount;
+ 
+     private AlignedHeader currentChunk;
++    private AlignedHeader freeChunks;
+     @SuppressWarnings("unused") //
+     private volatile int lock;
+ 
+@@ -66,6 +73,40 @@ class ChunkedMetaspaceMemory {
+         this.space = space;
+     }
+ 
++    @Uninterruptible(reason = "Called during GC safepoint.")
++    void beginSweep() {
++        assert VMOperation.isGCInProgress();
++        freeGapCount = 0;
++        currentChunk = Word.nullPointer();
++    }
++
++    @Uninterruptible(reason = "Called during GC safepoint.")
++    void recordFreeGap(Pointer start, UnsignedWord size) {
++        assert VMOperation.isGCInProgress();
++        if (freeGapCount < MAX_FREE_GAPS) {
++            freeGapStarts[freeGapCount] = start.rawValue();
++            freeGapSizes[freeGapCount] = size.rawValue();
++            freeGapCount++;
++        }
++    }
++
++    @Uninterruptible(reason = "Called during GC safepoint.")
++    void recycleEmptyChunk(AlignedHeader chunk) {
++        assert VMOperation.isGCInProgress();
++        space.extractAlignedHeapChunk(chunk);
++        HeapChunk.setNext(chunk, freeChunks);
++        freeChunks = chunk;
++    }
++
++    @Uninterruptible(reason = "Called during GC safepoint.")
++    void offerCurrentChunk(AlignedHeader chunk) {
++        assert VMOperation.isGCInProgress();
++        UnsignedWord free = HeapChunk.getEndPointer(chunk).subtract(HeapChunk.getTopPointer(chunk));
++        if (currentChunk.isNull() || free.aboveThan(HeapChunk.getEndPointer(currentChunk).subtract(HeapChunk.getTopPointer(currentChunk)))) {
++            currentChunk = chunk;
++        }
++    }
++
+     @Uninterruptible(reason = "Returns uninitialized memory.", callerMustBe = true)
+     public Pointer allocate(UnsignedWord size) {
+         assert !VMOperation.isGCInProgress();
+@@ -86,15 +127,21 @@ class ChunkedMetaspaceMemory {
+         try {
+             /* Another thread might have allocated a new chunk in the meanwhile. */
+             AlignedHeader curChunk = currentChunk;
+-            if (curChunk != existingChunk) {
++            if (curChunk != existingChunk && curChunk.isNonNull()) {
+                 Pointer result = tryAllocateAtomically(curChunk, size);
+                 if (result.isNonNull()) {
+                     return result;
+                 }
+             }
+ 
+-            /* Request a new chunk and allocate memory there. */
+-            AlignedHeader newChunk = requestNewChunk();
++            /* Reuse a swept dead gap inside an existing chunk before requesting a new chunk. */
++            Pointer fromGap = tryAllocateFromFreeGaps(size);
++            if (fromGap.isNonNull()) {
++                return fromGap;
++            }
++
++            /* Reuse an empty chunk or commit a fresh one from the reserved metaspace range. */
++            AlignedHeader newChunk = takeFreeOrRequestNewChunk();
+             if (newChunk.isNull()) {
+                 return Word.nullPointer();
+             }
+@@ -111,6 +158,40 @@ class ChunkedMetaspaceMemory {
+         }
+     }
+ 
++    @Uninterruptible(reason = "Returns uninitialized memory while holding the metaspace lock.", callerMustBe = true)
++    private Pointer tryAllocateFromFreeGaps(UnsignedWord size) {
++        assert JavaSpinLockUtils.isLocked(this, LOCK_OFFSET);
++        long req = size.rawValue();
++        int minInst = FillerObjectUtil.instanceMinSize();
++        int minArr = FillerObjectUtil.arrayMinSize();
++        for (int i = 0; i < freeGapCount; i++) {
++            long gapSize = freeGapSizes[i];
++            if (gapSize < req) {
++                continue;
++            }
++            long rem = gapSize - req;
++            if (rem != 0 && rem != minInst && rem < minArr) {
++                continue;
++            }
++            Pointer gapStart = Word.pointer(freeGapStarts[i]);
++            if (rem == 0) {
++                freeGapCount--;
++                freeGapStarts[i] = freeGapStarts[freeGapCount];
++                freeGapSizes[i] = freeGapSizes[freeGapCount];
++            } else {
++                Pointer remStart = gapStart.add(size);
++                UnsignedWord remWord = Word.unsigned(rem);
++                FillerObjectUtil.writeFillerObjectAt(remStart, remWord, true, false);
++                AlignedHeader chunk = AlignedHeapChunk.getEnclosingChunkFromObjectPointer(remStart);
++                RememberedSet.get().enableRememberedSetForObject(chunk, remStart.toObjectNonNull(), remWord);
++                freeGapStarts[i] = remStart.rawValue();
++                freeGapSizes[i] = rem;
++            }
++            return gapStart;
++        }
++        return Word.nullPointer();
++    }
++
+     @Uninterruptible(reason = "Returns uninitialized memory.", callerMustBe = true)
+     private static Pointer tryAllocateAtomically(AlignedHeader chunk, UnsignedWord size) {
+         assert chunk.isNonNull();
+@@ -129,13 +210,20 @@ class ChunkedMetaspaceMemory {
+     }
+ 
+     @Uninterruptible(reason = "Prevent GCs.")
+-    private AlignedHeader requestNewChunk() {
++    private AlignedHeader takeFreeOrRequestNewChunk() {
+         assert JavaSpinLockUtils.isLocked(this, LOCK_OFFSET);
+ 
+         UnsignedWord chunkSize = HeapParameters.getAlignedHeapChunkAlignment();
+-        AlignedHeader newChunk = (AlignedHeader) AddressRangeCommittedMemoryProvider.singleton().allocateMetaspaceChunk(HeapParameters.getAlignedHeapChunkSize(), chunkSize);
+-        if (newChunk.isNull()) {
+-            return Word.nullPointer();
++        AlignedHeader newChunk;
++        if (freeChunks.isNonNull()) {
++            newChunk = freeChunks;
++            freeChunks = HeapChunk.getNext(newChunk);
++            HeapChunk.setNext(newChunk, Word.nullPointer());
++        } else {
++            newChunk = (AlignedHeader) AddressRangeCommittedMemoryProvider.singleton().allocateMetaspaceChunk(HeapParameters.getAlignedHeapChunkSize(), chunkSize);
++            if (newChunk.isNull()) {
++                return Word.nullPointer();
++            }
+         }
+ 
+         AlignedHeapChunk.initialize(newChunk, chunkSize);
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/MetaspaceImpl.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/MetaspaceImpl.java
+index 2a209b3708d8d292e84694b95acbbdfba184f026..bd9687c2e840b2382909fcd1faa7f501c257b6b8 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/MetaspaceImpl.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/metaspace/MetaspaceImpl.java
+@@ -31,18 +31,27 @@ import org.graalvm.nativeimage.ImageSingletons;
+ import org.graalvm.nativeimage.Platform;
+ import org.graalvm.nativeimage.Platforms;
+ import org.graalvm.word.Pointer;
++import org.graalvm.word.UnsignedWord;
+ import org.graalvm.word.impl.Word;
+ 
++import com.oracle.svm.core.genscavenge.AlignedHeapChunk;
++import com.oracle.svm.core.genscavenge.FillerObjectUtil;
++import com.oracle.svm.core.genscavenge.HeapChunk;
+ import com.oracle.svm.core.genscavenge.HeapVerifier;
++import com.oracle.svm.core.genscavenge.ObjectHeaderImpl;
+ import com.oracle.svm.core.genscavenge.OldGeneration;
++import com.oracle.svm.core.genscavenge.SerialGCOptions;
+ import com.oracle.svm.core.genscavenge.Space;
++import com.oracle.svm.core.genscavenge.remset.AlignedChunkRememberedSet;
+ import com.oracle.svm.core.genscavenge.remset.FirstObjectTable;
+ import com.oracle.svm.core.genscavenge.remset.RememberedSet;
++import com.oracle.svm.guest.staging.core.heap.Heap;
+ import com.oracle.svm.guest.staging.core.heap.ObjectVisitor;
+ import com.oracle.svm.core.heap.UninterruptibleObjectReferenceVisitor;
+ import com.oracle.svm.core.heap.UninterruptibleObjectVisitor;
+ import com.oracle.svm.core.metaspace.AbstractMetaspace;
+ import com.oracle.svm.guest.staging.core.hub.DynamicHub;
++import com.oracle.svm.guest.staging.core.hub.LayoutEncoding;
+ import com.oracle.svm.guest.staging.core.metaspace.Metaspace;
+ import com.oracle.svm.core.thread.VMOperation;
+ import com.oracle.svm.guest.staging.log.Log;
+@@ -135,6 +144,60 @@ public class MetaspaceImpl extends AbstractMetaspace {
+         RememberedSet.get().walkDirtyObjects(space.getFirstAlignedHeapChunk(), space.getFirstUnalignedHeapChunk(), Word.nullPointer(), objectVisitor, refVisitor, clean);
+     }
+ 
++    /**
++     * Sweeps dead metaspace objects during a complete collection, fixes up references in surviving
++     * objects when compacting, rebuilds first-object tables, and recycles dead gaps and empty chunks.
++     */
++    @Uninterruptible(reason = CORE_GC_CODE)
++    public void fixupAndSweep(UninterruptibleObjectVisitor fixupVisitor) {
++        assert VMOperation.isGCInProgress();
++        memory.beginSweep();
++        boolean remset = SerialGCOptions.useRememberedSet();
++        AlignedHeapChunk.AlignedHeader chunk = space.getFirstAlignedHeapChunk();
++        while (chunk.isNonNull()) {
++            AlignedHeapChunk.AlignedHeader nextChunk = HeapChunk.getNext(chunk);
++            if (remset) {
++                RememberedSet.get().clearRememberedSet(chunk);
++                FirstObjectTable.initializeTable(AlignedChunkRememberedSet.getFirstObjectTableStart(chunk), AlignedChunkRememberedSet.getFirstObjectTableSize());
++            }
++            Pointer p = AlignedHeapChunk.getObjectsStart(chunk);
++            Pointer initialTop = HeapChunk.getTopPointer(chunk);
++            Pointer sweepStart = p;
++            while (p.belowThan(initialTop)) {
++                Word header = Heap.getHeap().getObjectHeader().readHeaderFromPointer(p);
++                Object obj = p.toObjectNonNull();
++                UnsignedWord objSize = LayoutEncoding.getSizeFromObjectInlineInGC(obj);
++                Pointer next = p.add(objSize);
++                if (ObjectHeaderImpl.isMarkedHeader(header)) {
++                    if (sweepStart.notEqual(p)) {
++                        UnsignedWord sweepSize = p.subtract(sweepStart);
++                        FillerObjectUtil.writeFillerObjectAt(sweepStart, sweepSize, true, false);
++                        if (remset) {
++                            RememberedSet.get().enableRememberedSetForObject(chunk, sweepStart.toObjectNonNull(), sweepSize);
++                        }
++                        memory.recordFreeGap(sweepStart, sweepSize);
++                    }
++                    sweepStart = next;
++                    ObjectHeaderImpl.unsetMarkedAndKeepRememberedSetBit(obj);
++                    if (fixupVisitor != null) {
++                        fixupVisitor.visitObject(obj);
++                    }
++                    if (remset) {
++                        RememberedSet.get().enableRememberedSetForObject(chunk, obj, objSize);
++                    }
++                }
++                p = next;
++            }
++            HeapChunk.setTopPointer(chunk, sweepStart);
++            if (AlignedHeapChunk.isEmpty(chunk)) {
++                memory.recycleEmptyChunk(chunk);
++            } else {
++                memory.offerCurrentChunk(chunk);
++            }
++            chunk = nextChunk;
++        }
++    }
++
+     public void logChunks(Log log) {
+         space.logChunks(log);
+     }
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTable.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTable.java
+index 6828dcbfd484db0ef40e6a41aae3b8e06ea0cdf8..2eb6e1d5a56f0b46a98f579e992c7330fdc0042c 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTable.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTable.java
+@@ -149,7 +149,7 @@ public final class CardTable {
+     /** Returns whether the containing memory region permits the old-only card state. */
+     @Uninterruptible(reason = CALLED_FROM_UNINTERRUPTIBLE_CODE, mayBeInlined = true)
+     private static boolean allowsOldOnlyCards(Pointer objectsStart) {
+-        return HeapImpl.getHeapImpl().isInImageHeap(objectsStart) || Metaspace.singleton().isInAddressSpace(objectsStart);
++        return HeapImpl.getHeapImpl().isInImageHeap(objectsStart);
+     }
+ 
+     /**
+@@ -361,7 +361,7 @@ public final class CardTable {
+ 
+         boolean fromImageHeap = HeapImpl.getHeapImpl().isInImageHeap(parentObject);
+         boolean fromMetaspace = Metaspace.singleton().isInAddressSpace(parentObject);
+-        boolean requiresFullScan = fromImageHeap || fromMetaspace;
++        boolean requiresFullScan = fromImageHeap;
+         boolean toYoung = HeapChunk.getSpace(HeapChunk.getEnclosingHeapChunk(obj)).isYoungSpace();
+ 
+         if (toYoung || requiresFullScan && entry != OLD_ONLY_ENTRY) {
+diff --git a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTableBasedRememberedSet.java b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTableBasedRememberedSet.java
+index 1366437049f547a4d7d325cf5775732b23e1e4dc..530d60373fe4b661abdc11efd677525dd97f38f0 100644
+--- a/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTableBasedRememberedSet.java
++++ b/substratevm/src/com.oracle.svm.core.genscavenge/src/com/oracle/svm/core/genscavenge/remset/CardTableBasedRememberedSet.java
+@@ -211,10 +211,10 @@ public class CardTableBasedRememberedSet implements RememberedSet {
+         assert !HeapImpl.getHeapImpl().isInImageHeap(object) : "should never be called for references to image heap objects";
+ 
+         if (GCImpl.getGCImpl().isCompleteCollection()) {
+-            if (HeapImpl.usesImageHeapCardMarking() && HeapImpl.getHeapImpl().isInImageHeap(holderObject) || Metaspace.singleton().isInAddressSpace(holderObject)) {
++            if (HeapImpl.usesImageHeapCardMarking() && HeapImpl.getHeapImpl().isInImageHeap(holderObject)) {
+                 /*
+-                 * Full GC leaves no young objects, but image heap and metaspace cards must still
+-                 * record references into the runtime heap so future full collections find these roots.
++                 * Full GC leaves no young objects, but image heap cards must still record
++                 * references into the runtime heap so future full collections find these roots.
+                  * Record them as old-only when enabled. Later GC stores may conservatively dirty the card.
+                  */
+                 byte cardState = SerialGCOptions.SkipOldOnlyCardsInYoungGC.getValue() ? OLD_ONLY_ENTRY : DIRTY_ENTRY;
+diff --git a/substratevm/src/com.oracle.svm.core.posix/src/com/oracle/svm/core/posix/PosixLogHandler.java b/substratevm/src/com.oracle.svm.core.posix/src/com/oracle/svm/core/posix/PosixLogHandler.java
+index 6c787f0cd0e3a0b2e2d88762e94bf1568c09c30d..bbb5811ebb41726c477cedbbc1a0f244f67136d7 100644
+--- a/substratevm/src/com.oracle.svm.core.posix/src/com/oracle/svm/core/posix/PosixLogHandler.java
++++ b/substratevm/src/com.oracle.svm.core.posix/src/com/oracle/svm/core/posix/PosixLogHandler.java
+@@ -64,13 +64,11 @@ public class PosixLogHandler implements LogHandler {
+         /* Save and restore errno around calls that would otherwise change errno. */
+         final int savedErrno = LibC.errno();
+         try {
+-            if (!PosixUtils.write(getOutputFile(), bytes, length)) {
+-                /*
+-                 * We are in a low-level log routine and output failed, so there is little we can
+-                 * do.
+-                 */
+-                fatalError();
+-            }
++            /*
++             * Output that nobody can receive is not a reason to abort: a daemon outlives the terminal
++             * that started it, and its stderr is closed. HotSpot ignores such errors as well.
++             */
++            PosixUtils.write(getOutputFile(), bytes, length);
+         } finally {
+             LibC.setErrno(savedErrno);
+         }
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/FrameSourceInfo.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/FrameSourceInfo.java
+index 643a731c67919c7f1c17d73526658872397d1304..2d1813b765a3fef265e5328da6ff22448804f6d3 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/FrameSourceInfo.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/FrameSourceInfo.java
+@@ -29,12 +29,17 @@ import static com.oracle.svm.shared.Uninterruptible.CALLED_FROM_UNINTERRUPTIBLE_
+ import java.lang.module.ModuleDescriptor;
+ import java.util.Optional;
+ 
++import com.oracle.svm.core.hub.RuntimeClassLoading;
+ import com.oracle.svm.core.jdk.JDKUtils;
++import com.oracle.svm.core.jdk.Target_java_lang_ClassLoader;
++import com.oracle.svm.shared.util.SubstrateUtil;
+ import com.oracle.svm.espresso.classfile.Constants;
+ import com.oracle.svm.guest.staging.core.hub.DynamicHub;
+ import com.oracle.svm.shared.Uninterruptible;
+ 
+ import jdk.graal.compiler.nodes.FrameState;
++import jdk.internal.reflect.ConstructorAccessor;
++import jdk.internal.reflect.MethodAccessor;
+ 
+ public abstract class FrameSourceInfo {
+     public static final int LINENUMBER_UNKNOWN = -1;
+@@ -137,13 +142,34 @@ public abstract class FrameSourceInfo {
+         return getSourceReference(getSourceClass(), getSourceMethodName(), getSourceLineNumber());
+     }
+ 
++    private static StackTraceElement jdkAccessorFrame(String simpleName, String methodName, int line) {
++        Module module = Object.class.getModule();
++        StackTraceElement element = new StackTraceElement(null, module.getName(), null, "jdk.internal.reflect." + simpleName, methodName, simpleName + ".java", line);
++        JDKUtils.suppressJDKModuleVersion(element, module);
++        return element;
++    }
++
+     /// Creates a stack trace element whose loader metadata follows the JDK's display policy.
+     public static StackTraceElement getSourceReference(Class<?> sourceClass, String sourceMethodName, int sourceLineNumber) {
++        if (RuntimeClassLoading.isSupported() && sourceClass.getModule() != Object.class.getModule()) {
++            /*
++             * The image has its own accessors behind Method.invoke and Constructor.newInstance.
++             * Programs tell their own frames from those of the JDK by the class name, so the
++             * accessors appear under the names, and with the lines, of the accessors of the JDK.
++             */
++            if (MethodAccessor.class.isAssignableFrom(sourceClass)) {
++                return jdkAccessorFrame("DirectMethodHandleAccessor", "invoke", 104);
++            }
++            if (ConstructorAccessor.class.isAssignableFrom(sourceClass)) {
++                return jdkAccessorFrame("DirectConstructorHandleAccessor", "newInstance", 62);
++            }
++        }
+         ClassLoader classLoader = sourceClass.getClassLoader();
+         String classLoaderName = null;
+         if (classLoader != null) {
+             // StackTraceElement retains built-in loader names even when toString omits them.
+-            classLoaderName = classLoader.getName();
++            // The JVM reads the field: a loader that overrides getName does not show that name in stack traces.
++            classLoaderName = RuntimeClassLoading.isSupported() ? SubstrateUtil.cast(classLoader, Target_java_lang_ClassLoader.class).name : classLoader.getName();
+         }
+ 
+         Module module = sourceClass.getModule();
+@@ -157,6 +183,9 @@ public abstract class FrameSourceInfo {
+ 
+         StackTraceElement element = new StackTraceElement(classLoaderName, moduleName, moduleVersion, className, sourceMethodName, sourceFileName, sourceLineNumber);
+         JDKUtils.suppressBuiltinClassLoaderName(element, classLoader);
++        if (RuntimeClassLoading.isSupported()) {
++            JDKUtils.suppressJDKModuleVersion(element, module);
++        }
+         return element;
+     }
+ 
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeArena.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeArena.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..020f40a90a72eff612eb30b4ff9bf7603bdfcd23
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeArena.java
+@@ -0,0 +1,182 @@
++/*
++ * Copyright (c) 2026, 2026, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++package com.oracle.svm.core.code;
++
++import org.graalvm.nativeimage.Platform;
++import org.graalvm.word.Pointer;
++import org.graalvm.word.UnsignedWord;
++import org.graalvm.word.impl.Word;
++
++import com.oracle.svm.core.SubstrateOptions;
++import com.oracle.svm.core.os.CommittedMemoryProvider;
++import com.oracle.svm.core.os.VirtualMemoryProvider;
++import com.oracle.svm.guest.staging.core.locks.VMMutex;
++import com.oracle.svm.shared.NeverInline;
++import com.oracle.svm.shared.Uninterruptible;
++import com.oracle.svm.shared.util.UnsignedUtils;
++
++import jdk.graal.compiler.api.replacements.Fold;
++
++/**
++ * Packs runtime-compiled methods into a few large segments. With a mapping per method, a
++ * long-running process that compiles tens of thousands of methods exceeds the mapping limit of
++ * Linux (65530 by default) and dies, and every small method costs whole pages and TLB entries.
++ * <p>
++ * Segments are readable, writable and executable for their whole lifetime, like the code cache of
++ * HotSpot: neighboring methods share pages, so that a method cannot change the protection of its
++ * own code only. Freed blocks are kept in lists by size class and are never merged.
++ */
++final class RuntimeCodeArena {
++    private static final long SEGMENT_SIZE = 16L << 20;
++    /** Larger blocks have a mapping of their own. */
++    private static final long MAX_BLOCK_SIZE = 1L << 20;
++    private static final int LINEAR_CLASSES = 16;
++    private static final int CLASSES_PER_DOUBLING_SHIFT = 3;
++
++    private static final VMMutex MUTEX = new VMMutex("runtimeCodeArena");
++    /** First free block per size class, a free block starts with the address of the next one. */
++    private static final long[] FREE = new long[160];
++    private static long next;
++    private static long end;
++
++    private RuntimeCodeArena() {
++    }
++
++    /** Other platforms need the write protection of code pages to be toggled. */
++    @Fold
++    static boolean isEnabled() {
++        return Platform.includedIn(Platform.LINUX_AMD64.class);
++    }
++
++    @Fold
++    static int unit() {
++        return Math.max(64, SubstrateOptions.runtimeCodeAlignment());
++    }
++
++    /** Returns null if the operating system refuses more memory. */
++    static Pointer allocate(UnsignedWord size) {
++        if (size.aboveThan((int) MAX_BLOCK_SIZE)) {
++            return allocateSegment(UnsignedUtils.roundUp(size, CommittedMemoryProvider.get().getGranularity()));
++        }
++        Pointer result = tryAllocate(size.rawValue());
++        while (result.isNull()) {
++            Pointer segment = allocateSegment(Word.unsigned(SEGMENT_SIZE));
++            if (segment.isNull()) {
++                return segment;
++            }
++            result = addSegment(segment, size.rawValue());
++        }
++        return result;
++    }
++
++    private static Pointer allocateSegment(UnsignedWord size) {
++        Pointer segment = CommittedMemoryProvider.get().allocateExecutableMemory(size, Word.unsigned(SubstrateOptions.runtimeCodeAlignment()));
++        if (segment.isNonNull()) {
++            RuntimeCodeInfoAccess.protectCodeMemory(segment, size, VirtualMemoryProvider.Access.READ | VirtualMemoryProvider.Access.WRITE | VirtualMemoryProvider.Access.EXECUTE);
++        }
++        return segment;
++    }
++
++    @Uninterruptible(reason = "The GC frees code as well and must not wait for a stopped thread that holds the mutex.")
++    private static Pointer tryAllocate(long size) {
++        MUTEX.lockNoTransitionUnspecifiedOwner();
++        try {
++            return allocateLocked(size);
++        } finally {
++            MUTEX.unlockNoTransitionUnspecifiedOwner();
++        }
++    }
++
++    /** The rest of the previous segment is lost, it is smaller than one block. */
++    @Uninterruptible(reason = "The GC frees code as well and must not wait for a stopped thread that holds the mutex.")
++    private static Pointer addSegment(Pointer segment, long size) {
++        MUTEX.lockNoTransitionUnspecifiedOwner();
++        try {
++            next = segment.rawValue();
++            end = next + SEGMENT_SIZE;
++            return allocateLocked(size);
++        } finally {
++            MUTEX.unlockNoTransitionUnspecifiedOwner();
++        }
++    }
++
++    @Uninterruptible(reason = "Must hold the mutex.")
++    private static Pointer allocateLocked(long size) {
++        int sizeClass = sizeClass(size);
++        long free = FREE[sizeClass];
++        if (free != 0) {
++            Pointer block = Word.pointer(free);
++            FREE[sizeClass] = block.readLong(0);
++            return block;
++        }
++        long blockSize = blockSize(sizeClass);
++        if (end - next < blockSize) {
++            return Word.nullPointer();
++        }
++        Pointer block = Word.pointer(next);
++        next += blockSize;
++        return block;
++    }
++
++    @NeverInline("Holds a mutex without a transition")
++    @Uninterruptible(reason = "The GC frees code as well and must not wait for a stopped thread that holds the mutex.")
++    static void free(Pointer block, UnsignedWord size) {
++        if (size.aboveThan((int) MAX_BLOCK_SIZE)) {
++            CommittedMemoryProvider.get().freeExecutableMemory(block, UnsignedUtils.roundUp(size, CommittedMemoryProvider.get().getGranularity()), Word.unsigned(SubstrateOptions.runtimeCodeAlignment()));
++            return;
++        }
++        int sizeClass = sizeClass(size.rawValue());
++        MUTEX.lockNoTransitionUnspecifiedOwner();
++        try {
++            block.writeLong(0, FREE[sizeClass]);
++            FREE[sizeClass] = block.rawValue();
++        } finally {
++            MUTEX.unlockNoTransitionUnspecifiedOwner();
++        }
++    }
++
++    /** Up to 16 units one class per unit, then 8 classes per doubling: at most an eighth is lost. */
++    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
++    private static int sizeClass(long size) {
++        int units = (int) ((size + unit() - 1) / unit());
++        if (units <= LINEAR_CLASSES) {
++            return units;
++        }
++        int shift = 31 - Integer.numberOfLeadingZeros(units - 1) - CLASSES_PER_DOUBLING_SHIFT;
++        int steps = ((units - 1) >> shift) + 1;
++        return LINEAR_CLASSES + ((shift - 1) << CLASSES_PER_DOUBLING_SHIFT) + steps - (1 << CLASSES_PER_DOUBLING_SHIFT);
++    }
++
++    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
++    private static long blockSize(int sizeClass) {
++        if (sizeClass <= LINEAR_CLASSES) {
++            return (long) sizeClass * unit();
++        }
++        int index = sizeClass - LINEAR_CLASSES - 1;
++        int shift = (index >> CLASSES_PER_DOUBLING_SHIFT) + 1;
++        long steps = (index & ((1 << CLASSES_PER_DOUBLING_SHIFT) - 1)) + (1 << CLASSES_PER_DOUBLING_SHIFT) + 1;
++        return (steps << shift) * unit();
++    }
++}
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeInfoAccess.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeInfoAccess.java
+index d331642d79c778ff7ed3f0ccdb6ba64d0e61fff0..3913c279f40e35c2dac878bc6b7f697ae35cd9ae 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeInfoAccess.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/code/RuntimeCodeInfoAccess.java
+@@ -28,6 +28,7 @@ import static com.oracle.svm.shared.Uninterruptible.CALLED_FROM_UNINTERRUPTIBLE_
+ 
+ import org.graalvm.nativeimage.c.function.CodePointer;
+ import org.graalvm.word.Pointer;
++import org.graalvm.word.PointerBase;
+ import org.graalvm.word.UnsignedWord;
+ 
+ import com.oracle.svm.core.SubstrateOptions;
+@@ -52,6 +53,8 @@ import com.oracle.svm.shared.util.DuplicatedInNativeCode;
+ import com.oracle.svm.shared.util.VMError;
+ import org.graalvm.word.impl.Word;
+ 
++import jdk.graal.compiler.api.replacements.Fold;
++
+ /**
+  * This class contains methods that only make sense for runtime compiled code.
+  */
+@@ -246,12 +249,25 @@ public final class RuntimeCodeInfoAccess {
+         CodeInfoAccess.setState(info, CodeInfo.STATE_REMOVED_FROM_CODE_CACHE);
+     }
+ 
++    /** Whether code memory is already executable and stays writable, and needs no page alignment. */
++    @Fold
++    public static boolean isCodeMemoryPacked() {
++        return RuntimeCodeArena.isEnabled();
++    }
++
+     public static CodePointer allocateCodeMemory(UnsignedWord size) {
++        if (isCodeMemoryPacked()) {
++            return (CodePointer) RuntimeCodeArena.allocate(size);
++        }
+         return (CodePointer) CommittedMemoryProvider.get().allocateExecutableMemory(size, Word.unsigned(SubstrateOptions.runtimeCodeAlignment()));
+     }
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+     private static void releaseCodeMemory(CodePointer codeStart, UnsignedWord codeSize) {
++        if (isCodeMemoryPacked()) {
++            RuntimeCodeArena.free((Pointer) codeStart, codeSize);
++            return;
++        }
+         CommittedMemoryProvider.get().freeExecutableMemory(codeStart, codeSize, Word.unsigned(SubstrateOptions.runtimeCodeAlignment()));
+     }
+ 
+@@ -264,7 +280,7 @@ public final class RuntimeCodeInfoAccess {
+         protectCodeMemory(start, size, VirtualMemoryProvider.Access.READ | VirtualMemoryProvider.Access.WRITE | VirtualMemoryProvider.Access.EXECUTE);
+     }
+ 
+-    private static void protectCodeMemory(CodePointer codeStart, UnsignedWord codeSize, int permissions) {
++    static void protectCodeMemory(PointerBase codeStart, UnsignedWord codeSize, int permissions) {
+         int result = VirtualMemoryProvider.get().protect(codeStart, codeSize, permissions);
+         if (result != 0) {
+             throw VMError.shouldNotReachHere("Failed to modify protection of code memory. " +
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/ClassFileReflectionSupport.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/ClassFileReflectionSupport.java
+index a81340d010bf0627665c045c6ee1942c912ed55b..490c4295b0537cd4c58ee3a2464d41c942e4a90b 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/ClassFileReflectionSupport.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/ClassFileReflectionSupport.java
+@@ -44,7 +44,9 @@ import com.oracle.svm.core.reflect.RuntimeConstantPoolImpl;
+ import com.oracle.svm.espresso.classfile.ConstantPool;
+ import com.oracle.svm.guest.staging.reflect.ReflectionModifiers;
+ import com.oracle.svm.guest.staging.reflect.RuntimeMetadataDecoder;
++import com.oracle.svm.guest.staging.reflect.target.Target_java_lang_reflect_Field;
+ import com.oracle.svm.guest.staging.reflect.target.Target_jdk_internal_reflect_ConstantPool;
++import com.oracle.svm.shared.util.SubstrateUtil;
+ 
+ /**
+  * Completes the reflection metadata of an image class of the application from its class file, with
+@@ -103,12 +105,24 @@ public final class ClassFileReflectionSupport {
+             }
+             return merge(generator.apply(0), classFileMembers, publicOnly, generator);
+         }
+-        if (complete) {
++        if (complete && !hasFieldWithoutStorage(imageMembers)) {
+             return imageMembers;
+         }
+         return merge(imageMembers, classFile.apply(hub), publicOnly, generator);
+     }
+ 
++    /** Returns the answer of the class file, or that of the image if there is no class file. */
++    public static <T> T classFileFirst(com.oracle.svm.guest.staging.core.hub.DynamicHub hub, boolean complete, Supplier<T> image,
++                    Function<com.oracle.svm.guest.staging.core.hub.DynamicHub, T> classFile) {
++        if (!complete && RuntimeClassLoading.isSupported() && !hub.isRuntimeLoaded()) {
++            T result = classFile.apply(hub);
++            if (result != null) {
++                return result;
++            }
++        }
++        return image.get();
++    }
++
+     public static Field[] classFileFields(com.oracle.svm.guest.staging.core.hub.DynamicHub hub) {
+         return CremaSupport.singleton().getClassFileDeclaredFields(hub);
+     }
+@@ -144,7 +158,27 @@ public final class ClassFileReflectionSupport {
+         return result.toArray(generator.apply(result.size()));
+     }
+ 
++    /**
++     * The image can register a field for queries only and give it no offset, although it stores the
++     * field. The class file says where the storage is.
++     */
++    private static boolean isFieldWithoutStorage(Member member) {
++        return member instanceof Field field && SubstrateUtil.cast(field, Target_java_lang_reflect_Field.class).offset <= 0;
++    }
++
++    private static boolean hasFieldWithoutStorage(Member[] members) {
++        for (Member member : members) {
++            if (isFieldWithoutStorage(member)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private static boolean isPlaceholder(Member member) {
++        if (isFieldWithoutStorage(member)) {
++            return true;
++        }
+         RuntimeMetadataDecoder decoder = ImageSingletons.lookup(RuntimeMetadataDecoder.class);
+         int modifiers = member instanceof Field field ? ReflectionModifiers.getRawModifiers(field) : ReflectionModifiers.getRawModifiers((Executable) member);
+         return decoder.isNegative(modifiers) || decoder.isHiding(modifiers);
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/crema/CremaSupport.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/crema/CremaSupport.java
+index 1238c4675b50ee740da45714d581c0297c7ac5d6..d15e22f6ea7d9c0602e93e3d333b6294a61a35fe 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/crema/CremaSupport.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/crema/CremaSupport.java
+@@ -30,6 +30,7 @@ import java.lang.reflect.Constructor;
+ import java.lang.reflect.Executable;
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
++import java.lang.reflect.RecordComponent;
+ 
+ import org.graalvm.nativeimage.ImageSingletons;
+ import org.graalvm.nativeimage.Platform;
+@@ -217,6 +218,16 @@ public interface CremaSupport {
+ 
+     Constructor<?>[] getClassFileDeclaredConstructors(DynamicHub hub);
+ 
++    Class<?>[] getClassFileDeclaredClasses(DynamicHub hub);
++
++    /** The nest members, with the host first. Null for a class that is not the host of its nest. */
++    Class<?>[] getClassFileNestMembers(DynamicHub hub);
++
++    Class<?>[] getClassFilePermittedSubclasses(DynamicHub hub);
++
++    /** The record components, without annotations. */
++    RecordComponent[] getClassFileRecordComponents(DynamicHub hub);
++
+     /**
+      * Returns an accessor that invokes an executable of an image class through the interpreter, for
+      * one that the image registered for queries only, or null.
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/AbstractRuntimeClassRegistry.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/AbstractRuntimeClassRegistry.java
+index ff4935f4cd30c464c756dc2d02d3fedac69ea293..da24cfabd8b4c462d6fa78aeeb31c3e7ee29b0bf 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/AbstractRuntimeClassRegistry.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/AbstractRuntimeClassRegistry.java
+@@ -260,7 +260,8 @@ public abstract sealed class AbstractRuntimeClassRegistry extends AbstractClassR
+         if (superClass.isInterface()) {
+             throw new IncompatibleClassChangeError("Class " + parsed.getType() + " has interface " + superKlassType + " as super class");
+         }
+-        if (Modifier.isFinal(superClass.getModifiers())) {
++        /* Not Class.getModifiers: InnerClasses can call an enum final that the class file does not. */
++        if (Modifier.isFinal(DynamicHub.fromClass(superClass).getClassAccessFlags())) {
+             throw new IncompatibleClassChangeError("Class " + parsed.getType() + " is a subclass of final class " + superKlassType);
+         }
+         checkNotHybrid(parsed);
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/BootClassRegistry.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/BootClassRegistry.java
+index 3773d23067d658f468d2de3a61a38dd702a228aa..174ec630f72e7d6419ec12f74c9b29833fb2081d 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/BootClassRegistry.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/hub/registry/BootClassRegistry.java
+@@ -43,6 +43,7 @@ import org.graalvm.nativeimage.Platforms;
+ 
+ import com.oracle.svm.guest.staging.core.hub.DynamicHub;
+ import com.oracle.svm.core.hub.crema.CremaSupport;
++import com.oracle.svm.core.jdk.JRTSupport;
+ import com.oracle.svm.core.jdk.BootLoaderClassPathSupport;
+ import com.oracle.svm.core.jdk.BootLoaderClassPathSupport.ClassFileBytes;
+ import com.oracle.svm.core.jdk.BootLoaderPackageAccess;
+@@ -184,6 +185,10 @@ public final class BootClassRegistry extends AbstractRuntimeClassRegistry {
+     }
+ 
+     private byte[] loadFromJImage(Symbol<Type> type, String moduleName) throws IOException {
++        if (AllowJRTFileSystem.getValue() && System.getProperty(JRTSupport.CLASS_FILE_HOME) != null) {
++            /* The jrt:/ file system shows the JDK of java.home, which is another one. */
++            return JRTSupport.readRuntimeImageResource(moduleName, TypeSymbols.typeToName(type) + ".class");
++        }
+         FileSystem fileSystem = getFileSystem();
+         if (fileSystem == null) {
+             return null;
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/AppClassPathStartupHook.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/AppClassPathStartupHook.java
+index 7b2b689bcecf3899624cb9c179f48b8fe17ad9f5..80aa7f216bab7e73a87546fd2b5c30c1e815122c 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/AppClassPathStartupHook.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/AppClassPathStartupHook.java
+@@ -26,6 +26,7 @@ package com.oracle.svm.core.jdk;
+ 
+ import java.io.File;
+ 
++import com.oracle.svm.core.SubstrateOptions;
+ import com.oracle.svm.guest.staging.jdk.RuntimeSupport;
+ import com.oracle.svm.shared.util.SubstrateUtil;
+ 
+@@ -45,5 +46,9 @@ public final class AppClassPathStartupHook implements RuntimeSupport.Hook {
+                 appClassLoader.appendToClassPathForInstrumentation(element);
+             }
+         }
++        // With strict runtime Java options, the hook of the boot module layer does this.
++        if (!SubstrateOptions.StrictRuntimeJavaOptions.getValue() && System.getProperty("java.system.class.loader") != null) {
++            ClassLoaderHelper.initializeSystemClassLoader();
++        }
+     }
+ }
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/GuestStagingDependencyBridgeImpl.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/GuestStagingDependencyBridgeImpl.java
+index a26dfc7b818a440a497adc6d8a9a93b9323762df..96ca2a78993aac9cf4ce10e43fb3fd1667cc68d5 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/GuestStagingDependencyBridgeImpl.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/GuestStagingDependencyBridgeImpl.java
+@@ -450,6 +450,26 @@ final class GuestStagingDependencyBridgeImpl implements GuestStagingDependencyBr
+         return ClassFileReflectionSupport.declaredMembers(hub, image, complete, publicOnly, ClassFileReflectionSupport::classFileConstructors, Constructor<?>[]::new);
+     }
+ 
++    @Override
++    public Class<?>[] getDeclaredClassesWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete) {
++        return ClassFileReflectionSupport.classFileFirst(hub, complete, image, h -> CremaSupport.singleton().getClassFileDeclaredClasses(h));
++    }
++
++    @Override
++    public Class<?>[] getNestMembersWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete) {
++        return ClassFileReflectionSupport.classFileFirst(hub, complete, image, h -> CremaSupport.singleton().getClassFileNestMembers(h));
++    }
++
++    @Override
++    public Class<?>[] getPermittedSubclassesWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete) {
++        return ClassFileReflectionSupport.classFileFirst(hub, complete, image, h -> CremaSupport.singleton().getClassFilePermittedSubclasses(h));
++    }
++
++    @Override
++    public RecordComponent[] getRecordComponentsWithClassFile(DynamicHub hub, Supplier<RecordComponent[]> image, boolean complete) {
++        return ClassFileReflectionSupport.classFileFirst(hub, complete, image, h -> CremaSupport.singleton().getClassFileRecordComponents(h));
++    }
++
+     @Override
+     public Map<Class<? extends Annotation>, Annotation> parseClassFileAnnotations(Class<?> clazz) {
+         ClassFileReflectionSupport.ClassFileAnnotations classFile = ClassFileReflectionSupport.ClassFileAnnotations.of(clazz);
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JDKUtils.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JDKUtils.java
+index a2e2d20e448cb4a27cec01d078fb3de34337462c..ed59fb8386c51f902b2746269ee555a96109f093 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JDKUtils.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JDKUtils.java
+@@ -43,6 +43,14 @@ public final class JDKUtils {
+         }
+     }
+ 
++    /// Leaves out the version of the modules that the JDK records in java.base: all but the upgradeable ones.
++    public static void suppressJDKModuleVersion(StackTraceElement element, Module module) {
++        String name = module.getName();
++        if (name != null && (name.startsWith("java.") || name.startsWith("jdk.")) && !name.equals("java.compiler") && !name.startsWith("jdk.graal.compiler")) {
++            SubstrateUtil.cast(element, Target_java_lang_StackTraceElement.class).format |= Target_java_lang_StackTraceElement.jdkNonUpgradeableModule;
++        }
++    }
++
+     /**
+      * Returns the raw error message stored in {@link Throwable} and returned by default from
+      * {@link Throwable#getMessage}. This method ignores possible overrides of
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JRTSupport.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JRTSupport.java
+index 298aace355b0b2d5ce8218d06e62069ed878053d..6342ac1b1441f825c9afc81c1d005b58c6f8bf0b 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JRTSupport.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JRTSupport.java
+@@ -28,6 +28,7 @@ package com.oracle.svm.core.jdk;
+ import java.io.ByteArrayInputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
++import java.io.UncheckedIOException;
+ import java.net.MalformedURLException;
+ import java.net.URL;
+ import java.net.URLConnection;
+@@ -93,8 +94,27 @@ public final class JRTSupport {
+         }
+     }
+ 
++    /**
++     * The JDK that the image was built from, if {@code java.home} is another one: a program that starts
++     * JVMs shows its users their JDK as {@code java.home}, while the classes of the image need class
++     * files of their own JDK.
++     */
++    public static final String CLASS_FILE_HOME = "org.graalvm.nativeimage.classFileHome";
++
++    private static volatile String classFileHome;
++
++    /** The JDK whose {@code lib/modules} file gives class files to the classes of the image, or null. */
++    public static String classFileHome() {
++        String home = System.getProperty(CLASS_FILE_HOME);
++        if (home != null) {
++            // The program may remove the property, which is of no use to the classes it loads.
++            classFileHome = home;
++        }
++        return classFileHome != null ? classFileHome : System.getProperty("java.home");
++    }
++
+     static boolean hasRuntimeModulesImage() {
+-        String javaHome = System.getProperty("java.home");
++        String javaHome = classFileHome();
+         return javaHome != null && Files.isRegularFile(Path.of(javaHome, "lib", "modules"));
+     }
+ 
+@@ -220,7 +240,15 @@ public final class JRTSupport {
+             synchronized (JRTSupport.class) {
+                 localRef = imageReader;
+                 if (localRef == null) {
+-                    imageReader = localRef = Target_jdk_internal_jimage_ImageReaderFactory_JRTEnabled.getImageReader();
++                    if (System.getProperty(CLASS_FILE_HOME) == null) {
++                        imageReader = localRef = Target_jdk_internal_jimage_ImageReaderFactory_JRTEnabled.getImageReader();
++                    } else {
++                        try {
++                            imageReader = localRef = Target_jdk_internal_jimage_ImageReaderFactory_JRTEnabled.get(Path.of(classFileHome(), "lib", "modules"));
++                        } catch (IOException e) {
++                            throw new UncheckedIOException(e);
++                        }
++                    }
+                 }
+             }
+         }
+@@ -295,6 +323,9 @@ final class Target_jdk_internal_jimage_ImageReaderFactory_JRTEnabled {
+     @Alias
+     static native Target_jdk_internal_jimage_ImageReader_JRTEnabled getImageReader();
+ 
++    @Alias
++    static native Target_jdk_internal_jimage_ImageReader_JRTEnabled get(Path jimage) throws IOException;
++
+     @Alias //
+     @RecomputeFieldValue(kind = RecomputeFieldValue.Kind.NewInstance, declClass = ConcurrentHashMap.class, isFinal = true) //
+     static Map<Path, Target_jdk_internal_jimage_ImageReader_JRTEnabled> readers;
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JavaLangSubstitutions.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JavaLangSubstitutions.java
+index a1b6f585c169d990dd01dd634dc98e53c90a824b..9b46a685fe040f0638edad9ba53b02f337b9c1f7 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JavaLangSubstitutions.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/JavaLangSubstitutions.java
+@@ -294,6 +294,10 @@ final class Target_java_lang_StackTraceElement {
+     @Alias @TargetElement(name = "BUILTIN_CLASS_LOADER") //
+     static byte builtinClassLoader;
+ 
++    /// JDK marker for suppressing the versions of its own modules.
++    @Alias @TargetElement(name = "JDK_NON_UPGRADEABLE_MODULE") //
++    static byte jdkNonUpgradeableModule;
++
+     /// Formatting bits consumed by the JDK's string representation.
+     @Alias //
+     byte format;
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/Target_sun_security_ssl_TrustStoreManager.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/Target_sun_security_ssl_TrustStoreManager.java
+index 1cfa985ccc0cff4d8d1336cc26f0e534d6fcc148..cbbe53b4ff1fa684d9e632f222f2ab752bd135e3 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/Target_sun_security_ssl_TrustStoreManager.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/Target_sun_security_ssl_TrustStoreManager.java
+@@ -25,11 +25,14 @@
+ package com.oracle.svm.core.jdk;
+ 
+ import java.io.File;
++import java.nio.file.Files;
++import java.nio.file.Path;
+ import java.security.KeyStore;
+ import java.security.cert.X509Certificate;
+ import java.util.Set;
+ 
+ import org.graalvm.nativeimage.ImageSingletons;
++import com.oracle.svm.core.hub.RuntimeClassLoading;
+ import com.oracle.svm.util.JVMCIRuntimeClassInitializationSupport;
+ 
+ import com.oracle.svm.core.FutureDefaultsOptions;
+@@ -148,6 +151,23 @@ final class TrustStoreManagerSupport {
+         this.buildtimeTrustedKeyStore = buildtimeTrustedKeyStore;
+     }
+ 
++    /**
++     * An image that loads classes at run time has a JDK at {@code java.home}. Its certificates count, as
++     * on the JVM, not those of the JDK that built the image.
++     */
++    private static String runtimeJDKTrustStore() {
++        String javaHome = RuntimeClassLoading.isSupported() ? System.getProperty("java.home") : null;
++        if (javaHome != null) {
++            for (String name : new String[]{"jssecacerts", "cacerts"}) {
++                Path store = Path.of(javaHome, "lib", "security", name);
++                if (Files.isReadable(store)) {
++                    return store.toString();
++                }
++            }
++        }
++        return null;
++    }
++
+     /**
+      * This method creates a TrustStoreDescriptor if any of the "javax.net.ssl.trustStore*"
+      * properties are set, or otherwise returns null.
+@@ -164,7 +184,10 @@ final class TrustStoreManagerSupport {
+          * store descriptor.
+          */
+         if (storePropName == null && storePropType == null && storePropProvider == null && storePropPassword == null) {
+-            return null;
++            storePropName = runtimeJDKTrustStore();
++            if (storePropName == null) {
++                return null;
++            }
+         }
+ 
+         if (storePropName == null) {
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_MetadataRepository.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_MetadataRepository.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..171f294c5dbfa46f4d09620eafe6b85bf9b2f486
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_MetadataRepository.java
+@@ -0,0 +1,68 @@
++/*
++ * Copyright (c) 2026, 2026, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++package com.oracle.svm.core.jfr;
++
++import java.util.function.BooleanSupplier;
++
++import com.oracle.svm.core.annotate.Alias;
++import com.oracle.svm.core.annotate.Substitute;
++import com.oracle.svm.core.annotate.TargetClass;
++import com.oracle.svm.core.hub.RuntimeClassLoading;
++import com.oracle.svm.shared.util.SubstrateUtil;
++
++import jdk.jfr.EventType;
++import jdk.jfr.Registered;
++import jdk.jfr.internal.MetadataRepository;
++
++/// The JVM adds code to each event class when it loads it, and that code registers the event. Event
++/// classes of the image are registered by the image builder. An event class that is loaded at run time
++/// has neither, so it is registered when a program first asks for its type.
++@TargetClass(value = MetadataRepository.class, onlyWith = JfrWithRuntimeClassLoading.class)
++final class Target_jdk_jfr_internal_MetadataRepository {
++    @Alias
++    public native synchronized EventType register(Class<? extends jdk.internal.event.Event> eventClass);
++
++    @Substitute
++    public synchronized EventType getEventType(Class<? extends jdk.internal.event.Event> eventClass) {
++        if (SubstrateJVM.get().getConfiguration(eventClass) == null) {
++            Registered registered = eventClass.getAnnotation(Registered.class);
++            if (registered == null || registered.value()) {
++                return register(eventClass);
++            }
++        }
++        var configuration = SubstrateUtil.cast(SubstrateJVM.get().getConfiguration(eventClass), Target_jdk_jfr_internal_event_EventConfiguration.class);
++        if (configuration != null && configuration.isRegistered()) {
++            return configuration.eventType();
++        }
++        throw new IllegalStateException("Event class " + eventClass.getName() + " is not registered");
++    }
++}
++
++final class JfrWithRuntimeClassLoading implements BooleanSupplier {
++    @Override
++    public boolean getAsBoolean() {
++        return HasJfrSupport.get() && RuntimeClassLoading.isSupported();
++    }
++}
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_event_EventConfiguration.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_event_EventConfiguration.java
+index 2e7c590498f1ead9c660276d84d074e20c60d1ff..c8530a4295c49610af74ed37569306ba4fbc0120 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_event_EventConfiguration.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/Target_jdk_jfr_internal_event_EventConfiguration.java
+@@ -24,8 +24,16 @@
+  */
+ package com.oracle.svm.core.jfr;
+ 
++import com.oracle.svm.core.annotate.Alias;
+ import com.oracle.svm.core.annotate.TargetClass;
+ 
++import jdk.jfr.EventType;
++
+ @TargetClass(className = "jdk.jfr.internal.event.EventConfiguration")
+ public final class Target_jdk_jfr_internal_event_EventConfiguration {
++    @Alias
++    native boolean isRegistered();
++
++    @Alias
++    native EventType eventType();
+ }
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceId.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceId.java
+index 8168804b34d1b2b2a0f3b343739b2643353f28f9..dcbf42be192e6150ca8fac0dda7e659fa6192b81 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceId.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceId.java
+@@ -38,7 +38,7 @@ import jdk.jfr.internal.Type;
+  * current JFR epoch.
+  */
+ public class JfrTraceId {
+-    private static final int TRACE_ID_SHIFT = 16;
++    static final int TRACE_ID_SHIFT = 16;
+ 
+     private static final long JDK_JFR_EVENT_SUBCLASS = 16;
+     private static final long JDK_JFR_EVENT_CLASS = 32;
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceIdMap.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceIdMap.java
+index 1732c915b40e0a73f1f11343d6d3d6c367b7f053..f8a2d5aaa6b62ccbf2f985152cf392b17427ae0d 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceIdMap.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jfr/traceid/JfrTraceIdMap.java
+@@ -49,6 +49,9 @@ import jdk.graal.compiler.api.replacements.Fold;
+  */
+ @SingletonTraits(access = AllAccess.class, layeredCallbacks = NoLayeredCallbacks.class, layeredInstallationKind = Duplicable.class, other = PartiallyLayerAware.class)
+ public class JfrTraceIdMap {
++    /** Above the ids that the JVM of the image builder gave to the classes of the image. */
++    private static final long RUNTIME_CLASS_ID_BASE = 1L << 32;
++
+     @UnknownObjectField(availability = ReadyForCompilation.class) private long[] traceIDs;
+ 
+     @Platforms(Platform.HOSTED_ONLY.class)
+@@ -86,14 +89,25 @@ public class JfrTraceIdMap {
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+     long getId(Class<?> clazz) {
+-        long id = traceIDs[getIndex(clazz)];
++        int index = getIndex(clazz);
++        if (index >= traceIDs.length) {
++            /*
++             * Loaded at run time: not in the table, which the image builder made. Such a class cannot
++             * be marked as used, but its id is unique, so programs can ask for the type of an event.
++             */
++            return (RUNTIME_CLASS_ID_BASE + index) << JfrTraceId.TRACE_ID_SHIFT;
++        }
++        long id = traceIDs[index];
+         assert id != -1;
+         return id;
+     }
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+     void setId(Class<?> clazz, long id) {
+-        traceIDs[getIndex(clazz)] = id;
++        int index = getIndex(clazz);
++        if (index < traceIDs.length) {
++            traceIDs[index] = id;
++        }
+     }
+ 
+     @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/metaspace/AbstractMetaspace.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/metaspace/AbstractMetaspace.java
+index cf9cd68196086e0e4ae63de716cd5975909149c4..e5d7fd54af907631815dea7ff91c37d9cbe6a3d3 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/metaspace/AbstractMetaspace.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/metaspace/AbstractMetaspace.java
+@@ -104,6 +104,10 @@ public abstract class AbstractMetaspace implements Metaspace {
+         StackOverflowCheck.singleton().makeYellowZoneAvailable();
+         try {
+             DynamicHub result = allocateDynamicHub0(numVTableEntries);
++            for (int attempt = 0; result == null && attempt < 2; attempt++) {
++                Heap.getHeap().getGC().collect(com.oracle.svm.guest.staging.core.heap.GCCause.RuntimeStateTrimFullGC);
++                result = allocateDynamicHub0(numVTableEntries);
++            }
+             checkOutOfMemory(result);
+             assert Heap.getHeap().getObjectHeader().verifyDynamicHubOffset(result);
+             return result;
+@@ -117,6 +121,10 @@ public abstract class AbstractMetaspace implements Metaspace {
+         StackOverflowCheck.singleton().makeYellowZoneAvailable();
+         try {
+             byte[] result = allocateByteArray0(length);
++            for (int attempt = 0; result == null && attempt < 2; attempt++) {
++                Heap.getHeap().getGC().collect(com.oracle.svm.guest.staging.core.heap.GCCause.RuntimeStateTrimFullGC);
++                result = allocateByteArray0(length);
++            }
+             checkOutOfMemory(result);
+             return result;
+         } finally {
+@@ -129,6 +137,10 @@ public abstract class AbstractMetaspace implements Metaspace {
+         StackOverflowCheck.singleton().makeYellowZoneAvailable();
+         try {
+             int[] result = allocateIntArray0(length);
++            for (int attempt = 0; result == null && attempt < 2; attempt++) {
++                Heap.getHeap().getGC().collect(com.oracle.svm.guest.staging.core.heap.GCCause.RuntimeStateTrimFullGC);
++                result = allocateIntArray0(length);
++            }
+             checkOutOfMemory(result);
+             return result;
+         } finally {
+@@ -141,6 +153,10 @@ public abstract class AbstractMetaspace implements Metaspace {
+         StackOverflowCheck.singleton().makeYellowZoneAvailable();
+         try {
+             long[] result = allocateLongArray0(length);
++            for (int attempt = 0; result == null && attempt < 2; attempt++) {
++                Heap.getHeap().getGC().collect(com.oracle.svm.guest.staging.core.heap.GCCause.RuntimeStateTrimFullGC);
++                result = allocateLongArray0(length);
++            }
+             checkOutOfMemory(result);
+             return result;
+         } finally {
+@@ -156,6 +172,10 @@ public abstract class AbstractMetaspace implements Metaspace {
+             assert LayoutEncoding.isPureInstance(hub.getLayoutEncoding());
+ 
+             Object result = allocateObject0(hub);
++            for (int attempt = 0; result == null && attempt < 2; attempt++) {
++                Heap.getHeap().getGC().collect(com.oracle.svm.guest.staging.core.heap.GCCause.RuntimeStateTrimFullGC);
++                result = allocateObject0(hub);
++            }
+             checkOutOfMemory(result);
+             return clazz.cast(result);
+         } finally {
+diff --git a/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java b/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java
+index 6041becd79f4dffe8ae4697dde39b55c15c7eb92..b42e47ae43d9bee4a9297b08be98ef5e6caf6894 100644
+--- a/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java
++++ b/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java
+@@ -127,16 +127,20 @@ public class RuntimeCodeInstaller extends AbstractRuntimeCodeInstaller {
+             codeSize = compilation.getTargetCodeSize();
+             dataSize = compilation.getDataSection().getSectionSize();
+             dataOffset = NumUtil.roundUp(codeSize, compilation.getDataSection().getSectionAlignment());
+-            if (!RuntimeCodeCache.Options.WriteableCodeCache.getValue()) {
++            if (RuntimeCodeInfoAccess.isCodeMemoryPacked()) {
++                codeAndDataMemorySize = dataOffset + dataSize;
++            } else if (!RuntimeCodeCache.Options.WriteableCodeCache.getValue()) {
+                 // round up for readonly code cache so that the data section can remain writeable
+                 dataOffset = UnsignedUtils.safeToInt(UnsignedUtils.roundUp(Word.unsigned(dataOffset), CommittedMemoryProvider.get().getGranularity()));
+             }
+-            codeAndDataMemorySize = UnsignedUtils.safeToInt(UnsignedUtils.roundUp(Word.unsigned(dataOffset + dataSize), CommittedMemoryProvider.get().getGranularity()));
++            if (!RuntimeCodeInfoAccess.isCodeMemoryPacked()) {
++                codeAndDataMemorySize = UnsignedUtils.safeToInt(UnsignedUtils.roundUp(Word.unsigned(dataOffset + dataSize), CommittedMemoryProvider.get().getGranularity()));
++            }
+ 
+             code = allocateCodeMemory(codeAndDataMemorySize);
+             compiledBytes = compilation.getTargetCode();
+ 
+-            if (RuntimeCodeCache.Options.WriteableCodeCache.getValue()) {
++            if (RuntimeCodeCache.Options.WriteableCodeCache.getValue() && !RuntimeCodeInfoAccess.isCodeMemoryPacked()) {
+                 UnsignedWord alignedAfterCodeOffset = UnsignedUtils.roundUp(Word.unsigned(codeSize), CommittedMemoryProvider.get().getGranularity());
+                 assert alignedAfterCodeOffset.belowOrEqual(codeAndDataMemorySize);
+ 
+@@ -216,7 +220,7 @@ public class RuntimeCodeInstaller extends AbstractRuntimeCodeInstaller {
+         }
+ 
+         // remove write access from code
+-        if (!RuntimeCodeCache.Options.WriteableCodeCache.getValue()) {
++        if (!RuntimeCodeCache.Options.WriteableCodeCache.getValue() && !RuntimeCodeInfoAccess.isCodeMemoryPacked()) {
+             makeCodeMemoryExecutableReadOnly(code, Word.unsigned(codeSize));
+         }
+ 
+diff --git a/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/GuestStagingDependencyBridge.java b/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/GuestStagingDependencyBridge.java
+index eef74042a43b694571c4c06d0097c3743d525f64..11c8e68289de47bcf897452096904fbbdec23b1e 100644
+--- a/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/GuestStagingDependencyBridge.java
++++ b/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/GuestStagingDependencyBridge.java
+@@ -420,6 +420,18 @@ public interface GuestStagingDependencyBridge {
+     /** Like {@link #getDeclaredFieldsWithClassFile}, for constructors. */
+     Constructor<?>[] getDeclaredConstructorsWithClassFile(DynamicHub hub, Supplier<Constructor<?>[]> image, boolean complete, boolean publicOnly);
+ 
++    /** The member classes of an image class: from its class file, unless the image registered them. */
++    Class<?>[] getDeclaredClassesWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete);
++
++    /** Like {@link #getDeclaredClassesWithClassFile}, for the nest members. */
++    Class<?>[] getNestMembersWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete);
++
++    /** Like {@link #getDeclaredClassesWithClassFile}, for the permitted subclasses. */
++    Class<?>[] getPermittedSubclassesWithClassFile(DynamicHub hub, Supplier<Class<?>[]> image, boolean complete);
++
++    /** Like {@link #getDeclaredClassesWithClassFile}, for the record components. */
++    RecordComponent[] getRecordComponentsWithClassFile(DynamicHub hub, Supplier<RecordComponent[]> image, boolean complete);
++
+     /** The declared annotations that the class file of an image class has, or {@code null}. */
+     Map<Class<? extends Annotation>, Annotation> parseClassFileAnnotations(Class<?> clazz);
+ 
+diff --git a/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/core/hub/DynamicHub.java b/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/core/hub/DynamicHub.java
+index 926eb1d05a2ef3a4debc3a703e84f25e3d468d9b..7dcb6dca3e8c9f40e40b2fe46b808305bfedd9da 100644
+--- a/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/core/hub/DynamicHub.java
++++ b/substratevm/src/com.oracle.svm.guest.staging/src/com/oracle/svm/guest/staging/core/hub/DynamicHub.java
+@@ -1918,7 +1918,8 @@ public final class DynamicHub implements AnnotatedElement, java.lang.reflect.Typ
+             return companion.reflectionMetadata.getRecordComponents(this, getLayerId());
+         }
+         int encodedReflectionMetadata = BuilderImageLayerBuildingSupport.buildingImageLayer() ? 0 : encodedReflectionMetadata();
+-        return GuestStagingDependencyBridge.singleton().getImageRecordComponents(this, encodedReflectionMetadata);
++        GuestStagingDependencyBridge bridge = GuestStagingDependencyBridge.singleton();
++        return bridge.getRecordComponentsWithClassFile(this, () -> bridge.getImageRecordComponents(this, encodedReflectionMetadata), isClassFlagSet(ALL_RECORD_COMPONENTS_FLAG));
+     }
+ 
+     public static RuntimeException recordsNotAvailable(DynamicHub declaringClass) {
+@@ -2454,10 +2455,8 @@ public final class DynamicHub implements AnnotatedElement, java.lang.reflect.Typ
+ 
+     @Substitute
+     private Class<?>[] getDeclaredClasses0() {
+-        if (hubMetadata() == null) {
+-            return new Class<?>[0];
+-        }
+-        return hubMetadata().getDeclaredClasses(this);
++        return GuestStagingDependencyBridge.singleton().getDeclaredClassesWithClassFile(this,
++                        () -> hubMetadata() == null ? new Class<?>[0] : hubMetadata().getDeclaredClasses(this), isClassFlagSet(ALL_DECLARED_CLASSES_FLAG));
+     }
+ 
+     // Retrieves the desired assertion status of the class from the VM
+@@ -2473,10 +2472,8 @@ public final class DynamicHub implements AnnotatedElement, java.lang.reflect.Typ
+     @Substitute
+     private Class<?>[] getNestMembers0() {
+         checkClassFlag(ALL_NEST_MEMBERS_FLAG, "getNestMembers");
+-        if (hubMetadata() == null) {
+-            return new Class<?>[]{DynamicHub.toClass(this)};
+-        }
+-        return hubMetadata().getNestMembers(this);
++        return GuestStagingDependencyBridge.singleton().getNestMembersWithClassFile(this,
++                        () -> hubMetadata() == null ? new Class<?>[]{DynamicHub.toClass(this)} : hubMetadata().getNestMembers(this), isClassFlagSet(ALL_NEST_MEMBERS_FLAG));
+     }
+ 
+     @Delete
+@@ -2565,10 +2562,8 @@ public final class DynamicHub implements AnnotatedElement, java.lang.reflect.Typ
+             return null;
+         }
+         checkClassFlag(ALL_PERMITTED_SUBCLASSES_FLAG, "getPermittedSubclasses");
+-        if (hubMetadata() == null) {
+-            return new Class<?>[0];
+-        }
+-        return hubMetadata().getPermittedSubClasses(this);
++        return GuestStagingDependencyBridge.singleton().getPermittedSubclassesWithClassFile(this,
++                        () -> hubMetadata() == null ? new Class<?>[0] : hubMetadata().getPermittedSubClasses(this), isClassFlagSet(ALL_PERMITTED_SUBCLASSES_FLAG));
+     }
+ 
+     @KeepOriginal
+diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
+index e71ae117d22cdec2ed4383724431c6076fd0ba1f..473bfa646b7a1cce94d9ef2f9389ea3436cc14fa 100644
+--- a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
++++ b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
+@@ -198,9 +198,10 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+ 
+     private static long computeJDKClassFileChecksum(AnalysisType type) {
+         Class<?> javaClass = OriginalClassProvider.getJavaClass(type);
+-        if (javaClass == null || javaClass.getClassLoader() != null && javaClass.getClassLoader() != ClassLoader.getPlatformClassLoader()) {
++        if (javaClass == null) {
+             return -1;
+         }
++        /* The application loader defines some modules of the JDK, such as jdk.compiler. */
+         Module module = javaClass.getModule();
+         if (!module.isNamed() || !isJDKModule(module.getName())) {
+             return -1;
+@@ -326,7 +327,8 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+             if (field.isPrivate()) {
+                 keptPrivateFields.incrementAndGet();
+             }
+-            if (field.isFinal()) {
++            /* Reflection and deserialization write final instance fields of the application. */
++            if (field.isFinal() && (field.isStatic() || !fromClassPath)) {
+                 access.registerAsAccessed(field, "accessible to classes loaded at run time");
+             } else {
+                 /* A loaded class may write it, so the image must not fold its value. */
+diff --git a/substratevm/src/com.oracle.svm.interpreter.hosted/src/com/oracle/svm/interpreter/hosted/BuildTimeInterpreterUniverse.java b/substratevm/src/com.oracle.svm.interpreter.hosted/src/com/oracle/svm/interpreter/hosted/BuildTimeInterpreterUniverse.java
+index 706b3f891b7cb714cd693f029f9deada17ea1b9f..0c78ece94797438f9856bd83dba4f45050f0a556 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.hosted/src/com/oracle/svm/interpreter/hosted/BuildTimeInterpreterUniverse.java
++++ b/substratevm/src/com.oracle.svm.interpreter.hosted/src/com/oracle/svm/interpreter/hosted/BuildTimeInterpreterUniverse.java
+@@ -1084,15 +1084,17 @@ public final class BuildTimeInterpreterUniverse {
+     }
+ 
+     /**
+-     * The analysis resolves no methods for a class that it never saw instantiated, so its dispatch
+-     * table names the slot targets, not the overrides that the class or its superclasses declare. Run-
+-     * time class loading can still allocate such a class, as frameworks do through method handles,
+-     * and then completes its hub's dispatch table from this one (see
+-     * {@code CremaSupportImpl.prepareInstantiationAtRunTime}). So each slot takes the most specific
++     * The analysis resolves no method that it did not see invoked, and none at all for a class that
++     * it never saw instantiated. The dispatch table then names the slot target, not the override
++     * that the class or its superclasses declare. Run-time class loading can still reach that
++     * override: it allocates the class, as frameworks do through method handles, and completes its
++     * hub's dispatch table from this one (see
++     * {@code CremaSupportImpl.prepareInstantiationAtRunTime}), or it loads a subclass, also of an
++     * abstract class, that inherits this table. So each slot takes the most specific
+      * implementation that the interpreter knows, also one that was never compiled: the interpreter
+      * runs its body from the class file.
+      */
+-    private static void resolveUninstantiatedVTable(InterpreterResolvedObjectType type, InterpreterResolvedJavaMethod[] vtable) {
++    private static void resolveOverrides(InterpreterResolvedObjectType type, InterpreterResolvedJavaMethod[] vtable) {
+         for (int i = 0; i < vtable.length; i++) {
+             InterpreterResolvedJavaMethod slot = vtable[i];
+             if (slot == null) {
+@@ -1129,7 +1131,7 @@ public final class BuildTimeInterpreterUniverse {
+         if (declared != null) {
+             for (InterpreterResolvedJavaMethod candidate : declared) {
+                 if (candidate.getSymbolicName() == slot.getSymbolicName() && candidate.getSymbolicSignature() == slot.getSymbolicSignature() && !candidate.isAbstract() &&
+-                                !candidate.isStatic() && !candidate.isPrivate()) {
++                                !candidate.isStatic() && !candidate.isPrivate() && (slot.isPublic() || slot.isProtected() || samePackage(candidate, slot))) {
+                     return candidate;
+                 }
+             }
+@@ -1137,6 +1139,13 @@ public final class BuildTimeInterpreterUniverse {
+         return null;
+     }
+ 
++    /** A package-private method is only overridden within its package. */
++    private static boolean samePackage(InterpreterResolvedJavaMethod first, InterpreterResolvedJavaMethod second) {
++        String a = first.getDeclaringClass().getName();
++        String b = second.getDeclaringClass().getName();
++        return a.lastIndexOf('/') == b.lastIndexOf('/') && a.regionMatches(0, b, 0, a.lastIndexOf('/') + 1);
++    }
++
+     public void mirrorSVMVTable(HostedType hostedType, Consumer<Object> rescanFieldInHeap) {
+         AnalysisType analysisType = hostedType.getWrapped();
+         InterpreterResolvedJavaType iType = getType(analysisType);
+@@ -1167,8 +1176,8 @@ public final class BuildTimeInterpreterUniverse {
+                 }
+                 iVTable[i] = method;
+             }
+-            if (RuntimeClassLoading.isSupported() && hostedType.isInstanceClass() && !hostedType.isAbstract() && !hostedType.isInstantiated()) {
+-                resolveUninstantiatedVTable(objectType, iVTable);
++            if (RuntimeClassLoading.isSupported() && hostedType.isInstanceClass()) {
++                resolveOverrides(objectType, iVTable);
+             }
+         }
+         objectType.setVtable(iVTable, hostedType.getInterpreterClassVTableLength());
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoOptions.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoOptions.java
+index b209c2b9de1faf153e56fe56944c6aab30d47cac..d0a419761c84b3f12f2b258b38fc8b0466643a68 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoOptions.java
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoOptions.java
+@@ -76,7 +76,14 @@ public class RistrettoOptions {
+     public static final RuntimeOptionKey<Boolean> JITEnableCompilation = new RuntimeOptionKey<>(true, Immutable);
+ 
+     @Option(help = "Number of invocations before compilation is triggered on a method.")//
+-    public static final RuntimeOptionKey<Integer> JITCompilerInvocationThreshold = new RuntimeOptionKey<>(1000);
++    public static final RuntimeOptionKey<Integer> JITCompilerInvocationThreshold = new RuntimeOptionKey<>(200);
++
++    @Option(help = "Compile methods quickly with the economy configuration first and recompile the hot ones with the optimizing configuration when compiler threads are idle. " +
++                    "Requires '-H:+JITUseDeoptimization'. Can only be configured during startup.")//
++    public static final RuntimeOptionKey<Boolean> JITTieredCompilation = new RuntimeOptionKey<>(true, Immutable);
++
++    @Option(help = "Number of invocations of economy code before a method is recompiled with the optimizing configuration.")//
++    public static final RuntimeOptionKey<Integer> JITCompilerSecondTierThreshold = new RuntimeOptionKey<>(5000, NON_NEGATIVE, null);
+ 
+     @Option(help = "Use on-stack replacement to enter runtime-compiled Ristretto code from interpreted loops. Can only be configured during startup.")//
+     public static final RuntimeOptionKey<Boolean> JITUseOnStackReplacement = new RuntimeOptionKey<>(true, Immutable);
+@@ -179,6 +186,11 @@ public class RistrettoOptions {
+         return compilationEnabled;
+     }
+ 
++    /** Returns whether methods are compiled with the economy configuration first. */
++    public static boolean useTieredCompilation() {
++        return useDeoptimization() && JITTieredCompilation.getValue();
++    }
++
+     /** Returns whether both compilation and OSR were enabled at startup. */
+     public static boolean useOSR() {
+         return useOSR;
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoUtils.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoUtils.java
+index 8df66572a720445c5f6547e75f7d786fbca285dd..f1fe242a85695022d63c8b746395f82972a187f9 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoUtils.java
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/RistrettoUtils.java
+@@ -76,6 +76,7 @@ import com.oracle.svm.interpreter.metadata.RuntimeLoadedClassHierarchy;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoGraphBuilderPhase;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoGraphBuilderPlugins;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoInstalledCode;
++import com.oracle.svm.interpreter.ristretto.compile.RistrettoInvocationCounterPhase;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoMethodHandleWithExceptionPlugin;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoNoDeoptPhase;
+ import com.oracle.svm.interpreter.ristretto.compile.RistrettoOnStackReplacementPhase;
+@@ -776,7 +777,15 @@ public class RistrettoUtils {
+                     boolean replay = profiles != null;
+                     GraphBuilderConfiguration configuration = RistrettoCompilationManager.getGraphBuilderConfiguration(options);
+                     PhaseSuite<HighTierContext> graphBuilderSuite = ristrettoGraphBuilderSuite(entryBCI, replay, configuration);
+-                    suites = preparePrivateSuitesForRistretto(RuntimeCompilationSupport.getMatchingSuitesForGraph(graph), options);
++                    /*
++                     * An interpreted loop that got hot is entered through OSR code, which stays in use until
++                     * the loop ends, so it is optimized at once.
++                     */
++                    boolean economy = entryBCI == INVOCATION_ENTRY_BCI && RistrettoOptions.useTieredCompilation() && !ristrettoMethod.isSecondTierRequested();
++                    if (economy) {
++                        graphBuilderSuite.appendPhase(new RistrettoInvocationCounterPhase(ristrettoMethod));
++                    }
++                    suites = preparePrivateSuitesForRistretto(economy ? RuntimeCompilationSupport.getFirstTierSuites() : RuntimeCompilationSupport.getMatchingSuitesForGraph(graph), options);
+                     if (TestingBackdoor.shouldRememberGraph()) {
+                         TestingBackdoor.installLastGraphThieves(suites, graph);
+                     }
+@@ -810,7 +819,7 @@ public class RistrettoUtils {
+                                     optimisticOpts,
+                                     null,
+                                     suites,
+-                                    lirSuites,
++                                    economy ? RuntimeCompilationSupport.getFirstTierLirSuites() : lirSuites,
+                                     result,
+                                     CompilationResultBuilderFactory.Default,
+                                     false));
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/compile/RistrettoInvocationCounterPhase.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/compile/RistrettoInvocationCounterPhase.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f4078287a40232a1a188e371a845adb54fc9c480
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/compile/RistrettoInvocationCounterPhase.java
+@@ -0,0 +1,79 @@
++/*
++ * Copyright (c) 2026, 2026, Oracle and/or its affiliates. All rights reserved.
++ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
++ *
++ * This code is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 2 only, as
++ * published by the Free Software Foundation.  Oracle designates this
++ * particular file as subject to the "Classpath" exception as provided
++ * by Oracle in the LICENSE file that accompanied this code.
++ *
++ * This code is distributed in the hope that it will be useful, but WITHOUT
++ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
++ * version 2 for more details (a copy is included in the LICENSE file that
++ * accompanied this code).
++ *
++ * You should have received a copy of the GNU General Public License version
++ * 2 along with this work; if not, write to the Free Software Foundation,
++ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
++ * or visit www.oracle.com if you need additional information or have any
++ * questions.
++ */
++package com.oracle.svm.interpreter.ristretto.compile;
++
++import java.util.Optional;
++
++import com.oracle.svm.shared.config.ObjectLayout;
++import com.oracle.svm.core.meta.SubstrateObjectConstant;
++import com.oracle.svm.interpreter.ristretto.meta.RistrettoMethod;
++
++import org.graalvm.word.LocationIdentity;
++
++import jdk.graal.compiler.core.common.memory.MemoryOrderMode;
++import jdk.graal.compiler.nodes.ConstantNode;
++import jdk.graal.compiler.nodes.GraphState;
++import jdk.graal.compiler.nodes.NamedLocationIdentity;
++import jdk.graal.compiler.nodes.StartNode;
++import jdk.graal.compiler.nodes.StructuredGraph;
++import jdk.graal.compiler.nodes.ValueNode;
++import jdk.graal.compiler.nodes.calc.AddNode;
++import jdk.graal.compiler.nodes.extended.RawLoadNode;
++import jdk.graal.compiler.nodes.extended.RawStoreNode;
++import jdk.graal.compiler.phases.BasePhase;
++import jdk.graal.compiler.phases.tiers.HighTierContext;
++import jdk.vm.ci.meta.JavaKind;
++
++/**
++ * Counts the calls of first-tier code. The compiler threads read the counters when they have
++ * nothing else to do and recompile the methods that turned out to be hot. Updates are not atomic:
++ * a lost one only delays the recompilation.
++ */
++public final class RistrettoInvocationCounterPhase extends BasePhase<HighTierContext> {
++    private static final LocationIdentity LOCATION = NamedLocationIdentity.mutable("RistrettoFirstTierInvocations");
++
++    private final RistrettoMethod method;
++
++    public RistrettoInvocationCounterPhase(RistrettoMethod method) {
++        this.method = method;
++    }
++
++    @Override
++    public Optional<NotApplicable> notApplicableTo(GraphState graphState) {
++        return ALWAYS_APPLICABLE;
++    }
++
++    @Override
++    protected void run(StructuredGraph graph, HighTierContext context) {
++        StartNode start = graph.start();
++        ValueNode holder = ConstantNode.forConstant(SubstrateObjectConstant.forObject(method.startCountingFirstTierInvocations()), context.getMetaAccess(), graph);
++        ValueNode offset = ConstantNode.forLong(ObjectLayout.singleton().getArrayBaseOffset(com.oracle.svm.espresso.classfile.JavaKind.Int), graph);
++        RawLoadNode load = graph.add(new RawLoadNode(holder, offset, JavaKind.Int, LOCATION));
++        ValueNode sum = graph.addOrUniqueWithInputs(AddNode.add(load, ConstantNode.forInt(1, graph)));
++        RawStoreNode store = graph.add(new RawStoreNode(holder, offset, sum, JavaKind.Int, LOCATION, false, MemoryOrderMode.PLAIN, start.stateAfter(), false));
++        graph.addAfterFixed(start, load);
++        graph.addAfterFixed(load, store);
++    }
++}
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/meta/RistrettoMethod.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/meta/RistrettoMethod.java
+index 182c2e5167d790eed6189ebd40da3ceafbec162b..a8298de901a561d3afa316c0093c104d7438c91e 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/meta/RistrettoMethod.java
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/meta/RistrettoMethod.java
+@@ -195,6 +195,11 @@ public final class RistrettoMethod extends SubstrateMethod {
+      */
+     private final InvokeLayoutTable deoptInvokeLayouts;
+ 
++    /** One element that first-tier code increments without synchronization, see RistrettoInvocationCounterPhase. */
++    private volatile int[] firstTierInvocations;
++    /** Set while the method is compiled, or has been compiled, with the optimizing configuration. */
++    private volatile boolean secondTierRequested;
++
+     private static final AtomicIntegerFieldUpdater<RistrettoMethod> COMPILATION_ATTEMPTS_UPDATER = AtomicIntegerFieldUpdater.newUpdater(RistrettoMethod.class, "compilationAttempts");
+ 
+     private static final VarHandle INVOCATION_COUNT_HANDLE = ReflectionUtil.unreflectField(RistrettoMethod.class, "invocationCount", MethodHandles.lookup());
+@@ -295,6 +300,7 @@ public final class RistrettoMethod extends SubstrateMethod {
+                 case RistrettoConstants.COMPILE_STATE_COMPILED:
+                     int nextState = compilationAttempts >= RistrettoConstants.COMPILE_STATE_MAX_ATTEMPTS ? RistrettoConstants.COMPILE_STATE_MAX_ATTEMPTS_REACHED
+                                     : RistrettoConstants.COMPILE_STATE_INTERPRETED;
++                    secondTierRequested = false;
+                     if (RistrettoProfileSupport.COMPILATION_STATE_UPDATER.compareAndSet(this, RistrettoConstants.COMPILE_STATE_COMPILED, nextState)) {
+                         RistrettoProfileSupport.trace(RistrettoOptions.JITTraceCompilationQueuing, "[Ristretto Method]Transitioned to state %s from COMPILED for %s%n", nextState, this);
+                         return;
+@@ -634,6 +640,46 @@ public final class RistrettoMethod extends SubstrateMethod {
+      * Failed submission preparation and background compilations must not leave the method stuck in
+      * {@code COMPILE_STATE_SUBMITTED}, otherwise profiling would stop permanently.
+      */
++    /** Called when first-tier code is compiled: the calls of older code do not count. */
++    public int[] startCountingFirstTierInvocations() {
++        int[] counter = new int[1];
++        firstTierInvocations = counter;
++        return counter;
++    }
++
++    public int getFirstTierInvocations() {
++        int[] counter = firstTierInvocations;
++        return counter == null ? 0 : counter[0];
++    }
++
++    public boolean isSecondTierRequested() {
++        return secondTierRequested;
++    }
++
++    /** Whether first-tier code is installed that nobody has started to replace. */
++    public boolean isFirstTierCodeInstalled() {
++        return !secondTierRequested && compilationState == RistrettoConstants.COMPILE_STATE_COMPILED && installedCode != null;
++    }
++
++    /** Called by a compiler thread before it creates the request that replaces first-tier code. */
++    public void requestSecondTier() {
++        secondTierRequested = true;
++    }
++
++    /**
++     * Replaces first-tier code by optimized code. Activations of the old code go on, it is not
++     * invalidated because that would deoptimize them.
++     */
++    public boolean tryPublishSecondTier(SubstrateInstalledCodeImpl code) {
++        synchronized (invocationPublicationLock) {
++            if (!code.isValid() || installedCode == null || compilationState != RistrettoConstants.COMPILE_STATE_COMPILED) {
++                return false;
++            }
++            INSTALLED_CODE_UPDATER.set(this, code);
++            return true;
++        }
++    }
++
+     public void onCompilationFailure() {
+         onCompilationFailure(null);
+     }
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationManager.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationManager.java
+index 0f0f70cbef9ac5467fca379d2661315d614b6f1e..9c24e0287b3f1f71bf5f9de226d3a2f60fa0aa51 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationManager.java
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationManager.java
+@@ -24,6 +24,7 @@
+  */
+ package com.oracle.svm.interpreter.ristretto.profile;
+ 
++import java.lang.ref.WeakReference;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.Iterator;
+@@ -40,6 +41,7 @@ import com.oracle.svm.guest.staging.log.Log;
+ import com.oracle.svm.guest.staging.option.RuntimeOptionValues;
+ import com.oracle.svm.interpreter.ristretto.RistrettoOptions;
+ import com.oracle.svm.interpreter.ristretto.RistrettoUtils;
++import com.oracle.svm.interpreter.ristretto.meta.RistrettoMethod;
+ 
+ import jdk.graal.compiler.core.CompilationWatchDog;
+ import jdk.graal.compiler.core.common.CompilationIdentifier;
+@@ -140,6 +142,10 @@ public final class RistrettoCompilationManager {
+     private static final VMCondition WORKERS_EXITED = new VMCondition(QUEUE_MUTEX, "workersExited");
+ 
+     private static final int MAX_QUEUED_REQUESTS_TO_REPORT = 5;
++    private static final long FIRST_HOT_METHOD_SEARCH_NANOS = TimeUnit.MILLISECONDS.toNanos(20);
++    private static final long LAST_HOT_METHOD_SEARCH_NANOS = TimeUnit.SECONDS.toNanos(2);
++    /** Bounds how long a newly queued method can wait behind the search. */
++    private static final int MAX_QUEUED_HOT_METHODS = 64;
+ 
+     private static final CompilationWatchDog.EventHandler COMPILATION_WATCH_DOG_EVENT_HANDLER = new CompilationWatchDog.EventHandler() {
+         @Override
+@@ -197,6 +203,9 @@ public final class RistrettoCompilationManager {
+      */
+     private final PriorityQueue<RistrettoCompilationRequest> compilationQueue;
+ 
++    /** Methods whose installed code counts its calls. Guarded by {@link #QUEUE_MUTEX}. */
++    private final List<WeakReference<RistrettoMethod>> firstTierMethods;
++
+     /**
+      * The platform threads that run the compilation queue.
+      */
+@@ -257,6 +266,7 @@ public final class RistrettoCompilationManager {
+         compilerThreads = new ArrayList<>(compilerThreadCount);
+         acceptingRequests = true;
+         compilationQueue = new PriorityQueue<>();
++        firstTierMethods = new ArrayList<>();
+         performedCompilations = Collections.synchronizedList(new ArrayList<>());
+         submittedRequests = new AtomicLong();
+         startedRequests = new AtomicLong();
+@@ -336,8 +346,15 @@ public final class RistrettoCompilationManager {
+     private RistrettoCompilationRequest takeCompilationRequest() {
+         Thread worker = Thread.currentThread();
+         try (var _ = QUEUE_MUTEX.lock()) {
++            long timeout = FIRST_HOT_METHOD_SEARCH_NANOS;
+             while (compilationQueue.isEmpty() && acceptingRequests && !worker.isInterrupted()) {
+-                QUEUE_CONDITION.block();
++                if (firstTierMethods.isEmpty()) {
++                    QUEUE_CONDITION.block();
++                } else if (!queueHotMethods()) {
++                    // An idle process must not wake up often.
++                    QUEUE_CONDITION.block(timeout);
++                    timeout = Math.min(timeout * 2, LAST_HOT_METHOD_SEARCH_NANOS);
++                }
+             }
+             if (!acceptingRequests || worker.isInterrupted()) {
+                 return null;
+@@ -349,6 +366,32 @@ public final class RistrettoCompilationManager {
+     /**
+      * Returns the number of queued compilation requests.
+      */
++    /** Queues a recompilation of the first-tier methods that were called often since they were compiled. */
++    private boolean queueHotMethods() {
++        assert QUEUE_MUTEX.isOwner();
++        int threshold = RistrettoOptions.JITCompilerSecondTierThreshold.getValue();
++        int kept = 0;
++        for (int i = 0; i < firstTierMethods.size(); i++) {
++            WeakReference<RistrettoMethod> reference = firstTierMethods.get(i);
++            RistrettoMethod method = reference.get();
++            if (method == null || !method.isFirstTierCodeInstalled()) {
++                continue;
++            }
++            if (method.getFirstTierInvocations() > threshold && compilationQueue.size() < MAX_QUEUED_HOT_METHODS) {
++                method.requestSecondTier();
++                compilationQueue.add(new RistrettoCompilationRequest(method, RistrettoCompilationRequest.SECOND_TIER_COMPILATION_PRIORITY));
++                continue;
++            }
++            firstTierMethods.set(kept++, reference);
++        }
++        firstTierMethods.subList(kept, firstTierMethods.size()).clear();
++        if (compilationQueue.isEmpty()) {
++            return false;
++        }
++        QUEUE_CONDITION.broadcast();
++        return true;
++    }
++
+     private int compilationQueueSize() {
+         try (var _ = QUEUE_MUTEX.lock()) {
+             return compilationQueue.size();
+@@ -369,6 +412,11 @@ public final class RistrettoCompilationManager {
+         try {
+             if (task.call() != null) {
+                 RistrettoDiagnostics.SuccessfulCompiles.incrementAndGet();
++                if (RistrettoOptions.useTieredCompilation() && !task.isOSR() && !task.isSecondTier()) {
++                    try (var _ = QUEUE_MUTEX.lock()) {
++                        firstTierMethods.add(new WeakReference<>(task.getRMethod()));
++                    }
++                }
+             }
+         } catch (Throwable e) {
+             RistrettoProfileSupport.trace(RistrettoOptions.JITTraceCompilation, "[Ristretto Compiler]Compiler saw exception %s %s", Thread.currentThread(), e.getMessage());
+diff --git a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationRequest.java b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationRequest.java
+index bb3967a0b74275a0da36a584e49db8cc1e88decc..065415da2866f7dd148d9e642ef96373f66ddf12 100644
+--- a/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationRequest.java
++++ b/substratevm/src/com.oracle.svm.interpreter.ristretto/src/com/oracle/svm/interpreter/ristretto/profile/RistrettoCompilationRequest.java
+@@ -60,6 +60,9 @@ public class RistrettoCompilationRequest implements Comparable<RistrettoCompilat
+      */
+     public static final int DEFAULT_OSR_COMPILATION_PRIORITY = 50;
+ 
++    /** Recompilations wait until every interpreted method in the queue has code. */
++    public static final int SECOND_TIER_COMPILATION_PRIORITY = 200;
++
+     /**
+      * Ristretto method whose bytecodes or OSR entry graph will be compiled.
+      */
+@@ -180,6 +183,9 @@ public class RistrettoCompilationRequest implements Comparable<RistrettoCompilat
+ 
+     /** Performs the actual invocation- or OSR-state publication after final assumption attachment. */
+     protected boolean publishCompiledCode(SubstrateInstalledCodeImpl code, boolean installCode) {
++        if (isSecondTier()) {
++            return installCode && rMethod.tryPublishSecondTier(code);
++        }
+         if (isOSR()) {
+             return rMethod.tryPublishOSRCompilation(entryBCI, osrCompilationRequestId, code, installCode);
+         }
+@@ -199,6 +205,10 @@ public class RistrettoCompilationRequest implements Comparable<RistrettoCompilat
+         return rMethod;
+     }
+ 
++    public boolean isSecondTier() {
++        return priority == SECOND_TIER_COMPILATION_PRIORITY;
++    }
++
+     public boolean isOSR() {
+         return entryBCI != RistrettoUtils.INVOCATION_ENTRY_BCI;
+     }
+@@ -299,6 +309,9 @@ public class RistrettoCompilationRequest implements Comparable<RistrettoCompilat
+      * Records a Graal bailout that declared this request non-retryable.
+      */
+     private void onPermanentBailout() {
++        if (isSecondTier()) {
++            return; // the first-tier code stays
++        }
+         if (isOSR()) {
+             rMethod.onOSRPermanentCompilationFailure(entryBCI, osrCompilationRequestId);
+         } else {
+@@ -310,6 +323,9 @@ public class RistrettoCompilationRequest implements Comparable<RistrettoCompilat
+      * Records a retryable compilation failure for this request.
+      */
+     private void onCompilationFailure() {
++        if (isSecondTier()) {
++            return; // the first-tier code stays
++        }
+         if (isOSR()) {
+             rMethod.onOSRCompilationFailure(entryBCI, osrCompilationRequestId);
+         } else {
+diff --git a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileMethodBodies.java b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileMethodBodies.java
+index dc786b388217cd779a5778cc97dcd23f328f80c3..f413e68efce7b3b91e8614b3a98b2505bfa04fc7 100644
+--- a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileMethodBodies.java
++++ b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileMethodBodies.java
+@@ -230,7 +230,7 @@ public final class ClassFileMethodBodies {
+         if (crc.getValue() != type.getJDKClassFileChecksum()) {
+             if (!warnedAboutOtherJDK) {
+                 warnedAboutOtherJDK = true;
+-                Log.log().string("The class file of ").string(javaClass.getName()).string(" in java.home ").string(System.getProperty("java.home"))
++                Log.log().string("The class file of ").string(javaClass.getName()).string(" in the JDK ").string(JRTSupport.classFileHome())
+                                 .string(" differs from the one that the image was built from, so its methods that the image has no code for cannot run. Run with the java.home of the JDK that built the image.")
+                                 .newline();
+             }
+@@ -261,11 +261,11 @@ public final class ClassFileMethodBodies {
+             return "the image substitutes the method";
+         }
+         if (type.hasJDKClassFile()) {
+-            if (System.getProperty("java.home") == null) {
++            if (JRTSupport.classFileHome() == null) {
+                 return "java.home is not set, so the class files of the JDK cannot be read";
+             }
+             if (parsedClass(type) == null) {
+-                return "the lib/modules file of java.home " + System.getProperty("java.home") + " lacks the class file or has another one than the JDK that built the image";
++                return "the lib/modules file of the JDK " + JRTSupport.classFileHome() + " lacks the class file or has another one than the JDK that built the image";
+             }
+             return "the class file in java.home has no such method with code";
+         }
+diff --git a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileReflection.java b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileReflection.java
+index 4f3df303989012a7eb73ebdec4247139116e1e99..0230c70abc1a92fc1682575cab11fa1ab2815752 100644
+--- a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileReflection.java
++++ b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/ClassFileReflection.java
+@@ -32,6 +32,7 @@ import java.lang.reflect.Executable;
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
+ import java.lang.reflect.Modifier;
++import java.lang.reflect.RecordComponent;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.Set;
+@@ -50,7 +51,13 @@ import com.oracle.svm.espresso.classfile.attributes.Attribute;
+ import com.oracle.svm.espresso.classfile.attributes.AttributedElement;
+ import com.oracle.svm.espresso.classfile.attributes.CodeAttribute;
+ import com.oracle.svm.espresso.classfile.attributes.ExceptionsAttribute;
++import com.oracle.svm.espresso.classfile.attributes.InnerClassesAttribute;
+ import com.oracle.svm.espresso.classfile.attributes.MethodParametersAttribute;
++import com.oracle.svm.espresso.classfile.attributes.NestHostAttribute;
++import com.oracle.svm.espresso.classfile.attributes.NestMembersAttribute;
++import com.oracle.svm.espresso.classfile.attributes.PermittedSubclassesAttribute;
++import com.oracle.svm.espresso.classfile.attributes.RecordAttribute;
++import com.oracle.svm.espresso.classfile.attributes.RecordAttribute.RecordComponentInfo;
+ import com.oracle.svm.espresso.classfile.attributes.SignatureAttribute;
+ import com.oracle.svm.espresso.classfile.descriptors.Name;
+ import com.oracle.svm.espresso.classfile.descriptors.ParserSymbols.ParserNames;
+@@ -202,6 +209,89 @@ final class ClassFileReflection {
+         return result.toArray(new Constructor<?>[0]);
+     }
+ 
++    static Class<?>[] declaredClasses(DynamicHub hub) {
++        ClassFileMethodBodies.ParsedClass parsed = parsedClass(hub);
++        if (parsed == null) {
++            return null;
++        }
++        InterpreterResolvedObjectType type = (InterpreterResolvedObjectType) DynamicHubUtils.getInterpreterType(hub);
++        ArrayList<Class<?>> result = new ArrayList<>();
++        InnerClassesAttribute innerClasses = attribute(parsed, InnerClassesAttribute.class);
++        if (innerClasses != null) {
++            for (int i = 0; i < innerClasses.entryCount(); i++) {
++                InnerClassesAttribute.Entry entry = innerClasses.entryAt(i);
++                /* Local and anonymous classes have no outer class here. */
++                if (entry.innerClassIndex != 0 && entry.outerClassIndex != 0 && parsed.pool().className(entry.outerClassIndex) == type.getSymbolicName()) {
++                    result.add(classAt(parsed, entry.innerClassIndex, type));
++                }
++            }
++        }
++        return result.toArray(new Class<?>[0]);
++    }
++
++    static Class<?>[] nestMembers(DynamicHub hub) {
++        ClassFileMethodBodies.ParsedClass parsed = parsedClass(hub);
++        if (parsed == null || attribute(parsed, NestHostAttribute.class) != null) {
++            return null;
++        }
++        InterpreterResolvedObjectType type = (InterpreterResolvedObjectType) DynamicHubUtils.getInterpreterType(hub);
++        ArrayList<Class<?>> result = new ArrayList<>();
++        result.add(DynamicHub.toClass(hub));
++        NestMembersAttribute members = attribute(parsed, NestMembersAttribute.class);
++        if (members != null) {
++            for (int classIndex : members.getClasses()) {
++                result.add(classAt(parsed, classIndex, type));
++            }
++        }
++        return result.toArray(new Class<?>[0]);
++    }
++
++    static Class<?>[] permittedSubclasses(DynamicHub hub) {
++        ClassFileMethodBodies.ParsedClass parsed = parsedClass(hub);
++        if (parsed == null) {
++            return null;
++        }
++        InterpreterResolvedObjectType type = (InterpreterResolvedObjectType) DynamicHubUtils.getInterpreterType(hub);
++        ArrayList<Class<?>> result = new ArrayList<>();
++        PermittedSubclassesAttribute permitted = attribute(parsed, PermittedSubclassesAttribute.class);
++        if (permitted != null) {
++            for (char classIndex : permitted.getClasses()) {
++                result.add(classAt(parsed, classIndex, type));
++            }
++        }
++        return result.toArray(new Class<?>[0]);
++    }
++
++    @SuppressWarnings("unchecked")
++    static RecordComponent[] recordComponents(DynamicHub hub) {
++        ClassFileMethodBodies.ParsedClass parsed = parsedClass(hub);
++        RecordAttribute components = parsed == null ? null : attribute(parsed, RecordAttribute.class);
++        if (components == null) {
++            return null;
++        }
++        InterpreterResolvedObjectType type = (InterpreterResolvedObjectType) DynamicHubUtils.getInterpreterType(hub);
++        ArrayList<RecordComponent> result = new ArrayList<>();
++        for (RecordComponentInfo component : components.getComponents()) {
++            String name = parsed.pool().utf8At(component.getNameIndex(), "record component name").toString().intern();
++            Class<?> componentType = resolve((Symbol<Type>) parsed.pool().utf8At(component.getDescriptorIndex(), "record component descriptor"), type);
++            result.add(ReflectionObjectFactory.newRecordComponent(DynamicHub.toClass(hub), name, componentType, signature(component, parsed.pool()), null, null));
++        }
++        return result.toArray(new RecordComponent[0]);
++    }
++
++    private static Class<?> classAt(ClassFileMethodBodies.ParsedClass parsed, int classIndex, InterpreterResolvedObjectType accessingClass) {
++        return resolve(SymbolsSupport.getTypes().fromClassNameEntry(parsed.pool().className(classIndex)), accessingClass);
++    }
++
++    private static <T extends Attribute> T attribute(ClassFileMethodBodies.ParsedClass parsed, Class<T> kind) {
++        for (Attribute attribute : parsed.parsed().getAttributes()) {
++            if (kind.isInstance(attribute)) {
++                return kind.cast(attribute);
++            }
++        }
++        return null;
++    }
++
+     /**
+      * Returns an accessor that invokes a method or constructor of an image class through the
+      * interpreter, for an executable that the image registered for queries only. Returns null if the
+diff --git a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/CremaSupportImpl.java b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/CremaSupportImpl.java
+index 468736b15705117c2f25306acf72d8faac5196d4..789122e7ee81c893ebc1cfa6615db42a12e40541 100644
+--- a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/CremaSupportImpl.java
++++ b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/CremaSupportImpl.java
+@@ -63,6 +63,7 @@ import java.lang.reflect.Constructor;
+ import java.lang.reflect.Executable;
+ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
++import java.lang.reflect.RecordComponent;
+ import java.lang.reflect.Modifier;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+@@ -1937,6 +1938,26 @@ public class CremaSupportImpl implements CremaSupport {
+         return ClassFileReflection.declaredConstructors(hub);
+     }
+ 
++    @Override
++    public Class<?>[] getClassFileDeclaredClasses(DynamicHub hub) {
++        return ClassFileReflection.declaredClasses(hub);
++    }
++
++    @Override
++    public Class<?>[] getClassFileNestMembers(DynamicHub hub) {
++        return ClassFileReflection.nestMembers(hub);
++    }
++
++    @Override
++    public Class<?>[] getClassFilePermittedSubclasses(DynamicHub hub) {
++        return ClassFileReflection.permittedSubclasses(hub);
++    }
++
++    @Override
++    public RecordComponent[] getClassFileRecordComponents(DynamicHub hub) {
++        return ClassFileReflection.recordComponents(hub);
++    }
++
+     @Override
+     public Object getInterpretedAccessor(Executable executable) {
+         return ClassFileReflection.accessor(executable);

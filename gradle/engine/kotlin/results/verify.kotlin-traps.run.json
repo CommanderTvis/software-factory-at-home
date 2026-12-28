@@ -1,0 +1,55 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T20:20Z",
+      "command": "mise run gradle:kotlin:verify -- --subject kotlin-traps --steps 10 --seed 1",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "gradle-engine/verify.cs": "fa6f059e30f518e98293991484fc547684c66ad7",
+        "gradle-engine/verify.json": "be76f701b4bb8cedda8ed66cbf0c1781a0b8b09a",
+        "gradle-engine/bugs.json": "0ad4715854cb5c8a984e2dda30fca0f84c78c570",
+        "gradle-engine/sample": "2d02998b55353e1751a8f76fc0400d7b1b7d85fd",
+        "gradle-engine/lib": "1c696d2db5a705ce76ab872038f8e275e1067ac6",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/patches": "0d95c63e45524f74701024d8fc7b7bdf3fe71566",
+        "gradle-engine/java": "1a94a583f0a3fb39c8408281f718b187e7169dd5",
+        "gradle-engine/plugins": "dab949c9643b49d848697ed061cf7afb474ecb25",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "931aad3b86f9b18a0c688f4bb5ad133ec2376abf",
+        "src": "79ee4da9354eeb0472af6df8b7f582129eb70e38",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35",
+        "gradle-engine/kotlin/lib": "4ea823a2c6cf3f8994a9943783dfef9e92f53372",
+        "gradle-engine/kotlin/verify.json": "fa3615391108be00618d3b37d2207a7f1a2a2872",
+        "gradle-engine/kotlin/bugs.json": "5856d4427bcdd2e6129d2dba4336297a27b90d6f",
+        "gradle-engine/kotlin/sample": "e6f8e7aa024433ce27ec6dfd8aed304d4eabb302",
+        "gradle-engine/kotlin/plugins": "f0ed0d4215a9d9674470bffdfe7460a9f05c83a8",
+        "gradle-engine/kotlin/older": "6738e8e868954c1b91bdfed6bc3d8fb3454e7e1e"
+      },
+      "sources": {
+        "kotlin-traps": "gradle-engine/kotlin/sample"
+      },
+      "program": {
+        "gradle-engine/kotlin/lib/Edits.cs": "0fecd23661543e69122a82f9fe9dfeee2d7d89a3",
+        "gradle-engine/lib/Runner.cs": "d7ab6407b988d26e1d19ae3acb294415b9d30760",
+        "gradle-engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle-engine/lib/Work.cs": "2d3e030041e62e9bd3910f655011586bf87bbd11",
+        "gradle-engine/verify.cs": "fa6f059e30f518e98293991484fc547684c66ad7",
+        "kotlin/lib/Box.cs": "740cb9dd3bf8b18fa40f95204c11547c6a1e7a9f",
+        "scripts/lib/Host.cs": "497af1a044e19da2700b8d179fc41e06cdcb37c1",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "gradle": "9.9.4",
+      "tasks": "classes test",
+      "steps": "10",
+      "seed": "1"
+    }
+  ],
+  "files": {
+    "verify.kotlin-traps.tsv": "3a00fef2bcc302d7a516207280e03663dc614c9d0553935ad44bbe1367d27ffa"
+  }
+}

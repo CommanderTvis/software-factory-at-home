@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+detekt	1	feature	first build	0	43	8	0	calculated	4857	0	0	0	82.33	105.63	
+detekt	2	fix-2	first build with a built neighbour	0	0	34	0	reused	4857	0	0	0	1.28	35.09	
+detekt	3	main	first build with built neighbours	0	3	46	2	calculated	4856	0	0	0	3.76	32.05	
+detekt	4	main	new class Sfah0	0	28	0	6	reused	4858	0	0	0	4.56	24.73	
+detekt	5	feature	comment in detekt-api/build.gradle.kts	0	1	0	50	calculated	4857	0	0	0	2.68	27.33	
+detekt	6	main	the same files as in feature	0	1	28	22	calculated	4856	0	0	0	3.09	24.20	
+detekt	7	main	comment in detekt-api/build.gradle.kts	0	1	0	50	calculated	4856	0	0	0	7.08	26.08	
+detekt	8	feature	a syntax error	1	1	0	6	reused	0	0	0	0	1.63	10.06	
+detekt	9	feature	the error is taken back	0	0	0	34	reused	4857	0	0	0	0.56	18.00	
+detekt	10	fix-2	comment in detekt-api/src/main/kotlin/dev/detekt/api/Config.kt	0	1	0	33	reused	4857	0	0	0	1.39	18.37	
+detekt	11	main	the same files as in fix-2	0	0	1	33	reused	4856	0	0	0	0.46	18.20	
+detekt	12	fix-2	detekt-rules-style/build/classes/kotlin/main/dev/detekt/rules/style/StyleGuideProvider$instance$17.class is deleted	0	0	1	33	reused	4857	0	0	0	0.67	18.27	
+detekt	13	fix-2	comment in detekt-api/build.gradle.kts	0	4	11	36	calculated	4857	0	0	0	4.92	21.42	
+detekt	14	fix-2	all edits are taken back	0	0	1	33	reused	4857	0	0	0	0.68	16.47	
+detekt	15	main	new class Sfah9	0	28	0	6	reused	4858	0	0	0	3.63	16.77	
+detekt	16	fix-2	the same files as in main	0	0	28	6	reused	4859	0	0	0	0.71	15.93	

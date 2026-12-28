@@ -1,0 +1,144 @@
+project	setup	case	round	step	part	class	seconds
+java	stock	edit	1	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.407
+java	stock	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.833
+java	stock	edit	1	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.697
+java	stock	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.673
+java	stock	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.619
+java	stock	edit	1	1	client and connection		0.589
+java	stock	edit	1	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.349
+java	stock	edit	1	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.163
+java	stock	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.122
+java	stock	edit	1	1	configuration		0.058
+java	stock	edit	1	1	end of the build		0.016
+java	stock	edit	1	1	between tasks		0.007
+java	stock	edit	1	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+java	stock	edit	1	1	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
+java	stock	edit	1	1	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	stock	edit	1	1	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	1	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.543
+java	stock	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.961
+java	stock	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	0.714
+java	stock	edit	1	2	client and connection		0.672
+java	stock	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.631
+java	stock	edit	1	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.589
+java	stock	edit	1	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.351
+java	stock	edit	1	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.191
+java	stock	edit	1	2	configuration		0.089
+java	stock	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.076
+java	stock	edit	1	2	end of the build		0.020
+java	stock	edit	1	2	between tasks		0.008
+java	stock	edit	1	2	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.006
+java	stock	edit	1	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+java	stock	edit	1	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	stock	edit	1	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	1	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.376
+java	stock	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.889
+java	stock	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.748
+java	stock	edit	1	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.706
+java	stock	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	0.673
+java	stock	edit	1	3	client and connection		0.672
+java	stock	edit	1	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.321
+java	stock	edit	1	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.183
+java	stock	edit	1	3	configuration		0.099
+java	stock	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.072
+java	stock	edit	1	3	end of the build		0.019
+java	stock	edit	1	3	between tasks		0.009
+java	stock	edit	1	3	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.008
+java	stock	edit	1	3	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+java	stock	edit	1	3	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	1	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	3	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.244
+java	stock	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.866
+java	stock	edit	1	4	client and connection		0.715
+java	stock	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.638
+java	stock	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.630
+java	stock	edit	1	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.618
+java	stock	edit	1	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.294
+java	stock	edit	1	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.194
+java	stock	edit	1	4	configuration		0.064
+java	stock	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.057
+java	stock	edit	1	4	end of the build		0.014
+java	stock	edit	1	4	between tasks		0.008
+java	stock	edit	1	4	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
+java	stock	edit	1	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	stock	edit	1	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+java	stock	edit	1	4	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	1	4	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	1	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	9.324
+java	stock	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	1.083
+java	stock	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	0.844
+java	stock	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.803
+java	stock	edit	2	1	client and connection		0.740
+java	stock	edit	2	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.701
+java	stock	edit	2	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.397
+java	stock	edit	2	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.211
+java	stock	edit	2	1	configuration		0.082
+java	stock	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.068
+java	stock	edit	2	1	end of the build		0.016
+java	stock	edit	2	1	between tasks		0.011
+java	stock	edit	2	1	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.006
+java	stock	edit	2	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+java	stock	edit	2	1	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	2	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	1	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	9.004
+java	stock	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.965
+java	stock	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	0.820
+java	stock	edit	2	2	client and connection		0.820
+java	stock	edit	2	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.737
+java	stock	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.729
+java	stock	edit	2	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.384
+java	stock	edit	2	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.228
+java	stock	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.090
+java	stock	edit	2	2	configuration		0.083
+java	stock	edit	2	2	end of the build		0.025
+java	stock	edit	2	2	between tasks		0.010
+java	stock	edit	2	2	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.008
+java	stock	edit	2	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+java	stock	edit	2	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+java	stock	edit	2	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	stock	edit	2	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	2	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.913
+java	stock	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	1.066
+java	stock	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	0.870
+java	stock	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.819
+java	stock	edit	2	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.805
+java	stock	edit	2	3	client and connection		0.670
+java	stock	edit	2	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.384
+java	stock	edit	2	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.177
+java	stock	edit	2	3	configuration		0.079
+java	stock	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.076
+java	stock	edit	2	3	end of the build		0.025
+java	stock	edit	2	3	between tasks		0.009
+java	stock	edit	2	3	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.007
+java	stock	edit	2	3	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+java	stock	edit	2	3	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+java	stock	edit	2	3	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.002
+java	stock	edit	2	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	stock	edit	2	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	9.341
+java	stock	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	1.117
+java	stock	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	0.876
+java	stock	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.786
+java	stock	edit	2	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.742
+java	stock	edit	2	4	client and connection		0.706
+java	stock	edit	2	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.432
+java	stock	edit	2	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.168
+java	stock	edit	2	4	configuration		0.073
+java	stock	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.061
+java	stock	edit	2	4	end of the build		0.016
+java	stock	edit	2	4	between tasks		0.008
+java	stock	edit	2	4	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.007
+java	stock	edit	2	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+java	stock	edit	2	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	4	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	stock	edit	2	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	stock	edit	2	4	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001

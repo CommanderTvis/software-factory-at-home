@@ -128,9 +128,12 @@ pub fn switch(is_removed: bool) -> io::Result<ExitCode> {
     } else {
         "dotnet"
     });
-    match fs::remove_file(&link) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
+    let gradle = ["gradle", "java"].map(|name| folder.join(name));
+    for link in gradle.iter().chain([&link]) {
+        match fs::remove_file(link) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
     if is_removed {
         return Ok(ExitCode::SUCCESS);
@@ -142,7 +145,22 @@ pub fn switch(is_removed: bool) -> io::Result<ExitCode> {
     }
     paths::private_dir(&folder)?;
     #[cfg(unix)]
-    std::os::unix::fs::symlink(paths::program()?, &link)?;
+    {
+        use std::os::unix::fs::symlink;
+        let program = paths::program()?;
+        symlink(&program, &link)?;
+        // `./gradlew` запускает java из PATH, поэтому без ссылки с этим именем движок его не увидит.
+        if !crate::gradle::covered().is_empty() {
+            for link in &gradle {
+                symlink(&program, link)?;
+            }
+            if env::var_os("JAVA_HOME").is_some_and(|home| !home.is_empty()) {
+                eprintln!(
+                    "sfah: JAVA_HOME is set, so ./gradlew does not look for java in PATH: call `sfah gradle` instead, or unset JAVA_HOME and put its bin folder into PATH"
+                );
+            }
+        }
+    }
     #[cfg(not(unix))]
     fs::copy(paths::program()?, &link)?;
     if cfg!(windows) {

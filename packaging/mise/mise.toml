@@ -7,3 +7,5 @@ dotnet = "11.0.100"
 # Папка с программой dotnet из sfah: она первая в PATH, а настоящий dotnet идёт за ней.
 # Перед первой сборкой один раз: sfah front
 _.path = ["{{env.HOME}}/.sfah/front"]
+# Проекту на Gradle: закрепите его JDK в [tools] и раскомментируйте строку. Без JAVA_HOME ./gradlew берёт java из PATH, то есть из папки выше.
+# JAVA_HOME = false

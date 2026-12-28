@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T11:12Z",
+      "command": "mise run native-gradle:soak -- --project boot --setup image --builds 55 --reconfigure 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "native-gradle/soak.cs": "2db5739d8088baa77be64dc2ff36adfb8a2ba8d2",
+        "native-gradle/lib": "f1939e497b1e8f4df1130de30ad0faff158bde2f",
+        "native-gradle/pins.json": "3b3573d646ba31224e6a8996108a162db06cf56a",
+        "native-gradle/projects.json": "f728852364fbbcedd54e60c310756d206399594f",
+        "native-gradle/patches": "9bec302472d84f73d4916517b897309ef31ff14f",
+        "native-gradle/java": "ef76ca317af0c6a83219e06e0ba09b58903ed3af",
+        "native-gradle/build": "a5a59ceea32f8d8bc5d35d80dda29098feea9c79",
+        "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "boot": "https://github.com/spring-petclinic/spring-petclinic-kotlin@a2a84574c73051783dbe6ef8dc02490a47ebc0c0"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "builds": "55",
+      "reconfigure_every": "5"
+    }
+  ],
+  "files": {
+    "soak.boot.image.tsv": "526b3a970d1514e98361b35e4a966c00fc495fa626ba00d7339e61c41e0de752"
+  }
+}

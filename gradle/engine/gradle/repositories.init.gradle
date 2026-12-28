@@ -1,0 +1,35 @@
+// Maven Central через публичное зеркало Google: сам Central отвечает 429 на общие адреса облачных машин.
+// Подключается и при загрузке, и при замере, одинаково у стока и у движка: кэш зависимостей Gradle помнит, из какого репозитория взят файл.
+// Отличие от kotlin/gradle/repositories.init.gradle: портал плагинов отсылает на Central и из репозиториев самих проектов,
+// поэтому зеркало встаёт перед порталом везде, где портал назван.
+def central = 'https://maven-central.storage-download.googleapis.com/maven2/'
+// Портал отсылает на Central и за тем, что лежит только у Google. Там этого нет, но вместо 404 приходит 429.
+def onlyAtGoogle = ['com.android', 'androidx']
+def fix = { container ->
+    container.all { repository ->
+        if (!(repository instanceof MavenArtifactRepository) || repository.url == null) return
+        if (repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org'])
+            repository.url = central
+        else if (repository.url.host == 'plugins.gradle.org') {
+            repository.mavenContent { releasesOnly() }
+            onlyAtGoogle.each { repository.content { content -> content.excludeGroupAndSubgroups(it) } }
+            if (!container.any { it.name == 'sfahCentral' })
+                container.addFirst(container.maven { name = 'sfahCentral'; url = central }.tap { container.remove(it) })
+        }
+    }
+}
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = central }
+        gradlePluginPortal()
+        google()
+    }
+    fix(settings.pluginManagement.repositories)
+    settings.dependencyResolutionManagement.repositories { maven { url = central } }
+    fix(settings.dependencyResolutionManagement.repositories)
+    fix(settings.buildscript.repositories)
+}
+beforeProject { project ->
+    fix(project.repositories)
+    fix(project.buildscript.repositories)
+}

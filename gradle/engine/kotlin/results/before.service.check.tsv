@@ -1,0 +1,10 @@
+project	setup	round	case	number	seconds	cpu_s	peak_pss_mb
+service	check	1	first	1	60.1	184.9	1667.9
+service	check	1	warming	1	1.186	3.930	1723.3
+service	check	1	warming	2	0.934	3.036	1723.4
+service	check	1	edit	1	0.806	2.443	1673.5
+service	check	1	edit	2	0.759	2.217	1702.2
+service	check	1	edit	3	0.755	1.888	1718.2
+service	check	1	new-worktree	1	0.753	1.866	1728.6
+service	check	1	new-worktree	2	0.706	1.681	1742.7
+service	check	1	new-worktree	3	0.777	1.702	1752.6

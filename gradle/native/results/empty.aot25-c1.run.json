@@ -1,0 +1,36 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T17:33Z",
+      "command": "mise run native-gradle:measure -- --project empty --runs 3 --warm 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "native-gradle/measure.cs": "584586e8910219f1f092adf12be282f459ca80c3",
+        "native-gradle/lib": "4d15e00406f4b75273802a97a12c414b4a19acc2",
+        "native-gradle/pins.json": "780acaf12889d853d55781aaaf459a47225c8a3f",
+        "native-gradle/projects.json": "d5a08cdf45b0953daad45df12d2f7e770a1e5fbd",
+        "native-gradle/samples": "1a85a8a7cf0106f0595c96e882867f1041556d40",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "kotlin/gradle": "e0480cbdaad1a4a23d7253485f04a44fe65252a2",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "empty": "native-gradle/samples/empty"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "runs": "3",
+      "warm_repeats": "5",
+      "memory_limit_gb": "14",
+      "aot_cache_mb": "99"
+    }
+  ],
+  "files": {
+    "empty.aot25-c1.tsv": "e2b2c1d71e867714a2d5231836779b4791bca327828b5c334a3ac040e071d42e"
+  }
+}

@@ -1,0 +1,51 @@
+import com.oracle.svm.guest.staging.ArgsSupport;
+import com.oracle.svm.guest.staging.jdk.RuntimeSupport;
+import org.gradle.internal.classloader.LauncherClassLoader;
+import org.gradle.launcher.NativeMain;
+
+import java.io.File;
+import java.util.Arrays;
+
+/**
+ * Установка находится по пути самой программы: <установка>/bin/gradle. Из jar установки образ берёт классы и тела методов,
+ * которых в нём нет, из <установка>/jdk — классы JDK. Всё это нужно раньше main.
+ */
+final class HomeHook implements RuntimeSupport.Hook {
+    @Override
+    public void execute(boolean isFirstIsolate) {
+        if (System.getProperty("org.gradle.native.home") == null) {
+            String program = ProcessHandle.current().info().command().orElseThrow();
+            System.setProperty("org.gradle.native.home", new File(program).getParentFile().getParent());
+        }
+        String home = System.getProperty("org.gradle.native.home");
+        System.setProperty("org.gradle.native.id", Long.toString(new File(home, "bin/gradle").lastModified(), 36));
+        System.setProperty("org.graalvm.nativeimage.classFileHome", home + "/jdk");
+        if (System.getProperty("java.home") == null) {
+            System.setProperty("java.home", home + "/jdk");
+        }
+        StringBuilder path = new StringBuilder();
+        for (String folder : new String[]{"/lib/native", "/lib", "/lib/plugins"}) {
+            String[] names = new File(home + folder).list((directory, name) -> name.endsWith(".jar"));
+            if (names == null) {
+                continue;
+            }
+            Arrays.sort(names);
+            for (String name : names) {
+                path.append(path.isEmpty() ? "" : File.pathSeparator).append(home).append(folder).append('/').append(name);
+            }
+        }
+        System.setProperty("java.class.path", path.toString());
+        System.setProperty("java.system.class.loader", LauncherClassLoader.class.getName());
+        Programs.folder = home + "/programs";
+        Programs.classFileHome = home + "/jdk";
+        String[] initial = ArgsSupport.singleton().getInitialArgs();
+        int skip = Integer.getInteger("org.gradle.native.skip", 0);
+        if (skip > 0 && skip <= initial.length) {
+            NativeMain.commandLine = Arrays.copyOfRange(initial, skip, initial.length);
+            NativeMain.reexecuted = true;
+            System.clearProperty("org.gradle.native.skip");
+        } else {
+            NativeMain.commandLine = initial;
+        }
+    }
+}

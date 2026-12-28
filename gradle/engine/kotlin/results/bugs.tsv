@@ -1,0 +1,17 @@
+bug	what	found_at	difference
+stale-base	the state of another worktree is taken for the current one, its difference is not compiled	new worktree, a body	lib/build/classes/kotlin/main/lib/Filler1.class: different; lib/build/libs/lib.jar: different
+blind-to-libraries	changed classes of another module are not noticed	new worktree, a constant	app/build/classes/kotlin/main/app/MainKt.class: different; app/build/libs/app.jar: different; app/build/test-results/test/TEST-app.MainTest.xml: different
+blind-to-options	a state made with other compiler options is taken	new worktree, a compiler option	lib/build/classes/kotlin/main/lib/Report.class: different; lib/build/libs/lib.jar: different
+blind-to-processors	a state made with another version of a processor is taken	new worktree, a processor for Java	lib/build/classes/java/main/META-INF/services/java.lang.Runnable: missing; lib/build/libs/lib.jar: different
+wrong-input-paths	the inputs of the taken state are not moved to the new folder, so a deleted file is not recognised	new worktree, a body	exit code 1, stock 0; failure [Execution failed for task ':lib:compileKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Kotlin compiler error
+       Kotlin compiler error
+         Incremental compilat; :lib:compileKotlin FAILED, stock ; 40 more
+wrong-local-paths	paths in KSP's own memory are not moved to the new folder	new worktree, the parent of a class for KSP	exit code 1, stock 0; failure [Execution failed for task ':models:kspKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+> A failure occurred while executing com.google.devtools.ksp.gradle.KspAAWorkerAction
+   > this and base files have different roots: root/models/src/main/kotlin/models/Order.kt and /home/antig; :models:kspKotlin FAILED, stock ; 20 more
+damage-unnoticed	a damaged state is used	new worktree, the states are damaged	exit code 1, stock 0; failure [Execution failed for task ':graph:compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin').
+> Could not read previous compilation result.], stock []; :graph:compileJava FAILED, stock ; 16 more
+shared-folder-emptied	a state is put into a folder where another task keeps its files	new worktree, a folder shared with another task	lib/build/classes/java/main/stamp.txt: missing; lib/build/libs/lib.jar: different
+blind-to-plugins	files linked by a compiler plugin or by an annotation are not noticed	open-far-gone	spring/build/classes/kotlin/main/spring/Deep.class: different

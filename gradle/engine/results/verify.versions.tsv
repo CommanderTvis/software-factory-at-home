@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	engine_s	stock_s	difference
+versions	1	feature	first build	0	12	0	2	calculated	395	0	65.40	67.26	
+versions	2	fix-2	first build with a built neighbour	0	5	6	3	reused	395	0	0.47	9.44	
+versions	3	main	first build with built neighbours	0	0	9	5	calculated	394	0	0.63	8.37	
+versions	4	main	new class Sfah0	0	4	0	10	reused	396	0	0.87	6.41	
+versions	5	feature	comment in gradle-versions-plugin/build.gradle.kts	0	0	0	14	calculated	395	0	5.21	13.18	
+versions	6	main	the same files as in feature	0	2	2	10	calculated	394	0	0.84	7.19	
+versions	7	main	comment in gradle-versions-plugin/build.gradle.kts	0	0	0	14	calculated	394	0	2.54	10.29	
+versions	8	feature	a syntax error	1	2	0	8	reused	0	0	0.74	4.07	
+versions	9	feature	the error is taken back	0	0	1	13	reused	395	0	0.19	5.02	
+versions	10	fix-2	comment in gradle-versions-plugin/src/main/kotlin/com/github/benmanes/gradle/versions/reporter/AbstractReporter.kt	0	4	0	10	reused	395	0	0.99	5.81	
+versions	11	main	the same files as in fix-2	0	2	2	10	reused	394	0	0.32	5.48	
+versions	12	fix-2	gradle-versions-plugin/build/classes/kotlin/main/com/github/benmanes/gradle/versions/updates/resolutionstrategy/DeclaredBound.class is deleted	0	0	1	13	reused	395	0	0.20	4.86	
+versions	13	fix-2	comment in gradle-versions-plugin/build.gradle.kts	0	0	0	14	calculated	395	0	1.88	6.65	
+versions	14	fix-2	all edits are taken back	0	0	3	11	reused	395	0	0.24	4.21	
+versions	15	main	new class Sfah9	0	4	0	10	reused	396	0	0.83	4.48	
+versions	16	fix-2	the same files as in main	0	2	2	10	reused	397	0	0.23	4.53	

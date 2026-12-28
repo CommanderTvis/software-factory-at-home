@@ -1,0 +1,57 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T19:04Z",
+      "command": "mise run gradle:kotlin:verify -- --subject jelu --steps 10 --seed 1",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/engine/verify.cs": "ad45ddbbb40e2c662def16db28e9db50b0c4a8cd",
+        "gradle/engine/verify.json": "e09209a4f807a7458daa8fe822744b8dafd4ab2b",
+        "gradle/engine/bugs.json": "bde5cfdeae59399f10ae39c021a42201a7f82930",
+        "gradle/engine/sample": "44056a9e577bf963f3b56787c4a16a0c0ab3c1d9",
+        "gradle/engine/lib": "dae83593e853cd4756ce140d8979de0e12fb5a3f",
+        "gradle/engine/pins.json": "9610ada4b661d5d00f5addfc93f9167ad2ea8ac7",
+        "gradle/engine/patches": "29dec0bc9596e3115e726add3a2156808215c104",
+        "gradle/engine/java": "ccdc82c78abb6f1f284bf8d5917ebad6dfe19c05",
+        "gradle/engine/plugins": "9ad773646f440ffb8a60419a73d04ea613d8492d",
+        "gradle/engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle/engine/compat": "4d8b51c54e161658fcc77961c1a79655efd49e30",
+        "gradle/engine/init": "00c75fc42eee0768e3bfd3f3d199d3acb01c207a",
+        "gradle/engine/build.cs": "b4560c00a699c5d143480acf3c18a1889e218753",
+        "src": "0d083c6eb90ea524f3d33016eb1b12e6b703c948",
+        "gradle/engine/gradle": "6659ac20659352d9cc9ccbf7fb658c20328764e6",
+        "gradle/engine/kotlin/lib": "699a42987575894b9741a38f0b47329f1c14f4f1",
+        "gradle/engine/kotlin/verify.json": "0f4c451365a8d5f76d2dc5ab66da9358f7a11a2c",
+        "gradle/engine/kotlin/bugs.json": "4e80dcd2a69c804ca465a8e581aa5dbadb18dccb",
+        "gradle/engine/kotlin/sample": "e6f8e7aa024433ce27ec6dfd8aed304d4eabb302",
+        "gradle/engine/kotlin/plugins": "f0ed0d4215a9d9674470bffdfe7460a9f05c83a8",
+        "gradle/engine/kotlin/older": "6738e8e868954c1b91bdfed6bc3d8fb3454e7e1e"
+      },
+      "sources": {
+        "jelu": "https://github.com/bayang/jelu@5d5ac6b7f37f21246b28e705b625ac526a29a72c"
+      },
+      "program": {
+        "gradle/engine/kotlin/lib/Edits.cs": "7e083d86a60443265c9114f6d9449dc32fc8f7d9",
+        "gradle/engine/lib/Box.cs": "382af6cac2fec740e12d661814cf51dc2493acef",
+        "gradle/engine/lib/Runner.cs": "d0fafd09aa2b35156b481940270c74e8e72963d9",
+        "gradle/engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle/engine/lib/Work.cs": "51d6d9934bf25135fa0dae6f35e7c59e1d853d51",
+        "gradle/engine/verify.cs": "ad45ddbbb40e2c662def16db28e9db50b0c4a8cd",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "gradle": "9.9.4",
+      "tasks": "classes",
+      "steps": "10",
+      "seed": "1"
+    }
+  ],
+  "files": {
+    "verify.jelu.tsv": "11d04d5bc8573136b28557b0ea224edf5a0608e5a2d28c52dc9e83abaa1abc3f"
+  }
+}

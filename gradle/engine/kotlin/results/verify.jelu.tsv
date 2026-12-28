@@ -1,0 +1,13 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference	from_base	from_own	whole	refused	why
+jelu	1	feature	first build	0	7	0	0	calculated	781	2	0	0	149.89	142.65		0	0	3	1	:kaptGenerateStubsKotlin: no state; :kaptKotlin: kapt needs the compiled classes of its own state; :compileKotlin: no state; :compileJava: no state
+jelu	2	main	new worktree with the files of feature, a file moved	0	5	2	0	reused	780	2	0	0	3.27	47.66		2	0	0	0	
+jelu	3	feature	new worktree with the files of fix-2, a body in src/main/kotlin/io/github/bayang/jelu/service/metadata/providers/DatabazeKnihMetadataProvider.kt	0	5	1	1	reused	781	2	0	0	2.58	40.79		3	0	0	0	
+jelu	4	main	new worktree with the files of main, a body	0	5	2	0	reused	780	2	0	0	2.00	30.76		2	0	0	0	
+jelu	5	fix-2	a type error in src/main/kotlin/io/github/bayang/jelu/service/metadata/OpfParser.kt	1	4	1	0	reused	0	0	0	0	1.49	17.81		2	0	0	0	
+jelu	6	fix-2	the error is taken back	0	3	3	1	reused	781	2	0	0	0.48	21.65		0	0	0	0	
+jelu	7	fix-2	a body	0	5	0	2	reused	781	2	0	0	1.31	19.16		0	2	0	0	
+jelu	8	main	new worktree with the files of feature, a file deleted	0	6	0	1	reused	778	2	0	0	5.43	20.57		3	0	0	1	:kaptKotlin: kapt needs the compiled classes of its own state
+jelu	9	fix-2	new worktree with the files of fix-2, a body	0	5	2	0	reused	781	2	0	0	1.24	20.44		2	0	0	0	
+jelu	10	feature	an enum entry	0	6	0	1	reused	781	2	0	0	4.84	20.33		0	3	0	1	:kaptKotlin: kapt needs the compiled classes of its own state
+jelu	11	main	a file moved	0	5	2	0	reused	780	2	0	0	0.99	19.77		0	2	0	0	
+jelu	12	fix-2	new worktree with the files of feature, a body	0	5	2	0	reused	781	2	0	0	2.28	19.41		2	0	0	0	

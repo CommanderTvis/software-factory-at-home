@@ -767,7 +767,7 @@ pub fn uninstall(
         let _ = fs::remove_dir(sockets);
     }
     // Папку завёл sfah (`paths::home`), но с тех пор в неё могли положить и чужое: удаляются только свои имена.
-    for name in ["bin", "cache", "logs", "run", "tmp"] {
+    for name in ["bin", "cache", "logs", "maven", "run", "tmp"] {
         remove_all(&home.join(name))?;
     }
     for name in ["probe.proj", "link.lock", paths::OWNED] {

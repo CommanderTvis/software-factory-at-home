@@ -1,0 +1,135 @@
+// Разрешает все разрешаемые конфигурации всех проектов и записывает граф, файлы и ошибки: по этой записи сверяются сток и движок.
+// Задача sfahResolve есть в каждом проекте; папку записи задаёт -Dsfah.resolve.out, без неё только скачивает файлы.
+// Конфигурации описаны провайдерами, поэтому задача работает и с configuration cache.
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.artifacts.ArtifactCollection
+import java.security.MessageDigest
+
+abstract class SfahResolve extends DefaultTask {
+    @Internal Map<String, Provider<ResolvedComponentResult>> graphs = [:]
+    /** Только для записи: в configuration cache такие результаты кладёт не всякий Gradle. */
+    @Internal Map<String, ArtifactCollection> artifacts = [:]
+    /** Для замера: те же файлы без описаний. */
+    @Internal Map<String, FileCollection> files = [:]
+    @Internal String out
+    @Internal String label
+
+    @TaskAction
+    void write() {
+        // Итог виден всегда: иначе замер не заметил бы, что часть файлов не разрешилась.
+        def found = new HashSet<File>()
+        def failed = 0
+        def text = new StringBuilder()
+        graphs.keySet().sort().each { conf ->
+            text << "configuration ${conf}\n"
+            try {
+                def root = graphs[conf].get()
+                failed += unresolved(root)
+                // Описание графа стоит дороже иного разрешения, и в замере оно мерило бы само себя.
+                if (out) describe(root).each { text << "  ${it}\n" }
+            } catch (Exception error) {
+                failed++
+                text << "  failed ${reason(error)}\n"
+            }
+            try {
+                if (out)
+                    {
+                    artifacts[conf].artifacts.each { found << it.file; text << "  file ${it.id.componentIdentifier.displayName} ${it.variant.attributes} ${it.file.name} ${sha(it.file)}\n" }
+                    // Список снисходительный: о нескачанном файле он не говорит, поэтому отказы записаны отдельно.
+                    artifacts[conf].failures.collect { reason(it) }.sort().each { text << "  file failed ${it}\n" }
+                }
+                else
+                    found.addAll(files[conf].files)
+            } catch (Exception error) {
+                failed++
+                text << "  files failed ${reason(error)}\n"
+            }
+        }
+        println "sfah-files ${label} ${found.size()} ${failed}"
+        if (out) {
+            def file = new File(out, label + '.txt')
+            file.parentFile.mkdirs()
+            file.setText(text.toString(), 'UTF-8')
+        }
+    }
+
+    static String reason(Throwable error) {
+        def lines = []
+        for (def e = error; e != null && lines.size() < 6; e = e.cause)
+            lines << (e.message ?: e.class.name).readLines().join(' | ')
+        return lines.join(' <- ')
+    }
+
+    @groovy.transform.CompileStatic
+    static int unresolved(ResolvedComponentResult root) {
+        Set<ResolvedComponentResult> seen = new HashSet<>()
+        ArrayDeque<ResolvedComponentResult> queue = new ArrayDeque<>()
+        seen.add(root)
+        queue.add(root)
+        int count = 0
+        while (!queue.isEmpty())
+            for (edge in queue.poll().dependencies) {
+                if (edge instanceof ResolvedDependencyResult) {
+                    ResolvedComponentResult target = ((ResolvedDependencyResult) edge).selected
+                    if (seen.add(target)) queue.add(target)
+                } else
+                    count++
+            }
+        return count
+    }
+
+    static List<String> describe(ResolvedComponentResult root) {
+        def seen = new LinkedHashSet([root])
+        def queue = new ArrayDeque([root])
+        def lines = []
+        while (!queue.isEmpty()) {
+            def one = queue.poll()
+            lines << "component ${one.id.displayName} ${one.variants.collect { v -> v.displayName + v.attributes + v.capabilities.collect { "${it.group}:${it.name}:${it.version}".toString() }.sort() }.sort()} ${one.selectionReason}"
+            one.dependencies.each { edge ->
+                if (edge instanceof UnresolvedDependencyResult)
+                    lines << "edge ${one.id.displayName} -> ${edge.requested.displayName} unresolved ${reason(edge.failure)}"
+                else {
+                    def target = ((ResolvedDependencyResult) edge).selected
+                    lines << "edge ${one.id.displayName} -> ${edge.requested.displayName}${edge.constraint ? ' constraint' : ''} = ${target.id.displayName}"
+                    if (seen.add(target)) queue.add(target)
+                }
+            }
+        }
+        return lines.sort(false)
+    }
+
+    static final Map<String, String> known = new java.util.concurrent.ConcurrentHashMap<>()
+
+    static String sha(File file) {
+        if (!file.isFile()) return file.exists() ? 'folder' : 'absent'
+        return known.computeIfAbsent(file.path + file.length()) {
+            def digest = MessageDigest.getInstance('SHA-256')
+            file.eachByte(1 << 16) { bytes, count -> digest.update(bytes, 0, count) }
+            digest.digest().encodeHex().toString()
+        }
+    }
+}
+
+gradle.allprojects { project ->
+    project.tasks.register('sfahResolve', SfahResolve) { task ->
+        task.out = System.getProperty('sfah.resolve.out')
+        task.label = (project.gradle.parent == null ? '' : project.rootProject.name + '-') + (project.path == ':' ? 'root' : project.path.substring(1).replace(':', '/'))
+    }
+}
+
+// Перебор создаёт отложенные конфигурации, а их плагины при этом трогают задачи: внутри настройки задачи это запрещено.
+gradle.projectsEvaluated {
+    gradle.rootProject.allprojects { project ->
+        def all = project.configurations.findAll { it.canBeResolved }
+        project.tasks.named('sfahResolve') { task ->
+            all.each { conf ->
+                task.graphs[conf.name] = conf.incoming.resolutionResult.rootComponent
+                def view = conf.incoming.artifactView { it.lenient = true }
+                if (task.out) task.artifacts[conf.name] = view.artifacts
+                else task.files[conf.name] = view.files
+            }
+        }
+    }
+}

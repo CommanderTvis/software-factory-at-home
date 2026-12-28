@@ -1,0 +1,33 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T18:55Z",
+      "command": "mise run native-gradle:probe -- rivals --runs 3",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "native-gradle/probe.cs": "192bfae2eae84d147917c2d867c4506a3618bc97",
+        "native-gradle/lib": "4d15e00406f4b75273802a97a12c414b4a19acc2",
+        "native-gradle/pins.json": "780acaf12889d853d55781aaaf459a47225c8a3f",
+        "native-gradle/projects.json": "d5a08cdf45b0953daad45df12d2f7e770a1e5fbd",
+        "native-gradle/samples": "1a85a8a7cf0106f0595c96e882867f1041556d40",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "empty": "native-gradle/samples/empty"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "crac_jdk": "https://cdn.azul.com/zulu/bin/zulu25.38.203-ca-crac-jdk25.0.5.1.1-linux_x64.tar.gz",
+      "runs": "3"
+    }
+  ],
+  "files": {
+    "probe.rivals.tsv": "7db9ec4b77278653801d79ecae94df41fcabd6e6f4f5e2b980705b08e7716ce6"
+  }
+}

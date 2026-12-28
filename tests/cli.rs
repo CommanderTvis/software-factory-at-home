@@ -307,6 +307,31 @@ fn link_is_reversible_and_doctor_names_the_reasons() {
     );
 }
 
+/// Готовая программа несёт свою подмену загрузчика Gradle, и скрипт указывает именно на неё.
+#[test]
+fn maven_is_connected_from_the_packaged_product() {
+    let bench = Bench::dist();
+    let home = bench.path().join("gradle home");
+    let maven = |action: &str| {
+        let mut command = bench.command(&bench.program, &bench.path());
+        let command = command.args(["maven", action]);
+        let output = command.env("GRADLE_USER_HOME", &home).output().unwrap();
+        assert!(output.status.success(), "{action}: {}", text(&output));
+        stdout(&output)
+    };
+    let script = home.join("init.d/sfah-maven.init.gradle");
+    assert!(maven("on").contains("sfah-maven.init.gradle"));
+    let written = fs::read_to_string(&script).unwrap();
+    let start = written.find("new File('").unwrap() + "new File('".len();
+    let end = start + written[start..].find("')").unwrap();
+    let hook = PathBuf::from(written[start..end].replace("\\\\", "\\"));
+    let bytes = fs::read(&hook).unwrap();
+    assert!(hook.ends_with("workers/maven/hook.jar") && bytes.starts_with(b"PK"));
+    assert!(maven("status").starts_with("on"));
+    maven("off");
+    assert!(!script.exists() && maven("status").starts_with("off"));
+}
+
 /// Подключение одного репозитория: действует на все его worktree и не действует ни на что другое.
 #[cfg(target_os = "linux")]
 #[test]

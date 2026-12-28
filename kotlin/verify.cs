@@ -215,7 +215,7 @@ internal sealed class Stock(Project project) : IDisposable
         if (known.TryGetValue(content, out var ready))
             return ready;
         var start = new ProcessStartInfo(Path.Combine(project.At(worktree), "gradlew"),
-            ["--console=plain", "--continue", "-I", Gradle.Scripts[1], "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", .. project.Tasks])
+            ["--console=plain", "--no-scan", "--continue", "-I", Gradle.Scripts[1], "--no-build-cache", "--no-configuration-cache", "--rerun-tasks", "-Pkotlin.incremental=false", .. project.Tasks])
         {
             WorkingDirectory = project.At(worktree), RedirectStandardOutput = true, RedirectStandardError = true,
         };

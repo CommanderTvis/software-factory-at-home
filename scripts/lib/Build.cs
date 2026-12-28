@@ -2,7 +2,10 @@
 // Готовое не собирается заново, пока те же исходники, патчи, правила сборки, сама эта программа и то, что она собрала.
 #:include Host.cs
 #:include KotlinWorker.cs
+#:include MavenHook.cs
 #:include Precompile.cs
+
+using System.Text.Json.Nodes;
 
 internal static class Build
 {
@@ -41,11 +44,14 @@ internal static class Build
             case "kotlin" when versions.Count == 0:
                 Kotlin();
                 break;
+            case "gradle" when versions.Count == 0:
+                GradleOverlays(release: false);
+                break;
             case "dist" when versions.Count == 0:
                 Dist(release: false);
                 break;
             default:
-                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], kotlin или dist");
+                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], kotlin, gradle или dist");
         }
     }
 
@@ -61,10 +67,11 @@ internal static class Build
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
         Kotlin();
+        Maven();
         var dist = Host.At("artifacts/dist");
         var machine = !release && Environment.GetEnvironmentVariable("SFAH_PRECOMPILE") != "0";
         var files = new Dictionary<string, string> { [$"bin/sfah{Host.Exe}"] = Host.At($"target/release/sfah{Host.Exe}") };
-        foreach (var worker in sdks.Select(WorkerDirectory).Select(worker => machine ? Precompiled(worker, Precompile.Here) : worker).Append(KotlinDirectory))
+        foreach (var worker in sdks.Select(WorkerDirectory).Select(worker => machine ? Precompiled(worker, Precompile.Here) : worker).Append(KotlinDirectory).Append(MavenDirectory))
         {
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
@@ -73,6 +80,11 @@ internal static class Build
         {
             foreach (var worker in sdks.Select(WorkerDirectory))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = Host.At($"target/trace/release/{TracerName}");
+        }
+        foreach (var overlay in GradleOverlays(release))
+        {
+            foreach (var file in Host.Files(overlay))
+                files[$"libexec/sfah/gradle/{Path.GetFileName(overlay)}/{Path.GetFileName(file)}"] = file;
         }
         // Приёмник событий публикации и запуск генераторов без остальной компиляции.
         foreach (var name in new[] { "Logger", "Front" })
@@ -223,6 +235,41 @@ internal static class Build
     {
         if (OperatingSystem.IsLinux())
             Host.Run("cargo", ["build", "--release", "--manifest-path", Host.At("engine/trace/Cargo.toml"), "--target-dir", Host.At("target/trace")]);
+    }
+
+    private static string MavenDirectory => Host.At("artifacts/workers/maven");
+
+    /// <summary>Подмена загрузчика Gradle: artifacts/workers/maven. Одна и та же для всех платформ.</summary>
+    private static void Maven() =>
+        Once("загрузчик Gradle", "worker-maven", $"{MavenHook.State} {Rules}", MavenDirectory, () => MavenHook.Assemble(MavenDirectory));
+
+    /// <summary>
+    /// Свои файлы движка Gradle для каждой поддержанной версии: artifacts/gradle/{версия}. Каждая версия собирается против своего стокового архива,
+    /// он скачивается один раз. В выпуск идут все, в сборку для себя — только основная: на версию уходит несколько минут.
+    /// SFAH_GRADLE_VERSIONS называет версии через запятую или all.
+    /// </summary>
+    private static List<string> GradleOverlays(bool release)
+    {
+        if (OperatingSystem.IsWindows())
+            return [];
+        var engine = Host.At("gradle/engine");
+        var state = Host.Hash(engine, [Path.Combine(engine, "build.cs"), Path.Combine(engine, "pins.json"), Path.Combine(engine, "lib", "Work.cs"),
+            .. new[] { "java", "plugins", "workers", "compat", "init", "patches" }.Select(f => Path.Combine(engine, f)).Where(Directory.Exists).SelectMany(Host.Files)]);
+        var all = JsonNode.Parse(File.ReadAllText(Path.Combine(engine, "patches/gradle/versions.json")))!.AsObject().Select(v => v.Key);
+        string[] chosen = Environment.GetEnvironmentVariable("SFAH_GRADLE_VERSIONS") switch
+        {
+            "all" => [.. all],
+            { Length: > 0 } some => some.Split(','),
+            _ => release ? [.. all] : [(string)JsonNode.Parse(File.ReadAllText(Path.Combine(engine, "pins.json")))!["gradle"]!["version"]!],
+        };
+        var folders = new List<string>();
+        foreach (var version in chosen)
+        {
+            var target = Host.At($"artifacts/gradle/{version}");
+            Once($"движок Gradle {version}", $"gradle-{version}", state, target, () => Host.Run("dotnet", ["run", "--file", Path.Combine(engine, "build.cs"), "--", "overlay", version, target]));
+            folders.Add(target);
+        }
+        return folders;
     }
 
     /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>

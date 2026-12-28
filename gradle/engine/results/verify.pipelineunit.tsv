@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+pipelineunit	1	feature	first build	0	9	0	0	calculated	968	9	0	24.90	26.68	
+pipelineunit	2	fix-2	first build with a built neighbour	0	0	6	3	calculated	968	9	0	0.42	12.82	
+pipelineunit	3	main	first build with built neighbours	0	0	6	3	calculated	967	9	0	0.33	12.64	
+pipelineunit	4	main	new class Sfah0	0	7	0	2	calculated	969	9	0	11.78	12.56	
+pipelineunit	5	feature	comment in build.gradle	0	0	0	9	calculated	968	9	0	0.35	12.66	
+pipelineunit	6	main	the same files as in feature	0	0	5	4	calculated	967	9	0	0.35	11.84	
+pipelineunit	7	main	comment in build.gradle	0	0	0	9	calculated	967	9	0	0.30	11.95	
+pipelineunit	8	feature	a syntax error	1	1	0	1	reused	0	0	0	1.15	2.06	
+pipelineunit	9	feature	the error is taken back	0	0	1	8	calculated	968	9	0	0.23	12.39	
+pipelineunit	10	fix-2	comment in src/main/groovy/com/lesfurets/jenkins/unit/RegressionTestHelper.groovy	0	2	0	7	calculated	968	9	0	2.11	12.96	
+pipelineunit	11	main	the same files as in fix-2	0	0	1	8	calculated	967	9	0	0.21	11.49	
+pipelineunit	12	fix-2	build/classes/groovy/test/com/lesfurets/jenkins/unit/declarative/TestMockLocalFunction$_default_closure_exceeded_args_closure4$_closure5.class is deleted	0	0	1	8	reused	968	9	0	0.10	10.18	
+pipelineunit	13	fix-2	comment in build.gradle	0	0	0	9	calculated	968	9	0	0.22	11.26	
+pipelineunit	14	fix-2	all edits are taken back	0	0	1	8	calculated	968	9	0	0.21	10.62	
+pipelineunit	15	main	new class Sfah9	0	7	0	2	reused	969	9	0	9.47	11.10	
+pipelineunit	16	fix-2	the same files as in main	0	0	5	4	reused	970	9	0	0.20	10.83	

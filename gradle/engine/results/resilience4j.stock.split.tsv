@@ -1,0 +1,161 @@
+project	setup	case	round	step	part	class	seconds
+resilience4j	stock	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.739
+resilience4j	stock	edit	1	1	client and connection		0.691
+resilience4j	stock	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.689
+resilience4j	stock	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.241
+resilience4j	stock	edit	1	1	configuration		0.095
+resilience4j	stock	edit	1	1	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.067
+resilience4j	stock	edit	1	1	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.052
+resilience4j	stock	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.050
+resilience4j	stock	edit	1	1	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.032
+resilience4j	stock	edit	1	1	end of the build		0.030
+resilience4j	stock	edit	1	1	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+resilience4j	stock	edit	1	1	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+resilience4j	stock	edit	1	1	between tasks		0.005
+resilience4j	stock	edit	1	1	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	1	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+resilience4j	stock	edit	1	1	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	1	:resilience4j-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	1	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+resilience4j	stock	edit	1	1	:resilience4j-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+resilience4j	stock	edit	1	1	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	1	:resilience4j-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	1	:resilience4j-circuitbreaker:classes	org.gradle.api.DefaultTask	0.001
+resilience4j	stock	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	0.731
+resilience4j	stock	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.705
+resilience4j	stock	edit	1	2	client and connection		0.703
+resilience4j	stock	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.202
+resilience4j	stock	edit	1	2	configuration		0.073
+resilience4j	stock	edit	1	2	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.055
+resilience4j	stock	edit	1	2	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.050
+resilience4j	stock	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.050
+resilience4j	stock	edit	1	2	end of the build		0.034
+resilience4j	stock	edit	1	2	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.026
+resilience4j	stock	edit	1	2	between tasks		0.005
+resilience4j	stock	edit	1	2	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+resilience4j	stock	edit	1	2	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	2	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	2	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+resilience4j	stock	edit	1	2	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	1	2	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	2	:resilience4j-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	2	:resilience4j-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	3	client and connection		0.709
+resilience4j	stock	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.667
+resilience4j	stock	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	0.664
+resilience4j	stock	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.252
+resilience4j	stock	edit	1	3	configuration		0.086
+resilience4j	stock	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.076
+resilience4j	stock	edit	1	3	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.072
+resilience4j	stock	edit	1	3	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.062
+resilience4j	stock	edit	1	3	end of the build		0.049
+resilience4j	stock	edit	1	3	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.027
+resilience4j	stock	edit	1	3	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+resilience4j	stock	edit	1	3	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+resilience4j	stock	edit	1	3	between tasks		0.003
+resilience4j	stock	edit	1	3	:resilience4j-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+resilience4j	stock	edit	1	3	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	1	3	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	1	3	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	3	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	3	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	3	:resilience4j-circuitbreaker:classes	org.gradle.api.DefaultTask	0.001
+resilience4j	stock	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.762
+resilience4j	stock	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.750
+resilience4j	stock	edit	1	4	client and connection		0.729
+resilience4j	stock	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.229
+resilience4j	stock	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.115
+resilience4j	stock	edit	1	4	configuration		0.098
+resilience4j	stock	edit	1	4	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.064
+resilience4j	stock	edit	1	4	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.040
+resilience4j	stock	edit	1	4	end of the build		0.037
+resilience4j	stock	edit	1	4	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.026
+resilience4j	stock	edit	1	4	between tasks		0.005
+resilience4j	stock	edit	1	4	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	4	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	4	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	1	4	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	4	:resilience4j-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	4	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+resilience4j	stock	edit	1	4	:resilience4j-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	1	4	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	0.689
+resilience4j	stock	edit	2	1	client and connection		0.683
+resilience4j	stock	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.678
+resilience4j	stock	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.217
+resilience4j	stock	edit	2	1	configuration		0.093
+resilience4j	stock	edit	2	1	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.076
+resilience4j	stock	edit	2	1	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.076
+resilience4j	stock	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.049
+resilience4j	stock	edit	2	1	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.032
+resilience4j	stock	edit	2	1	end of the build		0.031
+resilience4j	stock	edit	2	1	between tasks		0.005
+resilience4j	stock	edit	2	1	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+resilience4j	stock	edit	2	1	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	2	1	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	2	1	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	1	:resilience4j-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+resilience4j	stock	edit	2	1	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	1	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	1	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	1	:resilience4j-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	1	:resilience4j-circuitbreaker:testClasses	org.gradle.api.DefaultTask	0.001
+resilience4j	stock	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	0.700
+resilience4j	stock	edit	2	2	client and connection		0.642
+resilience4j	stock	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.621
+resilience4j	stock	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.193
+resilience4j	stock	edit	2	2	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.079
+resilience4j	stock	edit	2	2	configuration		0.072
+resilience4j	stock	edit	2	2	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.046
+resilience4j	stock	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.042
+resilience4j	stock	edit	2	2	end of the build		0.029
+resilience4j	stock	edit	2	2	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.029
+resilience4j	stock	edit	2	2	between tasks		0.008
+resilience4j	stock	edit	2	2	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+resilience4j	stock	edit	2	2	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	2	2	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	2	2	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	2	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	2	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	2	:resilience4j-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	2	:resilience4j-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+resilience4j	stock	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	0.723
+resilience4j	stock	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.717
+resilience4j	stock	edit	2	3	client and connection		0.652
+resilience4j	stock	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.185
+resilience4j	stock	edit	2	3	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.093
+resilience4j	stock	edit	2	3	configuration		0.071
+resilience4j	stock	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.067
+resilience4j	stock	edit	2	3	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.060
+resilience4j	stock	edit	2	3	end of the build		0.033
+resilience4j	stock	edit	2	3	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.027
+resilience4j	stock	edit	2	3	between tasks		0.004
+resilience4j	stock	edit	2	3	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+resilience4j	stock	edit	2	3	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	3	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	3	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+resilience4j	stock	edit	2	3	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	3	:resilience4j-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+resilience4j	stock	edit	2	3	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	3	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	3	:resilience4j-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.737
+resilience4j	stock	edit	2	4	client and connection		0.715
+resilience4j	stock	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	0.675
+resilience4j	stock	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.177
+resilience4j	stock	edit	2	4	configuration		0.076
+resilience4j	stock	edit	2	4	:resilience4j-core:jar	org.gradle.api.tasks.bundling.Jar	0.058
+resilience4j	stock	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.058
+resilience4j	stock	edit	2	4	:resilience4j-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.054
+resilience4j	stock	edit	2	4	end of the build		0.038
+resilience4j	stock	edit	2	4	:resilience4j-test:jar	org.gradle.api.tasks.bundling.Jar	0.026
+resilience4j	stock	edit	2	4	between tasks		0.006
+resilience4j	stock	edit	2	4	:resilience4j-circuitbreaker:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+resilience4j	stock	edit	2	4	:resilience4j-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	4	:resilience4j-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	4	:resilience4j-circuitbreaker:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+resilience4j	stock	edit	2	4	:resilience4j-circuitbreaker:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	4	:resilience4j-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	4	:resilience4j-circuitbreaker:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+resilience4j	stock	edit	2	4	:resilience4j-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+resilience4j	stock	edit	2	4	:resilience4j-circuitbreaker:testClasses	org.gradle.api.DefaultTask	0.001

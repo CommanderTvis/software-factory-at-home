@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+graphql-java	1	feature	first build	0	27	0	0	calculated	10895	0	0	65.42	68.65	
+graphql-java	2	fix-2	first build with a built neighbour	0	4	17	6	calculated	10895	0	0	3.48	47.47	
+graphql-java	3	main	first build with built neighbours	0	1	20	6	calculated	10894	0	0	5.16	48.50	
+graphql-java	4	main	new class Sfah0	0	16	0	11	calculated	10899	0	0	27.08	38.89	
+graphql-java	5	feature	comment in build.gradle	0	2	1	24	calculated	10895	0	0	2.88	41.09	
+graphql-java	6	main	the same files as in feature	0	3	13	11	calculated	10894	0	0	3.61	38.58	
+graphql-java	7	main	comment in build.gradle	0	2	1	24	calculated	10894	0	0	1.95	37.56	
+graphql-java	8	feature	a syntax error	1	1	0	5	calculated	0	0	0	2.13	4.35	
+graphql-java	9	feature	the error is taken back	0	0	2	25	calculated	10895	0	0	0.89	38.27	
+graphql-java	10	fix-2	comment in src/main/java/graphql/ProfilerResult.java	0	2	1	24	calculated	10895	0	0	2.73	36.64	
+graphql-java	11	main	the same files as in fix-2	0	2	1	24	calculated	10894	0	0	1.52	33.24	
+graphql-java	12	fix-2	build/classes/java/main/graphql/schema/DataFetcherFactory.class is deleted	0	0	1	26	calculated	10895	0	0	0.59	34.90	
+graphql-java	13	fix-2	comment in build.gradle	0	2	0	25	calculated	10895	0	0	1.63	35.82	
+graphql-java	14	fix-2	all edits are taken back	0	0	3	24	calculated	10895	0	0	1.00	37.61	
+graphql-java	15	main	new class Sfah9	0	16	0	11	calculated	10899	0	0	25.53	33.42	
+graphql-java	16	fix-2	the same files as in main	0	4	12	11	calculated	10900	0	0	3.19	33.10	

@@ -1,0 +1,35 @@
+{
+  "service": {
+    "title": "Spring Boot service, Kotlin, one large module",
+    "kind": "typical",
+    "url": "https://github.com/ministryofjustice/hmpps-approved-premises-api",
+    "commit": "86570b99f3f0b082d08cd2e979f29668c6aef363",
+    "jdk": "25",
+    "tasks": ["test", "--tests", "*unit.util.DatesTest", "-x", "generateCas1Roles"],
+    "file": "src/main/kotlin/uk/gov/justice/digital/hmpps/approvedpremisesapi/service/OffenderService.kt",
+    "line": "  fun isLao(crn: String): Boolean {",
+    "body": "  fun isLao(crn: String): Boolean {\n    println({n})"
+  },
+  "detekt": {
+    "title": "detekt, Kotlin/JVM, 34 modules",
+    "kind": "typical",
+    "url": "https://github.com/detekt/detekt",
+    "commit": "d8ea649f0970a2b0b2ecdfd5e95d17a700220550",
+    "jdk": "27",
+    "tasks": [":detekt-api:test", "--tests", "*LocationSpec"],
+    "file": "detekt-api/src/main/kotlin/dev/detekt/api/Location.kt",
+    "line": "        fun from(element: PsiElement, offset: Int = 0): Location {",
+    "body": "        fun from(element: PsiElement, offset: Int = 0): Location {\n            println({n})"
+  },
+  "ankidroid": {
+    "title": "AnkiDroid, Android, 9 modules",
+    "kind": "android",
+    "url": "https://github.com/ankidroid/Anki-Android",
+    "commit": "7f00fe0548fb9288dfa23e5ba8603bb3f51a19ce",
+    "jdk": "25",
+    "tasks": [":AnkiDroid:testPlayDebugUnitTest", "--tests", "com.ichi2.utils.TagsUtilTest*"],
+    "file": "AnkiDroid/src/main/java/com/ichi2/utils/TagsUtil.kt",
+    "line": "        val previousSet: Set<String> = HashSet(previous)",
+    "body": "        val previousSet: Set<String> = HashSet(previous)\n        println({n})"
+  }
+}

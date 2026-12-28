@@ -1,0 +1,17 @@
+bug	what	found_at	difference
+stale-test-process	a waiting test process is used although a jar on its class path has changed	a line in another module with coverage	exit code 1, stock 0; failure [Execution failed for task ':app:test'.
+> There were failing tests. See the report at: file:///root/.cache/sfah-gradle/verify/traps/feature/app/build/reports/tests/test/index.html], stock []; :app:test FAILED, stock ; 1 more
+path-in-output	an output with the neighbour's path inside is taken	first build with a built neighbour	app/build/itself/path.txt: different
+one-witness	an undeclared dependence on the folder is not looked for	first build with a built neighbour	app/build/place/name.txt: different
+blind-to-environment	environment variables are left out of the key	another value of a variable	app/build/surroundings/variable.txt: different
+lost-mode	the executable bit of a taken file is lost	first build with a built neighbour	app/build/launcher/run.sh: different
+stale-files	files of an earlier build stay in a taken folder	a file fewer in a folder, a neighbour has it	app/build/listing/two.txt: not in stock
+folder-in-configuration	a configuration that depends on the folder is taken for a common one	the folder's name in the configuration, a neighbour has it	app/build/libs/app.jar: different
+stale-configuration	a changed file read by the configuration is not noticed in a taken entry	a file read by the configuration	app/build/launcher/run.sh: different
+blind-to-build-logic	the key of a task leaves its code out	the code of a task	app/build/launcher/run.sh: different
+blind-to-inputs	the key of a task leaves its input files out	first build	exit code 1, stock 0; failure [Execution failed for task ':app:test'.
+> There were failing tests. See the report at: file:///root/.cache/sfah-gradle/verify/traps/feature/app/build/reports/tests/test/index.html], stock []; :app:test FAILED, stock ; 1 more
+success-on-failure	a failed build ends with exit code 0	a pattern without tests	exit code 0, stock 1
+pattern-of-tests	a pattern with two wildcards selects no tests	one test by a pattern	exit code 1, stock 0; failure [Execution failed for task ':app:test'.
+> No tests found for given includes: [*Main*](--tests filter)], stock []; :app:test FAILED, stock 
+old-environment	the build sees the environment of the daemon and not of the client	another value of a variable	app/build/surroundings/variable.txt: different

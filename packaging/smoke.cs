@@ -93,7 +93,26 @@ internal sealed class Smoke(string package, string sample, string work, string h
         }
         if (tested == 0)
             throw Failure("нет ни одного SDK из архива");
+        TryMaven();
         TryKotlin();
+    }
+
+    /// <summary>Подключение загрузчика Gradle: скрипт пользователя указывает на jar из архива, а отключение его убирает.</summary>
+    private void TryMaven()
+    {
+        var home = Path.Combine(work, "maven-home");
+        var script = Path.Combine(home, "init.d", "sfah-maven.init.gradle");
+        var hook = Path.Combine(package, "libexec", "sfah", "workers", "maven", "hook.jar");
+        Answer Maven(string action) => Probe.Run(program, ["maven", action], work, seconds: 60, environment: [("GRADLE_USER_HOME", home)]);
+        if (new FileInfo(hook) is not { Exists: true, Length: > 0 })
+            throw Failure("в архиве нет maven/hook.jar");
+        Expect(0, "on: ", Maven("on"));
+        if (!File.Exists(script) || !Read(script).Contains("hook.jar", StringComparison.Ordinal))
+            throw Failure("sfah maven on не подключил загрузчик");
+        Expect(0, "", Maven("off"));
+        if (File.Exists(script))
+            throw Failure("sfah maven off не убрал загрузчик");
+        Console.WriteLine("загрузчик Gradle: подключение и отключение — прошли");
     }
 
     private const string Gradle = "9.9.4", GradleHash = "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b";
@@ -154,6 +173,21 @@ internal sealed class Smoke(string package, string sample, string work, string h
         Worker(Expect(1, "Main.kt(", Sfah(second, "check")));
         Expect(0, "", Sfah(second, "stop"));
         Console.WriteLine($"Kotlin на {java}: check, кэш между worktree, состояния после остановки, ошибка — прошли");
+
+        // Движок Gradle складывается из файлов архива и того Gradle, что стоит в PATH.
+        // Домашняя папка пустая: видно, что с SFAH_MAVEN=on зависимости движок берёт у демона, без sfah maven on.
+        var empty = Path.Combine(work, "gradle-home-empty");
+        Host.Copy(Path.Combine(home, "init.d"), Path.Combine(empty, "init.d"));
+        Environment.SetEnvironmentVariable("GRADLE_USER_HOME", empty);
+        Environment.SetEnvironmentVariable("SFAH_MAVEN", "on");
+        Expect(0, "BUILD SUCCESSFUL", Sfah(first, "gradle", "--console=plain", "classes"));
+        var status = Sfah(first, "maven", "status");
+        if (!Regex.IsMatch(status.Text, "asked\\D*[1-9]"))
+            throw Failure($"движок Gradle не спросил зависимости у демона\n{status.Text}");
+        if (Directory.GetFiles(work, "patched.jar", SearchOption.AllDirectories).Count(file => file.Contains("gradle-dists", StringComparison.Ordinal)) != 1)
+            throw Failure($"сборку сделал не движок Gradle {Gradle}");
+        Expect(0, "", Sfah(first, "gradle", "--stop"));
+        Console.WriteLine($"движок Gradle {Gradle}: установка из архива и сборка — прошли");
 
         // Верный ответ даёт и Gradle, но здесь проверяется воркер.
         static void Worker(Answer answer)

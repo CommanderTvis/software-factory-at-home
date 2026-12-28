@@ -203,3 +203,20 @@ Plans and states are written to `~/.sfah` and survive a restart. A state is writ
 When an edit breaks other files, the compiler has the first errors long before all of them. The check returns those with a note that the list may be incomplete. `--limit 0` waits for the full list. Exit code 1 is certain in both cases.
 
 The worker refuses what it cannot check exactly as Gradle would: Java next to Kotlin, KSP and kapt, sources generated from other sources, compiler options that point inside the worktree, Android and Multiplatform. [kotlin/README.md](../kotlin/README.md) lists them with the number of projects each one hits. They are not going to be added here: a faster Gradle is the answer for them. The CLI runs Gradle in the worktree and says in one line that it was slow and why. Gradle prints warnings only for the files it compiles again; `--no-cache` compiles them all. On Windows and without a JDK 21 or newer Gradle always answers.
+
+## Gradle
+
+`sfah gradle` answers like the project's own `./gradlew`. The client is the `sfah` binary itself, without a JVM. It reads the wrapper properties next to the project, finds the engine for that Gradle version, and talks over a Unix socket to a Gradle daemon that serves every worktree of the user.
+
+The engine is assembled under `~/.sfah/gradle-dists` on first use. The files come as hard links from the distribution that the wrapper itself has downloaded; three jars of ours stand in front of the class path. Their sizes and the version are compared before use. A version without a patch, a wrapper with its own distribution address or a request the client does not understand goes to stock Gradle.
+
+Four kinds of work are not repeated:
+
+- The configuration cache is taken from another worktree after a proof. The same build is configured in two folders with different names; if the entries are equal after the paths are replaced, the entry is good for any folder. What the build scripts read is part of its key.
+- The outputs of a task come from the store when a neighbour ran it with the same inputs. For a task that Gradle's own build cache does not take, they are given out only after two worktrees have made the same bytes.
+- A Kotlin, KSP, kapt or Java task that has to run starts from the nearest finished state, whichever worktree made it. [gradle/engine/kotlin/README.md](../gradle/engine/kotlin/README.md) says where such a state is refused.
+- A test process that has already loaded the class path waits for the next run. When tests are chosen by a pattern, classes that provably contain none of them are not sent to it.
+
+Gradle resolves and downloads the dependencies itself. An experimental loader downloads them through the common daemon instead: `sfah maven on` connects it to stock Gradle through an init script, `SFAH_MAVEN=on` to `sfah gradle`. It is off because on one tested project it changed what two configurations resolved to.
+
+`gradle/engine/verify.cs` is the judge: it makes random edits in several worktrees and compares every output, every task result and every message with a clean build by stock Gradle under the same path. The [report](gradle-builds.md) has the results and the times.

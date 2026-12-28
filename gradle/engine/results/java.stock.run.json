@@ -1,0 +1,41 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T12:34Z",
+      "command": "mise run gradle:measure -- --project java --setup stock --runs 2 --repeats 4 --worktrees 8",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle-engine/measure.cs": "29879208ba408a2a59fba408b5133cd567f28584",
+        "gradle-engine/lib": "924c49bf12bf73808e7ad646e4f7d9661f6f97a2",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/projects.json": "11b81c4977505d749643a815cc799023bdf48cfe",
+        "gradle-engine/patches": "b0945021b80605daca302e38d9a78c060c049848",
+        "gradle-engine/java": "258184bd28b96ac1736c0c9a11ec22cc2012db15",
+        "gradle-engine/plugins": "dab949c9643b49d848697ed061cf7afb474ecb25",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
+        "src": "9914644629d8530dfc0b92f413802a756f255848",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35"
+      },
+      "sources": {
+        "java": "https://github.com/spring-projects/spring-petclinic@3be767b4d6ebde5e331302c546d31a3e6884737c"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "tasks": "test --tests *PetValidatorTests",
+      "runs": "2",
+      "repeats": "4",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "java.stock.tsv": "03fbaf57d4fde3ef0d98585fa86f11e4fe30dd719455e33d52e4ada35d731a63",
+    "java.stock.split.tsv": "fdd6784f5bf5c9b5c874c891fa961f2ce2487043bfa72665d485bb3effe41764"
+  }
+}

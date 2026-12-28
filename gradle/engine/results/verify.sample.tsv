@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+sample	1	feature	first build	0	9	0	3	calculated	56	0	0	0	53.23	56.82	
+sample	2	fix-2	first build with a built neighbour	0	0	6	6	reused	56	0	0	0	0.51	4.08	
+sample	3	main	first build with built neighbours	0	0	6	6	calculated	55	0	0	0	1.01	4.72	
+sample	4	main	new class Sfah0	0	3	0	9	calculated	57	0	0	0	1.65	4.81	
+sample	5	feature	comment in app/build.gradle.kts	0	0	0	12	calculated	56	0	0	0	1.91	5.43	
+sample	6	main	the same files as in feature	0	0	2	10	calculated	55	0	0	0	0.50	4.91	
+sample	7	main	comment in app/build.gradle.kts	0	0	0	12	calculated	55	0	0	0	1.20	3.77	
+sample	8	feature	a syntax error	1	1	0	8	reused	0	0	0	0	0.62	3.86	
+sample	9	feature	the error is taken back	0	0	0	12	reused	56	0	0	0	0.20	3.62	
+sample	10	fix-2	comment in app/src/main/kotlin/app/Helper.kt	0	1	0	11	reused	56	0	0	0	0.88	3.38	
+sample	11	main	the same files as in fix-2	0	0	1	11	calculated	55	0	0	0	0.52	2.35	
+sample	12	fix-2	logic/build/classes/kotlin/main/logic/UnusedKt.class is deleted	0	0	1	11	reused	56	0	0	0	0.27	3.30	
+sample	13	fix-2	comment in app/build.gradle.kts	0	0	0	12	calculated	56	0	0	0	1.06	4.00	
+sample	14	fix-2	all edits are taken back	0	0	1	11	reused	56	0	0	0	0.26	2.49	
+sample	15	main	new class Sfah9	0	3	0	9	reused	57	0	0	0	0.71	2.90	
+sample	16	fix-2	the same files as in main	0	0	2	10	reused	58	0	0	0	0.25	2.94	

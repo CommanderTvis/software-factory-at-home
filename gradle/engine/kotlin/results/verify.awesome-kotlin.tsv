@@ -1,0 +1,13 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference	from_base	from_own	whole	refused	why
+awesome-kotlin	1	feature	first build	0	4	0	0	calculated	1651	0	0	0	70.22	69.07		0	0	2	0	:app-backend:kspKotlin: no state; :app-backend:compileKotlin: no state
+awesome-kotlin	2	main	new worktree with the files of feature, a file moved	0	2	1	1	calculated	1650	0	0	0	3.47	16.50		2	0	0	0	
+awesome-kotlin	3	feature	new worktree with the files of fix-2, a body in app-backend/src/main/kotlin/jooq/main/tables/pojos/Topic.kt	0	2	1	1	reused	1651	0	0	0	2.19	12.30		2	0	0	0	
+awesome-kotlin	4	main	new worktree with the files of main, a body	0	2	1	1	reused	1650	0	0	0	1.84	10.81		2	0	0	0	
+awesome-kotlin	5	fix-2	a type error in app-backend/src/main/kotlin/jooq/main/tables/pojos/LibraryVersion.kt	1	2	1	0	reused	0	0	0	0	1.60	6.49		2	0	0	0	
+awesome-kotlin	6	fix-2	the error is taken back	0	0	2	2	reused	1651	0	0	0	0.30	9.77		0	0	0	0	
+awesome-kotlin	7	fix-2	a body	0	2	0	2	reused	1651	0	0	0	1.68	9.48		1	1	0	0	
+awesome-kotlin	8	main	new worktree with the files of feature, a file deleted	0	2	1	1	reused	1648	0	0	0	1.91	9.58		2	0	0	0	
+awesome-kotlin	9	fix-2	new worktree with the files of fix-2, a body	0	2	1	1	reused	1651	0	0	0	1.66	8.83		2	0	0	0	
+awesome-kotlin	10	feature	an enum entry	0	2	0	2	reused	1651	0	0	0	1.82	8.97		0	2	0	0	
+awesome-kotlin	11	main	a file moved	0	2	0	2	reused	1650	0	0	0	1.33	8.56		0	2	0	0	
+awesome-kotlin	12	fix-2	new worktree with the files of feature, a body	0	2	1	1	reused	1651	0	0	0	2.05	8.27		2	0	0	0	

@@ -184,6 +184,26 @@ fn failed_recently(mark: &Path) -> bool {
         .is_some_and(|age| age < COOL_DOWN)
 }
 
+/// Адрес демона, который точно работает.
+pub fn running() -> io::Result<String> {
+    let endpoint = paths::daemon_endpoint(&paths::home()?)?;
+    drop(reach(&endpoint, Duration::from_secs(10))?);
+    Ok(endpoint)
+}
+
+/// Счётчики загрузчика зависимостей.
+pub fn maven_status() -> io::Result<String> {
+    let mut stream = open(&running()?)?;
+    stream.limit_reads(Duration::from_secs(10));
+    let request = Request {
+        op: "maven".into(),
+        ..Request::default()
+    };
+    protocol::write(&mut stream, &request)?;
+    protocol::read::<Response>(&mut stream)?;
+    crate::maven::status(&mut stream)
+}
+
 /// Отправляет служебный запрос, только если демон уже работает.
 pub fn request_running(request: &Request) -> io::Result<Option<Response>> {
     let endpoint = paths::daemon_endpoint(&paths::home()?)?;

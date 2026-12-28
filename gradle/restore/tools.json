@@ -1,0 +1,18 @@
+[
+  {"folder": "gradle/gradle-7.6.3", "url": "https://services.gradle.org/distributions/gradle-7.6.3-bin.zip", "sha256": "740c2e472ee4326c33bf75a5c9f5cd1e69ecf3f9b580f6e236c86d1f3d98cfac"},
+  {"folder": "gradle/gradle-8.14.3", "url": "https://services.gradle.org/distributions/gradle-8.14.3-bin.zip", "sha256": "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531"},
+  {"folder": "gradle/gradle-8.14.4", "url": "https://services.gradle.org/distributions/gradle-8.14.4-bin.zip", "sha256": "f1771298a70f6db5a29daf62378c4e18a17fc33c9ba6b14362e0cdf40610380d"},
+  {"folder": "gradle/gradle-8.14.6", "url": "https://services.gradle.org/distributions/gradle-8.14.6-bin.zip", "sha256": "7988ed071b2a07900e2ec715fca15c6ab72bce6db433af301fa7fa7e9407bd24"},
+  {"folder": "gradle/gradle-9.4.1", "url": "https://services.gradle.org/distributions/gradle-9.4.1-bin.zip", "sha256": "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb"},
+  {"folder": "gradle/gradle-9.8.2", "url": "https://services.gradle.org/distributions/gradle-9.8.2-bin.zip", "sha256": "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607"},
+  {"folder": "gradle/gradle-9.9.2", "url": "https://services.gradle.org/distributions/gradle-9.9.2-bin.zip", "sha256": "971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b"},
+  {"folder": "gradle/gradle-9.9.3", "url": "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip", "sha256": "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"},
+  {"folder": "gradle/gradle-9.9.4", "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip", "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"},
+  {"folder": "jdk/17", "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz", "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4"},
+  {"folder": "jdk/21", "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz", "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"},
+  {"folder": "jdk/25", "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz", "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"},
+  {"folder": "jdk/26", "url": "https://github.com/adoptium/temurin26-binaries/releases/download/jdk-26.0.2.1%2B1/OpenJDK26U-jdk_x64_linux_hotspot_26.0.2.1_1.tar.gz", "sha256": "451c12e68747bcfa2fb5a2c16b00483fedb9fa6d77bc962d30957f76ac17044d"},
+  {"folder": "jdk/27", "url": "https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz", "sha256": "005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107"},
+  {"folder": "jdk/8", "url": "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_linux_hotspot_8u514b01.tar.gz", "sha256": "27eda854481d20806d918b30cdd417c6bed4fd15882e24f3595dc8ae7fb5d095"},
+  {"folder": "jdk/11", "url": "https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_linux_hotspot_11.0.33.1_1.tar.gz", "sha256": "3119b6dd17543e8e61fd0186f9325414bf2601270bf1edf8a314b9a51c5fb89d"}
+]

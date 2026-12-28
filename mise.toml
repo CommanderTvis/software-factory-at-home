@@ -361,6 +361,95 @@ run = "dotnet run --file engine/proof.cs --"
 description = "docs/build-engine.md по engine/data, -- --check сверяет готовый с данными"
 run = "dotnet run --file engine/report.cs --"
 
+# Замена Gradle: gradle/engine — движок для многих worktree, gradle/restore — зависимости, gradle/native — образ.
+[tasks."gradle:build"]
+description = "Собрать Gradle с патчами движка, -- save записывает правки рабочей папки в gradle/engine/patches"
+run = "dotnet run --file gradle/engine/build.cs --"
+
+[tasks."gradle:measure"]
+description = "Шаг агента и полные попадания в 1–8 worktree, стоковый Gradle и движок (Linux с cgroup v1, root, часы): -- --project java --setup stock"
+depends = ["gradle:build"]
+run = ["cargo build --release", "dotnet run --file gradle/engine/measure.cs --"]
+
+[tasks."gradle:verify"]
+description = "Сверить движок со стоковой чистой сборкой на случайных правках в трёх worktree (Linux): -- --subject traps, -- --bugs, -- --kotlin"
+depends = ["gradle:build"]
+run = ["cargo build --release", "dotnet run --file gradle/engine/verify.cs --"]
+
+[tasks."gradle:report"]
+description = "docs/gradle-builds.md по gradle/engine/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file gradle/engine/report.cs --"
+
+[tasks."gradle:test"]
+description = "Сквозные проверки движка Gradle на macOS и Linux (worktree, AOT-кэш, истёкшие SNAPSHOT по HTTP, флаги CLI)"
+depends = ["gradle:build"]
+run = ["cargo build --release", "dotnet run --file gradle/engine/test-engine.cs --"]
+
+[tasks."gradle:kotlin:measure"]
+description = "Правка Kotlin в новом worktree: сток, движок и sfah check (Linux с cgroup v1, root, часы): -- --label after"
+depends = ["gradle:build"]
+run = ["cargo build --release", "dotnet run --file gradle/engine/kotlin/measure.cs --"]
+
+[tasks."gradle:kotlin:report"]
+description = "docs/gradle-kotlin.md по gradle/engine/kotlin/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file gradle/engine/kotlin/report.cs --"
+
+[tasks."gradle:restore:install"]
+description = "Поставить закреплённые Gradle и JDK в лабораторию artifacts/gradle/restore"
+run = "dotnet run --file gradle/restore/install.cs --"
+
+[tasks."gradle:restore:measure"]
+description = "Замерить зависимости Gradle, сток и движок (Linux с cgroup v1, root): -- --subject petclinic --case empty --runs 5"
+run = "dotnet run --file gradle/restore/measure.cs --"
+
+[tasks."gradle:restore:rivals"]
+description = "Замерить uv и Bun на сравнимой работе через то же зеркало"
+run = "dotnet run --file gradle/restore/rivals.cs --"
+
+[tasks."gradle:restore:verify"]
+description = "Сверить загрузчик со стоковым Gradle и найти нарочные ошибки: -- --seeds 6; -- --real --online для открытых проектов"
+run = "dotnet run --file gradle/restore/verify.cs --"
+
+[tasks."gradle:restore:report"]
+description = "Пересоздать docs/gradle-restore.md из данных с паспортами; -- --check только сверяет"
+run = "dotnet run --file gradle/restore/report.cs --"
+
+[tasks."gradle:native:build"]
+description = "Собрать Gradle для образа GraalVM: патчи, установка с одним загрузчиком классов (flat), образ; -- save записывает правки в patches"
+run = "dotnet run --file gradle/native/build.cs --"
+
+[tasks."gradle:native:measure"]
+description = "Куда уходит время Gradle: холодный и тёплый демон, AOT-кэш (Linux с cgroup v1, root, часы): -- --project java --setup stock --runs 3"
+run = "dotnet run --file gradle/native/measure.cs --"
+
+[tasks."gradle:native:hits"]
+description = "Полное попадание в кэш, предел 5 с: тот же worktree, удалённые результаты, другой worktree (часы): -- --project service"
+run = "dotnet run --file gradle/native/hits.cs --"
+
+[tasks."gradle:native:split"]
+description = "Чьё время в холодной сборке: Gradle и компиляторы или код плагинов и скриптов, по профилю: -- --project service --setup image"
+run = "dotnet run --file gradle/native/split.cs --"
+
+[tasks."gradle:native:probe"]
+description = "Счётчики JVM холодного демона и отказы CDS и CRaC (после gradle:native:measure): -- split или -- rivals"
+run = "dotnet run --file gradle/native/probe.cs --"
+
+[tasks."gradle:native:verify"]
+description = "Сверить образ Gradle со стоковым той же версии на открытых проектах и ряде правок (часы): -- --project java --keep"
+run = "dotnet run --file gradle/native/verify.cs --"
+
+[tasks."gradle:native:soak"]
+description = "Проверить долгую жизнь одного демона (не меньше 50 сборок подряд в одном процессе): -- --project boot --builds 60"
+run = "dotnet run --file gradle/native/soak.cs --"
+
+[tasks."gradle:native:options"]
+description = "Проверить параметры запуска образа (-Xmx/-Xms/-Xmn/-Xss, -D, -XX, откат на JVM и GC-монитор)"
+run = "dotnet run --file gradle/native/options.cs --"
+
+[tasks."gradle:native:report"]
+description = "Пересоздать docs/native-gradle.md из gradle/native/results; -- --check только сверяет"
+run = "dotnet run --file gradle/native/report.cs --"
+
 [tasks."bench:cache"]
 description = "Замерить файловый кэш стокового компилятора (Linux, root), параметры после --"
 run = [

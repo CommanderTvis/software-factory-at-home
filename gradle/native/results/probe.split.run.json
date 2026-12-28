@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T19:40Z",
+      "command": "mise run native-gradle:probe -- split --runs 2",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.80GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "native-gradle/probe.cs": "803466290687c8410c66a5524020fffde04923a6",
+        "native-gradle/lib": "4d15e00406f4b75273802a97a12c414b4a19acc2",
+        "native-gradle/pins.json": "780acaf12889d853d55781aaaf459a47225c8a3f",
+        "native-gradle/projects.json": "d5a08cdf45b0953daad45df12d2f7e770a1e5fbd",
+        "native-gradle/samples": "1a85a8a7cf0106f0595c96e882867f1041556d40",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "kotlin/subjects.json": "db935e3295b122866208ad2edf7c3327b39f1472"
+      },
+      "sources": {
+        "empty": "native-gradle/samples/empty",
+        "java": "https://github.com/spring-projects/spring-petclinic@3be767b4d6ebde5e331302c546d31a3e6884737c",
+        "service": "https://github.com/ministryofjustice/hmpps-approved-premises-api@86570b99f3f0b082d08cd2e979f29668c6aef363"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "crac_jdk": "https://cdn.azul.com/zulu/bin/zulu25.38.203-ca-crac-jdk25.0.5.1.1-linux_x64.tar.gz",
+      "runs": "2"
+    }
+  ],
+  "files": {
+    "probe.split.tsv": "7ed04b75cf45987b14f00fa17b2941600400263f4ad958277dee0064a45537de"
+  }
+}

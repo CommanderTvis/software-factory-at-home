@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	engine_s	stock_s	difference
+resilience4j	1	feature	first build	0	14	0	0	calculated	1584	2	0	22.51	24.56	
+resilience4j	2	fix-2	first build with a built neighbour	0	2	7	5	reused	1584	2	0	0.34	4.53	
+resilience4j	3	main	first build with built neighbours	0	2	7	5	calculated	1583	2	0	1.26	5.36	
+resilience4j	4	main	new class Sfah0	0	5	0	9	reused	1585	2	0	1.50	4.19	
+resilience4j	5	feature	comment in resilience4j-core/build.gradle	0	2	0	12	calculated	1584	2	0	1.19	5.22	
+resilience4j	6	main	the same files as in feature	0	2	6	6	calculated	1583	2	0	0.83	5.27	
+resilience4j	7	main	comment in resilience4j-core/build.gradle	0	2	0	12	calculated	1583	2	0	0.75	5.47	
+resilience4j	8	feature	a syntax error	1	1	0	0	reused	0	0	0	0.11	2.03	
+resilience4j	9	feature	the error is taken back	0	2	0	12	calculated	1584	2	0	0.70	4.49	
+resilience4j	10	fix-2	comment in resilience4j-core/src/main/java/io/github/resilience4j/core/CompletionStageUtils.java	0	2	0	12	reused	1584	2	0	0.22	4.55	
+resilience4j	11	main	the same files as in fix-2	0	2	1	11	calculated	1583	2	0	0.69	5.32	
+resilience4j	12	fix-2	resilience4j-core/build/classes/java/main/io/github/resilience4j/core/registry/RegistryEvent.class is deleted	0	0	1	13	reused	1584	2	0	0.11	4.39	
+resilience4j	13	fix-2	comment in resilience4j-core/build.gradle	0	2	0	12	calculated	1584	2	0	1.14	5.20	
+resilience4j	14	fix-2	all edits are taken back	0	2	1	11	reused	1584	2	0	0.19	4.41	
+resilience4j	15	main	new class Sfah9	0	5	0	9	reused	1585	2	0	1.39	4.33	
+resilience4j	16	fix-2	the same files as in main	0	2	6	6	reused	1586	2	0	0.18	4.11	

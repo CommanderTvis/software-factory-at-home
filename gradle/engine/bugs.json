@@ -1,0 +1,81 @@
+{
+  "stale-test-process": {
+    "what": "a waiting test process is used although a jar on its class path has changed",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Spares.java",
+    "from": "spare.seen.equals(seen(wanted))",
+    "to": "true"
+  },
+  "path-in-output": {
+    "what": "an output with the neighbour's path inside is taken",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Pack.java",
+    "from": "if (scan.isIn(content)) {",
+    "to": "if (false) {"
+  },
+  "one-witness": {
+    "what": "an undeclared dependence on the folder is not looked for",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Outputs.java",
+    "from": "if (names.size() < 2) {",
+    "to": "if (names.isEmpty()) {"
+  },
+  "blind-to-environment": {
+    "what": "environment variables are left out of the key",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/World.java",
+    "from": "if (!SHELL.contains(variable.getKey())) {",
+    "to": "if (false) {"
+  },
+  "lost-mode": {
+    "what": "the executable bit of a taken file is lost",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Pack.java",
+    "from": "index.writeInt(fileSystem.getUnixMode(file));\n                        long[] length",
+    "to": "index.writeInt(0100644);\n                        long[] length"
+  },
+  "stale-files": {
+    "what": "files of an earlier build stay in a taken folder",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Pack.java",
+    "from": "places.ensureDirectoryForTree(tree.type, tree.root);",
+    "to": "tree.root.mkdirs(); tree.root.getParentFile().mkdirs();"
+  },
+  "folder-in-configuration": {
+    "what": "a configuration that depends on the folder is taken for a common one",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Composition.java",
+    "from": "        if (!large.isEmpty()) {\n            return large;",
+    "to": "        if (true) {\n            return List.of();"
+  },
+  "stale-configuration": {
+    "what": "a changed file read by the configuration is not noticed in a taken entry",
+    "file": "gradle/engine/plugins/org/gradle/internal/sfah/configuration/Shelf.java",
+    "from": "return created.contains(file);",
+    "to": "return !created.isEmpty() || file.getName().equals(\"greeting.txt\");"
+  },
+  "blind-to-build-logic": {
+    "what": "the key of a task leaves its code out",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/NeighbourStep.java",
+    "from": "state.getImplementation().appendToHasher(hasher);\n        state.getAdditionalImplementations().forEach(one -> one.appendToHasher(hasher));",
+    "to": "hasher.putString(state.getImplementation().getClassIdentifier());"
+  },
+  "blind-to-inputs": {
+    "what": "the key of a task leaves its input files out",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/NeighbourStep.java",
+    "from": "hasher.putHash(own.moved ? own.hash() : files.getHash());",
+    "to": ""
+  },
+  "success-on-failure": {
+    "what": "a failed build ends with exit code 0",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/FrontDoor.java",
+    "from": "failed ? \"1\" : \"0\"",
+    "to": "\"0\""
+  },
+  "pattern-of-tests": {
+    "what": "a pattern with two wildcards selects no tests",
+    "file": "patched:platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/ClassTestSelectionMatcher.java",
+    "file-older": "patched:platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/TestSelectionMatcher.java",
+    "from": "if (found < 0 || found + literals[i].length() > end) {",
+    "to": "if (found < 0 || found + literals[i].length() < end) {"
+  },
+  "old-environment": {
+    "what": "the build sees the environment of the daemon and not of the client",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/FrontDoor.java",
+    "from": "daemonParameters.getEnvironmentVariables()",
+    "to": "new HashMap<>(System.getenv())"
+  }
+}

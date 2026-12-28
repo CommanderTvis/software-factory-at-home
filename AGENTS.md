@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. For Gradle projects the goal is a drop-in, much faster Gradle; the type check of Kotlin/JVM without it works and is not extended (`kotlin/README.md`). `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `BLUEPRINT.md` is the contract: read it before you change behaviour.
+Software Factory at Home is a compiler daemon that lets many coding agents, each in its own git worktree, share compilation work. C# works. Gradle projects get a drop-in, faster Gradle (`gradle/`); the type check of Kotlin/JVM without it works and is not extended (`kotlin/README.md`). `README.md` is for the people who add the skill to their agents: no commands of `sfah` and no build instructions there. `BLUEPRINT.md` is the contract: read it before you change behaviour.
 
 ## The goal of the project
 
@@ -28,6 +28,7 @@ What this means for decisions:
 - Replace the tool, not the project. Source code, project files, packages and plugins keep working and give the same result. A replacement has to be complete: every case that still needs the original tool is a defect to fix, not a feature. Until it is fixed, refuse or hand over openly, count it, and never return a wrong result.
 - For Gradle the goal is a drop-in, blazingly fast replacement for existing projects: the same commands, build scripts, wrapper and plugins, the same results. Building Kotlin without Gradle is a non-goal: everything around the compiler (KSP, compiler plugins, Android, Multiplatform) would have to be written a second time. Work of the Kotlin compiler is reused between worktrees inside Gradle's own compile tasks.
 - Any typical project has to become fast without changes to it. The only time we do not answer for is spent in bad code of the user or of a plugin, for example slow work in a Gradle build script. Prove that with a profile and name the plugin or script and the seconds. Code that is slow because the tool runs it cold or repeats it is our problem.
+- Every compiler and build tool that we ship is compiled ahead of time to native code: Roslyn and the build engine with NativeAOT, Gradle and the Kotlin compiler with GraalVM native image. No JIT warm-up, no runtime to start, little memory. This comes first and optimisation second: a tool moves to native code, and only then do we make it faster. Code of others, such as source generators, analyzers, MSBuild tasks, Gradle plugins and compiler plugins, arrives as bytecode and has to keep working. It runs outside the native compiler, in a helper process or an interpreter, or is itself compiled ahead of time and cached. Today only `sfah` itself meets this; each tool that still needs a JIT is a defect to fix.
 - The daemon, the shared cache and the memory budget are common to all languages. Do not build them again for each one.
 
 ## Isolation: the other reason people go to the cloud
@@ -44,6 +45,7 @@ This is a direction. It is neither built nor measured yet, and one question is o
 - `worker/`: the C# worker that hosts our Roslyn, one process per SDK version.
 - `engine/`: the build engine around that worker: `host/` runs MSBuild's evaluator and targets in a process that stays, `trace/` is the library that notes which files a build touches. `proof.cs` compares the engine with stock builds, `study.cs` measures it, `report.cs` writes `docs/build-engine.md` from `data/`. The records and the fast paths are in `worker/src/Engine/`, the client in `src/engine.rs`.
 - `src/restore/`: the package restore engine. `restore/` compares it with NuGet and measures it against uv and Bun.
+- `gradle/`: the drop-in Gradle. `engine/` has the patches and classes added to a stock Gradle, one patch per line of versions (`patches/gradle/versions.json`), the comparison with stock Gradle and the measurements; `engine/kotlin/` the reuse of Kotlin, KSP and kapt work. `restore/` is the fast download of dependencies: the hook inside Gradle; its server is `src/maven/`. `native/` is Gradle as a native image: it does not ship yet and is to become the product. The client is `src/gradle/`: it starts without a JVM and puts an engine together from the Gradle that the wrapper has downloaded.
 - `kotlin/worker/`: the Java worker that hosts the Kotlin compiler. The rest of `kotlin/` measures it and compares it with Gradle.
 - `roslyn/`: patches for Roslyn and the supported SDK versions. The patched sources live in the ignored `.roslyn/`: a change there is lost unless it becomes a patch.
 - `skills/`: the skill that users install for their agents.
@@ -62,6 +64,7 @@ mise install          # Rust and both .NET SDKs, pinned
 mise run build        # sfah and the workers, into artifacts/dist
 mise run test         # build, clippy, all tests
 mise run lint:ci      # GitHub Actions workflows
+mise run gradle:build # the patched Gradle for development; gradle:test, gradle:verify and gradle:measure use it
 mise tasks            # everything else
 ```
 
@@ -71,13 +74,13 @@ In a fresh clone run `scripts/mise trust` first. `scripts/mise` downloads a pinn
 
 The program ends up in `artifacts/dist/bin`, its workers in `artifacts/dist/libexec`: keep them together. To try a build with an agent, put `artifacts/dist/bin` in PATH and add the skill from the checkout, `bunx skills add <checkout>`: the agent finds the program and installs nothing.
 
-The first build compiles Roslyn and needs a lot of memory. Run one heavy build, test or measurement at a time.
+The first build compiles Roslyn and needs a lot of memory. It also downloads the stock archive of the main Gradle version. A release contains all supported versions; a build for yourself contains the main one, or those you name in `SFAH_GRADLE_VERSIONS=8.14.3,9.6.1` (`all` for every one). Run one heavy build, test or measurement at a time.
 
 ## Rules
 
 - Optimise only what a profile shows. Before changing code for speed or memory, profile the case and record where the time or memory goes; aim the change at the largest costs, and profile again to show what it gained. A change that no profile justifies, or that does not show its gain, is not kept.
 - A wrong "clean" answer is the worst bug this project can have. When reuse is in doubt, check again in full. A bug in reuse gets a test that fails without the fix.
-- If the daemon cannot compile, `dotnet build` must still work through the stock `csc`.
+- If the daemon cannot compile, `dotnet build` must still work through the stock `csc`. A Gradle version without an engine runs as the project's own Gradle, and the command says so.
 - Only agents use the CLI, and to build or test only where the usual command cannot be substituted cleanly. A person adds the skill, for all projects or for one, and never has to run `sfah`. Design commands, output and errors for an agent, and describe installation and setup in the skill.
 - New scripts are C# file-based apps (`dotnet run --file x.cs`), not Python or shell. The exception is `packaging/install.sh`.
 - Code comments are in Russian. CLI messages, help and the messages of the installer are in English, like documents, reports and this file.

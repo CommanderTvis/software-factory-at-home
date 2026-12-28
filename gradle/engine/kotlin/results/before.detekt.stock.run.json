@@ -1,0 +1,48 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T11:29Z",
+      "command": "mise run gradle:kotlin:measure -- --project detekt --setup stock --runs 1 --edits 3 --news 3 --label before",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle-engine/kotlin/measure.cs": "3e11e1616ac075911579ff148acc5ad59e7e0641",
+        "gradle-engine/kotlin/projects.json": "981860ed391ec95329d3bdf1f4ef1062335b45be",
+        "gradle-engine/lib": "97b4c922d223978ff86f62c2e906d6f6bd9dc011",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/patches": "b0945021b80605daca302e38d9a78c060c049848",
+        "gradle-engine/java": "258184bd28b96ac1736c0c9a11ec22cc2012db15",
+        "gradle-engine/plugins": "dab949c9643b49d848697ed061cf7afb474ecb25",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35",
+        "src": "79ee4da9354eeb0472af6df8b7f582129eb70e38",
+        "kotlin/worker": "d33917d70ef493932d94732a4d57693d6d747081",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d"
+      },
+      "sources": {
+        "detekt": "https://github.com/detekt/detekt@d8ea649f0970a2b0b2ecdfd5e95d17a700220550"
+      },
+      "program": {
+        "gradle-engine/kotlin/measure.cs": "3e11e1616ac075911579ff148acc5ad59e7e0641",
+        "gradle-engine/lib/Runner.cs": "e509bf29687ea58e93fc1d83a8c1503a9acd3210",
+        "gradle-engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle-engine/lib/Work.cs": "2d3e030041e62e9bd3910f655011586bf87bbd11",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "scripts/lib/Host.cs": "497af1a044e19da2700b8d179fc41e06cdcb37c1",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-27.0.1.1+4",
+      "tasks": ":detekt-api:test --tests *LocationSpec",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "before.detekt.stock.tsv": "f0a6bf453a4b9cac5aaabd64894dd9fc5a582bf0eedcd51fb1f3e440e0950121"
+  }
+}

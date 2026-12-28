@@ -1,0 +1,531 @@
+project	setup	case	round	step	part	class	seconds
+http4k	stock	edit	1	1	between tasks		5.660
+http4k	stock	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.967
+http4k	stock	edit	1	1	client and connection		0.707
+http4k	stock	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.671
+http4k	stock	edit	1	1	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.596
+http4k	stock	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.369
+http4k	stock	edit	1	1	configuration		0.226
+http4k	stock	edit	1	1	end of the build		0.178
+http4k	stock	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.074
+http4k	stock	edit	1	1	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.029
+http4k	stock	edit	1	1	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.026
+http4k	stock	edit	1	1	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.025
+http4k	stock	edit	1	1	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.025
+http4k	stock	edit	1	1	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.017
+http4k	stock	edit	1	1	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.016
+http4k	stock	edit	1	1	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.016
+http4k	stock	edit	1	1	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.015
+http4k	stock	edit	1	1	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.013
+http4k	stock	edit	1	1	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.013
+http4k	stock	edit	1	1	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.013
+http4k	stock	edit	1	1	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	1	1	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	1	1	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	1	1	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.008
+http4k	stock	edit	1	1	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	1	1	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	1	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	1	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	1	:http4k-format-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	1	1	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	1	1	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	1	1	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	1	1	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	1	1	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	1	1	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-testing-hamkrest:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+http4k	stock	edit	1	1	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	1	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-web-datastar:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	1	1	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	1	1	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	1	1	:gradle-plugins:pluginDescriptors	org.gradle.plugin.devel.tasks.GeneratePluginDescriptors	0.001
+http4k	stock	edit	1	1	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-realtime-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	1	:http4k-testing-approval:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-testing-approval:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	1	1	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-format-jackson:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	1	:http4k-api-cloudevents:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:http4k-template-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	1	:http4k-format-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-template-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-format-jackson:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	1	:http4k-format-jackson-yaml:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	1	2	between tasks		5.378
+http4k	stock	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	1.163
+http4k	stock	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.728
+http4k	stock	edit	1	2	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.713
+http4k	stock	edit	1	2	client and connection		0.679
+http4k	stock	edit	1	2	configuration		0.398
+http4k	stock	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.337
+http4k	stock	edit	1	2	end of the build		0.168
+http4k	stock	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.084
+http4k	stock	edit	1	2	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.027
+http4k	stock	edit	1	2	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.026
+http4k	stock	edit	1	2	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.022
+http4k	stock	edit	1	2	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.021
+http4k	stock	edit	1	2	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.020
+http4k	stock	edit	1	2	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.018
+http4k	stock	edit	1	2	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.016
+http4k	stock	edit	1	2	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.015
+http4k	stock	edit	1	2	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	1	2	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	1	2	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.010
+http4k	stock	edit	1	2	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.009
+http4k	stock	edit	1	2	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	1	2	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	1	2	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	2	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	2	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	2	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	2	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.004
+http4k	stock	edit	1	2	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	2	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.004
+http4k	stock	edit	1	2	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	1	2	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	1	2	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	2	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	2	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	2	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+http4k	stock	edit	1	2	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	2	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	1	2	:http4k-realtime-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	2	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	2	:http4k-api-cloudevents:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	2	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	2	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson-yaml:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	2	:http4k-server-apache:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	2	:http4k-client-websocket:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-format-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-security-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-web-datastar:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	2	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-realtime-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	2	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson-yaml:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson-yaml:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	1	2	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	between tasks		5.604
+http4k	stock	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	1.009
+http4k	stock	edit	1	3	client and connection		0.700
+http4k	stock	edit	1	3	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.679
+http4k	stock	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.666
+http4k	stock	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.265
+http4k	stock	edit	1	3	configuration		0.214
+http4k	stock	edit	1	3	end of the build		0.166
+http4k	stock	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.075
+http4k	stock	edit	1	3	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.036
+http4k	stock	edit	1	3	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.032
+http4k	stock	edit	1	3	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.031
+http4k	stock	edit	1	3	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.022
+http4k	stock	edit	1	3	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.022
+http4k	stock	edit	1	3	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.020
+http4k	stock	edit	1	3	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.018
+http4k	stock	edit	1	3	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.014
+http4k	stock	edit	1	3	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.014
+http4k	stock	edit	1	3	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	1	3	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	1	3	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	1	3	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+http4k	stock	edit	1	3	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+http4k	stock	edit	1	3	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	3	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	3	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	3	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	3	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	3	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	1	3	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	1	3	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+http4k	stock	edit	1	3	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+http4k	stock	edit	1	3	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+http4k	stock	edit	1	3	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	3	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-client-websocket:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	1	3	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	1	3	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	1	3	:gradle-plugins:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:gradle-plugins:pluginDescriptors	org.gradle.plugin.devel.tasks.GeneratePluginDescriptors	0.001
+http4k	stock	edit	1	3	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-testing-approval:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-format-jackson-yaml:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-template-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-server-apache:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	3	:http4k-client-apache4:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-client-websocket:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-web-datastar:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	3	:http4k-format-jackson:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	3	:http4k-api-cloudevents:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-web-datastar:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	3	:http4k-api-cloudevents:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	1	3	:http4k-format-jackson-yaml:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	between tasks		5.224
+http4k	stock	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.943
+http4k	stock	edit	1	4	client and connection		0.678
+http4k	stock	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.668
+http4k	stock	edit	1	4	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.660
+http4k	stock	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.280
+http4k	stock	edit	1	4	configuration		0.219
+http4k	stock	edit	1	4	end of the build		0.155
+http4k	stock	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.050
+http4k	stock	edit	1	4	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.029
+http4k	stock	edit	1	4	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.028
+http4k	stock	edit	1	4	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.027
+http4k	stock	edit	1	4	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.025
+http4k	stock	edit	1	4	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.021
+http4k	stock	edit	1	4	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.014
+http4k	stock	edit	1	4	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.014
+http4k	stock	edit	1	4	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	1	4	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.010
+http4k	stock	edit	1	4	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	1	4	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.007
+http4k	stock	edit	1	4	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	1	4	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	1	4	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	4	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	1	4	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	1	4	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.002
+http4k	stock	edit	1	4	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	4	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	4	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	4	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	1	4	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-client-apache4:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	1	4	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	1	4	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	1	4	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-format-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-server-apache:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-format-jackson:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-api-cloudevents:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-format-jackson-yaml:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-server-apache:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	1	4	:http4k-client-apache4:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-security-core:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	1	4	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	1	4	:http4k-testing-hamkrest:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-web-datastar:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-format-jackson-yaml:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	1	4	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	between tasks		6.020
+http4k	stock	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	1.324
+http4k	stock	edit	2	1	client and connection		0.750
+http4k	stock	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.723
+http4k	stock	edit	2	1	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.698
+http4k	stock	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.347
+http4k	stock	edit	2	1	configuration		0.247
+http4k	stock	edit	2	1	end of the build		0.211
+http4k	stock	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.080
+http4k	stock	edit	2	1	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.026
+http4k	stock	edit	2	1	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.023
+http4k	stock	edit	2	1	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.020
+http4k	stock	edit	2	1	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.019
+http4k	stock	edit	2	1	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.018
+http4k	stock	edit	2	1	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.018
+http4k	stock	edit	2	1	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.018
+http4k	stock	edit	2	1	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.017
+http4k	stock	edit	2	1	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.017
+http4k	stock	edit	2	1	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.015
+http4k	stock	edit	2	1	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	2	1	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	2	1	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	2	1	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.009
+http4k	stock	edit	2	1	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	2	1	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	2	1	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	2	1	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	2	1	:http4k-format-jackson:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.005
+http4k	stock	edit	2	1	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.004
+http4k	stock	edit	2	1	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	1	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	1	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	1	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	1	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+http4k	stock	edit	2	1	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	1	:http4k-format-jackson-yaml:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+http4k	stock	edit	2	1	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+http4k	stock	edit	2	1	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	1	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	1	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	1	:http4k-api-cloudevents:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	1	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	2	1	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	2	1	:gradle-plugins:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	1	:gradle-plugins:pluginDescriptors	org.gradle.plugin.devel.tasks.GeneratePluginDescriptors	0.001
+http4k	stock	edit	2	1	:http4k-client-websocket:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	1	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	1	:http4k-core:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	2	1	:http4k-testing-hamkrest:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	1	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-testing-approval:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	1	:http4k-core:testFixturesClasses	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	2	1	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-server-apache:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	1	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-format-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	1	:http4k-template-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	1	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	1	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	1	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	1	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	1	:http4k-api-cloudevents:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	between tasks		6.294
+http4k	stock	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	1.158
+http4k	stock	edit	2	2	client and connection		0.759
+http4k	stock	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.684
+http4k	stock	edit	2	2	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.621
+http4k	stock	edit	2	2	configuration		0.295
+http4k	stock	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.276
+http4k	stock	edit	2	2	end of the build		0.162
+http4k	stock	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.069
+http4k	stock	edit	2	2	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.043
+http4k	stock	edit	2	2	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.039
+http4k	stock	edit	2	2	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.037
+http4k	stock	edit	2	2	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.028
+http4k	stock	edit	2	2	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.025
+http4k	stock	edit	2	2	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.022
+http4k	stock	edit	2	2	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.018
+http4k	stock	edit	2	2	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.014
+http4k	stock	edit	2	2	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.013
+http4k	stock	edit	2	2	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	2	2	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	2	2	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	2	2	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	2	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	2	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.007
+http4k	stock	edit	2	2	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+http4k	stock	edit	2	2	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	2	2	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.006
+http4k	stock	edit	2	2	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	2	2	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	2	2	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.004
+http4k	stock	edit	2	2	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	2	2	:http4k-template-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+http4k	stock	edit	2	2	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	2	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	2	2	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	2	2	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	2	2	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	2	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	2	:http4k-testing-hamkrest:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	2	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	2	2	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	2	2	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	2	2	:gradle-plugins:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:gradle-plugins:pluginDescriptors	org.gradle.plugin.devel.tasks.GeneratePluginDescriptors	0.001
+http4k	stock	edit	2	2	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	2	:http4k-server-apache:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	2	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	2	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-realtime-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-testing-approval:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-format-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-client-websocket:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	2	:http4k-client-apache4:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	2	:http4k-client-apache4:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	2	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	2	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-format-jackson:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-web-datastar:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	2	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	2	:http4k-api-cloudevents:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	between tasks		5.895
+http4k	stock	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	1.100
+http4k	stock	edit	2	3	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.895
+http4k	stock	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.762
+http4k	stock	edit	2	3	client and connection		0.744
+http4k	stock	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.394
+http4k	stock	edit	2	3	configuration		0.224
+http4k	stock	edit	2	3	end of the build		0.206
+http4k	stock	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.082
+http4k	stock	edit	2	3	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.054
+http4k	stock	edit	2	3	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.023
+http4k	stock	edit	2	3	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.022
+http4k	stock	edit	2	3	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.020
+http4k	stock	edit	2	3	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.020
+http4k	stock	edit	2	3	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.019
+http4k	stock	edit	2	3	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.016
+http4k	stock	edit	2	3	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.014
+http4k	stock	edit	2	3	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.014
+http4k	stock	edit	2	3	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.012
+http4k	stock	edit	2	3	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.010
+http4k	stock	edit	2	3	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	3	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	3	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	2	3	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.006
+http4k	stock	edit	2	3	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+http4k	stock	edit	2	3	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	2	3	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	2	3	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.004
+http4k	stock	edit	2	3	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	2	3	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	3	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	2	3	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	3	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	3	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+http4k	stock	edit	2	3	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	2	3	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	2	3	:gradle-plugins:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-template-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-web-datastar:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-format-jackson-yaml:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-api-cloudevents:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-format-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-client-websocket:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	3	:http4k-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	3	:http4k-template-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	3	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-realtime-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	3	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	3	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	between tasks		6.486
+http4k	stock	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	1.374
+http4k	stock	edit	2	4	client and connection		0.771
+http4k	stock	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.770
+http4k	stock	edit	2	4	:http4k-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.629
+http4k	stock	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.377
+http4k	stock	edit	2	4	configuration		0.246
+http4k	stock	edit	2	4	end of the build		0.221
+http4k	stock	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.098
+http4k	stock	edit	2	4	:http4k-client-apache4:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.026
+http4k	stock	edit	2	4	:http4k-core:jar	org.gradle.api.tasks.bundling.Jar	0.023
+http4k	stock	edit	2	4	:gradle-plugins:generateExternalPluginSpecBuilders	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateExternalPluginSpecBuilders	0.023
+http4k	stock	edit	2	4	:http4k-security-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.022
+http4k	stock	edit	2	4	:http4k-server-apache:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.022
+http4k	stock	edit	2	4	:gradle-plugins:generatePrecompiledScriptPluginAccessors	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GeneratePrecompiledScriptPluginAccessors	0.018
+http4k	stock	edit	2	4	:gradle-plugins:compilePluginsBlocks	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.017
+http4k	stock	edit	2	4	:gradle-plugins:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.016
+http4k	stock	edit	2	4	:http4k-core:compileTestFixturesKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.013
+http4k	stock	edit	2	4	:http4k-core:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.011
+http4k	stock	edit	2	4	:http4k-testing-approval:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.009
+http4k	stock	edit	2	4	:http4k-client-websocket:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	4	:http4k-template-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	4	:http4k-api-cloudevents:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+http4k	stock	edit	2	4	:http4k-core:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.007
+http4k	stock	edit	2	4	:http4k-format-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+http4k	stock	edit	2	4	:http4k-web-datastar:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+http4k	stock	edit	2	4	:http4k-format-jackson:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+http4k	stock	edit	2	4	:http4k-template-core:jar	org.gradle.api.tasks.bundling.Jar	0.004
+http4k	stock	edit	2	4	:http4k-realtime-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	4	:http4k-testing-hamkrest:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	4	:http4k-format-jackson-yaml:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+http4k	stock	edit	2	4	:http4k-core:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+http4k	stock	edit	2	4	:http4k-server-apache:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	2	4	:http4k-format-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+http4k	stock	edit	2	4	:http4k-format-core:jar	org.gradle.api.tasks.bundling.Jar	0.003
+http4k	stock	edit	2	4	:gradle-plugins:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	4	:http4k-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+http4k	stock	edit	2	4	:http4k-format-jackson:jar	org.gradle.api.tasks.bundling.Jar	0.002
+http4k	stock	edit	2	4	:http4k-server-apache:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+http4k	stock	edit	2	4	:http4k-client-apache4:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-testing-hamkrest:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:gradle-plugins:checkKotlinCompilerVersion	org.gradle.kotlin.dsl.plugins.embedded.CheckKotlinCompilerVersion	0.001
+http4k	stock	edit	2	4	:gradle-plugins:extractPrecompiledScriptPluginPlugins	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.ExtractPrecompiledScriptPluginPlugins	0.001
+http4k	stock	edit	2	4	:gradle-plugins:generateScriptPluginAdapters	org.gradle.kotlin.dsl.provider.plugins.precompiled.tasks.GenerateScriptPluginAdapters	0.001
+http4k	stock	edit	2	4	:gradle-plugins:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:gradle-plugins:pluginDescriptors	org.gradle.plugin.devel.tasks.GeneratePluginDescriptors	0.001
+http4k	stock	edit	2	4	:gradle-plugins:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	4	:http4k-format-jackson-yaml:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	4	:http4k-web-datastar:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+http4k	stock	edit	2	4	:http4k-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:http4k-realtime-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:http4k-client-websocket:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-api-cloudevents:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-testing-approval:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:http4k-testing-approval:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-core:compileTestFixturesJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:http4k-core:testFixturesJar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-web-datastar:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-testing-hamkrest:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	4	:http4k-web-datastar:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	4	:http4k-security-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-realtime-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+http4k	stock	edit	2	4	:http4k-client-apache4:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	4	:http4k-core:processTestFixturesResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+http4k	stock	edit	2	4	:http4k-client-apache4:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+http4k	stock	edit	2	4	:http4k-template-core:classes	org.gradle.api.DefaultTask	0.001
+http4k	stock	edit	2	4	:http4k-format-jackson-yaml:jar	org.gradle.api.tasks.bundling.Jar	0.001

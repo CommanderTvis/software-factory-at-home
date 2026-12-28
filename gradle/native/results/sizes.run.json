@@ -1,0 +1,27 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T11:08Z",
+      "command": "mise run native-gradle:build -- image; mise run native-gradle:build -- programs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "native-gradle/build": "a5a59ceea32f8d8bc5d35d80dda29098feea9c79",
+        "native-gradle/java": "ef76ca317af0c6a83219e06e0ba09b58903ed3af",
+        "native-gradle/patches": "9bec302472d84f73d4916517b897309ef31ff14f",
+        "native-gradle/pins.json": "3b3573d646ba31224e6a8996108a162db06cf56a"
+      },
+      "sources": {
+        "gradle": "9.9.4"
+      },
+      "jdk": "labsjdk-ce-25.0.5.1-jvmci-25.7-b28"
+    }
+  ],
+  "files": {
+    "sizes.tsv": "1448bba94bf020eb5f7a3806390e0ce29e556785c5c5181294c42c2818a2a9c6"
+  }
+}

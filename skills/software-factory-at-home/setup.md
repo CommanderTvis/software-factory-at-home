@@ -34,14 +34,14 @@ say so in one line.
 An address or id that still looks like `@...@` means that nothing is published
 yet.
 
-## Substitute dotnet build and test
+## Substitute dotnet and Gradle
 
 Do this only when the user asks to turn it on in a project. It is the one change
 to a project file this skill allows, and only in the file that already pins the
 SDK. No source file changes, and the commands stay the usual ones.
 
 Once per user, after the install: `~/.local/bin/sfah front`. It creates
-`~/.sfah/front/dotnet`, the folder that the project lines below put first in PATH.
+`~/.sfah/front` with `dotnet`, `gradle` and `java`, the folder that the project lines below put first in PATH.
 
 ### mise
 
@@ -60,6 +60,15 @@ activated. Shims do not work: a PATH with only `~/.local/share/mise/shims` runs
 the stock SDK, because mise starts the SDK from its own folder and skips
 `_.path`. `mise exec -- which dotnet` ends in `.sfah/front/dotnet` when it works.
 
+For Gradle add the project's JDK to `[tools]` if it is not there, and one line to
+`[env]`:
+
+    JAVA_HOME = false
+
+`./gradlew` takes `java` from PATH only when `JAVA_HOME` is empty, and that is how
+it reaches the engine. `mise exec -- ./gradlew test` is then served by Software
+Factory at Home.
+
 ### Nix
 
 Add to the project's `flake.nix`. The address of sfah is not published yet, so
@@ -75,7 +84,9 @@ and in the outputs, for the devShell:
       shellHook = ''eval "$(sfah front)"'';
     };
 
-Use `nix develop -c dotnet build` and `nix develop -c dotnet test`.
+Use `nix develop -c dotnet build` and `nix develop -c dotnet test`. For Gradle put
+the project's JDK into `packages` and write `unset JAVA_HOME` after the `eval` line
+of `shellHook`: `./gradlew` looks for `java` in PATH only then.
 
 ### What each way substitutes
 
@@ -88,7 +99,8 @@ Use `nix develop -c dotnet build` and `nix develop -c dotnet test`.
 | asdf | nothing yet. A plugin could put the stand-in in its bin folder, as `_.path` does | everything | not built |
 | SDKMAN! | nothing: it has no .NET candidate, and `.sdkmanrc` pins JVM tools | everything | not built |
 | `global.json` | nothing: it chooses the SDK version. An MSBuild SDK there needs a package, which changes the project | everything | not built |
-| Gradle wrapper | nothing for C#: it chooses Gradle. For Kotlin, `sfah check` | everything | not built |
+| mise `_.path` with `JAVA_HOME = false`, Nix with `unset JAVA_HOME` | `./gradlew` and `gradle`, all tasks and options | a Gradle version the engine does not have: the project's own Gradle runs | `mise run gradle:test`: a project with its real wrapper, output equal to stock; the mise setting by hand; Nix not built |
+| Gradle wrapper, `JAVA_HOME` set by something else (SDKMAN!, asdf, the system) | nothing: the wrapper script starts that JVM directly | everything | use `sfah gradle` |
 
 To remove it from a project, delete the lines above from its file. `sfah uninstall`
 deletes `~/.sfah`, so after it the `_.path` and `shellHook` lines point nowhere:

@@ -1,0 +1,10 @@
+project	setup	round	case	number	seconds	cpu_s	peak_pss_mb
+service	engine	1	first	1	132.4	348.6	5239.2
+service	engine	1	warming	1	6.170	18.1	5300.0
+service	engine	1	warming	2	4.217	12.7	5329.6
+service	engine	1	edit	1	4.038	12.4	5309.1
+service	engine	1	edit	2	4.244	12.6	5291.8
+service	engine	1	edit	3	35.8	12.3	5377.3
+service	engine	1	new-worktree	1	18.5	46.4	6016.6
+service	engine	1	new-worktree	2	17.2	37.8	6637.5
+service	engine	1	new-worktree	3	16.4	30.9	6542.8

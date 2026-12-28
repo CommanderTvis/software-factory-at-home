@@ -1,0 +1,2 @@
+program	build	size_mb	seconds	classes
+gradle-9.9.4	optimized	781	2268	27000

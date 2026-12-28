@@ -50,7 +50,7 @@ internal static class Gradle
 
     public static Command Build(Subject subject, int worktree, Setup setup, bool offline = true) => new(
         Path.Combine(subject.At(worktree), "gradlew"),
-        [.. offline ? ["--offline"] : new[] { "--max-workers=2" }, "--console=plain", .. Scripts, .. setup.Flags, .. subject.Tasks,
+        [.. offline ? ["--offline"] : new[] { "--max-workers=2" }, "--console=plain", "--no-scan", .. Scripts, .. setup.Flags, .. subject.Tasks,
             "-Pkotlin.build.report.output=json", $"-Pkotlin.build.report.json.directory={Report(subject, worktree)}"],
         subject.At(worktree),
         [("GRADLE_USER_HOME", Home), ("JAVA_HOME", Subject.Java(Subject.GradleJdk))]);

@@ -1,0 +1,41 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T15:20Z",
+      "command": "mise run gradle:measure -- --project http4k --setup stock --runs 2 --repeats 4 --worktrees 8",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle-engine/measure.cs": "29879208ba408a2a59fba408b5133cd567f28584",
+        "gradle-engine/lib": "924c49bf12bf73808e7ad646e4f7d9661f6f97a2",
+        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
+        "gradle-engine/projects.json": "11b81c4977505d749643a815cc799023bdf48cfe",
+        "gradle-engine/patches": "b0945021b80605daca302e38d9a78c060c049848",
+        "gradle-engine/java": "258184bd28b96ac1736c0c9a11ec22cc2012db15",
+        "gradle-engine/plugins": "dab949c9643b49d848697ed061cf7afb474ecb25",
+        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
+        "src": "9914644629d8530dfc0b92f413802a756f255848",
+        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
+        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35"
+      },
+      "sources": {
+        "http4k": "https://github.com/http4k/http4k@9ebdc16d1a09a9e8ff0e748c199914a68328bb3c"
+      },
+      "gradle": "9.9.4",
+      "jdk": "temurin-25.0.5.1+2.0.LTS",
+      "tasks": ":http4k-core:test --tests *UriTest",
+      "runs": "2",
+      "repeats": "4",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "http4k.stock.tsv": "1a02ee9ba513b704db9346edb377bb5a9b56688234dade6f5881f16b2c7d8019",
+    "http4k.stock.split.tsv": "1381c70b6453ceaf015df59e7706ce794be7963ebd3176821fad3aa583bed0d9"
+  }
+}

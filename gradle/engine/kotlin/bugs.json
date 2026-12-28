@@ -1,0 +1,66 @@
+{
+  "stale-base": {
+    "what": "the state of another worktree is taken for the current one, its difference is not compiled",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "? taken.inputs().get(name) :",
+    "to": "? now.archive(SerializableFileCollectionFingerprint::new) :",
+    "at": "a body"
+  },
+  "blind-to-libraries": {
+    "what": "changed classes of another module are not noticed",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "task.incremental.containsKey(name) ? taken",
+    "to": "task.incremental.containsKey(name) && !name.toLowerCase().contains(\"classpath\") ? taken",
+    "at": "a constant"
+  },
+  "blind-to-options": {
+    "what": "a state made with other compiler options is taken",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "            value.appendToHasher(hasher);",
+    "to": "",
+    "at": "a compiler option"
+  },
+  "blind-to-processors": {
+    "what": "a state made with another version of a processor is taken",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "                hasher.putHash(files.getHash());",
+    "to": "",
+    "at": "a processor for Java"
+  },
+  "wrong-input-paths": {
+    "what": "the inputs of the taken state are not moved to the new folder, so a deleted file is not recognised",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Bases.java",
+    "from": "readInputs(found.folder, paths::show)",
+    "to": "readInputs(found.folder, UnaryOperator.identity())",
+    "at": "a body"
+  },
+  "wrong-local-paths": {
+    "what": "paths in KSP's own memory are not moved to the new folder",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/LocalState.java",
+    "from": "        Lookups.show(contents, paths);\n",
+    "to": "",
+    "at": "the parent of a class for KSP"
+  },
+  "damage-unnoticed": {
+    "what": "a damaged state is used",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/Pack.java",
+    "from": "if (!hash.equals(entry.hash)) {",
+    "to": "if (false) {",
+    "at": "the states are damaged"
+  },
+  "shared-folder-emptied": {
+    "what": "a state is put into a folder where another task keeps its files",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "Contexts.overlaps(context).isPresent()",
+    "to": "false",
+    "at": "a folder shared with another task"
+  },
+  "blind-to-plugins": {
+    "what": "files linked by a compiler plugin or by an annotation are not noticed",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/BaseStep.java",
+    "from": "risk = Links.risk(",
+    "to": "Links.risk(",
+    "subject": "plugins",
+    "at": "open-far-gone"
+  }
+}

@@ -1,0 +1,1583 @@
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
+index 8093f7bed43ed04e736a54655c0099dbf6ec0aa0..25d50cfc9380477efc8b0b2f06abad0ebcfcca75 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
+@@ -45,11 +45,17 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+             val result = cache.loadOrScheduleRequestedTasks(
+                 graph = graph,
+                 graphBuilder = scheduleTaskSelectorPostProcessing
+-            ) { workPreparer.scheduleRequestedTasks(graph, taskSelector) }
++            ) {
++                org.gradle.internal.sfah.Engine.stopTrain()
++                workPreparer.scheduleRequestedTasks(graph, taskSelector)
++            }
+             if (!result.wasLoadedFromCache && !result.entryDiscarded && startParameter.loadAfterStore) {
+                 // Load the work graph from cache instead
+                 null
+             } else {
++                // A configuration made for the proof or for the AOT cache never runs tasks.
++                org.gradle.internal.sfah.Engine.stopProbe()
++                org.gradle.internal.sfah.Engine.stopTrain()
+                 workExecutor.execute(result.graph)
+             }
+         }
+@@ -58,6 +64,7 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+         }
+ 
+         cache.finalizeCacheEntry()
++        org.gradle.internal.sfah.Engine.stopProbe()
+         buildRegistry.visitBuilds { build ->
+             build.beforeModelReset().rethrow()
+         }
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheKey.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheKey.kt
+index a45cc93133054ee3ee26cfc2aa6e1b176297187d..24b0f5155f42733623b300c6065eb3323cce9115 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheKey.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheKey.kt
+@@ -24,6 +24,7 @@ import org.gradle.internal.hash.Hasher
+ import org.gradle.internal.hash.Hashing
+ import org.gradle.internal.service.scopes.Scope
+ import org.gradle.internal.service.scopes.ServiceScope
++import org.gradle.internal.sfah.Engine
+ import org.gradle.util.GradleVersion
+ import org.gradle.util.internal.GFileUtils.relativePathOf
+ import java.io.File
+@@ -79,6 +80,10 @@ class ConfigurationCacheKey(
+         putBoolean(encryptionConfiguration.isEncrypting)
+         putHash(encryptionConfiguration.encryptionKeyHashCode)
+         putBoolean(startParameter.isDeduplicatingStrings)
++        // The paths of the build root are stored as a token, stock Gradle cannot read such entries.
++        if (Engine.isActive()) {
++            putString("sfah")
++        }
+     }
+ 
+     private
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheRepository.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheRepository.kt
+index bca98331414f338833305579c8742acadf6a9b49..808b34c6bb108748c5f444aa1ef2240b93831758 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheRepository.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheRepository.kt
+@@ -61,6 +61,12 @@ class ConfigurationCacheRepository(
+         return StoreImpl(cache.baseDirFor(cacheKey))
+     }
+ 
++    fun dirForEntry(cacheKey: String): File =
++        cache.baseDirFor(cacheKey)
++
++    fun <T> withExclusiveAccess(action: () -> T): T =
++        cache.withFileLock(Supplier { action() })
++
+     abstract class Layout {
+         abstract fun fileForRead(stateType: StateType): ConfigurationCacheStateFile
+         abstract fun fileFor(stateType: StateType): ConfigurationCacheStateFile
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCache.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCache.kt
+index a5eada1b61e7a98af8f3e0b4ee501a07ee3a03f6..5dd4f6dd8889470a9172c59bf55389674a876450 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCache.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCache.kt
+@@ -60,6 +60,9 @@ import org.gradle.internal.serialize.graph.CloseableWriteContext
+ import org.gradle.internal.serialize.graph.IsolateOwner
+ import org.gradle.internal.serialize.graph.ReadContext
+ import org.gradle.internal.serialize.graph.withIsolate
++import org.gradle.internal.sfah.configuration.Relocation
++import org.gradle.internal.sfah.configuration.Shelf
++import org.gradle.internal.sfah.configuration.Slot
+ import org.gradle.internal.vfs.FileSystemAccess
+ import org.gradle.internal.watch.vfs.BuildLifecycleAwareVirtualFileSystem
+ import org.gradle.tooling.provider.model.internal.ToolingModelParameterCarrier
+@@ -87,7 +90,6 @@ class DefaultConfigurationCache internal constructor(
+     /**
+      * Force the [FileSystemAccess] service to be initialized as it initializes important static state.
+      */
+-    @Suppress("unused")
+     private val fileSystemAccess: FileSystemAccess,
+     private val calculatedValueContainerFactory: CalculatedValueContainerFactory,
+     private val modelSideEffectExecutor: ConfigurationCacheBuildTreeModelSideEffectExecutor,
+@@ -150,6 +152,11 @@ class DefaultConfigurationCache internal constructor(
+     override fun initializeCacheEntry() {
+         val (cacheAction, cacheActionDescription) = determineCacheAction()
+         this.cacheAction = cacheAction
++        when (cacheAction) {
++            ConfigurationCacheAction.LOAD -> slot().loaded(startParameter.rootDirectory, cacheKey.string)
++            ConfigurationCacheAction.UPDATE -> Relocation.start(startParameter.rootDirectory).refuse("the entry is an update of an older one")
++            ConfigurationCacheAction.STORE -> Relocation.start(startParameter.rootDirectory)
++        }
+         problems.action(cacheAction, cacheActionDescription)
+         // TODO:isolated find a way to avoid this late binding
+         modelSideEffectExecutor.sideEffectStore = buildTreeModelSideEffects
+@@ -267,6 +274,7 @@ class DefaultConfigurationCache internal constructor(
+             val usedMetadata = projectMetadata.collectAccessedValues()
+             val sideEffects = buildTreeModelSideEffects.collectSideEffects()
+             cacheIO.writeCacheEntryDetailsTo(buildStateRegistry, usedModels, usedMetadata, sideEffects, layout.fileFor(StateType.Entry))
++            slot().publish(startParameter.rootDirectory, cacheKey.string)
+         }
+     }
+ 
+@@ -369,8 +377,64 @@ class DefaultConfigurationCache internal constructor(
+         }
+     }
+ 
++    private
++    fun slot() = Slot(cacheRepository.dirForEntry(cacheKey.string))
++
+     private
+     fun checkFingerprint(): CheckedFingerprint {
++        val own = checkOwnFingerprint()
++        return when (own) {
++            is CheckedFingerprint.NotFound, is CheckedFingerprint.EntryInvalid -> searchSharedEntries() ?: own
++            // The state of other projects is already restored from this entry.
++            else -> own
++        }
++    }
++
++    /**
++     * Entries of other worktrees of the same repository. An entry is taken only if all its inputs are up-to-date here.
++     * An entry has a fixed place, so the own one steps aside until the shared ones are checked.
++     */
++    private
++    fun searchSharedEntries(): CheckedFingerprint? {
++        val root = startParameter.rootDirectory
++        val shared = Shelf.candidates(root, cacheKey.string)
++        if (shared.isEmpty()) {
++            return null
++        }
++        return cacheRepository.withExclusiveAccess {
++            val slot = slot()
++            if (slot.vacate()) {
++                val target = cacheRepository.dirForEntry(cacheKey.string)
++                for (name in shared) {
++                    val created = Shelf.take(root, cacheKey.string, name, target)
++                    if (created != null) {
++                        fileSystemAccess.invalidate(created.map { it.path })
++                        isCheckingShared = true
++                        val result = try {
++                            checkOwnFingerprint()
++                        } finally {
++                            isCheckingShared = false
++                            Shelf.checked()
++                        }
++                        if (result is CheckedFingerprint.Valid) {
++                            slot.keep(name)
++                            return@withExclusiveAccess result
++                        }
++                        Shelf.discard(target, created, result.toString())
++                        fileSystemAccess.invalidate(created.map { it.path })
++                    }
++                }
++                slot.restore()
++            }
++            null
++        }
++    }
++
++    private
++    var isCheckingShared = false
++
++    private
++    fun checkOwnFingerprint(): CheckedFingerprint {
+         return store.useForStateLoad { layout ->
+             val entryFile = layout.fileFor(StateType.Entry)
+             val entryDetails = cacheIO.readCacheEntryDetailsFrom(entryFile)
+@@ -433,6 +497,7 @@ class DefaultConfigurationCache internal constructor(
+ 
+         buildOperationRunner.withStoreOperation(cacheKey.string) {
+             val stateStoreResult = store.useForStore { layout ->
++                slot().started()
+                 try {
+                     val stateFile = layout.fileFor(stateType)
+                     action(stateFile)
+@@ -575,7 +640,7 @@ class DefaultConfigurationCache internal constructor(
+         // Build inputs are up-to-date, check project specific inputs
+ 
+         val projectResult = checkProjectScopedFingerprint(layout.fileFor(StateType.ProjectFingerprint))
+-        if (projectResult is CheckedFingerprint.ProjectsInvalid) {
++        if (projectResult is CheckedFingerprint.ProjectsInvalid && !isCheckingShared) {
+             intermediateModels.restoreFromCacheEntry(entryDetails.intermediateModels, projectResult)
+             projectMetadata.restoreFromCacheEntry(entryDetails.projectMetadata, projectResult)
+         }
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCacheIO.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCacheIO.kt
+index 9979bbe16678e0f1bc0b75fe1e3dd998263d4bff..1fa04d035f7e293c59df9302591b39a7f09ec82a 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCacheIO.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/DefaultConfigurationCacheIO.kt
+@@ -80,6 +80,10 @@ import org.gradle.internal.serialize.kryo.StringDeduplicatingKryoBackedDecoder
+ import org.gradle.internal.serialize.kryo.StringDeduplicatingKryoBackedEncoder
+ import org.gradle.internal.service.scopes.Scope
+ import org.gradle.internal.service.scopes.ServiceScope
++import org.gradle.internal.sfah.configuration.RelocatingDecoder
++import org.gradle.internal.sfah.configuration.RelocatingEncoder
++import org.gradle.internal.sfah.configuration.RelocatingStrings
++import org.gradle.internal.sfah.configuration.Relocation
+ import org.gradle.util.Path
+ import java.io.Closeable
+ import java.io.File
+@@ -247,14 +251,14 @@ class DefaultConfigurationCacheIO internal constructor(
+     private
+     fun stringEncoderFor(stringsFile: ConfigurationCacheStateFile): StringEncoder =
+         if (isUsingParallelStringDeduplicationStrategy(stringsFile))
+-            outputStreamFor(stringsFile.stateType, stringsFile::outputStream).let(::ParallelStringEncoder)
++            RelocatingStrings.encoder(outputStreamFor(stringsFile.stateType, stringsFile::outputStream).let(::ParallelStringEncoder))
+         else
+             InlineStringEncoder
+ 
+     private
+     fun stringDecoderFor(stringsFile: ConfigurationCacheStateFile): StringDecoder =
+         if (isUsingParallelStringDeduplicationStrategy(stringsFile))
+-            inputStreamFor(stringsFile.stateType, stringsFile::inputStream).let(::ParallelStringDecoder)
++            RelocatingStrings.decoder(inputStreamFor(stringsFile.stateType, stringsFile::inputStream).let(::ParallelStringDecoder), relocation)
+         else
+             InlineStringDecoder
+ 
+@@ -378,7 +382,7 @@ class DefaultConfigurationCacheIO internal constructor(
+         stringEncoder: StringEncoder,
+         sharedObjectEncoder: SharedObjectEncoder,
+     ): Pair<CloseableWriteContext, Codecs> =
+-        encoderFor(stateType, outputStream).let { encoder ->
++        encoderFor(name, stateType, outputStream).let { encoder ->
+             writeContextFor(
+                 name,
+                 encoder,
+@@ -390,7 +394,19 @@ class DefaultConfigurationCacheIO internal constructor(
+         }
+ 
+     private
+-    fun encoderFor(stateType: StateType, outputStream: () -> OutputStream): PositionAwareEncoder =
++    val relocation: Relocation
++        get() = Relocation.of(startParameter.rootDirectory)
++
++    private
++    fun encoderFor(name: String, stateType: StateType, outputStream: () -> OutputStream): PositionAwareEncoder =
++        RelocatingEncoder(
++            stockEncoderFor(stateType, outputStream),
++            relocation,
++            if (stateType == StateType.Work) name else null
++        )
++
++    private
++    fun stockEncoderFor(stateType: StateType, outputStream: () -> OutputStream): PositionAwareEncoder =
+         outputStreamFor(stateType, outputStream).let { stream ->
+             if (isUsingSequentialStringDeduplicationStrategy(stateType)) StringDeduplicatingKryoBackedEncoder(stream)
+             else KryoBackedEncoder(stream)
+@@ -398,6 +414,10 @@ class DefaultConfigurationCacheIO internal constructor(
+ 
+     private
+     fun decoderFor(stateType: StateType, inputStream: () -> InputStream): Decoder =
++        RelocatingDecoder(stockDecoderFor(stateType, inputStream), relocation)
++
++    private
++    fun stockDecoderFor(stateType: StateType, inputStream: () -> InputStream): Decoder =
+         inputStreamFor(stateType, inputStream).let { stream ->
+             if (isUsingSequentialStringDeduplicationStrategy(stateType)) StringDeduplicatingKryoBackedDecoder(stream)
+             else KryoBackedDecoder(stream)
+@@ -543,7 +563,9 @@ class DefaultConfigurationCacheIO internal constructor(
+         classEncoder(),
+         stringEncoder = stringEncoder,
+         sharedObjectEncoder = sharedObjectEncoder
+-    )
++    ).also { context ->
++        (encoder as? RelocatingEncoder)?.follow { context.trace }
++    }
+ 
+     private
+     fun readContextFor(
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprint.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprint.kt
+index 6b10bb6df613b30411e2101c3de53222a272073f..f9b7f3411eb1fbba05062ce6d5a5dab95bf2569b 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprint.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprint.kt
+@@ -28,6 +28,10 @@ import java.net.URI
+ internal
+ sealed class ConfigurationCacheFingerprint {
+ 
++    data class MissingBuildSrcDir(
++        val buildSrcDir: File,
++    ) : ConfigurationCacheFingerprint()
++
+     data class GradleEnvironment(
+         val gradleUserHomeDir: File,
+         val jvm: String,
+@@ -96,6 +100,12 @@ sealed class ConfigurationCacheFingerprint {
+     abstract class ChangingDependencyResolutionValue(
+         val expireAt: Long
+     ) : ConfigurationCacheFingerprint() {
++        /** What the repositories have answered. If all of them say the same again, nothing has changed. */
++        var answers: List<String> = emptyList()
++
++        /** The value that was not asked for in this build expires at this time, and there is no answer to compare. */
++        var limit: Long = Long.MAX_VALUE
++
+         abstract val reason: String
+     }
+ 
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintChecker.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintChecker.kt
+index 10392e743ee5231ca6262e5f089c0fdb8be24a01..312fe875ce920cabd6fc25baf8adc59745a06959 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintChecker.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintChecker.kt
+@@ -34,6 +34,7 @@ import org.gradle.internal.extensions.stdlib.uncheckedCast
+ import org.gradle.internal.file.FileType
+ import org.gradle.internal.hash.HashCode
+ import org.gradle.internal.serialize.graph.ReadContext
++import org.gradle.internal.sfah.configuration.Shelf
+ import org.gradle.internal.util.NumberUtil.ordinal
+ import org.gradle.util.Path
+ import java.io.File
+@@ -68,6 +69,8 @@ class ConfigurationCacheFingerprintChecker(private val host: Host) {
+         fun displayNameOf(fileOrDirectory: File): String
+         fun instantiateValueSourceOf(obtainedValue: ObtainedValue): ValueSource<Any, ValueSourceParameters>
+         fun isRemoteScriptUpToDate(uri: URI): Boolean
++        fun isAnsweredTheSame(answers: List<String>): Boolean
++        fun hasValidBuildSrc(candidateBuildSrc: File): Boolean
+     }
+ 
+     suspend fun ReadContext.checkBuildScopedFingerprint(): CheckedFingerprint {
+@@ -190,7 +193,8 @@ class ConfigurationCacheFingerprintChecker(private val host: Host) {
+             }
+ 
+             is ConfigurationCacheFingerprint.InputFile -> input.run {
+-                when (checkFileUpToDateStatus(file, hash)) {
++                if (Shelf.isCreated(file)) null
++                else when (checkFileUpToDateStatus(file, hash)) {
+                     FileUpToDateStatus.ContentsChanged -> text("file ").reference(displayNameOf(file)).text(" has changed")
+                     FileUpToDateStatus.Removed -> text("file ").reference(displayNameOf(file)).text(" has been removed")
+                     FileUpToDateStatus.TypeChanged -> text("file ").reference(displayNameOf(file)).text(" has been replaced by a directory")
+@@ -206,7 +210,7 @@ class ConfigurationCacheFingerprintChecker(private val host: Host) {
+ 
+             is ConfigurationCacheFingerprint.InputFileSystemEntry -> input.run {
+                 val newType = fileSystemEntryType(file)
+-                ifOrNull(newType != fileType) {
++                ifOrNull(newType != fileType && !Shelf.isCreated(file)) {
+                     text("the file system entry ").reference(displayNameOf(file)).text(
+                         when {
+                             newType == FileType.Missing -> " has been removed"
+@@ -240,7 +244,7 @@ class ConfigurationCacheFingerprintChecker(private val host: Host) {
+             }
+ 
+             is ConfigurationCacheFingerprint.ChangingDependencyResolutionValue -> input.run {
+-                ifOrNull(host.buildStartTime >= expireAt) {
++                ifOrNull(host.buildStartTime >= expireAt && !(host.buildStartTime < limit && host.isAnsweredTheSame(answers))) {
+                     text(reason)
+                 }
+             }
+@@ -251,6 +255,12 @@ class ConfigurationCacheFingerprintChecker(private val host: Host) {
+                 }
+             }
+ 
++            is ConfigurationCacheFingerprint.MissingBuildSrcDir -> input.run {
++                ifOrNull(host.hasValidBuildSrc(buildSrcDir)) {
++                    text("a buildSrc build at ").reference(displayNameOf(buildSrcDir)).text(" has been added")
++                }
++            }
++
+             is ConfigurationCacheFingerprint.GradleEnvironment -> input.run {
+                 when {
+                     host.gradleUserHomeDir != gradleUserHomeDir -> text("Gradle user home directory has changed")
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintController.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintController.kt
+index d1440038d518783097a92ae0a934610d6085a00a..5b0d2ace8e7a6026757c567b7ad2e2f7fb0fda4a 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintController.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintController.kt
+@@ -58,10 +58,13 @@ import org.gradle.internal.instrumentation.agent.AgentStatus
+ import org.gradle.internal.scripts.ProjectScopedScriptResolution
+ import org.gradle.internal.scripts.ScriptFileResolverListeners
+ import org.gradle.internal.serialize.graph.CloseableWriteContext
++import org.gradle.initialization.buildsrc.BuildSrcDetector
++import org.gradle.internal.build.BuildStateRegistry
+ import org.gradle.internal.serialize.graph.ReadContext
+ import org.gradle.internal.service.scopes.ParallelListener
+ import org.gradle.internal.service.scopes.Scope
+ import org.gradle.internal.service.scopes.ServiceScope
++import org.gradle.internal.sfah.configuration.Relocation
+ import org.gradle.internal.vfs.FileSystemAccess
+ import org.gradle.util.Path
+ import org.gradle.util.internal.BuildCommencedTimeProvider
+@@ -98,7 +101,8 @@ class ConfigurationCacheFingerprintController internal constructor(
+     private val agentStatus: AgentStatus,
+     private val problems: ConfigurationCacheProblems,
+     private val encryptionService: EncryptionService,
+-    private val configurationTimeBarrier: ConfigurationTimeBarrier
++    private val configurationTimeBarrier: ConfigurationTimeBarrier,
++    private val buildStateRegistry: BuildStateRegistry
+ ) : Stoppable, ProjectScopedScriptResolution {
+ 
+     interface Host {
+@@ -172,7 +176,8 @@ class ConfigurationCacheFingerprintController internal constructor(
+                 directoryFileTreeFactory,
+                 workExecutionTracker,
+                 environmentChangeTracker,
+-                inputTrackingState
++                inputTrackingState,
++                buildStateRegistry
+             )
+             addListener(fingerprintWriter)
+             return Writing(fingerprintWriter, buildScopedSpoolFile, projectScopedSpoolFile)
+@@ -420,7 +425,7 @@ class ConfigurationCacheFingerprintController internal constructor(
+             get() = startParameter.ignoredFileSystemCheckInputs
+ 
+         override fun hashCodeOf(file: File): HashCode =
+-            fileSystemAccess.read(file.absolutePath).hash
++            Relocation.locationFree(rootDirectory, file) ?: fileSystemAccess.read(file.absolutePath).hash
+ 
+         override fun hashCodeOfDirectoryChildrenNames(file: File): HashCode =
+             directoryChildrenNamesHash(file)
+@@ -429,7 +434,7 @@ class ConfigurationCacheFingerprintController internal constructor(
+             GFileUtils.relativePathOf(file, rootDirectory)
+ 
+         override fun fingerprintOf(fileCollection: FileCollectionInternal): HashCode =
+-            fileCollectionFingerprinter.fingerprint(fileCollection).hash
++            Relocation.hashOf(rootDirectory, fileCollectionFingerprinter.fingerprint(fileCollection))
+ 
+         override fun reportInput(input: PropertyProblem) =
+             report.onInput(input)
+@@ -499,13 +504,13 @@ class ConfigurationCacheFingerprintController internal constructor(
+             hashCodeAndTypeOf(file).first
+ 
+         override fun hashCodeAndTypeOf(file: File): Pair<HashCode, FileType> =
+-            fileSystemAccess.read(file.absolutePath).let { it.hash to it.type }
++            fileSystemAccess.read(file.absolutePath).let { (Relocation.locationFree(rootDirectory, file) ?: it.hash) to it.type }
+ 
+         override fun hashCodeOfDirectoryContent(file: File): HashCode =
+             directoryChildrenNamesHash(file)
+ 
+         override fun fingerprintOf(fileCollection: FileCollectionInternal): HashCode =
+-            fileCollectionFingerprinter.fingerprint(fileCollection).hash
++            Relocation.hashOf(rootDirectory, fileCollectionFingerprinter.fingerprint(fileCollection))
+ 
+         override fun displayNameOf(fileOrDirectory: File): String =
+             GFileUtils.relativePathOf(fileOrDirectory, rootDirectory)
+@@ -519,6 +524,12 @@ class ConfigurationCacheFingerprintController internal constructor(
+ 
+         override fun isRemoteScriptUpToDate(uri: URI): Boolean =
+             remoteScriptUpToDateChecker.isUpToDate(uri)
++
++        override fun isAnsweredTheSame(answers: List<String>): Boolean =
++            remoteScriptUpToDateChecker.isAnsweredTheSame(answers)
++
++        override fun hasValidBuildSrc(candidateBuildSrc: File): Boolean =
++            BuildSrcDetector.isValidBuildSrcBuild(candidateBuildSrc)
+     }
+ 
+     private
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintWriter.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintWriter.kt
+index 875af3a34ae49d756c5eb6e785d583b0b8e62e7b..ce5bfcfbb304f905593948b6d919f0ebc5fdd6d5 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintWriter.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/fingerprint/ConfigurationCacheFingerprintWriter.kt
+@@ -44,7 +44,11 @@ import org.gradle.api.provider.ValueSourceParameters
+ import org.gradle.api.tasks.util.PatternSet
+ import org.gradle.groovy.scripts.ScriptSource
+ import org.gradle.groovy.scripts.internal.ScriptSourceListener
++import org.gradle.api.internal.SettingsInternal
++import org.gradle.initialization.buildsrc.BuildSrcDetector
++import org.gradle.internal.build.BuildStateRegistry
+ import org.gradle.internal.buildoption.FeatureFlag
++import org.gradle.internal.sfah.Engine
+ import org.gradle.internal.buildoption.FeatureFlagListener
+ import org.gradle.internal.cc.base.services.ConfigurationCacheEnvironmentChangeTracker
+ import org.gradle.internal.cc.impl.CoupledProjectsListener
+@@ -76,6 +80,7 @@ import org.gradle.internal.scripts.ScriptExecutionListener
+ import org.gradle.internal.scripts.ScriptFileResolvedListener
+ import org.gradle.internal.serialize.graph.CloseableWriteContext
+ import org.gradle.internal.service.scopes.ParallelListener
++import org.gradle.internal.sfah.dependencies.Answers
+ import org.gradle.tooling.provider.model.internal.ToolingModelProjectDependencyListener
+ import org.gradle.util.Path
+ import java.io.File
+@@ -95,6 +100,7 @@ class ConfigurationCacheFingerprintWriter(
+     private val workExecutionTracker: WorkExecutionTracker,
+     private val environmentChangeTracker: ConfigurationCacheEnvironmentChangeTracker,
+     private val inputTrackingState: InputTrackingState,
++    private val buildStateRegistry: BuildStateRegistry,
+ ) : ValueSourceProviderFactory.ValueListener,
+     ValueSourceProviderFactory.ComputationListener,
+     WorkInputListener,
+@@ -176,6 +182,9 @@ class ConfigurationCacheFingerprintWriter(
+     private
+     var closestChangingValue: ConfigurationCacheFingerprint.ChangingDependencyResolutionValue? = null
+ 
++    private
++    var limit = Long.MAX_VALUE
++
+     init {
+         buildScopedSink.initScripts(host.allInitScripts)
+         buildScopedSink.write(
+@@ -197,13 +206,32 @@ class ConfigurationCacheFingerprintWriter(
+      */
+     fun close() {
+         synchronized(this) {
++            captureBuildSrcPresence()
+             closestChangingValue?.let {
++                it.answers = Answers.all(host.buildStartTime)
++                it.limit = limit
+                 buildScopedSink.write(it)
+             }
+         }
+         CompositeStoppable.stoppable(buildScopedWriter, projectScopedWriter).stop()
+     }
+ 
++    /**
++     * As in Gradle 8.12. An entry of this version does not notice a new buildSrc, but a shared one comes to directories that may have it.
++     */
++    private
++    fun captureBuildSrcPresence() {
++        if (!Engine.isActive()) {
++            return
++        }
++        buildStateRegistry.visitBuilds { buildState ->
++            val candidateBuildSrc = File(buildState.buildRootDir, SettingsInternal.BUILD_SRC)
++            if (!BuildSrcDetector.isValidBuildSrcBuild(candidateBuildSrc)) {
++                buildScopedSink.write(ConfigurationCacheFingerprint.MissingBuildSrcDir(candidateBuildSrc))
++            }
++        }
++    }
++
+     override fun scriptSourceObserved(scriptSource: ScriptSource) {
+         if (isInputTrackingDisabled()) {
+             return
+@@ -227,17 +255,20 @@ class ConfigurationCacheFingerprintWriter(
+         // from one of the configured repositories.
+         if (versions.isEmpty()) return
+         val expireAt = host.buildStartTime + expiry.keepFor.toMillis()
+-        onChangingValue(ConfigurationCacheFingerprint.DynamicDependencyVersion(requested.displayName, expireAt))
++        onChangingValue(ConfigurationCacheFingerprint.DynamicDependencyVersion(requested.displayName, expireAt), requested.moduleIdentifier)
+     }
+ 
+     override fun onChangingModuleResolve(moduleId: ModuleComponentIdentifier, expiry: Expiry) {
+         val expireAt = host.buildStartTime + expiry.keepFor.toMillis()
+-        onChangingValue(ConfigurationCacheFingerprint.ChangingModule(moduleId.displayName, expireAt))
++        onChangingValue(ConfigurationCacheFingerprint.ChangingModule(moduleId.displayName, expireAt), moduleId)
+     }
+ 
+     private
+-    fun onChangingValue(changingValue: ConfigurationCacheFingerprint.ChangingDependencyResolutionValue) {
++    fun onChangingValue(changingValue: ConfigurationCacheFingerprint.ChangingDependencyResolutionValue, asked: Any) {
+         synchronized(this) {
++            if (!Answers.isAsked(host.buildStartTime, asked)) {
++                limit = minOf(limit, changingValue.expireAt)
++            }
+             if (closestChangingValue == null || closestChangingValue!!.expireAt > changingValue.expireAt) {
+                 closestChangingValue = changingValue
+             }
+@@ -427,7 +458,7 @@ class ConfigurationCacheFingerprintWriter(
+ 
+             is SystemPropertiesPrefixedByValueSource.Parameters -> {
+                 val prefix = parameters.prefix.get()
+-                addSystemPropertiesPrefixedByToFingerprint(prefix, obtainedValue.value.get().uncheckedCast())
++                addSystemPropertiesPrefixedByToFingerprint(prefix, obtainedValue.value.get()!!.uncheckedCast())
+                 reportUniqueSystemPropertiesPrefixedByInput(prefix)
+             }
+ 
+@@ -437,7 +468,7 @@ class ConfigurationCacheFingerprintWriter(
+ 
+             is EnvironmentVariablesPrefixedByValueSource.Parameters -> {
+                 val prefix = parameters.prefix.get()
+-                addEnvVariablesPrefixedByToFingerprint(prefix, obtainedValue.value.get().uncheckedCast())
++                addEnvVariablesPrefixedByToFingerprint(prefix, obtainedValue.value.get()!!.uncheckedCast())
+                 reportUniqueEnvironmentVariablesPrefixedByInput(prefix)
+             }
+ 
+diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/services/RemoteScriptUpToDateChecker.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/services/RemoteScriptUpToDateChecker.kt
+index 644d3e339a2a9f5a95b2f0c7ae29cbae9b5fb5b9..f91b91f819af6a54d6b0b1019eaf46fdbddc27f1 100644
+--- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/services/RemoteScriptUpToDateChecker.kt
++++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/services/RemoteScriptUpToDateChecker.kt
+@@ -28,6 +28,11 @@ import org.gradle.internal.resource.transfer.DownloadAction
+ import org.gradle.internal.resource.transfer.ExternalResourceConnector
+ import org.gradle.internal.service.scopes.Scope
+ import org.gradle.internal.service.scopes.ServiceScope
++import org.gradle.internal.hash.HashCode
++import org.gradle.internal.hash.Hashing
++import org.gradle.internal.resource.metadata.ExternalResourceMetaData
++import org.gradle.internal.sfah.Engine
++import org.gradle.internal.sfah.dependencies.Answers
+ import java.net.URI
+ 
+ 
+@@ -41,6 +46,16 @@ class RemoteScriptUpToDateChecker(
+     private val cachedExternalResourceIndex: CachedExternalResourceIndex<String>
+ ) {
+ 
++    fun isAnsweredTheSame(answers: List<String>): Boolean =
++        Engine.isActive() && !startParameter.isOffline && Answers.areSame(answers, object : Answers.Remote {
++            override fun about(location: URI): ExternalResourceMetaData? =
++                externalResourceConnector.getMetaData(ExternalResourceName(location), true)
++
++            override fun content(location: URI): HashCode? =
++                AccessorBackedExternalResource(ExternalResourceName(location), externalResourceConnector, true)
++                    .withContentIfPresent(org.gradle.internal.resource.ExternalResource.ContentAction { stream -> Hashing.sha1().hashStream(stream) })?.result
++        })
++
+     fun isUpToDate(uri: URI): Boolean =
+         if (startParameter.isOffline) {
+             true
+diff --git a/platforms/core-configuration/core-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/core/TaskNodeCodec.kt b/platforms/core-configuration/core-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/core/TaskNodeCodec.kt
+index 52bfc940d3aa70d30dce00f7b4b907969882a521..8afb1315670a7961d4a8130bc0e9d547d200f57f 100644
+--- a/platforms/core-configuration/core-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/core/TaskNodeCodec.kt
++++ b/platforms/core-configuration/core-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/core/TaskNodeCodec.kt
+@@ -90,7 +90,7 @@ class TaskNodeCodec(
+             writeClass(taskType)
+             writeProjectRef(task.project)
+             writeString(taskName)
+-            writeLong(task.taskIdentity.uniqueId)
++            writeSmallLong(task.taskIdentity.uniqueId)
+             writeNullableString(task.reasonTaskIsIncompatibleWithConfigurationCache.orElse(null))
+ 
+             withDebugFrame({ taskType.name }) {
+@@ -120,7 +120,7 @@ class TaskNodeCodec(
+         val taskType = readClassOf<Task>()
+         val project = readProjectRef()
+         val taskName = readString()
+-        val uniqueId = readLong()
++        val uniqueId = readSmallLong()
+         val incompatibleReason = readNullableString()
+ 
+         val task = createTask(project, taskName, taskType, uniqueId, incompatibleReason)
+diff --git a/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/ChainedTransformStepNodeCodec.kt b/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/ChainedTransformStepNodeCodec.kt
+index 1efe80e76668f2099ace043ae8cb287789d4a3d4..61136e22949703c2a1b229783c2095b87f4cf7b4 100644
+--- a/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/ChainedTransformStepNodeCodec.kt
++++ b/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/ChainedTransformStepNodeCodec.kt
+@@ -34,7 +34,7 @@ class ChainedTransformStepNodeCodec(
+ ) : AbstractTransformStepNodeCodec<TransformStepNode.ChainedTransformStepNode>() {
+ 
+     override suspend fun WriteContext.doEncode(value: TransformStepNode.ChainedTransformStepNode) {
+-        writeLong(value.transformStepNodeId)
++        writeSmallLong(value.transformStepNodeId)
+         write(value.targetComponentVariant)
+         write(value.sourceAttributes)
+         write(unpackTransformStep(value))
+@@ -42,7 +42,7 @@ class ChainedTransformStepNodeCodec(
+     }
+ 
+     override suspend fun ReadContext.doDecode(): TransformStepNode.ChainedTransformStepNode {
+-        val transformStepNodeId = readLong()
++        val transformStepNodeId = readSmallLong()
+         val targetComponentVariant = readNonNull<ComponentVariantIdentifier>()
+         val sourceAttributes = readNonNull<AttributeContainer>()
+         val transformStepSpec = readNonNull<TransformStepSpec>()
+diff --git a/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/InitialTransformStepNodeCodec.kt b/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/InitialTransformStepNodeCodec.kt
+index daf00b35e4762dc2517a3b3354d02be7e6b3628d..16570ddc9e8bca579d265a7673ca11efdccebe69 100644
+--- a/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/InitialTransformStepNodeCodec.kt
++++ b/platforms/core-configuration/dependency-management-serialization-codecs/src/main/kotlin/org/gradle/internal/serialize/codecs/dm/transform/InitialTransformStepNodeCodec.kt
+@@ -35,7 +35,7 @@ class InitialTransformStepNodeCodec(
+ ) : AbstractTransformStepNodeCodec<TransformStepNode.InitialTransformStepNode>() {
+ 
+     override suspend fun WriteContext.doEncode(value: TransformStepNode.InitialTransformStepNode) {
+-        writeLong(value.transformStepNodeId)
++        writeSmallLong(value.transformStepNodeId)
+         write(value.targetComponentVariant)
+         write(value.sourceAttributes)
+         write(unpackTransformStep(value))
+@@ -43,7 +43,7 @@ class InitialTransformStepNodeCodec(
+     }
+ 
+     override suspend fun ReadContext.doDecode(): TransformStepNode.InitialTransformStepNode {
+-        val transformStepNodeId = readLong()
++        val transformStepNodeId = readSmallLong()
+         val targetComponentVariant = readNonNull<ComponentVariantIdentifier>()
+         val sourceAttributes = readNonNull<AttributeContainer>()
+         val transformStepSpec = readNonNull<TransformStepSpec>()
+diff --git a/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ExecutionRequestContext.java b/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ExecutionRequestContext.java
+index 7e2a60d2cd89802339a698a6d9b6a2579a277c20..45ac9c8a047ba3155da7c1bbb708e889d700a243 100644
+--- a/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ExecutionRequestContext.java
++++ b/platforms/core-execution/execution/src/main/java/org/gradle/internal/execution/steps/ExecutionRequestContext.java
+@@ -37,7 +37,7 @@ public class ExecutionRequestContext implements Context {
+     /**
+      * If incremental mode is disabled, this returns the reason, otherwise it's empty.
+      */
+-    Optional<String> getNonIncrementalReason() {
++    public Optional<String> getNonIncrementalReason() {
+         return Optional.ofNullable(nonIncrementalReason);
+     }
+ 
+diff --git a/platforms/core-execution/worker-main/src/main/java/org/gradle/process/internal/worker/child/SystemApplicationClassLoaderWorker.java b/platforms/core-execution/worker-main/src/main/java/org/gradle/process/internal/worker/child/SystemApplicationClassLoaderWorker.java
+index 7466da4fb87873c4cec06b32d2c56e54d00f81f7..d32f199388a359b74d498559193190e1d923c2e1 100644
+--- a/platforms/core-execution/worker-main/src/main/java/org/gradle/process/internal/worker/child/SystemApplicationClassLoaderWorker.java
++++ b/platforms/core-execution/worker-main/src/main/java/org/gradle/process/internal/worker/child/SystemApplicationClassLoaderWorker.java
+@@ -53,10 +53,15 @@ import org.gradle.process.internal.worker.WorkerProcessContext;
+ import org.gradle.process.internal.worker.messaging.WorkerConfig;
+ import org.gradle.process.internal.worker.messaging.WorkerConfigSerializer;
+ 
++import java.io.BufferedReader;
+ import java.io.DataInputStream;
+ import java.io.File;
+ import java.io.FileNotFoundException;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.InputStreamReader;
+ import java.io.PrintStream;
++import java.nio.charset.StandardCharsets;
+ import java.text.SimpleDateFormat;
+ import java.util.Date;
+ import java.util.concurrent.Callable;
+@@ -83,6 +88,16 @@ public class SystemApplicationClassLoaderWorker implements Callable<Void> {
+             return null;
+         }
+ 
++        // The configuration is made of hexadecimal digits. Another byte before it means that there is no work yet and that Gradle's classes may be loaded.
++        if (peek() == 'L') {
++            System.in.read();
++            loadOwnClasses();
++        }
++        if (peek() < 0) {
++            // The work never came. The hooks of the agents have nothing to say about it.
++            Runtime.getRuntime().halt(1);
++        }
++
+         WorkerConfig config = new WorkerConfigSerializer().read(new InputStreamBackedDecoder(configInputStream));
+ 
+         // Read logging config and setup logging
+@@ -133,6 +148,35 @@ public class SystemApplicationClassLoaderWorker implements Callable<Void> {
+         return null;
+     }
+ 
++    private static int peek() throws IOException {
++        System.in.mark(1);
++        int next = System.in.read();
++        System.in.reset();
++        return next;
++    }
++
++    /**
++     * Loads, but does not initialize, classes of Gradle and of the JDK. No class of the application is among them, so the class path of the application stays untouched.
++     */
++    private static void loadOwnClasses() {
++        ClassLoader loader = SystemApplicationClassLoaderWorker.class.getClassLoader();
++        InputStream names = loader.getResourceAsStream("sfah-worker-classes.txt");
++        if (names == null) {
++            return;
++        }
++        try (BufferedReader reader = new BufferedReader(new InputStreamReader(names, StandardCharsets.UTF_8))) {
++            for (String name; (name = reader.readLine()) != null && System.in.available() == 0; ) {
++                try {
++                    Class.forName(name, false, loader);
++                } catch (ClassNotFoundException | LinkageError ignored) {
++                    // Another version of Java.
++                }
++            }
++        } catch (IOException ignored) {
++            // The work itself will report it.
++        }
++    }
++
+     private File getLastResortErrorLogFile(File workingDirectory) {
+         return new File(workingDirectory, "worker-error-" + new SimpleDateFormat("yyyyMMddHHmmss").format(new Date()) + ".txt");
+     }
+diff --git a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
+index d53b6aba58d738ad2c39cea50e26bbb8e4afcf81..077cdb66003217a8eca9abc316fb3eb631785ad6 100644
+--- a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
++++ b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
+@@ -53,7 +53,7 @@ public class ProcessBootstrap {
+             ClassPathRegistry classPathRegistry = new DefaultClassPathRegistry(new DefaultClassPathProvider(moduleRegistry));
+             ClassLoaderFactory classLoaderFactory = new DefaultClassLoaderFactory();
+             ClassPath antClasspath = classPathRegistry.getClassPath("ANT");
+-            ClassPath runtimeClasspath = moduleRegistry.getModule(moduleName).getAllRequiredModulesClasspath();
++            ClassPath runtimeClasspath = org.gradle.internal.sfah.Patched.first(moduleRegistry.getModule(moduleName).getAllRequiredModulesClasspath());
+             antClassLoader = classLoaderFactory.createIsolatedClassLoader("ant-loader", antClasspath);
+             runtimeClassLoader = VisitableURLClassLoader.fromClassPath("ant-and-gradle-loader", antClassLoader, runtimeClasspath);
+         } catch (NoClassDefFoundError e) {
+diff --git a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
+index 3d863757688beeaf240a0dd896530f40ea242cee..f2efa2a816f266d013b62d0c8ad7f16d3bd4f5b8 100644
+--- a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
++++ b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
+@@ -26,7 +26,6 @@ import org.gradle.internal.concurrent.CompositeStoppable;
+ import org.gradle.internal.installation.CurrentGradleInstallation;
+ import org.gradle.internal.installation.GradleInstallation;
+ import org.gradle.internal.instrumentation.agent.AgentUtils;
+-import org.gradle.internal.io.StreamByteBuffer;
+ import org.gradle.internal.jvm.JavaInfo;
+ import org.gradle.internal.jvm.JpmsConfiguration;
+ import org.gradle.internal.jvm.Jvm;
+@@ -126,6 +125,10 @@ public class DefaultDaemonStarter implements DaemonStarter {
+         } else {
+             // When running from a Gradle distro, only need the daemon main jar. The daemon can find everything from there.
+             classpath = registry.getModule("gradle-daemon-main").getImplementationClasspath();
++            // Классы патча собраны для Java 17: на старой Java демон остаётся стоковым.
++            if (majorJavaVersion >= 17) {
++                classpath = org.gradle.internal.sfah.Patched.first(classpath);
++            }
+             searchClassPath = Collections.emptyList();
+         }
+         if (classpath.isEmpty()) {
+@@ -136,6 +139,7 @@ public class DefaultDaemonStarter implements DaemonStarter {
+ 
+         List<String> daemonArgs = new ArrayList<>();
+         daemonArgs.addAll(getPriorityArgs(daemonRequestContext.getPriority()));
++        int javaIndex = daemonArgs.size();
+         daemonArgs.add(resolvedJava.getAbsolutePath());
+         Collection<String> daemonOpts = daemonRequestContext.getDaemonOpts();
+         if (majorJavaVersion >= 9) {
+@@ -166,8 +170,29 @@ public class DefaultDaemonStarter implements DaemonStarter {
+         daemonArgs.add(GradleVersion.current().getVersion());
+ 
+         // Serialize configuration to daemon via the process' stdin
+-        StreamByteBuffer buffer = new StreamByteBuffer();
+-        FlushableEncoder encoder = new KryoBackedEncoder(new EncodedStream.EncodedOutput(buffer.getOutputStream()));
++        InputStream stdInput = new java.io.ByteArrayInputStream(configuration(singleUse, daemonUid, daemonOpts, searchClassPath));
++        if (!singleUse && majorJavaVersion >= 17) {
++            org.gradle.internal.sfah.Launcher.remember(
++                daemonDir.getBaseDir(),
++                daemonDir.getVersionedDir(),
++                javaIndex,
++                criteria instanceof DaemonJvmCriteria.LauncherJvm,
++                daemonArgs,
++                configuration(false, "sfah-direct", daemonOpts, searchClassPath)
++            );
++        }
++
++        return startProcess(
++            daemonArgs,
++            daemonDir.getVersionedDir(),
++            daemonParameters.getGradleUserHomeDir().getAbsoluteFile(),
++            stdInput
++        );
++    }
++
++    private byte[] configuration(boolean singleUse, String daemonUid, Collection<String> daemonOpts, List<File> searchClassPath) {
++        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
++        FlushableEncoder encoder = new KryoBackedEncoder(new EncodedStream.EncodedOutput(bytes));
+         try {
+             encoder.writeString(daemonParameters.getGradleUserHomeDir().getAbsolutePath());
+             encoder.writeString(daemonDir.getBaseDir().getAbsolutePath());
+@@ -189,14 +214,7 @@ public class DefaultDaemonStarter implements DaemonStarter {
+         } catch (IOException e) {
+             throw new UncheckedIOException(e);
+         }
+-        InputStream stdInput = buffer.getInputStream();
+-
+-        return startProcess(
+-            daemonArgs,
+-            daemonDir.getVersionedDir(),
+-            daemonParameters.getGradleUserHomeDir().getAbsoluteFile(),
+-            stdInput
+-        );
++        return bytes.toByteArray();
+     }
+ 
+     private List<String> getPriorityArgs(DaemonPriority priority) {
+diff --git a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
+index ca37bc0bf1106023e97468ef9c4d6f2cd593ba00..6eebb6b3c0d06ff60f9d9a0f5aa812ebbb1d9a09 100644
+--- a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
++++ b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
+@@ -79,7 +79,7 @@ public class DaemonParameters {
+         jvmOptions.jvmArgs(DEFAULT_JVM_ARGS);
+         baseDir = new File(layout.getGradleUserHomeDir(), "daemon");
+         gradleUserHomeDir = layout.getGradleUserHomeDir();
+-        envVariables = new HashMap<>(System.getenv());
++        envVariables = new HashMap<>(org.gradle.internal.sfah.ClientJvm.environment());
+     }
+ 
+     public DaemonRequestContext toRequestContext() {
+@@ -170,7 +170,9 @@ public class DaemonParameters {
+ 
+     public Map<String, String> getEffectiveSystemProperties() {
+         Map<String, String> systemProperties = new HashMap<String, String>();
+-        GUtil.addToMap(systemProperties, System.getProperties());
++        GUtil.addToMap(systemProperties, org.gradle.internal.sfah.ClientJvm.properties());
++        // Папку реестра задаёт sfah, сборка о ней не знает.
++        systemProperties.remove("org.gradle.daemon.registry.base");
+         GUtil.addToMap(systemProperties, jvmOptions.getMutableSystemProperties());
+         GUtil.addToMap(systemProperties, jvmOptions.getImmutableSystemProperties());
+         return systemProperties;
+@@ -188,7 +190,7 @@ public class DaemonParameters {
+     }
+ 
+     public void setEnvironmentVariables(Map<String, String> envVariables) {
+-        this.envVariables = envVariables == null ? new HashMap<String, String>(System.getenv()) : envVariables;
++        this.envVariables = envVariables == null ? new HashMap<String, String>(org.gradle.internal.sfah.ClientJvm.environment()) : envVariables;
+     }
+ 
+     public void setDebug(boolean debug) {
+diff --git a/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java b/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java
+index 5d1816103c1afb98d80ad8367cffa4f243ee6931..a5bf48fec1ddbb08b4281804cbb577ce5227709c 100644
+--- a/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java
++++ b/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java
+@@ -110,6 +110,11 @@ public class DaemonMain extends EntryPoint {
+             throw new UncheckedIOException(e);
+         }
+ 
++        String trainSock = daemonUid.startsWith("sfah-train:") ? daemonUid.substring("sfah-train:".length()) : null;
++        boolean train = trainSock != null;
++        if (train || "sfah-direct".equals(daemonUid)) {
++            daemonUid = java.util.UUID.randomUUID().toString();
++        }
+         NativeServices.initializeOnDaemon(gradleHomeDir, NativeServicesMode.fromSystemProperties());
+         DaemonServerConfiguration parameters = new DefaultDaemonServerConfiguration(daemonUid, daemonBaseDir, idleTimeoutMs, periodicCheckIntervalMs, singleUse, priority, startupOpts, nativeServicesMode);
+         ServiceRegistry loggingRegistry = LoggingServiceRegistry.newCommandLineProcessLogging();
+@@ -123,8 +128,10 @@ public class DaemonMain extends EntryPoint {
+         initialiseLogging(loggingManager, daemonLog);
+ 
+         // Detach the process from the parent terminal/console
+-        ProcessEnvironment processEnvironment = daemonServices.get(ProcessEnvironment.class);
+-        processEnvironment.maybeDetachProcess();
++        if (!train) {
++            ProcessEnvironment processEnvironment = daemonServices.get(ProcessEnvironment.class);
++            processEnvironment.maybeDetachProcess();
++        }
+ 
+         LOGGER.debug("Assuming the daemon was started with following jvm opts: {}", startupOpts);
+ 
+@@ -132,6 +139,15 @@ public class DaemonMain extends EntryPoint {
+ 
+         Daemon daemon = daemonServices.get(Daemon.class);
+         daemon.start();
++        if (train) {
++            try {
++                org.gradle.internal.sfah.FrontDoor.train(daemon, gradleHomeDir, daemonServices, trainSock);
++            } finally {
++                CompositeStoppable.stoppable(daemon, daemonProcessState).stop();
++            }
++            return;
++        }
++        org.gradle.internal.sfah.FrontDoor.open(daemon, gradleHomeDir, daemonServices);
+ 
+         try {
+             DaemonContext daemonContext = daemonServices.get(DaemonContext.class);
+diff --git a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/cli/converter/LayoutToPropertiesConverter.java b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/cli/converter/LayoutToPropertiesConverter.java
+index bc9f6c9f38395849563b7d35061d11b328ad8ccd..1490ead7572ad14bcfeb28a9367b93c2e8277ac6 100644
+--- a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/cli/converter/LayoutToPropertiesConverter.java
++++ b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/cli/converter/LayoutToPropertiesConverter.java
+@@ -75,7 +75,7 @@ public class LayoutToPropertiesConverter {
+     }
+ 
+     private void configureFromSystemPropertiesOfThisJvm(Map<Object, Object> properties) {
+-        for (Map.Entry<Object, Object> entry : System.getProperties().entrySet()) {
++        for (Map.Entry<Object, Object> entry : org.gradle.internal.sfah.ClientJvm.properties().entrySet()) {
+             Object key = entry.getKey();
+             Object value = entry.getValue();
+             if (key instanceof Serializable && (value instanceof Serializable || value == null)) {
+diff --git a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/Daemon.java b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/Daemon.java
+index db2655c58e9812edfb45ded13902697e8fb65a53..792808d2cf85a9393c85cce802d0103d77f72a54 100644
+--- a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/Daemon.java
++++ b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/Daemon.java
+@@ -102,6 +102,10 @@ public class Daemon implements Stoppable {
+         return daemonContext;
+     }
+ 
++    public DaemonCommandExecuter getCommandExecuter() {
++        return commandExecuter;
++    }
++
+     public DaemonRegistry getDaemonRegistry() {
+         return this.daemonRegistry;
+     }
+diff --git a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/exec/ExecuteBuild.java b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/exec/ExecuteBuild.java
+index 23e6da9e8e5de155a14714b3ff9b8aa84b27bce7..588891c7a6598de301c75e26d3dcc5729ec2dd97 100644
+--- a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/exec/ExecuteBuild.java
++++ b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/exec/ExecuteBuild.java
+@@ -23,6 +23,7 @@ import org.gradle.initialization.BuildRequestContext;
+ import org.gradle.initialization.BuildRequestMetaData;
+ import org.gradle.initialization.DefaultBuildRequestContext;
+ import org.gradle.initialization.DefaultBuildRequestMetaData;
++import org.gradle.internal.sfah.Turn;
+ import org.gradle.launcher.daemon.logging.DaemonMessages;
+ import org.gradle.launcher.daemon.protocol.Build;
+ import org.gradle.launcher.daemon.server.api.DaemonCommandExecution;
+@@ -67,7 +68,10 @@ public class ExecuteBuild extends BuildCommandOnly {
+                     }
+                 });
+             }
+-            BuildActionResult result = actionExecuter.execute(build.getAction(), build.getParameters(), buildRequestContext);
++            BuildActionResult result;
++            try (Turn turn = Turn.take()) {
++                result = actionExecuter.execute(build.getAction(), build.getParameters(), buildRequestContext);
++            }
+             execution.setResult(result);
+         } finally {
+             buildEventConsumer.waitForFinish();
+diff --git a/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java b/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java
+index df373c8df818379d14b96390f37d609a0448fcd3..627ecee5fba92fd25b039eaa8e9457256b4c7f9e 100644
+--- a/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java
++++ b/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java
+@@ -37,6 +37,7 @@ import org.gradle.api.logging.Logger;
+ import org.gradle.api.logging.Logging;
+ import org.gradle.internal.Factory;
+ import org.gradle.internal.actor.ActorFactory;
++import org.gradle.internal.sfah.tests.Sieve;
+ import org.gradle.internal.time.Clock;
+ import org.gradle.internal.work.WorkerLeaseService;
+ import org.gradle.process.internal.worker.WorkerProcessFactory;
+@@ -100,9 +101,10 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
+             }
+         };
+         processor =
+-            new PatternMatchTestClassProcessor(testFilter,
++            new PatternMatchTestClassProcessor(testFilter, Sieve.before(
+                 new RunPreviousFailedFirstTestClassProcessor(testExecutionSpec.getPreviousFailedTestClasses(),
+-                    new MaxNParallelTestClassProcessor(getMaxParallelForks(testExecutionSpec), reforkingProcessorFactory, actorFactory)));
++                    new MaxNParallelTestClassProcessor(getMaxParallelForks(testExecutionSpec), reforkingProcessorFactory, actorFactory)),
++                testExecutionSpec, testFilter, classpath.getApplicationClasspath()));
+ 
+         final FileTree testClassFiles = testExecutionSpec.getCandidateClassFiles();
+ 
+diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
+index 45f0fc696e888225826072f064a7291c7e5a123b..e3efd08cecc471229ef83b99a4065d548b3e46e6 100644
+--- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
++++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
+@@ -92,13 +92,15 @@ public class DependencyManagementGradleUserHomeScopeServices implements ServiceR
+     @Provides
+     ImmutableTransformWorkspaceServices createTransformWorkspaceServices(
+         GlobalScopedCacheBuilderFactory cacheBuilderFactory,
++        UnscopedCacheBuilderFactory unscopedCacheBuilderFactory,
+         CrossBuildInMemoryCacheFactory crossBuildInMemoryCacheFactory,
+         FileAccessTimeJournal fileAccessTimeJournal,
+         CacheConfigurationsInternal cacheConfigurations,
+         CacheCleanupStrategyFactory cacheCleanupStrategyFactory
+     ) {
+-        CacheBuilder cacheBuilder = cacheBuilderFactory
+-            .createCacheBuilder(CacheLayout.TRANSFORMS.getName())
++        CacheBuilder cacheBuilder = (org.gradle.internal.sfah.Engine.isActive()
++            ? unscopedCacheBuilderFactory.cache(org.gradle.internal.sfah.Engine.shared(org.gradle.util.GradleVersion.current().getVersion(), CacheLayout.TRANSFORMS.getName()))
++            : cacheBuilderFactory.createCacheBuilder(CacheLayout.TRANSFORMS.getName()))
+             .withDisplayName("Artifact transforms cache");
+         CrossBuildInMemoryCache<UnitOfWork.Identity, ExecutionEngine.IdentityCacheResult<TransformExecutionResult.TransformWorkspaceResult>> identityCache = crossBuildInMemoryCacheFactory.newCacheRetainingDataFromPreviousBuild(result -> result.getResult().isSuccessful());
+         CacheBasedImmutableWorkspaceProvider workspaceProvider = CacheBasedImmutableWorkspaceProvider.createWorkspaceProvider(cacheBuilder, fileAccessTimeJournal, cacheConfigurations, cacheCleanupStrategyFactory);
+diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
+index 253bfe1549b2a8b15304bbd40194bc356ef5ee68..abf6936625fc02e7f8b4cba07511a6a4b40f59d5 100644
+--- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
++++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
+@@ -56,6 +56,7 @@ import org.gradle.internal.resolve.result.BuildableArtifactSetResolveResult;
+ import org.gradle.internal.resolve.result.BuildableModuleComponentMetaDataResolveResult;
+ import org.gradle.internal.resolve.result.BuildableModuleVersionListingResolveResult;
+ import org.gradle.internal.resolve.result.DefaultBuildableModuleComponentMetaDataResolveResult;
++import org.gradle.internal.sfah.dependencies.Answers;
+ import org.gradle.util.internal.BuildCommencedTimeProvider;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+@@ -362,7 +363,12 @@ public class CachingModuleComponentRepository implements ModuleComponentReposito
+ 
+         @Override
+         public void listModuleVersions(ModuleDependencyMetadata dependency, BuildableModuleVersionListingResolveResult result) {
+-            delegate.getRemoteAccess().listModuleVersions(dependency, result);
++            try (Answers.Question question = Answers.ask(timeProvider.getCurrentTime())) {
++                delegate.getRemoteAccess().listModuleVersions(dependency, result);
++                if (result.getState() == BuildableModuleVersionListingResolveResult.State.Listed) {
++                    question.keep(dependency.getSelector().getModuleIdentifier());
++                }
++            }
+             switch (result.getState()) {
+                 case Listed:
+                     ModuleIdentifier moduleId = dependency.getSelector().getModuleIdentifier();
+@@ -393,7 +399,13 @@ public class CachingModuleComponentRepository implements ModuleComponentReposito
+         private void resolveComponentMetaDataAndCache(ModuleComponentIdentifier moduleComponentIdentifier, ComponentOverrideMetadata requestMetaData, BuildableModuleComponentMetaDataResolveResult<ModuleComponentGraphResolveState> result) {
+             ComponentOverrideMetadata forced = requestMetaData.withChanging();
+             DefaultBuildableModuleComponentMetaDataResolveResult<ModuleComponentResolveMetadata> localResult = new DefaultBuildableModuleComponentMetaDataResolveResult<>();
+-            delegate.getRemoteAccess().resolveComponentMetaData(moduleComponentIdentifier, forced, localResult);
++            try (Answers.Question question = Answers.ask(timeProvider.getCurrentTime())) {
++                delegate.getRemoteAccess().resolveComponentMetaData(moduleComponentIdentifier, forced, localResult);
++                resolveComponentMetaDataAndCache(moduleComponentIdentifier, requestMetaData, localResult, result, question);
++            }
++        }
++
++        private void resolveComponentMetaDataAndCache(ModuleComponentIdentifier moduleComponentIdentifier, ComponentOverrideMetadata requestMetaData, DefaultBuildableModuleComponentMetaDataResolveResult<ModuleComponentResolveMetadata> localResult, BuildableModuleComponentMetaDataResolveResult<ModuleComponentGraphResolveState> result, Answers.Question question) {
+             switch (localResult.getState()) {
+                 case Missing:
+                     moduleMetadataCache.cacheMissing(delegate, moduleComponentIdentifier);
+@@ -413,6 +425,7 @@ public class CachingModuleComponentRepository implements ModuleComponentReposito
+                     if (processedMetadata.isChanging() || requestMetaData.isChanging()) {
+                         processedMetadata = makeChanging(processedMetadata);
+                         Expiry expiry = cachePolicy.changingModuleExpiry(moduleComponentIdentifier, cachedMetadata.getModuleVersion(), Duration.ZERO);
++                        question.keep(moduleComponentIdentifier);
+                         listener.onChangingModuleResolve(moduleComponentIdentifier, expiry);
+                     }
+                     ModuleComponentGraphResolveState state = resolveStateFactory.stateFor(processedMetadata);
+@@ -449,7 +462,12 @@ public class CachingModuleComponentRepository implements ModuleComponentReposito
+ 
+         @Override
+         public void resolveArtifactsWithType(ComponentArtifactResolveMetadata component, ArtifactType artifactType, BuildableArtifactSetResolveResult result) {
+-            delegate.getRemoteAccess().resolveArtifactsWithType(component, artifactType, result);
++            try (Answers.Question question = Answers.ask(timeProvider.getCurrentTime())) {
++                delegate.getRemoteAccess().resolveArtifactsWithType(component, artifactType, result);
++                if (findCachingModuleSource(component.getSources()).isChangingModule()) {
++                    question.keep(component.getId());
++                }
++            }
+ 
+             if (result.getFailure() == null) {
+                 ModuleDescriptorHashModuleSource moduleSource = findCachingModuleSource(component.getSources());
+@@ -460,7 +478,12 @@ public class CachingModuleComponentRepository implements ModuleComponentReposito
+         @Override
+         public void resolveArtifact(ComponentArtifactMetadata artifact, ModuleSources moduleSources, BuildableArtifactFileResolveResult result) {
+ 
+-            delegate.getRemoteAccess().resolveArtifact(artifact, moduleSources, result);
++            try (Answers.Question question = Answers.ask(timeProvider.getCurrentTime())) {
++                delegate.getRemoteAccess().resolveArtifact(artifact, moduleSources, result);
++                if (findCachingModuleSource(moduleSources).isChangingModule()) {
++                    question.keep(artifact.getId());
++                }
++            }
+             LOGGER.debug("Downloaded artifact '{}' from resolver: {}", artifact, delegate.getName());
+ 
+             ArtifactResolveException failure = result.getFailure();
+diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/DefaultExternalResourceArtifactResolver.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/DefaultExternalResourceArtifactResolver.java
+index 95a885fc961b5e6a68cd1e6ac4b5aebf80ab5270..d5380832f69dc03c346d98437198c64384d775ef 100644
+--- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/DefaultExternalResourceArtifactResolver.java
++++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/DefaultExternalResourceArtifactResolver.java
+@@ -76,6 +76,7 @@ class DefaultExternalResourceArtifactResolver implements ExternalResourceArtifac
+             result.attempted(location);
+             LOGGER.debug("Loading {}", location);
+             try {
++                org.gradle.internal.sfah.dependencies.Answers.unknown();
+                 if (repository.resource(location, true).getMetaData() != null) {
+                     return true;
+                 }
+diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/ResourceVersionLister.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/ResourceVersionLister.java
+index 861e1de6613aae6767fe1f53f9a00b982a4ea7a5..bda70b1d68b844f7ea96bf9912eecd220dedd6c3 100644
+--- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/ResourceVersionLister.java
++++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/repositories/resolver/ResourceVersionLister.java
+@@ -216,6 +216,7 @@ public class ResourceVersionLister implements VersionLister {
+         if (directoriesToList.containsKey(parent)) {
+             return directoriesToList.get(parent);
+         } else {
++            org.gradle.internal.sfah.dependencies.Answers.unknown();
+             List<String> result = repository.resource(parent).list();
+             directoriesToList.put(parent, result);
+             return result;
+diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/internal/resource/transfer/DefaultCacheAwareExternalResourceAccessor.java b/platforms/software/dependency-management/src/main/java/org/gradle/internal/resource/transfer/DefaultCacheAwareExternalResourceAccessor.java
+index 366b8b95ab77500436abca7280b3666c5311accf..4117bb6189ecd7a945204c8363ff5c43e2cc175e 100644
+--- a/platforms/software/dependency-management/src/main/java/org/gradle/internal/resource/transfer/DefaultCacheAwareExternalResourceAccessor.java
++++ b/platforms/software/dependency-management/src/main/java/org/gradle/internal/resource/transfer/DefaultCacheAwareExternalResourceAccessor.java
+@@ -39,6 +39,7 @@ import org.gradle.internal.resource.local.LocallyAvailableResource;
+ import org.gradle.internal.resource.local.LocallyAvailableResourceCandidates;
+ import org.gradle.internal.resource.metadata.ExternalResourceMetaData;
+ import org.gradle.internal.resource.metadata.ExternalResourceMetaDataCompare;
++import org.gradle.internal.sfah.dependencies.Answers;
+ import org.gradle.util.internal.BuildCommencedTimeProvider;
+ import org.slf4j.Logger;
+ import org.slf4j.LoggerFactory;
+@@ -76,7 +77,14 @@ public class DefaultCacheAwareExternalResourceAccessor implements CacheAwareExte
+ 
+     @Nullable
+     @Override
+-    public LocallyAvailableExternalResource getResource(final ExternalResourceName location, @Nullable String baseName, final ResourceFileStore fileStore, @Nullable final LocallyAvailableResourceCandidates additionalCandidates) {
++    public LocallyAvailableExternalResource getResource(ExternalResourceName location, @Nullable String baseName, ResourceFileStore fileStore, @Nullable LocallyAvailableResourceCandidates additionalCandidates) {
++        LocallyAvailableExternalResource resource = getAnswer(location, baseName, fileStore, additionalCandidates);
++        Answers.heard(location.getUri(), resource == null ? null : resource.getMetaData(), resource == null ? null : resource.getFile());
++        return resource;
++    }
++
++    @Nullable
++    private LocallyAvailableExternalResource getAnswer(final ExternalResourceName location, @Nullable String baseName, final ResourceFileStore fileStore, @Nullable final LocallyAvailableResourceCandidates additionalCandidates) {
+         return producerGuard.guardByKey(location, () -> {
+             LOGGER.debug("Constructing external resource: {}", location);
+             CachedExternalResource cached = cachedExternalResourceIndex.lookup(location.toString());
+diff --git a/platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/TestSelectionMatcher.java b/platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/TestSelectionMatcher.java
+index 1b634db0685ed18075881b79251d97c4031e168f..b22d4bcb42b9624cfe96be2ce970403e9e9d14ac 100644
+--- a/platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/TestSelectionMatcher.java
++++ b/platforms/software/testing-base-infrastructure/src/main/java/org/gradle/api/internal/tasks/testing/filter/TestSelectionMatcher.java
+@@ -139,12 +139,15 @@ public class TestSelectionMatcher {
+ 
+     private static class TestPattern {
+         private Pattern pattern;
++        /** The literals between the wildcards of the same pattern. */
++        private final String[] literals;
+         private String[] segments;
+         private LastElementMatcher lastElementMatcher;
+         private ClassNameSelector classNameSelector;
+ 
+         private TestPattern(String pattern) {
+             this.pattern = preparePattern(pattern);
++            this.literals = pattern.split("\\*", -1);
+             this.classNameSelector = patternStartsWithUpperCase(pattern) ?
+                 new SimpleClassNameSelector() : new FullQualifiedClassNameSelector();
+             int firstWildcardIndex = pattern.indexOf('*');
+@@ -202,14 +205,44 @@ public class TestSelectionMatcher {
+         }
+ 
+         private boolean matchesClass(String fullQualifiedName) {
+-            return pattern.matcher(classNameSelector.determineTargetClassName(fullQualifiedName)).matches();
++            return matches(classNameSelector.determineTargetClassName(fullQualifiedName));
+         }
+ 
+         private boolean matchesClassAndMethod(String fullQualifiedName, String methodName) {
+             if (methodName == null) {
+                 return false;
+             }
+-            return pattern.matcher(classNameSelector.determineTargetClassName(fullQualifiedName) + "." + methodName).matches();
++            return matches(classNameSelector.determineTargetClassName(fullQualifiedName) + "." + methodName);
++        }
++
++        /**
++         * The answer of the regular expression without its backtracking: this runs for every test method of the module.
++         */
++        private boolean matches(String text) {
++            for (int i = 0; i < text.length(); i++) {
++                char c = text.charAt(i);
++                // A dot of a regular expression skips line ends and takes a surrogate pair as one.
++                if (c == '\n' || c == '\r' || c == '\u0085' || c == '\u2028' || c == '\u2029' || Character.isSurrogate(c)) {
++                    return pattern.matcher(text).matches();
++                }
++            }
++            int last = literals.length - 1;
++            if (last == 0) {
++                return text.equals(literals[0]);
++            }
++            int end = text.length() - literals[last].length();
++            int at = literals[0].length();
++            if (at > end || !text.startsWith(literals[0]) || !text.endsWith(literals[last])) {
++                return false;
++            }
++            for (int i = 1; i < last; i++) {
++                int found = text.indexOf(literals[i], at);
++                if (found < 0 || found + literals[i].length() > end) {
++                    return false;
++                }
++                at = found + literals[i].length();
++            }
++            return true;
+         }
+ 
+         private boolean lastClassNameElementMatchesPenultimatePatternElement(String[] className, int index) {
+diff --git a/subprojects/core-api/src/main/java/org/gradle/initialization/BuildLayoutParameters.java b/subprojects/core-api/src/main/java/org/gradle/initialization/BuildLayoutParameters.java
+index 454c95ecc7f655450c3d329cbcaa419e1fb59e97..728fe3822d50ec4d5a6bfc1bb8c06a1c03a2a1ff 100644
+--- a/subprojects/core-api/src/main/java/org/gradle/initialization/BuildLayoutParameters.java
++++ b/subprojects/core-api/src/main/java/org/gradle/initialization/BuildLayoutParameters.java
+@@ -67,9 +67,9 @@ public class BuildLayoutParameters {
+     }
+ 
+     static private File findGradleUserHomeDir() {
+-        String gradleUserHome = System.getProperty(GRADLE_USER_HOME_PROPERTY_KEY);
++        String gradleUserHome = org.gradle.internal.sfah.ClientJvm.property(GRADLE_USER_HOME_PROPERTY_KEY);
+         if (gradleUserHome == null) {
+-            gradleUserHome = System.getenv("GRADLE_USER_HOME");
++            gradleUserHome = org.gradle.internal.sfah.ClientJvm.environment().get("GRADLE_USER_HOME");
+             if (gradleUserHome == null) {
+                 gradleUserHome = DEFAULT_GRADLE_USER_HOME.getAbsolutePath();
+             }
+diff --git a/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/DefaultTaskCacheabilityResolver.java b/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/DefaultTaskCacheabilityResolver.java
+index 9d107393dc251111e2a08825b169f81992957233..7107c863c6b421bf3d2e49b34faaceee10961b0b 100644
+--- a/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/DefaultTaskCacheabilityResolver.java
++++ b/subprojects/core/src/main/java/org/gradle/api/internal/tasks/execution/DefaultTaskCacheabilityResolver.java
+@@ -16,6 +16,7 @@
+ 
+ package org.gradle.api.internal.tasks.execution;
+ 
++import org.gradle.api.internal.GeneratedSubclasses;
+ import org.gradle.api.internal.TaskInternal;
+ import org.gradle.api.internal.tasks.properties.CacheableOutputFilePropertySpec;
+ import org.gradle.api.internal.tasks.properties.OutputFilePropertySpec;
+@@ -24,10 +25,13 @@ import org.gradle.internal.execution.caching.CachingDisabledReason;
+ import org.gradle.internal.execution.caching.CachingDisabledReasonCategory;
+ import org.gradle.internal.execution.history.OverlappingOutputs;
+ import org.gradle.internal.file.RelativeFilePathResolver;
++import org.gradle.internal.sfah.Engine;
++import org.gradle.internal.sfah.Reuse;
+ import org.gradle.work.DisableCachingByDefault;
+ 
+ import javax.annotation.Nullable;
+ import java.util.Collection;
++import java.util.Collections;
+ import java.util.Optional;
+ 
+ public class DefaultTaskCacheabilityResolver implements TaskCacheabilityResolver {
+@@ -50,22 +54,51 @@ public class DefaultTaskCacheabilityResolver implements TaskCacheabilityResolver
+         @Nullable OverlappingOutputs overlappingOutputs
+     ) {
+         if (cacheIfSpecs.isEmpty()) {
+-            if (task.getClass().isAnnotationPresent(DisableCachingByDefault.class)) {
+-                DisableCachingByDefault doNotCacheAnnotation = task.getClass().getAnnotation(DisableCachingByDefault.class);
+-                String reason = doNotCacheAnnotation.because();
+-                if (reason.isEmpty()) {
+-                    return Optional.of(CACHING_DISABLED);
+-                } else {
+-                    return Optional.of(new CachingDisabledReason(CachingDisabledReasonCategory.NOT_CACHEABLE, reason));
+-                }
+-            }
++            CachingDisabledReason reason = reasonNotEnabled(task);
++            return Optional.of(Engine.isActive() && isOnlyObstacle(task, taskProperties, doNotCacheIfSpecs, overlappingOutputs)
++                ? Reuse.of(reason, GeneratedSubclasses.unpackType(task).getDeclaredAnnotation(DisableCachingByDefault.class) != null)
++                : reason);
++        }
+ 
+-            return Optional.of(task.getReasonNotToTrackState()
+-                .map(s -> new CachingDisabledReason(CachingDisabledReasonCategory.NOT_CACHEABLE, "Task is untracked because: " + s))
+-                .orElse(CACHING_NOT_ENABLED));
++        return findObstacle(task, taskProperties, cacheIfSpecs, doNotCacheIfSpecs, overlappingOutputs);
++    }
++
++    private boolean isOnlyObstacle(
++        TaskInternal task,
++        TaskProperties taskProperties,
++        Collection<SelfDescribingSpec<TaskInternal>> doNotCacheIfSpecs,
++        @Nullable OverlappingOutputs overlappingOutputs
++    ) {
++        try {
++            return !findObstacle(task, taskProperties, Collections.emptyList(), doNotCacheIfSpecs, overlappingOutputs).isPresent();
++        } catch (RuntimeException e) {
++            return false;
++        }
++    }
+ 
++    private static CachingDisabledReason reasonNotEnabled(TaskInternal task) {
++        if (task.getClass().isAnnotationPresent(DisableCachingByDefault.class)) {
++            DisableCachingByDefault doNotCacheAnnotation = task.getClass().getAnnotation(DisableCachingByDefault.class);
++            String reason = doNotCacheAnnotation.because();
++            if (reason.isEmpty()) {
++                return CACHING_DISABLED;
++            } else {
++                return new CachingDisabledReason(CachingDisabledReasonCategory.NOT_CACHEABLE, reason);
++            }
+         }
+ 
++        return task.getReasonNotToTrackState()
++            .map(s -> new CachingDisabledReason(CachingDisabledReasonCategory.NOT_CACHEABLE, "Task is untracked because: " + s))
++            .orElse(CACHING_NOT_ENABLED);
++    }
++
++    private Optional<CachingDisabledReason> findObstacle(
++        TaskInternal task,
++        TaskProperties taskProperties,
++        Collection<SelfDescribingSpec<TaskInternal>> cacheIfSpecs,
++        Collection<SelfDescribingSpec<TaskInternal>> doNotCacheIfSpecs,
++        @Nullable OverlappingOutputs overlappingOutputs
++    ) {
+         if (!taskProperties.hasDeclaredOutputs()) {
+             return Optional.of(NO_OUTPUTS_DECLARED);
+         }
+diff --git a/subprojects/core/src/main/java/org/gradle/cache/internal/DefaultGeneratedGradleJarCache.java b/subprojects/core/src/main/java/org/gradle/cache/internal/DefaultGeneratedGradleJarCache.java
+index 3653cecf87e7dcaadb0d34b1525464e59cd16567..00b20c92ecb3d521d99aaec5f3e0ea3a56ff8e87 100644
+--- a/subprojects/core/src/main/java/org/gradle/cache/internal/DefaultGeneratedGradleJarCache.java
++++ b/subprojects/core/src/main/java/org/gradle/cache/internal/DefaultGeneratedGradleJarCache.java
+@@ -39,6 +39,16 @@ public class DefaultGeneratedGradleJarCache implements GeneratedGradleJarCache,
+         this.gradleVersion = gradleVersion;
+     }
+ 
++    public DefaultGeneratedGradleJarCache(GlobalScopedCacheBuilderFactory cacheBuilderFactory, org.gradle.cache.UnscopedCacheBuilderFactory unscopedCacheBuilderFactory, String gradleVersion) {
++        this.cache = (org.gradle.internal.sfah.Engine.isActive()
++            ? unscopedCacheBuilderFactory.cache(org.gradle.internal.sfah.Engine.shared(gradleVersion, CACHE_KEY))
++            : cacheBuilderFactory.createCacheBuilder(CACHE_KEY))
++            .withDisplayName(CACHE_DISPLAY_NAME)
++            .withInitialLockMode(FileLockManager.LockMode.OnDemand)
++            .open();
++        this.gradleVersion = gradleVersion;
++    }
++
+     @Override
+     public File get(final String identifier, final Action<File> creator) {
+         final File jarFile = jarFile(identifier);
+diff --git a/subprojects/core/src/main/java/org/gradle/groovy/scripts/TextResourceScriptSource.java b/subprojects/core/src/main/java/org/gradle/groovy/scripts/TextResourceScriptSource.java
+index 20dc38bc3d0b11a78ead14efedb78ffdc6ba6ae7..74a9cb8274ac7f2af3795c79c04b279260c8642d 100644
+--- a/subprojects/core/src/main/java/org/gradle/groovy/scripts/TextResourceScriptSource.java
++++ b/subprojects/core/src/main/java/org/gradle/groovy/scripts/TextResourceScriptSource.java
+@@ -86,6 +86,21 @@ public class TextResourceScriptSource implements ScriptSource {
+         URI sourceUri = getResource().getLocation().getURI();
+         if (sourceUri != null) {
+             String path = sourceUri.toString();
++            if (org.gradle.internal.sfah.Engine.isActive()) {
++                java.io.File file = getResource().getLocation().getFile();
++                if (file != null && file.getParentFile() != null) {
++                    try {
++                        java.nio.file.Path real = file.toPath().toRealPath();
++                        org.gradle.internal.sfah.Repository repo = org.gradle.internal.sfah.Repository.of(real.getParent());
++                        if (repo != null && real.startsWith(repo.folder())) {
++                            java.nio.file.Path objects = repo.common().resolve("objects");
++                            java.nio.file.Path repoRoot = java.nio.file.Files.exists(objects) ? objects.toRealPath().getParent() : repo.common();
++                            path = "sfah:" + repoRoot + "/" + repo.folder().relativize(real);
++                        }
++                    } catch (java.io.IOException ignored) {
++                    }
++                }
++            }
+             return classNameFromPath(path);
+         }
+ 
+diff --git a/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java b/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
+index 87a07f09f42e1c4774e8f278cba14171b0ae020f..09fcc51220956698630b4d25f00594c66dd94128 100644
+--- a/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
++++ b/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
+@@ -33,7 +33,7 @@ public class DefaultClassLoaderRegistry implements ClassLoaderRegistry {
+         this.instantiator = instantiator;
+         ClassLoader runtimeClassLoader = getClass().getClassLoader();
+         this.apiOnlyClassLoader = restrictToGradleApi(runtimeClassLoader);
+-        this.pluginsClassLoader = new MixInLegacyTypesClassLoader(runtimeClassLoader, classPathRegistry.getClassPath("GRADLE_EXTENSIONS"), legacyTypesSupport);
++        this.pluginsClassLoader = new MixInLegacyTypesClassLoader(runtimeClassLoader, org.gradle.internal.sfah.Patched.plugins(classPathRegistry.getClassPath("GRADLE_EXTENSIONS")), legacyTypesSupport);
+         this.gradleApiSpec = apiSpecFor(pluginsClassLoader);
+         this.workerExtensionSpec = new MixInLegacyTypesClassLoader.Spec("legacy-mixin-loader", classPathRegistry.getClassPath("GRADLE_WORKER_EXTENSIONS").getAsURLs());
+         this.apiAndPluginsClassLoader = restrictTo(gradleApiSpec, pluginsClassLoader);
+diff --git a/subprojects/core/src/main/java/org/gradle/internal/classpath/DefaultClasspathTransformerCacheFactory.java b/subprojects/core/src/main/java/org/gradle/internal/classpath/DefaultClasspathTransformerCacheFactory.java
+index 141ff15ab5e3dd350ec2778be6934b829c6f8c64..d246a85548abc3760e3dde2bb0e9e1b00c2dde2a 100644
+--- a/subprojects/core/src/main/java/org/gradle/internal/classpath/DefaultClasspathTransformerCacheFactory.java
++++ b/subprojects/core/src/main/java/org/gradle/internal/classpath/DefaultClasspathTransformerCacheFactory.java
+@@ -28,10 +28,12 @@ import org.gradle.cache.internal.LeastRecentlyUsedCacheCleanup;
+ import org.gradle.cache.internal.SingleDepthFilesFinder;
+ import org.gradle.cache.internal.UnusedVersionsCacheCleanup;
+ import org.gradle.cache.internal.UsedGradleVersions;
++import org.gradle.cache.UnscopedCacheBuilderFactory;
+ import org.gradle.cache.scopes.GlobalScopedCacheBuilderFactory;
+ import org.gradle.internal.file.FileAccessTimeJournal;
+ import org.gradle.internal.file.FileAccessTracker;
+ import org.gradle.internal.file.impl.SingleDepthFileAccessTracker;
++import org.gradle.internal.sfah.Engine;
+ 
+ import static org.gradle.cache.internal.CacheVersionMapping.introducedIn;
+ 
+@@ -51,15 +53,24 @@ public class DefaultClasspathTransformerCacheFactory implements ClasspathTransfo
+     private final UsedGradleVersions usedGradleVersions;
+     private final CacheConfigurationsInternal cacheConfigurations;
+     private final CacheCleanupStrategyFactory cacheCleanupStrategyFactory;
++    private final UnscopedCacheBuilderFactory unscopedCacheBuilderFactory;
+ 
+-    public DefaultClasspathTransformerCacheFactory(UsedGradleVersions usedGradleVersions, CacheConfigurationsInternal cacheConfigurations, CacheCleanupStrategyFactory cacheCleanupStrategyFactory) {
++    public DefaultClasspathTransformerCacheFactory(UsedGradleVersions usedGradleVersions, CacheConfigurationsInternal cacheConfigurations, CacheCleanupStrategyFactory cacheCleanupStrategyFactory, UnscopedCacheBuilderFactory unscopedCacheBuilderFactory) {
+         this.usedGradleVersions = usedGradleVersions;
+         this.cacheConfigurations = cacheConfigurations;
+         this.cacheCleanupStrategyFactory = cacheCleanupStrategyFactory;
++        this.unscopedCacheBuilderFactory = unscopedCacheBuilderFactory;
+     }
+ 
+     @Override
+     public PersistentCache createCache(GlobalScopedCacheBuilderFactory cacheBuilderFactory, FileAccessTimeJournal fileAccessTimeJournal) {
++        if (Engine.isActive()) {
++            return unscopedCacheBuilderFactory
++                .cache(Engine.shared(CACHE_KEY))
++                .withDisplayName(CACHE_NAME)
++                .withInitialLockMode(FileLockManager.LockMode.OnDemand)
++                .open();
++        }
+         return cacheBuilderFactory
+             .createCrossVersionCacheBuilder(CACHE_KEY)
+             .withDisplayName(CACHE_NAME)
+diff --git a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java
+index fcdbe41dd9440af32c9929546fc0a6e693220e82..d485f4f013bddf2223867200c82f723ad1672d44 100644
+--- a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java
++++ b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/ExecutionBuildServices.java
+@@ -79,13 +79,17 @@ import org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedS
+ import org.gradle.internal.execution.timeout.TimeoutHandler;
+ import org.gradle.internal.file.Deleter;
+ import org.gradle.internal.hash.ClassLoaderHierarchyHasher;
++import org.gradle.internal.hash.StreamHasher;
+ import org.gradle.internal.id.UniqueId;
++import org.gradle.internal.nativeintegration.filesystem.FileSystem;
+ import org.gradle.internal.operations.BuildOperationProgressEventEmitter;
+ import org.gradle.internal.operations.BuildOperationRunner;
+ import org.gradle.internal.operations.CurrentBuildOperationRef;
+ import org.gradle.internal.scopeids.id.BuildInvocationScopeId;
+ import org.gradle.internal.service.Provides;
+ import org.gradle.internal.service.ServiceRegistrationProvider;
++import org.gradle.internal.sfah.BaseStep;
++import org.gradle.internal.sfah.NeighbourStep;
+ import org.gradle.internal.vfs.FileSystemAccess;
+ import org.gradle.internal.vfs.VirtualFileSystem;
+ import org.gradle.util.GradleVersion;
+@@ -153,7 +157,10 @@ public class ExecutionBuildServices implements ServiceRegistrationProvider {
+         StartParameter startParameter,
+         TimeoutHandler timeoutHandler,
+         ValidateStep.ValidationWarningRecorder validationWarningRecorder,
+-        VirtualFileSystem virtualFileSystem
++        VirtualFileSystem virtualFileSystem,
++        FileSystem fileSystem,
++        StreamHasher streamHasher,
++        StringInterner stringInterner
+     ) {
+         UniqueId buildId = buildInvocationScopeId.getId();
+         Supplier<OutputsCleaner> skipEmptyWorkOutputsCleanerSupplier = () -> new OutputsCleaner(deleter, buildOutputCleanupRegistry::isOutputOwnedByBuild, buildOutputCleanupRegistry::isOutputOwnedByBuild);
+@@ -197,12 +204,14 @@ public class ExecutionBuildServices implements ServiceRegistrationProvider {
+             new SkipUpToDateStep<>(
+             new StoreExecutionStateStep<>(
+             new BuildCacheStep<>(buildCacheController, deleter, fileSystemAccess, outputChangeListener,
++            new NeighbourStep<>(buildId.asString(), fileSystem, streamHasher, stringInterner, deleter, fileSystemAccess, outputChangeListener, buildOutputCleanupRegistry::isOutputOwnedByBuild,
++            new BaseStep<>(buildId.asString(), fileSystem, streamHasher, stringInterner, deleter, fileSystemAccess, outputChangeListener,
+             new ResolveInputChangesStep<>(
+             new CaptureOutputsAfterExecutionStep<>(buildOperationRunner, buildId, outputSnapshotter, new OverlappingOutputsFilter(),
+             new BroadcastChangingOutputsStep<>(outputChangeListener,
+             new RemovePreviousOutputsStep<>(deleter, outputChangeListener,
+             sharedExecutionPipeline
+-        )))))))))))))))));
++        )))))))))))))))))));
+ 
+         return new DefaultExecutionEngine(
+             new IdentifyStep<>(buildOperationRunner,
+diff --git a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/GradleUserHomeScopeServices.java b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/GradleUserHomeScopeServices.java
+index 88d4d62166c8cca7cf46be8fbab9aa0416096794..dab295cf8f1b9808e58454054cd4921b81b68ef6 100644
+--- a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/GradleUserHomeScopeServices.java
++++ b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/GradleUserHomeScopeServices.java
+@@ -213,6 +213,11 @@ public class GradleUserHomeScopeServices extends WorkerSharedUserHomeScopeServic
+ 
+     @Provides
+     GlobalCacheLocations createGlobalCacheLocations(List<GlobalCache> globalCaches) {
++        if (org.gradle.internal.sfah.Engine.isActive()) {
++            java.util.List<GlobalCache> all = new java.util.ArrayList<>(globalCaches);
++            all.add(() -> java.util.Collections.singletonList(org.gradle.internal.sfah.Engine.shared()));
++            return new DefaultGlobalCacheLocations(all);
++        }
+         return new DefaultGlobalCacheLocations(globalCaches);
+     }
+ 
+@@ -272,9 +277,9 @@ public class GradleUserHomeScopeServices extends WorkerSharedUserHomeScopeServic
+     }
+ 
+     @Provides
+-    DefaultGeneratedGradleJarCache createGeneratedGradleJarCache(GlobalScopedCacheBuilderFactory cacheBuilderFactory) {
++    DefaultGeneratedGradleJarCache createGeneratedGradleJarCache(GlobalScopedCacheBuilderFactory cacheBuilderFactory, org.gradle.cache.UnscopedCacheBuilderFactory unscopedCacheBuilderFactory) {
+         String gradleVersion = GradleVersion.current().getVersion();
+-        return new DefaultGeneratedGradleJarCache(cacheBuilderFactory, gradleVersion);
++        return new DefaultGeneratedGradleJarCache(cacheBuilderFactory, unscopedCacheBuilderFactory, gradleVersion);
+     }
+ 
+     @Provides
+diff --git a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/VirtualFileSystemServices.java b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/VirtualFileSystemServices.java
+index f3f4030333b6eee01a8db7c6b4ead6f830b152d6..f02e679629f81e3c1beafa358c5fd7366123c455 100644
+--- a/subprojects/core/src/main/java/org/gradle/internal/service/scopes/VirtualFileSystemServices.java
++++ b/subprojects/core/src/main/java/org/gradle/internal/service/scopes/VirtualFileSystemServices.java
+@@ -79,6 +79,7 @@ import org.gradle.internal.service.PrivateService;
+ import org.gradle.internal.service.Provides;
+ import org.gradle.internal.service.ServiceRegistration;
+ import org.gradle.internal.service.ServiceRegistrationProvider;
++import org.gradle.internal.sfah.Engine;
+ import org.gradle.internal.snapshot.CaseSensitivity;
+ import org.gradle.internal.snapshot.SnapshotHierarchy;
+ import org.gradle.internal.snapshot.ValueSnapshotter;
+@@ -414,6 +415,10 @@ public class VirtualFileSystemServices extends AbstractGradleModuleServices {
+             CrossBuildFileHashCache store,
+             ResourceSnapshotterCacheService globalCache
+         ) {
++            // Ключ — хеш содержимого, от worktree он не зависит.
++            if (Engine.isActive()) {
++                return globalCache;
++            }
+             IndexedCache<HashCode, HashCode> resourceHashesCache = store.createIndexedCache(IndexedCacheParameters.of("resourceHashesCache", HashCode.class, new HashCodeSerializer()), 800000, true);
+             DefaultResourceSnapshotterCacheService localCache = new DefaultResourceSnapshotterCacheService(resourceHashesCache);
+             return new SplitResourceSnapshotterCacheService(globalCache, localCache, globalCacheLocations);
+diff --git a/subprojects/core/src/main/java/org/gradle/process/internal/ExecHandleRunner.java b/subprojects/core/src/main/java/org/gradle/process/internal/ExecHandleRunner.java
+index a024000a35e12da9e273f14e874fbe97f1fdb0f4..81836ce6a5212ab542daf248ebebe3e20839d5ee 100644
+--- a/subprojects/core/src/main/java/org/gradle/process/internal/ExecHandleRunner.java
++++ b/subprojects/core/src/main/java/org/gradle/process/internal/ExecHandleRunner.java
+@@ -119,7 +119,7 @@ public class ExecHandleRunner implements Runnable {
+                 throw new IllegalStateException("Process has already been aborted");
+             }
+             ProcessBuilder processBuilder = processBuilderFactory.createProcessBuilder(execHandle);
+-            Process process = processLauncher.start(processBuilder);
++            Process process = org.gradle.internal.sfah.Spares.start(processBuilder, processLauncher);
+             streamsHandler.connectStreams(process, execHandle.getDisplayName(), executor);
+             this.process = process;
+         } finally {
+diff --git a/subprojects/core/src/main/java/org/gradle/process/internal/worker/child/ApplicationClassesInSystemClassLoaderWorkerImplementationFactory.java b/subprojects/core/src/main/java/org/gradle/process/internal/worker/child/ApplicationClassesInSystemClassLoaderWorkerImplementationFactory.java
+index fee0865a647f81f1065a485c5aa6277e452ec2bc..1aa0580113ff86612a9b6ae5f74133dc3d7a8535 100644
+--- a/subprojects/core/src/main/java/org/gradle/process/internal/worker/child/ApplicationClassesInSystemClassLoaderWorkerImplementationFactory.java
++++ b/subprojects/core/src/main/java/org/gradle/process/internal/worker/child/ApplicationClassesInSystemClassLoaderWorkerImplementationFactory.java
+@@ -27,6 +27,8 @@ import org.gradle.internal.remote.Address;
+ import org.gradle.internal.remote.internal.inet.MultiChoiceAddress;
+ import org.gradle.internal.serialize.OutputStreamBackedEncoder;
+ import org.gradle.internal.stream.EncodedStream;
++import org.gradle.internal.sfah.Patched;
++import org.gradle.internal.sfah.Spares;
+ import org.gradle.process.internal.JavaExecHandleBuilder;
+ import org.gradle.process.internal.worker.GradleWorkerMain;
+ import org.gradle.process.internal.worker.WorkerProcessBuilder;
+@@ -89,6 +91,10 @@ public class ApplicationClassesInSystemClassLoaderWorkerImplementationFactory {
+         Set<File> applicationModulePath = processBuilder.getApplicationModulePath();
+         LogLevel logLevel = processBuilder.getLogLevel();
+         Set<String> sharedPackages = processBuilder.getSharedPackages();
++        // Со старой Java работают классы стока: патч собран не для неё.
++        if (useOptionsFile && !implementationClassPath.isEmpty() && applicationModulePath.isEmpty()) {
++            implementationClassPath = Patched.workers(implementationClassPath);
++        }
+         Object requestedSecurityManager = execSpec.getSystemProperties().get("java.security.manager");
+         List<File> workerMainClassPath = classPathRegistry.getClassPath("WORKER_MAIN").getAsFiles();
+ 
+@@ -148,6 +154,14 @@ public class ApplicationClassesInSystemClassLoaderWorkerImplementationFactory {
+                 }
+             }
+ 
++            if (useOptionsFile && !runAsModule) {
++                // The same for every run of this work, what follows is not.
++                outstr.flush();
++                byte[] bytes = buffer.readAsByteArray();
++                buffer.getOutputStream().write(bytes);
++                Spares.worker(execSpec.getJvmArgs(), bytes);
++            }
++
+             WorkerConfig config = new WorkerConfig(
+                 logLevel,
+                 publishProcessInfo,

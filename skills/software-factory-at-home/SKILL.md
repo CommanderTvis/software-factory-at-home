@@ -31,7 +31,7 @@ Before the first command look in the repository root for a way it pins its tools
 `devenv.nix`, `.sdkmanrc`, `global.json`, `gradle/wrapper`.
 
 - The project pins the .NET SDK with mise or Nix and has Software Factory at Home
-  turned on there (see [setup.md](setup.md), "Substitute dotnet"): `dotnet build`,
+  turned on there (see [setup.md](setup.md), "Substitute dotnet and Gradle"): `dotnet build`,
   `dotnet test` and, on Linux, `dotnet restore` are served by sfah, with the same
   output, files and exit code. There use them instead of `sfah test`. Call them as
   usual, inside the environment that pins the SDK: `mise exec -- dotnet build`,
@@ -45,8 +45,11 @@ Before the first command look in the repository root for a way it pins its tools
 - The checks `sfah check` and `sfah test` run the same way inside that environment:
   `mise exec -- sfah check`, `nix develop -c sfah check`.
 - A pinned environment that is not turned on, asdf, SDKMAN! and `global.json`
-  never substitute `dotnet`, and neither does the Gradle wrapper for C#. Use
-  `sfah check` for checks and `dotnet build` for builds, as below.
+  never substitute `dotnet`. Use `sfah check` for checks and `dotnet build` for
+  builds, as below.
+- `./gradlew` goes through sfah when `java` in that environment is
+  `.sfah/front/java` and `JAVA_HOME` is empty. Then call it as usual. Everywhere
+  else write `sfah gradle` in its place, see Gradle below.
 
 ## Check instead of build
 
@@ -81,16 +84,17 @@ still in Russian; rely on the exit code, or use `--json`.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` or `./gradlew classes` |
+| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` or `sfah gradle classes` |
 
 ### Kotlin
 
-The same command checks a Gradle build with Kotlin. In a repository with both
+For most Gradle projects build with `sfah gradle` (see Gradle below): `sfah check` is
+fast only in modules that hold nothing but Kotlin/JVM. The same command checks a Gradle build with Kotlin. In a repository with both
 languages it checks both. The rest of this file about `dotnet`, `sfah link` and
 `sfah verify` is for C# only.
 
 - It compiles main sources, not tests. After editing tests run them, or
-  `./gradlew testClasses`.
+  `sfah gradle testClasses`.
 - "These are the first errors" means that other files may have more. Fix what is
   printed and check again; `sfah check --limit 0` waits for all of them.
 - "slow, because Gradle did this check" is a correct answer. The line says why;
@@ -133,6 +137,22 @@ unlink` undoes it; `-p:SfahDisabled=true` skips it for one build. Outside git
 means just "not linked"). To update or remove the program, see
 [setup.md](setup.md).
 
+## Gradle
+
+On macOS and Linux run `sfah gradle` with the arguments you would give `./gradlew`:
+
+    sfah gradle :app:test --tests '*OrderTest'
+
+It is the project's own Gradle version with the same build scripts, plugins, output
+and exit code. All worktrees share one Gradle process, and a new worktree takes what
+its neighbours have already built. Do not add `--no-daemon`, do not run `clean` to be
+safe, and do not stop the daemon between builds.
+
+- "this project uses Gradle X, the engine has ...": this version is not covered, and
+  the project's own Gradle runs. That is a correct build at the usual speed.
+- If a result looks wrong, repeat it with `SFAH_GRADLE=off ./gradlew` and tell the
+  user when the two differ.
+
 ## Trust
 
 Do not clean caches. If a result looks wrong, run `sfah check --no-cache`; if
@@ -152,7 +172,7 @@ It builds what changed and runs the chosen tests, so do not run `dotnet build`
 first. Exit 0 passed, 1 errors in the code, 2 the tests could not run (use
 `dotnet test`), 3 tests failed, 4 still running: run the same command again.
 
-For Gradle, run `./gradlew test --tests <pattern>`.
+For Gradle, run `sfah gradle test --tests <pattern>`.
 
 ## Parallel work
 

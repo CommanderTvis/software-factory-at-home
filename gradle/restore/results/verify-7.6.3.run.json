@@ -1,0 +1,30 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T20:21Z",
+      "command": "mise run gradle-restore:verify -- --gradle 7.6.3 --no-faults --save",
+      "machine": {
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "gradle-restore/verify.cs": "96e58011228fb38eebdbfa4511409ec6c5e193c8",
+        "gradle-restore/verify-subjects.json": "eb11ed77107e4a76c9f2fd27a41461e0a31583d7",
+        "gradle-restore/lib": "a6da529b07d6892b5a964527495adb00dca35b49",
+        "gradle-restore/gradle": "d7a999c78e8d3a1758a857e3743bebc4a27e1cad",
+        "gradle-restore/hook": "99c9fc332c3932dd5d40810d490ddfd4c9ec213f",
+        "gradle-restore/mirror.cs": "2337a14e3491f2beeda5bf09925e993225e4359b",
+        "src": "0221115e04882175a5c792cf822642b2c5a0c818",
+        "Cargo.lock": "f0e8e10a4405b86c119793dfd86ab66e8405815a"
+      },
+      "sources": {},
+      "jdk": "Temurin 25",
+      "gradle": "7.6.3"
+    }
+  ],
+  "files": {
+    "verify-7.6.3.tsv": "6bc4f9334e3f9d30e3c9f1b53b77cc59ece9078737baa4c48717d8837dfb7a56"
+  }
+}

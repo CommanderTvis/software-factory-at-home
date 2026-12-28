@@ -1,0 +1,249 @@
+project	setup	case	round	step	part	class	seconds
+ktlint	engine	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	1.434
+ktlint	engine	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	1.096
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.715
+ktlint	engine	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.520
+ktlint	engine	edit	1	1	end of the build		0.132
+ktlint	engine	edit	1	1	configuration		0.105
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.078
+ktlint	engine	edit	1	1	client and connection		0.066
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.057
+ktlint	engine	edit	1	1	between tasks		0.009
+ktlint	engine	edit	1	1	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+ktlint	engine	edit	1	1	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+ktlint	engine	edit	1	1	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	1	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	1	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+ktlint	engine	edit	1	1	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	1	1	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	1	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	1	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	1	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	1	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	1	:ktlint-rule-engine:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	1	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	1	:ktlint-cli-ruleset-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	1	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	1	:ktlint-cli-ruleset-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	1	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	1	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	1.315
+ktlint	engine	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	1.050
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.688
+ktlint	engine	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.574
+ktlint	engine	edit	1	2	end of the build		0.133
+ktlint	engine	edit	1	2	configuration		0.131
+ktlint	engine	edit	1	2	client and connection		0.083
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.074
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.056
+ktlint	engine	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.029
+ktlint	engine	edit	1	2	between tasks		0.010
+ktlint	engine	edit	1	2	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	2	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	2	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.004
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+ktlint	engine	edit	1	2	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	2	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	2	:ktlint-rule-engine:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+ktlint	engine	edit	1	2	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	1	2	:ktlint-cli-ruleset-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	1	2	:ktlint-rule-engine-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	2	:ktlint-cli-ruleset-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	2	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	2	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	1	2	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	2	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	2	:ktlint-cli-ruleset-core:classes	org.gradle.api.DefaultTask	0.001
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:classes	org.gradle.api.DefaultTask	0.001
+ktlint	engine	edit	1	2	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	2	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	2	:ktlint-logger:classes	org.gradle.api.DefaultTask	0.001
+ktlint	engine	edit	1	2	:ktlint-rule-engine-core:classes	org.gradle.api.DefaultTask	0.001
+ktlint	engine	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	1.500
+ktlint	engine	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.990
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.741
+ktlint	engine	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.599
+ktlint	engine	edit	1	3	end of the build		0.128
+ktlint	engine	edit	1	3	configuration		0.093
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.080
+ktlint	engine	edit	1	3	client and connection		0.071
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.063
+ktlint	engine	edit	1	3	between tasks		0.017
+ktlint	engine	edit	1	3	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+ktlint	engine	edit	1	3	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	3	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	3	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+ktlint	engine	edit	1	3	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	3	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+ktlint	engine	edit	1	3	:ktlint-cli-ruleset-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+ktlint	engine	edit	1	3	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	1	3	:ktlint-rule-engine-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	3	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	3	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	3	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	3	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	3	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	3	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	3	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	3	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	1.480
+ktlint	engine	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	1.162
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.618
+ktlint	engine	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.596
+ktlint	engine	edit	1	4	end of the build		0.161
+ktlint	engine	edit	1	4	configuration		0.131
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.080
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.060
+ktlint	engine	edit	1	4	client and connection		0.060
+ktlint	engine	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.057
+ktlint	engine	edit	1	4	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+ktlint	engine	edit	1	4	between tasks		0.007
+ktlint	engine	edit	1	4	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	1	4	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.004
+ktlint	engine	edit	1	4	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	1	4	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	1	4	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	4	:ktlint-cli-ruleset-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	1	4	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	4	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	4	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	4	:ktlint-rule-engine-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	4	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	4	:ktlint-rule-engine:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	4	:ktlint-ruleset-standard:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	1	4	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	1	4	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	1.311
+ktlint	engine	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	1.291
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.594
+ktlint	engine	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.517
+ktlint	engine	edit	2	1	end of the build		0.148
+ktlint	engine	edit	2	1	configuration		0.102
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.083
+ktlint	engine	edit	2	1	client and connection		0.064
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.051
+ktlint	engine	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.046
+ktlint	engine	edit	2	1	between tasks		0.012
+ktlint	engine	edit	2	1	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.008
+ktlint	engine	edit	2	1	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	2	1	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	2	1	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	2	1	:ktlint-cli-ruleset-core:jar	org.gradle.api.tasks.bundling.Jar	0.003
+ktlint	engine	edit	2	1	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	1	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	1	:ktlint-rule-engine:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	1	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	2	1	:ktlint-rule-engine-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	1	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	1	:ktlint-cli-ruleset-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	1	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	1	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	1	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	1	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	1	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	1	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	1	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	1.287
+ktlint	engine	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	1.073
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.634
+ktlint	engine	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.483
+ktlint	engine	edit	2	2	end of the build		0.123
+ktlint	engine	edit	2	2	configuration		0.117
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.061
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.057
+ktlint	engine	edit	2	2	client and connection		0.044
+ktlint	engine	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.035
+ktlint	engine	edit	2	2	between tasks		0.013
+ktlint	engine	edit	2	2	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+ktlint	engine	edit	2	2	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+ktlint	engine	edit	2	2	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	2	2	:ktlint-cli-ruleset-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+ktlint	engine	edit	2	2	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.003
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	2	:ktlint-rule-engine:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	2	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+ktlint	engine	edit	2	2	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+ktlint	engine	edit	2	2	:ktlint-cli-ruleset-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	2	:ktlint-rule-engine-core:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	2	:ktlint-rule-engine-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	2	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	2	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	2	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	1.525
+ktlint	engine	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	1.056
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.589
+ktlint	engine	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.539
+ktlint	engine	edit	2	3	end of the build		0.125
+ktlint	engine	edit	2	3	configuration		0.119
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.073
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.067
+ktlint	engine	edit	2	3	client and connection		0.043
+ktlint	engine	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.035
+ktlint	engine	edit	2	3	between tasks		0.010
+ktlint	engine	edit	2	3	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+ktlint	engine	edit	2	3	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+ktlint	engine	edit	2	3	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	2	3	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	2	3	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+ktlint	engine	edit	2	3	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.003
+ktlint	engine	edit	2	3	:ktlint-cli-ruleset-core:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.002
+ktlint	engine	edit	2	3	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	2	3	:ktlint-logger:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	3	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	3	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	3	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	3	:ktlint-cli-ruleset-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	3	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	3	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	3	:ktlint-test:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	1.195
+ktlint	engine	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	1.166
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.662
+ktlint	engine	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.596
+ktlint	engine	edit	2	4	end of the build		0.119
+ktlint	engine	edit	2	4	configuration		0.102
+ktlint	engine	edit	2	4	client and connection		0.063
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:compileTestKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.062
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:jar	org.gradle.api.tasks.bundling.Jar	0.055
+ktlint	engine	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.034
+ktlint	engine	edit	2	4	between tasks		0.012
+ktlint	engine	edit	2	4	:ktlint-rule-engine-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.007
+ktlint	engine	edit	2	4	:ktlint-rule-engine:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.006
+ktlint	engine	edit	2	4	:ktlint-test:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.005
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
+ktlint	engine	edit	2	4	:ktlint-logger:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.004
+ktlint	engine	edit	2	4	:ktlint-rule-engine-core:jar	org.gradle.api.tasks.bundling.Jar	0.003
+ktlint	engine	edit	2	4	:ktlint-rule-engine-core:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.002
+ktlint	engine	edit	2	4	:ktlint-cli-ruleset-core:compileKotlin	org.jetbrains.kotlin.gradle.tasks.KotlinCompile	0.002
+ktlint	engine	edit	2	4	:ktlint-test:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+ktlint	engine	edit	2	4	:ktlint-test:jar	org.gradle.api.tasks.bundling.Jar	0.002
+ktlint	engine	edit	2	4	:ktlint-logger:checkKotlinGradlePluginConfigurationErrors	org.jetbrains.kotlin.gradle.plugin.diagnostics.CheckKotlinGradlePluginConfigurationErrors	0.001
+ktlint	engine	edit	2	4	:ktlint-cli-ruleset-core:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	4	:ktlint-ruleset-standard:testClasses	org.gradle.api.DefaultTask	0.001
+ktlint	engine	edit	2	4	:ktlint-logger:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+ktlint	engine	edit	2	4	:ktlint-logger:jar	org.gradle.api.tasks.bundling.Jar	0.001
+ktlint	engine	edit	2	4	:ktlint-rule-engine:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.001
+ktlint	engine	edit	2	4	:ktlint-rule-engine:jar	org.gradle.api.tasks.bundling.Jar	0.001

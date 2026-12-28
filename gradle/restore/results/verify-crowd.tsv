@@ -1,0 +1,13 @@
+check	number	good
+4 worktrees at once, configurations different from stock	0	yes
+4 worktrees at once, files downloaded more than once	0	yes
+daemon killed up to 1 times during a build, configurations different from stock	0	yes
+daemon killed up to 1 times during a build, wrong files in the store	0	yes
+daemon killed up to 2 times during a build, configurations different from stock	0	yes
+daemon killed up to 2 times during a build, wrong files in the store	0	yes
+daemon killed up to 3 times during a build, configurations different from stock	0	yes
+daemon killed up to 3 times during a build, wrong files in the store	0	yes
+daemon killed up to 4 times during a build, configurations different from stock	0	yes
+daemon killed up to 4 times during a build, wrong files in the store	0	yes
+every file of the store damaged, configurations different from stock	0	yes
+--offline after that, configurations different from stock	0	yes

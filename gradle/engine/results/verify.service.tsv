@@ -1,0 +1,17 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	stock_s	difference
+service	1	feature	first build	0	1	0	0	calculated	5355	0	0	0	82.85	81.61	
+service	2	fix-2	first build with a built neighbour	0	0	1	0	reused	5355	0	0	0	0.71	24.83	
+service	3	main	first build with built neighbours	0	0	1	0	calculated	5354	0	0	0	1.55	21.00	
+service	4	main	new class Sfah0	0	1	0	0	calculated	5356	0	0	0	2.37	17.68	
+service	5	feature	comment in build.gradle.kts	0	0	0	1	calculated	5355	0	0	0	4.44	20.44	
+service	6	main	the same files as in feature	0	0	1	0	calculated	5354	0	0	0	1.46	15.50	
+service	7	main	comment in build.gradle.kts	0	0	0	1	calculated	5354	0	0	0	3.02	16.91	
+service	8	feature	a syntax error	1	1	0	0	reused	0	0	0	0	0.83	8.51	
+service	9	feature	the error is taken back	0	0	0	1	reused	5355	0	0	0	0.14	15.16	
+service	10	fix-2	comment in src/main/kotlin/uk/gov/justice/digital/hmpps/approvedpremisesapi/api/model/PropertyStatus.kt	0	1	0	0	reused	5355	0	0	0	1.50	15.25	
+service	11	main	the same files as in fix-2	0	0	1	0	calculated	5354	0	0	0	1.38	15.27	
+service	12	fix-2	build/classes/kotlin/main/uk/gov/justice/digital/hmpps/approvedpremisesapi/service/cas1/Cas1AssessmentDomainEventService.class is deleted	0	0	1	0	reused	5355	0	0	0	0.53	15.24	
+service	13	fix-2	comment in build.gradle.kts	0	0	0	1	calculated	5355	0	0	0	2.41	16.49	
+service	14	fix-2	all edits are taken back	0	0	1	0	reused	5355	0	0	0	0.57	15.03	
+service	15	main	new class Sfah9	0	1	0	0	reused	5356	0	0	0	1.11	15.14	
+service	16	fix-2	the same files as in main	0	0	1	0	reused	5357	0	0	0	0.56	15.71	

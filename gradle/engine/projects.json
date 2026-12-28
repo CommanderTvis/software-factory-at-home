@@ -1,0 +1,121 @@
+{
+  "java": {
+    "title": "Spring Boot service, Java (PetClinic)",
+    "kind": "typical",
+    "url": "https://github.com/spring-projects/spring-petclinic",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "jdk": "25",
+    "tasks": [
+      "test",
+      "--tests",
+      "*PetValidatorTests"
+    ],
+    "file": "src/main/java/org/springframework/samples/petclinic/owner/PetValidator.java",
+    "line": "\tpublic void validate(Object obj, Errors errors) {",
+    "body": "\tpublic void validate(Object obj, Errors errors) {\n\t\tSystem.out.println({n});"
+  },
+  "resilience4j": {
+    "title": "Java library, 30 modules (resilience4j)",
+    "kind": "typical",
+    "url": "https://github.com/resilience4j/resilience4j",
+    "commit": "2671d78c7b9852f9947199a932b26e050c0c6d65",
+    "jdk": "25",
+    "tasks": [
+      ":resilience4j-circuitbreaker:test",
+      "--tests",
+      "*CircuitBreakerConfigTest"
+    ],
+    "file": "resilience4j-core/src/main/java/io/github/resilience4j/core/StringUtils.java",
+    "line": "    public static boolean isNotEmpty(@Nullable String string) {",
+    "body": "    public static boolean isNotEmpty(@Nullable String string) {\n        System.out.println({n});"
+  },
+  "ktlint": {
+    "title": "Kotlin/JVM library, 20 modules (ktlint)",
+    "kind": "typical",
+    "url": "https://github.com/pinterest/ktlint",
+    "commit": "cfb5f4de1e8ae2ead7de1aab2ac652c872ea2664",
+    "jdk": "27",
+    "tasks": [
+      ":ktlint-ruleset-standard:test",
+      "--tests",
+      "*NoTrailingSpacesRuleTest"
+    ],
+    "file": "ktlint-ruleset-standard/src/main/kotlin/io/github/ktlint/core/ruleset/standard/rules/NoTrailingSpacesRule.kt",
+    "line": "    private fun ASTNode.visitKDocElement() {",
+    "body": "    private fun ASTNode.visitKDocElement() {\n        println({n})"
+  },
+  "service": {
+    "title": "Spring Boot service, Kotlin, one large module",
+    "kind": "typical",
+    "url": "https://github.com/ministryofjustice/hmpps-approved-premises-api",
+    "commit": "86570b99f3f0b082d08cd2e979f29668c6aef363",
+    "jdk": "25",
+    "tasks": [
+      "test",
+      "--tests",
+      "*unit.util.DatesTest",
+      "-x",
+      "generateCas1Roles"
+    ],
+    "file": "src/main/kotlin/uk/gov/justice/digital/hmpps/approvedpremisesapi/service/OffenderService.kt",
+    "line": "  fun isLao(crn: String): Boolean {",
+    "body": "  fun isLao(crn: String): Boolean {\n    println({n})"
+  },
+  "otel": {
+    "title": "OpenTelemetry Java instrumentation, over 600 modules",
+    "kind": "large",
+    "url": "https://github.com/open-telemetry/opentelemetry-java-instrumentation",
+    "commit": "791bbfa419c6cc4a7c0489e8b6bf393967522672",
+    "jdk": "25",
+    "tasks": [
+      ":instrumentation-api:test",
+      "--tests",
+      "*UrlSanitizerTest"
+    ],
+    "file": "instrumentation-api/src/main/java/io/opentelemetry/instrumentation/api/semconv/url/internal/UrlSanitizer.java",
+    "line": "  public static String sanitizeUrl(@Nullable String url, Set<String> sensitiveQueryParameters) {",
+    "body": "  public static String sanitizeUrl(@Nullable String url, Set<String> sensitiveQueryParameters) {\n    System.out.println({n});",
+    "cleanTasks": [
+      "classes",
+      "testClasses"
+    ]
+  },
+  "http4k": {
+    "title": "http4k, Kotlin/JVM, over 200 modules",
+    "kind": "large",
+    "url": "https://github.com/http4k/http4k",
+    "commit": "9ebdc16d1a09a9e8ff0e748c199914a68328bb3c",
+    "jdk": "25",
+    "configurationCache": false,
+    "tasks": [
+      ":http4k-core:test",
+      "--tests",
+      "*UriTest"
+    ],
+    "file": "core/core/src/main/kotlin/org/http4k/core/Uri.kt",
+    "line": "        fun of(value: String): Uri {",
+    "body": "        fun of(value: String): Uri {\n            println({n})"
+  },
+  "opensearch": {
+    "title": "OpenSearch, 3 million lines",
+    "kind": "humongous",
+    "url": "https://github.com/opensearch-project/OpenSearch",
+    "commit": "91e2816fb5926e7cb1ce90920778b40d72926ea1",
+    "jdk": "25",
+    "cleanTasks": [
+      "classes",
+      "testClasses"
+    ]
+  },
+  "spring-boot": {
+    "title": "Spring Boot, assemble (3,717 tasks)",
+    "kind": "large",
+    "url": "https://github.com/spring-projects/spring-boot",
+    "commit": "f92bec5ab820fa1a8792bcae369f93748d67206e",
+    "jdk": "25",
+    "online": true,
+    "hitTasks": [
+      "assemble"
+    ]
+  }
+}

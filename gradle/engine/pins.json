@@ -1,0 +1,8 @@
+{
+  "gradle": {
+    "version": "9.9.4",
+    "bin": { "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip", "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b" },
+    "src": { "url": "https://services.gradle.org/distributions/gradle-9.9.4-src.zip", "sha256": "83bab661e3061e8523af54f5dc2c11ec226c2ad1256dc77401539b60afe1deb8" }
+  },
+  "jdks": { "11": "temurin-11.0.33.1+1", "17": "temurin-17.0.21.1+2", "21": "temurin-21.0.13.1+2.0.LTS", "25": "temurin-25.0.5.1+2.0.LTS", "26": "temurin-26.0.2.1+1", "27": "temurin-27.0.1.1+4" }
+}
