@@ -1,0 +1,233 @@
+// Шаблон для vectors.cs: векторы в вызовах, полях, циклах, обработчиках исключений и при нехватке регистров.
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
+internal static unsafe class Calls
+{
+    private struct Mixed { public byte Tag; public Vector128<int> A; public string Name; public Vector128<double> B; }
+    private struct Single1 { public Vector128<int> A; }
+    private struct Halves { public Vector64<int> A; public Vector64<float> B; }
+    [StructLayout(LayoutKind.Explicit)] private struct Overlay { [FieldOffset(0)] public Vector128<byte> Bytes; [FieldOffset(0)] public Vector4 Floats; [FieldOffset(8)] public ulong High; }
+
+    private abstract class Shape { public abstract Vector128<int> Turn(Vector128<int> a, int n, Vector64<short> b, Vector<int> c); public virtual Vector256<long> Wide(Vector256<long> a, Vector128<int> b) => a + b.ToVector256().AsInt64(); }
+    private sealed class Left : Shape { public override Vector128<int> Turn(Vector128<int> a, int n, Vector64<short> b, Vector<int> c) => a * n + Vector128.Create(b, b).AsInt32() + c.AsVector128(); }
+    private sealed class Right : Shape { public override Vector128<int> Turn(Vector128<int> a, int n, Vector64<short> b, Vector<int> c) => a - Vector128.Create(n) - c.AsVector128(); public override Vector256<long> Wide(Vector256<long> a, Vector128<int> b) => a ^ Vector256.Create((long)b[1]); }
+
+    private static Vector128<int> s_static = Vector128.Create(5, 6, 7, 8);
+    private static readonly Vector128<byte> s_fixed = Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+    [ThreadStatic] private static Vector128<long> t_thread;
+
+    private static void Show<T>(string name, T value) => Console.WriteLine($"{name}: {value}");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Vector128<double> Many(int a, Vector128<double> b, double c, Vector128<double> d, long e, float f, Vector64<int> g, Vector128<double> h, string s, Vector128<double> i, int j, int k, int l, int m, Vector128<double> n) =>
+        b + d * Vector128.Create(c) + h - i + n + Vector128.Create((double)(a + e + f + g.GetElement(1) + s.Length + j + k + l + m));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Mixed Mix(Mixed a, Vector128<int> b) { a.A += b; a.Name += "!"; a.B = a.B / Vector128.Create(2.0); return a; }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Single1 Wrap(Single1 a, Halves b) { a.A = a.A + b.A.ToVector128(); return a; }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Halves Swap(Halves a) => new() { A = a.B.AsInt32(), B = a.A.AsSingle() };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Vector128<int> Pressure(ReadOnlySpan<int> data)
+    {
+        // Больше живых векторов, чем регистров.
+        Vector128<int> a = Vector128.Create(data[0]), b = Vector128.Create(data[1]), c = Vector128.Create(data[2]), d = Vector128.Create(data[3]), e = Vector128.Create(data[4]), f = Vector128.Create(data[5]);
+        Vector128<int> g = a + b, h = b + c, i = c + d, j = d + e, k = e + f, l = a * f, m = b * e, n = c * d, o = a ^ d, p = b | e, q = c & f, r = a - f;
+        for (int x = 0; x < data.Length; x++)
+        {
+            var v = Vector128.Create(data[x]);
+            a += v; b ^= a; c -= b; d += c; e ^= d; f += e; g -= f; h += g; i ^= h; j += i; k -= j; l += k; m ^= l; n += m; o -= n; p += o; q ^= p; r += q;
+            if ((x & 3) == 1)
+                (a, r, h) = (r, h, a);
+        }
+        return a + b * c + d + e * f + g + h * i + j + k * l + m + n * o + p + q * r;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Vector128<int> Caught(int[] data, int at)
+    {
+        Vector128<int> v = Vector128.Create(1, 2, 3, 4), w = v + v;
+        try
+        {
+            for (int k = 0; k < at; k++)
+            {
+                v += Vector128.Create(data[k]);
+                w = v * w;
+            }
+        }
+        catch (IndexOutOfRangeException)
+        {
+            return v - w;
+        }
+        finally
+        {
+            s_static += v;
+        }
+        return w;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Find(ReadOnlySpan<byte> text, byte what)
+    {
+        ref byte start = ref MemoryMarshal.GetReference(text);
+        int at = 0;
+        for (; at <= text.Length - 16; at += 16)
+        {
+            uint bits = Vector128.Equals(Vector128.LoadUnsafe(ref start, (nuint)at), Vector128.Create(what)).ExtractMostSignificantBits();
+            if (bits != 0)
+                return at + BitOperations.TrailingZeroCount(bits);
+        }
+        for (; at < text.Length; at++)
+            if (text[at] == what)
+                return at;
+        return -1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Sum(int[] data)
+    {
+        var sum = Vector<int>.Zero;
+        int at = 0;
+        for (; at <= data.Length - Vector<int>.Count; at += Vector<int>.Count)
+            sum += new Vector<int>(data, at);
+        int all = Vector.Sum(sum);
+        for (; at < data.Length; at++)
+            all += data[at];
+        return all;
+    }
+
+    // Номера, сдвиги и слагаемые известны при сборке: у генератора для них свои пути.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Constants(Vector128<byte> b, Vector128<short> s, Vector128<int> i, Vector128<long> l, Vector128<float> f, Vector128<double> d)
+    {
+        Show("shuffle b", Vector128.Shuffle(b, Vector128.Create((byte)15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)));
+        Show("shuffle b out", Vector128.Shuffle(b, Vector128.Create((byte)15, 16, 13, 127, 11, 128, 9, 255, 7, 6, 200, 4, 3, 2, 1, 0)));
+        Show("shuffle b native", Vector128.ShuffleNative(b, Vector128.Create((byte)15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)));
+        Show("shuffle b native out", Vector128.ShuffleNative(b, Vector128.Create((byte)15, 16, 13, 127, 11, 128, 9, 255, 7, 6, 200, 4, 3, 2, 1, 0)));
+        Show("shuffle s", Vector128.Shuffle(s, Vector128.Create((short)7, 0, 6, 1, 5, 2, 4, 3)));
+        Show("shuffle s out", Vector128.Shuffle(s, Vector128.Create((short)7, 8, 6, -1, 5, 2, 256, 3)));
+        Show("shuffle s native out", Vector128.ShuffleNative(s, Vector128.Create((short)7, 8, 6, -1, 5, 2, 256, 3)));
+        Show("shuffle i", Vector128.Shuffle(i, Vector128.Create(3, 1, 2, 0)));
+        Show("shuffle i out", Vector128.Shuffle(i, Vector128.Create(3, 4, -2, 0)));
+        Show("shuffle i native out", Vector128.ShuffleNative(i, Vector128.Create(3, 4, -2, 0)));
+        Show("shuffle l", Vector128.Shuffle(l, Vector128.Create(1L, 0)));
+        Show("shuffle l same", Vector128.Shuffle(l, Vector128.Create(1L, 1)));
+        Show("shuffle l out", Vector128.Shuffle(l, Vector128.Create(2L, 0)));
+        Show("shuffle l native out", Vector128.ShuffleNative(l, Vector128.Create(2L, 0)));
+        Show("shuffle f", Vector128.Shuffle(f, Vector128.Create(2, 3, 0, 1)));
+        Show("shuffle f out", Vector128.Shuffle(f, Vector128.Create(9, 3, 0, 1)));
+        Show("shuffle d", Vector128.Shuffle(d, Vector128.Create(0L, 0)));
+        Show("shuffle d out", Vector128.Shuffle(d, Vector128.Create(1L, 5)));
+        Show("and", b & Vector128.Create((byte)0x0F));
+        Show("andnot", Vector128.AndNot(i, Vector128.Create(0xFF)));
+        Show("not", ~i ^ Vector128.Create(-1));
+        Show("sub zero", Vector128<int>.Zero - i);
+        Show("add ones", i + Vector128<int>.AllBitsSet);
+        Show("mul const", s * (short)10);
+        Show("mul b", b * (byte)10);
+        Show("mul l", l * 1000000007L);
+        Show("less const", Vector128.LessThan(b, Vector128.Create((byte)100)));
+        Show("greater const", Vector128.GreaterThan(i, Vector128.Create(int.MaxValue)));
+        Show("eq zero", Vector128.Equals(l, Vector128<long>.Zero));
+        Show("select", Vector128.ConditionalSelect(Vector128.Create(0, -1, 0x00FF00FF, 0), i, ~i));
+        Show("neg f", -f);
+        Show("abs d", Vector128.Abs(d));
+        Show("div f", f / 3f);
+        Show("round", Vector128.Round(f * 1.5f));
+        Show("same", (i ^ i) + (i & i));
+        Show("chain", Vector128.Create(1, 2, 3, 4) + Vector128.Create(10) * Vector128.Create(2, 3, 4, 5));
+        Show("parts", Vector128.Create(b.GetLower(), Vector64<byte>.Zero));
+        Show("scalar", Vector128.CreateScalar(b[3]) + Vector128.CreateScalar((byte)5));
+        Show("string", "abcdefghijklmnop".AsSpan().IndexOfAny('p', 'x') + " " + "привет, мир".ToUpperInvariant());
+        Show("with", i.WithElement(2, 5).WithElement(0, i[3]));
+        Show("creates", Vector128.Create(i[0], 7, i[1], 9) + Vector128.Create(i[2]));
+        Show("create f", Vector128.Create(f[0], 1f, f[3], f[3]) + Vector128.Create(f[1]));
+    }
+
+    private static T Id<T>(T value) => value;
+
+    public static void Run()
+    {
+        var data = new int[37];
+        for (int k = 0; k < data.Length; k++)
+            data[k] = k * 7919 ^ k << 9;
+        Show("many", Many(1, Vector128.Create(1.5, 2), 3, Vector128.Create(4.0, 5), 6, 7, Vector64.Create(8, 9), Vector128.Create(10.0, 11), "abc", Vector128.Create(12.0, 13), 14, 15, 16, 17, Vector128.Create(18.0, 19)));
+        Mixed mixed = Mix(new Mixed { Tag = 9, A = Vector128.Create(1, 2, 3, 4), Name = "x", B = Vector128.Create(3.0, 5) }, Vector128.Create(10));
+        Console.WriteLine($"mixed: {mixed.Tag} {mixed.A} {mixed.Name} {mixed.B}");
+        Show("wrap", Wrap(new Single1 { A = Vector128.Create(7) }, new Halves { A = Vector64.Create(1, 2) }).A);
+        Halves halves = Swap(new Halves { A = Vector64.Create(1, 0x40000000), B = Vector64.Create(1f, 2f) });
+        Console.WriteLine($"halves: {halves.A} {halves.B}");
+        foreach (Shape shape in (Shape[])[new Left(), new Right()])
+        {
+            Show("virtual", shape.Turn(Vector128.Create(1, 2, 3, 4), 5, Vector64.Create((short)3), new Vector<int>(100)));
+            Show("wide", shape.Wide(Vector256.Create(1L, 2, 3, 4), Vector128.Create(5, 6, 7, 8)));
+        }
+        Func<Vector128<int>, Vector64<int>, Vector128<int>> open = static (a, b) => a + b.ToVector128();
+        Show("delegate", open(Vector128.Create(4), Vector64.Create(1, 2)));
+        Vector128<int> captured = Vector128.Create(3, 1, 4, 1);
+        Func<int, Vector128<int>> closed = n => captured * n;
+        Show("closure", closed(3));
+        Show("pressure", Pressure(data));
+        Show("caught", Caught(data, 60));
+        Show("not caught", Caught(data, 10));
+        Constants(s_fixed, Vector128.Create((short)1, 2, 3, -4, 5, -32768, 7, 8), Vector128.Create(5, -6, 0x7F00FF, int.MinValue), Vector128.Create(77L, long.MinValue), Vector128.Create(0.5f, -1.5f, 1e10f, -0f), Vector128.Create(-0.0, 2.25));
+        Show("static", s_static);
+        Show("readonly", s_fixed);
+        t_thread = Vector128.Create(5L, 6);
+        t_thread += t_thread;
+        Show("thread", t_thread);
+        var bytes = new byte[100];
+        for (int k = 0; k < bytes.Length; k++)
+            bytes[k] = (byte)(k * 3);
+        for (int from = 0; from < 20; from += 3)
+            Console.WriteLine($"find: {Find(bytes.AsSpan(from), 201)} {Find(bytes.AsSpan(from), 77)}");
+        Console.WriteLine($"sum: {Sum(data)}");
+        object box = Vector128.Create(1, 2, 3, 4);
+        Console.WriteLine($"box: {box} {box.Equals(Vector128.Create(1, 2, 3, 4))} {box.Equals(Vector128.Create(1, 2, 3, 5))} {box.GetHashCode() == Vector128.Create(1, 2, 3, 4).GetHashCode()} {((Vector128<int>)box)[2]}");
+        var overlay = new Overlay { Floats = new Vector4(1, 2, 3, 4) };
+        overlay.High ^= 0xFF;
+        Console.WriteLine($"overlay: {overlay.Bytes} {overlay.Floats}");
+        var map = new Dictionary<Vector128<int>, string> { [Vector128.Create(1)] = "one", [Vector128.Create(2)] = "two" };
+        Console.WriteLine($"map: {map[Vector128.Create(2)]} {map.ContainsKey(Vector128.Create(3))}");
+        var array = new Vector128<short>[5];
+        for (int k = 0; k < array.Length; k++)
+            array[k] = Vector128.Create((short)k) + (k > 0 ? array[k - 1] : default);
+        Show("array", array[4]);
+        Show("generic", Id(Vector128.Create(1.25f)));
+        Show("nullable", ((Vector128<int>?)captured)?.ToString());
+        Show("nan equals", Vector128.Create(float.NaN).Equals(Vector128.Create(float.NaN)));
+        Show("nan ==", Vector128.Create(float.NaN) == Vector128.Create(float.NaN));
+        Show("vector4", Vector4.Transform(new Vector4(1, 2, 3, 4), Matrix4x4.CreateRotationX(0.5f) * Matrix4x4.CreateTranslation(1, 2, 3)));
+        Show("vector3", Vector3.Normalize(Vector3.Cross(new Vector3(1, 2, 3), new Vector3(-3, 5, 7))) * 3 + Vector3.UnitY);
+        Show("vector2", Vector2.Lerp(new Vector2(1, 2), new Vector2(5, 9), 0.25f) / new Vector2(2, 4));
+        Show("quaternion", Quaternion.Slerp(Quaternion.CreateFromYawPitchRoll(0.1f, 0.2f, 0.3f), Quaternion.Identity, 0.4f));
+        Show("dot", Vector4.Dot(new Vector4(1, 2, 3, 4), new Vector4(5, 6, 7, 8)));
+        Matrix4x4.Invert(Matrix4x4.CreatePerspectiveFieldOfView(1, 1.5f, 0.1f, 100), out Matrix4x4 inverse);
+        Show("invert", inverse);
+        Show("plane", Plane.Normalize(new Plane(1, 2, 3, 4)));
+        Console.WriteLine($"hardware: {Vector64.IsHardwareAccelerated} {Vector128.IsHardwareAccelerated} {Vector256.IsHardwareAccelerated} {Vector512.IsHardwareAccelerated} {Vector.IsHardwareAccelerated} {Vector<byte>.Count} {Vector256<int>.Count} {Vector128<char>.IsSupported} {Vector512<nint>.Count}");
+        try { Console.WriteLine(Vector128<char>.Count); } catch (NotSupportedException) { Console.WriteLine("count: NotSupportedException"); }
+        try { Console.WriteLine(Id(Vector128<bool>.Zero)); } catch (NotSupportedException) { Console.WriteLine("zero: NotSupportedException"); }
+        Console.WriteLine($"isa: {System.Runtime.Intrinsics.X86.Sse42.IsSupported} {System.Runtime.Intrinsics.X86.Avx.IsSupported} {System.Runtime.Intrinsics.X86.Avx2.IsSupported} {System.Runtime.Intrinsics.X86.Bmi2.X64.IsSupported} {System.Runtime.Intrinsics.X86.Aes.IsSupported} {System.Runtime.Intrinsics.X86.Avx512F.IsSupported} {System.Runtime.Intrinsics.Arm.AdvSimd.IsSupported} {System.Runtime.Intrinsics.Arm.AdvSimd.Arm64.IsSupported} {System.Runtime.Intrinsics.Wasm.PackedSimd.IsSupported} {System.Runtime.Intrinsics.X86.Fma.IsSupported} {System.Runtime.Intrinsics.X86.X86Base.X64.IsSupported}");
+        try { Unaligned(); } catch (NullReferenceException) { Console.WriteLine("aligned: NullReferenceException"); } catch (AccessViolationException) { Console.WriteLine("aligned: AccessViolationException"); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Unaligned()
+    {
+        int* here = stackalloc int[16];
+        var at = (int*)(((nint)here + 15 & ~15) + 16);
+        Vector128.Create(1, 2, 3, 4).StoreAligned(at);
+        Console.WriteLine($"aligned: {Vector128.LoadAligned(at)}");
+        try { Vector128<int>* none = null; Console.WriteLine(*none); } catch (NullReferenceException) { Console.WriteLine("null: NullReferenceException"); }
+    }
+}

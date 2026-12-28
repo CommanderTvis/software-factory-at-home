@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Из публикации этой программы берутся аргументы ILC и линкера для всех программ проверки: ровно те, что даёт SDK. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <!-- Отладочные данные на поведение не влияют, а сборку сотни программ замедляют. -->
+    <NativeDebugSymbols>false</NativeDebugSymbols>
+    <StripSymbols>false</StripSymbols>
+    <LinkerFlavor>lld</LinkerFlavor>
+    <!-- Тестам runtime нужен небезопасный доступ к полям через отражение и сообщения об ошибках. -->
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <NoWarn>$(NoWarn);IL3050;IL3054;IL3053;IL2104;IL2026</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,23 @@
+<Project>
+  <!-- В репозитории runtime класс SharedStrings порождает Arcade. Здесь то же делает обычный MSBuild. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.Compiler'">
+    <EmbeddedResource Update="$(IlcRepo)src/tools/illink/src/ILLink.Shared/SharedStrings.resx">
+      <Generator>MSBuild:Compile</Generator>
+      <LogicalName>ILLink.Shared.SharedStrings.resources</LogicalName>
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>ILLink.Shared</StronglyTypedNamespace>
+      <StronglyTypedClassName>SharedStrings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)SharedStrings.Designer.cs</StronglyTypedFileName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <!-- Наш код живёт в direct/compiler и компилируется внутрь проектов ILC: ему нужны их внутренние типы. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.RyuJit'">
+    <Compile Include="$(DirectCode)Jit/**/*.cs" LinkBase="Direct" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.Compiler'">
+    <Compile Include="$(DirectCode)Link/**/*.cs" LinkBase="Direct" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.DependencyAnalysisFramework'">
+    <Compile Include="$(DirectCode)Graph/**/*.cs" LinkBase="Direct" />
+  </ItemGroup>
+</Project>

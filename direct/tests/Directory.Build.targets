@@ -1,0 +1,7 @@
+<Project>
+  <!-- check.cs компилирует тысячи тестов внутри себя тем же Roslyn, что лежит в SDK: отдельный процесс на каждый тест стоил бы минуты. -->
+  <ItemGroup Condition="'$(FileBasedProgram)' == 'true'">
+    <Reference Include="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+  </ItemGroup>
+</Project>

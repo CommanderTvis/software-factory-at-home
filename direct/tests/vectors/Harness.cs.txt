@@ -1,0 +1,127 @@
+// Шаблон для vectors.cs: наборы значений и печать. Каждая строка вывода — метод и хеш всех его ответов.
+using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+string only = args.Length > 0 ? args[0] : null;
+foreach ((string name, Action run) in Generated.All)
+{
+    if (only != null && name != only)
+        continue;
+    Sum.Start(only != null);
+    try
+    {
+        run();
+    }
+    catch (Exception e)
+    {
+        Sum.Fault(e);
+    }
+    Console.WriteLine($"{name} = {Sum.Hash:x16} {Sum.Count}");
+}
+if (only == null || only == "calls")
+    Calls.Run();
+return 0;
+
+internal static unsafe class Pool
+{
+    public const int Many = 26, Few = 9;
+    public static readonly int[] Shifts = [0, 1, 3, 7, 8, 15, 16, 31, 32, 63, 64, 100, -1, -9, int.MinValue];
+    public static readonly int[] Indices = [0, 1, 2, 3, 7, 15, 16, 31, 32, 40, -1, int.MaxValue];
+    public static readonly int[] Offsets = [0, 1, 3];
+    public static readonly int[] Ints = [0, 1, -1, int.MinValue, int.MaxValue, 77, 0x12345678, 255, 65535];
+    private static readonly byte* s_buffer = (byte*)NativeMemory.AlignedAlloc(256, 64);
+
+    public static byte* Buffer()
+    {
+        for (int k = 0; k < 256; k++)
+            s_buffer[k] = (byte)(k * 37 + 11 ^ k >> 3);
+        return s_buffer;
+    }
+
+    private static ReadOnlySpan<double> Real => [0.0, -0.0, 1.0, -1.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0.5, -0.5, 1.5, 2.5, -2.5, 3.7, 2147483647.0, 2147483648.0, -2147483648.0, -2147483904.0, 4294967295.0, 4294967296.0,
+        9223372036854775807.0, -9223372036854775808.0, 18446744073709551615.0, 1e30, -1e30, 1e-40, 5e-324, 3.4028234663852886E+38, 1.7976931348623157E+308, 0.1, 100.0, 7.0];
+    private static ReadOnlySpan<ulong> Whole => [0, 1, 2, ulong.MaxValue, 0x8080808080808080, 0x7F7F7F7F7F7F7F7F, 0x8000800080008000, 0x7FFF7FFF7FFF7FFF, 0x8000000080000000, 0x7FFFFFFF7FFFFFFF, 0x8000000000000000, 0x7FFFFFFFFFFFFFFF,
+        0x0F0F0F0F0F0F0F0F, 0x00FF00FF00FF00FF, 0x0000FFFF0000FFFF, 0x00000000FFFFFFFF, 0x0123456789ABCDEF, 0x100, 0x10000, 0x7F, 0x80, 0xFF80, 0xFFFFFFFFFFFFFF80, 0x0706050403020100, 0x0F0E0D0C0B0A0908];
+
+    /// <summary>Байты набора: первые элементы из особых значений, дальше случайные.</summary>
+    public static byte[] Fill(Type element, int size, int count, int length)
+    {
+        var bytes = new byte[length];
+        ulong seed = 0x9E3779B97F4A7C15;
+        for (int k = 0; k * count < length; k++)
+        {
+            for (int at = 0; at < count; at += size)
+            {
+                int lane = at / size, to = k * count + at;
+                seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+                bool random = k >= Many * 2 / 3;
+                if (element == typeof(float))
+                {
+                    float f = random ? BitConverter.UInt32BitsToSingle((uint)seed) : (float)Real[(k * 5 + lane * 7) % Real.Length];
+                    if (!float.IsNaN(f)) BitConverter.TryWriteBytes(bytes.AsSpan(to), f); else BitConverter.TryWriteBytes(bytes.AsSpan(to), float.NaN);
+                }
+                else if (element == typeof(double))
+                {
+                    double d = random ? (seed & 1) == 0 ? BitConverter.UInt64BitsToDouble(seed) : (int)seed / 8.0 : Real[(k * 5 + lane * 7) % Real.Length];
+                    BitConverter.TryWriteBytes(bytes.AsSpan(to), double.IsNaN(d) ? double.NaN : d);
+                }
+                else
+                {
+                    ulong v = random ? seed : Whole[(k * 3 + lane * 4) % Whole.Length];
+                    for (int b = 0; b < size; b++)
+                        bytes[to + b] = (byte)(v >> 8 * b);
+                }
+            }
+        }
+        return bytes;
+    }
+}
+
+internal static unsafe class Pool<TValue, TElement> where TValue : unmanaged where TElement : unmanaged
+{
+    private static readonly byte[] s_bytes = Pool.Fill(typeof(TElement), sizeof(TElement), sizeof(TValue), sizeof(TValue) * 48);
+    public static TElement[] Fresh() => MemoryMarshal.Cast<byte, TElement>(s_bytes).ToArray();
+    public static TValue At(int index) => Unsafe.ReadUnaligned<TValue>(ref s_bytes[index * sizeof(TValue)]);
+}
+
+internal static unsafe class Sum
+{
+    public static ulong Hash;
+    public static int Count;
+    private static bool s_loud;
+
+    public static void Start(bool loud) => (Hash, Count, s_loud) = (14695981039346656037, 0, loud);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Add<T>(T value) where T : unmanaged => Bytes((byte*)&value, sizeof(T));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Low<T>(T value, int size) where T : unmanaged => Bytes((byte*)&value, size);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Bytes(byte* at, int size)
+    {
+        if (s_loud)
+            Console.WriteLine($"  {Count}: {Convert.ToHexString(new ReadOnlySpan<byte>(at, size))}");
+        for (int k = 0; k < size; k++)
+            Hash = (Hash ^ at[k]) * 1099511628211;
+        Count++;
+    }
+
+    public static void Array<T>(T[] array) where T : unmanaged
+    {
+        fixed (T* at = array)
+            Bytes((byte*)at, array.Length * sizeof(T));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Fault(Exception e)
+    {
+        if (s_loud)
+            Console.WriteLine($"  {Count}: {e.GetType().Name}");
+        foreach (char c in e.GetType().Name)
+            Hash = (Hash ^ c) * 1099511628211;
+        Count++;
+    }
+}

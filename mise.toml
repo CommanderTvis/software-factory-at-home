@@ -303,6 +303,19 @@ run = "dotnet run --file typescript/report.cs --"
 description = "Собрать ILC, компилятор NativeAOT, с патчами из ilc/patches (Linux x64) в artifacts/ilc/bin"
 run = "dotnet run --file ilc/build.cs --"
 
+[tasks."direct:build"]
+description = "Прямой компилятор .NET в исполняемый файл (Linux x64) в artifacts/direct/bin: -- [dev|fetch|patch]"
+run = "dotnet run --file direct/build.cs --"
+
+[tasks."direct:check"]
+description = "Сверка прямого компилятора с опубликованным NativeAOT на программах и тестах runtime: -- [--all] [--filter текст] [--gcstress] [bisect программа]"
+run = "dotnet run --file direct/tests/check.cs --"
+
+[tasks."direct:bench"]
+description = "Качество машинного кода против обычного NativeAOT: -- [--ilc папка] [--filter имя] [--quick] [--save], -- profile <замер>, -- disasm <Тип.Метод>"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file direct/bench/run.cs --"
+
 [tasks."ilc:measure"]
 description = "Куда уходит время публикации с NativeAOT и сколько работы повторяется (Linux x64, clang, lld): -- [--runs 5] [--subject имя] [шаг ...]"
 env = { MSBUILDDISABLENODEREUSE = "1" }

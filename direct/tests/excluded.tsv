@@ -1,0 +1,43 @@
+# Тесты, которые не могут быть проверкой. Имя теста или проекта, табуляция, all или gcstress, табуляция, причина.
+JIT/Directed/coverage/importer/Desktop/byrefsubbyref1_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/importer/Desktop/byrefsubbyref1_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/importer/byrefsubbyref1.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/oldtests/ldsshrstsfld_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/oldtests/ldsshrstsfld_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/oldtests/subbyref_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/coverage/oldtests/subbyref_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/byref2iu_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/byref2iu_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/byrefconvert_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/byrefconvert_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/ref2byref_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/ref2byref_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/refpinned2iu_d.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Directed/refbyref/refpinned2iu_r.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Methodical/flowgraph/dev10_bug679008/dependentLifetimes.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Methodical/tailcall_v4/hijacking.ilproj	all	печатает, сколько раз успел собраться мусор
+Loader/classloader/regressions/91888/pumpFromCctor.csproj	all	порядок строк зависит от того, когда проснётся поток финализаторов
+JIT/Methodical/cctor/xassem/xprecise4_cs_do.csproj	all	опубликованный ILC запускает .cctor раньше времени и сам не проходит тест (return 1)
+JIT/Methodical/cctor/xassem/xprecise4_cs_r.csproj	all	опубликованный ILC запускает .cctor раньше времени и сам не проходит тест (return 1)
+JIT/Methodical/cctor/xassem/xprecise4_cs_ro.csproj	all	опубликованный ILC запускает .cctor раньше времени и сам не проходит тест (return 1)
+JIT/Methodical/cctor/xassem/xprecise4_cs_d.csproj	all	опубликованный ILC запускает .cctor раньше времени и сам не проходит тест (return 1)
+whole-determinism	all	сравнивает два объектных файла, которые кладёт его собственный сценарий сборки
+whole-usesystemresourcekeys	all	ждёт публикации с UseSystemResourceKeys, без неё падает и опубликованный
+JIT/opt/DumpDisasm/JitMinOpts/CodeSize1_DumpDisasm.ilproj	all	печатает значение, своё в каждом запуске
+JIT/opt/DumpDisasm/JitMinOpts/InstrCnt1_DumpDisasm.ilproj	all	печатает значение, своё в каждом запуске
+JIT/opt/JitMinOpts/Perf/CodeSize0.ilproj	all	печатает значение, своё в каждом запуске
+JIT/opt/JitMinOpts/Perf/CodeSize1_Perf.ilproj	all	печатает значение, своё в каждом запуске
+JIT/opt/OSR/example.csproj	all	печатает, сколько заняло времени
+JIT/opt/OSR/integersumloop.csproj	all	печатает, сколько заняло времени
+async/fibonacci-with-yields-struct-return/fibonacci-with-yields-struct-return.csproj	all	печатает, сколько заняло времени
+async/fibonacci-with-yields/fibonacci-with-yields.csproj	all	печатает, сколько заняло времени
+async/fibonacci-without-yields-config-await/fibonacci-without-yields-config-await.csproj	all	печатает, сколько заняло времени
+async/fibonacci-without-yields/fibonacci-without-yields.csproj	all	печатает, сколько заняло времени
+async/varying-yields/varying-yields-task.csproj	all	печатает, сколько проходов успел за отведённое время
+async/varying-yields/varying-yields-valuetask.csproj	all	печатает, сколько проходов успел за отведённое время
+async/varying-yields/varying-yields.csproj	all	печатает, сколько проходов успел за отведённое время
+Regressions/coreclr/0075/LargeArrayTest.csproj	all	печатает текущее время
+Regressions/coreclr/0099/AboveStackLimit.csproj	all	печатает текущее время
+Regressions/coreclr/GitHub_45929/test45929.csproj	all	печатает текущее время
+Regressions/coreclr/GitHub_135234/test135234.csproj	all	печатает рост рабочего набора, а он в каждом запуске свой
+JIT/opt/ObjectStackAllocation/ObjectStackAllocationTests.csproj	all	проверяет не поведение, а оптимизацию RyuJIT: объект размещён на стеке, выделений в куче ноль. Прямой генератор выделяет в куче

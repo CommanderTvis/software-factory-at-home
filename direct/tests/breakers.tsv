@@ -1,0 +1,7 @@
+# Проекты из src/tests, на которых падает сам опубликованный ILC или линкер. Проект, табуляция, причина.
+JIT/Directed/leave/catch2_d.ilproj	опубликованный ILC не всегда собирает: в RuntimeFieldHandleNode нет записи о поле $$method0x600000e-3, на которое ссылается ldtoken
+JIT/Directed/leave/catch2_r.ilproj	опубликованный ILC не всегда собирает: в RuntimeFieldHandleNode нет записи о поле $$method0x600000e-3, на которое ссылается ldtoken; тот же IL, что в catch2_d
+JIT/Methodical/Arrays/misc/initializearray_enum_r.ilproj	опубликованный ILC не всегда собирает: в словаре нет поля ArrayInitializers.InitializerField20, на которое ссылается ldtoken
+JIT/Methodical/Arrays/misc/initializearray_d.ilproj	опубликованный ILC не всегда собирает: в словаре нет поля ArrayInitializers.InitializerField20, на которое ссылается ldtoken
+JIT/Methodical/Arrays/misc/initializearray_r.ilproj	опубликованный ILC не всегда собирает: в словаре нет поля ArrayInitializers.InitializerField20, на которое ссылается ldtoken
+JIT/Methodical/Arrays/misc/initializearray_enum_d.ilproj	опубликованный ILC не всегда собирает: в словаре нет поля ArrayInitializers.InitializerField20, на которое ссылается ldtoken

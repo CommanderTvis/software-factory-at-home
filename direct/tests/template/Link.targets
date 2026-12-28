@@ -1,0 +1,6 @@
+<Project>
+  <!-- Команда линкера, как её составил SDK. Аргументы ILC он и так пишет в файл. -->
+  <Target Name="SfahLink" AfterTargets="LinkNative">
+    <WriteLinesToFile File="$(NativeIntermediateOutputPath)link.txt" Lines="$(CppLinker);@(CustomLinkerArg)" Overwrite="true" />
+  </Target>
+</Project>

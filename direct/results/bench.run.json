@@ -1,0 +1,79 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T19:01Z",
+      "command": "mise run direct:bench -- --same --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "direct/build": "2a384ba492618a594ec1c27c55ce5b0e6daf4985",
+        "direct/lib": "c9927aa6096334961f7cb44e9cf0f98adb2d94b0",
+        "direct/patches": "d564d0bc3dd917926892c55e3706cc116d5b165e",
+        "direct/bench": "fea2fcf4d3b42701eb122d1450c96ba2081c3582",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01"
+      },
+      "sources": {},
+      "program": {
+        "direct/bench/lib/Machine.cs": "521d10581951ae6a7d0a294b6245eae9a28d84bf",
+        "direct/bench/lib/Measure.cs": "bd19977b07e9681874963cc5b7f7bdd38b804f17",
+        "direct/bench/lib/Profile.cs": "81e0f3ef8da4febb56c9a015ecff4177cad437bf",
+        "direct/bench/lib/Rows.cs": "4b71c64a3fb274c70e5848ab3d5d137a0986f97f",
+        "direct/bench/lib/Variants.cs": "db9ef663be94ef434b2c54b0f9abd6cd5a940336",
+        "direct/bench/run.cs": "06310bd00121ae0e82fdd66bd41b68bd1d897f00",
+        "direct/lib/Direct.cs": "2662f152c985d39e78765394aa4d2f0dad28d9ce",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "label": "same",
+      "sdk": "11.0.100",
+      "compiler": "same 024b6390afff5cbd",
+      "rounds": "15",
+      "failures": "0",
+      "load": "4.54 31.85 452.47 в начале, 2.07 15.65 353.54 в конце, занято ядер 1.04"
+    },
+    {
+      "date": "2026-12-28T19:18Z",
+      "command": "mise run direct:bench -- --plain --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "direct/build": "2a384ba492618a594ec1c27c55ce5b0e6daf4985",
+        "direct/lib": "c9927aa6096334961f7cb44e9cf0f98adb2d94b0",
+        "direct/patches": "d564d0bc3dd917926892c55e3706cc116d5b165e",
+        "direct/bench": "fea2fcf4d3b42701eb122d1450c96ba2081c3582",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01"
+      },
+      "sources": {},
+      "program": {
+        "direct/bench/lib/Machine.cs": "521d10581951ae6a7d0a294b6245eae9a28d84bf",
+        "direct/bench/lib/Measure.cs": "bd19977b07e9681874963cc5b7f7bdd38b804f17",
+        "direct/bench/lib/Profile.cs": "81e0f3ef8da4febb56c9a015ecff4177cad437bf",
+        "direct/bench/lib/Rows.cs": "4b71c64a3fb274c70e5848ab3d5d137a0986f97f",
+        "direct/bench/lib/Variants.cs": "db9ef663be94ef434b2c54b0f9abd6cd5a940336",
+        "direct/bench/run.cs": "06310bd00121ae0e82fdd66bd41b68bd1d897f00",
+        "direct/lib/Direct.cs": "2662f152c985d39e78765394aa4d2f0dad28d9ce",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "label": "plain",
+      "sdk": "11.0.100",
+      "compiler": "plain 3527b9b447674fe6",
+      "rounds": "15",
+      "failures": "0",
+      "load": "2.32 3.62 153.50 в начале, 2.26 2.70 119.57 в конце, занято ядер 1.07"
+    }
+  ],
+  "files": {
+    "bench.tsv": "bf9dcca691700e78e3e52ecea9d356ac236ec93b5268bf1b850f7b1aa4cc2f6b"
+  }
+}

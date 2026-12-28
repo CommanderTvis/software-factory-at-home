@@ -1,0 +1,265 @@
+label	group	name	unit	stock	candidate	ratio	ratio_low	ratio_high	noise	note
+same	collections	list_add	cycles	9743	9677	1.005	0.991	1.032	noise	
+same	collections	list_foreach	cycles	17751	17648	0.996	0.991	1.005	noise	
+same	collections	list_index	cycles	15322	14831	0.994	0.956	1.080	noise	
+same	collections	list_insert_remove	cycles	66690	66164	0.987	0.944	1.000		
+same	collections	dict_int_get	cycles	22362	22363	0.988	0.985	0.995		
+same	collections	dict_int_add	cycles	83353	82772	0.995	0.983	1.004	noise	
+same	collections	dict_string	cycles	37710	37475	1.003	0.979	1.053	noise	
+same	collections	dict_struct	cycles	96122	95411	1.001	0.964	1.058	noise	
+same	collections	hashset	cycles	160624	162123	1.022	0.980	1.043	noise	
+same	collections	sorted_dictionary	cycles	217405	216317	0.992	0.982	1.013	noise	
+same	collections	priority_queue	cycles	166392	165608	1.023	0.966	1.040	noise	
+same	collections	queue_stack	cycles	42633	42894	1.005	0.982	1.063	noise	
+same	collections	sort_int	cycles	274862	275608	1.001	0.974	1.020	noise	
+same	collections	sort_comparison	cycles	66681	66524	0.992	0.956	1.048	noise	
+same	collections	sort_string	cycles	67952	68650	1.008	0.985	1.022	noise	
+same	collections	sort_struct_icomparable	cycles	119867	118776	0.989	0.932	1.034	noise	
+same	collections	binary_search	cycles	243833	243251	1.004	0.983	1.010	noise	
+same	strings	concat	cycles	63992	63311	0.989	0.958	1.003	noise	
+same	strings	string_builder	cycles	34522	34481	0.999	0.989	1.025	noise	
+same	strings	split_parse	cycles	99276	99224	0.999	0.985	1.025	noise	
+same	strings	span_parse	cycles	18175	18254	1.007	0.998	1.023	noise	
+same	strings	replace	cycles	34007	34249	0.968	0.938	1.041	noise	
+same	strings	index_of	cycles	166480	166556	1.000	0.987	1.009	noise	
+same	strings	char_loop	cycles	236863	229579	0.980	0.871	1.022	noise	
+same	strings	equals_hash	cycles	27567	27626	1.001	0.987	1.015	noise	
+same	strings	to_upper_trim	cycles	55846	56639	1.013	0.997	1.037	noise	
+same	strings	parse_numbers	cycles	72518	72746	1.005	0.996	1.010	noise	
+same	strings	format_int	cycles	51497	50926	0.981	0.963	1.019	noise	
+same	strings	format_double	cycles	188486	190232	1.007	0.972	1.049	noise	
+same	strings	interpolation	cycles	39007	38843	0.987	0.979	1.033	noise	
+same	strings	utf8	cycles	13734	13780	0.999	0.982	1.015	noise	
+same	strings	guid_date_format	cycles	134106	133043	0.995	0.982	1.010	noise	
+same	strings	regex_generated	cycles	796379	800431	0.998	0.992	1.014	noise	
+same	strings	regex_interpreted	cycles	2245172	2216888	0.993	0.988	1.013	noise	
+same	linq	where_select_sum	cycles	103594	103892	1.002	0.989	1.008	noise	
+same	linq	group_by	cycles	77756	77763	0.991	0.982	1.031	noise	
+same	linq	order_by	cycles	116492	116167	0.997	0.981	1.003	noise	
+same	linq	join	cycles	73821	74979	1.011	1.002	1.033		
+same	linq	to_dictionary_any	cycles	23384	23569	1.007	1.002	1.028		
+same	linq	iterator_chain	cycles	86116	85861	1.002	0.985	1.015	noise	
+same	json	json_serialize	cycles	59874	60167	1.004	0.999	1.020	noise	
+same	json	json_deserialize	cycles	166364	165503	0.990	0.976	1.002	noise	
+same	json	json_reader	cycles	62267	62613	1.006	0.993	1.009	noise	
+same	json	json_writer	cycles	84652	84537	1.001	0.993	1.007	noise	
+same	json	json_document	cycles	90546	90889	1.002	0.998	1.008	noise	
+same	async	await_completed	cycles	47208	47881	1.000	0.974	1.045	noise	
+same	async	await_value_task	cycles	28962	28846	1.001	0.971	1.030	noise	
+same	async	await_yield	cycles	74342	74865	1.004	0.997	1.009	noise	
+same	async	channel	cycles	160063	158279	0.996	0.962	1.010	noise	
+same	async	semaphore_slim	cycles	66000	66109	1.001	0.989	1.008	noise	
+same	async	when_all	cycles	76020	76129	0.994	0.944	1.061	noise	
+same	async	async_enumerable	cycles	42290	42557	1.008	0.918	1.072	noise	
+same	async	task_completion_source	cycles	105583	106087	1.001	0.988	1.016	noise	
+same	async	lock_interlocked	cycles	123852	124844	1.005	0.982	1.059	noise	
+same	gc	small_objects	cycles	38392	38509	0.985	0.956	1.024	noise	
+same	gc	binary_trees	cycles	128657	128722	0.993	0.961	1.033	noise	
+same	gc	arrays	cycles	54926	54426	0.981	0.900	1.105	noise	
+same	gc	closures	cycles	38192	37849	0.984	0.954	1.005	noise	
+same	gc	boxing	cycles	21304	21270	0.999	0.953	1.028	noise	
+same	gc	survivors	cycles	301330	300591	1.003	0.962	1.028	noise	
+same	gc	object_graph_write	cycles	8549	8600	0.990	0.976	1.008	noise	
+same	numerics	sieve	cycles	157604	156743	0.997	0.978	1.005	noise	
+same	numerics	int_loop	cycles	29347	29390	1.003	0.999	1.006	noise	
+same	numerics	long_divide	cycles	20182	20191	1.002	1.001	1.005		
+same	numerics	matrix_multiply	cycles	169170	166414	0.992	0.974	1.007	noise	
+same	numerics	matrix_multiply_2d	cycles	112171	112212	1.001	0.990	1.004	noise	
+same	numerics	mandelbrot	cycles	202712	203377	1.004	0.998	1.012	noise	
+same	numerics	nbody	cycles	35679	35978	1.003	0.992	1.017	noise	
+same	numerics	spectral_norm	cycles	89946	89982	1.001	0.991	1.011	noise	
+same	numerics	fannkuch	cycles	318219	320663	1.001	0.949	1.034	noise	
+same	numerics	span_checked_access	cycles	13508	13521	0.998	0.993	1.002	noise	
+same	numerics	struct_vector3	cycles	13929	13959	0.999	0.996	1.005	noise	
+same	numerics	decimal	cycles	63004	62833	0.998	0.987	1.008	noise	
+same	numerics	big_integer	cycles	50448	50473	0.996	0.992	1.017	noise	
+same	numerics	checked_math	cycles	13727	13747	0.997	0.996	1.010	noise	
+same	numerics	crc32	cycles	32177	32201	0.999	0.993	1.004	noise	
+same	numerics	sha256_managed	cycles	16702	16624	0.992	0.975	1.022	noise	
+same	numerics	bit_operations	cycles	10307	10315	1.001	0.998	1.004	noise	
+same	numerics	float_convert_math	cycles	23755	23749	0.999	0.988	1.003	noise	
+same	vectors	vector128_sum	cycles	2573	2576	1.002	0.991	1.004	noise	
+same	vectors	vector256_float	cycles	3232	3232	0.999	0.993	1.007	noise	
+same	vectors	vector_t	cycles	2504	2502	1.002	0.998	1.005	noise	
+same	vectors	vector_ascii_search	cycles	1059	1058	0.999	0.993	1.004	noise	
+same	vectors	system_matrix	cycles	14724	14729	1.001	0.999	1.008	noise	
+same	vectors	span_helpers	cycles	2397	2389	0.999	0.993	1.001	noise	
+same	calls	virtual_call	cycles	3682	3717	1.011	0.999	1.036	noise	
+same	calls	interface_call	cycles	4130	4117	0.988	0.980	1.016	noise	
+same	calls	delegate_call	cycles	6857	6859	0.999	0.992	1.006	noise	
+same	calls	static_call_struct	cycles	24236	24229	1.000	0.998	1.004	noise	
+same	calls	recursion	cycles	36256	36160	0.998	0.994	1.004	noise	
+same	calls	generic_shared	cycles	24450	24586	1.005	0.997	1.030	noise	
+same	calls	generic_virtual	cycles	10063	10070	1.000	0.994	1.014	noise	
+same	calls	static_virtual	cycles	8059	8039	0.998	0.995	1.001	noise	
+same	calls	exceptions	cycles	261022	259681	0.995	0.990	1.011	noise	
+same	calls	try_finally	cycles	8120	8137	1.001	0.997	1.007	noise	
+same	calls	type_checks	cycles	23816	23772	1.004	0.993	1.021	noise	
+same	calls	static_fields	cycles	15019	14984	0.999	0.994	1.004	noise	
+same	calls	thread_static	cycles	4030	4027	0.999	0.995	1.001	noise	
+same	calls	switch_int	cycles	39522	39444	1.001	0.972	1.017	noise	
+same	calls	switch_string	cycles	13608	13993	1.002	0.912	1.040	noise	
+same	calls	array_covariance	cycles	9949	9960	1.003	0.999	1.010	noise	
+same	calls	interpreter	cycles	19852	19936	1.004	0.995	1.010	noise	
+same	web	api_list	cycles	83690	83152	0.999	0.977	1.039	noise	
+same	web	api_list	req/s	39451	39701	0.984	0.919	1.094	noise	
+same	web	api_list	p50 us	395.3	394	1.016	0.904	1.040	noise	
+same	web	api_list	p99 us	1018	1030	1.029	0.871	1.321	noise	
+same	web	api_by_id	cycles	84627	83702	0.990	0.922	1.019	noise	
+same	web	api_by_id	req/s	38907	39202	0.987	0.918	1.040	noise	
+same	web	api_by_id	p50 us	408.5	405	0.993	0.921	1.023	noise	
+same	web	api_by_id	p99 us	900.5	919.8	1.053	0.803	1.170	noise	
+same	memory	api	peak kB	54552	54784	1.002	0.991	1.022	noise	
+same	web	json_text	cycles	74107	75089	1.002	0.952	1.029	noise	
+same	web	json_text	req/s	44535	46179	0.993	0.917	1.080	noise	
+same	web	json_text	p50 us	349.4	332	0.971	0.871	1.077	noise	
+same	web	json_text	p99 us	949.6	979.9	1.143	0.798	1.396	noise	
+same	web	json_post	cycles	133201	133743	1.004	0.925	1.108	noise	
+same	web	json_post	req/s	26410	25401	0.995	0.925	1.165	noise	
+same	web	json_post	p50 us	590.6	608	0.944	0.918	1.187	noise	
+same	web	json_post	p99 us	1230	1320	0.933	0.848	1.075	noise	
+same	memory	json	peak kB	133668	131944	0.993	0.931	1.054	noise	
+same	programs	files	Mcycles	483.651	493.142	1.009	0.961	1.034	noise	
+same	programs	files	wall ms	148.406	146.852	0.991	0.925	1.014	noise	
+same	memory	files	peak kB	85168	85192	1.000	1.000	1.001	noise	
+same	start	start_hello	ms	2.042	2.022	0.982	0.957	1.022	noise	
+same	start	start_hello	Mcycles	5.657	5.661	0.996	0.971	1.016	noise	
+same	start	start_api	ms	23.459	23.906	0.997	0.963	1.033	noise	
+same	start	start_api	Mcycles	80.903	79.227	0.988	0.940	1.027	noise	
+same	size	hello	bytes	1332888	1332888	1.000	1.000	1.000	noise	
+same	size	micro	bytes	4112952	4112952	1.000	1.000	1.000	noise	
+same	size	api	bytes	11661616	11661616	1.000	1.000	1.000	noise	
+same	size	json	bytes	10176880	10176880	1.000	1.000	1.000	noise	
+same	size	files	bytes	3455712	3455712	1.000	1.000	1.000	noise	
+plain	collections	list_add	cycles	9716	26765	2.775	2.729	2.839		
+plain	collections	list_foreach	cycles	17661	42938	2.434	2.412	2.448		
+plain	collections	list_index	cycles	14082	143159	10.038	9.861	10.243		
+plain	collections	list_insert_remove	cycles	66190	112045	1.689	1.678	1.713		
+plain	collections	dict_int_get	cycles	22335	280750	12.555	12.254	12.942		
+plain	collections	dict_int_add	cycles	82631	728003	8.932	8.627	9.048		
+plain	collections	dict_string	cycles	37359	245934	6.694	6.448	7.021		
+plain	collections	dict_struct	cycles	95152	735275	7.661	7.563	8.133		
+plain	collections	hashset	cycles	160832	1018128	6.239	6.203	6.427		
+plain	collections	sorted_dictionary	cycles	216289	679988	3.161	3.061	3.186		
+plain	collections	priority_queue	cycles	164279	614234	3.714	3.671	3.775		
+plain	collections	queue_stack	cycles	43003	103794	2.417	2.368	2.439		
+plain	collections	sort_int	cycles	279917	852381	3.052	2.999	3.115		
+plain	collections	sort_comparison	cycles	66215	370328	5.610	5.508	5.688		
+plain	collections	sort_string	cycles	68071	287568	4.200	4.156	4.307		
+plain	collections	sort_struct_icomparable	cycles	120706	425994	3.532	3.474	3.591		
+plain	collections	binary_search	cycles	245267	424128	1.721	1.693	1.754		
+plain	strings	concat	cycles	63689	197354	3.096	3.037	3.125		
+plain	strings	string_builder	cycles	34540	221385	6.416	6.343	6.472		
+plain	strings	split_parse	cycles	98051	3432289	34.953	34.545	35.382		
+plain	strings	span_parse	cycles	18250	3301505	181.888	178.349	185.379		
+plain	strings	replace	cycles	34286	140973	4.092	4.057	4.220		
+plain	strings	index_of	cycles	166900	3974538	23.817	23.651	23.993		
+plain	strings	char_loop	cycles	234460	1532663	6.541	6.369	6.786		
+plain	strings	equals_hash	cycles	27595	177192	6.456	6.334	6.475		
+plain	strings	to_upper_trim	cycles	57235	1782839	31.355	30.983	32.190		
+plain	strings	parse_numbers	cycles	72558	5162567	71.426	70.245	72.996		
+plain	strings	format_int	cycles	50526	625412	12.352	12.170	12.540		
+plain	strings	format_double	cycles	188206	2277312	12.100	11.997	12.144		
+plain	strings	interpolation	cycles	38712	586403	15.143	14.556	15.669		
+plain	strings	utf8	cycles	13829	68217	4.930	4.837	5.029		
+plain	strings	guid_date_format	cycles	133374	2211200	16.571	16.366	16.694		
+plain	strings	regex_generated	cycles	798629	11520643	14.383	14.270	14.511		
+plain	strings	regex_interpreted	cycles	2217190	15610134	7.042	6.999	7.107		
+plain	linq	where_select_sum	cycles	104572	255378	2.444	2.421	2.556		
+plain	linq	group_by	cycles	77009	298319	3.880	3.819	3.968		
+plain	linq	order_by	cycles	116174	364084	3.110	3.036	3.184		
+plain	linq	join	cycles	74174	274901	3.697	3.635	3.765		
+plain	linq	to_dictionary_any	cycles	23468	245093	10.444	10.333	10.671		
+plain	linq	iterator_chain	cycles	85574	111884	1.307	1.293	1.318		
+plain	json	json_serialize	cycles	59874	835918	13.996	13.925	14.124		
+plain	json	json_deserialize	cycles	167990	1283863	7.669	7.502	7.769		
+plain	json	json_reader	cycles	62645	610683	9.802	9.718	9.928		
+plain	json	json_writer	cycles	84907	1184121	13.954	13.842	14.046		
+plain	json	json_document	cycles	90650	1306985	14.429	14.318	14.517		
+plain	async	await_completed	cycles	46583	455010	9.706	9.329	10.117		
+plain	async	await_value_task	cycles	28477	213149	7.520	7.364	7.634		
+plain	async	await_yield	cycles	74207	243170	3.265	3.249	3.337		
+plain	async	channel	cycles	160060	603437	3.779	3.719	3.845		
+plain	async	semaphore_slim	cycles	65894	218530	3.314	3.279	3.340		
+plain	async	when_all	cycles	75730	183656	2.439	2.406	2.488		
+plain	async	async_enumerable	cycles	42586	154323	3.671	3.415	3.807		
+plain	async	task_completion_source	cycles	105945	321734	3.030	2.971	3.092		
+plain	async	lock_interlocked	cycles	128972	321487	2.574	2.480	2.624		
+plain	gc	small_objects	cycles	38271	64240	1.681	1.617	1.714		
+plain	gc	binary_trees	cycles	125305	182246	1.459	1.413	1.488		
+plain	gc	arrays	cycles	52677	59952	1.113	1.071	1.244		
+plain	gc	closures	cycles	38504	48049	1.245	1.227	1.280		
+plain	gc	boxing	cycles	21433	87468	4.084	4.027	4.278		
+plain	gc	survivors	cycles	304709	457039	1.510	1.494	1.550		
+plain	gc	object_graph_write	cycles	8307	15513	1.854	1.837	1.895		
+plain	numerics	sieve	cycles	156772	321153	2.050	2.037	2.063		
+plain	numerics	int_loop	cycles	29345	39483	1.345	1.321	1.372		
+plain	numerics	long_divide	cycles	20163	40350	2.003	1.996	2.011		
+plain	numerics	matrix_multiply	cycles	165026	517801	3.152	3.051	3.169		
+plain	numerics	matrix_multiply_2d	cycles	111876	650197	5.802	5.765	5.837		
+plain	numerics	mandelbrot	cycles	202502	475937	2.350	2.331	2.356		
+plain	numerics	nbody	cycles	35818	113855	3.193	3.138	3.226		
+plain	numerics	spectral_norm	cycles	90131	459115	5.103	5.072	5.145		
+plain	numerics	fannkuch	cycles	319118	1582904	4.950	4.917	4.984		
+plain	numerics	span_checked_access	cycles	13502	148986	11.036	10.712	11.292		
+plain	numerics	struct_vector3	cycles	13942	253125	18.156	18.034	18.245		
+plain	numerics	decimal	cycles	62782	313075	4.995	4.950	5.026		
+plain	numerics	big_integer	cycles	51074	327139	6.435	6.348	6.513		
+plain	numerics	checked_math	cycles	13692	24436	1.785	1.777	1.805		
+plain	numerics	crc32	cycles	32210	40799	1.268	1.264	1.276		
+plain	numerics	sha256_managed	cycles	16607	107982	6.474	6.393	6.840		
+plain	numerics	bit_operations	cycles	10313	21705	2.103	2.080	2.119		
+plain	numerics	float_convert_math	cycles	23738	78100	3.297	3.269	3.305		
+plain	vectors	vector128_sum	cycles	2565	49727	19.373	19.020	20.130		
+plain	vectors	vector256_float	cycles	3222	122160	37.821	37.776	38.089		
+plain	vectors	vector_t	cycles	2501	22371	8.954	8.923	8.986		
+plain	vectors	vector_ascii_search	cycles	1058	22894	21.610	20.313	21.948		
+plain	vectors	system_matrix	cycles	14727	183110	12.406	12.398	12.451		
+plain	vectors	span_helpers	cycles	2391	15172	6.347	6.277	6.376		
+plain	calls	virtual_call	cycles	3697	8005	2.160	2.126	2.227		
+plain	calls	interface_call	cycles	4144	10224	2.472	2.434	2.531		
+plain	calls	delegate_call	cycles	6855	8629	1.261	1.249	1.295		
+plain	calls	static_call_struct	cycles	24250	81789	3.367	3.323	3.403		
+plain	calls	recursion	cycles	36088	41597	1.152	1.145	1.156		
+plain	calls	generic_shared	cycles	24516	55671	2.253	2.226	2.347		
+plain	calls	generic_virtual	cycles	10078	81748	8.039	7.895	8.219		
+plain	calls	static_virtual	cycles	8047	23051	2.855	2.823	2.912		
+plain	calls	exceptions	cycles	260154	274263	1.058	1.047	1.064		
+plain	calls	try_finally	cycles	8141	26102	3.208	3.185	3.222		
+plain	calls	type_checks	cycles	23964	81071	3.391	3.356	3.422		
+plain	calls	static_fields	cycles	14974	22443	1.500	1.479	1.508		
+plain	calls	thread_static	cycles	4023	119566	29.735	29.614	29.840		
+plain	calls	switch_int	cycles	39285	48173	1.238	1.203	1.258		
+plain	calls	switch_string	cycles	12216	47208	3.884	3.143	4.348		
+plain	calls	array_covariance	cycles	9950	42784	4.300	4.265	4.344		
+plain	calls	interpreter	cycles	19902	44886	2.256	2.242	2.289		
+plain	web	api_list	cycles	84497	208247	2.358	2.313	2.574		
+plain	web	api_list	req/s	38832	16383	2.396	2.030	2.504		
+plain	web	api_list	p50 us	404.7	928.1	2.313	2.077	2.458		
+plain	web	api_list	p99 us	1039	2180	2.210	1.569	2.440		
+plain	web	api_by_id	cycles	83335	196468	2.311	2.163	2.564		
+plain	web	api_by_id	req/s	38541	16390	2.317	2.123	2.544		
+plain	web	api_by_id	p50 us	402.6	920.2	2.272	2.100	2.474		
+plain	web	api_by_id	p99 us	1272	2131	1.675	1.216	2.348		
+plain	memory	api	peak kB	53876	49452	0.916	0.882	0.954		
+plain	web	json_text	cycles	77107	136922	1.796	1.725	2.015		
+plain	web	json_text	req/s	42772	23845	1.783	1.693	2.054		
+plain	web	json_text	p50 us	351.2	635.1	1.818	1.683	2.091		
+plain	web	json_text	p99 us	869.1	1605	1.753	0.968	2.184	noise	
+plain	web	json_post	cycles	129153	603388	4.505	4.411	4.830		
+plain	web	json_post	req/s	25260	5748	4.728	4.129	4.947		
+plain	web	json_post	p50 us	585.5	2632	4.511	4.248	4.960		
+plain	web	json_post	p99 us	1920	6174	3.345	2.868	5.081		
+plain	memory	json	peak kB	137644	56856	0.413	0.396	0.451		
+plain	programs	files	Mcycles	480.295	2503	5.232	4.895	5.345		
+plain	programs	files	wall ms	146.774	757.607	5.163	4.847	5.329		
+plain	memory	files	peak kB	85200	87982	1.033	1.032	1.034		
+plain	start	start_hello	ms	2.086	2.421	1.166	1.127	1.191		
+plain	start	start_hello	Mcycles	5.757	6.952	1.197	1.171	1.246		
+plain	start	start_api	ms	24.506	67.931	2.788	2.736	2.865		
+plain	start	start_api	Mcycles	82.894	224.924	2.726	2.633	2.790		
+plain	size	hello	bytes	1332888	3611216	2.709	2.709	2.709		
+plain	size	micro	bytes	4112952	7944464	1.932	1.932	1.932		
+plain	size	api	bytes	11661616	19478232	1.670	1.670	1.670		
+plain	size	json	bytes	10176880	16849656	1.656	1.656	1.656		
+plain	size	files	bytes	3455712	6533464	1.891	1.891	1.891		

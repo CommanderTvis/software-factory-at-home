@@ -1,0 +1,18 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs b/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
+index bc751725af313343c2c7d4b3039c513522e02eec..d567c5aea0114c699ed842d0eadb15cc72af6dde 100644
+--- a/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
++++ b/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
+@@ -337,6 +337,13 @@ private CompilationResult CompileMethodInternal(IMethodNode methodCodeNodeNeedin
+ 
+ #if !READYTORUN
+             SetDebugInformation(methodCodeNodeNeedingCode, methodIL);
++            if (DirectCompile(methodIL))
++            {
++                PublishCode();
++                PublishROData();
++                PublishRWData();
++                return CompilationResult.CompilationComplete;
++            }
+ #endif
+ 
+             CorInfoImpl _this = this;
