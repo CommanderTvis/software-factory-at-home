@@ -177,6 +177,12 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
         Line($"| {name} | {reference:0.000} | {sorted[0]:0.000} | {sorted[^1]:0.000} | ±{tolerance:P0} |");
     }
     Line();
+    Line("## Harness self-test");
+    Line();
+    Line("`mise run perf:selftest` checks the statistics by simulation, and the measuring path on a fake `sfah` (`perf/selftest/fake`) with slowdowns planted into it. Its data is in `perf/selftest/results`, with passports.");
+    Line();
+    foreach (var line in SelfTest())
+        Line(line);
     Line("## Data");
     Line();
     Line("| machine | baseline | valid runs | invalid runs | measured | code changed since |");
@@ -200,6 +206,35 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
     Line();
     Line("Calculated, not measured: the number of runs per share, the bounds of shares, the detectable slowdown. Measured: all times, memory and bytes in the data.");
     return text.ToString();
+}
+
+
+/// <summary>Самопроверка из данных с паспортом: статистика как текст и подделка с отклонениями как таблица.</summary>
+static List<string> SelfTest()
+{
+    var lines = new List<string>();
+    var stats = Host.At("perf/selftest/results/stats.txt");
+    var planted = Host.At("perf/selftest/results/selftest.tsv");
+    if (!File.Exists(stats) || !File.Exists(planted))
+    {
+        lines.Add("Not measured yet: `mise run perf:selftest`.");
+        return lines;
+    }
+    Provenance.Load(stats);
+    Provenance.Load(planted);
+    lines.Add("Statistics (simulation, 20 000 repetitions per line):");
+    lines.Add("");
+    lines.Add("```text");
+    lines.AddRange(File.ReadAllLines(stats));
+    lines.Add("```");
+    lines.Add("");
+    lines.Add("Planted slowdowns against a clean fake, 60 rounds, the versions taking turns in each round:");
+    lines.Add("");
+    lines.Add("| case | expected | result | detail |");
+    lines.Add("|---|---|---|---|");
+    lines.AddRange(File.ReadAllLines(planted).Skip(1).Select(line => "| " + string.Join(" | ", line.Split('\t')) + " |"));
+    lines.Add("");
+    return lines;
 }
 
 /// <summary>Данные одной машины: прогоны, паспорт и признак базовой машины.</summary>

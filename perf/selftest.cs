@@ -29,6 +29,11 @@ return Host.Script(() =>
     var random = new Random(20260101);
 
     StatisticsChecks(random, report, failures);
+    // Числа статистики — данные с паспортом, а не только вывод: отчёт docs/guarantees.md берёт их отсюда.
+    var statFile = Host.At("perf/selftest/results/stats.txt");
+    Directory.CreateDirectory(Path.GetDirectoryName(statFile)!);
+    File.WriteAllLines(statFile, report);
+    Provenance.Write([statFile], "mise run perf:selftest", [], [("seed", "20260101"), ("simulations", "20000 per line")]);
     if (!args.Contains("--stats"))
         PlantedChecks(report, failures);
 
