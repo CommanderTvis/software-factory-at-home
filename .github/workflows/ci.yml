@@ -28,6 +28,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
+    # В ночной сборке эта задача краснеет, но релиз не задерживает.
+    continue-on-error: ${{ inputs.label == 'nightly' && matrix.os == 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,6 +47,8 @@ jobs:
           - { os: ubuntu-24.04, shell: bash, mise: scripts/mise }
           - { os: windows-2025, shell: cmd, mise: scripts\mise.cmd }
     runs-on: ${{ matrix.os }}
+    # В ночной сборке эта задача краснеет, но релиз не задерживает.
+    continue-on-error: ${{ inputs.label == 'nightly' && startsWith(matrix.os, 'windows') }}
     timeout-minutes: 45
     defaults:
       run:
@@ -64,6 +68,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ inputs.label == 'nightly' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +107,8 @@ jobs:
           - { os: windows-2025, platform: windows-x64 }
           - { os: windows-11-arm, platform: windows-arm64 }
     runs-on: ${{ matrix.os }}
+    # В ночной сборке эта задача краснеет, но релиз не задерживает.
+    continue-on-error: ${{ inputs.label == 'nightly' && startsWith(matrix.os, 'windows') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

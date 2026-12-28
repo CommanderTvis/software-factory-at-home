@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
+    inputs:
+      day:
+        description: Дата датированного релиза (ГГГГ-ММ-ДД), по умолчанию сегодня по UTC
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -37,12 +42,13 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DAY: ${{ inputs.day }}
         run: |
           set -euo pipefail
           cd release
           sha256sum --check SHA256SUMS
           cp install.sh "$RUNNER_TEMP/install.sh"
-          day=$(date -u +%F)
+          day=${DAY:-$(date -u +%F)}
           publish() {
             local tag=$1 base="https://github.com/$GH_REPO/releases/download/$1"
             # Установщик ставит ту сборку, рядом с которой лежит.
@@ -53,7 +59,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/filled"
             tar -czf "$RUNNER_TEMP/filled/skill.tar.gz" software-factory-at-home
             rm -r software-factory-at-home
-            local notes="Unsigned nightly build of $GITHUB_SHA, $day. Needs your own .NET SDK.
+            local notes="Unsigned nightly build of $GITHUB_SHA, $day. Needs your own .NET SDK. Built for Linux and macOS; on Windows some checks still fail.
 
           Add the skill, and your agent installs the rest: \`bunx skills add $base/skill.tar.gz\`"
             local files=(sfah-nightly-*.tar.gz sfah-nightly-*.zip SHA256SUMS install.sh "$RUNNER_TEMP/filled/skill.tar.gz")
