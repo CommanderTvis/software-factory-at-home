@@ -55,7 +55,8 @@ internal sealed record Verdict(string Guarantee, string Machine, int Valid, int 
     {
         var planned = runs.Where(r => r.Guarantee == g.Measure && r.Round <= g.Runs).ToList();
         var valid = planned.Where(r => r.Valid).ToList();
-        var misses = valid.Count(r => !r.OutputOk || r.ExitCode != 0 || Value(g, r) > g.Bound);
+        // Промах: ответ неверен (код выхода и текст проверены в сценарии) или время больше границы. Код выхода сам по себе не промах.
+        var misses = valid.Count(r => !r.OutputOk || Value(g, r) > g.Bound);
         var invalid = planned.Count(r => !r.Valid);
         var lower = Stats.LowerShare(valid.Count, misses);
         var worst = valid.Count == 0 ? double.NaN : valid.Max(r => Value(g, r));

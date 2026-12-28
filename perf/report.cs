@@ -130,36 +130,59 @@ static string Document(List<Guarantee> guarantees, Baseline baseline, List<Machi
     Line();
     Line("A promise is kept only when three different baseline computers pass it separately, and the data is from the code of this release. Targets are measured and shown, but nothing is promised for them.");
     Line();
+    // Строка на гарантию: что измерено на базовых машинах и выполняется ли обещание. Цели выводятся так же, без права «гарантировано».
+    string Measured(Guarantee g, out bool meets, out int valid, out int misses, out double lower, out double slowest)
+    {
+        var rows = verdicts.Where(v => v.G.Name == g.Name && v.M.Baseline).ToList();
+        valid = rows.Sum(r => r.V.Valid);
+        misses = rows.Sum(r => r.V.Misses);
+        lower = rows.Select(r => r.V.Lower).DefaultIfEmpty(double.NaN).Min();
+        slowest = rows.Where(r => r.V.Valid > 0).Select(r => r.V.Worst).DefaultIfEmpty(double.NaN).Max();
+        meets = rows.Count > 0 && rows.All(r => r.V.Valid >= g.Runs && r.V.Lower >= g.Share);
+        return rows.Count == 0 ? "not measured yet" : $"{rows.Count} baseline machine(s)";
+    }
+    void Table(IEnumerable<Guarantee> entries)
+    {
+        Line("| name | command | state before | promise | valid runs | misses | share within bound (95 % lower bound) | slowest run | promise met | status |");
+        Line("|---|---|---|---|---|---|---|---|---|---|");
+        foreach (var g in entries)
+        {
+            var machines = Measured(g, out var meets, out var valid, out var misses, out var lower, out var slowest);
+            var passing = verdicts.Count(v => v.G.Name == g.Name && v.M.Baseline && v.V.Valid >= g.Runs && v.V.Lower >= g.Share);
+            var status = g.Target ? "target" : passing >= 3 ? "guaranteed" : "not confirmed";
+            var slow = double.IsNaN(slowest) ? "–" : $"{slowest:0.###} {g.Unit}";
+            var lowerText = double.IsNaN(lower) ? "–" : Stats.Percent(lower);
+            Line($"| {g.Name} | `{g.Command}` | {g.State} | {g.Promise} | {valid} | {misses} | {lowerText} | {slow} | {(machines == "not measured yet" ? "not measured" : meets ? "yes" : "no")} | {status} |");
+        }
+    }
     Line("## Guarantees");
     Line();
     var promised = guarantees.Where(g => !g.Target).ToList();
     if (promised.Count == 0)
-        Line("No guarantee is promised yet.");
+        Line("No guarantee is promised yet. A promise needs the same result on three baseline computers, separately, with data from the code of the release. The rows below are measured and shown; the status says what is promised.");
+    else
+        Table(promised);
     Line();
-    Line("| name | command | state before | promise | runs | machines passing | slowest run | status |");
-    Line("|---|---|---|---|---|---|---|---|");
-    foreach (var g in guarantees)
-    {
-        var rows = verdicts.Where(v => v.G.Name == g.Name).ToList();
-        var passing = rows.Count(r => r.V.Passes);
-        var slowest = rows.Where(r => r.V.Valid > 0).Select(r => r.V.Worst).DefaultIfEmpty(double.NaN).Max();
-        var measured = rows.Count == 0 ? "not measured yet" : $"{passing} of {rows.Count} baseline machines";
-        var status = g.Target ? "target" : passing >= 3 ? "guaranteed" : "not confirmed";
-        Line($"| {g.Name} | `{g.Command}` | {g.State} | {g.Promise} | {g.Runs} | {measured} | {(double.IsNaN(slowest) ? "–" : $"{slowest:0.00} {g.Unit}")} | {status} |");
-    }
+    Line("## Targets");
     Line();
-    Line("## Targets not reached");
+    Line("A target is measured and shown, never promised. Its bound is a wish from the brief, or a bound set from the pilot, and it is not a promise. `promise met` says whether the measured runs reach the promised share within the bound.");
     Line();
-    Line("A target is measured and shown here, never promised. Its bound is the wish from the brief and is not a promise.");
+    Table(guarantees.Where(g => g.Target && !g.Missing));
     Line();
-    foreach (var g in guarantees.Where(g => g.Target))
+    var missing = guarantees.Where(g => g.Missing).ToList();
+    var measuredTargets = guarantees.Where(g => g.Target && !g.Missing).ToList();
+    bool Reached(Guarantee g)
     {
         var rows = verdicts.Where(v => v.G.Name == g.Name && v.M.Baseline).ToList();
-        var lower = rows.Select(r => r.V.Lower).DefaultIfEmpty(double.NaN).Min();
-        Line($"- {g.Name}: wish {g.Bound:0.###} {g.Unit}, {g.Promise}; " + (rows.Count == 0
-            ? "not measured yet"
-            : $"measured on {rows.Count} baseline machine(s), share within the bound at least {Stats.Percent(lower)} (95 % confidence), {rows.Sum(r => r.V.Valid)} valid runs"));
+        return rows.Count > 0 && rows.All(r => r.V.Valid >= g.Runs && r.V.Lower >= g.Share);
     }
+    var notReached = measuredTargets.Count(g => !Reached(g));
+    Line($"Targets not reached: {notReached} of {measuredTargets.Count} measured targets; not measured yet: {missing.Count}.");
+    Line();
+    Line("## Not measured yet");
+    Line();
+    foreach (var g in missing)
+        Line($"- {g.Name}: {g.Command}. {g.Note}");
     Line();
     Line("## Baseline computer");
     Line();

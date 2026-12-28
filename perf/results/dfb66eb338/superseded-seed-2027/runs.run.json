@@ -1,0 +1,1928 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T01:18Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:21Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:25Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:28Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:31Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:35Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:41Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:44Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:47Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:50Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:52Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:54Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:55Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:57Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T01:58Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:00Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:01Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:03Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:04Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:06Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:07Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:08Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:10Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:11Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:13Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:14Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:16Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:17Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:18Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:20Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:20Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:21Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:22Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:22Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:23Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:23Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:24Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:25Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:25Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:26Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:26Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:27Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:28Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:28Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:29Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:30Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:30Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:31Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:31Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:32Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:33Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:33Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:34Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:35Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:35Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:36Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:36Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:37Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:38Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    },
+    {
+      "date": "2026-12-28T02:38Z",
+      "command": "mise run perf -- --seed 2027 --time 3.9",
+      "machine": "dfb66eb338",
+      "code": {
+        "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
+        "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
+        "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b"
+      },
+      "sources": {
+        "small": "generated-csharp-1, 10 projects, commit 07ca5e37ab7bd7a487a0538ac8a21130809b4377",
+        "medium": "generated-csharp-1, 100 projects, commit ae65ac71bc69287aa0f68e871786412b0188af8d",
+        "large": "generated-csharp-1, 300 projects, commit f9430d9dd7e49b9ffcd48960cf625dcfc940ce18"
+      },
+      "program": {
+        "perf/lib/Calibration.cs": "5ba467de8f26508e7ff5a28a67f4f5cd90d7191a",
+        "perf/lib/Generated.cs": "44bfc9c389befb8fd35f4e7e000be380897aef8b",
+        "perf/lib/Guarantees.cs": "eec266e109bcaca26c9f8319b4b4be088e1dcc31",
+        "perf/lib/Machine.cs": "15bff0b69e42f42359cb8579168d8379641b30f9",
+        "perf/lib/Records.cs": "d3a5a115b998bf2e5d9e2864a7017dee88b1e670",
+        "perf/lib/Runner.cs": "f7cf692297aa24a6bd9d0bb7f4dac7031df89442",
+        "perf/lib/Scenarios.cs": "de9020e0bbdc6f07b06ceec9a44ccce7f2627ea1",
+        "perf/lib/Stats.cs": "d4b7749d8bf3b93586afbbd3956e23722b5c662c",
+        "perf/run.cs": "ebc4ccbeb9f1c60efb6be13521a91aa3f71e3f5a",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89"
+      },
+      "seed": "2027",
+      "time limit": "3.9 h",
+      "baseline": "yes",
+      "quick": "no",
+      "guarantees": "sfah-check.first.small, sfah-check.first.medium, sfah-check.first.large, sfah-check.body.small, sfah-check.body.medium, sfah-check.body.large, sfah-check.api.small, sfah-check.api.medium, sfah-check.api.large, sfah-check.new-file.small, sfah-check.new-file.medium, sfah-check.new-file.large, sfah-check.nothing.small, sfah-check.nothing.medium, sfah-check.nothing.large, sfah-check.new-worktree.small, sfah-check.new-worktree.medium, sfah-check.new-worktree.large, sfah-check.error.small, sfah-check.error.medium, sfah-check.error.large, sfah-check.four-worktrees.small, sfah-check.four-worktrees.medium, sfah-check.four-worktrees.large, sfah-check.first.medium.memory, sfah-check.first.large.memory, sfah-check.four-worktrees.medium.memory, sfah-check.first.medium.disk, sfah-check.first.large.disk"
+    }
+  ],
+  "files": {
+    "runs.tsv": "164c1799f918f7c21c159cd51b5f5aa1768f5de529ee925a3e53bd209ec1e692",
+    "calibration-runs.tsv": "7d86e025b8e28196ef07c855fa950773f2126bcf2dce37e5ba77d28433990ccb"
+  }
+}

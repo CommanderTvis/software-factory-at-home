@@ -169,7 +169,7 @@ return Host.Script(() =>
         {
             var g = representative[measure];
             var rows = File.ReadAllLines(runsFile).Skip(1).Select(Run.Parse).Where(r => r.Guarantee == measure && r.Round <= planned[measure] && r.Valid).ToList();
-            var misses = rows.Count(r => !r.OutputOk || r.ExitCode != 0 || Verdict.Value(g, r) > g.Bound);
+            var misses = rows.Count(r => !r.OutputOk || Verdict.Value(g, r) > g.Bound);
             if (!g.Target && Stats.FailedEarly(planned[measure], misses, g.Share))
             {
                 failed.Add(measure);
