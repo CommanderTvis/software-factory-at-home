@@ -129,6 +129,8 @@ internal sealed class AnalyzerWatch(IReadOnlyDictionary<SyntaxTree, int> trees, 
                 return Caller.Analyzer;
             if (typeof(Microsoft.CodeAnalysis.CSharp.Symbol).IsAssignableFrom(outer) || typeof(Microsoft.CodeAnalysis.CSharp.Binder).IsAssignableFrom(outer) || typeof(SemanticModel).IsAssignableFrom(outer)
                 || outer.Namespace?.StartsWith("Microsoft.CodeAnalysis.CSharp.Symbols", StringComparison.Ordinal) == true
+                // Место готового сообщения проверяют сам драйвер и подавление из исходников. Его учитывает SavedAnalysis.
+                || outer == typeof(AnalyzerDriver) || outer == typeof(SuppressMessageAttributeState)
                 || outer == typeof(ClsComplianceChecker) || outer == typeof(DocumentationCommentCompiler) || outer == typeof(DiagnosticAnalysisContextHelpers)
                 || outer.Name == "CSharpOperationFactory")
                 return Caller.Compiler;

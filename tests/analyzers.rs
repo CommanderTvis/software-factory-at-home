@@ -45,8 +45,13 @@ fn copy(from: &Path, to: &Path) {
 }
 
 /// Строка `путь(строка,столбец): severity КОД: текст` без корня worktree и без проекта, который дописывает MSBuild.
+/// Вместо места, которого у диагностики нет, MSBuild пишет CSC.
 fn normalize(line: &str, root: &Path) -> String {
-    let line = line.trim().replace(&format!("{}/", root.display()), "");
+    let line = line.trim();
+    let line = line
+        .strip_prefix("CSC : ")
+        .unwrap_or(line)
+        .replace(&format!("{}/", root.display()), "");
     match line.rsplit_once(" [") {
         Some((head, tail)) if tail.ends_with("proj]") => head.to_owned(),
         _ => line,
@@ -56,7 +61,9 @@ fn normalize(line: &str, root: &Path) -> String {
 fn diagnostics(output: &str, root: &Path) -> BTreeSet<String> {
     output
         .lines()
-        .filter(|line| line.contains(": warning ") || line.contains(": error "))
+        .filter(|line| {
+            line.contains(": warning ") || line.contains(": error ") || line.starts_with("warning ")
+        })
         .map(|line| normalize(line, root))
         .collect()
 }
@@ -109,8 +116,27 @@ impl Bench {
             .args(args)
             .current_dir(root)
             .env("SFAH_HOME", self.temp.path().join("home"))
+            .env("SFAH_TRACE", self.trace())
             .env("SFAH_VERIFY_INCREMENTAL", "1");
         command
+    }
+
+    fn trace(&self) -> PathBuf {
+        self.temp.path().join("trace.tsv")
+    }
+
+    /// Проверяет после правки внутри тел: ответ тот же, что у сборки, и анализаторы Lib повторены не все.
+    /// Возвращает ответ и тех, кому понадобился весь проект.
+    fn after_body_edit(&self, root: &Path) -> (String, String) {
+        fs::write(self.trace(), "").unwrap();
+        let output = self.same_as_build(root);
+        let trace = fs::read_to_string(self.trace()).unwrap();
+        let whole = trace
+            .lines()
+            .map(|line| line.split('\t').collect::<Vec<_>>())
+            .find(|line| line[0] == "redone" && line[1].ends_with("/Lib.dll"))
+            .unwrap_or_else(|| panic!("анализаторы Lib повторены целиком\n{output}"));
+        (output, whole[2].to_owned())
     }
 
     /// Проверяет и собирает стоковым `dotnet build`: код ответа и диагностики должны совпасть. Возвращает их.
@@ -326,5 +352,222 @@ fn another_worktree_gets_its_own_answer() {
         );
         has(&bench.same_as_build(&second), &["XX0001"], &["XX0002"]);
         has(&bench.same_as_build(root), &["XX0002"], &["XX0001"]);
+    });
+}
+
+const PARTS: [(&str, &str); 4] = [
+    (
+        "Lib/Base.cs",
+        "namespace Lib;\n\npublic class Base\n{\n    public int Zero()\n    {\n        return GetHashCode();\n    }\n}\n\npublic class Late\n{\n    public int Own() => GetHashCode();\n}\n",
+    ),
+    (
+        "Lib/Child.cs",
+        "namespace Lib;\n\npublic class Child : Late\n{\n    public int Call() => Zeros.Get(3);\n}\n",
+    ),
+    (
+        "Lib/Zeros.cs",
+        "namespace Lib;\n\npublic static class Zeros\n{\n    public static int Get(int value)\n    {\n        return value;\n    }\n}\n",
+    ),
+    (
+        "Lib/Pair.One.cs",
+        "namespace Lib;\n\npublic partial class Pair\n{\n    private readonly int _first = 1;\n    private readonly int _second = 2;\n\n    public int First() => _first;\n}\n",
+    ),
+];
+
+fn plant_parts(root: &Path) {
+    for (file, text) in PARTS {
+        fs::write(root.join(file), text).unwrap();
+    }
+    fs::write(
+        root.join("Lib/Pair.Two.cs"),
+        "namespace Lib;\n\npublic partial class Pair\n{\n    public int Second()\n    {\n        return _second;\n    }\n}\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn body_edits_repeat_only_what_they_touch() {
+    Bench::each(|bench| {
+        let root = &bench.root;
+        plant_parts(root);
+        let first = bench.same_as_build(root);
+        has(
+            &first,
+            &["XX0005", "is on line 11", "XX0007"],
+            &["XX0004", "XX0006"],
+        );
+
+        // Нарушение появляется и пропадает в самом файле. Итоги, которым нужны тела, считаются целиком, а остальные нет.
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "=> value;",
+            "=> new Child().Call() + value;",
+        );
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["XX0007"], &["XX0004"]);
+        has(
+            &whole,
+            &["Rules.RepeatedText"],
+            &[
+                "Rules.SlowCalls",
+                "Rules.TypeNames",
+                "Rules.UnusedFields",
+                "Rules.BaseLines",
+            ],
+        );
+
+        // Тело вызванного метода лежит в другом файле.
+        bench.edit(
+            root,
+            "Lib/Zeros.cs",
+            "return value;",
+            "throw new InvalidOperationException();",
+        );
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["Lib/Child.cs", "'Get' throws"], &[]);
+        has(&whole, &["Rules.ThrowingCalls"], &["Rules.SlowCalls"]);
+        bench.edit(
+            root,
+            "Lib/Zeros.cs",
+            "throw new InvalidOperationException();",
+            "return value + 1;",
+        );
+        has(&bench.after_body_edit(root).0, &[], &["XX0004"]);
+        // Файл с вызовом анализатор уже видел, а в этом нарушение появляется снова.
+        bench.edit(
+            root,
+            "Lib/Zeros.cs",
+            "return value + 1;",
+            "throw new InvalidOperationException(\"no\");",
+        );
+        has(&bench.after_body_edit(root).0, &["'Get' throws"], &[]);
+
+        // Правка сдвигает чужое объявление, а с ним и текст сообщения в нетронутом файле.
+        bench.edit(
+            root,
+            "Lib/Base.cs",
+            "return GetHashCode();",
+            "var hash = GetHashCode();\n        return hash;",
+        );
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["is on line 12"], &["is on line 11"]);
+        has(&whole, &["Rules.BaseLines"], &["Rules.SlowCalls"]);
+
+        // Поле из одной части типа используется в другой.
+        bench.edit(root, "Lib/Pair.Two.cs", "return _second;", "return 2;");
+        has(
+            &bench.after_body_edit(root).0,
+            &["Lib/Pair.One.cs", "'_second' is not used"],
+            &[],
+        );
+        bench.edit(root, "Lib/Pair.One.cs", "=> _first;", "=> _second;");
+        has(
+            &bench.after_body_edit(root).0,
+            &["'_first' is not used"],
+            &["'_second' is not used"],
+        );
+
+        // Сообщение по символам стоит в правленом файле и сдвигается вместе с ним, а от других правок не зависит.
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "public class legacyRow;",
+            "// one more line\npublic class legacyRow;",
+        );
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["Lib/Store.cs(13,14): warning XX0007"], &[]);
+        has(&whole, &["Rules.ManyTypes"], &["Rules.SlowCalls"]);
+        bench.edit(
+            root,
+            "Lib/Zeros.cs",
+            "throw new",
+            "// one more line\n        throw new",
+        );
+        has(
+            &bench.after_body_edit(root).1,
+            &["Rules.RepeatedText"],
+            &["Rules.ManyTypes"],
+        );
+
+        // Ошибка компилятора в теле идёт первой и анализаторы не скрывает.
+        bench.edit(root, "Lib/Pair.Two.cs", "return 2;", "return \"two\";");
+        has(
+            &bench.after_body_edit(root).0,
+            &["CS0029", "XX0005", "'_first' is not used"],
+            &[],
+        );
+        let output = bench
+            .sfah(root, &["check", "--limit", "0"])
+            .output()
+            .unwrap();
+        let output = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(output.find("CS0029") < output.find("XX00"), "{output}");
+        bench.edit(root, "Lib/Pair.Two.cs", "return \"two\";", "return 4;");
+        has(&bench.after_body_edit(root).0, &["XX0005"], &["CS0029"]);
+    });
+}
+
+#[test]
+fn declarations_crashes_and_restarts_do_not_lose_diagnostics() {
+    Bench::each(|bench| {
+        let root = &bench.root;
+        plant_parts(root);
+        bench.same_as_build(root);
+
+        // Объявление меняет ответ в других файлах.
+        bench.edit(
+            root,
+            "Lib/Zeros.cs",
+            "public static int Get",
+            "[Slow]\n    public static int Get",
+        );
+        has(&bench.same_as_build(root), &["Lib/Child.cs", "XX0002"], &[]);
+
+        // Сохранённое переживает перезапуск демона.
+        assert!(bench.sfah(root, &["stop"]).status().unwrap().success());
+        bench.edit(root, "Lib/Zeros.cs", "return value;", "return value + 0;");
+        has(
+            &bench.after_body_edit(root).0,
+            &["Lib/Child.cs", "XX0002", "XX0005"],
+            &[],
+        );
+
+        // Второе дерево с правкой в теле берёт ответ первого и чинит только своё.
+        let second = root.with_file_name("second");
+        bench.create(&second);
+        plant_parts(&second);
+        bench.edit(
+            &second,
+            "Lib/Zeros.cs",
+            "public static int Get",
+            "[Slow]\n    public static int Get",
+        );
+        bench.edit(&second, "Lib/Pair.Two.cs", "return _second;", "return 2;");
+        has(
+            &bench.after_body_edit(&second).0,
+            &["Lib/Child.cs", "XX0002", "'_second' is not used"],
+            &[],
+        );
+
+        // Упавший анализатор не оставляет ответа, на который можно опереться.
+        bench.edit(
+            root,
+            "Lib/Pair.Two.cs",
+            "return _second;",
+            "return Crash() + _second;\n        static int Crash() => 1;",
+        );
+        has(&bench.same_as_build(root), &["AD0001", "XX0002"], &[]);
+        bench.edit(
+            root,
+            "Lib/Pair.Two.cs",
+            "return Crash() + _second;\n        static int Crash() => 1;",
+            "return 2;",
+        );
+        has(
+            &bench.same_as_build(root),
+            &["XX0002", "'_second' is not used"],
+            &["AD0001"],
+        );
     });
 }

@@ -559,7 +559,8 @@ internal sealed class CompilerHost
         if (_results.GetAnalysisKey(args, parsed, request, out var moved) is not { } key)
             return null;
         return _analysis.Open(
-            key.Value, request.Root, canShare: !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true),
+            // Кроме таких ссылок, между worktree с одним ключом ничего не различается, и прочитать в обход символов нечего.
+            key.Value, request.Root, canShare: moved.Count == 0 || !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true),
             compilation => moved.Count > 0 && PortableReference.IsObserved(compilation, moved),
             () => _results.GetAnalysisKey(args, parsed, request with { Files = null }, out _) != key);
     }

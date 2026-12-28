@@ -103,3 +103,126 @@ public sealed class LegacyNames : DiagnosticSuppressor
         }
     }
 }
+
+/// <summary>Читает тело вызванного метода, где бы оно ни лежало. Прочитанное дерево помнит, как и многие настоящие анализаторы.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class ThrowingCalls : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Throws = Rule.Of("XX0004", "'{0}' throws");
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SyntaxTree, ImmutableHashSet<string>> Known = new();
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Throws);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterOperationAction(static operation =>
+        {
+            var method = ((Microsoft.CodeAnalysis.Operations.IInvocationOperation)operation.Operation).TargetMethod;
+            foreach (var part in method.DeclaringSyntaxReferences)
+            {
+                if (Known.GetValue(part.SyntaxTree, Throwing).Contains(method.Name))
+                    operation.ReportDiagnostic(Diagnostic.Create(Throws, operation.Operation.Syntax.GetLocation(), method.Name));
+            }
+        }, OperationKind.Invocation);
+    }
+
+    private static ImmutableHashSet<string> Throwing(SyntaxTree tree) => tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
+        .Where(method => method.DescendantNodes().Any(node => node is ThrowExpressionSyntax or ThrowStatementSyntax)).Select(method => method.Identifier.ValueText).ToImmutableHashSet();
+}
+
+/// <summary>Называет строку, где объявлен базовый тип: она сдвигается от правки в чужом файле.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class BaseLines : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Base = Rule.Of("XX0005", "base of '{0}' is on line {1}");
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Base);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterSymbolAction(static symbol =>
+        {
+            if (symbol.Symbol is INamedTypeSymbol { BaseType: { } parent } && parent.Locations[0] is { IsInSource: true } place)
+                symbol.ReportDiagnostic(Diagnostic.Create(Base, symbol.Symbol.Locations[0], symbol.Symbol.Name, place.GetLineSpan().StartLinePosition.Line + 1));
+        }, SymbolKind.NamedType);
+    }
+}
+
+/// <summary>Приватное поле, которого нет ни в одной части типа.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class UnusedFields : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Unused = Rule.Of("XX0006", "field '{0}' is not used in any part");
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Unused);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterSymbolStartAction(static start =>
+        {
+            var used = new ConcurrentDictionary<ISymbol, bool>(SymbolEqualityComparer.Default);
+            start.RegisterOperationAction(operation => used[((Microsoft.CodeAnalysis.Operations.IFieldReferenceOperation)operation.Operation).Field] = true, OperationKind.FieldReference);
+            start.RegisterSymbolEndAction(end =>
+            {
+                foreach (var field in ((INamedTypeSymbol)end.Symbol).GetMembers().OfType<IFieldSymbol>())
+                {
+                    if (field is { DeclaredAccessibility: Accessibility.Private, IsImplicitlyDeclared: false } && !used.ContainsKey(field))
+                        end.ReportDiagnostic(Diagnostic.Create(Unused, field.Locations[0], field.Name));
+                }
+            });
+        }, SymbolKind.NamedType);
+    }
+}
+
+/// <summary>Итог по одним символам: тела для него ничего не меняют, а место сообщения сдвигают.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class ManyTypes : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Many = Rule.Of("XX0007", "{0} types, the last is '{1}'", WellKnownDiagnosticTags.CompilationEnd);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Many);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterCompilationStartAction(static start =>
+        {
+            var types = new ConcurrentBag<ISymbol>();
+            start.RegisterSymbolAction(symbol => types.Add(symbol.Symbol), SymbolKind.NamedType);
+            start.RegisterCompilationEndAction(end =>
+            {
+                if (types.Count > 5)
+                {
+                    var last = types.OrderBy(type => type.Name, System.StringComparer.Ordinal).Last();
+                    end.ReportDiagnostic(Diagnostic.Create(Many, last.Locations[0], types.Count, last.Name));
+                }
+            });
+        });
+    }
+}
+
+/// <summary>Падает на методе Crash: csc сообщает об этом предупреждением AD0001 и продолжает.</summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class Crashes : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor Never = Rule.Of("XX0008", "never");
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Never);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.RegisterSyntaxNodeAction(static node =>
+        {
+            if (((IdentifierNameSyntax)node.Node).Identifier.ValueText == "Crash")
+                throw new System.InvalidOperationException("crashed");
+        }, SyntaxKind.IdentifierName);
+    }
+}
