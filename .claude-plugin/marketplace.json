@@ -1,0 +1,13 @@
+{
+  "name": "software-factory-at-home",
+  "owner": {
+    "name": "Iaroslav Postovalov"
+  },
+  "plugins": [
+    {
+      "name": "software-factory-at-home",
+      "source": "./",
+      "description": "Check and test C# and Kotlin fast in many git worktrees"
+    }
+  ]
+}

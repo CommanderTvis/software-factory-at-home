@@ -24,6 +24,11 @@ On Windows:
 If winget does not know this source, stop: adding a source needs administrator
 rights and is up to the user.
 
+If the address in the command above is still a placeholder between at signs, this
+skill came from the repository itself (the Claude Code plugin): use
+`https://github.com/CommanderTvis/software-factory-at-home/releases/download/nightly`
+in its place.
+
 If any of this fails or is refused, use `dotnet build` or `./gradlew` and
 say so in one line.
 An address or id that still looks like `@...@` means that nothing is published

@@ -1,0 +1,10 @@
+{
+  "name": "software-factory-at-home",
+  "description": "Check and test C# and Kotlin fast in many git worktrees",
+  "author": {
+    "name": "Iaroslav Postovalov"
+  },
+  "homepage": "https://github.com/CommanderTvis/software-factory-at-home",
+  "license": "PolyForm-Shield-1.0.0",
+  "agents": []
+}

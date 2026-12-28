@@ -9,7 +9,7 @@ When several coding agents work on one repository, each in its own git worktree,
 
 It is made for agents. You add a skill, and your agent (Claude Code, Codex) does the rest: it installs the program, checks and tests code with it, updates and removes it. There are no commands for you to learn.
 
-**Status: early.** It supports C#. Nothing is published yet, so the install command below does not work so far. Everything was measured on Linux only, not yet on a Mac or on Windows.
+**Status: early.** It supports C#. Everything was measured on Linux only, not yet on a Mac or on Windows.
 
 ## What you get
 
@@ -47,14 +47,21 @@ Checks gain far more than tests do: a test run is mostly the time of the tests a
 In the folder of your project:
 
 ```
-npx skills add <this repo>/releases/download/nightly/skill.tar.gz
+npx skills add https://github.com/CommanderTvis/software-factory-at-home/releases/download/nightly/skill.tar.gz
 ```
 
 ```
-bunx skills add <this repo>/releases/download/nightly/skill.tar.gz
+bunx skills add https://github.com/CommanderTvis/software-factory-at-home/releases/download/nightly/skill.tar.gz
 ```
 
-Add `-g` for all your projects. You need a .NET SDK, 10.0.404 or 11.0.100. Then give your agent a C# task as usual.
+Without npm or bun, Claude Code can add it by itself:
+
+```
+claude plugin marketplace add CommanderTvis/software-factory-at-home
+claude plugin install software-factory-at-home@software-factory-at-home --scope project
+```
+
+With `npx` and `bunx`, add `-g` for all your projects; with `claude`, write `--scope user`. You need a .NET SDK, 10.0.404 or 11.0.100. Then give your agent a C# task as usual.
 
 By adding the skill you allow the agent to:
 
@@ -63,7 +70,7 @@ By adding the skill you allow the agent to:
 
 On Windows the agent installs it with winget, and an administrator has to add our winget source once.
 
-To remove it, ask your agent to remove Software Factory at Home. Then remove the skill: `bunx skills remove software-factory-at-home`, with `-g` if you added it with `-g`.
+To remove it, ask your agent to remove Software Factory at Home. Then remove the skill: `bunx skills remove software-factory-at-home`, with `-g` if you added it with `-g`, or `claude plugin uninstall software-factory-at-home@software-factory-at-home`.
 
 If you do not trust our compiler, keep the standard one in CI. We would save you little there anyway: a CI run usually starts on a clean machine, so there is nothing to reuse.
 
