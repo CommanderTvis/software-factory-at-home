@@ -114,6 +114,7 @@ return Host.Script(() =>
     finally
     {
         Probe.Run(sfah, ["stop"], home, clean, seconds: 120);
+        Substitute.StopUnder(work);
         try
         {
             Host.Delete(work);

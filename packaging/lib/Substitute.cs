@@ -99,6 +99,23 @@ internal static class Substitute
         return $"{label}: same output ({left.Split('\n').Length} lines), exit {stock.Code}";
     }
 
+    /// <summary>
+    /// Останавливает процессы, которые проверка запустила в своей папке: демон sfah и узлы MSBuild с включённым повторным использованием.
+    /// Узлы из чужой папки nix не находятся по пути и гаснут сами через несколько минут бездействия.
+    /// </summary>
+    public static void StopUnder(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        foreach (var line in Probe.Run("ps", ["-axo", "pid=,args="]).Text.Split('\n'))
+        {
+            var text = line.Trim();
+            var pid = text.Split(' ', 2)[0];
+            if (text.Contains(folder, StringComparison.Ordinal) && int.TryParse(pid, out _))
+                Probe.Run("kill", ["-9", pid]);
+        }
+    }
+
     /// <summary>Строки журнала SFAH_BUILD_LOG: команда, папка, sfah или stock с причиной.</summary>
     public static string[] Trace(string file) => File.Exists(file) ? File.ReadAllLines(file) : [];
 

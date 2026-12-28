@@ -92,6 +92,7 @@ return Host.Script(() =>
     finally
     {
         Probe.Run(nix, ["develop", "--command", "sfah", "stop"], Path.Combine(work, "project"), traced, seconds: 120);
+        Substitute.StopUnder(work);
         try
         {
             Host.Delete(work);
