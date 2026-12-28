@@ -1,5 +1,5 @@
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
-index 5e4d7161d..04cdefafa 100644
+index f5ec2ebf6..fab667e37 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
 +++ b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
 @@ -2616,6 +2616,7 @@ public new SemanticModel GetSemanticModel(SyntaxTree syntaxTree, bool ignoreAcce
@@ -147,10 +147,10 @@ index 05012aa79..8d1274107 100644
          }
      }
 diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
-index 0c070b72f..b645205ed 100644
+index 8ca96e457..764e24168 100644
 --- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
 +++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
-@@ -1164,7 +1164,10 @@ int compileAndReport()
+@@ -1153,7 +1153,10 @@ int compileAndReport()
                      var explicitGeneratedOutDir = Arguments.GeneratedFilesOutputDirectory;
                      var hasExplicitGeneratedOutDir = !string.IsNullOrWhiteSpace(explicitGeneratedOutDir);
                      var baseDirectory = hasExplicitGeneratedOutDir ? explicitGeneratedOutDir! : Arguments.OutputDirectory;
@@ -162,7 +162,15 @@ index 0c070b72f..b645205ed 100644
  
                      bool hasAnalyzerConfigs = !Arguments.AnalyzerConfigPaths.IsEmpty;
                      var generatedSyntaxTrees = compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length).ToList();
-@@ -1576,7 +1579,8 @@ int compileAndReport()
+@@ -1218,6 +1221,7 @@ int compileAndReport()
+                 AnalyzerOptions analyzerOptions = CreateAnalyzerOptions(
+                       additionalTextFiles, analyzerConfigProvider);
+ 
++                analyzers = SelectAnalyzers(compilation, analyzers);
+                 if (!analyzers.IsEmpty)
+                 {
+                     (analyzerCts, analyzerExceptionDiagnostics, analyzerDriver) = initializeAnalyzerDriver(analyzerOptions, ref compilation);
+@@ -1564,7 +1568,8 @@ int compileAndReport()
                      severityFilter,
                      trackSuppressedDiagnosticIds: errorLogger != null,
                      out compilation,
@@ -172,12 +180,15 @@ index 0c070b72f..b645205ed 100644
  
                  return (analyzerCts, analyzerExceptionDiagnostics, analyzerDriver);
              }
-@@ -1818,6 +1822,12 @@ protected virtual void OnCompilationCompleted(bool succeeded)
+@@ -1792,6 +1797,15 @@ protected virtual CultureInfo Culture
          /// <summary>sfah: вызывается, когда файлы записаны, а анализаторы ещё работают. Без него порядок стоковый.</summary>
          protected virtual Action? EmittedBeforeAnalyzers => null;
  
 +        /// <summary>sfah: компиляция с уже готовыми файлами генераторов и сообщения о них. null, если генераторы нужно запустить.</summary>
 +        protected virtual Compilation? TakeGenerated(Compilation compilation, DiagnosticBag diagnostics) => null;
++
++        /// <summary>sfah: кого запустить вместе с компиляцией. Остальных тот, кто её вызвал, спросит сам.</summary>
++        protected virtual ImmutableArray<DiagnosticAnalyzer> SelectAnalyzers(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) => analyzers;
 +
 +        /// <summary>sfah: кто следит за анализаторами.</summary>
 +        protected virtual AnalyzerObserver? CreateAnalyzerObserver(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) => null;
@@ -186,7 +197,7 @@ index 0c070b72f..b645205ed 100644
          /// Notifies the compiler that a compilation completed successfully. Override in server
          /// compiler subclasses to store the result in a cache.
 diff --git a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
-index 8fb48fd23..abf9c6270 100644
+index ad8e95acf..18f9aa086 100644
 --- a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
 +++ b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
 @@ -340,7 +340,10 @@ public SemanticModel GetSemanticModel(SyntaxTree syntaxTree, bool ignoreAccessib

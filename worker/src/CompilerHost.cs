@@ -353,6 +353,11 @@ internal sealed class CompilerHost
             publish(reference);
             defer();
         }, cancellationToken, relocation, compiled, moved: kindred?.Paths, emitted: emitted);
+        if (response is { IsDeferred: true, ExitCode: 0 })
+        {
+            emitted?.Invoke();
+            response = Analyze(request, args, parsed, response, kindred?.Paths, trace, cancellationToken);
+        }
         if (!request.Check)
             trace?.Mark(relocation?.IsMoved == true ? "moved" : "built");
         if (relocation?.IsMoved == true)
@@ -472,7 +477,7 @@ internal sealed class CompilerHost
         CancellationToken cancellationToken)
     {
         var generated = checkedByCompiler.Generated;
-        checkedByCompiler = checkedByCompiler with { Generated = null };
+        checkedByCompiler = checkedByCompiler with { Generated = null, IsDeferred = false };
         // Ошибка разбора или объявления останавливает и csc: до анализаторов он не доходит.
         if (parsed.AnalyzerReferences.IsEmpty || checkedByCompiler.Error is not null || checkedByCompiler.Errors is { StopsAnalyzers: true } && !request.NoCache)
             return checkedByCompiler;
@@ -709,6 +714,7 @@ internal sealed class CompilerHost
             Publish = publish is null ? null : images => publish(_results.StoreReference(images!.Image, images.Portable)), SourceRoot = request.Root,
             Relocate = relocation?.Entry is null ? null : (compilation, sources) => _relocator.TryMove(relocation, parsed, compilation, sources),
             // Сверяются два ответа: в одном тела связаны заранее при первой возможности, в другом всё идёт как у csc.
+            Analysis = shared && !request.Check && !parsed.AnalyzerReferences.IsEmpty ? OpenAnalysis(request, args, parsed, loader) : null,
             Compiled = compiled, Emitted = emitted, Ahead = !VerifiesIncremental ? Ahead.Evident : shared ? Ahead.Always : Ahead.Never,
         };
         var exitCode = compiler.Run(cancellationToken);
@@ -739,7 +745,8 @@ internal sealed class CompilerHost
             LateReference = late,
             IsPortable = isPortable,
             Errors = ErrorsOf(compiler, static text => text),
-            Generated = shared && suspects is null ? GeneratedOf(compiler, parsed, request.Root, request.Root) : null,
+            Generated = compiler.Deferred ?? (shared && suspects is null ? GeneratedOf(compiler, parsed, request.Root, request.Root) : null),
+            IsDeferred = compiler.Deferred is not null,
         };
     }
 

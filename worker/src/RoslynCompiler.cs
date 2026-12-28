@@ -139,7 +139,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сборка: выходные файлы записаны, а анализаторы ещё работают. Ошибку они найти ещё могут.</summary>
     public Action? Emitted { get; init; }
 
-    protected override Action? EmittedBeforeAnalyzers => Emitted is null ? null : () =>
+    protected override Action? EmittedBeforeAnalyzers => Emitted is null || Deferred is not null ? null : () =>
     {
         Trace?.Mark("emit");
         Emitted();
@@ -441,12 +441,27 @@ internal sealed class RoslynCompiler : CSharpCompiler
     private CSharpCompilation AddGenerated(CSharpCompilation input, GeneratedFiles generated) =>
         generated.Trees.IsEmpty ? input : input.AddSyntaxTrees(generated.Trees.Select(tree => RootTrees.Exact(tree, Arguments.ParseOptions)));
 
+    /// <summary>Сборка прошла без анализаторов: их ответ есть в сохранённом, и после записи файлов его осталось обновить.</summary>
+    public GeneratedFiles? Deferred { get; private set; }
+
+    /// <summary>Подавители остаются: их решение нужно предупреждениям компилятора.</summary>
+    protected override ImmutableArray<DiagnosticAnalyzer> SelectAnalyzers(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
+    {
+        if (Analyzes || Analysis is not { IsKnown: true } analysis || !_isPlain || !Covers(analysis.Find([.. compilation.SyntaxTrees], CancellationToken.None), analyzers))
+            return analyzers;
+        Deferred = new GeneratedFiles([.. compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length)], []);
+        return analyzers.WhereAsArray(analyzer => analyzer is DiagnosticSuppressor);
+    }
+
+    private static bool Covers([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SavedAnalysis? saved, ImmutableArray<DiagnosticAnalyzer> analyzers) =>
+        saved is not null && saved.Analyzers.Select(known => known.Name).SequenceEqual(analyzers.Select(analyzer => analyzer.GetType().FullName!));
+
     private AnalyzerWatch? _watch;
     private ImmutableArray<DiagnosticAnalyzer> _watched;
 
     protected override AnalyzerObserver? CreateAnalyzerObserver(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
-        if (Analysis is null || !_isPlain)
+        if (Analysis is null || !_isPlain || Deferred is not null)
             return null;
         _watched = analyzers;
         return _watch = new AnalyzerWatch(AnalysisCache.Number(compilation.SyntaxTrees));
@@ -478,7 +493,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
         // Ошибки разбора останавливают csc до анализаторов.
         if (trees.Any(tree => RootTrees.Green(tree).ContainsDiagnostics && tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
             return null;
-        if (analysis.Find(trees, cancellationToken) is not { } saved || !saved.Analyzers.Select(known => known.Name).SequenceEqual(analyzers.Select(a => a.GetType().FullName!)))
+        var saved = analysis.Find(trees, cancellationToken);
+        if (!Covers(saved, analyzers))
             return null;
         string[] texts = [.. trees.AsParallel().AsOrdered().Select(SavedAnalysis.HashOf)];
         var numbers = AnalysisCache.Number(trees);

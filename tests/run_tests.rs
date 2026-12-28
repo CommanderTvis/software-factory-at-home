@@ -176,6 +176,58 @@ fn edits_are_tested_without_msbuild_and_exit_codes_differ() {
         .expect(COULD_NOT_RUN, false);
 }
 
+/// Ответ анализаторов сохранён, поэтому сборка идёт без них, а повторяется только то, чего касается правка. Ошибка всё равно находится.
+#[test]
+fn analyzers_repeat_only_the_edit_and_still_stop_the_tests() {
+    let bench = Bench::new();
+    let trace = common::real(bench.temp.path()).join("trace.tsv");
+    let test = || {
+        fs::write(&trace, "").unwrap();
+        let output = bench
+            .command(common::dist_program(), &bench.root())
+            .env("SFAH_TRACE", &trace)
+            .env("SFAH_VERIFY_INCREMENTAL", "1")
+            .args(["test", "XTests"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned()
+            + &String::from_utf8_lossy(&output.stderr);
+        let answer = Answer {
+            code: output.status.code().unwrap(),
+            text,
+        };
+        let repeated = fs::read_to_string(&trace)
+            .unwrap()
+            .lines()
+            .any(|line| line.starts_with("redone\t") && line.contains("Core.dll\t"));
+        (answer, repeated)
+    };
+    bench.write(
+        ".editorconfig",
+        "root = true\n[Core/*.cs]\ndotnet_diagnostic.CA1822.severity = error\n",
+    );
+    bench.write(
+        "Core/Analyzed.cs",
+        "namespace Core;\npublic class Analyzed\n{\n    private readonly int _own = 1;\n    public int Other() => _own;\n    public int Value()\n    {\n        return _own;\n    }\n}\n",
+    );
+    test().0.expect(0, true);
+    bench.replace("Core/Analyzed.cs", "return _own;", "return _own + 1;");
+    test().0.expect(0, false);
+    bench.replace("Core/Analyzed.cs", "return _own + 1;", "return _own + 2;");
+    let (answer, repeated) = test();
+    answer.expect(0, false).says("Passed:     5");
+    assert!(repeated, "анализаторы повторены целиком");
+
+    bench.replace("Core/Analyzed.cs", "return _own + 2;", "return 3;");
+    let (answer, repeated) = test();
+    answer
+        .expect(ERRORS, false)
+        .says("Core/Analyzed.cs(6,16): error CA1822");
+    assert!(repeated, "анализаторы повторены целиком");
+    bench.replace("Core/Analyzed.cs", "return 3;", "return _own + 3;");
+    test().0.expect(0, false).says("Passed:     5");
+}
+
 #[test]
 fn new_file_is_compiled_and_a_changed_project_goes_to_msbuild() {
     let bench = Bench::new();

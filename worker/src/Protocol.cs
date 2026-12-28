@@ -93,6 +93,10 @@ internal sealed record Response
     [JsonIgnore]
     public GeneratedFiles? Generated { get; init; }
 
+    /// <summary>Файлы сборки записаны, а анализаторов ещё никто не спрашивал.</summary>
+    [JsonIgnore]
+    public bool IsDeferred { get; init; }
+
     /// <summary>Анализаторы повторены не целиком.</summary>
     [JsonIgnore]
     public bool IsReanalyzed { get; init; }
