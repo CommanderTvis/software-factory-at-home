@@ -476,6 +476,12 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             assemblies[Portable(path)] = StoreAssembly(path);
             custom = true;
         }
+        // .resources лежат в obj, и в другом worktree их нет, пока там не работал MSBuild. Они хранятся так же, как эти сборки.
+        foreach (var path in args.Where(IsResource).Select(arg => Path.GetFullPath(ResourcePath(arg), directory)).Distinct())
+        {
+            if (path.StartsWith(intermediate, StringComparison.Ordinal) && File.Exists(path))
+                assemblies[Portable(path)] = StoreAssembly(path);
+        }
 
         var plan = new PlannedProject
         {
@@ -502,6 +508,9 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         foreach (var path in both.SelectMany(i => i.Reads).Where(IsLocal))
             (File.Exists(path) ? imports : watched).Add(path);
         foreach (var path in imports.Where(path => IsLocal(path) && !IsProjectFile(path) && File.Exists(path)))
+            plan.ReadInputs[Portable(path)] = hashes.Get(path).Hash;
+        // Из них MSBuild делает ресурсы, и после правки его надо спросить заново.
+        foreach (var path in values["resource"].Select(parts => parts[0]).Where(path => IsLocal(path) && File.Exists(path)))
             plan.ReadInputs[Portable(path)] = hashes.Get(path).Hash;
 
         var assets = values["assets"].FirstOrDefault()?[0];
@@ -606,6 +615,11 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         arg.StartsWith("/reference:", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("/link:", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsAnalyzer(string arg) => arg.StartsWith("/analyzer:", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsResource(string arg) => arg.StartsWith("/resource:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Файл из «/resource:путь,имя».</summary>
+    public static string ResourcePath(string arg) => arg[(arg.IndexOf(':') + 1)..].Split(',')[0].Trim('"');
 
     /// <summary>Путь из <c>/reference:путь</c> или <c>/reference:псевдоним=путь</c>.</summary>
     public static string ReferencePath(string arg)

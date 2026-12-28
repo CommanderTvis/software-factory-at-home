@@ -113,6 +113,9 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
             return true;
         if (PlanFiles.ConfigNames.Contains(name) && model.Configs(files).Contains(path) != model.Configs(old.Files).Contains(path))
             return true;
+        // Новый .resx анализатора MSBuild должен превратить в ресурс, иначе собранный проверкой анализатор упадёт.
+        if (below && name.EndsWith(".resx", StringComparison.OrdinalIgnoreCase) && project.Args.Any(ProjectPlans.IsResource))
+            return true;
         // Генератор мог прочитать любой файл своего проекта.
         if (below && project.CodegenInputs.Count > 0 && !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
             return true;

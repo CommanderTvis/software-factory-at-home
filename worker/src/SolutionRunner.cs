@@ -278,7 +278,8 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             if (project.GeneratedAssemblies.Count > 0)
             {
                 var copies = project.GeneratedAssemblies.ToDictionary(pair => ProjectPlans.Expand(pair.Key, root), pair => plans.StoredPath(pair.Value), StringComparer.Ordinal);
-                args = [.. args.Select(arg => (ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg)) && ProjectPlans.ReferencePath(arg) is var path
+                args = [.. args.Select(arg => (ProjectPlans.IsReference(arg) || ProjectPlans.IsAnalyzer(arg) || ProjectPlans.IsResource(arg))
+                    && (ProjectPlans.IsResource(arg) ? ProjectPlans.ResourcePath(arg) : ProjectPlans.ReferencePath(arg)) is var path
                     && copies.TryGetValue(Path.GetFullPath(path, directory), out var copy) ? arg.Replace(path, copy, StringComparison.Ordinal) : arg)];
             }
             nodes[i] = new Node(project, directory, args, stated, [.. dependencies], false);

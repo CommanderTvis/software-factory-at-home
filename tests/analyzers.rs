@@ -220,8 +220,8 @@ fn settings_and_analyzer_updates_change_the_answer() {
         bench.properties(root, "");
         has(&bench.same_as_build(root), &["warning XX0002"], &[]);
 
-        // Новая версия анализатора.
-        bench.edit(root, "Rules/Rules.cs", "'{0}' is slow", "'{0}' is very slow");
+        // Новая версия анализатора: его сообщения лежат в ресурсах.
+        bench.edit(root, "Rules/Messages.resx", "'{0}' is slow", "'{0}' is very slow");
         has(&bench.same_as_build(root), &["is very slow"], &[]);
     });
 }

@@ -5,7 +5,7 @@
   -->
   <UsingTask TaskName="Sfah.Worker.CollectInputs" AssemblyFile="$(MSBuildThisFileDirectory)sfah-worker-roslyn.dll" />
   <PropertyGroup>
-    <SfahCaptureDependsOn>SfahInputs;ResolveProjectReferences;Compile</SfahCaptureDependsOn>
+    <SfahCaptureDependsOn>SfahInputs;ResolveProjectReferences;SfahRoslyn;SfahResources;Compile</SfahCaptureDependsOn>
     <!-- После сборки выходы CoreCompile свежие: MSBuild пропустил бы цель, и проект остался бы непроверенным. -->
     <NonExistentFile>__NonExistentSubDir__/__NonExistentFile__</NonExistentFile>
   </PropertyGroup>
@@ -17,6 +17,20 @@
     </PropertyGroup>
     <CollectInputs Project="$(MSBuildProjectFullPath)" Output="$(_SfahInputs)" DotnetRoot="$(NetCoreRoot)" />
   </Target>
+
+  <!--
+    Анализатор или генератор из решения проверка собирает сама и запускает, а без ресурсов он падает. Такие проекты и те, на кого
+    они ссылаются, узнаются по netstandard или по ссылке на Roslyn. Остальным ресурсы для проверки не нужны.
+  -->
+  <Target Name="SfahRoslyn">
+    <ItemGroup>
+      <_SfahRoslyn Include="@(Reference);@(PackageReference)" Condition="$([System.String]::new('%(Filename)%(Extension)').Contains('Microsoft.CodeAnalysis'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SfahNeedsResources Condition="'@(EmbeddedResource)' != '' and ($(TargetFramework.StartsWith('netstandard')) or '@(_SfahRoslyn)' != '')">true</_SfahNeedsResources>
+    </PropertyGroup>
+  </Target>
+  <Target Name="SfahResources" DependsOnTargets="PrepareResources" Condition="'$(_SfahNeedsResources)' == 'true'" />
 
   <Target Name="SfahCapture" DependsOnTargets="$(SfahCaptureDependsOn)">
     <PropertyGroup>
@@ -33,6 +47,7 @@
       <_SfahLine Include="@(IntermediateRefAssembly->'output%09%(FullPath)')" />
       <_SfahLine Include="output%09$(TargetPath)" Condition="'$(TargetPath)' != ''" />
       <_SfahLine Include="output%09$(TargetRefPath)" Condition="'$(TargetRefPath)' != ''" />
+      <_SfahLine Include="@(EmbeddedResource->'resource%09%(FullPath)')" Condition="'$(_SfahNeedsResources)' == 'true'" />
       <_SfahLine Include="@(_ResolvedProjectReferencePaths->'reference%09%(FullPath)%09%(ReferenceAssembly)%09%(Aliases)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(_SfahFile)" Lines="@(_SfahLine);@(CscCommandLineArgs->'arg%09%(Identity)')" Overwrite="true" />

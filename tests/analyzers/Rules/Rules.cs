@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Resources;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -39,7 +40,8 @@ public sealed class TypeNames : DiagnosticAnalyzer
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SlowCalls : DiagnosticAnalyzer
 {
-    private static readonly DiagnosticDescriptor Slow = Rule.Of("XX0002", "'{0}' is slow");
+    private static readonly DiagnosticDescriptor Slow = Rule.Of(
+        "XX0002", new ResourceManager("Rules.Messages", typeof(SlowCalls).Assembly).GetString("Slow")!);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Slow);
 
