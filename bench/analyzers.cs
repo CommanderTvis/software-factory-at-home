@@ -1,13 +1,14 @@
 #!/usr/bin/env dotnet
-// Что стоят анализаторы в sfah check и совпадает ли его ответ с dotnet build: стоковая сборка, sfah без анализаторов и эта версия
+// Что стоят анализаторы в sfah check и совпадает ли его ответ с dotnet build: стоковая сборка, прежняя версия sfah и эта
 // на решениях с многими анализаторами (Linux с cgroup v1, root, около двух часов).
 //
-//   mise run bench:analyzers -- --before 8b4d138                    собрать прежнюю версию из коммита и замерить, 3 круга
-//   mise run bench:analyzers -- --before 8b4d138 --runs 1 --project quartz   пробный прогон
+//   mise run bench:analyzers -- --before beeeae5                    собрать прежнюю версию из коммита и замерить, 3 круга
+//   mise run bench:analyzers -- --before beeeae5 --runs 1 --project quartz   пробный прогон
 //   mise run bench:analyzers:report                                 docs/analyzers.md по данным, -- --check сверяет
 //
 // Круг: стоковая полная сборка и сборка после правки тела, затем каждая версия sfah с пустым кэшем: первая проверка и проверка после той же правки.
-// В первом круге ещё сверяются диагностики после подложенных нарушений, правки .editorconfig и смены версии анализатора.
+// В первом круге ещё сверяются диагностики после подложенных нарушений, правки .editorconfig и смены версии анализатора, а в конце
+// первая проверка и проверка после правки повторяются с SFAH_TRACE: на что ушло время. В замеры времени эти два ответа не входят.
 #:include ../scripts/lib/Probe.cs
 #:include lib/Shell.cs
 using System.Diagnostics;
@@ -74,15 +75,18 @@ return Host.Script(() =>
         foreach (var subject in subjects.Where(s => chosen.Contains(s.Name)))
         {
             var rows = new List<string> { "version\trun\tstep\tseconds\texit\tdiagnostics\tmissing\textra" };
+            var profile = new List<string> { "version\tstep\tstage\tseconds\tprojects" };
             var tree = Prepare(subject);
             for (var run = 1; run <= runs; run++)
                 Round(subject, tree, run, programs, rows);
+            Profile(subject, tree, programs, profile);
             if (runs < 3)
                 continue;
             var data = Data(subject);
             Directory.CreateDirectory(Path.GetDirectoryName(data)!);
             File.WriteAllLines(data, rows);
-            Console.WriteLine(Provenance.Write([data], $"mise run bench:analyzers -- --before {before} --project {subject.Name} --runs {runs}",
+            File.WriteAllLines(Stages(subject), profile);
+            Console.WriteLine(Provenance.Write([data, Stages(subject)], $"mise run bench:analyzers -- --before {before} --project {subject.Name} --runs {runs}",
                 [(subject.Name, $"{subject.Url}@{subject.Commit}")], [("sdk", Sdk), ("runs", $"{runs}"), ("cap_mb", $"{CapMb}"), ("before", before)]));
         }
     }
@@ -186,6 +190,40 @@ void Round(Subject subject, string tree, int run, (string Version, string Sfah)[
     }
 }
 
+// Время стадий по всем проектам вместе. Проекты и фреймворки проверяются одновременно, поэтому сумма больше времени команды.
+void Profile(Subject subject, string tree, (string Version, string Sfah)[] programs, List<string> rows)
+{
+    foreach (var (version, sfah) in programs)
+    {
+        var home = Path.Combine(work, "home");
+        var trace = Path.Combine(work, "trace.tsv");
+        Host.Delete(home);
+        try
+        {
+            Reset(tree, subject);
+            foreach (var step in new[] { "cold", "body" })
+            {
+                if (step == "body")
+                    Edit(tree, subject);
+                Thread.Sleep(1500);
+                File.WriteAllText(trace, "");
+                Ran(Command(tree, [sfah, "check", subject.Solution, "--limit", "0"], home, trace));
+                var lines = File.ReadLines(trace).Select(line => line.Split('\t')).ToArray();
+                foreach (var stage in lines.Where(line => line[0] == "stage").GroupBy(line => line[2])
+                    .Select(group => (group.Key, Seconds: group.Sum(line => long.Parse(line[4], CultureInfo.InvariantCulture) - long.Parse(line[3], CultureInfo.InvariantCulture)) / 1000.0, Count: group.Count()))
+                    .Where(stage => stage.Seconds >= 0.05).OrderByDescending(stage => stage.Seconds))
+                    rows.Add(string.Create(CultureInfo.InvariantCulture, $"{version}\t{step}\t{stage.Key}\t{stage.Seconds:0.00}\t{stage.Count}"));
+                foreach (var line in rows.Where(row => row.StartsWith($"{version}\t{step}\t", StringComparison.Ordinal)))
+                    Console.WriteLine($"{subject.Name}\t{line}");
+            }
+        }
+        finally
+        {
+            Command(tree, [sfah, "stop"], home);
+        }
+    }
+}
+
 // Код 0 и 1 — ответ о коде, остальное — сбой программы, и его время ничего не значит.
 static Outcome Ran(Outcome outcome) => outcome.Exit is 0 or 1 ? outcome : throw new Refusal($"код {outcome.Exit}:\n{outcome.Text}");
 
@@ -195,7 +233,7 @@ static void Require(Outcome outcome)
         throw new Refusal($"код {outcome.Exit}:\n{outcome.Text}");
 }
 
-Outcome Command(string tree, string[] command, string? home = null)
+Outcome Command(string tree, string[] command, string? home = null, string? trace = null)
 {
     var environment = new Dictionary<string, string> { ["MSBUILDDISABLENODEREUSE"] = "1", ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0", ["DOTNET_NOLOGO"] = "1", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1" };
     foreach (var name in new[] { "PATH", "HOME", "DOTNET_ROOT", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "NUGET_PACKAGES" })
@@ -205,6 +243,8 @@ Outcome Command(string tree, string[] command, string? home = null)
     }
     if (home is not null)
         environment["SFAH_HOME"] = home;
+    if (trace is not null)
+        environment["SFAH_TRACE"] = trace;
     var log = Path.Combine(work, "command.log");
     var watch = Stopwatch.StartNew();
     using var process = Cgroup.Start(command, tree, environment, log);
@@ -260,6 +300,8 @@ string BuildBefore(string revision)
     return program;
 }
 
+string Stages(Subject subject) => Host.At($"bench/results/analyzers/{subject.Name}.profile.tsv");
+
 string Data(Subject subject) => Host.At($"bench/results/analyzers/{subject.Name}.tsv");
 
 void Report(bool check)
@@ -269,7 +311,9 @@ void Report(bool check)
     var text = new StringBuilder("""
         # Analyzers in `sfah check`
 
-        `sfah check` runs the analyzers of a project after the compiler check, so it reports what `dotnet build` reports. This costs time. The tables compare stock `dotnet build`, Software Factory at Home before the change (no analyzers) and with it. Seconds are the whole command: the median, the smallest and the largest in parentheses. The first check starts with an empty cache and a new daemon, the packages already restored. The edit adds one statement to a method body in a project others depend on; stock then runs an incremental `dotnet build`.
+        `sfah check` runs the analyzers of a project after the compiler check, so it reports what `dotnet build` reports. After an edit inside a method it repeats only what the edit can change: the edited files, and the whole project only for analyzers that sum up all method bodies. The tables compare stock `dotnet build`, Software Factory at Home when it repeated every analyzer, and now. Seconds are the whole command: the median, the smallest and the largest in parentheses. The first check starts with an empty cache and a new daemon, the packages already restored. The edit adds one statement to a method body in a project others depend on; stock then runs an incremental `dotnet build`.
+
+        A change of a declaration still repeats every analyzer of the project. Five analyzers of .NET and Meziantou that ask for the whole project are repeated for less, because their source was reviewed: `worker/src/Analysis/Reviewed.cs` names the exact builds, and any other build is repeated in full.
 
         "Missing" counts lines `dotnet build --no-incremental` prints and the check does not: any number above zero is a wrong answer. "Extra" counts lines only the check prints. A check goes on to the dependents of a failed project and a build stops there, so extra lines are expected after a failure.
 
@@ -284,10 +328,10 @@ void Report(bool check)
         var session = Provenance.Load(Data(subject))["sessions"]!.AsArray()[^1]!;
         var rows = File.ReadLines(Data(subject)).Skip(1).Select(line => line.Split('\t')).ToArray();
         text.Append($"\n## {subject.Title}\n\n{subject.Url}, commit `{subject.Commit[..7]}`, `{subject.Solution}`, SDK {session["sdk"]}. Runs: {session["runs"]}. Before: `{session["before"]}`.\n\n");
-        text.Append("| Seconds | `dotnet build` | Check without analyzers | Check |\n|---|---|---|---|\n");
+        text.Append("| Seconds | `dotnet build` | Check before | Check now |\n|---|---|---|---|\n");
         foreach (var (step, title) in new[] { ("cold", "Full build or first check"), ("body", "After an edit in a method body") })
             text.Append($"| {title} | {string.Join(" | ", new[] { "stock", "before", "after" }.Select(v => Cell(rows.Where(r => r[0] == v && r[2] == step).Select(r => double.Parse(r[3], CultureInfo.InvariantCulture)))))} |\n");
-        text.Append("\n| Compared with `dotnet build` | Lines in the build | Without analyzers: missing / extra | Check: lines, missing / extra | Exit codes: build, check |\n|---|---|---|---|---|\n");
+        text.Append("\n| Compared with `dotnet build` | Lines in the build | Before: missing / extra | Now: lines, missing / extra | Exit codes: build, check |\n|---|---|---|---|---|\n");
         foreach (var (step, title) in new[] { ("cold", "Unchanged code"), ("planted", "A file with planted violations"), ("editorconfig", "Rules switched on in `.editorconfig`"), ("update", "Another version of an analyzer package") })
         {
             string[]? Row(string version) => rows.FirstOrDefault(r => r[0] == version && r[1] == "1" && r[2] == step);
@@ -295,6 +339,9 @@ void Report(bool check)
                 continue;
             text.Append($"| {title} | {stock[5]} | {old[6]} / {old[7]} | {now[5]}, {now[6]} / {now[7]} | {stock[4]}, {now[4]} |\n");
         }
+        var stages = File.ReadLines(Stages(subject)).Skip(1).Select(line => line.Split('\t')).Where(row => row[1] == "body").ToArray();
+        string Largest(string version) => string.Join(", ", stages.Where(row => row[0] == version).Take(5).Select(row => $"{row[2]} {double.Parse(row[3], CultureInfo.InvariantCulture).ToString("0.0", CultureInfo.InvariantCulture)}"));
+        text.Append($"\nLargest stages after the edit, in seconds added up over projects and frameworks that run at the same time. Before: {Largest("before")}. Now: {Largest("after")}.\n");
         var machine = session["machine"]!;
         text.Append(CultureInfo.InvariantCulture, $"\nMachine: {machine["cpu"]}, {machine["cores"]} cores, {machine["memory_gb"]} GB, cgroup limit {session["cap_mb"]} MB, {machine["system"]}, {((string)session["date"]!)[..10]}. Data and passport: `bench/results/analyzers`.\n\n");
         text.Append($"```shell\n{session["command"]}\n```\n");
