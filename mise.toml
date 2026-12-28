@@ -249,7 +249,7 @@ description = "Построить docs/ROI.md по bench/results: -- --check с�
 run = "bench/tool.sh roi"
 
 [tasks."bench:analyzers"]
-description = "Анализаторы в sfah check: время и совпадение с dotnet build (Linux с cgroup v1, root, около двух часов): -- --before коммит [--runs 3] [--project quartz]"
+description = "Анализаторы в sfah check: время и совпадение с dotnet build (Linux с cgroup v1, root, около трёх часов): -- --before коммит [--runs 3] [--project quartz]"
 depends = ["build"]
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = "dotnet run --file bench/analyzers.cs --"

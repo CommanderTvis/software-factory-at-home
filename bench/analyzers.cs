@@ -1,6 +1,6 @@
 #!/usr/bin/env dotnet
 // Что стоят анализаторы в sfah check и совпадает ли его ответ с dotnet build: стоковая сборка, прежняя версия sfah и эта
-// на решениях с многими анализаторами (Linux с cgroup v1, root, около двух часов).
+// на решениях с многими анализаторами (Linux с cgroup v1, root, около трёх часов).
 //
 //   mise run bench:analyzers -- --before beeeae5                    собрать прежнюю версию из коммита и замерить, 3 круга
 //   mise run bench:analyzers -- --before beeeae5 --runs 1 --project quartz   пробный прогон
@@ -339,7 +339,8 @@ void Report(bool check)
                 continue;
             text.Append($"| {title} | {stock[5]} | {old[6]} / {old[7]} | {now[5]}, {now[6]} / {now[7]} | {stock[4]}, {now[4]} |\n");
         }
-        var stages = File.ReadLines(Stages(subject)).Skip(1).Select(line => line.Split('\t')).Where(row => row[1] == "body").ToArray();
+        // wait — очередь за ядрами, а не работа.
+        var stages = File.ReadLines(Stages(subject)).Skip(1).Select(line => line.Split('\t')).Where(row => row[1] == "body" && row[2] != "wait").ToArray();
         string Largest(string version) => string.Join(", ", stages.Where(row => row[0] == version).Take(5).Select(row => $"{row[2]} {double.Parse(row[3], CultureInfo.InvariantCulture).ToString("0.0", CultureInfo.InvariantCulture)}"));
         text.Append($"\nLargest stages after the edit, in seconds added up over projects and frameworks that run at the same time. Before: {Largest("before")}. Now: {Largest("after")}.\n");
         var machine = session["machine"]!;
