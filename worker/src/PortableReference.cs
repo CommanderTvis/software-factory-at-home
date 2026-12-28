@@ -90,24 +90,25 @@ internal static class PortableReference
 
     /// <param name="Name">Имя сборки.</param>
     /// <param name="Uses">На какие сборки она ссылается.</param>
-    /// <param name="Runs">В ней может быть генератор или подавитель. Обычные анализаторы проверка не запускает.</param>
+    /// <param name="Runs">В ней может быть генератор или подавитель. Их запускает и проверка компилятором.</param>
+    /// <param name="Analyzes">В ней может быть анализатор. Его запускает только проход анализаторов.</param>
     /// <param name="ReadsRaw">Она умеет читать ссылки в обход символов.</param>
-    private sealed record Tool(string Name, string[] Uses, bool Runs, bool ReadsRaw);
+    private sealed record Tool(string Name, string[] Uses, bool Runs, bool Analyzes, bool ReadsRaw);
 
     private static readonly ConcurrentDictionary<string, Tool?> s_tools = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Может ли генератор или подавитель добраться до ссылки в обход символов: узнать путь, номер модуля, прочитать метаданные
+    /// Может ли генератор, подавитель или анализатор добраться до ссылки в обход символов: узнать путь, номер модуля, прочитать метаданные
     /// или построить свою компиляцию. Видно это по именам, на которые ссылаются он сам и сборки, которые он зовёт.
     /// Сборка, которую не удалось прочитать, считается такой же.
     /// </summary>
     /// <param name="files">Копии анализаторов в хранилище: они названы по содержимому.</param>
-    public static bool HasRawAccess(IEnumerable<string> files)
+    public static bool HasRawAccess(IEnumerable<string> files, bool withAnalyzers = false)
     {
         var tools = files.Select(file => s_tools.GetOrAdd(file, Read)).ToArray();
         if (tools.Contains(null))
             return true;
-        var reached = tools.Where(tool => tool!.Runs).ToHashSet();
+        var reached = tools.Where(tool => tool!.Runs || withAnalyzers && tool.Analyzes).ToHashSet();
         for (var pending = new Queue<Tool?>(reached); pending.TryDequeue(out var tool);)
         {
             foreach (var used in tools.Where(other => tool!.Uses.Contains(other!.Name, StringComparer.OrdinalIgnoreCase)))
@@ -125,7 +126,7 @@ internal static class PortableReference
         {
             using var image = new PEReader(File.OpenRead(file));
             if (!image.HasMetadata)
-                return new Tool("", [], Runs: false, ReadsRaw: false);
+                return new Tool("", [], Runs: false, Analyzes: false, ReadsRaw: false);
             var metadata = image.GetMetadataReader();
             var types = metadata.TypeReferences.Select(handle => metadata.GetString(metadata.GetTypeReference(handle).Name)).ToHashSet(StringComparer.Ordinal);
             var isRaw = types.Overlaps(["PEReader", "MetadataReader", "MetadataReaderProvider", "PEReaderExtensions"]);
@@ -145,7 +146,8 @@ internal static class PortableReference
             return new Tool(
                 metadata.IsAssembly ? metadata.GetString(metadata.GetAssemblyDefinition().Name) : "",
                 [.. metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))],
-                Runs: types.Overlaps(["GeneratorAttribute", "ISourceGenerator", "IIncrementalGenerator", "DiagnosticSuppressor"]), isRaw);
+                Runs: types.Overlaps(["GeneratorAttribute", "ISourceGenerator", "IIncrementalGenerator", "DiagnosticSuppressor"]),
+                types.Overlaps(["DiagnosticAnalyzer", "DiagnosticAnalyzerAttribute"]), isRaw);
         }
         catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
         {

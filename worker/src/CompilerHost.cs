@@ -493,7 +493,7 @@ internal sealed class CompilerHost
             Output = disagrees ? checkedByCompiler.Output + compiler.Output : compiler.Output,
             Unexplained = checkedByCompiler.Unexplained || exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
             IsPortable = checkedByCompiler.IsPortable && compiled is not null && moved is not null
-                && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files),
+                && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true),
         };
     }
 

@@ -74,6 +74,8 @@ A check that passes the compiler then runs the analyzers, unless the project has
 
 A project is answered from the cache only when none of its inputs changed, and the inputs include the analyzer assemblies, `.editorconfig` files and additional files. Another worktree can take such an answer. A project that changed runs every analyzer on every file again. Diagnostics of single files are not reused: an analyzer is arbitrary code that may carry what it saw in one file into another, and Roslyn does not say what a callback read. A wrong clean answer costs more than the time.
 
+The second key for assemblies that differ only in a path (see "What is shared") holds for this pass only if no analyzer asked for their attributes and none can read references in another way. The .NET analyzers of the SDK ask, so with them on, the dependents of such a project are checked in every worktree. An analyzer is assumed not to decide by the folder the worktree lies in, the same as a suppressor.
+
 An answer with an analyzer error is not written to disk. The dependents of a failed project are still checked, so the check can report more than `dotnet build`, which stops there.
 
 ## Red result

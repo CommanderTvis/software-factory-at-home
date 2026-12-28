@@ -34,9 +34,36 @@ public class Reader : IIncrementalGenerator
         });
 }"#;
 
+/// Анализатор App: молчит, пока в пути нет слова second, а иначе это ошибка сборки.
+const ANALYZER: &str = r#"
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public class Reader : DiagnosticAnalyzer
+{
+    static readonly DiagnosticDescriptor Rule = new("XX9001", "Path", "Path is seen", "Test", DiagnosticSeverity.Error, true);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
+    public override void Initialize(AnalysisContext context)
+    {
+        context.EnableConcurrentExecution();
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.RegisterCompilationAction(end =>
+        {
+            var compilation = end.Compilation;
+            READ
+            if (value.Contains("second"))
+                end.ReportDiagnostic(Diagnostic.Create(Rule, Location.None));
+        });
+    }
+}"#;
+
 struct Bench {
     temp: TempDir,
     sdk: &'static str,
+    /// Свойства всех проектов дерева.
+    properties: &'static str,
 }
 
 impl Drop for Bench {
@@ -50,7 +77,15 @@ impl Bench {
         Bench {
             temp: tempfile::tempdir().unwrap(),
             sdk,
+            properties: "",
         }
+    }
+
+    /// Без анализаторов SDK: они читают атрибуты ссылок, и ответ с ними в другой worktree не переносится.
+    fn without_analyzers(sdk: &'static str) -> Bench {
+        let mut bench = Bench::new(sdk);
+        bench.properties = "<RunAnalyzers>false</RunAnalyzers>";
+        bench
     }
 
     fn command(&self, root: &Path, args: &[&str]) -> Command {
@@ -90,7 +125,8 @@ impl Bench {
         write(
             "Directory.Build.props",
             &format!(
-                "<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework></PropertyGroup></Project>"
+                "<Project><PropertyGroup><TargetFramework>{framework}</TargetFramework>{}</PropertyGroup></Project>",
+                self.properties
             ),
         );
         write(
@@ -119,7 +155,13 @@ impl Bench {
             )
             .unwrap();
             write("Gen/Gen.csproj", &project);
-            write("Gen/Gen.cs", &GENERATOR.replace("READ", read));
+            // Код с атрибутом анализатора вместо генератора занимает то же место в решении.
+            let source = if read.starts_with("/*analyzer*/") {
+                ANALYZER
+            } else {
+                GENERATOR
+            };
+            write("Gen/Gen.cs", &source.replace("READ", read));
             projects += r#"<Project Path="Gen/Gen.csproj" />"#;
         }
         write("Tree.slnx", &format!("<Solution>{projects}</Solution>"));
@@ -137,7 +179,7 @@ fn is_cached(output: &str, project: &str) -> bool {
 #[test]
 fn dependents_are_reused_when_only_the_path_differs() {
     for (sdk, framework) in SDKS {
-        let bench = Bench::new(sdk);
+        let bench = Bench::without_analyzers(sdk);
         let first = bench.tree("first", framework, LIB, None);
         let (ok, output) = bench.check(&first, &["check", "-v"]);
         assert!(ok, "{output}");
@@ -199,7 +241,7 @@ fn a_generator_that_reads_the_path_gets_its_own() {
 #[test]
 fn a_generator_that_ignores_the_path_does_not_stop_reuse() {
     for (sdk, framework) in SDKS {
-        let bench = Bench::new(sdk);
+        let bench = Bench::without_analyzers(sdk);
         let read = Some(r#"var value = compilation.AssemblyName ?? "";"#);
         let first = bench.tree("first", framework, LIB, read);
         let (ok, output) = bench.check(&first, &["check", "-v"]);
@@ -209,5 +251,29 @@ fn a_generator_that_ignores_the_path_does_not_stop_reuse() {
         let (ok, output) = bench.check(&second, &["check", "-v"]);
         assert!(ok, "{output}");
         assert!(is_cached(&output, "App"), "{output}");
+    }
+}
+
+/// То же с анализатором: он читает путь при проверке, и готовый зелёный ответ соседа скрыл бы его ошибку.
+#[test]
+fn an_analyzer_that_reads_the_path_gets_its_own() {
+    let symbol = r#"/*analyzer*/var value = string.Concat(compilation.SourceModule.ReferencedAssemblySymbols.Where(a => a.Name == "Lib")
+                .SelectMany(a => a.GetAttributes()).SelectMany(a => a.ConstructorArguments).Select(a => a.Value as string));"#;
+    let raw = r#"/*analyzer*/var value = string.Concat(compilation.References.OfType<PortableExecutableReference>()
+                .Where(r => r.FilePath.Replace('\\', '/').Contains("/cache/objects/"))
+                .Select(r => System.Text.Encoding.UTF8.GetString(System.IO.File.ReadAllBytes(r.FilePath))));"#;
+    for (sdk, framework) in SDKS {
+        for read in [symbol, raw] {
+            let mut bench = Bench::new(sdk);
+            // Без анализаторов SDK: иначе ответ не перенёсся бы из-за них, а не из-за этого.
+            bench.properties = "<EnableNETAnalyzers>false</EnableNETAnalyzers>";
+            let first = bench.tree("first", framework, LIB, Some(read));
+            let (ok, output) = bench.check(&first, &["check", "-v"]);
+            assert!(ok, "{output}");
+            sleep(Duration::from_millis(500));
+            let second = bench.tree("second", framework, EDITED, Some(read));
+            let (ok, output) = bench.check(&second, &["check", "-v"]);
+            assert!(!ok && output.contains("XX9001"), "{output}");
+        }
     }
 }
