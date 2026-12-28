@@ -15,15 +15,19 @@ internal sealed record Guarantee(
     double Share,
     int Runs,
     string Status,
-    string Note)
+    string Note,
+    string Measure)
 {
-    public bool Target => Status == "target";
+    /// <summary>Цель или ещё не измеряемая: в выпуск не идёт и обещанием не является.</summary>
+    public bool Target => Status is "target" or "missing";
+
+    public bool Missing => Status == "missing";
 
     /// <summary>Долю и число прогонов печатают в отчёте, без них граница ничего не значит.</summary>
     public string Promise => $"{Stats.Percent(Share)} of {Runs} runs within {Bound:0.###} {Unit}";
 
     public static readonly string[] Metrics = ["time", "peak_mb", "idle_mb", "disk_mb"];
-    public static readonly string[] Statuses = ["guaranteed", "target"];
+    public static readonly string[] Statuses = ["guaranteed", "target", "missing"];
 }
 
 internal static class Guarantees
@@ -45,6 +49,13 @@ internal static class Guarantees
     {
         string Text(string key) => entry.TryGetValue(key, out var v) && v is string s ? s : throw new Refusal($"{path}: в гарантии {Name(entry)} нет строки {key}");
         double Number(string key) => entry.TryGetValue(key, out var v) && v is double or long ? Convert.ToDouble(v) : throw new Refusal($"{path}: в гарантии {Name(entry)} нет числа {key}");
+        string Optional(string key, string fallback) => entry.TryGetValue(key, out var v) && v is string s ? s : fallback;
+        var status = Text("status");
+        // Не измеряемая пока: сценария и границ нет, есть только причина в note. Измеряемая: всё обязательно.
+        if (status == "missing")
+        {
+            return new Guarantee(Text("name"), Text("command"), "", Optional("state", ""), "time", 1, "s", 0.95, 0, status, Optional("note", ""), Optional("measure", Text("name")));
+        }
         var guarantee = new Guarantee(
             Text("name"),
             Text("command"),
@@ -55,8 +66,9 @@ internal static class Guarantees
             Text("unit"),
             Number("share"),
             (int)Number("runs"),
-            Text("status"),
-            entry.TryGetValue("note", out var note) && note is string n ? n : "");
+            status,
+            Optional("note", ""),
+            Optional("measure", Text("name")));
         var where = $"{path}: {guarantee.Name}";
         if (!Guarantee.Metrics.Contains(guarantee.Metric))
             throw new Refusal($"{where}: метрика {guarantee.Metric}, есть {string.Join(", ", Guarantee.Metrics)}");

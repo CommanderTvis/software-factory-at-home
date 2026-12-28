@@ -23,7 +23,8 @@ return Host.Script(() =>
           --dist ПАПКА     готовый artifacts/dist с воркерами в IL (SFAH_PRECOMPILE=0): они не собираются заново
           --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
           --out ПАПКА      куда положить, по умолчанию artifacts/release
-        """, ["--platform", "--dist", "--label", "--out"]);
+          --unguaranteed   собрать, даже если гарантии не подтверждены: в архиве пометка NOT-GUARANTEED.txt
+        """, ["--platform", "--dist", "--label", "--out"], ["--unguaranteed"]);
     var chosen = options.All("--platform");
     if (chosen.FirstOrDefault(name => !Platform.Names.Contains(name)) is { } unknown)
         throw new Refusal($"неизвестная платформа {unknown}, есть {string.Join(", ", Platform.Names)}");
@@ -33,12 +34,20 @@ return Host.Script(() =>
     if (chosen.Length > 0 && skipped.Length > 0)
         throw new Refusal($"на этой системе не собрать: {string.Join(", ", skipped)} (нужна macOS)");
 
+    // Выпуск без подтверждённых гарантий не собирается: perf/README.md. Ошибка проверки печатается сама.
+    var unguaranteed = options.Has("--unguaranteed");
+    var guaranteed = Gate();
+    if (!guaranteed && !unguaranteed)
+        throw new Refusal("гарантии не подтверждены: см. выше. Для сборки без них: --unguaranteed");
+
     var label = options["--label"] ?? Manifests.Version;
     var time = Manifests.CommitTime();
     var dist = options["--dist"] is { } ready ? Path.GetFullPath(ready) : Build.Dist(release: true);
     var target = Path.GetFullPath(options["--out"] ?? Host.At("artifacts/release"));
     Host.Delete(target);
     Directory.CreateDirectory(target);
+    if (!guaranteed)
+        File.WriteAllText(Path.Combine(target, "NOT-GUARANTEED.txt"), "Собрано без подтверждённых гарантий производительности: perf/guarantees.toml, mise run perf:report.\n");
 
     var sums = new SortedDictionary<string, string>(StringComparer.Ordinal);
     foreach (var name in requested.Except(skipped))
@@ -260,4 +269,18 @@ internal static class Contents
 
     /// <summary>Текст с LF. ReplaceLineEndings не годится: заменил бы и другие разделители строк Unicode.</summary>
     private static string Text(string file) => Encoding.UTF8.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n").Replace('\r', '\n');
+}
+
+/// <summary>Проверка гарантий для этого кода: perf/report.cs --gate. Истина, если все гарантии подтверждены тремя базовыми машинами.</summary>
+static bool Gate()
+{
+    try
+    {
+        Host.Run("dotnet", ["run", "--file", Host.At("perf/report.cs"), "--", "--gate"]);
+        return true;
+    }
+    catch (Refusal)
+    {
+        return false;
+    }
 }

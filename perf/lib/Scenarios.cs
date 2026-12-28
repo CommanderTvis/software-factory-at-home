@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 internal sealed class InvalidRun(string reason) : Exception(reason);
 
 /// <summary>Команда, которую мерят: программа, аргументы и папка.</summary>
-internal sealed record Command(string Program, string[] Arguments, string Directory);
+internal sealed record Command(string Program, string[] Arguments, string Directory, IReadOnlyDictionary<string, string>? Environment = null);
 
 /// <summary>Что мерится и как проверяется: команды, одна за другой или все сразу, и проверка ответа.</summary>
 internal sealed record Prepared(IReadOnlyList<Command> Commands, bool Concurrent, string Home, string Scope, Func<Outcome[], string?> Check, Action Cleanup);
@@ -23,7 +23,11 @@ internal sealed record Outcome(int Exit, string Output, double Seconds);
 internal sealed record Size(string Name, int Projects);
 
 /// <summary>Инструмент под замером: имя для таблиц и путь к программе. Не путать с паспортом: он пишет путь к коду.</summary>
-internal sealed record Tool(string Name, string Sfah);
+internal sealed record Tool(string Name, string Sfah, IReadOnlyDictionary<string, string>? Environment = null)
+{
+    /// <summary>Команда этого инструмента: её переменные — переменные инструмента.</summary>
+    public Command Command(string[] arguments, string directory) => new(Sfah, arguments, directory, Environment);
+}
 
 /// <summary>Лаборатория: папки решений, рабочих копий и домов демона. Лежит вне репозитория.</summary>
 internal sealed class Lab
@@ -126,7 +130,7 @@ internal static class Scenarios
         if (before != 0 || Daemon(tool, home) is not null)
             throw new InvalidRun("кэш или демон не пусты перед первой проверкой");
         return new Prepared(
-            [new Command(tool.Sfah, ["check"], path)],
+            [tool.Command(["check"], path)],
             false,
             home,
             scope,
@@ -141,7 +145,7 @@ internal static class Scenarios
         WarmDaemon(lab, size, tool, home, scope, path);
         edit(path);
         return new Prepared(
-            [new Command(tool.Sfah, ["check"], path)],
+            [tool.Command(["check"], path)],
             false,
             home,
             scope,
@@ -157,7 +161,7 @@ internal static class Scenarios
         var name = $"wt-new-{round}";
         var path = lab.Worktree(size, name);
         return new Prepared(
-            [new Command(tool.Sfah, ["check"], path)],
+            [tool.Command(["check"], path)],
             false,
             home,
             scope,
@@ -176,7 +180,7 @@ internal static class Scenarios
             WarmDaemon(lab, size, tool, home, scope, path);
             WriteBody(size, path, round * 4 + k);
             paths.Add(path);
-            commands.Add(new Command(tool.Sfah, ["check"], path));
+            commands.Add(tool.Command(["check"], path));
         }
         return new Prepared(
             commands,
@@ -234,7 +238,7 @@ internal static class Scenarios
     /// <summary>Запускает команду sfah с меткой замера и домом демона: по метке считается память.</summary>
     public static Outcome Run(Tool tool, string home, string scope, string directory, string[] arguments)
     {
-        var start = Start(tool.Sfah, arguments, home, scope, directory);
+        var start = Start(tool.Sfah, arguments, home, scope, directory, tool.Environment);
         var watch = Stopwatch.StartNew();
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
@@ -243,7 +247,7 @@ internal static class Scenarios
     }
 
     /// <summary>Настройки запуска: дом демона и метка замера; остальное — как у агента.</summary>
-    public static ProcessStartInfo Start(string program, IEnumerable<string> arguments, string home, string scope, string directory)
+    public static ProcessStartInfo Start(string program, IEnumerable<string> arguments, string home, string scope, string directory, IReadOnlyDictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo(program, arguments)
         {
@@ -258,6 +262,9 @@ internal static class Scenarios
         start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
+        if (environment is not null)
+            foreach (var pair in environment)
+                start.Environment[pair.Key] = pair.Value;
         return start;
     }
 

@@ -53,7 +53,7 @@ internal sealed record Verdict(string Guarantee, string Machine, int Valid, int 
     /// <summary>Считает по прогонам первых <paramref name="g"/>.Runs кругов: остальное не входит в план.</summary>
     public static Verdict Of(Guarantee g, string machine, IReadOnlyList<Run> runs, bool baseline)
     {
-        var planned = runs.Where(r => r.Guarantee == g.Name && r.Round <= g.Runs).ToList();
+        var planned = runs.Where(r => r.Guarantee == g.Measure && r.Round <= g.Runs).ToList();
         var valid = planned.Where(r => r.Valid).ToList();
         var misses = valid.Count(r => !r.OutputOk || r.ExitCode != 0 || Value(g, r) > g.Bound);
         var invalid = planned.Count(r => !r.Valid);

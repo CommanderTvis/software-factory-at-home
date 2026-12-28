@@ -342,3 +342,24 @@ run = "dotnet run --file publish/clean.cs --"
 [tasks."publish:report"]
 description = "Построить docs/publish.md по publish/results, -- --check сверяет готовый с данными"
 run = "dotnet run --file publish/report.cs --"
+
+# Гарантии производительности: perf/README.md.
+[tasks.perf]
+description = "Замерить гарантии на базовой машине: -- [--only имя] [--quick] [--pilot] [--rounds N] [--time 4]; повтор продолжает"
+run = "dotnet run --file perf/run.cs --"
+
+[tasks."perf:calibrate"]
+description = "Машина и калибровка: -- [--sets 10] [--write] записывает эталон в perf/calibration"
+run = "dotnet run --file perf/calibrate.cs --"
+
+[tasks."perf:selftest"]
+description = "Проверить замер: статистика и подделка sfah с заданными отклонениями; -- --stats только статистика"
+run = "dotnet run --file perf/selftest.cs --"
+
+[tasks."perf:merge"]
+description = "Принять данные замера другой ВМ по её папке с паспортами: -- <папка>"
+run = "dotnet run --file perf/merge.cs --"
+
+[tasks."perf:report"]
+description = "Построить docs/guarantees.md по данным с паспортом, -- --check сверяет, -- --gate проверяет выпуск"
+run = "dotnet run --file perf/report.cs --"

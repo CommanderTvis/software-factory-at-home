@@ -86,3 +86,5 @@ mise run report       # docs/memory-areas.html, from profiling/
 ```
 
 Both take `-- --check` to compare the document with its data.
+
+Performance promises are in `perf/guarantees.toml`, and `docs/guarantees.md` says which of them hold (`mise run perf:report`). A promise holds only when `mise run perf` passes on three baseline computers, separately, with data for the code being released; `mise run release` checks this and refuses otherwise (`--unguaranteed` builds a marked release). `perf/README.md` describes the method and how a new pipeline gets its guarantee.

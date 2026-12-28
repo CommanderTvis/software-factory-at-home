@@ -21,6 +21,7 @@
 #:include lib/Records.cs
 #:include lib/Generated.cs
 #:include lib/Scenarios.cs
+#:include lib/Runner.cs
 
 using System.Diagnostics;
 using System.Globalization;
@@ -64,13 +65,13 @@ return Host.Script(() =>
     if (!isBaseline && !other)
         throw new Refusal($"машина не базовая, гарантий не будет. Причины: {string.Join("; ", mismatches)}. Для сравнения: --other");
 
-    var selected = guarantees.Where(g => only is null || only.Contains(g.Name) || only.Contains(g.Scenario)).ToList();
+    var selected = guarantees.Where(g => !g.Missing && (only is null || only.Contains(g.Name) || only.Contains(g.Scenario))).ToList();
     if (only is { } wanted && wanted.FirstOrDefault(w => !guarantees.Any(g => g.Name == w || g.Scenario == w)) is { } unknown)
         throw new Refusal($"нет гарантии {unknown}");
     if (selected.Count == 0)
         throw new Refusal("нет гарантий для замера");
     foreach (var g in selected)
-        _ = ScenarioOf(g);
+        _ = Runner.ScenarioOf(g);
 
     var tool = new Tool("sfah", Host.At("artifacts/dist/bin/sfah"));
     if (!File.Exists(tool.Sfah))
@@ -103,10 +104,18 @@ return Host.Script(() =>
         throw new Refusal("калибровка до замера вне допуска: машина не тихая или не базовая, см. perf/results");
 
     var cap = Option("--rounds") is { } capText ? int.Parse(capText, CultureInfo.InvariantCulture) : int.MaxValue;
-    var planned = selected.ToDictionary(g => g.Name, g => Math.Min(quick ? 3 : int.MaxValue, Math.Min(cap, g.Runs)));
+    // Гарантии с одним измерением (время, память, байты одного запуска) читают одни и те же прогоны.
+    // Прогон одного измерения — у гарантии, чьё имя совпадает с именем измерения; её сценарий и выполняется.
+    var measured = selected.GroupBy(g => g.Measure).ToDictionary(group => group.Key, group => group.ToList());
+    var representative = new Dictionary<string, Guarantee>();
+    foreach (var (name, group) in measured)
+        representative[name] = group.FirstOrDefault(g => g.Name == name)
+            ?? throw new Refusal($"{group[0].Name}: измерение «{name}» — нужна гарантия с таким же именем, она задаёт сценарий");
+    var planned = measured.ToDictionary(pair => pair.Key, pair => pair.Value.Max(g => Math.Min(quick ? 3 : int.MaxValue, Math.Min(cap, g.Runs))));
     var failed = new HashSet<string>();
     var rounds = planned.Values.Max();
     var consecutive = 0;
+    // Прогоны измерений всех гарантий, которые ещё не вошли в круг, порядок — случайный по числу seed.
     var passportCommand = $"mise run perf -- {string.Join(' ', args)}".TrimEnd();
     var details = new List<(string, string)> { ("machine", id), ("seed", seed.ToString(CultureInfo.InvariantCulture)), ("time limit", $"{limit.TotalHours:0.##} h"), ("baseline", isBaseline ? "yes" : "no"), ("quick", quick ? "yes" : "no"), ("guarantees", string.Join(", ", selected.Select(g => g.Name))) };
     var sources = sizes.Values.Select(size => (size.Name, $"{Generated.Version}, {size.Projects} projects, commit {commits[size.Name]}")).ToList();
@@ -115,8 +124,8 @@ return Host.Script(() =>
     {
         if (started.Elapsed > limit)
             break;
-        var items = selected
-            .Where(g => planned[g.Name] >= round && !failed.Contains(g.Name) && !done.Contains((g.Name, round)))
+        var items = measured.Keys
+            .Where(m => planned[m] >= round && !failed.Contains(m) && !done.Contains((m, round)))
             .OrderBy(_ => random.Next())
             .ToList();
         if (items.Count == 0)
@@ -129,27 +138,29 @@ return Host.Script(() =>
             continue;
         }
         consecutive = 0;
-        foreach (var g in items)
+        foreach (var measure in items)
         {
+            var g = representative[measure];
             // Недействительный прогон записывается и повторяется один раз; оба остаются в файле.
             for (var attempt = 0; attempt < 2 && started.Elapsed <= limit; attempt++)
             {
-                var row = Attempt(g, round, lab, tool, sizes[ScenarioOf(g).Size], baseline, isBaseline);
+                var row = Runner.Attempt(g, round, lab, tool, sizes[Runner.ScenarioOf(g).Size], baseline, isBaseline);
                 File.AppendAllText(runsFile, row.ToLine() + "\n");
-                Console.WriteLine($"{g.Name} круг {round}: {(row.Valid ? $"{row.Seconds:0.00} с, ответ {(row.OutputOk ? "верный" : "НЕВЕРНЫЙ")}" : $"недействителен: {row.Reason}")}");
+                Console.WriteLine($"{measure} круг {round}: {(row.Valid ? $"{row.Seconds:0.00} с, ответ {(row.OutputOk ? "верный" : "НЕВЕРНЫЙ")}" : $"недействителен: {row.Reason}")}");
                 if (row.Valid)
                     break;
             }
         }
-        // Ранний провал: план уже не даст долю, даже если все оставшиеся прогоны уложатся в границу.
-        foreach (var g in selected.Where(g => !failed.Contains(g.Name) && planned[g.Name] >= round))
+        // Ранний провал: план уже не даст долю, даже если все оставшиеся прогоны уложатся в границу. По гарантии-представителю.
+        foreach (var measure in measured.Keys.Where(m => !failed.Contains(m) && planned[m] >= round))
         {
-            var rows = File.ReadAllLines(runsFile).Skip(1).Select(Run.Parse).Where(r => r.Guarantee == g.Name && r.Round <= planned[g.Name] && r.Valid).ToList();
+            var g = representative[measure];
+            var rows = File.ReadAllLines(runsFile).Skip(1).Select(Run.Parse).Where(r => r.Guarantee == measure && r.Round <= planned[measure] && r.Valid).ToList();
             var misses = rows.Count(r => !r.OutputOk || r.ExitCode != 0 || Verdict.Value(g, r) > g.Bound);
-            if (!g.Target && Stats.FailedEarly(planned[g.Name], misses, g.Share))
+            if (!g.Target && Stats.FailedEarly(planned[measure], misses, g.Share))
             {
-                failed.Add(g.Name);
-                Console.WriteLine($"{g.Name}: план не даст долю {Stats.Percent(g.Share)} при {misses} промахах, дальше не мерим");
+                failed.Add(measure);
+                Console.WriteLine($"{measure}: план не даст долю {Stats.Percent(g.Share)} при {misses} промахах, дальше не мерим");
             }
         }
         attempts = File.ReadAllLines(runsFile).Count() - 1;
@@ -165,95 +176,6 @@ return Host.Script(() =>
         ? $"остановлено по времени; повторите ту же команду, чтобы продолжить. Данные: {Path.GetRelativePath(Host.Root, dir)}"
         : $"готово. Данные: {Path.GetRelativePath(Host.Root, dir)}");
 });
-
-/// <summary>Сценарий и размер гарантии: в файле записано «сценарий@размер».</summary>
-static (string Scenario, string Size) ScenarioOf(Guarantee g)
-{
-    var parts = g.Scenario.Split('@');
-    if (parts.Length != 2 || !Scenarios.Ids.Contains(parts[0]) || !Generated.Sizes.Any(s => s.Name == parts[1]))
-        throw new Refusal($"{g.Name}: сценарий «{g.Scenario}» — нужен сценарий@размер, сценарии: {string.Join(", ", Scenarios.Ids)}; размеры: {string.Join(", ", Generated.Sizes.Select(s => s.Name))}");
-    return (parts[0], parts[1]);
-}
-
-/// <summary>Одна попытка: состояние, тихая машина, замер, проверка ответа. Недействительная — с причиной, без времени.</summary>
-static Run Attempt(Guarantee g, int round, Lab lab, Tool tool, Size size, Baseline baseline, bool isBaseline)
-{
-    var scenario = ScenarioOf(g).Scenario;
-    Run Invalid(string reason, bool stateOk, double wait = 0) => new(g.Name, tool.Name, round, false, reason, stateOk, 0, false, 0, 0, 0, 0, 0, wait);
-    if (Noise.FreeBytes(lab.Root) < baseline.MinFreeGiB * (1L << 30))
-        return Invalid("мало места на диске", false);
-    Prepared prepared;
-    try
-    {
-        prepared = Scenarios.Prepare(scenario, lab, size, tool, round);
-    }
-    catch (InvalidRun error)
-    {
-        return Invalid(error.Message, false);
-    }
-    // После прогрева демон ещё пишет свои данные: ждём тишины, ожидание записываем в строку.
-    var wait = isBaseline ? Noise.WaitForQuiet(baseline.MaxOther, 30) : 0;
-    if (wait < 0)
-    {
-        prepared.Cleanup();
-        return Invalid("чужие процессы не утихли за 30 с", true);
-    }
-    var pre = Noise.Quiet(baseline.MaxSteal, baseline.MinSteal, null);
-    if (pre is not null)
-    {
-        prepared.Cleanup();
-        return Invalid(pre, true, wait);
-    }
-    var window = new Noise();
-    window.Begin();
-    var homeBefore = Folder.Megabytes(prepared.Home);
-    using var memory = new Memory(prepared.Scope);
-    var outcomes = new List<Outcome>();
-    var wall = Stopwatch.StartNew();
-    if (prepared.Concurrent)
-    {
-        var tasks = prepared.Commands.Select(c => Start(c, prepared)).ToList();
-        foreach (var (process, output, error) in tasks)
-        {
-            outcomes.Add(Finish(process, output, error));
-        }
-    }
-    else
-    {
-        foreach (var command in prepared.Commands)
-        {
-            var (process, output, error) = Start(command, prepared);
-            outcomes.Add(Finish(process, output, error));
-        }
-    }
-    wall.Stop();
-    var peak = memory.PeakMb;
-    var (stolen, capacity) = window.Since();
-    var steal = capacity > 0 ? stolen / capacity : 0;
-    var post = Noise.Quiet(baseline.MaxSteal, baseline.MinSteal, null, window);
-    var answer = prepared.Check(outcomes.ToArray());
-    var exit = outcomes.FirstOrDefault(o => o.Exit != 0)?.Exit ?? 0;
-    var disk = Folder.Megabytes(prepared.Home) - homeBefore;
-    prepared.Cleanup();
-    if (post is not null)
-        return new Run(g.Name, tool.Name, round, false, post, true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal, wait);
-    return new Run(g.Name, tool.Name, round, true, answer ?? "", true, exit, answer is null, wall.Elapsed.TotalSeconds, peak, 0, disk, steal, wait);
-}
-
-static (Process Process, Task<string> Output, Task<string> Error) Start(Command command, Prepared prepared)
-{
-    var start = Scenarios.Start(command.Program, command.Arguments, prepared.Home, prepared.Scope, command.Directory);
-    var process = Process.Start(start)!;
-    return (process, process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-}
-
-static Outcome Finish(Process process, Task<string> output, Task<string> error)
-{
-    var watch = Stopwatch.StartNew();
-    process.WaitForExit();
-    var text = output.Result + error.Result;
-    return new Outcome(process.ExitCode, text, watch.Elapsed.TotalSeconds);
-}
 
 /// <summary>Калибровка: записывает каждую работу, возвращает «в допуске» только если все работы внутри (или машина не базовая и сравнение).</summary>
 static bool Calibrate(Baseline baseline, Lab lab, string work, string file, string point, int round, bool other)
