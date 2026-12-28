@@ -7,11 +7,16 @@
 //   miss10   каждый десятый запрос промахивается в кэше: +1 с
 //   wrong    ошибка в файле проверяется как «ошибок нет»: быстро и неверно
 // Работа на запрос — 2 мс на проект, демон стартует 0.3 с. Ответы те же, что у sfah, для проверок замера.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 internal static class Program
 {
@@ -55,7 +60,7 @@ internal static class Program
 
     private static string PidFile(string home) => Path.Combine(home, "run", "daemon.pid");
 
-    private static Process? Running(string home)
+    private static Process Running(string home)
     {
         if (!File.Exists(PidFile(home)))
             return null;
@@ -95,7 +100,7 @@ internal static class Program
     {
         if (Running(home) is null)
         {
-            var start = new ProcessStartInfo(Environment.ProcessPath!, ["daemon"]) { UseShellExecute = false };
+            var start = new ProcessStartInfo(Environment.ProcessPath, ["daemon"]) { UseShellExecute = false };
             Process.Start(start);
             Thread.Sleep(300);
             for (var i = 0; i < 200 && Running(home) is null; i++)
