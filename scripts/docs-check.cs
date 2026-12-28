@@ -8,6 +8,7 @@
 (string Task, string Document, string[] Arguments)[] checks =
 [
     ("agents:report", "docs/agent-builds.md", ["--check"]),
+    ("bench:analyzers:report", "docs/analyzers.md", ["--check"]),
     ("bench:cache:report", "docs/stock-cache.md", ["--check"]),
     ("bench:roi", "docs/ROI.md", ["--check"]),
     ("compat:report", "compat/RESULTS.md", ["--check"]),

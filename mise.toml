@@ -248,6 +248,16 @@ run = "dotnet run --file compat/report.cs --"
 description = "Построить docs/ROI.md по bench/results: -- --check сверить, -- --measure сначала домерить недостающее"
 run = "bench/tool.sh roi"
 
+[tasks."bench:analyzers"]
+description = "Анализаторы в sfah check: время и совпадение с dotnet build (Linux с cgroup v1, root, около двух часов): -- --before коммит [--runs 3] [--project quartz]"
+depends = ["build"]
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file bench/analyzers.cs --"
+
+[tasks."bench:analyzers:report"]
+description = "docs/analyzers.md по bench/results/analyzers, -- --check сверяет готовый с данными"
+run = "dotnet run --file bench/analyzers.cs -- report"
+
 [tasks."typescript:measure"]
 description = "Замерить проверяльщики TypeScript (Linux с cgroup v1, root, часы): -- --subject hono --runs 5"
 tools = { node = "24.24.0" }
