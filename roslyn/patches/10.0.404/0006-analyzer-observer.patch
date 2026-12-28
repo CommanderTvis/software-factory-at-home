@@ -27,6 +27,27 @@ index f5ec2ebf6..fab667e37 100644
              var emitMetadataOnly = moduleBuilder.EmitOptions.EmitMetadataOnly;
  
              // The diagnostics should include syntax and declaration errors. We insert these before calling Emitter.Emit, so that the emitter
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/DocumentationCommentCompiler.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/DocumentationCommentCompiler.cs
+index ec100ce9a..3831ebc4a 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compiler/DocumentationCommentCompiler.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compiler/DocumentationCommentCompiler.cs
+@@ -18,6 +18,7 @@
+ using System.Xml;
+ using Microsoft.CodeAnalysis.CSharp.Symbols;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Text;
+ using Roslyn.Utilities;
+@@ -835,7 +836,7 @@ private bool TryGetDocumentationCommentNodes(Symbol symbol, out DocumentationMod
+                 DocumentationMode currDocumentationMode = reference.SyntaxTree.Options.DocumentationMode;
+                 maxDocumentationMode = currDocumentationMode > maxDocumentationMode ? currDocumentationMode : maxDocumentationMode;
+ 
+-                ImmutableArray<DocumentationCommentTriviaSyntax> triviaList = SourceDocumentationCommentUtils.GetDocumentationCommentTriviaFromSyntaxNode((CSharpSyntaxNode)reference.GetSyntax(), diagnosticBag);
++                ImmutableArray<DocumentationCommentTriviaSyntax> triviaList = SourceDocumentationCommentUtils.GetDocumentationCommentTriviaFromSyntaxNode((CSharpSyntaxNode)reference.GetOwnSyntax(), diagnosticBag);
+                 foreach (var trivia in triviaList)
+                 {
+                     if (ContainsXmlParseDiagnostic(trivia))
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs
 index 79a13edf8..ea25e7671 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs
@@ -39,6 +60,229 @@ index 79a13edf8..ea25e7671 100644
              ConcurrentSet<AssemblySymbol>? usedAssemblies = GetCompleteSetOfUsedAssemblies(cancellationToken);
  
              if (usedAssemblies is null)
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/LexicalSortKey.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/LexicalSortKey.cs
+index af9064399..a51c97342 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/LexicalSortKey.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/LexicalSortKey.cs
+@@ -5,6 +5,7 @@
+ #nullable disable
+ 
+ using System.Diagnostics;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using System.Threading;
+ 
+ namespace Microsoft.CodeAnalysis.CSharp.Symbols
+@@ -65,14 +66,14 @@ private LexicalSortKey(SyntaxTree tree, int position, CSharpCompilation compilat
+         }
+ 
+         public LexicalSortKey(SyntaxReference syntaxRef, CSharpCompilation compilation)
+-            : this(syntaxRef.SyntaxTree, syntaxRef.Span.Start, compilation)
++            : this(syntaxRef.SyntaxTree, syntaxRef.GetOwnSpan().Start, compilation)
+         {
+         }
+ 
+         // WARNING: Only use this if the location is obtainable without allocating it (even if cached later). E.g., only
+         // if the location object is stored in the constructor of the symbol.
+         public LexicalSortKey(Location location, CSharpCompilation compilation)
+-            : this(location.SourceTree, location.SourceSpan.Start, compilation)
++            : this(location.SourceTree, location.GetOwnSpan().Start, compilation)
+         {
+         }
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamespaceOrTypeSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamespaceOrTypeSymbol.cs
+index 23a25f694..b68cdbe58 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamespaceOrTypeSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/NamespaceOrTypeSymbol.cs
+@@ -9,6 +9,7 @@
+ using System.Linq;
+ using Microsoft.CodeAnalysis.Collections;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Symbols;
+ using Roslyn.Utilities;
+@@ -225,7 +226,7 @@ public virtual ImmutableArray<NamedTypeSymbol> GetTypeMembers(ReadOnlyMemory<cha
+                         foreach (var declaration in memberT.MergedDeclaration.Declarations)
+                         {
+                             var loc = declaration.NameLocation;
+-                            if (loc.IsInSource && loc.SourceTree == syntax.SyntaxTree && syntax.Span.Contains(loc.SourceSpan))
++                            if (loc.IsInSource && loc.SourceTree == syntax.SyntaxTree && syntax.Span.Contains(loc.GetOwnSpan()))
+                             {
+                                 return memberT;
+                             }
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
+index 8a01521e2..529fe65f7 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceAssemblySymbol.cs
+@@ -16,6 +16,7 @@
+ using Microsoft.CodeAnalysis.CSharp.Emit;
+ using Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Symbols;
+ using Roslyn.Utilities;
+@@ -1556,8 +1557,8 @@ internal ImmutableArray<SyntaxList<AttributeListSyntax>> GetAttributeDeclaration
+             {
+                 if (rootNs.HasAssemblyAttributes)
+                 {
+-                    var tree = rootNs.Location.SourceTree;
+-                    var root = (CompilationUnitSyntax)tree.GetRoot();
++                    var tree = rootNs.SyntaxReference.SyntaxTree;
++                    var root = (CompilationUnitSyntax)tree.GetOwnRoot();
+                     builder.Add(root.AttributeLists);
+                 }
+             }
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceComplexParameterSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceComplexParameterSymbol.cs
+index aea4a20dc..0a02a3184 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceComplexParameterSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceComplexParameterSymbol.cs
+@@ -5,6 +5,7 @@
+ #nullable disable
+ 
+ using System;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using System.Collections.Immutable;
+ using System.Diagnostics;
+ using System.Linq;
+@@ -86,7 +87,7 @@ private enum ParameterFlags : byte
+ 
+         internal sealed override SyntaxReference SyntaxReference => _syntaxRef;
+ 
+-        private ParameterSyntax ParameterSyntax => (ParameterSyntax)_syntaxRef?.GetSyntax();
++        private ParameterSyntax ParameterSyntax => (ParameterSyntax)_syntaxRef?.GetOwnSyntax();
+ 
+         public override bool IsDiscard => false;
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceFieldSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceFieldSymbol.cs
+index 335f974b1..26d66d654 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceFieldSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceFieldSymbol.cs
+@@ -10,6 +10,7 @@
+ using System.Globalization;
+ using System.Threading;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Text;
+ 
+@@ -198,7 +199,7 @@ public CSharpSyntaxNode SyntaxNode
+         {
+             get
+             {
+-                return (CSharpSyntaxNode)_syntaxReference.GetSyntax();
++                return (CSharpSyntaxNode)_syntaxReference.GetOwnSyntax();
+             }
+         }
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceOrdinaryMethodSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceOrdinaryMethodSymbol.cs
+index 3d6b6355a..101a1ad2a 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceOrdinaryMethodSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourceOrdinaryMethodSymbol.cs
+@@ -12,6 +12,7 @@
+ using System.Threading;
+ using Microsoft.CodeAnalysis.Collections;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Text;
+ using Roslyn.Utilities;
+@@ -280,7 +281,7 @@ internal static void CheckExtensionAttributeAvailability(CSharpCompilation compi
+         internal MethodDeclarationSyntax GetSyntax()
+         {
+             Debug.Assert(syntaxReferenceOpt != null);
+-            return (MethodDeclarationSyntax)syntaxReferenceOpt.GetSyntax();
++            return (MethodDeclarationSyntax)syntaxReferenceOpt.GetOwnSyntax();
+         }
+ 
+         internal sealed override ExecutableCodeBinder TryGetBodyBinder(BinderFactory binderFactoryOpt = null, bool ignoreAccessibility = false)
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertyAccessorSymbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertyAccessorSymbol.cs
+index 7de9900fa..1a0bdab2b 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertyAccessorSymbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertyAccessorSymbol.cs
+@@ -10,6 +10,7 @@
+ using Microsoft.CodeAnalysis.Collections;
+ using Microsoft.CodeAnalysis.CSharp.Emit;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Roslyn.Utilities;
+ 
+@@ -631,7 +632,7 @@ internal static string GetAccessorName(string propertyName, bool getNotSet, bool
+         internal CSharpSyntaxNode GetSyntax()
+         {
+             Debug.Assert(syntaxReferenceOpt != null);
+-            return (CSharpSyntaxNode)syntaxReferenceOpt.GetSyntax();
++            return (CSharpSyntaxNode)syntaxReferenceOpt.GetOwnSyntax();
+         }
+ 
+         internal sealed override bool IsExplicitInterfaceImplementation
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertySymbolBase.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertySymbolBase.cs
+index 624d0d6e9..ca05cbdc9 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertySymbolBase.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Source/SourcePropertySymbolBase.cs
+@@ -15,6 +15,7 @@
+ using Microsoft.CodeAnalysis.Collections;
+ using Microsoft.CodeAnalysis.CSharp.Emit;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Roslyn.Utilities;
+ 
+@@ -859,7 +860,7 @@ internal CSharpSyntaxNode CSharpSyntaxNode
+         {
+             get
+             {
+-                return (CSharpSyntaxNode)_syntaxRef.GetSyntax();
++                return (CSharpSyntaxNode)_syntaxRef.GetOwnSyntax();
+             }
+         }
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Symbol.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Symbol.cs
+index a200fcf05..3dcb2fa35 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Symbol.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Symbol.cs
+@@ -16,6 +16,7 @@
+ using Microsoft.CodeAnalysis.CSharp.Symbols;
+ using Microsoft.CodeAnalysis.CSharp.Symbols.Metadata.PE;
+ using Microsoft.CodeAnalysis.CSharp.Syntax;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using Microsoft.CodeAnalysis.PooledObjects;
+ using Microsoft.CodeAnalysis.Symbols;
+ using Microsoft.CodeAnalysis.Text;
+@@ -450,9 +451,9 @@ public virtual bool HasLocationContainedWithin(SyntaxTree tree, TextSpan declara
+ 
+         protected static bool IsLocationContainedWithin(Location loc, SyntaxTree tree, TextSpan declarationSpan, out bool wasZeroWidthMatch)
+         {
+-            if (loc.IsInSource && loc.SourceTree == tree && declarationSpan.Contains(loc.SourceSpan))
++            if (loc.IsInSource && loc.SourceTree == tree && declarationSpan.Contains(loc.GetOwnSpan()))
+             {
+-                wasZeroWidthMatch = loc.SourceSpan.IsEmpty && loc.SourceSpan.End == declarationSpan.Start;
++                wasZeroWidthMatch = loc.GetOwnSpan().IsEmpty && loc.GetOwnSpan().End == declarationSpan.Start;
+                 return true;
+             }
+ 
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs
+index 665feb825..f70989bfb 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/SymbolExtensions.cs
+@@ -3,6 +3,7 @@
+ // See the LICENSE file in the project root for more information.
+ 
+ using System;
++using Microsoft.CodeAnalysis.Diagnostics;
+ using System.Collections.Generic;
+ using System.Collections.Immutable;
+ using System.Diagnostics;
+@@ -361,7 +362,7 @@ internal static CSharpSyntaxNode GetNonNullSyntaxNode(this Symbol? symbol)
+ 
+                 if (reference != null)
+                 {
+-                    return (CSharpSyntaxNode)reference.GetSyntax();
++                    return (CSharpSyntaxNode)reference.GetOwnSyntax();
+                 }
+             }
+ 
 diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs
 index c0588ba0a..b32d124b2 100644
 --- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs
@@ -401,10 +645,10 @@ index 75c320b15..b7eeb187b 100644
                  HandleAnalyzerException(ex, analyzer, info, OnAnalyzerException, _analyzerExceptionFilter, cancellationToken))
 diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs
 new file mode 100644
-index 000000000..729912287
+index 000000000..5b2a484da
 --- /dev/null
 +++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,167 @@
 +// sfah: наблюдение за анализаторами.
 +
 +using System;
@@ -464,6 +708,22 @@ index 000000000..729912287
 +        [ThreadStatic]
 +        private static bool s_isReading;
 +
++        /// <summary>До <see cref="Leave"/> чтения этого потока никто не видит.</summary>
++        public static bool Enter()
++        {
++            if (Volatile.Read(ref s_active) == 0)
++                return false;
++            var outer = s_isReading;
++            s_isReading = true;
++            return outer;
++        }
++
++        public static void Leave(bool outer)
++        {
++            if (Volatile.Read(ref s_active) != 0)
++                s_isReading = outer;
++        }
++
 +        public static void Read(SyntaxTree? tree, TextSpan? symbolSpan = null)
 +        {
 +            if (Volatile.Read(ref s_active) == 0 || s_isReading || s_current.Value is not { } callback)
@@ -505,6 +765,54 @@ index 000000000..729912287
 +            {
 +                s_current.Value = outer;
 +            }
++        }
++    }
++
++    /// <summary>
++    /// Компилятор читает для себя. То же видно и по стеку, но смотреть его в самых частых местах дорого.
++    /// </summary>
++    internal static class OwnReads
++    {
++        public static SyntaxNode GetOwnSyntax(this SyntaxReference reference)
++        {
++            var outer = AnalyzerObserver.Enter();
++            try
++            {
++                return reference.GetSyntax();
++            }
++            finally
++            {
++                AnalyzerObserver.Leave(outer);
++            }
++        }
++
++        public static SyntaxNode GetOwnRoot(this SyntaxTree tree)
++        {
++            var outer = AnalyzerObserver.Enter();
++            try
++            {
++                return tree.GetRoot();
++            }
++            finally
++            {
++                AnalyzerObserver.Leave(outer);
++            }
++        }
++
++        public static TextSpan GetOwnSpan(this SyntaxReference reference)
++        {
++            var outer = AnalyzerObserver.Enter();
++            var span = reference.Span;
++            AnalyzerObserver.Leave(outer);
++            return span;
++        }
++
++        public static TextSpan GetOwnSpan(this Location location)
++        {
++            var outer = AnalyzerObserver.Enter();
++            var span = location.SourceSpan;
++            AnalyzerObserver.Leave(outer);
++            return span;
 +        }
 +    }
 +}
