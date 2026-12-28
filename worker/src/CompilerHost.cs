@@ -510,12 +510,12 @@ internal sealed class CompilerHost
                 return checkedByCompiler;
             var isPortable = checkedByCompiler.IsPortable && compiled is not null && moved is not null
                 && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true);
-            // Сообщения компилятора уже есть, и они идут первыми.
+            // Сообщения компилятора уже есть, и они идут первыми. В проходе анализаторов путь worktree не подменён.
             if (compiler.AnalyzerOutput is { } found)
             {
                 return checkedByCompiler with
                 {
-                    ExitCode = checkedByCompiler.ExitCode != 0 ? checkedByCompiler.ExitCode : exitCode, Output = checkedByCompiler.Output + found,
+                    ExitCode = checkedByCompiler.ExitCode != 0 ? checkedByCompiler.ExitCode : exitCode, Output = SolutionRunner.RestoreRoot(checkedByCompiler.Output, request.Root) + found,
                     IsPortable = isPortable, IsReanalyzed = true,
                 };
             }

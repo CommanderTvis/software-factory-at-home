@@ -370,10 +370,13 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
     {
         foreach (var (from, to) in args.Zip(node.Stated).Where(pair => pair.First != pair.Second && (ProjectPlans.IsAnalyzer(pair.Second) || ProjectPlans.IsReference(pair.Second))))
             output = output.Replace(ProjectPlans.ReferencePath(from), Path.GetFullPath(ProjectPlans.ReferencePath(to), node.Directory), StringComparison.Ordinal);
-        // Первое — место в стеке упавшего генератора, второе — место объявления, если два имени одинаковы.
-        return output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            .Replace("[" + BuiltRoot, "[" + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        return RestoreRoot(output, root);
     }
+
+    /// <summary>Путь worktree там, где проверка подменила его общим: в стеке упавшего генератора и в месте объявления, если два имени одинаковы.</summary>
+    internal static string RestoreRoot(string output, string root) =>
+        output.Replace(" in " + BuiltRoot, " in " + root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            .Replace("[" + BuiltRoot, "[" + root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     private const string BuiltRoot = RoslynCompiler.BuiltRoot;
 
