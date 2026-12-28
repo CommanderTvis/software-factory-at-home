@@ -81,6 +81,16 @@ impl Diagnostic {
                 || self.code == "CS0006" && self.message.to_lowercase().contains("nuget"))
     }
 
+    /// Сообщил анализатор, а не компилятор или MSBuild: у тех свои приставки кодов, а у Kotlin кодов нет.
+    fn by_analyzer(&self) -> bool {
+        !self.code.is_empty()
+            && !["CS", "NU", "MSB", "NETSDK"].iter().any(|prefix| {
+                self.code.strip_prefix(prefix).is_some_and(|number| {
+                    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+                })
+            })
+    }
+
     fn render(&self) -> String {
         let mut text = String::new();
         if let Some(file) = &self.file {
@@ -188,10 +198,17 @@ impl Report {
         }
     }
 
-    /// Сначала ошибки, затем по файлам и строкам.
+    /// Сначала ошибки, среди них сначала ошибки компилятора: без них код не соберётся, и сообщения анализаторов не должны вытеснить
+    /// их за предел вывода. Затем по файлам и строкам.
     pub fn sort(&mut self) {
         self.diagnostics.sort_by(|a, b| {
-            (a.severity, &a.file, a.line, a.column).cmp(&(b.severity, &b.file, b.line, b.column))
+            (a.severity, a.by_analyzer(), &a.file, a.line, a.column).cmp(&(
+                b.severity,
+                b.by_analyzer(),
+                &b.file,
+                b.line,
+                b.column,
+            ))
         });
     }
 
@@ -328,6 +345,16 @@ mod tests {
             report.text(1),
             "a.cs(3,1): error CS3: e\nnot shown: 1 errors, 1 warnings; all: sfah check --limit 0\n"
         );
+    }
+
+    #[test]
+    fn compiler_errors_come_before_those_of_analyzers() {
+        let mut report = Report::default();
+        let output = "/r/a.cs(1,1): error CA1822: a\n/r/a.cs(2,1): error CSHARP1: a\n/r/b.cs(1,1): warning CS1: w\n/r/z.cs(1,1): error CS0103: e\n";
+        report.add(output, &[], Path::new("/r"), Path::new("/r"));
+        report.sort();
+        let codes: Vec<_> = report.first(0).0.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["CS0103", "CA1822", "CSHARP1", "CS1"]);
     }
 
     #[test]
