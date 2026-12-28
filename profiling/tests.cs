@@ -259,7 +259,7 @@ internal static class Rounds
         var folder = Path.Combine(Toolchain.Repo, "profiling/results/tests");
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, Project.Name + (runs < Final || ways.Length < Ways.Length ? ".pilot" : ""));
-        List<object[]> summary = [], each = [], parts = [];
+        List<object[]> summary = [], each = [], parts = [], kinds = [];
         foreach (var way in ways)
         {
             Round[] all = [.. Enumerable.Range(0, runs).Select(run => JsonSerializer.Deserialize<Round>(File.ReadAllText(FileOf(way, run)), Json.Options)!)];
@@ -272,6 +272,11 @@ internal static class Rounds
                 for (var run = 0; run < runs; run++)
                 {
                     each.Add([way, step, run + 1, seconds[run], Peak(stages[run]), stages[run].Cpu, stages[run].Steal]);
+                    // Что занимало память в самой высокой точке шага: по видам процессов, и отдельно общие файлы среды.
+                    var top = stages[run].Samples.MaxBy(sample => sample.Total)!;
+                    kinds.Add([way, step, run + 1, "shared files", "", Math.Round(top.Files / Study.Mb)]);
+                    foreach (var kind in top.Kinds.OrderByDescending(kind => kind.Bytes))
+                        kinds.Add([way, step, run + 1, kind.Name, kind.Count, Math.Round(kind.Bytes / Study.Mb)]);
                     foreach (var part in all[run].Parts.Where(part => part.Step == step).OrderBy(part => part.Agent))
                         parts.Add([way, step, run + 1, part.Agent, part.Seconds, part.Build is { } build ? build : "", part.Tests is { } tests ? tests : "", part.ByMSBuild ? "msbuild" : "direct"]);
                 }
@@ -281,7 +286,8 @@ internal static class Rounds
         Table.Write(file + ".summary.tsv", ["way", "step", "seconds", "min", "max", "runs", "peak_mb", "cpu_s"], summary);
         Table.Write(file + ".runs.tsv", ["way", "step", "run", "seconds", "peak_mb", "cpu_s", "steal_pct"], each);
         Table.Write(file + ".parts.tsv", ["way", "step", "run", "agent", "seconds", "build_s", "tests_s", "built_by"], parts);
+        Table.Write(file + ".kinds.tsv", ["way", "step", "run", "kind", "processes", "mb_at_peak"], kinds);
         Console.Write(File.ReadAllText(file + ".summary.tsv"));
-        return [file + ".summary.tsv", file + ".runs.tsv", file + ".parts.tsv", file + ".curve.tsv"];
+        return [file + ".summary.tsv", file + ".runs.tsv", file + ".parts.tsv", file + ".curve.tsv", file + ".kinds.tsv"];
     }
 }
