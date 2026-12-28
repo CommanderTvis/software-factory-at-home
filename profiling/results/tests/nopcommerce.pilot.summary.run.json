@@ -1,8 +1,8 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T23:08Z",
-      "command": "mise run profile:tests -- --runs 1 --ways sfah-test",
+      "date": "2026-12-28T01:18Z",
+      "command": "mise run profile:tests -- --runs 1 --ways sfah-test,dotnet-build-test",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
@@ -13,7 +13,7 @@
         "src": "f6f00d62252507e2096c772f5b13806fd98868d7",
         "worker": "7041b183a517ad69a07bab1b5124e5cb8ab86089",
         "roslyn": "4b5d2247e9847daaabcf9048819618ed2f18607b",
-        "profiling/tests.cs": "f7623e46279a98714bfd9082f40a6f774df33c65",
+        "profiling/tests.cs": "1523101a2b97202b21a3046988f0dadcfc3c31a6",
         "profiling/solution": "07aa228c2c177cc20cd9ffb1ec4db1e52e1942da",
         "profiling/areas": "b9595e41d6682453b270a1f365f73690a9f8d0a3",
         "profiling/lib": "b2ef82d57bbf4a2a733129024e07a013233995b4"
@@ -35,22 +35,23 @@
         "profiling/solution/Projects.cs": "3b5690e3e77161bca21e7c3aa2594ddd4d711e4a",
         "profiling/solution/Shop.cs": "c2508f56b255308e23646a7c10281f456d2f8410",
         "profiling/solution/Side.cs": "40b099cd38d39e9c2cd68732c43deb7db278ec48",
-        "profiling/tests.cs": "f7623e46279a98714bfd9082f40a6f774df33c65"
+        "profiling/tests.cs": "1523101a2b97202b21a3046988f0dadcfc3c31a6"
       },
       "stage": "pilot",
       "sdk": "11.0.100",
       "runs": "1",
       "target": "src/Tests/Nop.Tests/Nop.Tests.csproj",
       "filter": "FullyQualifiedName~ProductServiceTests.CanParseRequiredProductIds",
-      "side": "метка в окружении",
+      "side": "cgroup v1 cpuacct",
       "edit": "src/Libraries/Nop.Services/Catalog/ProductService.cs: ArgumentNullException.ThrowIfNull(product);",
       "public_edit": "src/Libraries/Nop.Core/CommonHelper.cs: public static int SfahAdded(int value) => value + 1;"
     }
   ],
   "files": {
-    "nopcommerce.pilot.summary.tsv": "5ac8cc2027b18b5bb9b7a0b8ff02e623f2c1295410ade38d34e87c7f0c827e71",
-    "nopcommerce.pilot.runs.tsv": "8c214c02e55a4a79e94c408b77dbb7e151c49fa831ad23313b0d112eee870a09",
-    "nopcommerce.pilot.parts.tsv": "514e8e6f9f26f7f211b1add4dd3ec82ac30bdcc5da86278a80aaf8b475dad19f",
-    "nopcommerce.pilot.curve.tsv": "a1c021e39ecc8088ac53700498ade3b62019a8b907a50f9964dfc0c066634e72"
+    "nopcommerce.pilot.summary.tsv": "55bd3fee1364d90d1488c182f1e658f9e7ace9369c36bfd96a3be7ad6feffe59",
+    "nopcommerce.pilot.runs.tsv": "dd603cb1541ed50fa0a50ded65e24a32eaf8fa187d7ec494b9d3662d00268bc3",
+    "nopcommerce.pilot.parts.tsv": "2038c2311b2078aca62ff1fc53057b81b927b4ff8cdf6dccfd9b60ea32e3905e",
+    "nopcommerce.pilot.curve.tsv": "9a589b28f899ad5ab07407ad9b8681874110f117c47f9bce9ba13b7c7e9ee3f5",
+    "nopcommerce.pilot.kinds.tsv": "415289b78d1b7a5d594592af0f6543bd4c2a4ac71e304ab43df06b4b3ce1f65d"
   }
 }

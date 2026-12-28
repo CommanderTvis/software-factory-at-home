@@ -1,0 +1,59 @@
+way	step	run	kind	processes	mb_at_peak
+sfah-test	first	1	shared files		134.00
+sfah-test	first	1	worker	1	3033.00
+sfah-test	first	1	MSBuild node	3	593.00
+sfah-test	first	1	other tools	2	329.00
+sfah-test	first	1	sfah client	2	1.00
+sfah-test	first	1	sfah daemon	1	0.00
+sfah-test	second	1	shared files		99.00
+sfah-test	second	1	worker	1	3036.00
+sfah-test	second	1	MSBuild node	3	593.00
+sfah-test	second	1	sfah client	2	1.00
+sfah-test	second	1	sfah daemon	1	0.00
+sfah-test	second-again	1	shared files		134.00
+sfah-test	second-again	1	worker	1	1451.00
+sfah-test	second-again	1	MSBuild node	3	593.00
+sfah-test	second-again	1	other tools	2	331.00
+sfah-test	second-again	1	sfah client	2	1.00
+sfah-test	second-again	1	sfah daemon	1	0.00
+sfah-test	second-public	1	shared files		134.00
+sfah-test	second-public	1	worker	1	2292.00
+sfah-test	second-public	1	MSBuild node	3	593.00
+sfah-test	second-public	1	other tools	2	332.00
+sfah-test	second-public	1	sfah client	2	1.00
+sfah-test	second-public	1	sfah daemon	1	0.00
+sfah-test	both	1	shared files		111.00
+sfah-test	both	1	worker	2	3811.00
+sfah-test	both	1	MSBuild node	5	971.00
+sfah-test	both	1	other tools	2	74.00
+sfah-test	both	1	sfah client	5	2.00
+sfah-test	both	1	sfah daemon	1	1.00
+sfah-test	both-again	1	shared files		100.00
+sfah-test	both-again	1	worker	1	2727.00
+sfah-test	both-again	1	MSBuild node	4	927.00
+sfah-test	both-again	1	sfah client	4	1.00
+sfah-test	both-again	1	sfah daemon	1	1.00
+dotnet-build-test	first	1	shared files		129.00
+dotnet-build-test	first	1	compiler server	1	1986.00
+dotnet-build-test	first	1	MSBuild node	3	530.00
+dotnet-build-test	first	1	other tools	3	385.00
+dotnet-build-test	second	1	shared files		130.00
+dotnet-build-test	second	1	compiler server	1	2126.00
+dotnet-build-test	second	1	MSBuild node	3	786.00
+dotnet-build-test	second	1	other tools	3	382.00
+dotnet-build-test	second-again	1	shared files		101.00
+dotnet-build-test	second-again	1	compiler server	1	2133.00
+dotnet-build-test	second-again	1	MSBuild node	3	813.00
+dotnet-build-test	second-again	1	dotnet build	1	138.00
+dotnet-build-test	second-public	1	shared files		130.00
+dotnet-build-test	second-public	1	compiler server	1	2349.00
+dotnet-build-test	second-public	1	MSBuild node	3	903.00
+dotnet-build-test	second-public	1	other tools	3	381.00
+dotnet-build-test	both	1	shared files		130.00
+dotnet-build-test	both	1	compiler server	1	3547.00
+dotnet-build-test	both	1	MSBuild node	6	1048.00
+dotnet-build-test	both	1	other tools	6	753.00
+dotnet-build-test	both-again	1	shared files		130.00
+dotnet-build-test	both-again	1	compiler server	1	3583.00
+dotnet-build-test	both-again	1	MSBuild node	6	1331.00
+dotnet-build-test	both-again	1	other tools	6	756.00
