@@ -235,15 +235,15 @@ internal static class Page
             var (one, pair) = (Median(checker.Tool, "scratch", "peak_rss_mb"), Median(checker.Tool, "pair", "peak_pss_mb"));
             var each = Math.Round(pair - one);
             return Column(i, checker.Title, false,
-                [new JsonObject { ["fixed"] = Math.Round(one) - each, ["each"] = each, ["once"] = 0, ["open"] = Median(checker.Tool, "second", "cpu_s"), ["cpu"] = Median(checker.Tool, "body", "cpu_s"), ["curve"] = new JsonArray(1, 1) }]);
+                [new JsonObject { ["fixed"] = Math.Round(one) - each, ["each"] = each, ["once"] = 0, ["open"] = Median(checker.Tool, "second", "cpu_s"), ["cpu"] = Median(checker.Tool, "body", "cpu_s"), ["wait"] = Median(checker.Tool, "body", "seconds"), ["curve"] = new JsonArray(1, 1) }]);
         }));
         var machine = passport["sessions"]!.AsArray()[^1]!["machine"]!;
         var conditions = $"{subject["project"]}, {Number(Rough((double)subject["lines"]!))} lines of TypeScript. {((string)machine["system"]!).Split(' ')[0]} VM, {machine["cores"]} cores, {Number(Subject.Number(machine["memory_gb"]!.ToString()))} GB. Extrapolated from 2 worktrees.";
         string[] head = ["What was run", "One check", "Memory", "Two checks at once", "Memory of two"];
         var table = string.Concat(checkers.Select(checker => $"<tr><td>{Escape(checker.Title)}</td><td>{Seconds(Median(checker.Tool, "scratch", "seconds"))}</td><td>{Number(Median(checker.Tool, "scratch", "peak_rss_mb"))} MB</td><td>{Seconds(Median(checker.Tool, "pair", "seconds"))}</td><td>{Number(Median(checker.Tool, "pair", "peak_pss_mb"))} MB</td></tr>"));
         return $"<section><h2 id=\"typescript\">TypeScript already does it fine</h2><p>{subject["about"]}</p>"
-            + $"<h3 id=\"typescript-game\">How many tasks that need a TypeScript check can you give?</h3><div class=\"game\">{Slider(100, conditions, columns, checkers.Length, "Checking takes")}</div>"
-            + $"<p class=\"note\">Calculated in the same way as for C#: all tasks check the code at the same moment, and one task is {machines["compilations_per_task"]} checks. {subject["limits"]}</p>"
+            + $"<h3 id=\"typescript-game\">How many tasks that need a TypeScript check can you give?</h3><div class=\"game\">{Slider(100, conditions, columns, checkers.Length, "One check, all at once")}</div>"
+            + $"<p class=\"note\">Calculated in the same way as for C#: all tasks check the code at the same moment; the time is how long one agent then waits after an edit, on 4 cores shared equally. The cost is for all checks, one task being {machines["compilations_per_task"]} of them. {subject["limits"]}</p>"
             + $"<details><summary>All numbers and how they were measured</summary><div class=\"table-wrap\"><table><thead><tr>{string.Concat(head.Select(h => $"<th>{h}</th>"))}</tr></thead><tbody>{table}</tbody></table></div>{Origin(passport)}</details></section>";
     }
 
