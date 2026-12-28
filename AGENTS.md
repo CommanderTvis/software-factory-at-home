@@ -39,7 +39,8 @@ What this means for decisions:
 - `skills/`: the skill that users install for their agents.
 - `tests/`: Rust tests, including end-to-end runs on real SDKs. `fuzz/` compares random edits with a full check, `compat/` compares our Roslyn with the stock one.
 - `bench/`, `profiling/`, `reuse/`: measurements and their data.
-- `packaging/`: archives, installer, Homebrew formula.
+- `packaging/`: archives, installer, Homebrew formula, and the dotnet substitution for mise (`mise/`) and Nix (`nix/`) with their clean-HOME checks (`mise run packaging:mise`, `mise run packaging:nix`). The checks use `packaging/sample`.
+- `src/dotnet.rs`: the program under the name `dotnet` serves `build` and `test` through the csc substitute; the rest goes to `publish/`'s stand-in or the real `dotnet`.
 - `docs/`: start with `docs/architecture.md`, then `docs/reuse.md`.
 
 ## Commands
