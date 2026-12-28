@@ -65,6 +65,7 @@ The first build compiles Roslyn and needs a lot of memory. Run one heavy build, 
 
 ## Rules
 
+- Optimise only what a profile shows. Before changing code for speed or memory, profile the case and record where the time or memory goes; aim the change at the largest costs, and profile again to show what it gained. A change that no profile justifies, or that does not show its gain, is not kept.
 - A wrong "clean" answer is the worst bug this project can have. When reuse is in doubt, check again in full. A bug in reuse gets a test that fails without the fix.
 - If the daemon cannot compile, `dotnet build` must still work through the stock `csc`.
 - Only agents use the CLI, and to build or test only where the usual command cannot be substituted cleanly. A person adds the skill, for all projects or for one, and never has to run `sfah`. Design commands, output and errors for an agent, and describe installation and setup in the skill.
