@@ -68,6 +68,14 @@ Generators run on every check, and the files they changed are part of the differ
 
 Roslyn runs generators on one thread and walks the files for them one by one. A generator that asks what every call means, as many interceptors do, binds every method body with a call on that thread, on every check. When the worker sees three files in a row bound this way, it binds the bodies of the next files ahead on free cores (`worker/src/ModelsAhead.cs`), up to 400,000 characters ahead. The code of the generator still runs on its own thread and in the same order as in `csc`, and it gets the same answers, only sooner. The bodies are bound again for diagnostics, as in `csc`: by then the compilation contains the generated files, and a call can mean something else. With `SFAH_VERIFY_INCREMENTAL=1` an edit check binds ahead at once and the full check it is compared with never does.
 
+## Analyzers
+
+A check that passes the compiler then runs the analyzers, unless the project has none besides suppressors. This second pass is the stock `csc` pipeline inside the worker: the same driver, analyzers, suppressors, severities and `TreatWarningsAsErrors`, in the paths of the asking worktree, with the files it writes thrown away. Its diagnostics replace those of the compiler pass, so the answer is the one `csc` gives for these arguments. `RunAnalyzers=false` reaches the pass as `/skipanalyzers`. Declaration and syntax errors stop it before the analyzers, as in `csc`; errors in method bodies do not.
+
+A project is answered from the cache only when none of its inputs changed, and the inputs include the analyzer assemblies, `.editorconfig` files and additional files. Another worktree can take such an answer. A project that changed runs every analyzer on every file again. Diagnostics of single files are not reused: an analyzer is arbitrary code that may carry what it saw in one file into another, and Roslyn does not say what a callback read. A wrong clean answer costs more than the time.
+
+An answer with an analyzer error is not written to disk. The dependents of a failed project are still checked, so the check can report more than `dotnet build`, which stops there.
+
 ## Red result
 
 A false error is worse than a missed one: the agent will go and repair correct code. Therefore every error found with the shared cache is confirmed without it: the types from the files with errors are bound again in a fresh compilation, and if exactly the same errors come out and no file has changed meanwhile, the answer is confirmed. Otherwise the whole project is checked again without the cache. If there are no errors without the cache, the green result is returned, the in-memory caches are dropped and the mismatch is counted in `sfah status`. A project with errors only in method bodies can become a root after confirmation. Red results are not written to disk.
