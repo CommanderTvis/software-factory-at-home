@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Sfah.Analysis;
+using Sfah.Reuse;
 
 namespace Sfah.Worker;
 
@@ -37,6 +39,7 @@ internal sealed class CompilerHost
     private readonly IncludedFiles _included;
     private readonly SavedRoots _saved;
     private readonly Later _later;
+    private readonly AnalysisCache _analysis;
     private readonly Slots _slots;
     private readonly long _budget, _memoryLimit;
     private long _trimmed = long.MinValue / 2;
@@ -68,6 +71,7 @@ internal sealed class CompilerHost
             work();
             return true;
         }));
+        _analysis = new AnalysisCache(Path.Combine(cacheDirectory, "analysis"), _later);
     }
 
     /// <summary>Демон поделил ядра между воркерами заново.</summary>
@@ -460,41 +464,104 @@ internal sealed class CompilerHost
 
     /// <summary>
     /// Диагностики анализаторов. Проверка компилятором их не запускает, поэтому за ней идёт проход csc с анализаторами в путях самого
-    /// worktree, без корня: анализатор видит те же файлы, настройки и символы, что и при сборке. Его вывод заменяет вывод проверки.
+    /// worktree, без корня: анализатор видит те же файлы, настройки и символы, что и при сборке. После правки внутри тел csc не нужен:
+    /// повторяются только анализаторы и файлы, которых она касается, а остальное берётся из сохранённого ответа.
     /// </summary>
     private Response Analyze(
         Request request, string[] args, CSharpCommandLineArguments parsed, Response checkedByCompiler, IReadOnlySet<string>? moved, StageTrace? trace,
         CancellationToken cancellationToken)
     {
-        if (parsed.AnalyzerReferences.IsEmpty || checkedByCompiler.Error is not null)
+        var generated = checkedByCompiler.Generated;
+        checkedByCompiler = checkedByCompiler with { Generated = null };
+        // Ошибка разбора или объявления останавливает и csc: до анализаторов он не доходит.
+        if (parsed.AnalyzerReferences.IsEmpty || checkedByCompiler.Error is not null || checkedByCompiler.Errors is { StopsAnalyzers: true } && !request.NoCache)
             return checkedByCompiler;
-        var own = request.NoCache ? new OwnMetadata() : null;
         var loader = GetLoader(parsed, request.Cwd);
-        CSharpCompilation? compiled = null;
-        var compiler = new RoslynCompiler(
-            args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
-            own is not null ? own.GetReference : (path, properties) => _metadata.GetReference(path, properties, path), check: false, request.Root)
+        var cache = request.NoCache ? null : OpenAnalysis(request, args, parsed, loader);
+        var response = AnalyzeOnce(cache, generated);
+        if (cache is null || !VerifiesIncremental || !response.IsReanalyzed)
+            return response;
+        var full = AnalyzeOnce(null, null);
+        return Same(response, full) ? response : Difference(response, full);
+
+        Response AnalyzeOnce(AnalysisCache.Entry? analysis, GeneratedFiles? generated)
         {
-            Trees = request.NoCache ? null : _trees, Analyzes = true, Trace = trace, Cores = _slots.Cores, Compiled = (compilation, _) => compiled = compilation,
-        };
-        var exitCode = compiler.Run(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        trace?.Mark("analyzers");
-        // После ошибок csc прерывает анализаторы, не дожидаясь их потоков, и метаданные те ещё могут читать.
-        if (exitCode == 0)
-            own?.Dispose();
-        if (compiler.HasNothingToAnalyze)
-            return checkedByCompiler;
-        // Ошибка компилятора не пропадает, даже если проход анализаторов её не увидел.
-        var disagrees = exitCode == 0 && checkedByCompiler.ExitCode != 0;
-        return checkedByCompiler with
+            var own = request.NoCache ? new OwnMetadata() : null;
+            CSharpCompilation? compiled = null;
+            var compiler = new RoslynCompiler(
+                args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
+                own is not null ? own.GetReference : (path, properties) => _metadata.GetReference(path, properties, path), check: false, request.Root)
+            {
+                Trees = request.NoCache ? null : _trees, Analyzes = true, Analysis = analysis, Generated = generated, Trace = trace, Cores = _slots.Cores,
+                Compiled = (compilation, _) => compiled = compilation,
+            };
+            var exitCode = compiler.Run(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            trace?.Mark("analyzers");
+            // После ошибок csc прерывает анализаторы, не дожидаясь их потоков, и метаданные те ещё могут читать.
+            if (exitCode == 0)
+                own?.Dispose();
+            if (compiler.HasNothingToAnalyze)
+                return checkedByCompiler;
+            var isPortable = checkedByCompiler.IsPortable && compiled is not null && moved is not null
+                && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true);
+            // Сообщения компилятора уже есть, и они идут первыми.
+            if (compiler.AnalyzerOutput is { } found)
+            {
+                return checkedByCompiler with
+                {
+                    ExitCode = checkedByCompiler.ExitCode != 0 ? checkedByCompiler.ExitCode : exitCode, Output = checkedByCompiler.Output + found,
+                    IsPortable = isPortable, IsReanalyzed = true,
+                };
+            }
+            // Ошибка компилятора не пропадает, даже если проход анализаторов её не увидел.
+            var disagrees = exitCode == 0 && checkedByCompiler.ExitCode != 0;
+            return checkedByCompiler with
+            {
+                ExitCode = disagrees ? checkedByCompiler.ExitCode : exitCode,
+                Output = disagrees ? checkedByCompiler.Output + compiler.Output : compiler.Output,
+                Unexplained = checkedByCompiler.Unexplained || exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
+                IsPortable = isPortable,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Файлы генераторов с путями этого worktree. null, если их нет или в самом тексте стоит чужой путь: тогда генераторы запускаются заново.
+    /// </summary>
+    private static GeneratedFiles? GeneratedOf(RoslynCompiler compiler, CSharpCommandLineArguments parsed, string root, string worktree)
+    {
+        // Свою подмену пути в тексте видно, а чужую из /pathmap было бы не отличить.
+        if (compiler.Final is not { } final || !parsed.PathMap.IsEmpty || compiler.GeneratorReports.Any(report => report.Location.IsInSource))
+            return null;
+        var trees = final.SyntaxTrees.Skip(parsed.SourceFiles.Length).AsParallel().AsOrdered().Select(Take).ToArray();
+        return trees.Contains(null) ? null : new GeneratedFiles([.. trees!], compiler.GeneratorReports);
+
+        SyntaxTree? Take(SyntaxTree tree)
         {
-            ExitCode = disagrees ? checkedByCompiler.ExitCode : exitCode,
-            Output = disagrees ? checkedByCompiler.Output + compiler.Output : compiler.Output,
-            Unexplained = checkedByCompiler.Unexplained || exitCode != 0 && compiler.Output.Contains(" CS7038:", StringComparison.Ordinal),
-            IsPortable = checkedByCompiler.IsPortable && compiled is not null && moved is not null
-                && !PortableReference.IsObserved(compiled, moved) && !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true),
-        };
+            var path = WorktreeFiles.Move(tree.FilePath, root, worktree);
+            var text = tree.GetText().ToString();
+            if (root != worktree && text.Contains(root, StringComparison.Ordinal))
+                return null;
+            // Генератор записал путь исходника, который проверка подменила. Сборка подменять не станет.
+            if (text.Contains(RoslynCompiler.BuiltRoot, StringComparison.Ordinal))
+            {
+                text = text.Replace(RoslynCompiler.BuiltRoot, worktree.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                return SyntaxFactory.ParseSyntaxTree(Microsoft.CodeAnalysis.Text.SourceText.From(text, tree.Encoding, tree.GetText().ChecksumAlgorithm), tree.Options, path);
+            }
+            return root == worktree ? tree : RootTrees.At(tree, path);
+        }
+    }
+
+    /// <summary>Сохранённые ответы анализаторов для этих входов. null, если входы не описать ключом.</summary>
+    private AnalysisCache.Entry? OpenAnalysis(Request request, string[] args, CSharpCommandLineArguments parsed, AnalyzerStore.StoredLoader loader)
+    {
+        if (_results.GetAnalysisKey(args, parsed, request, out var moved) is not { } key)
+            return null;
+        return _analysis.Open(
+            key.Value, request.Root, canShare: !PortableReference.HasRawAccess(loader.Files, withAnalyzers: true),
+            compilation => moved.Count > 0 && PortableReference.IsObserved(compilation, moved),
+            () => _results.GetAnalysisKey(args, parsed, request with { Files = null }, out _) != key);
     }
 
     /// <param name="move">Возвращает путям корня вид, который они имеют в worktree.</param>
@@ -503,7 +570,7 @@ internal sealed class CompilerHost
         var files = compiler.Errors.Select(error => error.Location.SourceTree?.FilePath).OfType<string>().Select(move).ToHashSet(StringComparer.Ordinal);
         return new CheckErrors(
             files, [.. compiler.Errors.Select(error => move(error.ToString())).Order(StringComparer.Ordinal)], compiler.HasDeclarationErrors,
-            compiler.Errors.All(error => error.Location.SourceTree is not null));
+            compiler.Errors.All(error => error.Location.SourceTree is not null)) { StopsAnalyzers = compiler.StopsAnalyzers };
     }
 
     /// <summary>Что положить в ответ вместо сборки, которую никто не ждал.</summary>
@@ -576,6 +643,7 @@ internal sealed class CompilerHost
             Reference = Late(compiler, root) is not null ? null : compiler.SameReference ? root.Reference.Value : compiler.ReferenceImage is { } images ? _results.StoreReference(images.Image, images.Portable) : null,
             LateReference = Late(compiler, root),
             Errors = ErrorsOf(compiler, files.ToWorktree),
+            Generated = GeneratedOf(compiler, parsed, root.Worktree, request.Root),
         };
 
         bool IsAuthored(SyntaxTree tree) =>
@@ -605,6 +673,7 @@ internal sealed class CompilerHost
         _later.Clear();
         _trees.Forget();
         _roots.Clear();
+        _analysis.Forget();
         _metadata.Forget();
         _hashes.Clear();
         _included.Clear();
@@ -669,6 +738,7 @@ internal sealed class CompilerHost
             LateReference = late,
             IsPortable = isPortable,
             Errors = ErrorsOf(compiler, static text => text),
+            Generated = shared && suspects is null ? GeneratedOf(compiler, parsed, request.Root, request.Root) : null,
         };
     }
 

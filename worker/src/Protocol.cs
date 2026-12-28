@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.CodeAnalysis;
 
 namespace Sfah.Worker;
 
@@ -87,6 +89,14 @@ internal sealed record Response
     [JsonIgnore]
     public CheckErrors? Errors { get; init; }
 
+    /// <summary>Файлы, которые создали генераторы при проверке. Проходу анализаторов нужны те же самые. Не заданы, если их не перенести.</summary>
+    [JsonIgnore]
+    public GeneratedFiles? Generated { get; init; }
+
+    /// <summary>Анализаторы повторены не целиком.</summary>
+    [JsonIgnore]
+    public bool IsReanalyzed { get; init; }
+
     /// <summary>Сколько проектов проверено и сколько из них взято из кэша.</summary>
     public int Projects { get; init; }
 
@@ -108,10 +118,17 @@ internal sealed record Response
     public Stats? Stats { get; init; }
 }
 
+/// <param name="Reports">Сообщения самих генераторов.</param>
+internal sealed record GeneratedFiles(ImmutableArray<SyntaxTree> Trees, ImmutableArray<Diagnostic> Reports);
+
 /// <param name="Files">Файлы с ошибками, с путями worktree.</param>
 /// <param name="Lines">Сами ошибки, по порядку.</param>
 /// <param name="HasPlaces">У каждой ошибки есть место в файле.</param>
-internal sealed record CheckErrors(IReadOnlySet<string> Files, string[] Lines, bool IsDeclared, bool HasPlaces);
+internal sealed record CheckErrors(IReadOnlySet<string> Files, string[] Lines, bool IsDeclared, bool HasPlaces)
+{
+    /// <summary>Ошибки в разборе или в объявлениях: csc после них анализаторы не запускает.</summary>
+    public bool StopsAnalyzers { get; init; }
+}
 
 internal sealed record Stats
 {

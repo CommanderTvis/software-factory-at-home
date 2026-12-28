@@ -1,0 +1,514 @@
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
+index 5e4d7161d..04cdefafa 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Compilation/CSharpCompilation.cs
+@@ -2616,6 +2616,7 @@ public new SemanticModel GetSemanticModel(SyntaxTree syntaxTree, bool ignoreAcce
+         [Experimental(RoslynExperiments.NullableDisabledSemanticModel, UrlFormat = RoslynExperiments.NullableDisabledSemanticModel_Url)]
+         public new SemanticModel GetSemanticModel(SyntaxTree syntaxTree, SemanticModelOptions options)
+         {
++            Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(syntaxTree);
+             if (syntaxTree == null)
+             {
+                 throw new ArgumentNullException(nameof(syntaxTree));
+@@ -3028,6 +3029,7 @@ internal override void GetDiagnostics(CompilationStage stage, bool includeEarlie
+ 
+         internal void GetDiagnostics(CompilationStage stage, bool includeEarlierStages, DiagnosticBag diagnostics, Predicate<ISymbolInternal>? symbolFilter, CancellationToken cancellationToken)
+         {
++            Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(null);
+             var builder = BindingDiagnosticBag.GetInstance(withDiagnostics: true, withDependencies: false);
+             Debug.Assert(builder.DiagnosticBag is { });
+ 
+@@ -3644,6 +3646,8 @@ internal override StrongNameKeys StrongNameKeys
+             Predicate<ISymbolInternal>? filterOpt,
+             CancellationToken cancellationToken)
+         {
++            // sfah: анализатор может сам выпустить сборку.
++            Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(null);
+             var emitMetadataOnly = moduleBuilder.EmitOptions.EmitMetadataOnly;
+ 
+             // The diagnostics should include syntax and declaration errors. We insert these before calling Emitter.Emit, so that the emitter
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs
+index 79a13edf8..ea25e7671 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Symbols/Compilation_UsedAssemblies.cs
+@@ -21,6 +21,7 @@ public partial class CSharpCompilation
+ 
+         public override ImmutableArray<MetadataReference> GetUsedAssemblyReferences(CancellationToken cancellationToken = default)
+         {
++            Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(null);
+             ConcurrentSet<AssemblySymbol>? usedAssemblies = GetCompleteSetOfUsedAssemblies(cancellationToken);
+ 
+             if (usedAssemblies is null)
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs
+index c0588ba0a..b32d124b2 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.LazySyntaxTree.cs
+@@ -43,11 +43,13 @@ public override string FilePath
+ 
+             public override SourceText GetText(CancellationToken cancellationToken)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 return _text;
+             }
+ 
+             public override bool TryGetText([NotNullWhen(true)] out SourceText? text)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 text = _text;
+                 return true;
+             }
+@@ -59,11 +61,16 @@ public override bool TryGetText([NotNullWhen(true)] out SourceText? text)
+ 
+             public override int Length
+             {
+-                get { return _text.Length; }
++                get
++                {
++                    Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
++                    return _text.Length;
++                }
+             }
+ 
+             public override CSharpSyntaxNode GetRoot(CancellationToken cancellationToken)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 if (_lazyRoot == null)
+                 {
+                     // Parse the syntax tree
+@@ -78,6 +85,7 @@ public override CSharpSyntaxNode GetRoot(CancellationToken cancellationToken)
+ 
+             public override bool TryGetRoot([NotNullWhen(true)] out CSharpSyntaxNode? root)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 root = _lazyRoot;
+                 return root != null;
+             }
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
+index ba1b2d9ce..bffe0961e 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/CSharpSyntaxTree.ParsedSyntaxTree.cs
+@@ -61,6 +61,7 @@ public override string FilePath
+ 
+             public override SourceText GetText(CancellationToken cancellationToken)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 if (_lazyText == null)
+                 {
+                     Interlocked.CompareExchange(ref _lazyText, this.GetRoot(cancellationToken).GetText(_encodingOpt, _checksumAlgorithm), null);
+@@ -71,6 +72,7 @@ public override SourceText GetText(CancellationToken cancellationToken)
+ 
+             public override bool TryGetText([NotNullWhen(true)] out SourceText? text)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 text = _lazyText;
+                 return text != null;
+             }
+@@ -82,16 +84,22 @@ public override bool TryGetText([NotNullWhen(true)] out SourceText? text)
+ 
+             public override int Length
+             {
+-                get { return _root.FullSpan.Length; }
++                get
++                {
++                    Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
++                    return _root.FullSpan.Length;
++                }
+             }
+ 
+             public override CSharpSyntaxNode GetRoot(CancellationToken cancellationToken)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 return _root;
+             }
+ 
+             public override bool TryGetRoot(out CSharpSyntaxNode root)
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(this);
+                 root = _root;
+                 return true;
+             }
+diff --git a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/SimpleSyntaxReference.cs b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/SimpleSyntaxReference.cs
+index 05012aa79..8d1274107 100644
+--- a/src/roslyn/src/Compilers/CSharp/Portable/Syntax/SimpleSyntaxReference.cs
++++ b/src/roslyn/src/Compilers/CSharp/Portable/Syntax/SimpleSyntaxReference.cs
+@@ -31,12 +31,14 @@ public override TextSpan Span
+         {
+             get
+             {
++                Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(_node.SyntaxTree, _node.Span);
+                 return _node.Span;
+             }
+         }
+ 
+         public override SyntaxNode GetSyntax(CancellationToken cancellationToken)
+         {
++            Microsoft.CodeAnalysis.Diagnostics.AnalyzerObserver.Read(_node.SyntaxTree, _node.Span);
+             return _node;
+         }
+     }
+diff --git a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+index 0c070b72f..b645205ed 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs
+@@ -1164,7 +1164,10 @@ int compileAndReport()
+                     var explicitGeneratedOutDir = Arguments.GeneratedFilesOutputDirectory;
+                     var hasExplicitGeneratedOutDir = !string.IsNullOrWhiteSpace(explicitGeneratedOutDir);
+                     var baseDirectory = hasExplicitGeneratedOutDir ? explicitGeneratedOutDir! : Arguments.OutputDirectory;
+-                    (compilation, generatorTimingInfo) = RunGenerators(compilation, baseDirectory, Arguments.ParseOptions, generators, analyzerConfigProvider, additionalTextFiles, diagnostics);
++                    if (TakeGenerated(compilation, diagnostics) is { } generated)
++                        compilation = generated;
++                    else
++                        (compilation, generatorTimingInfo) = RunGenerators(compilation, baseDirectory, Arguments.ParseOptions, generators, analyzerConfigProvider, additionalTextFiles, diagnostics);
+ 
+                     bool hasAnalyzerConfigs = !Arguments.AnalyzerConfigPaths.IsEmpty;
+                     var generatedSyntaxTrees = compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length).ToList();
+@@ -1576,7 +1579,8 @@ int compileAndReport()
+                     severityFilter,
+                     trackSuppressedDiagnosticIds: errorLogger != null,
+                     out compilation,
+-                    analyzerCts.Token);
++                    analyzerCts.Token,
++                    CreateAnalyzerObserver(compilation, analyzers));
+ 
+                 return (analyzerCts, analyzerExceptionDiagnostics, analyzerDriver);
+             }
+@@ -1818,6 +1822,12 @@ protected virtual void OnCompilationCompleted(bool succeeded)
+         /// <summary>sfah: вызывается, когда файлы записаны, а анализаторы ещё работают. Без него порядок стоковый.</summary>
+         protected virtual Action? EmittedBeforeAnalyzers => null;
+ 
++        /// <summary>sfah: компиляция с уже готовыми файлами генераторов и сообщения о них. null, если генераторы нужно запустить.</summary>
++        protected virtual Compilation? TakeGenerated(Compilation compilation, DiagnosticBag diagnostics) => null;
++
++        /// <summary>sfah: кто следит за анализаторами.</summary>
++        protected virtual AnalyzerObserver? CreateAnalyzerObserver(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers) => null;
++
+         /// <summary>
+         /// Notifies the compiler that a compilation completed successfully. Override in server
+         /// compiler subclasses to store the result in a cache.
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
+index 8fb48fd23..abf9c6270 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Compilation/Compilation.cs
+@@ -340,7 +340,10 @@ public SemanticModel GetSemanticModel(SyntaxTree syntaxTree, bool ignoreAccessib
+ 
+         [Experimental(RoslynExperiments.NullableDisabledSemanticModel, UrlFormat = RoslynExperiments.NullableDisabledSemanticModel_Url)]
+         public SemanticModel GetSemanticModel(SyntaxTree syntaxTree, SemanticModelOptions options)
+-            => CommonGetSemanticModel(syntaxTree, options);
++        {
++            Diagnostics.AnalyzerObserver.Read(syntaxTree);
++            return CommonGetSemanticModel(syntaxTree, options);
++        }
+ 
+         /// <summary>
+         /// Gets a <see cref="SemanticModel"/> for the given <paramref name="syntaxTree"/>.
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Diagnostic/SourceLocation.cs b/src/roslyn/src/Compilers/Core/Portable/Diagnostic/SourceLocation.cs
+index d199293ea..e08de8686 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Diagnostic/SourceLocation.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Diagnostic/SourceLocation.cs
+@@ -65,6 +65,7 @@ public override TextSpan SourceSpan
+         {
+             get
+             {
++                Diagnostics.AnalyzerObserver.Read(_syntaxTree, _span);
+                 return _span;
+             }
+         }
+@@ -88,6 +89,7 @@ public override FileLinePositionSpan GetLineSpan()
+                 return result;
+             }
+ 
++            Diagnostics.AnalyzerObserver.Read(_syntaxTree, _span);
+             return _syntaxTree.GetLineSpan(_span);
+         }
+ 
+@@ -102,6 +104,7 @@ public override FileLinePositionSpan GetMappedLineSpan()
+                 return result;
+             }
+ 
++            Diagnostics.AnalyzerObserver.Read(_syntaxTree, _span);
+             return _syntaxTree.GetMappedLineSpan(_span);
+         }
+ 
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisContextInfo.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisContextInfo.cs
+index 46d070ea7..26c198e67 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisContextInfo.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisContextInfo.cs
+@@ -71,6 +71,9 @@ namespace Microsoft.CodeAnalysis.Diagnostics
+             _node = node;
+         }
+ 
++        /// <summary>sfah: файл или символ, который обрабатывается, или null для всей компиляции.</summary>
++        internal object? Subject => _file?.SourceTree ?? _file?.AdditionalFile ?? (object?)_symbol;
++
+         public string GetContext()
+         {
+             var sb = new StringBuilder();
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisScope.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisScope.cs
+index 938087e5f..5b224a534 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisScope.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalysisScope.cs
+@@ -106,6 +106,11 @@ public static AnalysisScope CreateForBatchCompile(Compilation compilation, Immut
+             return Create(compilation, additionalFiles, analyzers, hasAllAnalyzers: true, concurrentAnalysis: compilation.Options.ConcurrentBuild);
+         }
+ 
++        /// <summary>sfah: только эти файлы, без дополнительных. Символы, объявленные в других, не пропускает тот, кто передаёт события.</summary>
++        internal static AnalysisScope CreateForTrees(ImmutableArray<SyntaxTree> trees, ImmutableArray<DiagnosticAnalyzer> analyzers)
++            => new AnalysisScope(trees, ImmutableArray<AdditionalText>.Empty, analyzers, hasAllAnalyzers: true, filterFile: null, filterSpanOpt: null,
++                originalFilterFile: null, originalFilterSpan: null, isSyntacticSingleFileAnalysis: false, concurrentAnalysis: true);
++
+         private static AnalysisScope Create(Compilation compilation, ImmutableArray<AdditionalText> additionalFiles, ImmutableArray<DiagnosticAnalyzer> analyzers, bool hasAllAnalyzers, bool concurrentAnalysis)
+         {
+             return new AnalysisScope(compilation.CommonSyntaxTrees, additionalFiles,
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+index 7f02f9015..bfbfa1329 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerDriver.cs
+@@ -461,6 +461,22 @@ protected AnalyzerDriver(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalyzerM
+             }
+         }
+ 
++        /// <summary>sfah: задаётся до <c>Initialize</c> и узнаёт обо всех диагностиках.</summary>
++        internal AnalyzerObserver? Observer { get; set; }
++
++        /// <summary>sfah: анализаторы, которых не отключили настройки.</summary>
++        internal ImmutableHashSet<DiagnosticAnalyzer> Running => UnsuppressedAnalyzers;
++
++        /// <summary>sfah: компиляция, которую видят анализаторы.</summary>
++        internal Compilation Analyzed => AnalyzerExecutor.Compilation;
++
++        /// <summary>sfah: есть ли у анализатора действие в конце компиляции. Пока это не известно, считается, что есть.</summary>
++        internal bool EndsCompilation(DiagnosticAnalyzer analyzer) => _lazyCompilationEndAnalyzers?.Contains(analyzer) != false;
++
++        /// <summary>sfah: начинает ли анализатор работу на пространстве имён: тогда он видит все его файлы сразу.</summary>
++        internal bool StartsNamespaces(DiagnosticAnalyzer analyzer)
++            => AnalyzerActions.SymbolStartActions.Any(action => action.Analyzer == analyzer && action.Kind == SymbolKind.Namespace);
++
+         internal void Initialize(
+            Compilation compilation,
+            CompilationWithAnalyzersOptions analysisOptions,
+@@ -486,7 +502,7 @@ protected AnalyzerDriver(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalyzerM
+             }
+             else
+             {
+-                addNotCategorizedDiagnostic = GetDiagnosticSink(diagnosticQueue.Enqueue, compilation, _severityFilter, suppressedDiagnosticIds);
++                addNotCategorizedDiagnostic = GetDiagnosticSink(Observer is { } observer ? diagnostic => { observer.Report(diagnostic); diagnosticQueue.Enqueue(diagnostic); } : diagnosticQueue.Enqueue, compilation, _severityFilter, suppressedDiagnosticIds);
+             }
+ 
+             // Wrap onAnalyzerException to pass in filtered diagnostic.
+@@ -498,6 +514,7 @@ protected AnalyzerDriver(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalyzerM
+                 // specific options. That's because the options are only used for filtering/determining-severities.  But we 
+                 // do not allow analyzers to control the filtering/severity around the reporting of analyzer exceptions themselves.
+                 // These are always passed through and reported to the user.
++                Observer?.Fail();
+                 var filteredDiagnostic = GetFilteredDiagnostic(diagnostic, compilation, options, _severityFilter, suppressedDiagnosticIds, cancellationToken);
+                 if (filteredDiagnostic != null)
+                 {
+@@ -523,6 +540,7 @@ protected AnalyzerDriver(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalyzerM
+                 getSemanticModel: GetOrCreateSemanticModel, _severityFilter,
+                 analysisOptions.LogAnalyzerExecutionTime, addCategorizedLocalDiagnostic, addCategorizedNonLocalDiagnostic, s => _programmaticSuppressions!.Add(s));
+ 
++            analyzerExecutor.Observer = Observer;
+             Initialize(analyzerExecutor, diagnosticQueue, compilationData, analysisScope, suppressedDiagnosticIds, cancellationToken);
+         }
+ 
+@@ -727,6 +745,7 @@ private static void OnDriverException(Task faultedTask, AnalyzerExecutor analyze
+         {
+             Debug.Assert(faultedTask.IsFaulted);
+ 
++            analyzerExecutor.Observer?.Fail();
+             var innerException = faultedTask.Exception?.InnerException;
+             if (innerException == null || innerException is OperationCanceledException)
+             {
+@@ -829,13 +848,14 @@ private void ExecuteAdditionalFileActions(AnalysisScope analysisScope, Cancellat
+             SeverityFilter severityFilter,
+             bool trackSuppressedDiagnosticIds,
+             out Compilation newCompilation,
+-            CancellationToken cancellationToken)
++            CancellationToken cancellationToken,
++            AnalyzerObserver? observer = null)
+         {
+             Action<Exception, DiagnosticAnalyzer, Diagnostic> onAnalyzerException =
+                 (ex, analyzer, diagnostic) => addExceptionDiagnostic?.Invoke(diagnostic);
+ 
+             Func<Exception, bool>? nullFilter = null;
+-            return CreateAndAttachToCompilation(compilation, analyzers, options, analyzerManager, onAnalyzerException, nullFilter, reportAnalyzer, severityFilter, trackSuppressedDiagnosticIds, out newCompilation, cancellationToken: cancellationToken);
++            return CreateAndAttachToCompilation(compilation, analyzers, options, analyzerManager, onAnalyzerException, nullFilter, reportAnalyzer, severityFilter, trackSuppressedDiagnosticIds, out newCompilation, cancellationToken: cancellationToken, observer);
+         }
+ 
+         // internal for testing purposes
+@@ -850,9 +870,13 @@ private void ExecuteAdditionalFileActions(AnalysisScope analysisScope, Cancellat
+             SeverityFilter severityFilter,
+             bool trackSuppressedDiagnosticIds,
+             out Compilation newCompilation,
+-            CancellationToken cancellationToken)
++            CancellationToken cancellationToken,
++            AnalyzerObserver? observer = null)
+         {
+             AnalyzerDriver analyzerDriver = compilation.CreateAnalyzerDriver(analyzers, analyzerManager, severityFilter);
++            analyzerDriver.Observer = observer;
++            if (observer != null)
++                observer.Driver = analyzerDriver;
+             newCompilation = compilation
+                 .WithSemanticModelProvider(analyzers.All(static a => a is DiagnosticSuppressor) ? CachingSemanticModelProvider.InstanceWithoutBoundBodies : CachingSemanticModelProvider.Instance)
+                 .WithEventQueue(new AsyncQueue<CompilationEvent>());
+@@ -882,6 +906,10 @@ public async Task<ImmutableArray<Diagnostic>> GetDiagnosticsAsync(Compilation co
+                 {
+                     OnDriverException(this.WhenCompletedTask, this.AnalyzerExecutor, this.Analyzers, cancellationToken);
+                 }
++                else if (this.WhenCompletedTask.Status == TaskStatus.RanToCompletion && !cancellationToken.IsCancellationRequested)
++                {
++                    Observer?.Complete();
++                }
+             }
+ 
+             var suppressMessageState = CurrentCompilationData.SuppressMessageAttributeState;
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
+index 75c320b15..b7eeb187b 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
+@@ -37,6 +37,9 @@ internal partial class AnalyzerExecutor
+         private readonly Action<Suppression>? _addSuppression;
+         private readonly Func<Exception, bool>? _analyzerExceptionFilter;
+         private readonly AnalyzerManager _analyzerManager;
++
++        /// <summary>sfah: кому сообщать о работе анализаторов.</summary>
++        internal AnalyzerObserver? Observer { get; set; }
+         private readonly Func<DiagnosticAnalyzer, bool> _isCompilerAnalyzer;
+         private readonly Func<DiagnosticAnalyzer, object?> _getAnalyzerGate;
+         private readonly Func<SyntaxTree, SemanticModel> _getSemanticModel;
+@@ -1371,7 +1374,10 @@ private void ExecuteAndCatchIfThrows_NoLock<TArg>(DiagnosticAnalyzer analyzer, A
+             try
+             {
+                 cancellationToken.ThrowIfCancellationRequested();
+-                analyze(argument);
++                if (Observer is { } observer)
++                    observer.Run(analyzer, info?.Subject, analyze, argument);
++                else
++                    analyze(argument);
+             }
+             catch (Exception ex) when (HandleAnalyzerException(analyzer, ex, info) &&
+                 HandleAnalyzerException(ex, analyzer, info, OnAnalyzerException, _analyzerExceptionFilter, cancellationToken))
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs
+new file mode 100644
+index 000000000..729912287
+--- /dev/null
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerObserver.cs
+@@ -0,0 +1,103 @@
++// sfah: наблюдение за анализаторами.
++
++using System;
++using System.Threading;
++using Microsoft.CodeAnalysis.Text;
++
++namespace Microsoft.CodeAnalysis.Diagnostics
++{
++    /// <summary>
++    /// Узнаёт, какой анализатор при обработке какого файла прочитал текст других файлов и о чём сообщил. По этому видно, что можно
++    /// не повторять после правки. Действие анализатора может звать другие потоки, поэтому оно запоминается контекстом выполнения.
++    /// </summary>
++    internal abstract class AnalyzerObserver : IDisposable
++    {
++        private sealed class Callback
++        {
++            public readonly AnalyzerObserver Observer;
++            public readonly DiagnosticAnalyzer Analyzer;
++
++            /// <summary>Что обрабатывается: файл, символ или, если null, вся компиляция.</summary>
++            public readonly object? Subject;
++
++            public Callback(AnalyzerObserver observer, DiagnosticAnalyzer analyzer, object? subject)
++                => (Observer, Analyzer, Subject) = (observer, analyzer, subject);
++        }
++
++        private static readonly AsyncLocal<Callback?> s_current = new AsyncLocal<Callback?>();
++
++        // Файлы читает и сам компилятор, и вне анализаторов чтение не должно стоить ничего.
++        private static int s_active;
++
++        protected AnalyzerObserver() => Interlocked.Increment(ref s_active);
++
++        public void Dispose() => Interlocked.Decrement(ref s_active);
++
++        /// <param name="tree">Прочитанный файл или null, если нужны были все.</param>
++        /// <param name="symbolSpan">Прочитанное место, если файл прочитан через объявление символа или место, а не целиком.</param>
++        protected abstract void OnRead(DiagnosticAnalyzer analyzer, object? subject, SyntaxTree? tree, TextSpan? symbolSpan);
++
++        /// <summary>Сообщение после настроек severity, но до <c>SuppressMessage</c>.</summary>
++        protected abstract void OnReport(DiagnosticAnalyzer? analyzer, object? subject, Diagnostic diagnostic);
++
++        /// <summary>Анализаторы или сам их запуск упали.</summary>
++        public bool HasFailed { get; private set; }
++
++        /// <summary>Анализаторы дошли до конца компиляции.</summary>
++        public bool HasCompleted { get; private set; }
++
++        /// <summary>Кто выполняет анализаторы: у него видно, какие действия они зарегистрировали.</summary>
++        public AnalyzerDriver? Driver { get; internal set; }
++
++        internal void Fail() => HasFailed = true;
++
++        internal void Complete() => HasCompleted = true;
++
++        // Сам наблюдатель тоже смотрит на места символов.
++        [ThreadStatic]
++        private static bool s_isReading;
++
++        public static void Read(SyntaxTree? tree, TextSpan? symbolSpan = null)
++        {
++            if (Volatile.Read(ref s_active) == 0 || s_isReading || s_current.Value is not { } callback)
++                return;
++            s_isReading = true;
++            try
++            {
++                callback.Observer.OnRead(callback.Analyzer, callback.Subject, tree, symbolSpan);
++            }
++            finally
++            {
++                s_isReading = false;
++            }
++        }
++
++        public void Report(Diagnostic diagnostic)
++        {
++            var outer = s_isReading;
++            s_isReading = true;
++            try
++            {
++                OnReport(s_current.Value?.Analyzer, s_current.Value?.Subject, diagnostic);
++            }
++            finally
++            {
++                s_isReading = outer;
++            }
++        }
++
++        public void Run<TArg>(DiagnosticAnalyzer analyzer, object? subject, Action<TArg> analyze, TArg argument)
++        {
++            var outer = s_current.Value;
++            s_current.Value = new Callback(this, analyzer, subject);
++            try
++            {
++                analyze(argument);
++            }
++            finally
++            {
++                s_current.Value = outer;
++            }
++        }
++    }
++}
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/SymbolDeclaredCompilationEvent.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/SymbolDeclaredCompilationEvent.cs
+index 381f4f62f..bcb7bd9d8 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/SymbolDeclaredCompilationEvent.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/SymbolDeclaredCompilationEvent.cs
+@@ -28,6 +28,10 @@ internal sealed class SymbolDeclaredCompilationEvent : CompilationEvent
+             _lazyCachedDeclaringReferences = default(ImmutableArray<SyntaxReference>);
+         }
+ 
++        /// <summary>sfah: то же событие, но объявлены только в этих местах.</summary>
++        public SymbolDeclaredCompilationEvent At(ImmutableArray<SyntaxReference> declarations)
++            => new SymbolDeclaredCompilationEvent(Compilation, SymbolInternal, SemanticModelWithCachedBoundNodes) { _lazyCachedDeclaringReferences = declarations };
++
+         public ISymbol Symbol => SymbolInternal.GetISymbol();
+ 
+         public ISymbolInternal SymbolInternal { get; }

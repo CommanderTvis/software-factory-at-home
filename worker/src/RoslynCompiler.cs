@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Sfah.Analysis;
 using Sfah.Reuse;
 
 namespace Sfah.Worker;
@@ -104,6 +105,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Ошибки появились уже в объявлениях.</summary>
     public bool HasDeclarationErrors { get; private set; }
 
+    /// <summary>После таких ошибок csc анализаторы не запускает.</summary>
+    public bool StopsAnalyzers { get; private set; }
+
     /// <summary>Читает проверку с диска вместо того, чтобы её выполнять.</summary>
     public Func<CSharpCompilation, CSharpParseOptions, RootCheck>? Saved { get; init; }
 
@@ -172,6 +176,8 @@ internal sealed class RoslynCompiler : CSharpCompiler
     public int Run(CancellationToken cancellationToken)
     {
         var exitCode = Run(_console, cancellationToken);
+        Trace?.Mark("compiled");
+        SaveAnalysis(cancellationToken);
         if (Analyzes && StageTrace.IsOn)
         {
             // Таблица времени идёт последней и нужна только записи стадий.
@@ -349,7 +355,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (Analyzes)
         {
             HasNothingToAnalyze = analyzers.All(analyzer => analyzer is DiagnosticSuppressor);
-            return HasNothingToAnalyze ? Succeeded : null;
+            if (HasNothingToAnalyze)
+                return Succeeded;
+            // Анализаторам, которых правка не касается, хватит сохранённого ответа. Если его нет или что-то не сошлось, csc идёт дальше сам.
+            return Analysis is { } analysis ? Reanalyze(analysis, (CSharpCompilation)compilation, analyzers, generators, additionalTexts, cancellationToken) : null;
         }
         if (!_check)
             Trace?.Mark("read");
@@ -406,31 +415,151 @@ internal sealed class RoslynCompiler : CSharpCompiler
         ImmutableArray<AdditionalText> additionalTexts, object? cacheState, CancellationToken cancellationToken)
     {
         Compiled?.Invoke((CSharpCompilation)compilation, Arguments.SourceFiles.Length);
-        if (Analyzes && StageTrace.IsOn)
-            TraceKinds((CSharpCompilation)compilation, analyzers, additionalTexts, cancellationToken);
     }
 
-    /// <summary>Какие действия регистрирует каждый анализатор: от этого зависит, что можно не повторять.</summary>
-    private void TraceKinds(
-        CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken)
+    /// <summary>Сохранённый ответ анализаторов. Задан, если его можно искать и обновлять.</summary>
+    public AnalysisCache.Entry? Analysis { get; init; }
+
+    /// <summary>Ответ собран из сохранённого и повторённого, а csc не понадобился. Сообщений самого компилятора в нём нет.</summary>
+    public string? AnalyzerOutput { get; private set; }
+
+    /// <summary>Файлы генераторов, созданные проверкой этих же исходников, с путями этого worktree.</summary>
+    public GeneratedFiles? Generated { get; init; }
+
+    /// <summary>Сообщения генераторов этой проверки.</summary>
+    public ImmutableArray<Diagnostic> GeneratorReports { get; private set; } = [];
+
+    /// <summary>Генераторы уже отработали. Повторный запуск стоит секунды, а некоторые к тому же каждый раз меняют порядок в файле.</summary>
+    protected override Compilation? TakeGenerated(Compilation compilation, DiagnosticBag diagnostics)
+    {
+        if (!Analyzes || Generated is null)
+            return null;
+        diagnostics.AddRange(Generated.Reports);
+        return AddGenerated((CSharpCompilation)compilation, Generated);
+    }
+
+    private CSharpCompilation AddGenerated(CSharpCompilation input, GeneratedFiles generated) =>
+        generated.Trees.IsEmpty ? input : input.AddSyntaxTrees(generated.Trees.Select(tree => RootTrees.Exact(tree, Arguments.ParseOptions)));
+
+    private AnalyzerWatch? _watch;
+    private ImmutableArray<DiagnosticAnalyzer> _watched;
+
+    protected override AnalyzerObserver? CreateAnalyzerObserver(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
+    {
+        if (Analysis is null || !_isPlain)
+            return null;
+        _watched = analyzers;
+        return _watch = new AnalyzerWatch(AnalysisCache.Number(compilation.SyntaxTrees));
+    }
+
+    /// <summary>Сохраняет ответ полного прохода, чтобы следующая правка повторила только своё.</summary>
+    private void SaveAnalysis(CancellationToken cancellationToken)
+    {
+        if (_watch is not { Driver: { } driver } watch)
+            return;
+        if (StageTrace.IsOn)
+            TraceKinds(driver, cancellationToken);
+        var trees = driver.Analyzed.SyntaxTrees.ToImmutableArray();
+        if (SavedAnalysis.Take(watch, AnalysisCache.Number(trees), _watched, cancellationToken) is { } saved)
+            Analysis!.Store(saved, trees, (CSharpCompilation)driver.Analyzed, cancellationToken);
+        watch.Dispose();
+        Trace?.Mark("analysis saved");
+    }
+
+    private int? Reanalyze(
+        AnalysisCache.Entry analysis, CSharpCompilation input, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
+        ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken)
+    {
+        if (!_isPlain || !analysis.IsKnown)
+            return null;
+        var final = Generated is null ? Generate(input, generators, additionalTexts, cancellationToken) : AddGenerated(input, Generated);
+        Trace?.Mark("analysis generate");
+        var trees = final.SyntaxTrees;
+        // Ошибки разбора останавливают csc до анализаторов.
+        if (trees.Any(tree => RootTrees.Green(tree).ContainsDiagnostics && tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
+            return null;
+        if (analysis.Find(trees, cancellationToken) is not { } saved || !saved.Analyzers.Select(known => known.Name).SequenceEqual(analyzers.Select(a => a.GetType().FullName!)))
+            return null;
+        string[] texts = [.. trees.AsParallel().AsOrdered().Select(SavedAnalysis.HashOf)];
+        var numbers = AnalysisCache.Number(trees);
+        var changed = trees.Where((_, index) => texts[index] != saved.Texts[index]).ToList();
+        Trace?.Mark("analysis find");
+        var options = OptionsFor(input, final, additionalTexts);
+        if (changed.Count > 0)
+        {
+            var (whole, partial) = saved.Plan(changed.Select(tree => numbers[tree]).ToHashSet());
+            var redone = PartialAnalysis.WithParts(final, changed);
+            using var watch = new AnalyzerWatch(numbers, analyzer => analyzers.IndexOf(analyzer) is var index && saved.Analyzers[index].Scope == Scope.Symbols);
+            Trace?.Redone(whole.Select(index => saved.Analyzers[index].Name), redone.Count);
+            if (!PartialAnalysis.Run(final, options, watch, whole.SelectAsArray(index => analyzers[index]), partial.SelectAsArray(index => analyzers[index]), redone, Trace, cancellationToken))
+                return null;
+            var updated = saved.Update(watch, numbers, analyzers, texts, final, redone.Select(tree => numbers[tree]).ToHashSet(), whole.ToHashSet().Contains);
+            if (updated is null || !analysis.Store(updated, trees, final, cancellationToken))
+                return null;
+            saved = updated;
+            Trace?.Mark("analysis saved");
+        }
+
+        var found = saved.Restore(trees);
+        if (Suppress(found) is not { } visible)
+            return null;
+        var output = new StringWriter(CultureInfo.InvariantCulture);
+        var failed = ReportDiagnostics(visible, output, errorLoggerOpt: null, compilation: null);
+        AnalyzerOutput = output.ToString();
+        Compiled?.Invoke(final, Arguments.SourceFiles.Length);
+        return failed ? Failed : Succeeded;
+
+        // Подавитель смотрит на код сам, поэтому работает каждый раз. null, если он мог бы связать сообщения анализаторов с сообщениями компилятора.
+        ImmutableArray<Diagnostic>? Suppress(ImmutableArray<Diagnostic> diagnostics)
+        {
+            var ids = diagnostics.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+            var suppressors = analyzers.WhereAsArray(a => a is DiagnosticSuppressor suppressor && suppressor.SupportedSuppressions.Any(s => ids.Contains(s.SuppressedDiagnosticId)));
+            if (suppressors.IsEmpty)
+                return diagnostics;
+            if (suppressors.Cast<DiagnosticSuppressor>().Any(suppressor => suppressor.SupportedSuppressions.Any(s => s.SuppressedDiagnosticId.StartsWith("CS", StringComparison.Ordinal))))
+                return null;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var hasFailed = false;
+            var driver = AnalyzerDriver.CreateAndAttachToCompilation(
+                final.Clone(), suppressors, options, new AnalyzerManager(suppressors), _ => hasFailed = true, reportAnalyzer: false,
+                SeverityFilter.Hidden | SeverityFilter.Info, trackSuppressedDiagnosticIds: false, out var attached, stop.Token);
+            try
+            {
+                var bag = DiagnosticBag.GetInstance();
+                bag.AddRange(diagnostics);
+                driver.ApplyProgrammaticSuppressions(bag, attached, cancellationToken);
+                var result = bag.ToReadOnlyAndFree();
+                return hasFailed ? null : result;
+            }
+            finally
+            {
+                stop.Cancel();
+                Task.WhenAny(driver.WhenCompletedTask).Wait(CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>Настройки, которые csc передал бы анализаторам.</summary>
+    private AnalyzerOptions OptionsFor(CSharpCompilation input, CSharpCompilation final, ImmutableArray<AdditionalText> additionalTexts)
     {
         var bag = DiagnosticBag.GetInstance();
         AnalyzerConfigSet? configs = null;
         if (!Arguments.AnalyzerConfigPaths.IsEmpty)
             TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, bag, out configs);
-        var generated = compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length).ToImmutableArray();
-        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, compilation.RemoveSyntaxTrees(generated), _sourceOptions);
+        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, input, _sourceOptions);
+        bag.Free();
+        var generated = final.SyntaxTrees.Skip(input.SyntaxTrees.Length).ToImmutableArray();
         if (configs is not null)
             options = UpdateAnalyzerConfigOptionsProvider(options, generated, [.. generated.Select(tree => configs.GetOptionsForSourcePath(tree.FilePath))]);
-        bag.Free();
-        var plain = (CSharpCompilation)compilation.WithSemanticModelProvider(null).WithEventQueue(null);
-        var with = new CompilationWithAnalyzers(plain, analyzers, new CompilationWithAnalyzersOptions(
-            CreateAnalyzerOptions(additionalTexts, options), onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: true));
-        foreach (var analyzer in analyzers)
-        {
-            var info = with.GetAnalyzerTelemetryInfoAsync(analyzer, cancellationToken).GetAwaiter().GetResult();
-            Trace?.Kinds(analyzer.GetType().FullName!, info);
-        }
+        return CreateAnalyzerOptions(additionalTexts, options);
+    }
+
+    /// <summary>Какие действия регистрирует каждый анализатор: от этого зависит, что можно не повторять.</summary>
+    private void TraceKinds(AnalyzerDriver driver, CancellationToken cancellationToken)
+    {
+        var scope = AnalysisScope.CreateForBatchCompile(driver.Analyzed, [], _watched);
+        foreach (var analyzer in _watched.Where(driver.Running.Contains))
+            Trace?.Kinds(analyzer.GetType().FullName!, driver.GetAnalyzerActionCountsAsync(analyzer, driver.Analyzed.Options, scope, cancellationToken).GetAwaiter().GetResult());
     }
 
     /// <summary>
@@ -477,6 +606,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             driver = RunGenerators(input, generators, options, additionalTexts, out final, out outside, cancellationToken);
             generated = [.. final.SyntaxTrees.Skip(input.SyntaxTrees.Length)];
             Trace?.Generators(driver);
+            GeneratorReports = outside;
         }
 
         Trace?.Mark("generate");
@@ -530,6 +660,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         _checkOutput = output.ToString();
         Errors = diagnostics.WhereAsArray(d => d is { Severity: DiagnosticSeverity.Error, IsSuppressed: false });
         HasDeclarationErrors = ProjectCheck.HasErrors(result.Raw.Declared);
+        StopsAnalyzers = isStopped || HasDeclarationErrors;
 
         Trace?.Mark("rest");
         // Сборка нужна и тогда, когда ошибки только в телах методов: зависимые проекты всё равно можно проверить.

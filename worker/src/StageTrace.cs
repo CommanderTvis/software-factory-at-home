@@ -57,7 +57,7 @@ internal sealed class StageTrace
     }
 
     /// <summary>Действия анализатора, которых у него больше нуля.</summary>
-    public void Kinds(string analyzer, Microsoft.CodeAnalysis.Diagnostics.Telemetry.AnalyzerTelemetryInfo info) =>
+    public void Kinds(string analyzer, Microsoft.CodeAnalysis.Diagnostics.Telemetry.AnalyzerActionCounts info) =>
         Write("kinds", _project, analyzer, string.Join(',', new[]
         {
             ("start", info.CompilationStartActionsCount), ("end", info.CompilationEndActionsCount), ("compilation", info.CompilationActionsCount),
@@ -66,6 +66,9 @@ internal sealed class StageTrace
             ("operation", info.OperationActionsCount + info.OperationBlockActionsCount + info.OperationBlockStartActionsCount),
             ("block", info.CodeBlockActionsCount + info.CodeBlockStartActionsCount), ("serial", info.Concurrent ? 0 : 1),
         }.Where(pair => pair.Item2 > 0).Select(pair => $"{pair.Item1}={pair.Item2}")));
+
+    /// <summary>Что повторено после правки: анализаторы, которым понадобился весь проект, и число файлов для остальных.</summary>
+    public void Redone(IEnumerable<string> whole, int files) => Write("redone", _project, string.Join(',', whole), Number(files));
 
     /// <summary>Событие запроса: начало с графом проектов или конец. Последними идут паузы мусорщика, число сборок мусора второго и нулевого поколения и работа JIT: миллисекунды и методы.</summary>
     public static void Note(string kind, params string[] values)

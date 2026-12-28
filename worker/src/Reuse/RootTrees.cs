@@ -52,8 +52,13 @@ internal static class RootTrees
     public static SyntaxTree Exact(SyntaxTree tree, CSharpParseOptions options) => tree.Options.Equals(options) ? tree : Wrap(tree, options);
 
     /// <summary>То же зелёное дерево и тот же текст с другими параметрами разбора.</summary>
-    private static SyntaxTree Wrap(SyntaxTree tree, CSharpParseOptions options) => new CSharpSyntaxTree.ParsedSyntaxTree(
-        tree.GetText(), tree.Encoding, tree.GetText().ChecksumAlgorithm, tree.FilePath, options, (CSharpSyntaxNode)tree.GetRoot(),
+    private static SyntaxTree Wrap(SyntaxTree tree, CSharpParseOptions options) => Wrap(tree, options, tree.FilePath);
+
+    /// <summary>Тот же файл под другим путём.</summary>
+    public static SyntaxTree At(SyntaxTree tree, string path) => Wrap(tree, (CSharpParseOptions)tree.Options, path);
+
+    private static SyntaxTree Wrap(SyntaxTree tree, CSharpParseOptions options, string path) => new CSharpSyntaxTree.ParsedSyntaxTree(
+        tree.GetText(), tree.Encoding, tree.GetText().ChecksumAlgorithm, path, options, (CSharpSyntaxNode)tree.GetRoot(),
         ((CSharpSyntaxTree)tree).GetDirectives(), diagnosticOptions: null, cloneRoot: true);
 
     /// <summary>Спрашивает ли файл про один из символов: в #if, #elif или через вызов члена с [Conditional].</summary>

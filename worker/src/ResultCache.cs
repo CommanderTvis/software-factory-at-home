@@ -61,8 +61,18 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         return kindred.Count == 0 ? null : GetKey(args, parsed, request, kindred);
     }
 
+    /// <summary>Ключ всего, от чего зависят анализаторы, кроме самих исходников: их сравнивает тот, кто повторяет только изменённое.</summary>
+    /// <param name="paths">Ссылки с путём worktree в атрибуте. Ответ годится другому worktree, только если атрибут никто не спросил.</param>
+    public Key? GetAnalysisKey(string[] args, CSharpCommandLineArguments parsed, Request request, out IReadOnlySet<string> paths)
+    {
+        var kindred = parsed.MetadataReferences.Select(reference => (reference.Reference, Common: FindPortable(reference.Reference))).Where(pair => pair.Common is not null)
+            .DistinctBy(pair => pair.Reference).ToDictionary(pair => pair.Reference, pair => pair.Common!, StringComparer.Ordinal);
+        paths = kindred.Keys.ToHashSet(StringComparer.Ordinal);
+        return GetKey(args, parsed, request with { Check = true, WantReference = false }, kindred, forAnalyzers: true);
+    }
+
     /// <param name="kindred">Ссылки с путём worktree в атрибуте и то, что у них общего с такими же из других worktree.</param>
-    private Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request, Dictionary<string, string>? kindred)
+    private Key? GetKey(string[] args, CSharpCommandLineArguments parsed, Request request, Dictionary<string, string>? kindred, bool forAnalyzers = false)
     {
         if (!parsed.Errors.IsEmpty || parsed.DisplayHelp || parsed.DisplayVersion || parsed.DisplayLangVersions
             || parsed.ErrorLogPath is not null || parsed.TouchedFilesPath is not null || parsed.AppConfigPath is not null
@@ -103,7 +113,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             Add("portable");
         Add(request.WantReference ? "reference" : "");
         Add(compilerVersion);
-        Add(request.Check ? "check" : "emit");
+        Add(forAnalyzers ? "analyzers" : request.Check ? "check" : "emit");
         Add(Portable(request.Cwd));
         Add(request.LibDir ?? "");
         Add(System.Globalization.CultureInfo.CurrentUICulture.Name);
@@ -123,7 +133,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             // Вместе с исходником компилятор вкладывает в PDB и файлы из его #line, а в аргументах их нет.
             if (!request.Check && parsed.EmbeddedFiles.Any(file => hashes.Get(file.Path).MayNameFiles))
                 return null;
-            foreach (var path in Inputs(parsed, request.LibDir))
+            foreach (var path in Inputs(parsed, request.LibDir, withSources: !forAnalyzers))
             {
                 if (kindred?.GetValueOrDefault(path) is { } common)
                 {
@@ -194,13 +204,13 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     public static bool IsConfig(string path) =>
         path.EndsWith("config", StringComparison.OrdinalIgnoreCase);
 
-    private static IEnumerable<string> Inputs(CSharpCommandLineArguments parsed, string? libDir)
+    private static IEnumerable<string> Inputs(CSharpCommandLineArguments parsed, string? libDir, bool withSources)
     {
         string Absolute(string path) => Path.GetFullPath(path, parsed.BaseDirectory ?? "/");
 
-        foreach (var file in parsed.SourceFiles)
+        foreach (var file in withSources ? parsed.SourceFiles : [])
             yield return file.Path;
-        foreach (var file in parsed.EmbeddedFiles)
+        foreach (var file in withSources ? parsed.EmbeddedFiles : [])
             yield return file.Path;
         foreach (var file in parsed.AdditionalFiles)
             yield return file.Path;
