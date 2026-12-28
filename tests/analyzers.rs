@@ -618,12 +618,23 @@ fn reviewed_analyzers_repeat_only_the_edited_file() {
         let first = bench.same_as_build(root);
         has(
             &first,
-            &["Lib/Numbers.One.cs(5,", "CA1859", "Lib/Small.One.cs(1,", "Lib/Small.Two.cs(1,", "XX0009"],
+            &[
+                "Lib/Numbers.One.cs(5,",
+                "CA1859",
+                "Lib/Small.One.cs(1,",
+                "Lib/Small.Two.cs(1,",
+                "XX0009",
+            ],
             &["CA5360"],
         );
 
         // Метод стал делегатом в другой части типа.
-        bench.edit(root, "Lib/Numbers.Two.cs", "Run(() => new List<int>())", "Run(Make)");
+        bench.edit(
+            root,
+            "Lib/Numbers.Two.cs",
+            "Run(() => new List<int>())",
+            "Run(Make)",
+        );
         let (output, whole) = bench.after_body_edit(root);
         has(&output, &["XX0009"], &["CA1859"]);
         assert_eq!(whole, "");
@@ -633,23 +644,50 @@ fn reviewed_analyzers_repeat_only_the_edited_file() {
         assert_eq!(whole, "");
 
         // Опасный вызов появляется за два файла от сообщения.
-        bench.edit(root, "Lib/Cleaner.cs", "GC.KeepAlive(path);", "File.Delete(path);");
+        bench.edit(
+            root,
+            "Lib/Cleaner.cs",
+            "GC.KeepAlive(path);",
+            "File.Delete(path);",
+        );
         let (output, whole) = bench.after_body_edit(root);
         has(&output, &["Lib/Saved.cs", "CA5360"], &[]);
-        has(&whole, &["DoNotCallDangerousMethodsInDeserialization"], &["UseConcreteTypeAnalyzer"]);
-        bench.edit(root, "Lib/Cleaner.cs", "File.Delete(path);", "GC.KeepAlive(path + 1);");
+        has(
+            &whole,
+            &["DoNotCallDangerousMethodsInDeserialization"],
+            &["UseConcreteTypeAnalyzer"],
+        );
+        bench.edit(
+            root,
+            "Lib/Cleaner.cs",
+            "File.Delete(path);",
+            "GC.KeepAlive(path + 1);",
+        );
         has(&bench.after_body_edit(root).0, &["CA1859"], &["CA5360"]);
 
         // Новый процесс пишет созданный файл в другом порядке, и это не повод считать всё заново.
         assert!(bench.sfah(root, &["stop"]).status().unwrap().success());
         bench.edit(root, "Lib/Small.One.cs", "=> 1;", "=> 2;");
         let (output, _) = bench.after_body_edit(root);
-        has(&output, &["Lib/Small.One.cs(1,", "Lib/Small.Two.cs(1,", "CA1859"], &["CA5360"]);
+        has(
+            &output,
+            &["Lib/Small.One.cs(1,", "Lib/Small.Two.cs(1,", "CA1859"],
+            &["CA5360"],
+        );
 
         // Настройка расширяет CA1859 до видных членов: их называют и другие файлы.
-        bench.edit(root, ".editorconfig", "[*.cs]", "[*.cs]\ndotnet_code_quality.api_surface = all");
+        bench.edit(
+            root,
+            ".editorconfig",
+            "[*.cs]",
+            "[*.cs]\ndotnet_code_quality.api_surface = all",
+        );
         bench.same_as_build(root);
         bench.edit(root, "Lib/Small.One.cs", "=> 2;", "=> 3;");
-        has(&bench.after_body_edit(root).1, &["UseConcreteTypeAnalyzer"], &[]);
+        has(
+            &bench.after_body_edit(root).1,
+            &["UseConcreteTypeAnalyzer"],
+            &[],
+        );
     });
 }
