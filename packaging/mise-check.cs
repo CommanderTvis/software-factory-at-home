@@ -52,8 +52,8 @@ return Host.Script(() =>
         // Настоящий dotnet без mise в PATH: это то, что получил бы пользователь без sfah.
         var plain = Substitute.Clean(home, $"{sdk}:{Substitute.SystemPath}");
         // Первый запуск dotnet в домашней папке печатает приветствие: пусть оно уйдёт до сравнения. Restore обе стороны делает стоковый dotnet.
-        Probe.Run(dotnet, ["restore"], stock, plain, seconds: 900).Require();
-        Probe.Run(dotnet, ["restore"], served, plain, seconds: 900).Require();
+        Substitute.Warm(dotnet, stock, plain);
+        Substitute.Warm(dotnet, served, plain);
 
         // Запуск через подмену должен добавить строку в журнал, и только с sfah. Без этого тихий откат на стоковую сборку не виден.
         Answer Through(string label, Func<Answer> run)

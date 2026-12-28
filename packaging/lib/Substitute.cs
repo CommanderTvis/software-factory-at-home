@@ -57,6 +57,25 @@ internal static class Substitute
             throw new Refusal($"install.sh не установил sfah: {answer.Text}");
     }
 
+    /// <summary>
+    /// Первый запуск dotnet в новой домашней папке печатает приветствие, и бывает, что он выходит с кодом 1, не сделав своего дела
+    /// (проверено со стоковым SDK 11.0.101 без sfah: 1 из 4 новых домашних папок). Поэтому первый запуск идёт на --version, а restore
+    /// повторяется один раз.
+    /// </summary>
+    public static void Warm(string dotnet, string directory, (string Name, string? Value)[] environment)
+    {
+        Probe.Run(dotnet, ["--version"], directory, environment);
+        for (var attempt = 1; ; attempt++)
+        {
+            var answer = Probe.Run(dotnet, ["restore"], directory, environment, seconds: 900);
+            if (answer.Code == 0 || attempt == 2)
+            {
+                answer.Require();
+                return;
+            }
+        }
+    }
+
     /// <summary>Строки, которые зависят от времени, пути и порядка загрузки. Они не сравниваются.</summary>
     public static string Normalize(string text, params string[] trees)
     {

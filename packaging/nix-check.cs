@@ -42,14 +42,16 @@ return Host.Script(() =>
             locking.AddRange(["--override-input", "sfah/" + input, "tarball+file://" + archive]);
         Probe.Run(nix, locking, project, clean, seconds: 1200).Require();
 
+        // Первый вход в окружение строит его и пишет сообщения nix в вывод: пусть это уйдёт до сравнения, как первый запуск dotnet.
+        Probe.Run(nix, ["develop", "--command", "true"], project, clean, seconds: 1200).Require();
         // Стоковый SDK из того же nixpkgs: пакет dotnet примера, без sfah в PATH.
         // Вывод и ошибки приходят вместе, поэтому берётся строка с путём из хранилища.
         var sdk = Probe.Run(nix, ["build", "--no-link", "--print-out-paths", ".#dotnet"], project, clean, seconds: 1200).Require().Split('\n').Last(line => line.StartsWith("/nix/store/", StringComparison.Ordinal)).Trim();
         var dotnet = Path.Combine(sdk, "bin", "dotnet");
         var plain = Substitute.Clean(home, $"{Path.Combine(sdk, "bin")}:{Substitute.SystemPath}");
         // Первый запуск печатает приветствие: пусть оно уйдёт до сравнения. Restore обе стороны делает стоковый dotnet.
-        Probe.Run(dotnet, ["restore"], stock, plain, seconds: 900).Require();
-        Probe.Run(dotnet, ["restore"], project, plain, seconds: 900).Require();
+        Substitute.Warm(dotnet, stock, plain);
+        Substitute.Warm(dotnet, project, plain);
 
         Answer Served(string label, Func<Answer> run)
         {
