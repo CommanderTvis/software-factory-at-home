@@ -76,6 +76,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             if (!value)
                 return;
             Arguments.DisplayLogo = false;
+            Arguments.ReportAnalyzer = StageTrace.IsOn;
             FileSystem = new DiscardedOutputs();
         }
     }
@@ -168,7 +169,21 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сколько файлов связано заново.</summary>
     public int Repeated { get; private set; }
 
-    public int Run(CancellationToken cancellationToken) => Run(_console, cancellationToken);
+    public int Run(CancellationToken cancellationToken)
+    {
+        var exitCode = Run(_console, cancellationToken);
+        if (Analyzes && StageTrace.IsOn)
+        {
+            // Таблица времени идёт последней и нужна только записи стадий.
+            var text = _console.ToString();
+            if (text.IndexOf(CodeAnalysisResources.MultithreadedAnalyzerExecutionNote, StringComparison.Ordinal) is >= 0 and var at)
+            {
+                Trace?.Analyzers(text[at..]);
+                _console.GetStringBuilder().Length = at;
+            }
+        }
+        return exitCode;
+    }
 
     public override Func<string, MetadataReferenceProperties, PortableExecutableReference> GetMetadataProvider() =>
         _metadata ?? base.GetMetadataProvider();
@@ -388,8 +403,35 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     protected override void OnCompilationSucceeded(
         Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
-        ImmutableArray<AdditionalText> additionalTexts, object? cacheState, CancellationToken cancellationToken) =>
+        ImmutableArray<AdditionalText> additionalTexts, object? cacheState, CancellationToken cancellationToken)
+    {
         Compiled?.Invoke((CSharpCompilation)compilation, Arguments.SourceFiles.Length);
+        if (Analyzes && StageTrace.IsOn)
+            TraceKinds((CSharpCompilation)compilation, analyzers, additionalTexts, cancellationToken);
+    }
+
+    /// <summary>Какие действия регистрирует каждый анализатор: от этого зависит, что можно не повторять.</summary>
+    private void TraceKinds(
+        CSharpCompilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<AdditionalText> additionalTexts, CancellationToken cancellationToken)
+    {
+        var bag = DiagnosticBag.GetInstance();
+        AnalyzerConfigSet? configs = null;
+        if (!Arguments.AnalyzerConfigPaths.IsEmpty)
+            TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, bag, out configs);
+        var generated = compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length).ToImmutableArray();
+        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, compilation.RemoveSyntaxTrees(generated), _sourceOptions);
+        if (configs is not null)
+            options = UpdateAnalyzerConfigOptionsProvider(options, generated, [.. generated.Select(tree => configs.GetOptionsForSourcePath(tree.FilePath))]);
+        bag.Free();
+        var plain = (CSharpCompilation)compilation.WithSemanticModelProvider(null).WithEventQueue(null);
+        var with = new CompilationWithAnalyzers(plain, analyzers, new CompilationWithAnalyzersOptions(
+            CreateAnalyzerOptions(additionalTexts, options), onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: true));
+        foreach (var analyzer in analyzers)
+        {
+            var info = with.GetAnalyzerTelemetryInfoAsync(analyzer, cancellationToken).GetAwaiter().GetResult();
+            Trace?.Kinds(analyzer.GetType().FullName!, info);
+        }
+    }
 
     /// <summary>
     /// Вместе с подавителями Roslyn запускает фоновый обход всей компиляции. csc завершается и обрывает его, а воркер живёт дальше:

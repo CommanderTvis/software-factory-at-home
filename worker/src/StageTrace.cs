@@ -44,6 +44,29 @@ internal sealed class StageTrace
             Write("generator", _project, generator.Generator.GetGeneratorType().FullName ?? "", Number(generator.ElapsedTime.TotalMilliseconds));
     }
 
+    /// <summary>Сколько работал каждый анализатор проекта, сумма по потокам. Это таблица, которую csc печатает с <c>/reportanalyzer</c>.</summary>
+    public void Analyzers(string report)
+    {
+        foreach (var line in report.Split('\n'))
+        {
+            // Строка анализатора: секунды, проценты, имя и коды в скобках. У строки сборки отступ перед именем меньше.
+            var parts = line.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 3 && line.TrimEnd().EndsWith(')') && double.TryParse(parts[0].TrimStart('<'), CultureInfo.CurrentCulture, out var seconds))
+                Write("analyzer", _project, parts[2].Trim(), Number(seconds * 1000));
+        }
+    }
+
+    /// <summary>Действия анализатора, которых у него больше нуля.</summary>
+    public void Kinds(string analyzer, Microsoft.CodeAnalysis.Diagnostics.Telemetry.AnalyzerTelemetryInfo info) =>
+        Write("kinds", _project, analyzer, string.Join(',', new[]
+        {
+            ("start", info.CompilationStartActionsCount), ("end", info.CompilationEndActionsCount), ("compilation", info.CompilationActionsCount),
+            ("symbolstart", info.SymbolStartActionsCount), ("additional", info.AdditionalFileActionsCount), ("model", info.SemanticModelActionsCount),
+            ("tree", info.SyntaxTreeActionsCount), ("symbol", info.SymbolActionsCount), ("node", info.SyntaxNodeActionsCount),
+            ("operation", info.OperationActionsCount + info.OperationBlockActionsCount + info.OperationBlockStartActionsCount),
+            ("block", info.CodeBlockActionsCount + info.CodeBlockStartActionsCount), ("serial", info.Concurrent ? 0 : 1),
+        }.Where(pair => pair.Item2 > 0).Select(pair => $"{pair.Item1}={pair.Item2}")));
+
     /// <summary>Событие запроса: начало с графом проектов или конец. Последними идут паузы мусорщика, число сборок мусора второго и нулевого поколения и работа JIT: миллисекунды и методы.</summary>
     public static void Note(string kind, params string[] values)
     {

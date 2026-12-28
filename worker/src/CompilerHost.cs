@@ -475,7 +475,7 @@ internal sealed class CompilerHost
             args, new BuildPaths(_roslyn, request.Cwd, _roslyn, request.TempDir), request.LibDir, loader,
             own is not null ? own.GetReference : (path, properties) => _metadata.GetReference(path, properties, path), check: false, request.Root)
         {
-            Trees = request.NoCache ? null : _trees, Analyzes = true, Cores = _slots.Cores, Compiled = (compilation, _) => compiled = compilation,
+            Trees = request.NoCache ? null : _trees, Analyzes = true, Trace = trace, Cores = _slots.Cores, Compiled = (compilation, _) => compiled = compilation,
         };
         var exitCode = compiler.Run(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
