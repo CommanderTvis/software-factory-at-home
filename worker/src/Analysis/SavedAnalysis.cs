@@ -18,6 +18,12 @@ internal enum Scope
     /// <summary>Действия в конце компиляции нет: ответ о файле зависит от него самого, от объявлений и от прочитанных файлов.</summary>
     Files,
 
+    /// <summary>В конце сообщает только о том, что другие файлы назвать не могут. См. <see cref="Reviewed"/>.</summary>
+    Closed,
+
+    /// <summary>Сообщить не о чем, пока в проекте нет нужных анализатору имён. См. <see cref="Reviewed"/>.</summary>
+    Quiet,
+
     /// <summary>Действие в конце есть, но до него анализатор видел одни символы. Правка тел меняет ответ, только если он читал сами файлы.</summary>
     Symbols,
 
@@ -45,16 +51,28 @@ internal sealed record SavedReport(
 /// <param name="Texts">Хеши текстов по порядку файлов.</param>
 internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, SavedDescriptor[] Descriptors, SavedReport[] Reports)
 {
+    /// <summary>Порядок объявлений в созданных файлах, по номерам файлов.</summary>
+    public Dictionary<int, GeneratedLayout> Layouts { get; init; } = [];
+
     /// <summary>
-    /// Действия в конце компиляции, которые ничего не берут из тел. Проверено по исходникам этих сборок, поэтому названа сама сборка:
-    /// у другой версии анализатор считается обычным. Коммит github.com/dotnet/dotnet записан в версии сборки.
-    /// CA1418 в конце смотрит только атрибуты сборки, а список платформ получает в начале.
+    /// Компиляция, где объявления созданных файлов стоят так же, как в сохранённой. null, если вернуть порядок нельзя или в таком файле
+    /// есть сообщение: его место зависело бы от порядка.
     /// </summary>
-    private static readonly HashSet<(string Type, string Commit)> s_harmlessEnds =
-    [
-        ("Microsoft.NetCore.Analyzers.InteropServices.UseValidPlatformString", "2ab2854867733112c84ac12c4273d7970ac3afdf"),
-        ("Microsoft.NetCore.Analyzers.InteropServices.UseValidPlatformString", "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f"),
-    ];
+    public CSharpCompilation? Arrange(CSharpCompilation compilation)
+    {
+        var trees = compilation.SyntaxTrees;
+        foreach (var (index, layout) in Layouts)
+        {
+            if (layout.Restore(trees[index]) is not { } arranged)
+                return null;
+            if (arranged == trees[index])
+                continue;
+            if (Reports.Any(report => report.More.Append(report.Place).Any(place => place.Tree == index)))
+                return null;
+            compilation = compilation.ReplaceSyntaxTree(trees[index], arranged);
+        }
+        return compilation;
+    }
 
     /// <summary>
     /// Прочитанное в этом процессе. Статическая память анализатора переживает проверку, и файл с тем же текстом он второй раз не прочитает,
@@ -64,33 +82,30 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
 
     public static string HashOf(SyntaxTree tree) => Convert.ToHexString(tree.GetText().GetContentHash().AsSpan());
 
-    public static bool IsHarmless(DiagnosticAnalyzer analyzer) =>
-        analyzer.GetType().Assembly is { } assembly && assembly.GetName().Name == "Microsoft.CodeAnalysis.NetAnalyzers"
-        && assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+') is [_, var commit]
-        && s_harmlessEnds.Contains((analyzer.GetType().FullName!, commit));
-
     /// <summary>Запись полного прохода или null, если по нему нельзя судить: анализатор упал или сообщил о том, что не записать.</summary>
-    public static SavedAnalysis? Take(AnalyzerWatch watch, IReadOnlyDictionary<SyntaxTree, int> trees, ImmutableArray<DiagnosticAnalyzer> analyzers, CancellationToken cancellationToken)
+    public static SavedAnalysis? Take(AnalyzerWatch watch, IReadOnlyDictionary<SyntaxTree, int> trees, ImmutableArray<DiagnosticAnalyzer> analyzers, bool hasApiSurface, CancellationToken cancellationToken)
     {
         if (!watch.HasCompleted || watch.HasFailed || watch.Driver is not { } driver)
             return null;
         var compilation = driver.Analyzed;
         var scope = AnalysisScope.CreateForBatchCompile(compilation, [], analyzers);
-        var scopes = analyzers.Select(analyzer => ScopeOf(analyzer, driver, compilation, scope, cancellationToken)).ToArray();
+        var scopes = analyzers.Select(analyzer => ScopeOf(analyzer, driver, compilation, scope, hasApiSurface, cancellationToken)).ToArray();
         var texts = new string[trees.Count];
         foreach (var (tree, index) in trees)
             texts[index] = HashOf(tree);
         return Combine(watch, trees, analyzers, scopes, texts, (CSharpCompilation)compilation, old: null, redone: null, isWhole: static _ => true);
     }
 
-    private static Scope ScopeOf(DiagnosticAnalyzer analyzer, AnalyzerDriver driver, Compilation compilation, AnalysisScope scope, CancellationToken cancellationToken)
+    private static Scope ScopeOf(DiagnosticAnalyzer analyzer, AnalyzerDriver driver, Compilation compilation, AnalysisScope scope, bool hasApiSurface, CancellationToken cancellationToken)
     {
         if (analyzer is DiagnosticSuppressor || !driver.Running.Contains(analyzer))
             return Scope.Nothing;
+        if (Reviewed.ScopeOf(analyzer, (CSharpCompilation)compilation, hasApiSurface) is { } reviewed)
+            return reviewed;
         var actions = driver.GetAnalyzerActionCountsAsync(analyzer, compilation.Options, scope, cancellationToken).GetAwaiter().GetResult();
         if (driver.StartsNamespaces(analyzer))
             return Scope.Everything;
-        if (actions.CompilationEndActionsCount == 0 || IsHarmless(analyzer))
+        if (actions.CompilationEndActionsCount == 0)
             return Scope.Files;
         return actions.SymbolStartActionsCount + actions.SyntaxTreeActionsCount + actions.AdditionalFileActionsCount + actions.SemanticModelActionsCount
             + actions.SyntaxNodeActionsCount + actions.CodeBlockStartActionsCount + actions.CodeBlockActionsCount + actions.CodeBlockEndActionsCount
@@ -99,22 +114,26 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
     }
 
     /// <summary>Что повторить, если изменились эти файлы, а скелеты у всех прежние.</summary>
-    /// <returns>Анализаторы, которым нужны все файлы, и те, которым хватит изменённых.</returns>
-    public (ImmutableArray<int> Whole, ImmutableArray<int> Partial) Plan(IReadOnlySet<int> changed)
+    /// <param name="staysQuiet">Нечего ли по-прежнему сообщать анализатору с этим номером.</param>
+    /// <returns>Анализаторы, которым нужны все файлы; те, которым хватит изменённых; и те, которым нужно ещё и действие в конце.</returns>
+    public (ImmutableArray<int> Whole, ImmutableArray<int> Partial, ImmutableArray<int> Closed) Plan(IReadOnlySet<int> changed, Func<int, bool> staysQuiet)
     {
         var whole = ImmutableArray.CreateBuilder<int>();
         var partial = ImmutableArray.CreateBuilder<int>();
+        var closed = ImmutableArray.CreateBuilder<int>();
         for (var index = 0; index < Analyzers.Length; index++)
         {
             var analyzer = Analyzers[index];
-            if (analyzer.Scope == Scope.Nothing)
+            if (analyzer.Scope == Scope.Nothing || (analyzer.Scope == Scope.Quiet && staysQuiet(index)))
                 continue;
-            if (analyzer.Scope == Scope.Everything || analyzer.Reads.Any(tree => tree == AnalyzerWatch.AllTrees || changed.Contains(tree)))
+            if (analyzer.Scope is Scope.Everything or Scope.Quiet || analyzer.Reads.Any(tree => tree == AnalyzerWatch.AllTrees || changed.Contains(tree)))
                 whole.Add(index);
             else if (analyzer.Scope == Scope.Files)
                 partial.Add(index);
+            else if (analyzer.Scope == Scope.Closed)
+                closed.Add(index);
         }
-        return (whole.ToImmutable(), partial.ToImmutable());
+        return (whole.ToImmutable(), partial.ToImmutable(), closed.ToImmutable());
     }
 
     /// <param name="redone">Файлы, повторённые остальными анализаторами.</param>
@@ -122,7 +141,7 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
     public SavedAnalysis? Update(
         AnalyzerWatch watch, IReadOnlyDictionary<SyntaxTree, int> trees, ImmutableArray<DiagnosticAnalyzer> analyzers, string[] texts, CSharpCompilation compilation,
         IReadOnlySet<int> redone, Func<int, bool> isWhole) =>
-        watch.HasFailed ? null : Combine(watch, trees, analyzers, [.. Analyzers.Select(analyzer => analyzer.Scope)], texts, compilation, this, redone, isWhole);
+        watch.HasFailed ? null : Combine(watch, trees, analyzers, [.. Analyzers.Select((analyzer, index) => analyzer.Scope == Scope.Quiet && isWhole(index) ? Scope.Everything : analyzer.Scope)], texts, compilation, this, redone, isWhole);
 
     private static SavedAnalysis? Combine(
         AnalyzerWatch watch, IReadOnlyDictionary<SyntaxTree, int> trees, ImmutableArray<DiagnosticAnalyzer> analyzers, Scope[] scopes, string[] texts,
@@ -138,6 +157,7 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
             reads[index] = [.. old?.Analyzers[index].Reads ?? []];
             reads[index].UnionWith(scopes[index] switch
             {
+                _ when Reviewed.IgnoresPlaces(analyzers[index]) => [],
                 Scope.Files => watch.ForeignReads(analyzers[index]),
                 Scope.Symbols => watch.AllReads(analyzers[index]),
                 _ => [],
@@ -147,7 +167,7 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
         var reports = new List<SavedReport>();
         foreach (var report in old?.Reports ?? [])
         {
-            if (!isWhole(report.Analyzer) && !(scopes[report.Analyzer] == Scope.Files && report.Files.Any(redone!.Contains)))
+            if (!isWhole(report.Analyzer) && !(scopes[report.Analyzer] is Scope.Files or Scope.Closed && report.Files.Any(redone!.Contains)))
                 reports.Add(report);
         }
         var suppressions = new SuppressMessageAttributeState(compilation);
@@ -159,14 +179,16 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
                 return null;
             if (diagnostic.IsSuppressed || suppressions.ApplySourceSuppressions(diagnostic).IsSuppressed || !seen.Add(diagnostic))
                 continue;
+            if (SavePlace(diagnostic.Location, trees) is not { } place)
+                return null;
             int[] files = subject switch
             {
                 SyntaxTree tree when trees.TryGetValue(tree, out var number) => [number],
                 ISymbol symbol => [.. symbol.DeclaringSyntaxReferences.Select(part => part.SyntaxTree).Distinct().Select(tree => trees[tree]).Order()],
+                // Действие в конце: повторится вместе с файлом, о котором сообщило.
+                _ when scopes[index] == Scope.Closed && place.Tree is { } number => [number],
                 _ => [],
             };
-            if (SavePlace(diagnostic.Location, trees) is not { } place)
-                return null;
             var more = diagnostic.AdditionalLocations.Select(location => SavePlace(location, trees)).ToArray();
             if (more.Contains(null))
                 return null;
@@ -199,7 +221,7 @@ internal sealed record SavedAnalysis(string[] Texts, SavedAnalyzer[] Analyzers, 
     {
         for (var index = 0; index < reads.Length; index++)
         {
-            if (scopes[index] is not (Scope.Files or Scope.Symbols))
+            if (scopes[index] is not (Scope.Files or Scope.Symbols) || Reviewed.IgnoresPlaces(analyzers[index]))
                 continue;
             var name = analyzers[index].GetType().FullName + " " + analyzers[index].GetType().Module.ModuleVersionId;
             foreach (var tree in reads[index].Where(tree => tree >= 0))

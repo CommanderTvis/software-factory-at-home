@@ -15,7 +15,7 @@ namespace Sfah.Analysis;
 internal sealed class AnalysisCache(string directory, Later later)
 {
     // Меняется вместе с форматом записи.
-    private const string Format = "1";
+    private const string Format = "2";
     private const int Capacity = 256;
 
     private readonly Lock _guard = new();
@@ -40,12 +40,13 @@ internal sealed class AnalysisCache(string directory, Later later)
         /// <summary>Есть ли что искать. Без этого не стоит и запускать генераторы ради ключа.</summary>
         public bool IsKnown => owner.Contains(inputs);
 
-        public SavedAnalysis? Find(ImmutableArray<SyntaxTree> trees, CancellationToken cancellationToken) =>
-            owner.Read(KeyOf(trees, cancellationToken)) is { } saved && saved.Texts.Length == trees.Length
+        /// <param name="sources">Сколько файлов написал автор. За ними идут созданные.</param>
+        public SavedAnalysis? Find(ImmutableArray<SyntaxTree> trees, int sources, CancellationToken cancellationToken) =>
+            owner.Read(KeyOf(trees, sources, cancellationToken)) is { } saved && saved.Texts.Length == trees.Length
                 ? saved.Move(text => WorktreeFiles.Move(text, ResultCache.RootMark, root)) : null;
 
         /// <returns>Верен ли этот ответ для этого worktree. Записать его на диск может и не получиться.</returns>
-        public bool Store(SavedAnalysis saved, ImmutableArray<SyntaxTree> trees, CSharpCompilation compilation, CancellationToken cancellationToken)
+        public bool Store(SavedAnalysis saved, ImmutableArray<SyntaxTree> trees, int sources, CSharpCompilation compilation, CancellationToken cancellationToken)
         {
             if (isObserved(compilation) || hasMoved())
                 return false;
@@ -54,13 +55,18 @@ internal sealed class AnalysisCache(string directory, Later later)
             if (saved.Reports.Any(report => report.Message.Contains(ResultCache.RootMark, StringComparison.Ordinal))
                 || !portable.Move(text => WorktreeFiles.Move(text, ResultCache.RootMark, root)).Reports.Select(report => report.Message).SequenceEqual(saved.Reports.Select(report => report.Message)))
                 return true;
-            owner.Write(inputs, KeyOf(trees, cancellationToken), portable);
+            owner.Write(inputs, KeyOf(trees, sources, cancellationToken), portable with { Layouts = LayoutsOf(trees, sources) });
             return true;
         }
 
-        private string KeyOf(ImmutableArray<SyntaxTree> trees, CancellationToken cancellationToken)
+        private static Dictionary<int, GeneratedLayout> LayoutsOf(ImmutableArray<SyntaxTree> trees, int sources) =>
+            Enumerable.Range(sources, trees.Length - sources).Select(index => (index, Layout: GeneratedLayout.Of(trees[index]))).Where(pair => pair.Layout is not null)
+                .ToDictionary(pair => pair.index, pair => pair.Layout!);
+
+        private string KeyOf(ImmutableArray<SyntaxTree> trees, int sources, CancellationToken cancellationToken)
         {
-            var skeletons = trees.AsParallel().AsOrdered().WithCancellation(cancellationToken).Select(tree => Convert.ToHexString(Skeleton.Hash(tree, cancellationToken))).ToArray();
+            var skeletons = trees.AsParallel().AsOrdered().WithCancellation(cancellationToken).Select((tree, index) =>
+                Convert.ToHexString((index >= sources ? GeneratedLayout.Hash(tree) : null) ?? Skeleton.Hash(tree, cancellationToken))).ToArray();
             return Digest(trees.Select((tree, index) => WorktreeFiles.Move(tree.FilePath, root, ResultCache.RootMark) + "\n" + skeletons[index]).Prepend(inputs));
         }
     }

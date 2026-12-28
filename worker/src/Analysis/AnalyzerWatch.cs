@@ -132,7 +132,9 @@ internal sealed class AnalyzerWatch(IReadOnlyDictionary<SyntaxTree, int> trees, 
                 // Место готового сообщения проверяют сам драйвер и подавление из исходников. Его учитывает SavedAnalysis.
                 || outer == typeof(AnalyzerDriver) || outer == typeof(SuppressMessageAttributeState)
                 || outer == typeof(ClsComplianceChecker) || outer == typeof(DocumentationCommentCompiler) || outer == typeof(DiagnosticAnalysisContextHelpers)
-                || outer.Name == "CSharpOperationFactory")
+                || outer.Name == "CSharpOperationFactory"
+                // Таблицу объявлений строит тот, кто первым спросил о любом типе. Анализатору она не видна.
+                || outer == typeof(DeclarationTreeBuilder) || outer == typeof(DeclarationTable))
                 return Caller.Compiler;
         }
         return Caller.Unclear;

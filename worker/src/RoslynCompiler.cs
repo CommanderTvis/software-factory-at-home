@@ -447,7 +447,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Подавители остаются: их решение нужно предупреждениям компилятора.</summary>
     protected override ImmutableArray<DiagnosticAnalyzer> SelectAnalyzers(Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers)
     {
-        if (Analyzes || Analysis is not { IsKnown: true } analysis || !_isPlain || !Covers(analysis.Find([.. compilation.SyntaxTrees], CancellationToken.None), analyzers))
+        if (Analyzes || Analysis is not { IsKnown: true } analysis || !_isPlain || !Covers(analysis.Find([.. compilation.SyntaxTrees], Arguments.SourceFiles.Length, CancellationToken.None), analyzers))
             return analyzers;
         Deferred = new GeneratedFiles([.. compilation.SyntaxTrees.Skip(Arguments.SourceFiles.Length)], []);
         return analyzers.WhereAsArray(analyzer => analyzer is DiagnosticSuppressor);
@@ -475,10 +475,23 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (StageTrace.IsOn)
             TraceKinds(driver, cancellationToken);
         var trees = driver.Analyzed.SyntaxTrees.ToImmutableArray();
-        if (SavedAnalysis.Take(watch, AnalysisCache.Number(trees), _watched, cancellationToken) is { } saved)
-            Analysis!.Store(saved, trees, (CSharpCompilation)driver.Analyzed, cancellationToken);
+        if (SavedAnalysis.Take(watch, AnalysisCache.Number(trees), _watched, HasApiSurface(), cancellationToken) is { } saved)
+            Analysis!.Store(saved, trees, Arguments.SourceFiles.Length, (CSharpCompilation)driver.Analyzed, cancellationToken);
         watch.Dispose();
         Trace?.Mark("analysis saved");
+    }
+
+    /// <summary>Настройка api_surface расширяет круг членов, о которых сообщают правила CA. Непрочитанный файл считается таким, где она есть.</summary>
+    private bool HasApiSurface()
+    {
+        try
+        {
+            return Arguments.AnalyzerConfigPaths.Any(path => File.ReadAllText(path).Contains("api_surface", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     private int? Reanalyze(
@@ -493,9 +506,10 @@ internal sealed class RoslynCompiler : CSharpCompiler
         // Ошибки разбора останавливают csc до анализаторов.
         if (trees.Any(tree => RootTrees.Green(tree).ContainsDiagnostics && tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
             return null;
-        var saved = analysis.Find(trees, cancellationToken);
-        if (!Covers(saved, analyzers))
+        var saved = analysis.Find(trees, Arguments.SourceFiles.Length, cancellationToken);
+        if (!Covers(saved, analyzers) || saved.Arrange(final) is not { } arranged)
             return null;
+        (final, trees) = (arranged, arranged.SyntaxTrees);
         string[] texts = [.. trees.AsParallel().AsOrdered().Select(SavedAnalysis.HashOf)];
         var numbers = AnalysisCache.Number(trees);
         var changed = trees.Where((_, index) => texts[index] != saved.Texts[index]).ToList();
@@ -503,14 +517,15 @@ internal sealed class RoslynCompiler : CSharpCompiler
         var options = OptionsFor(input, final, additionalTexts);
         if (changed.Count > 0)
         {
-            var (whole, partial) = saved.Plan(changed.Select(tree => numbers[tree]).ToHashSet());
+            var (whole, partial, closed) = saved.Plan(changed.Select(tree => numbers[tree]).ToHashSet(), index => Reviewed.StaysQuiet(analyzers[index], changed));
             var redone = PartialAnalysis.WithParts(final, changed);
             using var watch = new AnalyzerWatch(numbers, analyzer => analyzers.IndexOf(analyzer) is var index && saved.Analyzers[index].Scope == Scope.Symbols);
             Trace?.Redone(whole.Select(index => saved.Analyzers[index].Name), redone.Count);
-            if (!PartialAnalysis.Run(final, options, watch, whole.SelectAsArray(index => analyzers[index]), partial.SelectAsArray(index => analyzers[index]), redone, Trace, cancellationToken))
+            if (!PartialAnalysis.Run(final, options, watch, whole.SelectAsArray(index => analyzers[index]), partial.SelectAsArray(index => analyzers[index]),
+                closed.SelectAsArray(index => analyzers[index]), redone, Trace, cancellationToken))
                 return null;
             var updated = saved.Update(watch, numbers, analyzers, texts, final, redone.Select(tree => numbers[tree]).ToHashSet(), whole.ToHashSet().Contains);
-            if (updated is null || !analysis.Store(updated, trees, final, cancellationToken))
+            if (updated is null || !analysis.Store(updated, trees, Arguments.SourceFiles.Length, final, cancellationToken))
                 return null;
             saved = updated;
             Trace?.Mark("analysis saved");

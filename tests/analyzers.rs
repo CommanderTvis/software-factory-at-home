@@ -571,3 +571,85 @@ fn declarations_crashes_and_restarts_do_not_lose_diagnostics() {
         );
     });
 }
+
+const REVIEWED: [(&str, &str); 6] = [
+    (
+        "Lib/Saved.cs",
+        "using System.Runtime.Serialization;\n\nnamespace Lib;\n\n[Serializable]\npublic class Saved\n{\n    public string Path { get; set; } = \"\";\n\n    [OnDeserialized]\n    private void After(StreamingContext context) => Cleaner.Clean(Path);\n}\n",
+    ),
+    (
+        "Lib/Cleaner.cs",
+        "namespace Lib;\n\npublic static class Cleaner\n{\n    public static void Clean(string path)\n    {\n        GC.KeepAlive(path);\n    }\n}\n",
+    ),
+    (
+        "Lib/Numbers.One.cs",
+        "namespace Lib;\n\npublic static partial class Numbers\n{\n    private static IList<int> Make() => new List<int> { 1 };\n\n    private static int Run(Func<IList<int>> make) => make().Count;\n}\n",
+    ),
+    (
+        "Lib/Numbers.Two.cs",
+        "namespace Lib;\n\npublic static partial class Numbers\n{\n    public static int Count()\n    {\n        return Make().Count + Run(() => new List<int>());\n    }\n}\n",
+    ),
+    (
+        "Lib/Small.One.cs",
+        "namespace small\n{\n    public class One\n    {\n        public static int Get() => 1;\n    }\n}\n",
+    ),
+    (
+        "Lib/Small.Two.cs",
+        "namespace small\n{\n    public class Two\n    {\n        public static int Get() => Made3.Made.Get();\n    }\n}\n\nnamespace Lib\n{\n    public class WantsShuffled;\n}\n",
+    ),
+];
+
+/// Без анализаторов, которым нужны все тела, повторяются только правленые файлы, в том числе для проверенных анализаторов из SDK.
+#[test]
+fn reviewed_analyzers_repeat_only_the_edited_file() {
+    Bench::each(|bench| {
+        let root = &bench.root;
+        for (file, text) in REVIEWED {
+            fs::write(root.join(file), text).unwrap();
+        }
+        // Итогу XX0003 нужны все тела.
+        bench.properties(root, "<NoWarn>$(NoWarn);XX0003</NoWarn>");
+        bench.edit(
+            root,
+            ".editorconfig",
+            "[*.cs]",
+            "[*.cs]\ndotnet_diagnostic.CA1859.severity = warning\ndotnet_diagnostic.CA5360.severity = warning",
+        );
+        let first = bench.same_as_build(root);
+        has(
+            &first,
+            &["Lib/Numbers.One.cs(5,", "CA1859", "Lib/Small.One.cs(1,", "Lib/Small.Two.cs(1,", "XX0009"],
+            &["CA5360"],
+        );
+
+        // Метод стал делегатом в другой части типа.
+        bench.edit(root, "Lib/Numbers.Two.cs", "Run(() => new List<int>())", "Run(Make)");
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["XX0009"], &["CA1859"]);
+        assert_eq!(whole, "");
+        bench.edit(root, "Lib/Numbers.Two.cs", "Run(Make)", "1");
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["Lib/Numbers.One.cs(5,", "CA1859"], &[]);
+        assert_eq!(whole, "");
+
+        // Опасный вызов появляется за два файла от сообщения.
+        bench.edit(root, "Lib/Cleaner.cs", "GC.KeepAlive(path);", "File.Delete(path);");
+        let (output, whole) = bench.after_body_edit(root);
+        has(&output, &["Lib/Saved.cs", "CA5360"], &[]);
+        has(&whole, &["DoNotCallDangerousMethodsInDeserialization"], &["UseConcreteTypeAnalyzer"]);
+        bench.edit(root, "Lib/Cleaner.cs", "File.Delete(path);", "GC.KeepAlive(path + 1);");
+        has(&bench.after_body_edit(root).0, &["CA1859"], &["CA5360"]);
+
+        // Новый процесс пишет созданный файл в другом порядке, и это не повод считать всё заново.
+        assert!(bench.sfah(root, &["stop"]).status().unwrap().success());
+        bench.edit(root, "Lib/Small.One.cs", "=> 1;", "=> 2;");
+        let (output, _) = bench.after_body_edit(root);
+        has(&output, &["Lib/Small.One.cs(1,", "Lib/Small.Two.cs(1,", "CA1859"], &["CA5360"]);
+
+        // Настройка расширяет CA1859 до видных членов: их называют и другие файлы.
+        bench.edit(root, ".editorconfig", "[*.cs]", "[*.cs]\ndotnet_code_quality.api_surface = all");
+        bench.same_as_build(root);
+        bench.edit(root, "Lib/Small.One.cs", "=> 2;", "=> 3;");
+        has(&bench.after_body_edit(root).1, &["UseConcreteTypeAnalyzer"], &[]);
+    });
+}

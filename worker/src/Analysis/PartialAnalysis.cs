@@ -32,39 +32,46 @@ internal static class PartialAnalysis
 
     /// <param name="whole">Анализаторы, которым нужны все файлы.</param>
     /// <param name="partial">Анализаторы, которым хватит файлов из <paramref name="redone"/>.</param>
+    /// <param name="closed">То же, но с действием в конце компиляции.</param>
     /// <returns>Удался ли запуск. Если нет, ответ даёт полный проход csc.</returns>
     public static bool Run(
         CSharpCompilation compilation, AnalyzerOptions options, AnalyzerWatch watch, ImmutableArray<DiagnosticAnalyzer> whole, ImmutableArray<DiagnosticAnalyzer> partial,
-        IReadOnlySet<SyntaxTree> redone, Worker.StageTrace? trace, CancellationToken cancellationToken)
+        ImmutableArray<DiagnosticAnalyzer> closed, IReadOnlySet<SyntaxTree> redone, Worker.StageTrace? trace, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var own = (CSharpCompilation)compilation.WithSemanticModelProvider(CachingSemanticModelProvider.Instance).WithEventQueue(new AsyncQueue<CompilationEvent>());
-        var runs = new List<(AnalyzerDriver Driver, AsyncQueue<CompilationEvent> Events, bool IsWhole)>();
+        var runs = new List<(AnalyzerDriver Driver, AsyncQueue<CompilationEvent> Events, bool IsWhole, bool HasEnd)>();
         try
         {
             if (!whole.IsEmpty)
-                Start(whole, AnalysisScope.CreateForBatchCompile(own, options.GetAdditionalFiles(), whole), isWhole: true);
+                Start(whole, AnalysisScope.CreateForBatchCompile(own, options.GetAdditionalFiles(), whole), isWhole: true, hasEnd: true);
             if (!partial.IsEmpty)
-                Start(partial, AnalysisScope.CreateForTrees([.. own.SyntaxTrees.Where(redone.Contains)], partial), isWhole: false);
+                Start(partial, AnalysisScope.CreateForTrees([.. own.SyntaxTrees.Where(redone.Contains)], partial), isWhole: false, hasEnd: false);
+            if (!closed.IsEmpty)
+                Start(closed, AnalysisScope.CreateForTrees([.. own.SyntaxTrees.Where(redone.Contains)], closed), isWhole: false, hasEnd: true);
             var pump = Task.Run(Pump, CancellationToken.None);
 
-            own.GetDiagnostics(CompilationStage.Declare, includeEarlierStages: false, symbolFilter: null, cancellationToken);
-            trace?.Mark("analysis declare");
             if (whole.IsEmpty)
             {
-                // Событие о методе приходит вместе с его телом, поэтому тела нужны только у этих файлов.
+                // Символы, которые спросит анализатор, достроятся сами, а события нужны только об этих файлах.
+                Parallel.ForEach(redone, new ParallelOptions { CancellationToken = cancellationToken }, tree =>
+                    own.GetDiagnosticsForSyntaxTree(CompilationStage.Declare, tree, filterSpanWithinTree: null, includeEarlierStages: false, cancellationToken));
+                trace?.Mark("analysis declare");
+                // Событие о методе приходит вместе с его телом.
                 Parallel.ForEach(redone, new ParallelOptions { CancellationToken = cancellationToken }, tree =>
                     own.GetDiagnosticsForSyntaxTree(CompilationStage.Compile, tree, filterSpanWithinTree: null, includeEarlierStages: false, cancellationToken));
                 own.EventQueue!.TryComplete();
             }
             else
             {
+                own.GetDiagnostics(CompilationStage.Declare, includeEarlierStages: false, symbolFilter: null, cancellationToken);
+                trace?.Mark("analysis declare");
                 own.GetDiagnostics(CompilationStage.Compile, includeEarlierStages: false, symbolFilter: null, cancellationToken);
                 own.CompleteTrees(null);
             }
             trace?.Mark("analysis bodies");
             pump.GetAwaiter().GetResult();
-            foreach (var (driver, _, _) in runs)
+            foreach (var (driver, _, _, _) in runs)
                 Task.WhenAny(driver.WhenCompletedTask).Wait(CancellationToken.None);
             trace?.Mark("analysis rest");
             cancellationToken.ThrowIfCancellationRequested();
@@ -75,7 +82,7 @@ internal static class PartialAnalysis
             stop.Cancel();
         }
 
-        void Start(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalysisScope scope, bool isWhole)
+        void Start(ImmutableArray<DiagnosticAnalyzer> analyzers, AnalysisScope scope, bool isWhole, bool hasEnd)
         {
             // Настройки те же, что у csc: Info и Hidden в вывод сборки не попадают.
             var driver = own.CreateAnalyzerDriver(analyzers, new AnalyzerManager(analyzers), SeverityFilter.Hidden | SeverityFilter.Info);
@@ -85,7 +92,7 @@ internal static class PartialAnalysis
                 new AnalyzerDriver.CompilationData(own), scope, categorizeDiagnostics: false, trackSuppressedDiagnosticIds: false, stop.Token);
             var events = new AsyncQueue<CompilationEvent>();
             driver.AttachQueueAndStartProcessingEvents(events, scope, usingPrePopulatedEventQueue: false, stop.Token);
-            runs.Add((driver, events, isWhole));
+            runs.Add((driver, events, isWhole, hasEnd));
         }
 
         async Task Pump()
@@ -94,11 +101,16 @@ internal static class PartialAnalysis
             {
                 while (await own.EventQueue!.TryDequeueAsync(stop.Token).ConfigureAwait(false) is { HasValue: true, Value: var next })
                 {
-                    foreach (var (_, events, isWhole) in runs)
+                    foreach (var (_, events, isWhole, _) in runs)
                     {
                         if ((isWhole ? next : Narrow(next)) is { } needed)
                             events.TryEnqueue(needed);
                     }
+                }
+                foreach (var (_, events, isWhole, hasEnd) in runs)
+                {
+                    if (hasEnd && !isWhole)
+                        events.TryEnqueue(new CompilationCompletedEvent(own));
                 }
             }
             catch (Exception e) when (e is OperationCanceledException)

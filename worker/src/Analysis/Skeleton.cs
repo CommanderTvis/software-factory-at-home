@@ -22,6 +22,9 @@ internal static class Skeleton
     public static byte[] Hash(SyntaxTree tree, CancellationToken cancellationToken) =>
         s_hashes.GetValue(((CSharpSyntaxNode)tree.GetRoot(cancellationToken)).Green, static root => new Writer().Write(root));
 
+    /// <summary>Хеш скелета одного объявления.</summary>
+    public static byte[] HashOf(GreenNode declaration) => new Writer().Write(declaration);
+
     /// <summary>Лежит ли место внутри тела: объявленное там не видно ни одному другому файлу.</summary>
     public static bool IsInBody(SyntaxTree tree, TextSpan span)
     {
