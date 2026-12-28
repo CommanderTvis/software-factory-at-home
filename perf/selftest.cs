@@ -216,6 +216,10 @@ static (List<Run> A, List<Run> B) Pair(Tool toolA, string homeA, Tool toolB, str
             rowsA.Add(Runner.Attempt(g, round, labA, toolA, new Size("small", 10), baseline, isBaseline: false));
         }
     }
+    // Свои демоны остановить: иначе они остаются в памяти и шумят следующим замерам.
+    var size = new Size("small", 10);
+    Scenarios.Stop(toolA, Scenarios.WarmHome(labA, size), "perf-selftest-stop");
+    Scenarios.Stop(toolB, Scenarios.WarmHome(labB, size), "perf-selftest-stop");
     return (rowsA, rowsB);
 }
 
