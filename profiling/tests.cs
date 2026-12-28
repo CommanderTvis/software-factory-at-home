@@ -1,6 +1,7 @@
 #!/usr/bin/env dotnet
 // Сколько времени, процессора и памяти стоит шаг агента «правка, сборка, один тест» на nopCommerce: dotnet test, dotnet build и затем
-// dotnet test --no-build, dotnet test после sfah link и sfah test. Меряется вся команда со всеми её процессами.
+// dotnet test --no-build, dotnet test после sfah link, sfah test и dotnet test, когда под именем dotnet стоит sfah и собирает его движок.
+// Меряется вся команда со всеми её процессами.
 //
 //   mise run profile:tests                                   5 кругов
 //   mise run profile:tests -- --runs 1 [--ways sfah-test]    пробный прогон, он ложится рядом с окончательными данными
@@ -88,7 +89,7 @@ internal static class Rounds
     /// <summary>Меньше кругов — пробный прогон, так он и назван в паспорте.</summary>
     public const int Final = 5;
 
-    public static readonly string[] Ways = ["dotnet-test", "dotnet-build-test", "sfah-link", "sfah-test"];
+    public static readonly string[] Ways = ["dotnet-test", "dotnet-build-test", "sfah-link", "sfah-test", "sfah-dotnet"];
 
     /// <summary>Те же шаги, что в profiling/solution, и новый открытый метод в нижнем проекте.</summary>
     public static readonly string[] Steps = ["first", "second", "second-again", "second-public", "both", "both-again"];
@@ -120,6 +121,13 @@ internal static class Rounds
     // sfah link пишет импорт в папку расширений MSBuild. Здесь она своя, поэтому прочие способы и настройки пользователя его не видят.
     private static readonly (string, string)[] s_linked = [.. s_settings, ("XDG_DATA_HOME", Home + "/data")];
 
+    private static readonly string s_front = Path.Combine(s_base, "front");
+
+    // Настоящий dotnet остаётся в PATH следом: тесты запускает он.
+    private static (string, string)[] Front(int agent) => [.. s_settings, ("PATH", $"{s_front}:{Environment.GetEnvironmentVariable("PATH")}"), ("SFAH_BUILD_LOG", LogOf(agent))];
+
+    private static string LogOf(int agent) => Path.Combine(s_base, $"front{agent}.log");
+
     private static string FileOf(string way, int run) => Path.Combine(s_base, "runs", way, $"run{run}.json");
 
     /// <summary>Все круги должны идти на одном закоммиченном коде.</summary>
@@ -145,6 +153,9 @@ internal static class Rounds
         Toolchain.Checkout(s_trees[0], Project.Url, Project.Commit);
         if (!Directory.Exists(s_trees[1]))
             Shell.Run("git", ["-C", s_trees[0], "worktree", "add", "-q", "--detach", s_trees[1]]);
+        Shell.Delete(s_front);
+        Directory.CreateDirectory(s_front);
+        File.CreateSymbolicLink(Path.Combine(s_front, "dotnet"), s_sfah);
     }
 
     /// <summary>Подряд: первое дерево с нуля, второе, второе после правки метода и после открытого метода внизу. Затем с нуля оба сразу и оба после правок.</summary>
@@ -164,7 +175,7 @@ internal static class Rounds
 
     private static void Series(string way, Round round, (string Step, int[] Agents, Action? Edit)[] steps)
     {
-        if (Proc.All().Where(pid => Proc.Command(pid).Any(a => a.Contains("VBCSCompiler") || a.Contains("nodemode:") || a.Contains("sfah-worker-roslyn"))).ToArray() is { Length: > 0 } busy)
+        if (Proc.All().Where(pid => Proc.Command(pid).Any(a => a.Contains("VBCSCompiler") || a.Contains("nodemode:") || a.Contains("sfah-worker-roslyn") || a.Contains("sfah-engine"))).ToArray() is { Length: > 0 } busy)
             throw new Refusal($"работают серверы сборки: {string.Join(", ", busy)}");
         foreach (var tree in s_trees)
         {
@@ -216,6 +227,15 @@ internal static class Rounds
                 var built = Clock.Now;
                 Check(Command(s_settings, "dotnet", "test", Target, "--no-build", "--filter", Filter));
                 return new Parts(step, agent, Clock.Now - start, built - start, Clock.Now - built, true);
+            case "sfah-dotnet":
+                File.Delete(LogOf(agent));
+                Check(Command(Front(agent), "dotnet", "test", Target, "--filter", Filter));
+                var whole = Clock.Now - start;
+                // Строка журнала: команда, папка и кто собирал, у движка ещё и миллисекунды.
+                var log = File.ReadLines(LogOf(agent)).Last().Split('\t');
+                var at = Array.IndexOf(log, "engine");
+                double? inside = at >= 0 ? Numbers.Parse(log[at + 1]) / 1000 : null;
+                return new Parts(step, agent, whole, inside, whole - inside, at < 0);
             default:
                 var output = Command(s_settings, s_sfah, "test", Target, "--filter", Filter, "--deadline", "240");
                 var seconds = Clock.Now - start;

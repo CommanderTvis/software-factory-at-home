@@ -295,6 +295,9 @@ internal static partial class MovedImage
             var section = index == textIndex ? text : image.AsSpan(old.PointerToRawData, old.VirtualSize).ToArray();
             if (old.Name == ".rsrc")
             {
+                // Описание версии повторяет строки атрибутов, и перед каждой стоит её длина. Собрать его заново умеет только компилятор.
+                if (changes.From.Folders.Except(changes.To.Folders).Any(folder => CountOf(section, folder) > 0))
+                    throw new NotMovableException("путь worktree в описании версии");
                 if (changes.From.Commit != changes.To.Commit)
                     Replace(section, Encoding.Unicode.GetBytes(changes.From.Commit), Encoding.Unicode.GetBytes(changes.To.Commit));
                 MoveResources(section, 0, nextAddress - old.VirtualAddress);
@@ -415,6 +418,30 @@ internal static partial class MovedImage
         using var pe = new PEReader(File.OpenRead(path));
         var reader = pe.GetMetadataReader();
         return new ReferenceStamp(pe.PEHeaders.CoffHeader.TimeDateStamp, pe.PEHeaders.PEHeader!.SizeOfImage, reader.GetGuid(reader.GetModuleDefinition().Mvid));
+    }
+
+    /// <summary>
+    /// Стоит ли путь worktree только в атрибутах самой сборки. Зависимый проект их не читает, а вот константу он подставит в свой код, атрибут
+    /// члена может попасть в его предупреждение, а генератор с путём в теле метода выполнится.
+    /// </summary>
+    public static bool HidesPath(byte[] image, Places place)
+    {
+        using var pe = new PEReader(AsImmutable(image));
+        var reader = pe.GetMetadataReader();
+        var content = pe.GetMetadata().GetContent().AsSpan();
+        int Count(ReadOnlySpan<byte> bytes)
+        {
+            var count = 0;
+            foreach (var folder in place.Folders)
+                count += CountOf(bytes, folder);
+            return count;
+        }
+        var all = Count(content);
+        if (all == 0)
+            return false;
+        var others = reader.CustomAttributes.Select(reader.GetCustomAttribute).Where(attribute => attribute.Parent.Kind != HandleKind.AssemblyDefinition).Select(attribute => attribute.Value).ToHashSet();
+        return all == reader.GetAssemblyDefinition().GetCustomAttributes().Select(handle => reader.GetCustomAttribute(handle).Value).Distinct().Where(value => !others.Contains(value))
+            .Sum(value => Count(reader.GetBlobBytes(value)));
     }
 
     /// <summary>

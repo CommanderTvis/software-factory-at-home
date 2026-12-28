@@ -1,0 +1,34 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T19:32Z",
+      "command": "mise run restore:bytes",
+      "machine": {
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "src": "27b60f3cbebaefaa7eb9c0a430145ae715b1682a",
+        "Cargo.lock": "17c921901a3bb916226179df4cec79f0f3f05b86",
+        "restore/lib": "1eede77bb7be78e84eca84c14c36263903429f8f",
+        "restore/mirror.cs": "f68f763c20891f8e44985289b5c8863c83e3447b",
+        "restore/trace.cs": "74e78d28e29e4dd8003267f67ca20de4a870e05e",
+        "restore/subjects.tsv": "663a94d34670eb3f9625ed9b097de5b896b6ce55",
+        "restore/bytes.cs": "dd83a698e6b042515d313da0907548da30369071",
+        "restore/changes.tsv": "05c7817b730f83b6a94092063ebb0a187e8147af"
+      },
+      "sources": {
+        "nopCommerce": "https://github.com/nopSolutions/nopCommerce 3df67943621acec9ce23a6067a0e720c698cc566",
+        "OrchardCore": "https://github.com/OrchardCMS/OrchardCore 0d33d98d835e1ad5528fdc1c6379c3fefe18fbdf",
+        "Umbraco-CMS": "https://github.com/umbraco/Umbraco-CMS 0955e6aeb2116682cfcb36e7fab36b46187568c2",
+        "abp": "https://github.com/abpframework/abp 9d628617685a82b82cbae1d3a23e7333a60c1f71",
+        "roslyn": "https://github.com/dotnet/roslyn 3d56c95bad984d562e02812340f7f0b9c7d11723"
+      }
+    }
+  ],
+  "files": {
+    "bytes.tsv": "8d1594b2f8e2c02a8326c8d96313d8ad110011205fefd67d338ae0034279454f"
+  }
+}

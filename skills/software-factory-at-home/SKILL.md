@@ -31,8 +31,9 @@ Before the first command look in the repository root for a way it pins its tools
 `devenv.nix`, `.sdkmanrc`, `global.json`, `gradle/wrapper`.
 
 - The project pins the .NET SDK with mise or Nix and has Software Factory at Home
-  turned on there (see [setup.md](setup.md), "Substitute dotnet"): `dotnet build` and
-  `dotnet test` are served by sfah, with the same output and exit code. Call them as
+  turned on there (see [setup.md](setup.md), "Substitute dotnet"): `dotnet build`,
+  `dotnet test` and, on Linux, `dotnet restore` are served by sfah, with the same
+  output, files and exit code. There use them instead of `sfah test`. Call them as
   usual, inside the environment that pins the SDK: `mise exec -- dotnet build`,
   `nix develop -c dotnet test`. In a shell where mise is activated, plain
   `dotnet build` does the same. Check which one you have with

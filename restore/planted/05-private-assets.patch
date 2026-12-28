@@ -1,0 +1,15 @@
+PrivateAssets="all" of a referenced project does not stop its package
+
+diff --git a/src/restore/resolver.rs b/src/restore/resolver.rs
+index 5c2c816..da41570 100644
+--- a/src/restore/resolver.rs
++++ b/src/restore/resolver.rs
+@@ -558,7 +558,7 @@ impl<C: Catalog> Resolver<'_, C> {
+             for (dependency, name) in library.dependencies.iter().zip(&names) {
+                 if dependency.reference.range.is_some() && dependency.suppress_parent == Flags::ALL
+                 {
+-                    own.insert(*name);
++                    let _ = name;
+                 }
+             }
+         }

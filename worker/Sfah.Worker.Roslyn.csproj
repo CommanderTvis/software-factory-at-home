@@ -32,10 +32,12 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
+    <Compile Include="../engine/host/src/Protocol.cs" LinkBase="Engine" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/System.IO.Hashing.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.Framework.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.Utilities.Core.dll" Private="false" />
   </ItemGroup>

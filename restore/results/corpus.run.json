@@ -1,0 +1,78 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T07:14Z",
+      "command": "mise run restore:verify",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "fb5910146248a4b1c00d56bf357c8bf8f27ad73c",
+        "Cargo.lock": "17c921901a3bb916226179df4cec79f0f3f05b86",
+        "restore/lib": "88ed2936443a9baf1856bfcde961665c3735a307",
+        "restore/mirror.cs": "f68f763c20891f8e44985289b5c8863c83e3447b",
+        "restore/trace.cs": "74e78d28e29e4dd8003267f67ca20de4a870e05e",
+        "restore/subjects.tsv": "663a94d34670eb3f9625ed9b097de5b896b6ce55"
+      },
+      "sources": {
+        "quartznet": "https://github.com/quartznet/quartznet f1f828acaa907de830f93cc198553ee590d6159c",
+        "serilog": "https://github.com/serilog/serilog f951c20cbccf2154eb09920437bd95e8b37f75c0",
+        "Polly": "https://github.com/App-vNext/Polly 63b0c8b820679e060cfa7414ad91a85805643cb9",
+        "Dapper": "https://github.com/DapperLib/Dapper 03e41f4fdb7f11c961bf30ce3455725cafa94190",
+        "FluentValidation": "https://github.com/FluentValidation/FluentValidation 5903fa65863ec66dabf10646b9c09b33130a03e8",
+        "Humanizer": "https://github.com/Humanizr/Humanizer c41db5ed2793f79271ab84750ee89fa68a0a051a",
+        "Newtonsoft.Json": "https://github.com/JamesNK/Newtonsoft.Json 52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa",
+        "nodatime": "https://github.com/nodatime/nodatime b1dc3ad9ffe5b09f4b205578c62bf648c119092f",
+        "xunit": "https://github.com/xunit/xunit 66860da79f4ce2c1392e8cd6216e75e5de7d307f",
+        "nunit": "https://github.com/nunit/nunit b57692cffe29461ae4acc3c39f617171dbd778de",
+        "moq": "https://github.com/moq/moq c54ca72575f6393e35e59a2b02a434a6cff75aae",
+        "AutoFixture": "https://github.com/AutoFixture/AutoFixture 7f5cc7e71d1641aba7fe7d06c548027974c68caf",
+        "bUnit": "https://github.com/bUnit-dev/bUnit 250c85832bd33cb4f7aeaab5445aa6a2779d7085",
+        "MudBlazor": "https://github.com/MudBlazor/MudBlazor 7098dc88d1b78d7030af589c77b0de7488f346b5",
+        "spectre.console": "https://github.com/spectreconsole/spectre.console 794621b350f3e97c6c4291c56a33d286a869f91e",
+        "StackExchange.Redis": "https://github.com/StackExchange/StackExchange.Redis 9b6ce9c64e82ee3ad52157309874cda4718565e6",
+        "npgsql": "https://github.com/npgsql/npgsql dee1c6f383138ddf0e43d7674b5b4343df09a86c",
+        "jint": "https://github.com/sebastienros/jint f0f25c2b00beeadd752d583e5bf7eeb235b97ea8",
+        "marten": "https://github.com/JasperFx/marten 86e295c471d9a33df428374c424507edd9a48d60",
+        "NSwag": "https://github.com/RicoSuter/NSwag 9fa77c87ad2653e8f29903b1c0bdecc96d3df165",
+        "Giraffe": "https://github.com/giraffe-fsharp/Giraffe 92b3c14c942cc8323e71b548ef96814b33206448",
+        "grpc-dotnet": "https://github.com/grpc/grpc-dotnet 7c1a477368ddb27327d018a344b858ace64b3fec",
+        "yarp": "https://github.com/dotnet/yarp 5debb6f658cd209b36f5d39db15473644c04fea7",
+        "MassTransit": "https://github.com/MassTransit/MassTransit 42e28676e3037acdf496b36b35b959bfe6318802",
+        "akka.net": "https://github.com/akkadotnet/akka.net af7c96117b50d1c274010a15395fd456a7e10fa4",
+        "BenchmarkDotNet": "https://github.com/dotnet/BenchmarkDotNet 93d1dff56c1ca13c90f62ececa6c260025de858e",
+        "jellyfin": "https://github.com/jellyfin/jellyfin ffe846719ecd80449edb51ad0aaf67dbea139534",
+        "osu": "https://github.com/ppy/osu fbbb469a0f91864804a1bd2b1f39a03b020a8add",
+        "WalletWasabi": "https://github.com/WalletWasabi/WalletWasabi b7840895ef1e001dacbba9f8adf5b21cbf12b7b7",
+        "nopCommerce": "https://github.com/nopSolutions/nopCommerce 3df67943621acec9ce23a6067a0e720c698cc566",
+        "OrchardCore": "https://github.com/OrchardCMS/OrchardCore 0d33d98d835e1ad5528fdc1c6379c3fefe18fbdf",
+        "Umbraco-CMS": "https://github.com/umbraco/Umbraco-CMS 0955e6aeb2116682cfcb36e7fab36b46187568c2",
+        "abp": "https://github.com/abpframework/abp 9d628617685a82b82cbae1d3a23e7333a60c1f71",
+        "duplicati": "https://github.com/duplicati/duplicati 590079a17b6029399789afa946b4c5776820d0e4",
+        "nethermind": "https://github.com/NethermindEth/nethermind 77cf7f9e52e926d15f30d00fafc856ded90facd6",
+        "opentelemetry-dotnet": "https://github.com/open-telemetry/opentelemetry-dotnet 4401900eb36acf667129ba82bebe8b70181c8105",
+        "orleans": "https://github.com/dotnet/orleans 5fed23ed36a16202a5f38f476499f9e3effb80de",
+        "semantic-kernel": "https://github.com/microsoft/semantic-kernel f63e0ed87184485933684c2178660f161731f73e",
+        "server": "https://github.com/bitwarden/server 5b1d1c0b525148636da443e514928ce1cbb47e48",
+        "stryker-net": "https://github.com/stryker-mutator/stryker-net ce3b7be580aaa23a16e1a9626ed1fdfb7581ede9",
+        "TUnit": "https://github.com/thomhurst/TUnit 3e07b662e8dffdf672ae7ca7f93cd0b9102dc727",
+        "ILSpy": "https://github.com/icsharpcode/ILSpy 0fe2f3450dcbeca1ada38e23f231a0eb305d7e32",
+        "ImageSharp": "https://github.com/SixLabors/ImageSharp 8263db6005fcba35f0576e4f57a4aacca09a724e",
+        "eShop": "https://github.com/dotnet/eShop f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "Hangfire": "https://github.com/HangfireIO/Hangfire 01f457f5d4e69a8f96cd52d1ae69347375428303",
+        "PowerShell": "https://github.com/PowerShell/PowerShell 6460b241f9291c850a0df92000b3544191739748",
+        "Avalonia": "https://github.com/AvaloniaUI/Avalonia 81d41d1684184abffd219637d20c1459dda133eb",
+        "efcore": "https://github.com/dotnet/efcore 35e8842891a4c3dbbd5328457031a4e046b4463f",
+        "MonoGame": "https://github.com/MonoGame/MonoGame a33bc1e87d36b9b24865d04185052d846b1e348c",
+        "roslyn": "https://github.com/dotnet/roslyn 3d56c95bad984d562e02812340f7f0b9c7d11723"
+      },
+      "network": "restore/mirror.cs, no limit"
+    }
+  ],
+  "files": {
+    "corpus.tsv": "163d99cdef9991015bb662e996ae3b15348414a4035fa8bf7a68a92f9710bd79"
+  }
+}

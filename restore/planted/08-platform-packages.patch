@@ -1,0 +1,15 @@
+Extra packages of a platform are forgotten
+
+diff --git a/src/restore/resolver.rs b/src/restore/resolver.rs
+index 5c2c816..11f46e0 100644
+--- a/src/restore/resolver.rs
++++ b/src/restore/resolver.rs
+@@ -847,7 +847,7 @@ fn add_runtime(
+         );
+         if !eq_ignore_case(&extra.name, &name) {
+             if !extras.iter().any(|other| other.is_named(&extra.name)) {
+-                extras.push(added);
++                let _ = &added;
+             }
+             continue;
+         }

@@ -1,0 +1,13 @@
+A floating version is compared by its lowest number
+
+--- a/src/restore/version.rs
++++ b/src/restore/version.rs
+@@ -632,7 +632,7 @@
+         }
+         let split = |range: &Range, min: &Version| match &range.float {
+             Some(float) if range.is_floating() => {
+-                (float.highest(), float.prefix.clone().unwrap_or_default())
++                (float.min.numbers(), float.prefix.clone().unwrap_or_default())
+             }
+             _ => (min.numbers(), min.release().to_owned()),
+         };

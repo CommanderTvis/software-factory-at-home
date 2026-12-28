@@ -145,6 +145,11 @@ internal sealed class RoslynCompiler : CSharpCompiler
         Emitted();
     };
 
+    /// <summary>
+    /// То же, но ещё умеет выполнить часть генераторов так, будто файлы лежат в другом месте. Аргументы: какие генераторы и новый путь по прежнему.
+    /// </summary>
+    public Action<CSharpCompilation, int, Func<Func<ISourceGenerator, bool>, Func<string, string>, SyntaxTree[]>>? CompiledWithGenerators { get; init; }
+
     private bool _hasReference;
 
     /// <summary>То же, что напечатал бы csc.</summary>
@@ -175,6 +180,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
 
     public int Run(CancellationToken cancellationToken)
     {
+        using var files = FileSystem is WorktreeFiles ? null : new Engine.TrackedFiles(FileSystem);
+        if (files is not null)
+            FileSystem = files;
         var exitCode = Run(_console, cancellationToken);
         Trace?.Mark("compiled");
         SaveAnalysis(cancellationToken);
@@ -414,7 +422,9 @@ internal sealed class RoslynCompiler : CSharpCompiler
         Compilation compilation, ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<ISourceGenerator> generators,
         ImmutableArray<AdditionalText> additionalTexts, object? cacheState, CancellationToken cancellationToken)
     {
-        Compiled?.Invoke((CSharpCompilation)compilation, Arguments.SourceFiles.Length);
+        var (final, sources) = ((CSharpCompilation)compilation, Arguments.SourceFiles.Length);
+        Compiled?.Invoke(final, sources);
+        CompiledWithGenerators?.Invoke(final, sources, (isChosen, move) => GenerateElsewhere(final, sources, [.. generators.Where(isChosen)], additionalTexts, move, cancellationToken));
     }
 
     /// <summary>Сохранённый ответ анализаторов. Задан, если его можно искать и обновлять.</summary>
@@ -591,6 +601,56 @@ internal sealed class RoslynCompiler : CSharpCompiler
         var scope = AnalysisScope.CreateForBatchCompile(driver.Analyzed, [], _watched);
         foreach (var analyzer in _watched.Where(driver.Running.Contains))
             Trace?.Kinds(analyzer.GetType().FullName!, driver.GetAnalyzerActionCountsAsync(analyzer, driver.Analyzed.Options, scope, cancellationToken).GetAwaiter().GetResult());
+    }
+
+    private SyntaxTree[] GenerateElsewhere(
+        CSharpCompilation final, int sources, ImmutableArray<ISourceGenerator> generators, ImmutableArray<AdditionalText> additionalTexts, Func<string, string> move, CancellationToken cancellationToken)
+    {
+        var bag = DiagnosticBag.GetInstance();
+        AnalyzerConfigSet? configs = null;
+        if (!Arguments.AnalyzerConfigPaths.IsEmpty)
+            TryGetAnalyzerConfigSet(Arguments.AnalyzerConfigPaths, bag, out configs);
+        var known = final.SyntaxTrees.Take(sources).ToArray();
+        var original = final.RemoveSyntaxTrees(final.SyntaxTrees.Skip(sources));
+        var options = GetCompilerAnalyzerConfigOptionsProvider(configs, additionalTexts, bag, original, _sourceOptions);
+        bag.Free();
+        var moved = known.Select(tree => tree.WithFilePath(move(tree.FilePath))).ToArray();
+        var texts = additionalTexts.SelectAsArray(text => (AdditionalText)new MovedAdditionalText(move(text.Path), text));
+        var trees = moved.Zip(known).ToDictionary(pair => pair.First, pair => pair.Second);
+        var input = original.WithOptions(original.Options.WithSyntaxTreeOptionsProvider(null)).RemoveAllSyntaxTrees().AddSyntaxTrees(moved);
+        var driver = CreateGeneratorDriver(move(Arguments.OutputDirectory), Arguments.ParseOptions, generators, new MovedOptions(options, trees, move), texts, Arguments.ChecksumAlgorithm);
+        driver.RunGeneratorsAndUpdateCompilation(input, out var output, out _, cancellationToken);
+        return [.. output.SyntaxTrees.Skip(sources)];
+    }
+
+    private sealed class MovedAdditionalText(string path, AdditionalText text) : AdditionalText
+    {
+        public AdditionalText Original => text;
+
+        public override string Path => path;
+
+        public override Microsoft.CodeAnalysis.Text.SourceText? GetText(CancellationToken cancellationToken = default) => text.GetText(cancellationToken);
+    }
+
+    private sealed class MovedOptions(AnalyzerConfigOptionsProvider inner, Dictionary<SyntaxTree, SyntaxTree> trees, Func<string, string> move) : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions => new Values(inner.GlobalOptions, move);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Values(inner.GetOptions(trees.GetValueOrDefault(tree, tree)), move);
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText text) => new Values(inner.GetOptions(text is MovedAdditionalText moved ? moved.Original : text), move);
+
+        private sealed class Values(AnalyzerConfigOptions inner, Func<string, string> move) : AnalyzerConfigOptions
+        {
+            public override IEnumerable<string> Keys => inner.Keys;
+
+            public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+            {
+                var isFound = inner.TryGetValue(key, out value);
+                value = value is null ? null : move(value);
+                return isFound;
+            }
+        }
     }
 
     /// <summary>

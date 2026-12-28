@@ -1,0 +1,15 @@
+A changed central version reaches the references but not the list of central versions
+
+diff --git a/src/restore/evaluate.rs b/src/restore/evaluate.rs
+index a5a205a..0f19bad 100644
+--- a/src/restore/evaluate.rs
++++ b/src/restore/evaluate.rs
+@@ -170,7 +170,7 @@ fn patch(graph: &mut Value, old: &Literal, new: &Literal) -> Result<(), String>
+                     count += 1;
+                     if list == "centralPackageVersions" {
+                         // Здесь версия записана как в файле, а у зависимости — диапазоном.
+-                        swap(value, &old.version, &new.version)?;
++                        let _ = (&swap, &value);
+                         continue;
+                     }
+                     if value.get("versionOverride").is_some() {

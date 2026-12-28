@@ -1,0 +1,13 @@
+A floating version ignores prereleases even when it asks for them
+
+--- a/src/restore/version.rs
++++ b/src/restore/version.rs
+@@ -496,7 +496,6 @@
+     pub fn is_better(&self, current: Option<&Version>, considering: &Version) -> bool {
+-        if !self.has_prerelease_bounds()
++        if (self.is_floating() || !self.has_prerelease_bounds())
+             && considering.is_prerelease()
+-            && !self.float.as_ref().is_some_and(Float::includes_prerelease)
+         {
+             return false;
+         }

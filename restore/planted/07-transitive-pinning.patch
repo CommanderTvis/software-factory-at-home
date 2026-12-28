@@ -1,0 +1,15 @@
+Central versions do not pin transitive packages
+
+diff --git a/src/restore/resolver.rs b/src/restore/resolver.rs
+index 5c2c816..4a76c6b 100644
+--- a/src/restore/resolver.rs
++++ b/src/restore/resolver.rs
+@@ -605,7 +605,7 @@ impl<C: Catalog> Resolver<'_, C> {
+                 chosen.ranges[at] = changed;
+             }
+             let pin = if is_package {
+-                self.pinned.get(&name)
++                self.pinned.get(&name).filter(|_| false)
+             } else {
+                 None
+             };

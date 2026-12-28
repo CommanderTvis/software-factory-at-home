@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Собирается под каждую версию SDK (scripts/build.cs):
+      OpenedDir  Microsoft.Build с открытыми internal-членами, только для компиляции. Во время работы берётся MSBuild из SDK.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sfah-engine</AssemblyName>
+    <RootNamespace>Sfah.Engine</RootNamespace>
+    <TargetFramework>$(WorkerFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseAppHost>false</UseAppHost>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <MSBuildDir>$(NetCoreRoot)/sdk/$([System.IO.Path]::GetFileName('$(OpenedDir)'))</MSBuildDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Reference Include="$(OpenedDir)/Microsoft.Build.dll" Private="false" />
+    <Reference Include="$(OpenedDir)/Microsoft.Build.Framework.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Tasks.Core.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Utilities.Core.dll" Private="false" />
+  </ItemGroup>
+</Project>

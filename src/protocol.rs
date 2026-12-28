@@ -44,6 +44,14 @@ pub struct Request {
     pub env: BTreeMap<String, String>,
     /// Первые ошибки важнее полного списка.
     pub hasty: bool,
+    /// Для `build`: свойства проекта, окружение того, кто просит, и программа, которую цели вызовут вместо `csc`.
+    pub properties: BTreeMap<String, String>,
+    pub environment: BTreeMap<String, String>,
+    pub compiler: String,
+    pub no_restore: bool,
+    /// Подробность вывода `dotnet build`, `minimal` или `quiet`, и нужен ли в конце итог. Пусто: такой вывод не нужен.
+    pub verbosity: String,
+    pub summary: bool,
 }
 
 /// Чего ждёт запрос. Демон повторяет это, пока ответа нет: клиент видит, что демон жив,
@@ -75,6 +83,15 @@ pub struct Response {
     pub projects: u32,
     pub cached_projects: u32,
     pub milliseconds: f64,
+    /// Движок сборки отказался, и собирать должен стоковый MSBuild.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+    /// Вывод сборки целиком, как у команды `dotnet`, если его просили.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub console: String,
+    /// Что сделал движок сборки и почему.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub work: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
     #[serde(skip_serializing_if = "Option::is_none")]

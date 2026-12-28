@@ -28,6 +28,13 @@ internal static class Substitute
         return [.. changes];
     }
 
+    /// <summary>Делает из папки репозиторий git с одним коммитом: такими и бывают проекты пользователей.</summary>
+    public static void Commit(string tree)
+    {
+        foreach (var arguments in new[] { new[] { "init", "-q" }, ["add", "-A"], ["-c", "user.name=check", "-c", "user.email=check@localhost", "-c", "commit.gpgsign=false", "commit", "-qm", "sample"] })
+            Probe.Run("git", ["-C", tree, .. arguments]).Require();
+    }
+
     /// <summary>Архив релиза из папки сборки, как его выкладывают: папка sfah-ВЕРСИЯ-linux-x64 и SHA256SUMS рядом. Возвращает путь к архиву.</summary>
     public static string Archive(string dist, string work)
     {
@@ -116,16 +123,16 @@ internal static class Substitute
         }
     }
 
-    /// <summary>Строки журнала SFAH_BUILD_LOG: команда, папка, sfah или stock с причиной.</summary>
+    /// <summary>Строки журнала SFAH_BUILD_LOG: команда, папка и кто собирал: engine, sfah (MSBuild с нашим компилятором) или stock с причиной.</summary>
     public static string[] Trace(string file) => File.Exists(file) ? File.ReadAllLines(file) : [];
 
-    /// <summary>Все сборки должны были пройти через sfah: строка stock — это провал подмены, а не результат.</summary>
+    /// <summary>Все сборки должен был выполнить движок: любая другая строка — провал подмены, а не результат.</summary>
     public static int Served(string file)
     {
         var lines = Trace(file);
-        var stock = lines.Where(line => line.Split('\t')[2] != "sfah").ToList();
-        if (stock.Count > 0)
-            throw new Refusal("сборки не прошли через sfah:\n" + string.Join('\n', stock));
+        var others = lines.Where(line => line.Split('\t')[2] != "engine").ToList();
+        if (others.Count > 0)
+            throw new Refusal("сборки не прошли через движок:\n" + string.Join('\n', others));
         return lines.Length;
     }
 }

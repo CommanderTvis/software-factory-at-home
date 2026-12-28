@@ -1,0 +1,15 @@
+Frameworks keep the order of the project file in static graph mode
+
+diff --git a/src/restore/evaluate.rs b/src/restore/evaluate.rs
+index a5a205a..796b582 100644
+--- a/src/restore/evaluate.rs
++++ b/src/restore/evaluate.rs
+@@ -113,7 +113,7 @@ fn static_order(text: &str) -> String {
+     let lines = text.lines().filter(is_framework);
+     let mut frameworks: Vec<&str> = lines.filter(|it| seen.insert(*it)).collect();
+     frameworks.reverse();
+-    frameworks.sort_by_key(|line| cell(line.split('\t').nth(2).unwrap_or_default()));
++    let _ = cell;
+     let others = text.lines().filter(|line| !is_framework(line));
+     let lines = frameworks.into_iter().chain(others);
+     lines.map(|line| format!("{line}\n")).collect()

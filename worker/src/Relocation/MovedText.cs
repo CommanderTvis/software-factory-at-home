@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Sfah.Worker.Engine;
 
 namespace Sfah.Worker;
 
@@ -51,6 +52,12 @@ internal sealed class MovedText
         _tree = tree;
         var text = tree.GetText().ToString();
         var root = tree.GetRoot();
+        // В таком файле одни атрибуты сборки: из него в результат попадают только строки, а разрезаны они в каждом worktree по-своему.
+        if (root is CompilationUnitSyntax { Members.Count: 0 } && CodeFragment.Values(text) is { } values)
+        {
+            _strings.AddRange(values.Where(to.IsMentionedIn).Select(value => (to.MoveTo(from, value), value)).Where(pair => pair.Item1 != pair.value));
+            return;
+        }
         foreach (var (old, moved) in from.Folders.Zip(to.Folders))
         {
             for (var found = text.IndexOf(moved, StringComparison.Ordinal); found >= 0; found = text.IndexOf(moved, found + moved.Length, StringComparison.Ordinal))
@@ -91,6 +98,9 @@ internal sealed class MovedText
     }
 
     public string Path => _tree.FilePath;
+
+    /// <summary>Назван ли в этом тексте worktree, пусть и по частям.</summary>
+    public static bool Mentions(string text, Places place) => place.IsMentionedIn(text) || CodeFragment.Values(text) is { } values && values.Any(place.IsMentionedIn);
 
     /// <summary>Строки, которые стали другими: прежняя и новая.</summary>
     public IReadOnlyList<(string Old, string New)> Strings => _strings;

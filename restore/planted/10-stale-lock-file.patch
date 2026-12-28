@@ -1,0 +1,15 @@
+A lock file is still taken as valid after the version of a direct reference changed
+
+diff --git a/src/restore/lockfile.rs b/src/restore/lockfile.rs
+index 2dbc2c8..5f4b966 100644
+--- a/src/restore/lockfile.rs
++++ b/src/restore/lockfile.rs
+@@ -348,7 +348,7 @@ fn stale(
+         for package in packages {
+             let name = package.name();
+             let known = of(Kind::Direct).find(|it| eq_ignore_case(&it.name, name));
+-            if known.is_none_or(|known| known.requested != package.reference.range) {
++            if known.is_none() {
+                 return Ok(Some(format!("{framework}: ссылка на {name}")));
+             }
+         }

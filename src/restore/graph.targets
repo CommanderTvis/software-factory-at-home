@@ -1,0 +1,23 @@
+<Project>
+  <!-- Подставляется вместо NuGet.targets на время вычисления графа: те же цели плюс запись графа и его порядка.
+       Сам файл графа NuGet сортирует по именам, а решает в порядке элементов MSBuild и помнит NoWarn каждой ссылки
+       и как написана её версия. -->
+  <Import Project="$(MSBuildToolsPath)\NuGet.targets" />
+  <Target Name="SfahRestoreGraph" DependsOnTargets="GenerateRestoreGraphFile">
+    <ItemGroup>
+      <_SfahRestoreOrder Include="@(_RestoreGraphEntryFiltered)" Condition="'%(Type)' == 'TargetFrameworkInformation' Or '%(Type)' == 'Dependency' Or '%(Type)' == 'DownloadDependency' Or '%(Type)' == 'ProjectReference'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(SfahRestoreOrderPath)" Overwrite="true" Lines="@(_SfahRestoreOrder->'%(Type)&#9;%(ProjectUniqueName)&#9;%(TargetFramework)%(TargetFrameworks)&#9;%(Id)%(ProjectReferenceUniqueName)&#9;%(NoWarn)&#9;%(VersionRange)&#9;%(VersionOverride)')" />
+  </Target>
+  <!-- При RestoreUseStaticGraphEvaluation граф собирает отдельная программа NuGet: она запускает в каждом проекте только эту цель,
+       по одному проекту за раз, и элементов графа не оставляет. -->
+  <Target Name="_SfahStaticOrder" AfterTargets="_CollectRestoreInputs" Condition="'$(SfahRestoreOrderPath)' != '' And '$(MSBuildProjectExtension)' != '.metaproj' And Exists('$(SfahRestoreOrderPath).static')">
+    <ItemGroup>
+      <_SfahLine Include="TargetFrameworkInformation&#9;$(MSBuildProjectFullPath)&#9;$(TargetFramework)&#9;&#9;" Condition="'$(TargetFramework)' != ''" />
+      <_SfahLine Include="@(PackageReference->'Dependency&#9;$(MSBuildProjectFullPath)&#9;$(TargetFramework)&#9;%(Identity)&#9;%(NoWarn)&#9;%(Version)&#9;%(VersionOverride)')" Condition="'$(TargetFramework)' != ''" />
+      <_SfahLine Include="@(PackageDownload->'DownloadDependency&#9;$(MSBuildProjectFullPath)&#9;$(TargetFramework)&#9;%(Identity)&#9;')" Condition="'$(TargetFramework)' != ''" />
+      <_SfahLine Include="@(ProjectReference->'ProjectReference&#9;$(MSBuildProjectFullPath)&#9;$(TargetFramework)&#9;%(FullPath)&#9;')" Condition="'$(TargetFramework)' != ''" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(SfahRestoreOrderPath).static" Overwrite="false" Lines="@(_SfahLine)" />
+  </Target>
+</Project>

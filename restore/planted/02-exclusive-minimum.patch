@@ -1,0 +1,15 @@
+A range that excludes its minimum still accepts it
+
+diff --git a/src/restore/version.rs b/src/restore/version.rs
+index ff8c5e0..2fe944e 100644
+--- a/src/restore/version.rs
++++ b/src/restore/version.rs
+@@ -467,7 +467,7 @@ impl Range {
+     pub fn satisfies(&self, version: &Version) -> bool {
+         self.min.as_ref().is_none_or(|min| match min.cmp(version) {
+             Ordering::Less => true,
+-            Ordering::Equal => self.includes_min,
++            Ordering::Equal => true,
+             Ordering::Greater => false,
+         }) && self.max.as_ref().is_none_or(|max| match max.cmp(version) {
+             Ordering::Greater => true,

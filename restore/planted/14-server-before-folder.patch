@@ -1,0 +1,22 @@
+A version that lies in a local folder is taken from a server that has it too
+
+--- a/src/restore/feed.rs
++++ b/src/restore/feed.rs
+@@ -381,7 +381,7 @@
+     fn allowed(&self, id: &str) -> Vec<usize> {
+         let allows = self.settings.allows(id);
+         let mut feeds: Vec<usize> = (0..self.feeds.len()).filter(|at| allows[*at]).collect();
+-        feeds.sort_by_key(|at| !self.is_folder(*at));
++        feeds.sort_by_key(|at| self.is_folder(*at));
+         feeds
+     }
+ 
+@@ -438,7 +438,7 @@
+                 };
+                 let feeds = self.allowed(id);
+                 let (folders, servers) =
+-                    feeds.split_at(feeds.partition_point(|at| self.is_folder(*at)));
++                    feeds.split_at(feeds.partition_point(|at| !self.is_folder(*at)));
+                 let found = match ask(folders)? {
+                     Some(found) => Some(found),
+                     None => ask(servers)?,

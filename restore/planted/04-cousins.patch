@@ -1,0 +1,15 @@
+Between two branches of the graph the first version stays, not the higher one
+
+diff --git a/src/restore/resolver.rs b/src/restore/resolver.rs
+index 5c2c816..d296e55 100644
+--- a/src/restore/resolver.rs
++++ b/src/restore/resolver.rs
+@@ -450,7 +450,7 @@ impl<C: Catalog> Resolver<'_, C> {
+             return Decision::Skip;
+         }
+         let range = chosen.range();
+-        if should_evict_on_kind(item, chosen) || !range.is_at_least(&own) {
++        if should_evict_on_kind(item, chosen) {
+             if other_kinds.has(Kinds::PACKAGE) && kinds.has(Kinds::PACKAGE) {
+                 let before_last = match item.path.len() {
+                     0..=2 => None,

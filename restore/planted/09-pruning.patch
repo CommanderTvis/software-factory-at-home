@@ -1,0 +1,15 @@
+A package newer than the framework is dropped as if the framework had it
+
+diff --git a/src/restore/spec.rs b/src/restore/spec.rs
+index b61f6d3..f827fe6 100644
+--- a/src/restore/spec.rs
++++ b/src/restore/spec.rs
+@@ -112,7 +112,7 @@ impl Section {
+             return false;
+         };
+         let range = dependency.reference.range.as_ref();
+-        range.is_some_and(|range| range.satisfies(max))
++        range.is_some()
+     }
+ 
+     pub fn central_version(&self, name: &str) -> Option<&Range> {

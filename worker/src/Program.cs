@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Sfah.Worker.Engine;
 
 [assembly: IgnoresAccessChecksTo("Microsoft.CodeAnalysis")]
 [assembly: IgnoresAccessChecksTo("Microsoft.CodeAnalysis.CSharp")]
@@ -42,6 +43,9 @@ namespace Sfah.Worker
                 var path = string.IsNullOrEmpty(name.CultureName)
                     ? Path.Combine(AppContext.BaseDirectory, name.Name + ".dll")
                     : Path.Combine(roslyn, name.CultureName, name.Name + ".dll");
+                // Остальное берётся из самого SDK: он на две папки выше Roslyn.
+                if (string.IsNullOrEmpty(name.CultureName) && !File.Exists(path))
+                    path = Path.GetFullPath(Path.Combine(roslyn, "..", "..", name.Name + ".dll"));
                 return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
             };
             return Serve(roslyn, Option);
@@ -53,6 +57,10 @@ namespace Sfah.Worker
             var host = new CompilerHost(
                 roslyn, option("--cache"), option("--dotnet"), option("--sdk"),
                 int.Parse(option("--cores")), int.Parse(option("--parallel")), long.Parse(option("--memory")));
+            var sdk = Path.GetFullPath(Path.Combine(roslyn, "..", ".."));
+            var directory = Path.Combine(option("--cache"), "engine", option("--sdk"));
+            var hosts = new Hosts(option("--dotnet"), sdk, directory);
+            var engine = new BuildEngine(host, hosts, directory, option("--sdk"));
             // Каждый байт — новая доля ядер машины. Канал ввода держит открытым демон. Когда он закрылся, демона нет,
             // и воркер не должен оставаться в памяти.
             new Thread(() =>
@@ -62,7 +70,7 @@ namespace Sfah.Worker
                     host.SetCores(cores);
                 Environment.Exit(0);
             }) { IsBackground = true, Name = "parent" }.Start();
-            return new Server(host, option("--pipe")).Run();
+            return new Server(host, engine, new ProjectEvaluator(hosts), hosts, option("--pipe")).Run();
         }
     }
 }

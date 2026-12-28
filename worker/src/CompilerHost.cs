@@ -32,6 +32,15 @@ internal sealed class CompilerHost
     private readonly MetadataCache _metadata;
     private readonly AnalyzerStore _analyzers;
     private readonly ResultCache _results;
+    private readonly Engine.QuickMove _moves;
+    private readonly Weights _weights;
+
+    /// <summary>Хранилище содержимого по хешу.</summary>
+    public ResultCache Results => _results;
+
+    /// <summary>Работа впрок, пока ответа никто не ждёт.</summary>
+    public void Prepare() => _moves.ProveLater();
+
     private readonly PlaceFinder _places;
     private readonly Relocator _relocator;
     private readonly SolutionRunner _solutions;
@@ -64,6 +73,8 @@ internal sealed class CompilerHost
         _places = new PlaceFinder(cacheDirectory, _hashes);
         _results = new ResultCache(cacheDirectory, version, _hashes, _included, _places);
         _relocator = new Relocator(cacheDirectory, _results, _places);
+        _weights = new Weights(cacheDirectory);
+        _moves = new Engine.QuickMove(cacheDirectory, _results, _places, Path.GetFullPath(Path.Combine(roslyn, "..", "..", "..", "..")) + Path.DirectorySeparatorChar);
         _deadly = new DeadlyProjects(cacheDirectory, version, _hashes);
         _saved = new SavedRoots(Path.Combine(cacheDirectory, "roots"), Path.Combine(cacheDirectory, "objects"), version, roslyn, _hashes, _trees, _metadata);
         _later = new Later(work => OnCompilerThread(() =>
@@ -78,6 +89,10 @@ internal sealed class CompilerHost
     public void SetCores(int cores) => _slots.Cores = cores;
 
     public string StoreObject(ReadOnlySpan<byte> content) => _results.StoreObject(content);
+
+    /// <summary>Файлы, которые компилятор вложит в документацию и отладочную информацию по указаниям в самих исходниках.</summary>
+    public string[] IncludedFiles(string[] args, string cwd) =>
+        [.. _included.Get(CSharpCommandLineParser.Default.Parse(ExpandResponseFiles(args, cwd), cwd, sdkDirectory: _roslyn), checkedFiles: null).Files.Select(file => Path.GetFullPath(file.Path, cwd))];
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
 
@@ -208,6 +223,13 @@ internal sealed class CompilerHost
         _slots.Leave(turn);
     }
 
+    /// <summary>То же отдельным процессом: проекту не хватило памяти здесь.</summary>
+    public Response CompileOutside(Request request, CancellationToken cancellationToken)
+    {
+        var args = ExpandResponseFiles(request.Args, request.Cwd);
+        return _solutions.CompileByStock(request, args, CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir), cancellationToken);
+    }
+
     /// <exception cref="OperationCanceledException">Запрос отменён. Ни в кэш, ни в корни его результат не попал.</exception>
     /// <param name="publish">
     /// Получает ссылочную сборку, как только проверены объявления. Она может оказаться не той, что в ответе: верна всегда последняя.
@@ -240,6 +262,8 @@ internal sealed class CompilerHost
             var project = _deadly.Identify(parsed, request);
             if (_deadly.Contains(project))
             {
+                if (request.IsReadyOnly)
+                    return new Response { IsPostponed = true };
                 Console.Error.WriteLine($"{request.Cwd}: на этих входах воркер падал, компилирует стоковый csc");
                 var stock = _solutions.CompileByStock(request, args, parsed, cancellationToken);
                 if (stock.ExitCode == 0 && key is not null && !ResultCache.HasGeneratedFiles(parsed) && key == _results.GetKey(args, parsed, request with { Files = null }))
@@ -265,7 +289,7 @@ internal sealed class CompilerHost
             // Пока проверка ждала чужой корень, мог появиться и готовый ответ.
             if (inputs is not null && building is null)
                 continue;
-            var turn = new Turn(request.Root, request.Check, request.Path, parsed.SourceFiles.Length + (request is { Check: true, NoCache: true } ? OwnReferencesFiles : 0));
+            var turn = new Turn(request.Root, request.Check, request.Path, _weights.Of(outputs is [var image, ..] ? image : "", parsed.SourceFiles.Length) + (request is { Check: true, NoCache: true } ? OwnReferencesFiles : 0));
             return InQueue(turn, () =>
             {
                 var mark = _deadly.Watch(project);
@@ -348,6 +372,10 @@ internal sealed class CompilerHost
         var mentionsRoot = false;
         Action<CSharpCompilation, int>? compiled = relocation is not null ? relocation.Describe : request.Check || key?.Local is null ? null
             : (compilation, _) => mentionsRoot = compilation.SyntaxTrees.AsParallel().Any(tree => tree.GetText().ToString().Contains(request.Root, StringComparison.Ordinal));
+        if (relocation is not null && _moves.TryMove(relocation.Key.Movable!, relocation.Key.Place!, parsed, outputs!) is { } quickly && !Moved())
+            return quickly;
+        if (request.IsReadyOnly)
+            return new Response { IsPostponed = true };
         var response = Run(request, args, parsed, inputs, shared: !request.NoCache, trace, out var root, publish is null ? null : reference =>
         {
             publish(reference);
@@ -399,7 +427,10 @@ internal sealed class CompilerHost
             {
                 var files = Store(answer, mentionsRoot);
                 if (files is not null && relocation?.Generated is not null)
+                {
                     _relocator.Store(relocation, files, answer.Output, parsed);
+                    _moves.Store(relocation.Key.Movable!, parsed, files, answer.Output, outputs!);
+                }
             }
             if (root is not null)
                 Add(root);
@@ -701,6 +732,7 @@ internal sealed class CompilerHost
         CancellationToken cancellationToken, Relocation? relocation = null, Action<CSharpCompilation, int>? compiled = null, CheckErrors? suspects = null,
         IReadOnlySet<string>? moved = null, Action? emitted = null)
     {
+        var (began, pauses) = (Stopwatch.GetTimestamp(), GC.GetTotalPauseDuration());
         // Память метаданных не видна сборщику мусора, и без явного освобождения она копится. После обычной компиляции
         // метаданные ещё могут читать потоки анализаторов, а проверка дожидается всех, кого запустила.
         var own = request.Check && !shared ? new OwnMetadata() : null;
@@ -716,6 +748,13 @@ internal sealed class CompilerHost
             // Сверяются два ответа: в одном тела связаны заранее при первой возможности, в другом всё идёт как у csc.
             Analysis = shared && !request.Check && !parsed.AnalyzerReferences.IsEmpty ? OpenAnalysis(request, args, parsed, loader) : null,
             Compiled = compiled, Emitted = emitted, Ahead = !VerifiesIncremental ? Ahead.Evident : shared ? Ahead.Always : Ahead.Never,
+            CompiledWithGenerators = (compilation, sources, generate) =>
+            {
+                if (!request.Check && FilesOf(parsed) is [var output, ..])
+                    _weights.Learn(output, compilation, Heap > _memoryLimit ? (GC.GetTotalPauseDuration() - pauses) / Stopwatch.GetElapsedTime(began) : 0, Heap, _slots.Weight, FileBytes);
+                if (relocation is not null)
+                    _moves.Learn(relocation.Key.Movable!, relocation.Key.Place!, parsed, compilation, sources, generate);
+            },
         };
         var exitCode = compiler.Run(cancellationToken);
         trace?.Mark("rest");
@@ -723,6 +762,9 @@ internal sealed class CompilerHost
         // После отмены и сбоя часть потоков Roslyn ещё работает, поэтому освобождать метаданные можно только здесь.
         cancellationToken.ThrowIfCancellationRequested();
         own?.Dispose();
+        // Анализатору не хватило памяти, и Roslyn превратил это в сообщение о проекте. Ответ неполон, проект компилирует стоковый csc.
+        if (compiler.Output.Contains("System.OutOfMemoryException", StringComparison.Ordinal))
+            throw new InsufficientMemoryException("the compiler ran out of memory");
         if (relocation is { IsMoved: true, Entry: { } entry })
         {
             root = null;

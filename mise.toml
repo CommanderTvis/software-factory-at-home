@@ -129,6 +129,38 @@ run = [
 description = "Построить docs/precompiled-roslyn.md по данным замера, с --check проверить соответствие"
 run = "dotnet run --file profiling/startup-report.cs --"
 
+[tasks."restore:verify"]
+description = "Сверить sfah restore с dotnet restore на 50 открытых проектах (Linux, около часа), параметры после --"
+run = ["cargo build --release", "dotnet run --file restore/verify.cs --"]
+
+[tasks."restore:mutate"]
+description = "Сверить на случайных правках решений, с --planted проверить саму сверку нарочными ошибками"
+run = ["cargo build --release", "dotnet run --file restore/mutate.cs --"]
+
+[tasks."restore:together"]
+description = "Много worktree сразу и убитое восстановление"
+run = ["cargo build --release", "dotnet run --file restore/together.cs --"]
+
+[tasks."restore:private"]
+description = "Закрытый источник: пароли из nuget.config, переменной окружения и от поставщика паролей"
+run = ["cargo build --release", "dotnet run --file restore/private.cs --"]
+
+[tasks."restore:bytes"]
+description = "Сколько из скачанного при пустой папке пакетов нужно сборке"
+run = ["cargo build --release", "dotnet run --file restore/bytes.cs --"]
+
+[tasks."restore:measure"]
+description = "Замерить четыре случая restore на пяти больших решениях (Linux; cgroup v1 и root или дерево процессов)"
+run = ["cargo build --release", "dotnet run --file restore/measure.cs --"]
+
+[tasks."restore:rivals"]
+description = "Замерить uv и Bun в тех же случаях через то же зеркало (Linux; cgroup v1 и root или дерево процессов; uv и bun в PATH)"
+run = "dotnet run --file restore/rivals.cs --"
+
+[tasks."restore:report"]
+description = "Построить docs/restore.md по данным, с --check проверить соответствие"
+run = "dotnet run --file restore/report.cs --"
+
 [tasks."profile:memory"]
 description = "Повторить профиль памяти компиляции (Linux, шаги: capture build profile measure variants), docs/memory-profile.md по данным: -- chart, сверить: -- check"
 env = { MSBUILDDISABLENODEREUSE = "1" }
@@ -316,6 +348,18 @@ run = "dotnet run --file kotlin/plugins.cs --"
 [tasks."kotlin:check"]
 description = "Компилируется ли проект Kotlin/JVM, отвечает прототип: -- <worktree> [аргументы Gradle], -- --stop"
 run = "dotnet run --file kotlin/check.cs --"
+
+[tasks."engine:study"]
+description = "Исследование для движка сборки: -- survey, 26 открытых репозиториев; -- measure [--runs 3], сток и движок на nopCommerce; -- clean, первая сборка крупных проектов (Linux, root)"
+run = "dotnet run --file engine/study.cs --"
+
+[tasks."engine:proof"]
+description = "Движок сборки против стоковых сборок с нуля: случайные правки и убитые сборки в двух worktree; -- all, -- repositories, -- evaluation пишут engine/data"
+run = "dotnet run --file engine/proof.cs --"
+
+[tasks."engine:report"]
+description = "docs/build-engine.md по engine/data, -- --check сверяет готовый с данными"
+run = "dotnet run --file engine/report.cs --"
 
 [tasks."bench:cache"]
 description = "Замерить файловый кэш стокового компилятора (Linux, root), параметры после --"

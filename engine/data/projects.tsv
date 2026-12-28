@@ -1,0 +1,980 @@
+name	project	package_targets	repository_targets	sdk_tasks	execs	foreign_tasks	names
+nopcommerce	src/Libraries/Nop.Core/Nop.Core.csproj	0	0	0	0	0	
+nopcommerce	src/Presentation/Nop.Web/Nop.Web.csproj	0	2	1	0	0	
+nopcommerce	src/Libraries/Nop.Services/Nop.Services.csproj	0	0	0	0	0	
+nopcommerce	src/Libraries/Nop.Data/Nop.Data.csproj	0	0	0	0	0	
+nopcommerce	src/Presentation/Nop.Web.Framework/Nop.Web.Framework.csproj	0	0	0	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Shipping.UPS/Nop.Plugin.Shipping.UPS.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Payments.CheckMoneyOrder/Nop.Plugin.Payments.CheckMoneyOrder.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Widgets.GoogleAnalytics/Nop.Plugin.Widgets.GoogleAnalytics.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.ExternalAuth.Facebook/Nop.Plugin.ExternalAuth.Facebook.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.ExchangeRate.EcbExchange/Nop.Plugin.ExchangeRate.EcbExchange.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Widgets.Swiper/Nop.Plugin.Widgets.Swiper.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Pickup.PickupInStore/Nop.Plugin.Pickup.PickupInStore.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.DiscountRules.CustomerRoles/Nop.Plugin.DiscountRules.CustomerRoles.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Tax.FixedOrByCountryStateZip/Nop.Plugin.Tax.FixedOrByCountryStateZip.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Shipping.FixedByWeightByTotal/Nop.Plugin.Shipping.FixedByWeightByTotal.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Brevo/Nop.Plugin.Misc.Brevo.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Tax.Avalara/Nop.Plugin.Tax.Avalara.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Widgets.FacebookPixel/Nop.Plugin.Widgets.FacebookPixel.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.MultiFactorAuth.GoogleAuthenticator/Nop.Plugin.MultiFactorAuth.GoogleAuthenticator.csproj	0	1	1	0	0	
+nopcommerce	src/Tests/Nop.Tests/Nop.Tests.csproj	14	0	7	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.WebApi.Frontend/Nop.Plugin.Misc.WebApi.Frontend.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Payments.PayPalCommerce/Nop.Plugin.Payments.PayPalCommerce.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Zettle/Nop.Plugin.Misc.Zettle.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.NopMobileApp/Nop.Plugin.Misc.NopMobileApp.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Omnisend/Nop.Plugin.Misc.Omnisend.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.PowerBI/Nop.Plugin.Misc.PowerBI.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Search.Lucene/Nop.Plugin.Search.Lucene.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.OmnibusDirective/Nop.Plugin.Misc.OmnibusDirective.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Dynamics365/Nop.Plugin.Misc.Dynamics365.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.CloudflareImages/Nop.Plugin.Misc.CloudflareImages.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.AzureBlob/Nop.Plugin.Misc.AzureBlob.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Polls/Nop.Plugin.Misc.Polls.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.News/Nop.Plugin.Misc.News.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.RFQ/Nop.Plugin.Misc.RFQ.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Sms.Twilio/Nop.Plugin.Sms.Twilio.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.Forums/Nop.Plugin.Misc.Forums.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Widgets.Jotform/Nop.Plugin.Widgets.Jotform.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.AIRecommendation.GoogleAI/Nop.Plugin.AIRecommendation.GoogleAI.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Misc.PunchOut/Nop.Plugin.Misc.PunchOut.csproj	0	1	1	0	0	
+nopcommerce	src/Plugins/Nop.Plugin.Feed.ChatGptShopping/Nop.Plugin.Feed.ChatGptShopping.csproj	0	1	1	0	0	
+quartznet	src/Quartz.Analyzers/Quartz.Analyzers.csproj	4	0	1	0	0	
+quartznet	src/Quartz.Benchmark/Quartz.Benchmark.csproj	5	0	2	0	2	WeaveAssemblyTask
+quartznet	src/Quartz.Dashboard.Agent/Quartz.Dashboard.Agent.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Dashboard.Host/Quartz.Dashboard.Host.csproj	2	0	2	0	0	
+quartznet	src/Quartz.AspNetCore/Quartz.AspNetCore.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Dashboard/Quartz.Dashboard.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Aspire/Quartz.Aspire.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Aspire.Hosting/Quartz.Aspire.Hosting.csproj	4	0	0	0	0	
+quartznet	src/Quartz.Documentation.Samples/Quartz.Documentation.Samples.csproj	1	0	0	0	0	
+quartznet	src/Quartz.EntityFrameworkCore/Quartz.EntityFrameworkCore.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Extensions.Redis/Quartz.Extensions.Redis.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Jobs/Quartz.Jobs.csproj	3	0	0	0	0	
+quartznet	src/Quartz.HttpClient/Quartz.HttpClient.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Plugins.TimeZoneConverter/Quartz.Plugins.TimeZoneConverter.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Mcp/Quartz.Mcp.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Plugins/Quartz.Plugins.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Serialization.Newtonsoft/Quartz.Serialization.Newtonsoft.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Trimming.Canary/Quartz.Trimming.Canary.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Trimming.Canary.Wire/Quartz.Trimming.Canary.Wire.csproj	0	0	0	0	0	
+quartznet	src/Quartz.Weasel.Oracle/Quartz.Weasel.Oracle.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Weasel.Firebird/Quartz.Weasel.Firebird.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Weasel.PostgreSQL/Quartz.Weasel.PostgreSQL.csproj	4	0	0	0	0	
+quartznet	src/Quartz.Weasel.MySQL/Quartz.Weasel.MySQL.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Weasel.SqlServer/Quartz.Weasel.SqlServer.csproj	4	0	0	0	0	
+quartznet	src/Quartz.Weasel.SQLite/Quartz.Weasel.SQLite.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Weasel/Quartz.Weasel.csproj	3	0	0	0	0	
+quartznet	src/Quartz/Quartz.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Examples.Aspire.AppHost/Quartz.Examples.Aspire.AppHost.csproj	16	0	4	0	5	GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation RunAspireCliCommand
+quartznet	src/Quartz.Examples.AspNetCore/Quartz.Examples.AspNetCore.csproj	1	0	2	0	0	
+quartznet	src/Quartz.Examples.HttpClient/Quartz.Examples.HttpClient.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Examples.Aspire.Worker/Quartz.Examples.Aspire.Worker.csproj	0	0	0	0	0	
+quartznet	src/Quartz.Examples/Quartz.Examples.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Examples.Wolverine/Quartz.Examples.Wolverine.csproj	5	0	0	0	0	
+quartznet	src/Quartz.Extensions.DependencyInjection/Quartz.Extensions.DependencyInjection.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Extensions.Hosting/Quartz.Extensions.Hosting.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Serialization.Json/Quartz.Serialization.Json.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Serialization.SystemTextJson/Quartz.Serialization.SystemTextJson.csproj	3	0	0	0	0	
+quartznet	src/Quartz.Examples.Worker/Quartz.Examples.Worker.csproj	1	0	0	0	0	
+quartznet	src/Quartz.Tests.AspNetCore.Host/Quartz.Tests.AspNetCore.Host.csproj	2	0	0	0	0	
+quartznet	src/Quartz.Analyzers.Tests/Quartz.Analyzers.Tests.csproj	20	0	11	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Tests.Aspire/Quartz.Tests.Aspire.csproj	20	0	9	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Tests.AspNetCore/Quartz.Tests.AspNetCore.csproj	23	0	18	0	3	GenerateMvcTestManifestTask TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Tests.Integration.MixedVersionNode/Quartz.Tests.Integration.MixedVersionNode.csproj	2	1	2	0	0	
+quartznet	src/Quartz.Tests.Integration.Seeder/Quartz.Tests.Integration.Seeder.csproj	0	0	0	0	0	
+quartznet	src/Quartz.Tests.Interceptors/Quartz.Tests.Interceptors.csproj	19	0	11	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Tests.Integration/Quartz.Tests.Integration.csproj	18	0	9	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Tests.Unit/Quartz.Tests.Unit.csproj	22	0	9	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+quartznet	src/Quartz.Examples.FSharp/Quartz.Examples.FSharp.fsproj	2	0	0	0	0	
+orchard	src/docs/OrchardCore.Docs.csproj	0	0	0	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.AdminMenu/OrchardCore.AdminMenu.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Alias/OrchardCore.Alias.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ArchiveLater/OrchardCore.ArchiveLater.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Autoroute/OrchardCore.Autoroute.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.AzureAI/OrchardCore.AzureAI.csproj	0	10	1	0	0	
+orchard	src/OrchardCore/OrchardCore.Mvc.Core/OrchardCore.Mvc.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ContentFields/OrchardCore.ContentFields.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ContentPreview/OrchardCore.ContentPreview.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ContentLocalization/OrchardCore.ContentLocalization.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Contents/OrchardCore.Contents.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Cms.Web/OrchardCore.Cms.Web.csproj	2	4	3108	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.CustomSettings/OrchardCore.CustomSettings.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ContentTypes/OrchardCore.ContentTypes.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.AspireHost/OrchardCore.AspireHost.csproj	16	0	3	0	3	GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation
+orchard	src/OrchardCore.Modules/OrchardCore.Elasticsearch/OrchardCore.Elasticsearch.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Demo/OrchardCore.Demo.csproj	0	9	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Feeds/OrchardCore.Feeds.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Flows/OrchardCore.Flows.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Forms/OrchardCore.Forms.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.HomeRoute/OrchardCore.HomeRoute.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Html/OrchardCore.Html.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Indexing/OrchardCore.Indexing.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Lists/OrchardCore.Lists.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Layers/OrchardCore.Layers.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Lucene/OrchardCore.Lucene.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Liquid/OrchardCore.Liquid.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Markdown/OrchardCore.Markdown.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media.AmazonS3/OrchardCore.Media.AmazonS3.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media.Azure/OrchardCore.Media.Azure.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media.Indexing.OpenXML/OrchardCore.Media.Indexing.OpenXML.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media.ImageSharp/OrchardCore.Media.ImageSharp.csproj	1	10	1	0	1	ValidateLicenseTask
+orchard	src/OrchardCore.Modules/OrchardCore.Media.NetVips/OrchardCore.Media.NetVips.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media.Indexing.Pdf/OrchardCore.Media.Indexing.Pdf.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.PublishLater/OrchardCore.PublishLater.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Menu/OrchardCore.Menu.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Placements/OrchardCore.Placements.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Media/OrchardCore.Media.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Queries/OrchardCore.Queries.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Search/OrchardCore.Search.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Rules/OrchardCore.Rules.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Shortcodes/OrchardCore.Shortcodes.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Seo/OrchardCore.Seo.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Spatial/OrchardCore.Spatial.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Sitemaps/OrchardCore.Sitemaps.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Templates/OrchardCore.Templates.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Taxonomies/OrchardCore.Taxonomies.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Title/OrchardCore.Title.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Widgets/OrchardCore.Widgets.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.XmlRpc/OrchardCore.XmlRpc.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Antivirus/OrchardCore.Antivirus.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.AdminDashboard/OrchardCore.AdminDashboard.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Admin/OrchardCore.Admin.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Apis.GraphQL/OrchardCore.Apis.GraphQL.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.AutoSetup/OrchardCore.AutoSetup.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.AuditTrail/OrchardCore.AuditTrail.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.BackgroundTasks/OrchardCore.BackgroundTasks.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Cors/OrchardCore.Cors.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DataPipelines.Ftp/OrchardCore.DataPipelines.Ftp.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DataLocalization/OrchardCore.DataLocalization.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DataPipelines.Sftp/OrchardCore.DataPipelines.Sftp.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DataProtection.Azure/OrchardCore.DataProtection.Azure.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DataPipelines/OrchardCore.DataPipelines.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Deployment/OrchardCore.Deployment.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Deployment.Remote/OrchardCore.Deployment.Remote.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.DynamicCache/OrchardCore.DynamicCache.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Diagnostics/OrchardCore.Diagnostics.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Email.Smtp/OrchardCore.Email.Smtp.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Email.Azure/OrchardCore.Email.Azure.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Email/OrchardCore.Email.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Facebook/OrchardCore.Facebook.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.GitHub/OrchardCore.GitHub.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Features/OrchardCore.Features.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.HealthChecks/OrchardCore.HealthChecks.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Google/OrchardCore.Google.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Https/OrchardCore.Https.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Jobs/OrchardCore.Jobs.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Localization/OrchardCore.Localization.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Microsoft.Authentication/OrchardCore.Microsoft.Authentication.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Notifications/OrchardCore.Notifications.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.MiniProfiler/OrchardCore.MiniProfiler.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Navigation/OrchardCore.Navigation.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.OpenApi/OrchardCore.OpenApi.csproj	1	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.RateLimits/OrchardCore.RateLimits.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.OpenId/OrchardCore.OpenId.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Recipes/OrchardCore.Recipes.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Redis/OrchardCore.Redis.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ReCaptcha/OrchardCore.ReCaptcha.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ResponseCompression/OrchardCore.ResponseCompression.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Resources/OrchardCore.Resources.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Scripting/OrchardCore.Scripting.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.ReverseProxy/OrchardCore.ReverseProxy.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Secrets.AzureKeyVault/OrchardCore.Secrets.AzureKeyVault.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Roles/OrchardCore.Roles.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Settings/OrchardCore.Settings.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Security/OrchardCore.Security.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.SignalR.Azure/OrchardCore.SignalR.Azure.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Setup/OrchardCore.Setup.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Secrets/OrchardCore.Secrets.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Sms.Azure/OrchardCore.Sms.Azure.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.SignalR/OrchardCore.SignalR.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Tenants/OrchardCore.Tenants.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.SignalR.Redis/OrchardCore.SignalR.Redis.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Twitter/OrchardCore.Twitter.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Sms/OrchardCore.Sms.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Themes/OrchardCore.Themes.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.UrlRewriting/OrchardCore.UrlRewriting.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Users/OrchardCore.Users.csproj	2	10	1	0	0	
+orchard	src/OrchardCore.Themes/SafeMode/SafeMode.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheAdmin/TheAdmin.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Mvc.Web/OrchardCore.Mvc.Web.csproj	0	2	3	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Workflows/OrchardCore.Workflows.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Modules/OrchardCore.Mvc.HelloWorld/OrchardCore.Mvc.HelloWorld.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheComingSoonTheme/TheComingSoonTheme.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheBlogTheme/TheBlogTheme.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheAgencyTheme/TheAgencyTheme.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheOldAdmin/TheOldAdmin.csproj	0	10	1	0	0	
+orchard	src/OrchardCore.Themes/TheTheme/TheTheme.csproj	2	10	1	0	0	
+orchard	src/OrchardCore/OrchardCore.Admin.Abstractions/OrchardCore.Admin.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Apis.GraphQL.Abstractions/OrchardCore.Apis.GraphQL.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.AdminMenu.Abstractions/OrchardCore.AdminMenu.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Abstractions/OrchardCore.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Apis.GraphQL.Client/OrchardCore.Apis.GraphQL.Client.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Autoroute.Core/OrchardCore.Autoroute.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.AuditTrail.Abstractions/OrchardCore.AuditTrail.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentLocalization.Abstractions/OrchardCore.ContentLocalization.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.AzureAI.Core/OrchardCore.AzureAI.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Configuration.KeyVault/OrchardCore.Configuration.KeyVault.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentFields.Core/OrchardCore.ContentFields.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentManagement.Abstractions/OrchardCore.ContentManagement.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentManagement/OrchardCore.ContentManagement.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentManagement.GraphQL/OrchardCore.ContentManagement.GraphQL.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentPreview.Abstractions/OrchardCore.ContentPreview.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentManagement.Display/OrchardCore.ContentManagement.Display.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Data.Abstractions/OrchardCore.Data.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Contents.Core/OrchardCore.Contents.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Contents.TagHelpers/OrchardCore.Contents.TagHelpers.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Data.YesSql/OrchardCore.Data.YesSql.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Data/OrchardCore.Data.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Data.YesSql.Abstractions/OrchardCore.Data.YesSql.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ContentTypes.Abstractions/OrchardCore.ContentTypes.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DataPipelines.Abstractions/OrchardCore.DataPipelines.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Deployment.Abstractions/OrchardCore.Deployment.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DataPipelines.Core/OrchardCore.DataPipelines.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DataSources.Core/OrchardCore.DataSources.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DataSources.Abstractions/OrchardCore.DataSources.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DisplayManagement.Abstractions/OrchardCore.DisplayManagement.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DisplayManagement.Liquid/OrchardCore.DisplayManagement.Liquid.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DynamicCache.Abstractions/OrchardCore.DynamicCache.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Deployment.Core/OrchardCore.Deployment.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.DisplayManagement/OrchardCore.DisplayManagement.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Features.Core/OrchardCore.Features.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Elasticsearch.Core/OrchardCore.Elasticsearch.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Email.Core/OrchardCore.Email.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Email.Abstractions/OrchardCore.Email.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Feeds.Core/OrchardCore.Feeds.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.FileStorage.AmazonS3/OrchardCore.FileStorage.AmazonS3.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Feeds.Abstractions/OrchardCore.Feeds.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.FileStorage.Abstractions/OrchardCore.FileStorage.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.FileStorage.AzureBlob/OrchardCore.FileStorage.AzureBlob.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.FileStorage.FileSystem/OrchardCore.FileStorage.FileSystem.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Flows.Core/OrchardCore.Flows.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Html.Core/OrchardCore.Html.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.HealthChecks.Abstractions/OrchardCore.HealthChecks.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Infrastructure.Abstractions/OrchardCore.Infrastructure.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Indexing.Core/OrchardCore.Indexing.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Jobs.Abstractions/OrchardCore.Jobs.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Indexing.Abstractions/OrchardCore.Indexing.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Infrastructure/OrchardCore.Infrastructure.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Analyzers/OrchardCore.Localization.Analyzers.csproj	1	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Analyzers.CodeFixes/OrchardCore.Localization.Analyzers.CodeFixes.csproj	1	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Abstractions/OrchardCore.Localization.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Liquid.Abstractions/OrchardCore.Liquid.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Core/OrchardCore.Localization.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Tools/OrchardCore.Localization.Tools.csproj	1	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Logging.NLog/OrchardCore.Logging.NLog.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Lucene.Core/OrchardCore.Lucene.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Logging.Serilog/OrchardCore.Logging.Serilog.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Build/OrchardCore.Localization.Build.csproj	0	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Markdown.Abstractions/OrchardCore.Markdown.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Media.Core/OrchardCore.Media.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Media.Abstractions/OrchardCore.Media.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Navigation.Core/OrchardCore.Navigation.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.MetaWeblog.Abstractions/OrchardCore.MetaWeblog.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Localization.Extraction/OrchardCore.Localization.Extraction.csproj	1	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Notifications.Core/OrchardCore.Notifications.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.OpenApi.Core/OrchardCore.OpenApi.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.OpenTelemetry/OrchardCore.OpenTelemetry.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.OpenId.Core/OrchardCore.OpenId.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Queries.Core/OrchardCore.Queries.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Queries.Abstractions/OrchardCore.Queries.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ReCaptcha.Core/OrchardCore.ReCaptcha.Core.csproj	2	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.RateLimits.Core/OrchardCore.RateLimits.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Recipes.Core/OrchardCore.Recipes.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ResourceManagement.Abstractions/OrchardCore.ResourceManagement.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ResourceManagement.Core/OrchardCore.ResourceManagement.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Notifications.Abstractions/OrchardCore.Notifications.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.ResourceManagement/OrchardCore.ResourceManagement.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Roles.Abstractions/OrchardCore.Roles.Abstractions.csproj	2	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Roles.Core/OrchardCore.Roles.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Rules.Core/OrchardCore.Rules.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Recipes.Abstractions/OrchardCore.Recipes.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Rules.Abstractions/OrchardCore.Rules.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Scripting.JavaScript/OrchardCore.Scripting.JavaScript.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Secrets.Abstractions/OrchardCore.Secrets.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Redis.Abstractions/OrchardCore.Redis.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Search.Lucene.Abstractions/OrchardCore.Search.Lucene.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Search.Abstractions/OrchardCore.Search.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Settings.Core/OrchardCore.Settings.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Seo.Abstractions/OrchardCore.Seo.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Secrets.Core/OrchardCore.Secrets.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Setup.Abstractions/OrchardCore.Setup.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Shells.Azure/OrchardCore.Shells.Azure.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Setup.Core/OrchardCore.Setup.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Sitemaps.Abstractions/OrchardCore.Sitemaps.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Sms.Core/OrchardCore.Sms.Core.csproj	2	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Shortcodes.Abstractions/OrchardCore.Shortcodes.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Sms.Abstractions/OrchardCore.Sms.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.UrlRewriting.Core/OrchardCore.UrlRewriting.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.UrlRewriting.Abstractions/OrchardCore.UrlRewriting.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Taxonomies.Core/OrchardCore.Taxonomies.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.SourceGenerators/OrchardCore.SourceGenerators.csproj	1	0	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Users.Abstractions/OrchardCore.Users.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore/OrchardCore.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Users.Core/OrchardCore.Users.Core.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Workflows.Abstractions/OrchardCore.Workflows.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.XmlRpc.Abstractions/OrchardCore.XmlRpc.Abstractions.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Application.Cms.Core.Targets/OrchardCore.Application.Cms.Core.Targets.csproj	4	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Application.Mvc.Targets/OrchardCore.Application.Mvc.Targets.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Module.Targets/OrchardCore.Module.Targets.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Application.Targets/OrchardCore.Application.Targets.csproj	0	2	0	0	0	
+orchard	src/OrchardCore/OrchardCore.Application.Cms.Targets/OrchardCore.Application.Cms.Targets.csproj	4	2	0	0	0	
+orchard	src/Templates/OrchardCore.ProjectTemplates/OrchardCore.ProjectTemplates.csproj	0	3	38	0	0	
+orchard	test/OrchardCore.Benchmarks/OrchardCore.Benchmarks.csproj	26	0	11	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	src/OrchardCore/OrchardCore.Theme.Targets/OrchardCore.Theme.Targets.csproj	0	2	0	0	0	
+orchard	test/OrchardCore.Abstractions.Tests/OrchardCore.Abstractions.Tests.csproj	24	0	11	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	test/OrchardCore.Localization.Extraction.Tests/OrchardCore.Localization.Extraction.Tests.csproj	20	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	test/OrchardCore.Tests.Functional/OrchardCore.Tests.Functional.csproj	23	0	10	1	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	test/OrchardCore.Tests.Features/Examples.Features.AssyAttrib/Examples.Features.AssyAttrib.csproj	0	10	1	0	0	
+orchard	test/OrchardCore.Tests.Integration/OrchardCore.Tests.Integration.csproj	19	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	test/OrchardCore.Tests.Modules/BaseThemeSample/BaseThemeSample.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/AdminThemeSample/AdminThemeSample.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests/OrchardCore.Tests.csproj	26	1	13	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+orchard	test/OrchardCore.Tests.Modules/DerivedThemeSample2/DerivedThemeSample2.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/BaseThemeSample2/BaseThemeSample2.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/DerivedThemeSample/DerivedThemeSample.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/Examples.Modules.AssyAttrib.Bravo/Examples.Modules.AssyAttrib.Bravo.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/Examples.Modules.AssyAttrib.Alpha/Examples.Modules.AssyAttrib.Alpha.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/ModuleSample/ModuleSample.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/Examples.OrchardCoreModules.Alpha/Examples.OrchardCoreModules.Alpha.csproj	0	11	4	0	0	
+orchard	test/OrchardCore.Tests.Modules/Examples.Modules.AssyAttrib.Charlie/Examples.Modules.AssyAttrib.Charlie.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Modules/WorkflowsSample/WorkflowsSample.csproj	0	9	1	0	0	
+orchard	test/OrchardCore.Tests.Pages/OrchardCore.Application.Pages/OrchardCore.Application.Pages.csproj	2	3	5	0	0	
+orchard	test/OrchardCore.Tests.Pages/OrchardCore.Modules.Pages/Module.Pages/Module.Pages.csproj	0	10	1	0	0	
+orchard	test/OrchardCore.Tests.Pages/OrchardCore.Themes.Pages/Theme.Pages/Theme.Pages.csproj	0	10	1	0	0	
+orchard	test/OrchardCore.Tests.Themes/Examples.Themes.AssyAttrib.Alpha/Examples.Themes.AssyAttrib.Alpha.csproj	0	12	1	0	0	
+orchard	test/OrchardCore.Tests.Themes/Examples.OrchardCoreThemes.Alpha/Examples.OrchardCoreThemes.Alpha.csproj	0	13	1	0	0	
+orchard	test/OrchardCore.Tests.Themes/Examples.Themes.AssyAttrib.Bravo/Examples.Themes.AssyAttrib.Bravo.csproj	0	12	1	0	0	
+orchard	tools/OpenApiClientGenerator/OpenApiClientGenerator.csproj	2	0	0	0	0	
+orchard	test/OrchardCore.Tests.Themes/Examples.Themes.AssyAttrib.Charlie/Examples.Themes.AssyAttrib.Charlie.csproj	0	12	1	0	0	
+mudblazor	src/MudBlazor/MudBlazor.csproj	6	3	1	3	0	
+mudblazor	src/MudBlazor.Docs.Server/MudBlazor.Docs.Server.csproj	0	0	0	0	0	
+mudblazor	src/MudBlazor.Docs.Compiler/MudBlazor.Docs.Compiler.csproj	3	0	0	0	0	
+mudblazor	src/MudBlazor.Analyzers.CodeFixes/MudBlazor.Analyzers.CodeFixes.csproj	1	0	0	0	0	
+mudblazor	src/MudBlazor.Analyzers/MudBlazor.Analyzers.csproj	2	0	0	0	0	
+mudblazor	src/MudBlazor.Docs.Wasm/MudBlazor.Docs.Wasm.csproj	19	0	17	0	4	AttachWebcilSizes ComputeWasmBuildAssets ConvertDllsToWebcil GenerateWasmBootJson
+mudblazor	src/MudBlazor.Examples.Data/MudBlazor.Examples.Data.csproj	0	0	0	0	0	
+mudblazor	src/MudBlazor.UnitTests.Analyzers/MudBlazor.UnitTests.Analyzers.csproj	21	0	12	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+mudblazor	src/MudBlazor.UnitTests.Docs.Generator/MudBlazor.UnitTests.Docs.Generator.csproj	3	0	0	0	0	
+mudblazor	src/MudBlazor.Docs.WasmHost/MudBlazor.Docs.WasmHost.csproj	1	0	0	0	0	
+mudblazor	src/MudBlazor.Analyzers.TestComponents/MudBlazor.Analyzers.TestComponents.csproj	4	0	0	0	0	
+mudblazor	src/MudBlazor.UnitTests.Docs/MudBlazor.UnitTests.Docs.csproj	20	0	10	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+mudblazor	src/MudBlazor.Docs/MudBlazor.Docs.csproj	4	4	2	4	0	
+mudblazor	src/MudBlazor.UnitTests.Shared/MudBlazor.UnitTests.Shared.csproj	3	0	0	0	0	
+mudblazor	src/MudBlazor.UnitTests/MudBlazor.UnitTests.csproj	20	0	10	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+mudblazor	src/MudBlazor.UnitTests.Viewer/MudBlazor.UnitTests.Viewer.csproj	19	0	17	0	4	AttachWebcilSizes ComputeWasmBuildAssets ConvertDllsToWebcil GenerateWasmBootJson
+serilog	src/Serilog/Serilog.csproj	3	0	5	0	0	
+serilog	test/Serilog.Api.Tests/Serilog.Api.Tests.csproj	2	0	2	0	0	
+serilog	test/Serilog.Expressions.Tests/Serilog.Expressions.Tests.csproj	2	0	2	0	0	
+serilog	test/Serilog.TestDummies/Serilog.TestDummies.csproj	3	0	2	0	0	
+serilog	benchmark/Serilog.PerformanceTests/Serilog.PerformanceTests.csproj	8	0	12	0	3	WeaveAssemblyTask
+serilog	test/Serilog.Tests/Serilog.Tests.csproj	5	0	12	0	0	
+serilog	test/Serilog.Formatting.Compact.Tests/Serilog.Formatting.Compact.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Expressions/Serilog.Expressions.csproj	3	0	5	0	0	
+serilog	benchmark/Serilog.Expressions.PerformanceTests/Serilog.Expressions.PerformanceTests.csproj	5	0	3	0	1	WeaveAssemblyTask
+serilog	src/Serilog.Formatting.Compact/Serilog.Formatting.Compact.csproj	0	0	0	0	0	
+serilog	test/Serilog.Sinks.Async.Tests/Serilog.Sinks.Async.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.Async/Serilog.Sinks.Async.csproj	3	0	5	0	0	
+serilog	src/Serilog.Settings.Configuration/Serilog.Settings.Configuration.csproj	5	0	4	0	0	
+serilog	test/Serilog.Settings.Configuration.Tests/Serilog.Settings.Configuration.Tests.csproj	4	0	7	0	0	
+serilog	test/Serilog.Settings.Configuration.TestDummies/Serilog.Settings.Configuration.TestDummies.csproj	3	0	2	0	0	
+serilog	benchmark/Serilog.Formatting.Compact.PerformanceTests/Serilog.Formatting.Compact.PerformanceTests.csproj	5	0	3	0	1	WeaveAssemblyTask
+serilog	example/Serilog.Settings.Configuration.Sample/Serilog.Settings.Configuration.Sample.csproj	5	0	3	0	0	
+serilog	src/Serilog.Extensions.Logging/Serilog.Extensions.Logging.csproj	3	0	2	0	0	
+serilog	benchmark/Serilog.Sinks.Async.PerformanceTests/Serilog.Sinks.Async.PerformanceTests.csproj	5	0	3	0	1	WeaveAssemblyTask
+serilog	example/Serilog.Expressions.Sample/Serilog.Expressions.Sample.csproj	0	0	0	0	0	
+serilog	test/Serilog.Extensions.Logging.Tests/Serilog.Extensions.Logging.Tests.csproj	5	0	7	0	0	
+serilog	example/Serilog.Extensions.Logging.Sample/Serilog.Extensions.Logging.Sample.csproj	2	0	0	0	0	
+serilog	example/Serilog.Extensions.Logging.SampleWithMelProviders/Serilog.Extensions.Logging.SampleWithMelProviders.csproj	2	0	0	0	0	
+serilog	src/Serilog.Extensions.Hosting/Serilog.Extensions.Hosting.csproj	3	0	5	0	0	
+serilog	benchmark/Serilog.Extensions.Logging.PerformanceTests/Serilog.Extensions.Logging.PerformanceTests.csproj	5	0	7	0	2	WeaveAssemblyTask
+serilog	example/Serilog.Extensions.Logging.SampleWithExternalScope/Serilog.Extensions.Logging.SampleWithExternalScope.csproj	2	0	0	0	0	
+serilog	test/Serilog.Extensions.Hosting.Tests/Serilog.Extensions.Hosting.Tests.csproj	2	0	5	0	0	
+serilog	src/Serilog.AspNetCore/Serilog.AspNetCore.csproj	2	0	0	0	0	
+serilog	example/Serilog.Extensions.Hosting.SimpleServiceSample/Serilog.Extensions.Hosting.SimpleServiceSample.csproj	2	0	0	0	0	
+serilog	test/Serilog.AspNetCore.Tests/Serilog.AspNetCore.Tests.csproj	7	0	4	0	1	GenerateMvcTestManifestTask
+serilog	src/Serilog.Extensions.Logging.File/Serilog.Extensions.Logging.File.csproj	2	0	0	0	0	
+serilog	test/Serilog.Extensions.Logging.File.Tests/Serilog.Extensions.Logging.File.Tests.csproj	4	0	5	0	0	
+serilog	example/Serilog.Extensions.Logging.File.Sample/Serilog.Extensions.Logging.File.Sample.csproj	2	0	0	0	0	
+serilog	src/Serilog.Sinks.File/Serilog.Sinks.File.csproj	3	0	5	0	0	
+serilog	example/Serilog.Extensions.Hosting.WebApplicationSample/Serilog.Extensions.Hosting.WebApplicationSample.csproj	0	0	0	0	0	
+serilog	test/Serilog.Sinks.File.Tests/Serilog.Sinks.File.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.Console/Serilog.Sinks.Console.csproj	3	0	5	0	0	
+serilog	example/Serilog.AspNetCore.Sample/Serilog.AspNetCore.Sample.csproj	2	0	0	0	0	
+serilog	example/Serilog.Sinks.File.Sample/Serilog.Sinks.File.Sample.csproj	0	0	0	0	0	
+serilog	src/Serilog.Sinks.Debug/Serilog.Sinks.Debug.csproj	0	0	0	0	0	
+serilog	test/Serilog.Sinks.Console.Tests/Serilog.Sinks.Console.Tests.csproj	2	0	8	0	0	
+serilog	example/Serilog.Sinks.Console.ConsoleDemo/Serilog.Sinks.Console.ConsoleDemo.csproj	0	0	0	0	0	
+serilog	example/Serilog.Sinks.Console.SyncWritesDemo/Serilog.Sinks.Console.SyncWritesDemo.csproj	0	0	0	0	0	
+serilog	test/Serilog.Sinks.Debug.Tests/Serilog.Sinks.Debug.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.Email/Serilog.Sinks.Email.csproj	3	0	5	0	0	
+serilog	test/Serilog.Sinks.Email.Tests/Serilog.Sinks.Email.Tests.csproj	2	0	6	0	0	
+serilog	example/Serilog.Sinks.Debug.Sample/Serilog.Sinks.Debug.Sample.csproj	0	0	0	0	0	
+serilog	src/Serilog.Sinks.Map/Serilog.Sinks.Map.csproj	3	0	5	0	0	
+serilog	test/Serilog.Sinks.Map.Tests/Serilog.Sinks.Map.Tests.csproj	2	0	6	0	0	
+serilog	test/Serilog.Sinks.Email.TestHarness/Serilog.Sinks.Email.TestHarness.csproj	0	0	0	0	0	
+serilog	example/Serilog.AotTestApp/Serilog.AotTestApp.csproj	16	1	9	8	2	ComputeManagedAssemblies ComputeManagedAssembliesToCompileToNative
+serilog	test/Serilog.Sinks.TextWriter.Tests/Serilog.Sinks.TextWriter.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.TextWriter/Serilog.Sinks.TextWriter.csproj	0	0	0	0	0	
+serilog	src/Serilog.Sinks.Trace/Serilog.Sinks.Trace.csproj	3	0	5	0	0	
+serilog	test/Serilog.Sinks.Trace.Tests/Serilog.Sinks.Trace.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.OpenTelemetry/Serilog.Sinks.OpenTelemetry.csproj	3	0	1	0	0	
+serilog	test/Serilog.Sinks.OpenTelemetry.Tests/Serilog.Sinks.OpenTelemetry.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Sinks.EventLog/Serilog.Sinks.EventLog.csproj	3	0	5	0	0	
+serilog	test/Serilog.Sinks.EventLog.Tests/Serilog.Sinks.EventLog.Tests.csproj	4	0	5	0	0	
+serilog	example/Serilog.Sinks.EventLog.Sample/Serilog.Sinks.EventLog.Sample.csproj	0	0	0	0	0	
+serilog	src/Serilog.Settings.AppSettings/Serilog.Settings.AppSettings.csproj	0	0	0	0	0	
+serilog	example/Serilog.Sinks.OpenTelemetry.Sample/Serilog.Sinks.OpenTelemetry.Sample.csproj	0	0	0	0	0	
+serilog	test/Serilog.Formatting.Compact.Reader.Tests/Serilog.Formatting.Compact.Reader.Tests.csproj	2	0	6	0	0	
+serilog	test/Serilog.Settings.AppSettings.Tests/Serilog.Settings.AppSettings.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Formatting.Compact.Reader/Serilog.Formatting.Compact.Reader.csproj	3	0	5	0	0	
+serilog	test/Serilog.Sinks.BrowserConsole.Tests/Serilog.Sinks.BrowserConsole.Tests.csproj	5	0	3	0	0	
+serilog	example/Serilog.Formatting.Compact.Reader.Sample/Serilog.Formatting.Compact.Reader.Sample.csproj	0	0	0	0	0	
+serilog	src/Serilog.Sinks.BrowserConsole/Serilog.Sinks.BrowserConsole.csproj	3	0	0	0	0	
+serilog	src/Serilog.Enrichers.Process/Serilog.Enrichers.Process.csproj	0	0	0	0	0	
+serilog	test/Serilog.Enrichers.Process.Tests/Serilog.Enrichers.Process.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Enrichers.Thread/Serilog.Enrichers.Thread.csproj	0	0	0	0	0	
+serilog	test/Serilog.Enrichers.Environment.Tests/Serilog.Enrichers.Environment.Tests.csproj	2	0	6	0	0	
+serilog	src/Serilog.Enrichers.Environment/Serilog.Enrichers.Environment.csproj	3	0	5	0	0	
+serilog	example/Serilog.Sinks.BrowserConsole.Sample/Serilog.Sinks.BrowserConsole.Sample.csproj	19	0	17	0	4	AttachWebcilSizes ComputeWasmBuildAssets ConvertDllsToWebcil GenerateWasmBootJson
+newtonsoft	Src/Newtonsoft.Json.FuzzTests/Newtonsoft.Json.FuzzTests.csproj	0	0	0	0	0	
+newtonsoft	Src/Newtonsoft.Json.Tests/Newtonsoft.Json.Tests.csproj	1	0	0	0	0	
+newtonsoft	Src/Newtonsoft.Json.TestConsole/Newtonsoft.Json.TestConsole.csproj	0	0	0	0	0	
+newtonsoft	Src/Newtonsoft.Json/Newtonsoft.Json.csproj	12	0	0	0	56	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+polly	bench/Polly.Benchmarks/Polly.Benchmarks.csproj	4	0	44	0	4	CacheGet CacheSet
+polly	src/Polly.RateLimiting/Polly.RateLimiting.csproj	3	1	132	0	12	CacheGet CacheSet
+polly	src/Polly.Testing/Polly.Testing.csproj	3	0	66	0	6	CacheGet CacheSet
+polly	src/Polly/Polly.csproj	3	1	132	0	12	CacheGet CacheSet
+polly	src/Polly.Core/Polly.Core.csproj	3	1	128	4	12	CacheGet CacheSet
+polly	bench/Polly.Core.Benchmarks/Polly.Core.Benchmarks.csproj	4	0	44	0	4	CacheGet CacheSet
+polly	src/Snippets/Snippets.csproj	8	0	22	0	2	CacheGet CacheSet
+polly	src/Polly.Extensions/Polly.Extensions.csproj	3	1	132	0	12	CacheGet CacheSet
+polly	test/Polly.Extensions.Tests/Polly.Extensions.Tests.csproj	24	0	69	0	8	CacheGet CacheSet TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+polly	test/Polly.AotTest/Polly.AotTest.csproj	2	0	22	0	2	CacheGet CacheSet
+polly	test/Polly.Core.Tests/Polly.Core.Tests.csproj	22	0	69	0	8	CacheGet CacheSet TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+polly	test/Polly.RateLimiting.Tests/Polly.RateLimiting.Tests.csproj	22	0	69	0	8	CacheGet CacheSet TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+polly	test/Polly.Testing.Tests/Polly.Testing.Tests.csproj	22	0	68	0	8	CacheGet CacheSet TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+polly	test/Polly.Specs/Polly.Specs.csproj	22	0	69	0	8	CacheGet CacheSet TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+polly	test/Polly.TestUtils/Polly.TestUtils.csproj	2	0	44	0	4	CacheGet CacheSet
+dapper	docs/docs.csproj	20	0	31	0	11	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.Rainbow/Dapper.Rainbow.csproj	20	0	93	0	27	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.SqlBuilder/Dapper.SqlBuilder.csproj	21	0	93	0	27	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.StrongName/Dapper.StrongName.csproj	20	0	124	0	38	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper/Dapper.csproj	21	0	124	0	38	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	benchmarks/Dapper.Tests.Performance/Dapper.Tests.Performance.csproj	26	0	66	0	22	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	tests/Dapper.Tests/Dapper.Tests.csproj	26	0	106	0	33	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.EntityFramework/Dapper.EntityFramework.csproj	11	0	31	0	5	CollectDeclaredReferencesTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.EntityFramework.StrongName/Dapper.EntityFramework.StrongName.csproj	10	0	31	0	5	CollectDeclaredReferencesTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+dapper	Dapper.ProviderTools/Dapper.ProviderTools.csproj	21	0	93	0	27	CollectDeclaredReferencesTask Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+jellyfin	Emby.Naming/Emby.Naming.csproj	1	1	0	0	0	
+jellyfin	Jellyfin.Data/Jellyfin.Data.csproj	1	1	0	0	0	
+jellyfin	Jellyfin.Server.Implementations/Jellyfin.Server.Implementations.csproj	3	1	0	0	0	
+jellyfin	Jellyfin.Server/Jellyfin.Server.csproj	1	1	0	0	0	
+jellyfin	Jellyfin.Api/Jellyfin.Api.csproj	3	1	0	0	0	
+jellyfin	Emby.Photos/Emby.Photos.csproj	3	1	0	0	0	
+jellyfin	MediaBrowser.Common/MediaBrowser.Common.csproj	1	1	0	0	0	
+jellyfin	MediaBrowser.LocalMetadata/MediaBrowser.LocalMetadata.csproj	3	1	0	0	0	
+jellyfin	MediaBrowser.MediaEncoding/MediaBrowser.MediaEncoding.csproj	3	1	0	0	0	
+jellyfin	Emby.Server.Implementations/Emby.Server.Implementations.csproj	3	1	0	0	0	
+jellyfin	MediaBrowser.Controller/MediaBrowser.Controller.csproj	3	1	0	0	0	
+jellyfin	MediaBrowser.Providers/MediaBrowser.Providers.csproj	3	1	0	0	0	
+jellyfin	MediaBrowser.Model/MediaBrowser.Model.csproj	1	1	0	0	0	
+jellyfin	MediaBrowser.XbmcMetadata/MediaBrowser.XbmcMetadata.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.CodeAnalysis/Jellyfin.CodeAnalysis.csproj	2	1	0	0	0	
+jellyfin	src/Jellyfin.Drawing.Skia/Jellyfin.Drawing.Skia.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.Drawing/Jellyfin.Drawing.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.LiveTv/Jellyfin.LiveTv.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.Extensions/Jellyfin.Extensions.csproj	1	1	0	0	0	
+jellyfin	src/Jellyfin.MediaEncoding.Hls/Jellyfin.MediaEncoding.Hls.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.MediaEncoding.Keyframes/Jellyfin.MediaEncoding.Keyframes.csproj	1	1	0	0	0	
+jellyfin	src/Jellyfin.Database/Jellyfin.Database.Implementations/Jellyfin.Database.Implementations.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.Networking/Jellyfin.Networking.csproj	3	1	0	0	0	
+jellyfin	src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Jellyfin.Database.Providers.Sqlite.csproj	3	1	0	0	0	
+jellyfin	tests/Jellyfin.Api.Tests/Jellyfin.Api.Tests.csproj	22	1	15	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Drawing.Skia.Tests/Jellyfin.Drawing.Skia.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Common.Tests/Jellyfin.Common.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Controller.Tests/Jellyfin.Controller.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Extensions.Tests/Jellyfin.Extensions.Tests.csproj	17	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.LiveTv.Tests/Jellyfin.LiveTv.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.MediaEncoding.Hls.Tests/Jellyfin.MediaEncoding.Hls.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.MediaEncoding.Keyframes.Tests/Jellyfin.MediaEncoding.Keyframes.Tests.csproj	17	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.MediaEncoding.Tests/Jellyfin.MediaEncoding.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Model.Tests/Jellyfin.Model.Tests.csproj	17	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Naming.Tests/Jellyfin.Naming.Tests.csproj	17	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Networking.Tests/Jellyfin.Networking.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Providers.Tests/Jellyfin.Providers.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Server.Implementations.Tests/Jellyfin.Server.Implementations.Tests.csproj	22	1	15	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Server.Tests/Jellyfin.Server.Tests.csproj	22	1	15	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.XbmcMetadata.Tests/Jellyfin.XbmcMetadata.Tests.csproj	19	1	14	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+jellyfin	tests/Jellyfin.Server.Integration.Tests/Jellyfin.Server.Integration.Tests.csproj	22	1	15	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+eshop	src/Basket.API/Basket.API.csproj	21	0	7	0	4	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+eshop	src/EventBus/EventBus.csproj	0	0	0	0	0	
+eshop	src/EventBusRabbitMQ/EventBusRabbitMQ.csproj	1	0	0	0	0	
+eshop	src/eShop.AppHost/eShop.AppHost.csproj	17	0	3	0	3	GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation
+eshop	src/Identity.API/Identity.API.csproj	5	0	0	0	1	Microsoft.Web.LibraryManager.Build.RestoreTask
+eshop	src/IntegrationEventLogEF/IntegrationEventLogEF.csproj	0	0	0	0	0	
+eshop	src/eShop.ServiceDefaults/eShop.ServiceDefaults.csproj	3	0	0	0	0	
+eshop	src/Ordering.Domain/Ordering.Domain.csproj	0	0	0	0	0	
+eshop	src/Ordering.API/Ordering.API.csproj	4	0	0	0	0	
+eshop	src/Ordering.Infrastructure/Ordering.Infrastructure.csproj	0	0	0	0	0	
+eshop	src/PaymentProcessor/PaymentProcessor.csproj	2	0	0	0	0	
+eshop	src/OrderProcessor/OrderProcessor.csproj	3	0	0	0	0	
+eshop	src/Catalog.API/Catalog.API.csproj	5	0	3	1	0	
+eshop	src/WebAppComponents/WebAppComponents.csproj	3	0	0	0	0	
+eshop	src/WebApp/WebApp.csproj	21	0	7	0	4	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+eshop	src/Webhooks.API/Webhooks.API.csproj	2	0	0	0	0	
+eshop	tests/Basket.FunctionalTests/Basket.FunctionalTests.csproj	37	0	13	0	5	GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+eshop	src/WebhookClient/WebhookClient.csproj	2	0	0	0	0	
+eshop	tests/Catalog.FunctionalTests/Catalog.FunctionalTests.csproj	40	0	14	0	6	GenerateMvcTestManifestTask GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+eshop	tests/Ordering.FunctionalTests/Ordering.FunctionalTests.csproj	40	0	14	0	6	GenerateMvcTestManifestTask GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+eshop	tests/Application.UnitTests/Application.UnitTests.csproj	28	0	8	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+eshop	tests/Basket.UnitTests/Basket.UnitTests.csproj	30	0	9	0	3	GenerateMvcTestManifestTask TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+eshop	tests/Ordering.UnitTests/Ordering.UnitTests.csproj	27	0	8	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+eshop	tests/Webhooks.FunctionalTests/Webhooks.FunctionalTests.csproj	40	0	14	0	6	GenerateMvcTestManifestTask GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+eshop	tests/eShop.AppHost.UnitTests/eShop.AppHost.UnitTests.csproj	27	0	8	0	2	TestingPlatformEntryPointTask TestingPlatformSelfRegisteredExtensions
+fluentvalidation	src/FluentValidation.Tests/FluentValidation.Tests.csproj	1	0	0	0	0	
+fluentvalidation	src/FluentValidation.Tests.Benchmarks/FluentValidation.Tests.Benchmarks.csproj	0	0	0	0	0	
+fluentvalidation	src/FluentValidation.DependencyInjectionExtensions/FluentValidation.DependencyInjectionExtensions.csproj	0	0	0	0	0	
+fluentvalidation	src/FluentValidation/FluentValidation.csproj	0	0	0	0	0	
+nunit	CakeScripts.Tests/CakeScripts.Tests.csproj	16	0	9	0	0	
+nunit	src/NUnitFramework/nunit.framework.legacy.tests/nunit.framework.legacy.tests.csproj	17	2	122	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/nunit.framework.legacy/nunit.framework.legacy.csproj	1	2	46	0	4	CacheGet CacheSet
+nunit	src/NUnitFramework/nunitlite-runner/nunitlite-runner.csproj	2	2	92	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/nunitlite.tests/nunitlite.tests.csproj	1	2	92	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/nunitlite/nunitlite.csproj	1	2	46	0	4	CacheGet CacheSet
+nunit	src/NUnitFramework/mock-assembly/mock-assembly.csproj	1	2	92	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/framework/nunit.framework.csproj	1	2	44	2	4	CacheGet CacheSet
+nunit	src/NUnitFramework/slow-tests/slow-nunit-tests.csproj	1	2	91	1	8	CacheGet CacheSet
+nunit	src/NUnitFramework/testdata/nunit.testdata.csproj	1	2	92	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/tests/nunit.framework.tests.csproj	18	2	122	0	8	CacheGet CacheSet
+nunit	src/NUnitFramework/windows-tests/windows-tests.csproj	1	2	23	0	2	CacheGet CacheSet
+nunit	src/NUnitFramework/testdata.fsharp/nunit.testdata.fsharp.fsproj	2	2	91	1	8	CacheGet CacheSet
+nunit	CakeScripts/CakeScripts.csproj	0	0	0	0	0	
+masstransit	src/MassTransit/MassTransit.csproj	0	0	0	0	0	
+masstransit	src/MassTransit.TestFramework/MassTransit.TestFramework.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.RabbitMqTransport/MassTransit.RabbitMqTransport.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.RabbitMqTransport.Tests/MassTransit.RabbitMqTransport.Tests.csproj	12	0	6	0	0	
+masstransit	tests/MassTransit.Tests/MassTransit.Tests.csproj	13	0	6	0	0	
+masstransit	src/Scheduling/MassTransit.QuartzIntegration/MassTransit.QuartzIntegration.csproj	0	0	0	0	0	
+masstransit	src/Persistence/MassTransit.EntityFrameworkIntegration/MassTransit.EntityFrameworkIntegration.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.QuartzIntegration.Tests/MassTransit.QuartzIntegration.Tests.csproj	13	0	6	0	0	
+masstransit	src/Persistence/MassTransit.MongoDbIntegration/MassTransit.MongoDbIntegration.csproj	0	0	0	0	0	
+masstransit	src/Persistence/MassTransit.NHibernateIntegration/MassTransit.NHibernateIntegration.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.MongoDbIntegration.Tests/MassTransit.MongoDbIntegration.Tests.csproj	10	0	6	0	0	
+masstransit	src/Persistence/MassTransit.RedisIntegration/MassTransit.RedisIntegration.csproj	0	0	0	0	0	
+masstransit	src/Persistence/MassTransit.MartenIntegration/MassTransit.MartenIntegration.csproj	3	0	0	0	0	
+masstransit	tests/MassTransit.RedisIntegration.Tests/MassTransit.RedisIntegration.Tests.csproj	10	0	6	0	0	
+masstransit	src/Persistence/MassTransit.Azure.Cosmos/MassTransit.Azure.Cosmos.csproj	1	0	0	0	0	
+masstransit	tests/MassTransit.EntityFrameworkIntegration.Tests/MassTransit.EntityFrameworkIntegration.Tests.csproj	13	0	7	0	0	
+masstransit	tests/MassTransit.NHibernateIntegration.Tests/MassTransit.NHibernateIntegration.Tests.csproj	13	0	6	0	0	
+masstransit	tests/MassTransit.Azure.Cosmos.Tests/MassTransit.Azure.Cosmos.Tests.csproj	14	0	6	0	0	
+masstransit	src/Persistence/MassTransit.EntityFrameworkCoreIntegration/MassTransit.EntityFrameworkCoreIntegration.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.ActiveMqTransport/MassTransit.ActiveMqTransport.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.WebJobs.ServiceBusIntegration/MassTransit.WebJobs.ServiceBusIntegration.csproj	2	0	0	0	0	
+masstransit	tests/MassTransit.EntityFrameworkCoreIntegration.Tests/MassTransit.EntityFrameworkCoreIntegration.Tests.csproj	15	0	6	0	0	
+masstransit	tests/MassTransit.MartenIntegration.Tests/MassTransit.MartenIntegration.Tests.csproj	13	0	6	0	0	
+masstransit	tests/MassTransit.ActiveMqTransport.Tests/MassTransit.ActiveMqTransport.Tests.csproj	12	0	6	0	0	
+masstransit	src/Persistence/MassTransit.DapperIntegration/MassTransit.DapperIntegration.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.AmazonSqsTransport/MassTransit.AmazonSqsTransport.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.DapperIntegration.Tests/MassTransit.DapperIntegration.Tests.csproj	13	0	6	0	0	
+masstransit	tests/MassTransit.AmazonSqsTransport.Tests/MassTransit.AmazonSqsTransport.Tests.csproj	12	0	6	0	0	
+masstransit	src/Transports/MassTransit.Azure.ServiceBus.Core/MassTransit.Azure.ServiceBus.Core.csproj	0	0	0	0	0	
+masstransit	src/MassTransit.SignalR/MassTransit.SignalR.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.Azure.ServiceBus.Core.Tests/MassTransit.Azure.ServiceBus.Core.Tests.csproj	10	0	6	0	0	
+masstransit	tests/MassTransit.SignalR.Tests/MassTransit.SignalR.Tests.csproj	10	0	6	0	0	
+masstransit	src/Transports/MassTransit.WebJobs.EventHubsIntegration/MassTransit.WebJobs.EventHubsIntegration.csproj	2	0	0	0	0	
+masstransit	src/Persistence/MassTransit.Azure.Storage/MassTransit.Azure.Storage.csproj	0	0	0	0	0	
+masstransit	src/Scheduling/MassTransit.HangfireIntegration/MassTransit.HangfireIntegration.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.Analyzers.Tests/MassTransit.Analyzers.Tests.csproj	11	0	7	0	0	
+masstransit	src/MassTransit.Interop.NServiceBus/MassTransit.Interop.NServiceBus.csproj	0	0	0	0	0	
+masstransit	src/MassTransit.Analyzers/MassTransit.Analyzers.csproj	1	0	0	0	0	
+masstransit	src/Transports/MassTransit.KafkaIntegration/MassTransit.KafkaIntegration.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.EventHubIntegration/MassTransit.EventHubIntegration.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.HangfireIntegration.Tests/MassTransit.HangfireIntegration.Tests.csproj	13	0	6	0	0	
+masstransit	tests/MassTransit.KafkaIntegration.Tests/MassTransit.KafkaIntegration.Tests.csproj	10	0	6	0	0	
+masstransit	src/Persistence/MassTransit.Azure.Table/MassTransit.Azure.Table.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.EventHubIntegration.Tests/MassTransit.EventHubIntegration.Tests.csproj	10	0	6	0	0	
+masstransit	src/MassTransit.Abstractions/MassTransit.Abstractions.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.Azure.Table.Tests/MassTransit.Azure.Table.Tests.csproj	10	0	6	0	0	
+masstransit	tests/MassTransit.Abstractions.Tests/MassTransit.Abstractions.Tests.csproj	10	0	6	0	0	
+masstransit	src/MassTransit.StateMachineVisualizer/MassTransit.StateMachineVisualizer.csproj	0	0	0	0	0	
+masstransit	src/Persistence/MassTransit.DynamoDbIntegration/MassTransit.DynamoDbIntegration.csproj	0	0	0	0	0	
+masstransit	src/Transports/MassTransit.SqlTransport.PostgreSql/MassTransit.SqlTransport.PostgreSql.csproj	0	0	0	0	0	
+masstransit	src/Persistence/MassTransit.AmazonS3/MassTransit.AmazonS3.csproj	0	0	0	0	0	
+masstransit	src/MassTransit.Newtonsoft/MassTransit.Newtonsoft.csproj	0	0	0	0	0	
+masstransit	tests/MassTransit.DynamoDbIntegration.Tests/MassTransit.DynamoDbIntegration.Tests.csproj	10	0	6	0	0	
+masstransit	src/Transports/MassTransit.SqlTransport.SqlServer/MassTransit.SqlTransport.SqlServer.csproj	0	0	0	0	0	
+masstransit	src/MassTransit.MessagePack/MassTransit.MessagePack.csproj	1	0	0	0	0	
+masstransit	tests/MassTransit.SqlTransport.Tests/MassTransit.SqlTransport.Tests.csproj	15	0	6	0	0	
+humanizer	src/Benchmarks/Benchmarks.csproj	2	1	0	0	0	
+humanizer	src/Humanizer.SourceGenerators/Humanizer.SourceGenerators.csproj	6	1	27	0	3	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+humanizer	src/Humanizer/Humanizer.csproj	6	1	135	0	15	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+humanizer	tests/Humanizer.Analyzers.Tests/Humanizer.Analyzers.Tests.Roslyn38.csproj	22	1	37	0	6	ConfigurationFileTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+humanizer	src/Humanizer.Analyzers/Humanizer.Analyzers.Roslyn48.csproj	1	1	0	0	0	
+humanizer	src/Humanizer.Analyzers/Humanizer.Analyzers.Roslyn414.csproj	1	1	0	0	0	
+humanizer	tests/Humanizer.Analyzers.Tests/Humanizer.Analyzers.Tests.Roslyn414.csproj	22	1	37	0	6	ConfigurationFileTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+humanizer	src/Humanizer.Analyzers/Humanizer.Analyzers.Roslyn38.csproj	0	1	0	0	0	
+humanizer	tests/Humanizer.SourceGenerators.Tests/Humanizer.SourceGenerators.Tests.csproj	22	1	76	0	12	ConfigurationFileTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+humanizer	tests/Humanizer.Tests/Humanizer.Tests.csproj	23	1	114	0	18	ConfigurationFileTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+humanizer	tests/Humanizer.Analyzers.Tests/Humanizer.Analyzers.Tests.Roslyn48.csproj	22	1	37	0	6	ConfigurationFileTask Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+humanizer	tools/Humanizer.UnicodeDataGenerator/Humanizer.UnicodeDataGenerator.csproj	5	1	27	0	3	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+humanizer	tools/docs/language-coverage/Humanizer.Docs.LanguageCoverage.csproj	6	1	27	0	3	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+cleanarchitecture	src/Clean.Architecture.UseCases/Clean.Architecture.UseCases.csproj	1	0	0	0	0	
+cleanarchitecture	src/Clean.Architecture.AspireHost/Clean.Architecture.AspireHost.csproj	19	0	3	0	3	GetNonExecutableReferences ResolveAspireCliBundle ResolveAspireCliInvocation
+cleanarchitecture	src/Clean.Architecture.ServiceDefaults/Clean.Architecture.ServiceDefaults.csproj	2	0	0	0	0	
+cleanarchitecture	tests/Clean.Architecture.FunctionalTests/Clean.Architecture.FunctionalTests.csproj	17	0	9	0	2	GenerateMvcTestManifestTask XunitGenerateEntryPoint
+cleanarchitecture	tests/Clean.Architecture.IntegrationTests/Clean.Architecture.IntegrationTests.csproj	13	0	9	0	2	GenerateMvcTestManifestTask XunitGenerateEntryPoint
+cleanarchitecture	src/Clean.Architecture.Core/Clean.Architecture.Core.csproj	1	0	0	0	0	
+cleanarchitecture	tests/Clean.Architecture.UnitTests/Clean.Architecture.UnitTests.csproj	8	0	8	0	1	XunitGenerateEntryPoint
+cleanarchitecture	src/Clean.Architecture.Infrastructure/Clean.Architecture.Infrastructure.csproj	5	0	0	0	0	
+cleanarchitecture	src/Clean.Architecture.Web/Clean.Architecture.Web.csproj	6	0	1	0	0	
+bitwarden	perf/MicroBenchmarks/MicroBenchmarks.csproj	4	0	0	0	0	
+bitwarden	AppHost/AppHost.csproj	16	0	15	0	1	GetNonExecutableReferences
+bitwarden	src/Billing/Billing.csproj	2	0	0	0	0	
+bitwarden	src/Events/Events.csproj	2	0	0	0	0	
+bitwarden	src/EventsProcessor/EventsProcessor.csproj	2	0	0	0	0	
+bitwarden	src/Api/Api.csproj	2	0	0	0	0	
+bitwarden	src/HttpExtensions/HttpExtensions.csproj	0	0	0	0	0	
+bitwarden	src/Admin/Admin.csproj	2	0	0	0	0	
+bitwarden	src/Infrastructure.Dapper/Infrastructure.Dapper.csproj	3	0	0	0	0	
+bitwarden	src/Icons/Icons.csproj	1	0	0	0	0	
+bitwarden	src/Identity/Identity.csproj	2	0	0	0	0	
+bitwarden	src/Infrastructure.EntityFramework/Infrastructure.EntityFramework.csproj	3	0	0	0	0	
+bitwarden	src/Libraries/CurrentUser/CurrentUser.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/Clients/Clients.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/DataMigrations/DataMigrations.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/Data/Data.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/GlobalSettingsBridge/GlobalSettingsBridge.csproj	1	0	0	0	0	
+bitwarden	src/Libraries/ExceptionHandling/ExceptionHandling.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/Invoicing/Invoicing.csproj	2	0	0	0	0	
+bitwarden	src/Libraries/MailDelivery/MailDelivery.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/OrganizationKeys/OrganizationKeys.csproj	1	0	0	0	0	
+bitwarden	src/Libraries/OrganizationAuthorization/OrganizationAuthorization.csproj	1	0	0	0	0	
+bitwarden	src/Core/Core.csproj	4	0	0	0	0	
+bitwarden	src/Libraries/SerilogFileLogging/SerilogFileLogging.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/Push.Infrastructure/Push.Infrastructure.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/SsrfProtection/SsrfProtection.csproj	0	0	0	0	0	
+bitwarden	src/Libraries/Subscriptions.Organization/Subscriptions.Organization.csproj	1	0	0	0	0	
+bitwarden	src/Notifications/Notifications.csproj	2	0	0	0	0	
+bitwarden	src/Libraries/Subscriptions.User/Subscriptions.User.csproj	1	0	0	0	0	
+bitwarden	src/SharedWeb/SharedWeb.csproj	4	0	0	0	0	
+bitwarden	bitwarden_license/src/Commercial.Core/Commercial.Core.csproj	3	0	0	0	0	
+bitwarden	src/Pam.Domain/Pam.Domain.csproj	0	0	0	0	0	
+bitwarden	bitwarden_license/src/Commercial.Infrastructure.EntityFramework/Commercial.Infrastructure.EntityFramework.csproj	3	0	0	0	0	
+bitwarden	bitwarden_license/src/Services/Pam/Pam.csproj	1	0	0	0	0	
+bitwarden	bitwarden_license/test/Commercial.Core.Test/Commercial.Core.Test.csproj	7	0	4	0	0	
+bitwarden	bitwarden_license/src/Sso/Sso.csproj	2	0	0	0	0	
+bitwarden	bitwarden_license/test/Scim.IntegrationTest/Scim.IntegrationTest.csproj	7	0	30	0	1	GenerateMvcTestManifestTask
+bitwarden	bitwarden_license/test/Scim.Test/Scim.Test.csproj	6	0	4	0	0	
+bitwarden	bitwarden_license/src/Scim/Scim.csproj	2	0	0	0	0	
+bitwarden	bitwarden_license/test/Services/Pam.Test/Pam.Test.csproj	7	0	4	0	0	
+bitwarden	bitwarden_license/test/Services/Pam.IntegrationTest/Pam.IntegrationTest.csproj	10	0	36	0	1	GenerateMvcTestManifestTask
+bitwarden	bitwarden_license/test/SSO.Test/SSO.Test.csproj	6	0	4	0	0	
+bitwarden	test/Admin.Test/Admin.Test.csproj	9	0	30	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Api.Test/Api.Test.csproj	7	0	4	0	0	
+bitwarden	bitwarden_license/test/Sso.IntegrationTest/Sso.IntegrationTest.csproj	8	0	31	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Billing.Test/Billing.Test.csproj	7	0	4	0	0	
+bitwarden	test/Billing.IntegrationTest/Billing.IntegrationTest.csproj	10	0	41	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Common/Common.csproj	5	0	2	0	0	
+bitwarden	test/Api.IntegrationTest/Api.IntegrationTest.csproj	8	0	35	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Events.IntegrationTest/Events.IntegrationTest.csproj	9	0	29	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Events.Test/Events.Test.csproj	6	0	4	0	0	
+bitwarden	test/EventsProcessor.Test/EventsProcessor.Test.csproj	6	0	4	0	0	
+bitwarden	test/HttpExtensions.Test/HttpExtensions.Test.csproj	3	0	4	0	0	
+bitwarden	test/Icons.Test/Icons.Test.csproj	9	0	16	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Identity.Test/Identity.Test.csproj	7	0	4	0	0	
+bitwarden	test/Infrastructure.Dapper.Test/Infrastructure.Dapper.Test.csproj	6	0	4	0	0	
+bitwarden	test/Core.Test/Core.Test.csproj	7	0	4	0	0	
+bitwarden	test/Identity.IntegrationTest/Identity.IntegrationTest.csproj	8	0	29	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Infrastructure.IntegrationTest/Infrastructure.IntegrationTest.csproj	20	0	11	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+bitwarden	test/IntegrationTestCommon/IntegrationTestCommon.csproj	6	0	23	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Libraries/CurrentUser.Test/CurrentUser.Test.csproj	3	0	4	0	0	
+bitwarden	test/Libraries/Data.Test/Data.Test.csproj	3	0	4	0	0	
+bitwarden	test/Libraries/ExceptionHandling.Test/ExceptionHandling.Test.csproj	3	0	4	0	0	
+bitwarden	test/Libraries/GlobalSettingsBridge.Test/GlobalSettingsBridge.Test.csproj	3	0	4	0	0	
+bitwarden	test/Libraries/Invoicing.Test/Invoicing.Test.csproj	7	0	4	0	0	
+bitwarden	test/Libraries/OrganizationKeys.Test/OrganizationKeys.Test.csproj	4	0	4	0	0	
+bitwarden	test/Libraries/OrganizationAuthorization.Test/OrganizationAuthorization.Test.csproj	7	0	4	0	0	
+bitwarden	test/Libraries/MailDelivery.Test/MailDelivery.Test.csproj	4	0	4	0	0	
+bitwarden	test/Libraries/SerilogFileLogging.Test/SerilogFileLogging.Test.csproj	3	0	4	0	0	
+bitwarden	test/Libraries/Subscriptions.Organization.Test/Subscriptions.Organization.Test.csproj	4	0	4	0	0	
+bitwarden	test/Libraries/Subscriptions.User.Test/Subscriptions.User.Test.csproj	4	0	4	0	0	
+bitwarden	test/Libraries/SsrfProtection.Test/SsrfProtection.Test.csproj	3	0	4	0	0	
+bitwarden	test/Notifications.Test/Notifications.Test.csproj	10	0	31	0	1	GenerateMvcTestManifestTask
+bitwarden	test/Migrator.Test/Migrator.Test.csproj	18	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+bitwarden	test/SeederApi.IntegrationTest/SeederApi.IntegrationTest.csproj	7	0	24	0	1	GenerateMvcTestManifestTask
+bitwarden	test/SharedWeb.Test/SharedWeb.Test.csproj	7	0	4	0	0	
+bitwarden	test/Setup.Test/Setup.Test.csproj	18	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+bitwarden	test/Server.IntegrationTest/Server.IntegrationTest.csproj	20	0	10	0	3	GenerateMvcTestManifestTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+bitwarden	util/MsSqlMigratorUtility/MsSqlMigratorUtility.csproj	3	0	0	0	0	
+bitwarden	util/Migrator/Migrator.csproj	3	0	0	0	0	
+bitwarden	util/MySqlMigrations/MySqlMigrations.csproj	3	0	0	0	0	
+bitwarden	util/PostgresMigrations/PostgresMigrations.csproj	3	0	0	0	0	
+bitwarden	util/RustSdk/RustSdk.csproj	0	1	0	1	0	
+bitwarden	util/SeederUtility/SeederUtility.csproj	3	0	0	0	0	
+bitwarden	util/SeederApi/SeederApi.csproj	2	0	0	0	0	
+bitwarden	util/Seeder/Seeder.csproj	3	0	0	0	0	
+bitwarden	util/Setup/Setup.csproj	3	0	0	0	0	
+bitwarden	util/SqliteMigrations/SqliteMigrations.csproj	3	0	0	0	0	
+bitwarden	util/Server/Server.csproj	0	0	0	0	0	
+bitwarden	util/SqlServerEFScaffold/SqlServerEFScaffold.csproj	3	0	0	0	0	
+spectre	src/Benchmarks/Benchmarks.csproj	14	0	0	0	14	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console.Testing/Spectre.Console.Testing.csproj	13	0	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console.Tests/Spectre.Console.Tests.csproj	19	0	18	0	14	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console/Spectre.Console.csproj	13	0	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Extensions/Spectre.Console.Json/Spectre.Console.Json.csproj	13	0	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console.Ansi.Tests/Spectre.Console.Ansi.Tests.csproj	14	0	4	0	14	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console.Ansi/Spectre.Console.Ansi.csproj	13	0	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+spectre	src/Spectre.Console.SourceGenerator/Spectre.Console.SourceGenerator.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+redis	.github/.github.csproj	7	0	0	0	0	
+redis	src/RESPite.Benchmark/RESPite.Benchmark.csproj	6	0	54	0	8	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+redis	src/RESPite/RESPite.csproj	7	0	135	0	20	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+redis	src/StackExchange.Redis/StackExchange.Redis.csproj	8	0	135	0	20	Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+redis	tests/BasicTest/BasicTest.csproj	3	0	0	0	0	
+redis	tests/BasicTestBaseline/BasicTestBaseline.csproj	2	0	0	0	0	
+redis	tests/ConsoleTest/ConsoleTest.csproj	0	0	0	0	0	
+redis	eng/StackExchange.Redis.Build/StackExchange.Redis.Build.csproj	1	0	0	0	0	
+redis	docs/docs.csproj	7	0	0	0	0	
+redis	eng/StackExchange.Redis.CodeFixes/StackExchange.Redis.CodeFixes.csproj	0	0	0	0	0	
+redis	tests/RedisConfigs/.docker/docker.csproj	7	0	0	0	0	
+redis	tests/RESPite.Tests/RESPite.Tests.csproj	19	0	30	0	6	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+redis	tests/ConsoleTestBaseline/ConsoleTestBaseline.csproj	0	0	0	0	0	
+redis	tests/StackExchange.Redis.Benchmarks/StackExchange.Redis.Benchmarks.csproj	3	0	0	0	0	
+redis	tests/RedisConfigs/RedisConfigs.csproj	7	0	0	0	0	
+redis	tests/StackExchange.Redis.Tests/StackExchange.Redis.Tests.csproj	21	0	30	0	6	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+redis	tests/StackExchange.Redis.FaultInjector.Tests/StackExchange.Redis.FaultInjector.Tests.csproj	19	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+redis	tests/StackExchange.Redis.Build.Tests/StackExchange.Redis.Build.Tests.csproj	20	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+redis	toys/StackExchange.Redis.Server/StackExchange.Redis.Server.csproj	0	0	0	0	0	
+redis	toys/OpBench/OpBench.csproj	0	0	0	0	0	
+redis	toys/TestConsole/TestConsole.csproj	1	0	0	0	0	
+redis	toys/TestConsoleBaseline/TestConsoleBaseline.csproj	0	0	0	0	0	
+redis	toys/KestrelRedisServer/KestrelRedisServer.csproj	0	0	0	0	0	
+redis	toys/TcpStallBench/TcpStallBench.csproj	0	0	0	0	0	
+toolkit	src/CommunityToolkit.Common/CommunityToolkit.Common.csproj	20	2	87	0	30	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.CodeFixers.Roslyn4120/CommunityToolkit.Mvvm.CodeFixers.Roslyn4120.csproj	21	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.CodeFixers.Roslyn5000/CommunityToolkit.Mvvm.CodeFixers.Roslyn5000.csproj	21	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Diagnostics/CommunityToolkit.Diagnostics.csproj	20	2	87	0	30	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4001/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4001.csproj	20	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.HighPerformance/CommunityToolkit.HighPerformance.csproj	20	2	87	0	30	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4120/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4120.csproj	22	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm/CommunityToolkit.Mvvm.csproj	25	2	116	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Common.UnitTests/CommunityToolkit.Common.UnitTests.csproj	30	1	132	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.CodeFixers.Roslyn4001/CommunityToolkit.Mvvm.CodeFixers.Roslyn4001.csproj	20	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Diagnostics.UnitTests/CommunityToolkit.Diagnostics.UnitTests.csproj	30	1	132	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.HighPerformance.UnitTests/CommunityToolkit.HighPerformance.UnitTests.csproj	30	1	132	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4031/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4031.csproj	20	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.ExternalAssembly.Roslyn4031/CommunityToolkit.Mvvm.ExternalAssembly.Roslyn4031.csproj	17	1	27	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.Internals.UnitTests/CommunityToolkit.Mvvm.Internals.UnitTests.csproj	30	1	132	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.ExternalAssembly.Roslyn4001/CommunityToolkit.Mvvm.ExternalAssembly.Roslyn4001.csproj	17	1	27	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.Roslyn4001.UnitTests/CommunityToolkit.Mvvm.Roslyn4001.UnitTests.csproj	30	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.Roslyn5000.UnitTests/CommunityToolkit.Mvvm.Roslyn5000.UnitTests.csproj	30	1	101	0	30	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.Roslyn4031.UnitTests/CommunityToolkit.Mvvm.Roslyn4031.UnitTests.csproj	30	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.Roslyn4120.UnitTests/CommunityToolkit.Mvvm.Roslyn4120.UnitTests.csproj	30	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4031.UnitTests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4031.UnitTests.csproj	32	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4001.UnitTests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4001.UnitTests.csproj	32	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	src/CommunityToolkit.Mvvm.SourceGenerators.Roslyn5000/CommunityToolkit.Mvvm.SourceGenerators.Roslyn5000.csproj	22	2	29	0	10	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4120.UnitTests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn4120.UnitTests.csproj	32	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn5000.UnitTests/CommunityToolkit.Mvvm.SourceGenerators.Roslyn5000.UnitTests.csproj	32	1	101	0	30	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+toolkit	tests/CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests/CommunityToolkit.Mvvm.DisableINotifyPropertyChanging.UnitTests.csproj	30	1	135	0	40	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+avalonia	src/Avalonia.Base/Avalonia.Base.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.DesignerSupport/Avalonia.DesignerSupport.csproj	0	2	1	2	0	
+avalonia	src/Avalonia.Dialogs/Avalonia.Dialogs.csproj	0	7	8	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	src/Avalonia.Fonts.Inter/Avalonia.Fonts.Inter.csproj	0	7	8	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	src/Avalonia.Metal/Avalonia.Metal.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.MicroCom/Avalonia.MicroCom.csproj	0	3	6	0	0	
+avalonia	src/Avalonia.OpenGL/Avalonia.OpenGL.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Remote.Protocol/Avalonia.Remote.Protocol.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Controls.ColorPicker/Avalonia.Controls.ColorPicker.csproj	0	7	8	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	src/Avalonia.Vulkan/Avalonia.Vulkan.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Controls/Avalonia.Controls.csproj	0	0	0	0	0	
+avalonia	src/HarfBuzz/Avalonia.HarfBuzz/Avalonia.HarfBuzz.csproj	0	0	0	0	0	
+avalonia	src/Headless/Avalonia.Headless.Vnc/Avalonia.Headless.Vnc.csproj	0	0	0	0	0	
+avalonia	src/Headless/Avalonia.Headless/Avalonia.Headless.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.FreeDesktop.AtSpi/Avalonia.FreeDesktop.AtSpi.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.FreeDesktop/Avalonia.FreeDesktop.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Wayland/Avalonia.Wayland.csproj	0	0	0	0	0	
+avalonia	src/Linux/Avalonia.LinuxFramebuffer/Avalonia.LinuxFramebuffer.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.X11/Avalonia.X11.csproj	0	0	0	0	0	
+avalonia	src/Markup/Avalonia.Markup.Xaml/Avalonia.Markup.Xaml.csproj	0	0	0	0	0	
+avalonia	src/Markup/Avalonia.Markup/Avalonia.Markup.csproj	0	0	0	0	0	
+avalonia	src/Markup/Avalonia.Markup.Xaml.Loader/Avalonia.Markup.Xaml.Loader.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Native/Avalonia.Native.csproj	1	0	0	0	0	
+avalonia	packages/Avalonia/Avalonia.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Build.Tasks/Avalonia.Build.Tasks.csproj	0	0	0	0	0	
+avalonia	src/Avalonia.Desktop/Avalonia.Desktop.csproj	0	0	0	0	0	
+avalonia	samples/ControlCatalog/ControlCatalog.csproj	0	7	4	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/AppWithoutLifetime/AppWithoutLifetime.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/IntegrationTestApp/IntegrationTestApp.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/ControlCatalog.Desktop/ControlCatalog.Desktop.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/GpuInterop/GpuInterop.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/RenderDemo/RenderDemo.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/MiniMvvm/MiniMvvm.csproj	0	0	0	0	0	
+avalonia	samples/SampleControls/ControlSamples.csproj	0	7	4	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/TextTestApp/TextTestApp.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/Sandbox/Sandbox.csproj	1	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/UnloadableAssemblyLoadContext/UnloadableAssemblyLoadContext/UnloadableAssemblyLoadContext.csproj	0	8	5	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	samples/XEmbedSample/XEmbedSample.csproj	0	0	0	0	0	
+avalonia	samples/UnloadableAssemblyLoadContext/UnloadableAssemblyLoadContextPlug/UnloadableAssemblyLoadContextPlug.csproj	0	7	4	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	src/Skia/Avalonia.Skia/Avalonia.Skia.csproj	0	0	0	0	0	
+avalonia	tests/Avalonia.Analyzers.Tests/Avalonia.Analyzers.Tests.csproj	15	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Base.UnitTests/Avalonia.Base.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Controls.UnitTests/Avalonia.Controls.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Benchmarks/Avalonia.Benchmarks.csproj	15	0	5	0	1	TestingPlatformSelfRegisteredExtensions
+avalonia	tests/Avalonia.DesignerSupport.TestApp/Avalonia.DesignerSupport.TestApp.csproj	0	7	4	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	tests/Avalonia.DesignerSupport.Tests/Avalonia.DesignerSupport.Tests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Generators.Tests/Avalonia.Generators.Tests.csproj	16	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Headless.UnitTests/Avalonia.Headless.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.LeakTests/Avalonia.LeakTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.IntegrationTests.Win32/Avalonia.IntegrationTests.Win32.csproj	14	3	11	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Markup.UnitTests/Avalonia.Markup.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Skia.RenderTests/Avalonia.Skia.RenderTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Markup.Xaml.UnitTests/Avalonia.Markup.Xaml.UnitTests.csproj	14	7	12	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Themes.UnitTests/Avalonia.Themes.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.RenderTests.WpfCompare/Avalonia.RenderTests.WpfCompare.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	src/Avalonia.Themes.Fluent/Avalonia.Themes.Fluent.csproj	0	7	8	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	tests/Avalonia.UnitTests/Avalonia.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	tests/Avalonia.Skia.UnitTests/Avalonia.Skia.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	src/Avalonia.Themes.Simple/Avalonia.Themes.Simple.csproj	0	7	8	0	4	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+avalonia	tests/Avalonia.Wayland.UnitTests/Avalonia.Wayland.UnitTests.csproj	14	0	8	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+avalonia	src/tools/Avalonia.Analyzers.CodeFixes.CSharp/Avalonia.Analyzers.CodeFixes.CSharp.csproj	1	0	0	0	0	
+avalonia	src/tools/Avalonia.Analyzers.CSharp/Avalonia.Analyzers.CSharp.csproj	1	0	0	0	0	
+avalonia	src/tools/Avalonia.Analyzers.VisualBasic/Avalonia.Analyzers.VisualBasic.csproj	1	0	0	0	0	
+avalonia	src/tools/Avalonia.DBus.Generators/Avalonia.DBus.Generators.csproj	1	0	0	0	0	
+avalonia	src/tools/DevAnalyzers/DevAnalyzers.csproj	1	0	0	0	0	
+avalonia	src/Windows/Avalonia.Win32.Automation/Avalonia.Win32.Automation.csproj	0	0	0	0	0	
+avalonia	src/tools/Avalonia.Generators/Avalonia.Generators.csproj	1	0	0	0	0	
+avalonia	src/Windows/Avalonia.Win32/Avalonia.Win32.csproj	2	0	0	0	0	
+avalonia	src/Windows/Avalonia.Win32.Interoperability/Avalonia.Win32.Interoperability.csproj	0	0	0	0	0	
+avalonia	src/tools/DevGenerators/DevGenerators.csproj	1	0	0	0	0	
+avalonia	src/Avalonia.Themes.Fluent2/Avalonia.Themes.Fluent2.csproj	0	7	4	0	2	CompileAvaloniaXamlTask GenerateAvaloniaResourcesTask
+grpc	perf/Grpc.AspNetCore.Microbenchmarks/Grpc.AspNetCore.Microbenchmarks.csproj	21	1	8	0	5	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	perf/benchmarkapps/QpsWorker/QpsWorker.csproj	19	1	15	0	10	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	src/dotnet-grpc/dotnet-grpc.csproj	13	1	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.AspNetCore.HealthChecks/Grpc.AspNetCore.HealthChecks.csproj	12	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.AspNetCore.Server.ClientFactory/Grpc.AspNetCore.Server.ClientFactory.csproj	12	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	perf/benchmarkapps/GrpcCoreServer/GrpcCoreServer.csproj	19	1	8	0	5	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	src/Grpc.AspNetCore.Server.Reflection/Grpc.AspNetCore.Server.Reflection.csproj	12	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.AspNetCore.Server/Grpc.AspNetCore.Server.csproj	12	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.AspNetCore.Web/Grpc.AspNetCore.Web.csproj	12	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.Auth/Grpc.Auth.csproj	12	1	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.AspNetCore/Grpc.AspNetCore.csproj	15	1	0	0	21	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	perf/benchmarkapps/GrpcClient/GrpcClient.csproj	20	1	8	0	5	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	src/Grpc.Core.Api/Grpc.Core.Api.csproj	12	1	0	0	14	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.HealthCheck/Grpc.HealthCheck.csproj	31	1	35	0	48	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	src/Grpc.Net.Client.Web/Grpc.Net.Client.Web.csproj	12	1	0	0	35	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.Net.Client/Grpc.Net.Client.csproj	12	1	0	0	35	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.Net.ClientFactory/Grpc.Net.ClientFactory.csproj	13	1	0	0	35	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.Net.Common/Grpc.Net.Common.csproj	12	1	0	0	35	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	perf/benchmarkapps/GrpcAspNetCoreServer/GrpcAspNetCoreServer.csproj	19	1	8	0	5	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	src/Grpc.StatusProto/Grpc.StatusProto.csproj	12	1	0	0	14	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+grpc	src/Grpc.Reflection/Grpc.Reflection.csproj	31	1	20	0	17	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	test/Grpc.AspNetCore.Server.ClientFactory.Tests/Grpc.AspNetCore.Server.ClientFactory.Tests.csproj	29	1	42	0	12	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	test/FunctionalTests/Grpc.AspNetCore.FunctionalTests.csproj	10	1	21	0	0	
+grpc	test/dotnet-grpc.Tests/dotnet-grpc.Tests.csproj	11	1	6	0	0	
+grpc	test/Grpc.AspNetCore.Server.Tests/Grpc.AspNetCore.Server.Tests.csproj	29	1	51	0	18	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	test/Grpc.HealthCheck.Tests/Grpc.HealthCheck.Tests.csproj	10	1	27	0	0	
+grpc	test/Grpc.Core.Api.Tests/Grpc.Core.Api.Tests.csproj	10	1	24	0	0	
+grpc	test/Grpc.Net.Client.Tests/Grpc.Net.Client.Tests.csproj	29	1	56	0	16	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	test/Grpc.Net.Client.Web.Tests/Grpc.Net.Client.Web.Tests.csproj	10	1	24	0	0	
+grpc	test/Grpc.Reflection.Tests/Grpc.Reflection.Tests.csproj	10	1	27	0	0	
+grpc	test/Grpc.Net.ClientFactory.Tests/Grpc.Net.ClientFactory.Tests.csproj	30	1	56	0	16	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	test/Grpc.StatusProto.Tests/Grpc.StatusProto.Tests.csproj	10	1	24	0	0	
+grpc	testassets/InteropTestsClient/InteropTestsClient.csproj	20	1	40	0	28	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/FunctionalTestsWebsite/FunctionalTestsWebsite.csproj	19	1	66	0	57	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/BenchmarkWorkerWebsite/BenchmarkWorkerWebsite.csproj	19	1	15	0	10	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/InteropTestsWebsite/InteropTestsWebsite.csproj	19	1	9	0	6	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/InteropTestsGrpcWebWebsite/InteropTestsGrpcWebWebsite.csproj	1	1	0	0	0	
+grpc	testassets/InteropTestsNativeServer/InteropTestsNativeServer.csproj	19	1	9	0	6	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/LinkerTestsClient/LinkerTestsClient.csproj	19	1	8	0	5	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/InteropTestsGrpcWebClient/InteropTestsGrpcWebClient.csproj	32	1	19	0	9	ComputeWasmBuildAssets ConvertDllsToWebCil GenerateWasmBootJson ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+grpc	testassets/LinkerTestsWebsite/LinkerTestsWebsite.csproj	19	1	7	0	4	ProtoCompile ProtoCompilerOutputs ProtoReadDependencies ProtoToolsPlatform
+benchmark	samples/BenchmarkDotNet.Samples.FSharp/BenchmarkDotNet.Samples.FSharp.fsproj	4	3	8	0	2	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Annotations/BenchmarkDotNet.Annotations.csproj	3	2	2	0	1	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.CodeFixers/BenchmarkDotNet.CodeFixers.csproj	1	0	0	0	0	
+benchmark	tests/BenchmarkDotNet.IntegrationTests.FSharp/BenchmarkDotNet.IntegrationTests.FSharp.fsproj	5	3	2	0	1	WeaveAssemblyTask
+benchmark	samples/BenchmarkDotNet.Samples/BenchmarkDotNet.Samples.csproj	3	3	8	0	2	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Diagnostics.dotMemory/BenchmarkDotNet.Diagnostics.dotMemory.csproj	1	2	3	0	3	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Diagnostics.dotTrace/BenchmarkDotNet.Diagnostics.dotTrace.csproj	1	2	3	0	3	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Exporters.Plotting/BenchmarkDotNet.Exporters.Plotting.csproj	4	2	2	0	1	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Diagnostics.Windows/BenchmarkDotNet.Diagnostics.Windows.csproj	1	2	1	0	1	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.TestAdapter/BenchmarkDotNet.TestAdapter.csproj	1	2	2	0	2	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Weaver/BenchmarkDotNet.Weaver.csproj	3	0	1	0	0	
+benchmark	src/BenchmarkDotNet/BenchmarkDotNet.csproj	8	2	10	0	5	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.Analyzers.Tests/BenchmarkDotNet.Analyzers.Tests.csproj	6	3	5	0	1	WeaveAssemblyTask
+benchmark	src/BenchmarkDotNet.Analyzers/BenchmarkDotNet.Analyzers.csproj	2	0	0	0	0	
+benchmark	tests/BenchmarkDotNet.IntegrationTests.ConfigPerAssembly/BenchmarkDotNet.IntegrationTests.ConfigPerAssembly.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.Exporters.Plotting.Tests/BenchmarkDotNet.Exporters.Plotting.Tests.csproj	11	3	13	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.DisabledOptimizations/BenchmarkDotNet.IntegrationTests.DisabledOptimizations.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.EnabledOptimizations/BenchmarkDotNet.IntegrationTests.EnabledOptimizations.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.CustomPaths/BenchmarkDotNet.IntegrationTests.CustomPaths.csproj	5	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.ManualRunning.MultipleFrameworks/BenchmarkDotNet.IntegrationTests.ManualRunning.MultipleFrameworks.csproj	6	3	10	0	2	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.ManualRunning/BenchmarkDotNet.IntegrationTests.ManualRunning.csproj	6	3	5	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.MonoBenchmarks/BenchmarkDotNet.IntegrationTests.MonoBenchmarks.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.Static/BenchmarkDotNet.IntegrationTests.Static.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.RuntimeAsync/BenchmarkDotNet.IntegrationTests.RuntimeAsync.csproj	6	3	5	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.WasmBenchmarks/BenchmarkDotNet.IntegrationTests.WasmBenchmarks.csproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	templates/BenchmarkDotNet.Templates.csproj	0	1	3	0	0	
+benchmark	tests/BenchmarkDotNet.IntegrationTests/BenchmarkDotNet.IntegrationTests.csproj	6	3	7	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.Tests/BenchmarkDotNet.Tests.csproj	12	3	12	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.VisualBasic/BenchmarkDotNet.IntegrationTests.VisualBasic.vbproj	4	3	2	0	1	WeaveAssemblyTask
+benchmark	tests/BenchmarkDotNet.IntegrationTests.SharedDiagnosers/BenchmarkDotNet.IntegrationTests.SharedDiagnosers.csproj	4	3	2	0	1	WeaveAssemblyTask
+umbraco	src/Umbraco.Web.UI/Umbraco.Web.UI.csproj	4	6	9	0	1	JsonSchemaAddReferences
+umbraco	tests/Umbraco.TestData/Umbraco.TestData.csproj	11	0	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Web.Website/Umbraco.Web.Website.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	tests/Umbraco.Tests.Integration/Umbraco.Tests.Integration.csproj	18	5	35	0	7	GenerateMvcTestManifestTask GetUmbracoBuildVersion JsonSchemaAddReferences Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	tests/Umbraco.Tests.Benchmarks/Umbraco.Tests.Benchmarks.csproj	13	0	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Infrastructure/Umbraco.Infrastructure.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Core/Umbraco.Core.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	tests/Umbraco.Tests.Common/Umbraco.Tests.Common.csproj	11	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj	14	1	29	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Persistence.SqlServer/Umbraco.Cms.Persistence.SqlServer.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Web.Common/Umbraco.Web.Common.csproj	7	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Persistence.Sqlite/Umbraco.Cms.Persistence.Sqlite.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Targets/Umbraco.Cms.Targets.csproj	11	4	30	2	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms/Umbraco.Cms.csproj	11	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	templates/Umbraco.Templates.csproj	11	2	30	0	11	GetUmbracoBuildVersion JsonPathUpdateValue Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj	11	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Imaging.ImageSharp2/Umbraco.Cms.Imaging.ImageSharp2.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Api.Common/Umbraco.Cms.Api.Common.csproj	10	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.StaticAssets/Umbraco.Cms.StaticAssets.csproj	9	9	39	4	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Imaging.ImageSharp/Umbraco.Cms.Imaging.ImageSharp.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Persistence.EFCore/Umbraco.Cms.Persistence.EFCore.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Persistence.EFCore.Sqlite/Umbraco.Cms.Persistence.EFCore.Sqlite.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Persistence.EFCore.SqlServer/Umbraco.Cms.Persistence.EFCore.SqlServer.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Api.Management/Umbraco.Cms.Api.Management.csproj	11	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.PublishedCache.HybridCache/Umbraco.PublishedCache.HybridCache.csproj	10	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Search.Core/Umbraco.Cms.Search.Core.csproj	10	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.DevelopmentMode.Backoffice/Umbraco.Cms.DevelopmentMode.Backoffice.csproj	10	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.PublishedCache.HybridCache.Bounded/Umbraco.PublishedCache.HybridCache.Bounded.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Search.Provider.Examine/Umbraco.Cms.Search.Provider.Examine.csproj	11	2	27	0	6	GetUmbracoBuildVersion JsonSchemaGenerate Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+umbraco	src/Umbraco.Cms.Search.Extension.FileToText/Umbraco.Cms.Search.Extension.FileToText.csproj	9	1	27	0	5	GetUmbracoBuildVersion Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo Nerdbank.GitVersioning.Tasks.CompareFiles Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables
+imagesharp	src/ImageSharp/ImageSharp.csproj	0	1	4	0	0	
+imagesharp	tests/ImageSharp.Tests/ImageSharp.Tests.csproj	20	0	12	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+imagesharp	tests/ImageSharp.PublicApi.Tests/ImageSharp.PublicApi.Tests.csproj	20	0	12	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+imagesharp	tests/ImageSharp.Benchmarks/ImageSharp.Benchmarks.csproj	2	0	0	0	0	
+imagesharp	tests/ImageSharp.Tests.ProfilingSandbox/ImageSharp.Tests.ProfilingSandbox.csproj	19	0	10	0	2	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+mediatr	samples/MediatR.Examples.AspNetCore/MediatR.Examples.AspNetCore.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.LightInject/MediatR.Examples.LightInject.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.PublishStrategies/MediatR.Examples.PublishStrategies.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.SimpleInjector/MediatR.Examples.SimpleInjector.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.Stashbox/MediatR.Examples.Stashbox.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.Lamar/MediatR.Examples.Lamar.csproj	2	0	0	0	0	
+mediatr	samples/MediatR.Examples.DryIoc/MediatR.Examples.DryIoc.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples/MediatR.Examples.csproj	0	0	0	0	0	
+mediatr	samples/MediatR.Examples.Autofac/MediatR.Examples.Autofac.csproj	0	0	0	0	0	
+mediatr	src/MediatR/MediatR.csproj	13	1	67	5	27	CacheGet CacheSet Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+mediatr	test/MediatR.Benchmarks/MediatR.Benchmarks.csproj	0	0	0	0	0	
+mediatr	test/MediatR.DependencyInjectionTests/MediatR.DependencyInjectionTests.csproj	18	0	20	0	4	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+mediatr	test/MediatR.Tests/MediatR.Tests.csproj	18	0	20	0	4	TestingPlatformSelfRegisteredExtensions XunitGenerateEntryPoint
+mediatr	src/MediatR.Contracts/MediatR.Contracts.csproj	12	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	src/Npgsql.GeoJSON/Npgsql.GeoJSON.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	src/Npgsql.OpenTelemetry/Npgsql.OpenTelemetry.csproj	12	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	src/Npgsql.SourceGenerators/Npgsql.SourceGenerators.csproj	14	1	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	src/Npgsql/Npgsql.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	test/Npgsql.Benchmarks/Npgsql.Benchmarks.csproj	2	0	0	0	0	
+npgsql	test/Npgsql.NativeAotTests/Npgsql.NativeAotTests.csproj	1	0	0	0	0	
+npgsql	test/Npgsql.Specification.Tests/Npgsql.Specification.Tests.csproj	2	0	4	0	0	
+npgsql	src/Npgsql.Json.NET/Npgsql.Json.NET.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	test/Npgsql.Tests/Npgsql.Tests.csproj	16	0	14	0	0	
+npgsql	src/Npgsql.NetTopologySuite/Npgsql.NetTopologySuite.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls
+npgsql	src/Npgsql.NodaTime/Npgsql.NodaTime.csproj	13	0	0	0	7	Microsoft.Build.Tasks.Git.GetUntrackedFiles Microsoft.Build.Tasks.Git.LocateRepository Microsoft.SourceLink.Common.GenerateSourceLinkFile Microsoft.SourceLink.Common.SourceLinkHasSingleProvider Microsoft.SourceLink.GitHub.GetSourceLinkUrl Microsoft.SourceLink.GitHub.TranslateRepositoryUrls

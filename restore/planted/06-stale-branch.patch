@@ -1,0 +1,17 @@
+What came through a replaced version stays in the graph
+
+diff --git a/src/restore/resolver.rs b/src/restore/resolver.rs
+index 5c2c816..ed4aba5 100644
+--- a/src/restore/resolver.rs
++++ b/src/restore/resolver.rs
+@@ -540,9 +540,7 @@ impl<C: Catalog> Resolver<'_, C> {
+                 evicted.dependency.reference.kinds,
+             ),
+         );
+-        if must_start_over {
+-            return Decision::StartOver;
+-        }
++        let _ = must_start_over;
+         let chosen = self.take(item, library, None, vec![item.suppressed.clone()]);
+         self.chosen.insert(item.name, chosen);
+         Decision::Evict(evicted.range)

@@ -1,0 +1,388 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+
+namespace Sfah.Worker.Engine;
+
+[Flags]
+internal enum FileUse : byte
+{
+    None = 0,
+
+    /// <summary>Содержимое читал процесс, который выполняет цели.</summary>
+    Host = 1,
+
+    /// <summary>Содержимое читала программа, которую запустила задача.</summary>
+    Tool = 2,
+
+    /// <summary>Файл записала сборка.</summary>
+    Output = 4,
+
+    /// <summary>Программа из задачи спрашивала о файле, не открывая его: по времени записи она могла решить, что делать нечего.</summary>
+    ToolAsked = 8,
+
+    /// <summary>То же про процесс, который выполняет цели.</summary>
+    HostAsked = 16,
+
+    /// <summary>
+    /// Программа спросила о только что изменившемся файле и не открыла его: по времени записи она ничего не решает, ей важно лишь, что файл есть.
+    /// Та, что сравнивает время, прочитала бы новый файл.
+    /// </summary>
+    Indifferent = 32,
+
+    /// <summary>Файл открывал или искал узел MSBuild, где задачи, не готовые к потокам, работают отдельно от остальных.</summary>
+    Node = 64,
+
+    /// <summary>Файл записала программа из задачи.</summary>
+    ToolWrote = 128,
+}
+
+internal enum Change { Edited, Added, Removed }
+
+/// <summary>Чем состояние диска отличается от запомненного.</summary>
+internal readonly record struct Difference(string Path, Change Kind);
+
+/// <summary>
+/// Всё, что сборка видела на диске, каким оно стало к её концу: содержимое файлов, состав папок, отсутствие файлов, которые искали.
+/// Пока ничего из этого не изменилось, повторная сборка ничего бы не сделала.
+/// </summary>
+internal sealed class Facts
+{
+    private sealed record FileFact(FileState State, string? Hash, FileUse Use);
+
+    /// <param name="Entries">Имена из этой папки, если её перечисляли: по ним видно, что добавилось.</param>
+    /// <param name="Absent">Хеши имён, которых в папке не было, хотя их искали.</param>
+    /// <param name="IsMade">Папку создаёт сама сборка: пустую в новом worktree взять больше неоткуда.</param>
+    private sealed record FolderFact(FileState State, string[]? Entries, HashSet<ulong> Absent, bool IsMade);
+
+    private readonly ConcurrentDictionary<string, FileFact> _files = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, FolderFact> _folders = new(StringComparer.Ordinal);
+
+    public int Files => _files.Count;
+    public int Folders => _folders.Count;
+
+    public FileUse UseOf(string path) => _files.TryGetValue(path, out var fact) ? fact.Use : FileUse.None;
+
+    /// <summary>Прежняя сборка могла открыть файл, а эта — только убедиться, что он не изменился.</summary>
+    public void AddUses(Facts earlier)
+    {
+        foreach (var (path, fact) in earlier._files)
+            if (_files.TryGetValue(path, out var known) && (known.Use | fact.Use) != known.Use)
+                _files[path] = known with { Use = known.Use | fact.Use };
+        foreach (var (path, fact) in earlier._folders)
+            if (fact.IsMade && _folders.TryGetValue(path, out var known) && !known.IsMade)
+                _folders[path] = known with { IsMade = true };
+    }
+
+    public FileState? StateOf(string path) => _files.TryGetValue(path, out var fact) ? fact.State : null;
+
+    public string? HashOf(string path) => _files.TryGetValue(path, out var fact) ? fact.Hash : null;
+
+    public IEnumerable<string> Paths => _files.Keys;
+
+    public IEnumerable<string> Listed => _folders.Keys;
+
+    /// <summary>Папки, которые создала сборка.</summary>
+    public IEnumerable<string> Made => _folders.Where(pair => pair.Value.IsMade).Select(pair => pair.Key);
+
+    /// <summary>Файлы, которые сборка видела только в списке имён папки.</summary>
+    public IEnumerable<string> OnlyListed => _folders.Where(pair => pair.Value.Entries is not null).SelectMany(pair => pair.Value.Entries!.Select(name => Path.Combine(pair.Key, name))).Where(path => !_files.ContainsKey(path));
+
+    public static string Hash(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    /// <summary>FNV-1a. Совпадение хешей разных имён значило бы лишнюю сборку, а не пропущенную.</summary>
+    private static ulong NameHash(string name)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var letter in name)
+            hash = (hash ^ letter) * 1099511628211UL;
+        return hash;
+    }
+
+    /// <summary>
+    /// Запоминает нынешнее состояние всего, что видела сборка.
+    /// </summary>
+    /// <param name="root">Содержимое сверяется только внутри worktree. Файлы SDK и пакетов узнаются по времени и размеру.</param>
+    /// <param name="began">Начало сборки. Вход, изменившийся после него, мог быть прочитан и до правки: тогда запоминать нечего.</param>
+    /// <param name="earlier">Записанное прошлой сборкой того же worktree.</param>
+    /// <param name="problem">Почему запомнить нельзя.</param>
+    public static Facts? Observe(Trace trace, string root, long began, Facts? earlier, out string? problem)
+    {
+        var facts = new Facts();
+        var absent = new ConcurrentDictionary<string, ConcurrentBag<ulong>>(StringComparer.Ordinal);
+        var listed = trace.Listed;
+        string? moved = null;
+        var prefix = root + Path.DirectorySeparatorChar;
+        var folders = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        Parallel.ForEach(trace.Files, pair =>
+        {
+            var (path, use) = pair;
+            var isInside = path.StartsWith(prefix, StringComparison.Ordinal);
+            // Общие кэши вроде папки пакетов сборка пополняет сама, и её же записи входами не считаются.
+            if (!isInside && (use & FileUse.Output) != 0)
+                return;
+            if (FileState.Of(path) is not { } state)
+            {
+                // Нет и папки: значит, важно, что не появится ближайшая из отсутствующих.
+                var (folder, name) = (Path.GetDirectoryName(path), Path.GetFileName(path));
+                while (folder is not null && !Directory.Exists(folder))
+                    (folder, name) = (Path.GetDirectoryName(folder), Path.GetFileName(folder));
+                // Спрашивали о чём-то внутри файла, как внутри папки. Сам этот файл на месте.
+                if (folder is not null && !File.Exists(Path.Combine(folder, name!)))
+                    absent.GetOrAdd(folder, _ => []).Add(NameHash(name!));
+                return;
+            }
+            if (state.IsDirectory)
+            {
+                folders.TryAdd(path, 0);
+                return;
+            }
+            if (isInside && (use & FileUse.Output) == 0 && state.Changed >= began)
+                Interlocked.CompareExchange(ref moved, path, null);
+            var hash = isInside ? TryHash(path) : null;
+            if ((use & (FileUse.Tool | FileUse.ToolAsked)) == FileUse.ToolAsked && trace.AskedAt.GetValueOrDefault(path) >= state.Changed
+                && (state.Changed >= began || earlier?.HashOf(path) is { } old && old != hash))
+                use |= FileUse.Indifferent;
+            facts._files[path] = new FileFact(state, hash, use);
+        });
+        problem = moved is null ? null : $"{moved} changed during the build";
+        if (moved is not null)
+            return null;
+        Parallel.ForEach(folders.Keys.Concat(listed).Concat(absent.Keys).ToHashSet(StringComparer.Ordinal), path =>
+        {
+            if (!path.StartsWith(prefix, StringComparison.Ordinal) && path != root && trace.WroteInto(path))
+                return;
+            if (FileState.Of(path) is { IsDirectory: true } state)
+                facts._folders[path] = Describe(path, state, listed.Contains(path), absent.TryGetValue(path, out var names) ? [.. names] : [], (trace.Files.GetValueOrDefault(path) & FileUse.Output) != 0);
+        });
+        return facts;
+    }
+
+    private static string? TryHash(string path)
+    {
+        try
+        {
+            return Hash(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    private static FolderFact Describe(string path, FileState state, bool isListed, HashSet<ulong> absent, bool isMade) =>
+        new(state, isListed ? Names(path) : null, absent, isMade);
+
+    private static string[] Names(string path) => [.. Directory.EnumerateFileSystemEntries(path).Select(entry => Path.GetFileName(entry)!).Order(StringComparer.Ordinal)];
+
+    /// <summary>Чем диск отличается от запомненного. Пусто: повторная сборка ничего бы не изменила.</summary>
+    public List<Difference> Compare() => [.. CompareFiles(withOutputs: true).Concat(CompareFolders()).Distinct()];
+
+    public List<Difference> CompareFiles(bool withOutputs)
+    {
+        var differences = new ConcurrentBag<Difference>();
+        var now = FileState.Now;
+        Parallel.ForEach(_files, pair =>
+        {
+            var (path, fact) = pair;
+            if (!withOutputs && (fact.Use & FileUse.Output) != 0)
+                return;
+            if (FileState.Of(path) is not { IsDirectory: false } state)
+            {
+                differences.Add(new(path, Change.Removed));
+                return;
+            }
+            if (state == fact.State && state.IsSettled(now))
+                return;
+            var hash = fact.Hash is null ? null : TryHash(path);
+            if (hash != fact.Hash || hash is null && (state.Length, state.Written) != (fact.State.Length, fact.State.Written))
+                differences.Add(new(path, Change.Edited));
+            else if (state.IsSettled(now))
+                _files[path] = fact with { State = state };
+        });
+        return [.. differences];
+    }
+
+    public List<Difference> CompareFolders()
+    {
+        var differences = new ConcurrentBag<Difference>();
+        var now = FileState.Now;
+        Parallel.ForEach(_folders, pair =>
+        {
+            var (path, fact) = pair;
+            if (FileState.Of(path) is not { IsDirectory: true } state)
+            {
+                differences.Add(new(path, Change.Removed));
+                return;
+            }
+            if (state == fact.State && state.IsSettled(now))
+                return;
+            var names = Names(path);
+            var isSame = true;
+            foreach (var name in names)
+            {
+                if (fact.Absent.Contains(NameHash(name)) || fact.Entries is not null && Array.BinarySearch(fact.Entries, name, StringComparer.Ordinal) < 0)
+                {
+                    isSame = false;
+                    differences.Add(new(Path.Combine(path, name), Change.Added));
+                }
+            }
+            if (fact.Entries is not null)
+            {
+                foreach (var name in fact.Entries.Where(name => Array.BinarySearch(names, name, StringComparer.Ordinal) < 0))
+                {
+                    isSame = false;
+                    differences.Add(new(Path.Combine(path, name), Change.Removed));
+                }
+            }
+            if (isSame && state.IsSettled(now))
+                _folders[path] = fact with { State = state };
+        });
+        return [.. differences.Distinct()];
+    }
+
+    /// <summary>Прежнее состояние файлов, которые изменила незаконченная работа.</summary>
+    private ConcurrentDictionary<string, FileFact>? _before;
+
+    /// <summary>
+    /// Работа, которую могут оборвать на середине. Если она не удалась, верно прежнее: иначе следующая сборка приняла бы новую сборку проекта
+    /// за давно известную и не разнесла бы её копии.
+    /// </summary>
+    public T Attempt<T>(Func<T> work, Func<T, bool> isDone)
+    {
+        _before = new(StringComparer.Ordinal);
+        var isKept = false;
+        try
+        {
+            var result = work();
+            isKept = isDone(result);
+            return result;
+        }
+        finally
+        {
+            foreach (var (path, fact) in isKept ? [] : _before.ToArray())
+                _files[path] = fact;
+            _before = null;
+        }
+    }
+
+    /// <summary>Файл изменил сам движок: дальше верно новое содержимое.</summary>
+    public void Update(string path, string hash)
+    {
+        if (FileState.Of(path) is not { } state || !_files.TryGetValue(path, out var fact))
+            return;
+        _before?.TryAdd(path, fact);
+        _files[path] = fact with { State = state, Hash = hash };
+    }
+
+    /// <summary>То же о другом worktree: содержимое файлов прежнее, а их состояние ещё предстоит узнать.</summary>
+    public Facts Moved(Relocation move, Func<string, bool> isDropped, Func<string, bool> isShared)
+    {
+        var facts = new Facts();
+        string Path(string path) => isShared(path) ? path : move.Path(path);
+        foreach (var (path, fact) in _files)
+            if (!isDropped(path))
+                facts._files[Path(path)] = Path(path) == path ? fact : fact with { State = default };
+        foreach (var (path, fact) in _folders)
+            if (!isDropped(path))
+                facts._folders[Path(path)] = Path(path) == path ? fact : fact with { State = default };
+        return facts;
+    }
+
+    /// <summary>За этим путём больше не нужно следить.</summary>
+    public void Drop(string path)
+    {
+        _files.TryRemove(path, out _);
+        if (Path.GetDirectoryName(path) is { } folder && _folders.TryGetValue(folder, out var fact))
+            _folders[folder] = fact with
+            {
+                Absent = [.. fact.Absent.Where(hash => hash != NameHash(Path.GetFileName(path)))],
+                Entries = fact.Entries is null ? null : [.. fact.Entries.Append(Path.GetFileName(path)).Distinct().Where(name => File.Exists(path) || name != Path.GetFileName(path)).Order(StringComparer.Ordinal)],
+            };
+    }
+
+    /// <summary>Файла больше нет, и это не изменение.</summary>
+    public void Forget(string path)
+    {
+        _files.TryRemove(path, out _);
+        if (Path.GetDirectoryName(path) is { } folder && _folders.TryGetValue(folder, out var fact) && fact.Entries is { } entries)
+            _folders[folder] = fact with { Entries = [.. entries.Where(name => name != Path.GetFileName(path))] };
+    }
+
+    /// <summary>Добавляет нынешнее состояние файлов, которые сборка читала бы здесь.</summary>
+    public void Watch(IEnumerable<string> paths, string root)
+    {
+        var trace = new Trace();
+        foreach (var path in paths)
+            trace.Files.TryAdd(path, FileUse.Host);
+        if (Observe(trace, root, long.MaxValue, null, out _) is not { } seen)
+            return;
+        foreach (var (path, fact) in seen._files)
+            _files[path] = fact;
+        foreach (var (path, fact) in seen._folders)
+            _folders[path] = _folders.TryGetValue(path, out var known) ? known with { Absent = [.. known.Absent, .. fact.Absent] } : fact;
+    }
+
+    public void Write(BinaryWriter writer)
+    {
+        static void State(BinaryWriter writer, FileState state)
+        {
+            writer.Write(state.IsDirectory);
+            writer.Write(state.Length);
+            writer.Write(state.Written);
+            writer.Write(state.Changed);
+            writer.Write(state.Node);
+        }
+        writer.Write(_files.Count);
+        foreach (var (path, fact) in _files)
+        {
+            writer.Write(path);
+            State(writer, fact.State);
+            writer.Write(fact.Hash ?? "-");
+            writer.Write((byte)fact.Use);
+        }
+        writer.Write(_folders.Count);
+        foreach (var (path, fact) in _folders)
+        {
+            writer.Write(path);
+            State(writer, fact.State);
+            writer.Write(fact.Entries?.Length ?? -1);
+            foreach (var name in fact.Entries ?? [])
+                writer.Write(name);
+            writer.Write(fact.Absent.Count);
+            foreach (var hash in fact.Absent)
+                writer.Write(hash);
+            writer.Write(fact.IsMade);
+        }
+    }
+
+    public static Facts Read(BinaryReader reader)
+    {
+        static FileState State(BinaryReader reader) => new(reader.ReadBoolean(), reader.ReadInt64(), reader.ReadInt64(), reader.ReadInt64(), reader.ReadUInt64());
+        var facts = new Facts();
+        for (var left = reader.ReadInt32(); left > 0; left--)
+        {
+            var path = reader.ReadString();
+            var state = State(reader);
+            var hash = reader.ReadString();
+            facts._files[path] = new FileFact(state, hash == "-" ? null : hash, (FileUse)reader.ReadByte());
+        }
+        for (var left = reader.ReadInt32(); left > 0; left--)
+        {
+            var path = reader.ReadString();
+            var state = State(reader);
+            var count = reader.ReadInt32();
+            string[]? entries = count < 0 ? null : new string[count];
+            for (var i = 0; i < count; i++)
+                entries![i] = reader.ReadString();
+            var absent = new HashSet<ulong>();
+            for (var names = reader.ReadInt32(); names > 0; names--)
+                absent.Add(reader.ReadUInt64());
+            facts._folders[path] = new FolderFact(state, entries, absent, reader.ReadBoolean());
+        }
+        return facts;
+    }
+}

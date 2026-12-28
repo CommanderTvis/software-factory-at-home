@@ -1,0 +1,52 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-26T17:58Z",
+      "command": "mise run engine:study -- survey",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "engine/study": "a3e6fd27a82567f56c41b9392d7380ec3a8f57fc"
+      },
+      "sources": {
+        "nopcommerce": "nopSolutions/nopCommerce@3df67943621acec9ce23a6067a0e720c698cc566",
+        "quartznet": "quartznet/quartznet@3a58b56a356f25bbe0ad95a669b2fbf4ed99f3a0",
+        "orchard": "OrchardCMS/OrchardCore@0d33d98d835e1ad5528fdc1c6379c3fefe18fbdf",
+        "mudblazor": "MudBlazor/MudBlazor@7098dc88d1b78d7030af589c77b0de7488f346b5",
+        "serilog": "serilog/serilog@f951c20cbccf2154eb09920437bd95e8b37f75c0",
+        "newtonsoft": "JamesNK/Newtonsoft.Json@52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa",
+        "polly": "App-vNext/Polly@63b0c8b820679e060cfa7414ad91a85805643cb9",
+        "dapper": "DapperLib/Dapper@03e41f4fdb7f11c961bf30ce3455725cafa94190",
+        "jellyfin": "jellyfin/jellyfin@ffe846719ecd80449edb51ad0aaf67dbea139534",
+        "eshop": "dotnet/eShop@f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+        "fluentvalidation": "FluentValidation/FluentValidation@5903fa65863ec66dabf10646b9c09b33130a03e8",
+        "nunit": "nunit/nunit@b57692cffe29461ae4acc3c39f617171dbd778de",
+        "masstransit": "MassTransit/MassTransit@42e28676e3037acdf496b36b35b959bfe6318802",
+        "humanizer": "Humanizr/Humanizer@c41db5ed2793f79271ab84750ee89fa68a0a051a",
+        "cleanarchitecture": "ardalis/CleanArchitecture@871e44bb1733ccd087d1ae4d825d1894ab326b09",
+        "bitwarden": "bitwarden/server@5b1d1c0b525148636da443e514928ce1cbb47e48",
+        "spectre": "spectreconsole/spectre.console@794621b350f3e97c6c4291c56a33d286a869f91e",
+        "redis": "StackExchange/StackExchange.Redis@9b6ce9c64e82ee3ad52157309874cda4718565e6",
+        "toolkit": "CommunityToolkit/dotnet@b135626dd54d33b8f05f2ff31591592c004aa848",
+        "avalonia": "AvaloniaUI/Avalonia@81d41d1684184abffd219637d20c1459dda133eb",
+        "grpc": "grpc/grpc-dotnet@7c1a477368ddb27327d018a344b858ace64b3fec",
+        "benchmark": "dotnet/BenchmarkDotNet@93d1dff56c1ca13c90f62ececa6c260025de858e",
+        "umbraco": "umbraco/Umbraco-CMS@0955e6aeb2116682cfcb36e7fab36b46187568c2",
+        "imagesharp": "SixLabors/ImageSharp@8263db6005fcba35f0576e4f57a4aacca09a724e",
+        "mediatr": "jbogard/MediatR@1fad4c7a35c8dd4e733a0f8d43e28eddc1aa5f5b",
+        "npgsql": "npgsql/npgsql@dee1c6f383138ddf0e43d7674b5b4343df09a86c"
+      },
+      "sdks": "10.0.404 11.0.100"
+    }
+  ],
+  "files": {
+    "repositories.tsv": "a4629073dfc1c525984f5dd5a1980fe2deb4d144376338fe974fd23b1c3ffc65",
+    "projects.tsv": "203ec48ba14cf4995965a8f557014eccb0e23870fee11a23e5d78e2c966a0101",
+    "targets.tsv": "eec7adb0d44c984bcb66dd594263cc1536100bd529ededd3826568966eb3acc0",
+    "tasks.tsv": "ad0489d3a1733c5ebfcf5ec740a3b9f0e3a70885edc64c2f51e849f11053b4ea"
+  }
+}

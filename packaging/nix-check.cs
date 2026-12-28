@@ -60,7 +60,7 @@ return Host.Script(() =>
             var added = Substitute.Trace(trace).Skip(before).ToList();
             if (added.Count == 0)
                 throw new Refusal($"{label}: команда не дошла до sfah, журнал не вырос\n{answer.Text}");
-            if (added.Any(line => line.Split('\t')[2] != "sfah"))
+            if (added.Any(line => line.Split('\t')[2] is not ("sfah" or "engine")))
                 throw new Refusal($"{label}: сборка пошла стоковой: {string.Join(" | ", added)}");
             return answer;
         }

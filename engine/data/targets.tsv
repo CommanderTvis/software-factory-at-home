@@ -1,0 +1,652 @@
+target	origin	package	repositories	projects	seconds
+AddImplicitDefineConstants	sdk		26	979	0.17
+AfterCompile	sdk		26	979	0.06
+AfterResolveReferences	sdk		26	979	0.02
+AssignProjectConfiguration	sdk		26	979	0.75
+AssignTargetPaths	sdk		26	979	0.52
+BeforeBuild	sdk		26	979	0.01
+BeforeCompile	sdk		26	979	0.01
+BeforeResolveReferences	sdk		26	979	0.04
+BuildOnlySettings	sdk		26	979	0.30
+CheckForDuplicateItems	sdk		26	979	0.67
+CheckForImplicitPackageReferenceOverrides	sdk		26	979	1.51
+CollectCentralPackageVersions	sdk		26	979	0.36
+CollectFrameworkReferences	sdk		26	979	0.33
+CollectNuGetAuditSuppressions	sdk		26	979	0.19
+CollectPackageDownloads	sdk		26	979	0.29
+CollectPackageReferences	sdk		26	979	2.84
+CollectPrunePackageReferences	sdk		26	979	0.76
+Compile	sdk		26	979	0.03
+EnableIntermediateOutputPathMismatchWarning	sdk		26	979	0.03
+ExpandSDKReferences	sdk		26	979	0.03
+FindReferenceAssembliesForReferences	sdk		26	979	16.47
+GenerateNETCompatibleDefineConstants	sdk		26	979	3.04
+GenerateTargetFrameworkDefineConstants	sdk		26	979	0.65
+IgnoreJavaScriptOutputAssembly	sdk		26	979	0.17
+IncludeTransitiveProjectReferences	sdk		26	979	0.07
+PrepareForBuild	sdk		26	979	0.66
+PrepareProjectReferences	sdk		26	979	0.02
+ResolveAssemblyReferences	sdk		26	979	1.35
+ResolveLockFileAnalyzers	sdk		26	979	0.10
+ResolveLockFileCopyLocalFiles	sdk		26	979	0.68
+ResolveLockFileReferences	sdk		26	979	1.34
+ResolvePackageAssets	sdk		26	979	1.35
+ResolvePackageDependenciesForBuild	sdk		26	979	0.02
+ResolveProjectReferences	sdk		26	979	0.96
+ResolveReferences	sdk		26	979	0.16
+ResolveSDKReferences	sdk		26	979	0.06
+SetWin32ManifestProperties	sdk		26	979	0.01
+ValidateCommandLineProperties	sdk		26	979	0.01
+ValidateExecutableReferences	sdk		26	979	0.54
+_AddOutputPathToGlobalPropertiesToRemove	sdk		26	979	0.03
+_CalculateIsVSTestTestProject	sdk		26	979	0.16
+_CheckForCompileOutputs	sdk		26	979	0.26
+_CheckForInvalidConfigurationAndPlatform	sdk		26	979	0.87
+_CheckForLanguageAndFeatureCombinationSupport	sdk		26	979	0.18
+_CheckForObsoleteDotNetCliToolReferences	sdk		26	979	0.22
+_CheckForUnsupportedArtifactsPath	sdk		26	979	0.06
+_CheckForUnsupportedCppNETCoreVersion	sdk		26	979	0.16
+_CleanGetCurrentAndPriorFileWrites	sdk		26	979	3.10
+_CollectRestoreInputs	sdk		26	979	0.02
+_CollectTargetFrameworkForTelemetry	sdk		26	979	1.18
+_ComputePackageReferencePublish	sdk		26	979	0.63
+_ComputeToolPackInputsToProcessFrameworkReferences	sdk		26	979	3.83
+_DefaultMicrosoftNETPlatformLibrary	sdk		26	979	0.08
+_GenerateDotnetCliToolReferenceSpecs	sdk		26	979	0.52
+_GenerateProjectRestoreGraph	sdk		26	979	0.40
+_GenerateProjectRestoreGraphPerFramework	sdk		26	979	4.94
+_GenerateRestoreDependencies	sdk		26	979	0.38
+_GenerateRestoreGraphProjectEntry	sdk		26	979	0.03
+_GenerateRestoreProjectPathItems	sdk		26	979	0.31
+_GenerateRestoreProjectPathItemsPerFramework	sdk		26	979	1.59
+_GenerateRestoreProjectPathWalk	sdk		26	979	0.92
+_GenerateRestoreProjectSpec	sdk		26	979	0.98
+_GenerateRestoreSpecs	sdk		26	979	0.48
+_GetProjectReferenceTargetFrameworkProperties	sdk		26	979	3.94
+_GetRestoreProjectStyle	sdk		26	979	2.37
+_GetRestoreSettings	sdk		26	979	0.56
+_GetRestoreSettingsOverrides	sdk		26	979	0.10
+_GetRestoreSettingsPerFramework	sdk		26	979	0.35
+_GetRestoreTargetFrameworkOverride	sdk		26	979	0.34
+_GetRestoreTargetFrameworksOutput	sdk		26	979	0.90
+_HandlePackageFileConflicts	sdk		26	979	3.21
+_IncludeContentItemsWithOnlyPublishMetadata	sdk		26	979	0.28
+_IsProjectRestoreSupported	sdk		26	979	0.83
+_SetEmbeddedWin32ManifestProperties	sdk		26	979	0.41
+_SplitProjectReferencesByFileExistence	sdk		26	979	0.89
+AfterBuild	sdk		26	978	0.01
+Build	sdk		26	978	0.12
+CopyFilesToOutputDirectory	sdk		26	978	1.54
+CoreBuild	sdk		26	978	0.02
+GetCopyToOutputDirectoryItems	sdk		26	978	1.07
+IncrementalClean	sdk		26	978	1.56
+InitializeSourceControlInformation	sdk		26	978	0.01
+PrepareForRun	sdk		26	978	0.01
+_CheckContainersPackage	sdk		26	978	0.58
+_CopySourceItemsToOutputDirectory	sdk		26	978	0.02
+_GetCopyToOutputDirectoryItemsFromThisProject	sdk		26	978	0.37
+_GetCopyToOutputDirectoryItemsFromTransitiveProjectReferences	sdk		26	978	1.20
+_PopulateCommonStateForGetCopyToOutputDirectoryItems	sdk		26	978	0.08
+AfterResGen	sdk		26	975	0.01
+BeforeResGen	sdk		26	975	0.00
+CopyAdditionalFiles	sdk		26	975	0.08
+CoreCompile	sdk		26	975	2.55
+CoreResGen	sdk		26	975	0.41
+CreateCustomManifestResourceNames	sdk		26	975	0.01
+CreateSatelliteAssemblies	sdk		26	975	0.02
+GenerateMSBuildEditorConfigFile	sdk		26	975	0.02
+GenerateMSBuildEditorConfigFileShouldRun	sdk		26	975	0.18
+GetFrameworkPaths	sdk		26	975	0.03
+GetReferenceAssemblyPaths	sdk		26	975	0.06
+GetTargetPath	sdk		26	975	0.01
+GetTargetPathWithTargetPlatformMoniker	sdk		26	975	0.22
+PrepareResourceNames	sdk		26	975	0.00
+PrepareResources	sdk		26	975	0.01
+ResGen	sdk		26	975	0.01
+SplitResourcesByCulture	sdk		26	975	0.85
+_ComputeSkipAnalyzers	sdk		26	975	0.20
+_GenerateCompileDependencyCache	sdk		26	975	1.12
+_GenerateCompileInputs	sdk		26	975	0.15
+_GenerateSatelliteAssemblyInputs	sdk		26	975	0.21
+_SetTargetFrameworkMonikerAttribute	sdk		26	975	0.23
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisCSharpCodeStyle	sdk		26	974	0.58
+GenerateTargetFrameworkMonikerAttribute	sdk		26	973	0.69
+GenerateMSBuildEditorConfigFileCore	sdk		26	971	1.59
+_BeforeVBCSCoreCompile	sdk		26	971	0.06
+GenerateBuildDependencyFile	sdk		26	967	2.25
+_ComputeReferenceAssemblies	sdk		26	967	1.78
+_ComputeUserRuntimeAssemblies	sdk		26	967	0.52
+CoreGenerateAssemblyInfo	sdk		26	941	0.77
+CreateGeneratedAssemblyInfoInputsCacheFile	sdk		26	941	0.30
+GenerateAssemblyInfo	sdk		26	941	0.01
+GetAssemblyAttributes	sdk		26	941	0.57
+GetAssemblyVersion	sdk		26	941	0.29
+AddSourceRevisionToInformationalVersion	sdk		26	940	0.23
+ProcessFrameworkReferences	sdk		26	927	4.23
+ResolveFrameworkReferences	sdk		26	925	0.94
+ResolveOffByDefaultAnalyzers	sdk		26	925	0.62
+ResolveTargetingPackAssets	sdk		26	925	0.58
+_BlockWinMDsOnUnsupportedTFMs	sdk		26	923	0.38
+_CheckForUnsupportedHostingUsage	sdk		26	923	0.03
+_CheckForUnsupportedNETCoreVersion	sdk		26	923	0.21
+_ComputeNETCoreBuildOutputFiles	sdk		26	923	0.06
+_CheckAndUnsetUnsupportedPrefer32Bit	sdk		26	920	0.06
+ApplyImplicitVersions	sdk		26	908	1.17
+AddPrunePackageReferences	sdk		26	906	0.67
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisNetAnalyzers	sdk		26	902	0.69
+_CopyFilesMarkedCopyLocal	sdk		26	887	0.41
+UpdateAspNetToFrameworkReference	sdk		26	847	1.49
+_ComputeTargetLatestRuntimePatch	sdk		19	745	0.48
+GenerateGlobalUsings	sdk		19	695	0.54
+InitializeSourceRootMappedPaths	sdk		25	683	0.30
+_InitializeSourceRootMappedPathsFromSourceControl	sdk		25	683	0.01
+GetNativeManifest	sdk		26	610	0.13
+GetTargetFrameworks	sdk		26	610	0.31
+GetTargetFrameworksWithPlatformForSingleTargetFramework	sdk		26	610	0.92
+GenerateSourceLinkFile	sdk		22	606	0.01
+InitializeSourceControlInformationFromSourceControlManager	sdk		22	606	0.28
+SourceControlManagerPublishTranslatedUrls	sdk		22	606	0.10
+TranslateAzureReposGitUrlsInSourceControlInformation	sdk		22	606	0.37
+TranslateBitbucketGitUrlsInSourceControlInformation	sdk		22	606	0.38
+TranslateGitHubUrlsInSourceControlInformation	sdk		22	606	0.32
+TranslateGitLabUrlsInSourceControlInformation	sdk		22	606	0.45
+_InitializeSourceControlInformationFromSourceControlManager	sdk		22	606	0.00
+_SourceLinkHasSingleProvider	sdk		22	606	0.19
+SetEmbeddedFilesFromSourceControlManagerUntrackedFiles	sdk		21	594	0.16
+_SetEmbeddedFilesFromSourceControlManagerUntrackedFiles	sdk		21	594	0.02
+_GenerateSourceLinkFile	sdk		21	589	0.20
+_InitializeAzureReposGitSourceLinkUrl	sdk		21	589	0.30
+_InitializeBitbucketGitSourceLinkUrl	sdk		21	589	0.31
+_InitializeGitHubSourceLinkUrl	sdk		21	589	0.31
+_InitializeGitLabSourceLinkUrl	sdk		21	589	0.31
+_InitializeSourceRootMappedPathsOpt	sdk		21	589	0.00
+_SetSourceLinkFilePath	sdk		21	589	0.07
+_CopyOutOfDateSourceItemsToOutputDirectory	sdk		26	552	0.53
+GetAllRuntimeIdentifiers	sdk		20	518	0.52
+_ComputeTargetFrameworkItems	sdk		20	518	0.50
+_GenerateProjectRestoreGraphAllFrameworks	sdk		20	518	0.75
+_GenerateRestoreProjectPathItemsAllFrameworks	sdk		20	518	0.68
+_GetRestoreSettingsAllFrameworks	sdk		20	518	0.21
+_GetRestoreTargetFrameworksAsItems	sdk		20	518	0.11
+DispatchToInnerBuilds	sdk		20	517	0.13
+_SetBuildInnerTarget	sdk		20	517	0.08
+AddTransitiveFrameworkReferences	sdk		14	474	0.05
+_CheckForTransitiveWindowsDesktopDependencies	sdk		13	473	0.21
+_GenerateProjectRestoreGraphCurrentProject	sdk		24	461	0.15
+_GenerateRestoreProjectPathItemsCurrentProject	sdk		24	461	0.02
+_GetRestoreSettingsCurrentProject	sdk		24	461	0.01
+GetTargetFrameworksWithPlatformFromInnerBuilds	sdk		19	405	0.47
+ResolveKeySource	sdk		17	377	0.12
+GenerateBuildRuntimeConfigurationFiles	sdk		26	369	0.31
+_GenerateRuntimeConfigurationFilesInputCache	sdk		26	369	0.32
+_CheckForUnsupportedAppHostUsage	sdk		26	357	0.04
+_CheckRIDAsserts	sdk		26	357	0.03
+AddDepsJsonAndRuntimeConfigToCopyItemsForReferencingProjects	sdk		26	356	0.08
+OrchardCoreEmbedLocalizationCatalog	repository		1	242	0.10
+_OrchardCoreLocalizationCatalogProperties	repository		1	242	0.07
+ComputeIntermediateSatelliteAssemblies	sdk		17	225	0.01
+CreateManifestResourceNames	sdk		17	225	0.12
+_CreateAppHost	sdk		24	224	0.11
+_GetAppHostCreationConfiguration	sdk		24	224	0.02
+_GetAppHostPaths	sdk		24	224	0.05
+_Microsoft_Extensions_Configuration_Binder_RemoveAnalyzer	package	microsoft.extensions.configuration.binder	15	203	0.07
+NETStandardCompatError_Microsoft_Extensions_Configuration_Binder	package	microsoft.extensions.configuration.binder	13	202	0.11
+RemoveManagedWinRTComponentWinMDReferences	sdk		19	179	0.01
+MsCoverageReferencedPathMaps	package	microsoft.codecoverage	18	170	0.14
+PrepareForRazorComponentGenerate	sdk		12	158	0.00
+PrepareForRazorGenerate	sdk		12	158	0.00
+ResolveRazorComponentInputs	sdk		12	158	0.04
+ResolveRazorConfiguration	sdk		12	158	0.07
+ResolveRazorGenerateInputs	sdk		12	158	0.08
+_AddEmbeddedValidationAttribute	sdk		12	158	0.01
+_GenerateRazorAssemblyInfo	sdk		12	158	0.00
+_PrepareRazorSourceGenerators	sdk		12	158	0.28
+_ResolveGeneratedRazorCompileInputs	sdk		12	158	0.05
+ComputeCssScope	sdk		12	157	0.02
+RazorCompile	sdk		12	157	0.00
+ResolveCoreStaticWebAssets	sdk		12	157	0.00
+ResolveCssScopes	sdk		12	157	0.02
+ResolveEmbeddedProjectsStaticWebAssets	sdk		12	157	0.01
+ResolveJSModuleStaticWebAssets	sdk		12	157	0.11
+ResolveJsInitializerModuleStaticWebAssets	sdk		12	157	0.06
+ResolveProjectStaticWebAssets	sdk		12	157	0.16
+ResolveReferencedProjectsStaticWebAssets	sdk		12	157	0.29
+ResolveReferencedProjectsStaticWebAssetsConfiguration	sdk		12	157	0.09
+ResolveScopedCssInputs	sdk		12	157	0.09
+ResolveStaticWebAssetsConfiguration	sdk		12	157	0.49
+UpdateExistingPackageStaticWebAssets	sdk		12	157	0.27
+_RazorPrepareForRun	sdk		12	157	0.00
+AddStaticWebAssetEndpointsBuildManifest	sdk		12	156	0.01
+AddStaticWebAssetsManifest	sdk		12	156	0.01
+BundleScopedCssFiles	sdk		12	156	0.02
+CopyStaticWebAssetsToOutputDirectory	sdk		12	156	0.00
+GenerateComputedBuildStaticWebAssets	sdk		12	156	0.01
+GenerateScopedCssFiles	sdk		12	156	0.00
+GenerateStaticWebAssetsManifest	sdk		12	156	0.20
+LoadStaticWebAssetsBuildManifest	sdk		12	156	0.36
+ResolveBuildRelatedStaticWebAssets	sdk		12	156	0.00
+ResolveBuildStaticWebAssets	sdk		12	156	0.00
+ResolveBundledCssAssets	sdk		12	156	0.02
+ResolveScopedCssAssets	sdk		12	156	0.01
+ResolveScopedCssOutputs	sdk		12	156	0.03
+ResolveStaticWebAssetsInputs	sdk		12	156	0.00
+StaticWebAssetsPrepareForRun	sdk		12	156	0.00
+UpdateLegacyPackageScopedCssBundles	sdk		12	156	0.02
+_BuildCopyStaticWebAssetsAlways	sdk		12	156	0.01
+_BuildCopyStaticWebAssetsIfDifferent	sdk		12	156	0.00
+_BuildCopyStaticWebAssetsPreserveNewest	sdk		12	156	0.01
+_CollectAllScopedCssAssets	sdk		12	156	0.03
+_ComputeScopedCssStaticWebAssets	sdk		12	156	0.00
+_EnsureContentRootFolders	sdk		12	156	0.11
+_ProcessScopedCssFiles	sdk		12	156	0.01
+_ResolveBundlingConfiguration	sdk		12	156	0.03
+_SplitStaticWebAssetsByCopyOptions	sdk		12	156	0.03
+GenerateBuildCompressedStaticWebAssets	sdk		11	154	0.02
+ResolveBuildCompressedStaticWebAssets	sdk		11	154	0.08
+ResolveBuildCompressedStaticWebAssetsConfiguration	sdk		11	154	0.07
+GenerateJSModuleManifestBuildStaticWebAssets	sdk		12	153	0.02
+ResolveJSModuleManifestBuildConfiguration	sdk		12	153	0.03
+ResolveJSModuleManifestBuildStaticWebAssets	sdk		12	152	0.01
+_ResolveMvcAssemblyAttributes	sdk		12	148	0.01
+_CheckForUnsupportedNETStandardVersion	sdk		18	134	0.02
+GenerateProgramFile	package	microsoft.net.test.sdk	14	133	0.40
+ResolveWebAssemblyProjectReferences	sdk		10	133	0.04
+_DefineHotReloadBrowserToolsAssets	sdk		10	133	0.00
+FilterDeferredStaticWebAssetGroups	sdk		10	132	0.00
+GenerateTestingPlatformConfigurationFile	package	microsoft.testing.platform.msbuild	18	132	0.00
+_CalculateGenerateSelfRegisteredExtensions	package	microsoft.testing.platform.msbuild	18	132	0.00
+_CalculateGenerateTestingPlatformConfigurationFile	package	microsoft.testing.platform.msbuild	18	132	0.01
+_CalculateGenerateTestingPlatformEntryPoint	package	microsoft.testing.platform.msbuild	18	132	0.01
+_CreateScopedCssScopeCache	sdk		10	132	0.02
+_GenerateSelfRegisteredExtensionsFileInputCache	package	microsoft.testing.platform.msbuild	18	132	0.04
+_GenerateTestingPlatformEntryPointFileInputCache	package	microsoft.testing.platform.msbuild	18	132	0.05
+_IncludeGenerateAutoRegisteredExtensionsIntoCompilation	package	microsoft.testing.platform.msbuild	18	132	0.00
+_IncludeGenerateTestingPlatformEntryPointIntoCompilation	package	microsoft.testing.platform.msbuild	18	132	0.01
+EnsureRazorSdk	repository		1	131	0.00
+OrchardCoreEmbedModuleAssets	repository		1	131	0.48
+OrchardCoreErrorsFeatureNoErrors	repository		1	131	0.00
+OrchardCoreErrorsModuleAtMostOne	repository		1	131	0.00
+OrchardCoreFilterFeatures	repository		1	131	0.01
+OrchardCoreFilterModules	repository		1	131	0.00
+UpdateModuleAssets	repository		1	131	0.01
+GetModuleProjectName	repository		1	114	0.01
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisAnalyzers	package	microsoft.codeanalysis.analyzers	22	113	0.03
+GetCurrentProjectBuildStaticWebAssetItems	sdk		8	109	0.06
+GetStaticWebAssetsProjectConfiguration	sdk		8	109	0.03
+AssignRazorGenerateTargetPaths	sdk		8	107	0.07
+GenerateStaticWebAssetsPackFiles	sdk		5	107	0.12
+_CoreGenerateRazorAssemblyInfo	sdk		8	107	0.01
+_CreateRazorAssemblyInfoInputsCacheFile	sdk		8	107	0.01
+GetStaticWebAssetsCrossTargetingProjectConfiguration	sdk		3	106	0.04
+GetStaticWebAssetsCrosstargetingProjectConfiguration	sdk		3	106	0.02
+ResolveStaticWebAssetsEmbeddingRules	sdk		3	106	0.00
+StaticWebAssetsUpdateCrossTargetingBuildProjects	sdk		3	106	0.07
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisBannedApiAnalyzers	package	microsoft.codeanalysis.bannedapianalyzers	3	81	0.02
+_GenerateSelfRegisteredExtensions	package	microsoft.testing.platform.msbuild	12	80	0.15
+ResolveCodeAnalysisRuleSet	sdk		6	79	0.03
+GenerateAssemblyNBGVVersionInfo	package	nerdbank.gitversioning	5	77	0.58
+GetBuildVersion	package	nerdbank.gitversioning	5	77	0.08
+InvokeGetBuildVersionTask	package	nerdbank.gitversioning	5	77	0.06
+NBGV_SetDefaults	package	nerdbank.gitversioning	5	77	0.05
+SetCloudBuildVersionVars	package	nerdbank.gitversioning	5	77	0.40
+ComputeDependencyFileCompilerOptions	sdk		10	75	0.00
+_CopyReferenceOnlyAssembliesForBuild	sdk		10	75	0.00
+CheckNewtonsoftJsonPresence	package	microsoft.azure.cosmos	3	68	0.33
+GenerateSourceLinkFile	package	microsoft.sourcelink.common	7	68	0.00
+ImplicitlyExpandDesignTimeFacades	sdk		9	68	0.25
+IncludeTargetingPackReference	sdk		9	68	0.12
+InitializeSourceControlInformationFromSourceControlManager	package	microsoft.build.tasks.git	7	68	0.09
+SourceControlManagerPublishTranslatedUrls	package	microsoft.sourcelink.common	7	68	0.02
+TranslateGitHubUrlsInSourceControlInformation	package	microsoft.sourcelink.github	7	68	0.07
+_CheckForUnsupportedTargetFrameworkAndFeatureCombination	sdk		9	68	0.00
+_GenerateSourceLinkFile	package	microsoft.sourcelink.common	7	68	0.05
+_InitializeGitHubSourceLinkUrl	package	microsoft.sourcelink.github	7	68	0.09
+_InitializeSourceControlInformationFromSourceControlManager	package	microsoft.sourcelink.common	7	68	0.00
+_InitializeSourceRootMappedPathsOpt	package	microsoft.sourcelink.common	7	68	0.00
+_SetSourceLinkFilePath	package	microsoft.sourcelink.common	7	68	0.01
+_SourceLinkHasSingleProvider	package	microsoft.sourcelink.common	7	68	0.05
+ImplicitlyExpandNETStandardFacades	sdk		8	65	0.17
+_Microsoft_Extensions_Logging_AbstractionsRemoveAnalyzers	package	microsoft.extensions.telemetry.abstractions	6	62	0.01
+SetEmbeddedFilesFromSourceControlManagerUntrackedFiles	package	microsoft.build.tasks.git	6	60	0.05
+_SetEmbeddedFilesFromSourceControlManagerUntrackedFiles	package	microsoft.sourcelink.common	6	60	0.04
+ReferencedPathMaps	package	coverlet.collector	4	58	0.04
+ConfigurePolySharpMSBuildProperties	package	polysharp	4	54	0.06
+_CheckGrpcNetClientFactoryVersion	package	microsoft.extensions.http.resilience	5	54	0.13
+_PolySharpGatherAnalyzers	package	polysharp	4	54	0.01
+_PolySharpRemoveAnalyzersForRoslyn3	package	polysharp	4	54	0.03
+ResolveRequiredWebAssets	sdk		12	52	0.01
+_CopyAppConfigFile	sdk		13	52	0.02
+_DiscoverMvcApplicationParts	sdk		12	52	0.07
+_CopyOutOfDateSourceItemsToOutputDirectoryAlways	sdk		9	48	0.01
+_XunitAttachSourceFiles	package	xunit.v3.core.mtp-v2	7	44	0.01
+_XunitCopyRunnerDependencies	package	xunit.v3.core.mtp-v2	7	44	0.01
+_XunitValidateBuild	package	xunit.v3.core.mtp-v2	7	44	0.00
+_XunitCreateEntryPointCache	package	xunit.v3.core.mtp-v2	7	43	0.04
+_XunitGenerateEntryPoint	package	xunit.v3.core.mtp-v2	7	43	0.05
+SetCloudBuildNumberWithVersion	package	nerdbank.gitversioning	3	42	0.01
+_FixKnownILLinkPack	repository		1	41	0.05
+_ProduceContentAssetsSkippedByClean	repository		1	41	0.00
+_DetectUserOwnedTestingPlatformConfigurationFile	package	microsoft.testing.platform.msbuild	10	40	0.01
+_GetTestingPlatformMSBuildTaskFileHashForEntryPoint	package	microsoft.testing.platform.msbuild	10	40	0.00
+_GetTestingPlatformMSBuildTaskFileHashForSelfRegisteredExtensions	package	microsoft.testing.platform.msbuild	10	40	0.01
+_RemoveStaleTestingPlatformConfigurationFileFromOutput	package	microsoft.testing.platform.msbuild	10	40	0.01
+AddCommitHashToAssemblyAttributes	repository		2	39	0.00
+_ValidateTestingPlatformHostedEntryPoint	package	microsoft.testing.platform.msbuild	8	38	0.00
+GenerateBindingRedirects	sdk		8	37	0.02
+GenerateBindingRedirectsUpdateAppConfig	sdk		8	37	0.01
+_GenerateSuggestedBindingRedirectsCache	sdk		8	37	0.01
+NopTarget	repository		1	35	0.01
+_RemoveZipFileSuggestedRedirect	sdk		7	33	0.00
+GetUmbracoBuildVersion	package	umbraco.gitversioning.extensions	1	29	0.02
+_AddContentRootForProjectReferences	package	microsoft.aspnetcore.mvc.testing	8	29	0.10
+_MvcCopyDependencyFiles	package	microsoft.aspnetcore.mvc.testing	8	29	0.06
+_ResolveMvcTestProjectReferences	package	microsoft.aspnetcore.mvc.testing	8	29	0.02
+MinVer	package	minver	3	28	0.17
+DisableCompileTimeOpenApiXmlGenerator	repository		1	27	0.00
+_GetUserSecretsAssemblyAttribute	sdk		5	27	0.00
+BenchmarkDotNetWeaveAssemblies	repository		1	26	0.13
+_BenchmarkDotNetResolveWeavePaths	repository		1	26	0.01
+_DefineHotReloadBrowserToolsAssetsCore	sdk		10	26	0.29
+_Protobuf_Compile_BeforeCsCompile	package	grpc.tools	2	22	0.00
+_Protobuf_SanityCheck	package	grpc.tools	2	22	0.00
+AvaloniaPrepareCoreCompile	repository		1	21	0.00
+Protobuf_AfterCompile	package	grpc.tools	2	21	0.00
+Protobuf_BeforeCompile	package	grpc.tools	2	21	0.00
+Protobuf_Compile	package	grpc.tools	2	21	0.00
+Protobuf_PrepareCompile	package	grpc.tools	2	21	0.03
+Protobuf_PrepareCompileOptions	package	grpc.tools	2	21	0.00
+Protobuf_ReconcileOutputs	package	grpc.tools	2	21	0.02
+Protobuf_ResolvePlatform	package	grpc.tools	2	21	0.02
+_GenerateAvaloniaResourcesDependencyCache	repository		1	21	0.01
+_InjectAvaloniaAdditionalFiles	repository		1	21	0.01
+_Protobuf_AugmentLanguageCompile	package	grpc.tools	2	21	0.00
+_Protobuf_CoreCompile	package	grpc.tools	2	21	0.03
+_Protobuf_EnforceInvariants	package	grpc.tools	2	21	0.01
+_Protobuf_GatherStaleBatched	package	grpc.tools	2	21	0.03
+_Protobuf_GatherStaleFiles	package	grpc.tools	2	21	0.00
+_Protobuf_GatherStaleSimple	package	grpc.tools	2	21	0.00
+_Protobuf_SelectFiles	package	grpc.tools	2	21	0.01
+_Protobuf_SetProtoRoot	package	grpc.tools	2	21	0.01
+_XunitAttachSourceFiles	package	xunit.v3.core.mtp-v1	3	21	0.00
+_XunitCopyRunnerDependencies	package	xunit.v3.core.mtp-v1	3	21	0.01
+_XunitCreateEntryPointCache	package	xunit.v3.core.mtp-v1	3	21	0.01
+_XunitGenerateEntryPoint	package	xunit.v3.core.mtp-v1	3	21	0.02
+_XunitValidateBuild	package	xunit.v3.core.mtp-v1	3	21	0.00
+_gRPC_PrepareCompileOptions	package	grpc.tools	2	21	0.00
+gRPC_ResolvePluginFullPath	package	grpc.tools	2	21	0.00
+_Microsoft_Extensions_Telemetry_AbstractionsRemoveAnalyzers	package	microsoft.extensions.telemetry.abstractions	3	20	0.00
+AddAvaloniaResources	repository		1	19	0.00
+AvaloniaDeleteRefAssemblyBeforeOutputCopy	repository		1	19	0.00
+BdnFilterPackageAssets	repository		1	19	0.02
+CompileAvaloniaXaml	repository		1	19	0.02
+GenerateAvaloniaResources	repository		1	19	0.07
+AssignLinkMetadata	sdk		2	18	0.04
+_RemoveComponentAnalyzer	package	microsoft.aspnetcore.components.analyzers	5	18	0.02
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisPublicApiAnalyzers	package	microsoft.codeanalysis.publicapianalyzers	4	17	0.25
+CopyMSTestV2Resources	package	mstest.testadapter	2	17	0.04
+GetMSTestV2CultureHierarchy	package	mstest.testadapter	2	17	0.01
+AddAllResxFilesAsAdditionalFiles	package	microsoft.codeanalysis.analyzers	9	15	0.00
+CheckBitwardenEnvironmentCompatibility	package	bitwarden.server.sdk	1	15	0.00
+_CheckForSdkVulnerabilities	sdk		1	15	0.04
+FilterBenchmarkDotNetPackageAssets	package	benchmarkdotnet	11	14	0.02
+GenerateSupportedRuntime	sdk		6	14	0.00
+MsCoverageExtensionReferencedPathMaps	package	microsoft.testing.extensions.codecoverage	3	14	0.01
+_WriteAppConfigWithSupportedRuntime	sdk		6	14	0.01
+NETStandardCompatError_MSTest_TestAdapter	package	mstest.testadapter	2	13	0.00
+_GenerateTestingPlatformEntryPoint	package	microsoft.testing.platform.msbuild	3	13	0.01
+AssignRazorComponentTargetPaths	sdk		5	12	0.07
+CheckConfiguration	repository		1	12	0.00
+ShowAssemblyVersion	repository		1	12	0.01
+_AspirePreserveHex1bNativeBuildLayout	package	aspire.hosting	5	12	0.00
+GenerateSkipLocalsInit	repository		1	11	0.01
+_TouchLastBuildWithSkipAnalyzers	sdk		1	11	0.00
+CollectDeclaredReferences	package	referencetrimmer	1	10	0.02
+NETStandardCompatError_Mono_TextTemplating_net6_0	package	mono.texttemplating	5	10	0.01
+_AddValueTupleFrameworkDirectory	package	system.valuetuple	3	10	0.00
+_EmbedReferenceTrimmerDiagnosticsInBinlog	package	referencetrimmer	1	10	0.01
+_PrepareCollectDeclaredReferences	package	referencetrimmer	1	10	0.07
+_StabilizeCollectDeclaredReferences	package	referencetrimmer	1	10	0.01
+CreateAspireHostProjectMetadataSources	package	aspire.hosting.apphost	5	9	0.01
+CreateAspireProjectMetadataSources	package	aspire.hosting.apphost	5	9	0.00
+EmbedAppHostIntermediateOutputPath	package	aspire.hosting.apphost	5	9	0.00
+ReferencedPathMaps	package	coverlet.mtp	2	9	0.01
+SetDashboardDiscoveryAttributes	package	aspire.hosting.apphost	5	9	0.00
+SetOrchestrationDiscoveryAttributes	package	aspire.hosting.apphost	5	9	0.00
+WriteAspireProjectMetadataSources	package	aspire.hosting.apphost	5	9	0.00
+_CSharpWriteHostProjectMetadataSources	package	aspire.hosting.apphost	5	9	0.00
+_CSharpWriteProjectMetadataSources	package	aspire.hosting.apphost	5	9	0.00
+_CreateAspireProjectResources	package	aspire.hosting.apphost	5	9	0.00
+_ValidateAspireHostProjectResources	package	aspire.hosting.apphost	5	9	0.00
+ReadPackageStaticWebAssetManifests	sdk		3	8	0.00
+RemoveValueTupleRedirectForNet471AndAbove	package	system.valuetuple	1	8	0.00
+ResolveAspireCliBundlePaths	package	aspire.hosting.apphost	4	8	0.00
+ResolveRuntimePackAssets	sdk		6	8	0.01
+SetTerminalHostDiscoveryAttributes	package	aspire.hosting.apphost	4	8	0.00
+_ResolveAspireCliInvocation	package	aspire.hosting.apphost	4	8	0.01
+AddWindowsSdkKnownFrameworkReferences	sdk		5	7	0.01
+GatherReferences	repository		1	7	0.00
+_CheckAvaloniaDiagnosticsConflict	package	avaloniaui.diagnosticssupport	1	7	0.00
+_CheckForMismatchingPlatform	sdk		5	7	0.00
+_VogenProjectRestoreTypeCheck	package	vogen	1	7	0.00
+BdnFilterPackageAssets	package	benchmarkdotnet	2	6	0.01
+BenchmarkDotNetWeaveAssemblies	package	benchmarkdotnet.annotations	2	6	0.01
+JasperFxEventsDedupeSourceGeneratorAnalyzers	package	jasperfx.events	1	6	0.00
+GeneratePlatformCompatibleDefineConstants	sdk		4	5	0.00
+GenerateTargetPlatformDefineConstants	sdk		4	5	0.00
+PolyfillResolveFeatures	package	polyfill	2	5	0.01
+WarnOnMessagePackAnalyzeJsonFile	package	messagepackanalyzer	4	5	0.00
+_CheckForInvalidTargetPlatformVersion	sdk		4	5	0.00
+_CheckForSupportedOSPlatformVersionHigherThanTargetPlatformVersion	sdk		4	5	0.00
+_CheckForUnsupportedTargetPlatformIdentifier	sdk		4	5	0.00
+_GenerateTestingPlatformConfigurationFileCore	package	microsoft.testing.platform.msbuild	1	5	0.00
+_NormalizeTargetPlatformVersion	sdk		4	5	0.01
+AddInternalsVisibleToProject	repository		1	4	0.01
+CollectFSharpDesignTimeTools	sdk		3	4	0.00
+ComputeIntermediateSatelliteAssemblies	package	microsoft.build.notargets	1	4	0.00
+CoreCompile	package	microsoft.build.notargets	1	4	0.00
+CreateCompilerGeneratedFilesOutputPath	sdk		3	4	0.00
+DiscoverSolutionInfo	package	verify	3	4	0.00
+FSharpSourceCodeCompileOrder	sdk		3	4	0.00
+GenerateBuildBlazorBootExtensionJson	sdk		3	4	0.01
+GenerateFSharpILLinkSubstitutions	sdk		3	4	0.00
+GenerateFSharpTextResources	sdk		3	4	0.28
+GetFrameworkPaths	package	microsoft.build.notargets	1	4	0.00
+GetReferenceAssemblyPaths	package	microsoft.build.notargets	1	4	0.00
+GetTargetPath	package	microsoft.build.notargets	1	4	0.00
+OrchardCoreErrorsThemeAndModuleRedundant	repository		1	4	0.00
+OrchardCoreErrorsThemeAtMostOne	repository		1	4	0.00
+OrchardCoreFilterThemes	repository		1	4	0.00
+ProvideDefaultUserRuntimeConfig	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+RedirectFSharpCoreReferenceToNewRedistributableLocation	sdk		3	4	0.02
+RedirectTPReferenceToNewRedistributableLocation	sdk		3	4	0.01
+ResolveWasmOutputs	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+ShimReferencePathsWhenCommonTargetsDoesNotUnderstandReferenceAssemblies	sdk		1	4	0.00
+WriteVerifyAttributes	package	verify	3	4	0.00
+_AddWasmPreloadBuildProperties	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+_AddWasmStaticWebAssets	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+_BlazorCopyFilesToOutputDirectory	sdk		3	4	0.00
+_CheckBrowserWorkloadNeededButNotAvailable	sdk		3	4	0.00
+_CheckForUnsupportedFSharpCoreVersion	sdk		3	4	0.00
+_GenerateBuildWasmBootJson	package	microsoft.net.sdk.webassembly.pack	3	4	0.01
+_GenerateCompileDependencyCache	package	microsoft.build.notargets	1	4	0.00
+_GenerateCompileInputs	package	microsoft.build.notargets	1	4	0.00
+_MSTestSDKValidateTestingExtensionsProfile	package	mstest.sdk	1	4	0.00
+_MSTestSDKValidateWindowsApplicationModel	package	mstest.sdk	1	4	0.00
+_MSTestValidateParallelizeProperties	package	mstest.testadapter	1	4	0.00
+_RegisterMSTestV2ResourcesForClean	package	mstest.testadapter	1	4	0.00
+_ResolveGlobalizationConfiguration	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+_ResolveWasmConfiguration	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+_ResolveWasmOutputs	package	microsoft.net.sdk.webassembly.pack	3	4	0.10
+_WasmConfigurePreload	package	microsoft.net.sdk.webassembly.pack	3	4	0.00
+_WasmImplicitlyReferenceHotReload	sdk		3	4	0.00
+AfterCompileWinFX	sdk		2	3	0.00
+AfterMarkupCompilePass1	sdk		2	3	0.00
+ComputeWasmVfs	package	microsoft.net.sdk.webassembly.pack	2	3	0.00
+CopyEmptyFilesIncremental	package	emptyfiles	2	3	0.00
+DeleteEmptyFilesMarkerIfTargetMissing	package	emptyfiles	2	3	0.00
+EnsureWwwRootExists	repository		1	3	0.00
+FileClassification	sdk		2	3	0.00
+GenerateAdditionalXmlFilesForOpenApi	package	microsoft.aspnetcore.openapi	3	3	0.04
+RemoveDuplicateAnalyzers	sdk		2	3	0.00
+ResolveModuleProjectReferences	repository		1	3	0.00
+SetPackToolProperties	sdk		3	3	0.00
+WriteVerifyXunitAttributes	package	verify.xunit	2	3	0.00
+_AddBlazorFrameworkStaticWebAssets	package	microsoft.aspnetcore.app.internal.assets	2	3	0.00
+_AfterCompileWinFXInternal	sdk		2	3	0.00
+_AttachBuildWebcilSizes	package	microsoft.net.sdk.webassembly.pack	2	3	0.01
+_CheckForInvalidWindowsDesktopTargetingConfiguration	sdk		2	3	0.00
+_ComputeWasmBuildCandidates	package	microsoft.net.sdk.webassembly.pack	2	3	0.10
+_ConvertBuildDllsToWebcil	package	microsoft.net.sdk.webassembly.pack	2	3	0.02
+_ResolveBuildWasmBootJsonEndpoints	package	microsoft.net.sdk.webassembly.pack	2	3	0.00
+_WindowsDesktopFrameworkRequiresUseWpfOrUseWindowsForms	sdk		2	3	0.00
+_WriteBuildWasmBootJsonFile	package	microsoft.net.sdk.webassembly.pack	2	3	0.02
+_WriteWasmBootJsonBuildPropertyStamp	package	microsoft.net.sdk.webassembly.pack	2	3	0.00
+_XunitAttachSourceFiles	package	xunit.v3.core.mtp-off	1	3	0.00
+_XunitCopyRunnerDependencies	package	xunit.v3.core.mtp-off	1	3	0.00
+_XunitCreateEntryPointCache	package	xunit.v3.core.mtp-off	1	3	0.00
+_XunitGenerateEntryPoint	package	xunit.v3.core.mtp-off	1	3	0.00
+_XunitValidateBuild	package	xunit.v3.core.mtp-off	1	3	0.00
+AddUmbracoJsonSchemaReferences	repository		1	2	0.00
+AppendSNIDllsInManifest	package	microsoft.data.sqlclient.sni	1	2	0.00
+AssembleCsWin32InputPaths	package	microsoft.windows.cswin32	2	2	0.00
+BuildWebAssets	repository		1	2	0.02
+CheckForDuplicatePageItems	sdk		2	2	0.00
+CopySNIFiles	package	microsoft.data.sqlclient.sni	1	2	0.00
+CopyUmbracoJsonSchemaFiles	repository		1	2	0.00
+CoreGenerateSatelliteAssemblies	sdk		2	2	0.01
+DefaultCopyToPublishDirectoryMetadata	sdk		1	2	0.00
+EnsureMSBuildAssembliesNotCopied	package	microsoft.build.locator	1	2	0.00
+EnsureRequiredDirectoriesExist	repository		1	2	0.00
+GenerateAppsettingsSchema	repository		1	2	0.00
+GetCopyToPublishDirectoryItems	sdk		1	2	0.00
+IncludeAppPluginsContent	repository		1	2	0.00
+IncludeUmbracoFolderContent	repository		1	2	0.00
+NetEscapadesEnumGenerators_DetectSystemMemory	package	netescapades.enumgenerators.generators	1	2	0.00
+OrchardCoreEmbedFeatures	repository		1	2	0.00
+RazorGetAssemblyAttributes	sdk		2	2	0.00
+RegisterGeneratedAssets	repository		1	2	0.03
+UpdateKnownILCompilerPackForExplicitPackageReference	package	microsoft.dotnet.ilcompiler	2	2	0.00
+_ErrorOnUnresolvedWindowsSDKAssemblyConflict	sdk		2	2	0.00
+_GetAssemblyInfoFromTemplateFile	sdk		2	2	0.00
+_IncludeDebugProxyBinariesAsContent	package	microsoft.aspnetcore.components.webassembly.server	2	2	0.00
+_InjectMicroComAdditionalFiles	package	microcom.codegenerator.roslyn	1	2	0.00
+_SetPathMapFromSourceRoots	sdk		1	2	0.00
+_XunitAttachSourceFiles	package	xunit.v3.core	1	2	0.00
+_XunitCopyRunnerDependencies	package	xunit.v3.core	1	2	0.00
+_XunitCreateEntryPointCache	package	xunit.v3.core	1	2	0.00
+_XunitGenerateEntryPoint	package	xunit.v3.core	1	2	0.01
+_XunitValidateBuild	package	xunit.v3.core	1	2	0.00
+AddAllResxFilesAsAdditionalFiles	package	microsoft.codeanalysis.resxsourcegenerator	1	1	0.00
+AddDepsJsonAndRuntimeConfigToPublishItemsForReferencingProjects	sdk		1	1	0.00
+AddEFCoreNpgsqlPgvector	package	pgvector.entityframeworkcore	1	1	0.00
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisCSharpCodeStyle	package	microsoft.codeanalysis.csharp.codestyle	1	1	0.00
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisResxSourceGenerator	package	microsoft.codeanalysis.resxsourcegenerator	1	1	0.00
+AddGlobalAnalyzerConfigForPackage_MicrosoftCodeAnalysisVisualBasicCodeStyle	sdk		1	1	0.00
+AddImplicitAspireAppHostPackage	package	aspire.apphost.sdk	1	1	0.00
+AddReferenceToDashboardAndDCP	package	aspire.apphost.sdk	1	1	0.01
+AfterSdkPublish	sdk		1	1	0.00
+BuildBackoffice	repository		1	1	0.00
+BuildLogin	repository		1	1	0.00
+BuildLoginStaticAssetsPreconditions	repository		1	1	0.00
+BuildReleasedQuartzNode	repository		1	1	0.00
+BuildStaticAssetsPreconditions	repository		1	1	0.00
+BuildWebAssetsInner	repository		1	1	0.00
+BunInstall	repository		1	1	0.01
+BunRunBuild	repository		1	1	0.00
+ComputeAndCopyFilesToPublishDirectory	sdk		1	1	0.00
+ComputeFilesToPublish	sdk		1	1	0.00
+ComputeIlcCompileInputs	package	microsoft.dotnet.ilcompiler	1	1	0.00
+ComputeLinkedFilesToPublish	package	microsoft.dotnet.ilcompiler	1	1	0.01
+ComputeResolvedFilesToPublishList	sdk		1	1	0.00
+CopyAppsettingsDevelopmentTemplate	repository		1	1	0.00
+CopyAppsettingsTemplate	repository		1	1	0.00
+CopyFilesToPublishDirectory	sdk		1	1	0.00
+CopyMiniCoreNativeLibraries	package	snowflake.data	1	1	0.00
+CopyNativeBinary	package	microsoft.dotnet.ilcompiler	1	1	0.00
+CopyPackageTranslationFiles	repository		1	1	0.08
+CopyPlaywrightFilesToOutput	package	microsoft.playwright	1	1	0.00
+CopyPluginSample	repository		1	1	0.00
+CopyUmbracoJsonSchemaExtensionsFiles	repository		1	1	0.00
+CsWinRTIncludeProjection	package	microsoft.windows.cswinrt	1	1	0.00
+CsWinRTRemoveHostingDllReferences	package	microsoft.windows.cswinrt	1	1	0.00
+CsWinRTRemoveWinMDReferences	package	microsoft.windows.cswinrt	1	1	0.00
+CsWinRTRemoveWindowsReference	package	microsoft.windows.cswinrt	1	1	0.00
+CsWinRTSetGeneratorProperties	package	microsoft.windows.cswinrt	1	1	0.00
+DefineBackofficeAssets	repository		1	1	0.07
+DefineLoginAssets	repository		1	1	0.00
+EmbedBuildDate	repository		1	1	0.01
+EnsureTestWwwRootExists	repository		1	1	0.00
+ExcludeThemePluginViewsFromRazorCompilation	repository		1	1	0.00
+Fix BenchmarkDotNetVersion	repository		1	1	0.98
+GenerateDocs	repository		1	1	0.00
+GenerateILCompilerExplicitPackageReferenceWarning	package	microsoft.dotnet.ilcompiler	1	1	0.00
+GenerateOpenApiDocuments	package	microsoft.extensions.apidescription.server	1	1	0.00
+GenerateSwaggerExportPathInitializer	package	fastendpoints.swagger	1	1	0.00
+GenerateUmbracoPackageSchema	repository		1	1	0.00
+GetDependencyTargetPaths	repository		1	1	0.00
+GetUpdatedTemplateJsonPackageFiles	repository		1	1	0.00
+GetWebAssemblyProjectReference	sdk		1	1	0.00
+IlcCompile	package	microsoft.dotnet.ilcompiler	1	1	0.00
+ImportRuntimeIlcPackageTarget	package	microsoft.dotnet.ilcompiler	1	1	0.00
+IncludeGeneratedFiles	repository		1	1	0.00
+JasperFxEventsReportLostSourceGenerator	package	jasperfx.events	1	1	0.00
+LibraryManagerRestore	package	microsoft.web.librarymanager.build	1	1	0.00
+LinkNative	package	microsoft.dotnet.ilcompiler	1	1	0.00
+NativeCompile	sdk		1	1	0.00
+OrchardCoreEmbedModules	repository		1	1	0.00
+OrchardCoreEmbedThemes	repository		1	1	0.00
+PlaywrightChmodExecutables	package	microsoft.playwright	1	1	0.00
+PreBuild	repository		1	1	0.00
+PrepareForILLink	package	microsoft.net.illink.tasks	1	1	0.00
+PrepareForPublish	sdk		1	1	0.00
+Publish	sdk		1	1	0.00
+PublishItemsOutputGroup	sdk		1	1	0.00
+PublishOnBuild	repository		1	1	0.00
+RefitVerifyCompilerVersion	package	refit	1	1	0.00
+Restore	sdk		1	1	0.00
+RestoreBackoffice	repository		1	1	0.00
+RestoreLogin	repository		1	1	0.00
+RunProduceContentAssets	sdk		1	1	0.00
+RunResolvePackageDependencies	sdk		1	1	0.00
+SelectDirect3D12ProjectionMetadata	package	microsoft.windows.sdk.win32metadata	1	1	0.00
+SetupOSSpecificProps	package	microsoft.dotnet.ilcompiler	1	1	0.00
+SetupProperties	package	microsoft.dotnet.ilcompiler	1	1	0.00
+SixLaborsCopyConfigFiles	repository		1	1	0.00
+SixLabors_ValidateLicense	package	sixlabors.imagesharp	1	1	0.01
+TransformTemplateConfigs	repository		1	1	1.33
+ValidateDirect3D12ProjectionMetadata	package	microsoft.windows.sdk.win32metadata	1	1	0.00
+WriteIlcRspFileForCompilation	package	microsoft.dotnet.ilcompiler	1	1	0.00
+_CheckForLanguageAndPublishFeatureCombinationSupport	sdk		1	1	0.00
+_CheckForTransitiveWindowsSDKFullDependencies	sdk		1	1	0.00
+_CleanRecordFileWrites	sdk		1	1	0.00
+_ComputeAssembliesToCompileToNative	package	microsoft.dotnet.ilcompiler	1	1	0.00
+_ComputeAssembliesToPostprocessOnPublish	sdk		1	1	0.00
+_ComputeCopyToPublishDirectoryItems	sdk		1	1	0.00
+_ComputeIlcCompileInputs	package	microsoft.dotnet.ilcompiler	1	1	0.00
+_ComputeManagedAssemblyForILLink	package	microsoft.dotnet.ilcompiler	1	1	0.00
+_ComputeManagedAssemblyToLink	package	microsoft.net.illink.tasks	1	1	0.03
+_ComputeManagedRuntimePackAssemblies	sdk		1	1	0.00
+_ComputeResolvedCopyLocalPublishAssets	sdk		1	1	0.03
+_ComputeResolvedFilesToPublishTypes	sdk		1	1	0.00
+_ComputeUseBuildDependencyFile	sdk		1	1	0.00
+_CopyAotSymbols	package	microsoft.dotnet.ilcompiler	1	1	0.00
+_CopyResolvedFilesToPublishAlways	sdk		1	1	0.00
+_CopyResolvedFilesToPublishIfDifferent	sdk		1	1	0.00
+_CopyResolvedFilesToPublishPreserveNewest	sdk		1	1	0.00
+_FilterRestoreGraphProjectInputItems	sdk		1	1	0.00
+_GenerateOpenApiDocuments	package	microsoft.extensions.apidescription.server	1	1	0.00
+_GenerateRestoreGraph	sdk		1	1	0.00
+_GetAllRestoreProjectPathItems	sdk		1	1	0.00
+_GetCurrentAndPriorPublishFileWrites	sdk		1	1	0.00
+_GetWasmRuntimePackVersion	package	microsoft.net.sdk.webassembly.pack	1	1	0.00
+_HandlePackageFileConflictsForPublish	sdk		1	1	0.00
+_IncrementalCleanPublishDirectory	sdk		1	1	0.00
+_LoadRestoreGraphEntryPoints	sdk		1	1	0.00
+_Microsoft_Extensions_Logging_AbstractionsGatherAnalyzers	package	microsoft.extensions.logging.abstractions	1	1	0.00
+_Microsoft_Extensions_Logging_AbstractionsRemoveAnalyzers	package	microsoft.extensions.logging.abstractions	1	1	0.00
+_PublishBuildAlternative	sdk		1	1	0.00
+_ResolveBlazorWasmOutputs	sdk		1	1	0.00
+_ResolveCopyLocalAssetsForPublish	sdk		1	1	0.00
+_SuggestWasmWorkloadForBlazor	sdk		1	1	0.00
+_UseReferencedVBRuntime	sdk		1	1	0.00
+_WarnOnAspireCliBundleDisabled	package	aspire.hosting.apphost	1	1	0.00

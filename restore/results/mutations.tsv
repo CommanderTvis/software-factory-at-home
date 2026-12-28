@@ -1,0 +1,659 @@
+step	edit	outcome	detail
+1/000/00	new solution	equal	
+1/000/01	frameworks of Part3: net9.0 netcoreapp3.1	equal	
+1/000/02	Hangfire.Core: GeneratePathProperty="true"	equal	
+1/000/03	version coverlet.collector 8.0.1	equal	
+1/000/04	central versions: False	stock fails	NU1102 Part1: net9.0: не нашлось Made.S [3.0.*, )
+1/000/05	frameworks of Part3: netcoreapp3.1	equal	
+1/000/06	lock file of Part3: True	equal	
+1/000/07	central versions: False	stock fails	NU1102 Part1: net9.0: не нашлось Made.S [3.0.*, )
+1/000/08	lock file of Part5: True	equal	
+1/000/09	frameworks of Part1: net10.0	equal	
+1/000/10	lock file of Part5: False	equal	
+1/000/11	CentralPackageTransitivePinningEnabled=true	equal	
+1/001/00	new solution	stock fails	NU1102 NU1605 Part2: net10.0: не нашлось Made.L (2.0.0, 3.0.0]
+1/001/01	new solution	stock fails	NU1107 Part2: NU1107, net8.0: Made.U
+1/001/02	new solution	stock fails	NU1102 NU1201 NU1605 Part3: netstandard2.0: не нашлось Made.O [3.0.0, )
+1/001/03	new solution	equal	NU1605
+1/001/04	Made.N: PrivateAssets="none"	equal	NU1605
+1/001/05	Microsoft.Data.SqlClient: Aliases="other"	equal	NU1605
+1/001/06	version Made.K 1.1.0	equal	NU1605
+1/001/07	version Made.X 1.2.0	equal	NU1605
+1/001/08	Microsoft.Data.SqlClient: PrivateAssets="none"	equal	NU1605
+1/001/09	central versions: False	equal	NU1605
+1/001/10	nuget.config: sources	equal	NU1605
+1/001/11	Part4: NuGetAuditLevel=critical	equal	NU1605
+1/001/12	version Microsoft.Data.SqlClient [7.0.3, 8.0.0)	equal	NU1605
+1/001/13	static graph: True	equal	NU1605
+1/001/14	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/002/00	new solution	equal	NU1605
+1/002/01	CentralPackageTransitivePinningEnabled=true	equal	
+1/002/02	static graph: True	equal	
+1/002/03	version Made.C [1.0.0]	stock fails	NU1109 NU1605 Part3: NU1109, net8.0: понижение версии Made.O
+1/002/04	frameworks of Part3: net10.0	equal	
+1/002/05	lock file of Part3: True	equal	
+1/002/06	Made.C: PrivateAssets="all"	equal	
+1/002/07	frameworks of Part3: net6.0	equal	
+1/002/08	add AWSSDK.S3 4.1.0 to Part1	equal	
+1/002/09	Part2: RestoreEnablePackagePruning=false	equal	
+1/002/10	Part2: RestorePackagesWithLockFile=true	equal	
+1/002/11	version System.Net.Http [4.1.1]	equal	
+1/003/00	new solution	equal	NU1605
+1/003/01	version Made.L 1.1.*	equal	NU1605
+1/003/02	lock file of Part3: True	equal	NU1605
+1/003/03	static graph: True	equal	NU1605
+1/003/04	version Google.Protobuf 3.38.0-rc1	equal	NU1605
+1/003/05	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/003/06	remove Made.N from Part3	equal	
+1/003/07	static graph: False	equal	
+1/003/08	Made.N: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	
+1/003/09	lock file of Part1: True	equal	
+1/003/10	PackageId=Some.Other.Name	equal	
+1/003/11	version Google.Protobuf 3.30	equal	
+1/004/00	new solution	stock fails	NU1201 NU1605 Part3: NU1201, net6.0: несовместимый проект Part2
+1/004/01	new solution	equal	NU1605
+1/004/02	central versions: True	equal	NU1605
+1/004/03	central versions: False	equal	NU1605
+1/004/04	Made.K: 	equal	NU1605
+1/004/05	add Made.H 2.0.0 to Part4	equal	NU1605
+1/004/06	runtimes of Part1: linux-x64;win-x64	equal	NU1605
+1/004/07	lock file of Part3: True	equal	NU1605
+1/004/08	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/004/09	RestoreEnablePackagePruning=false	stock fails	NU1102 NU1605 Part3: net10.0-windows7.0: не нашлось System.Diagnostics.DiagnosticSource [9.0.4, )
+1/004/10	static graph: True	equal	NU1605
+1/004/11	remove Made.J from Part2	equal	NU1605
+1/004/12	version Made.K 1.*	equal	NU1605
+1/005/00	new solution	stock fails	NU1102 NU1107 NU1605 Part4: NU1107, net10.0/linux-musl-arm64: Made.R
+1/005/01	new solution	stock fails	NU1107 NU1605 Part3: NU1107, net8.0: Made.M
+1/005/02	new solution	stock fails	NU1202 Part3: NU1202, netstandard2.1: npgsql.entityframeworkcore.postgresql/7.0.3 несовместим
+1/005/03	new solution	stock fails	NU1107 NU1202 Part1: NU1202, net9.0: quartz/4.2.3 несовместим
+1/005/04	new solution	equal	
+1/005/05	static graph: True	equal	
+1/005/06	Grpc.Tools: Aliases="other"	equal	
+1/005/07	remove Hangfire.Core from Part3	equal	
+1/005/08	frameworks of Part1: netcoreapp3.1 net9.0	equal	
+1/005/09	central versions: True	equal	
+1/005/10	add MailKit 4.7.0 to Part1	equal	
+1/005/11	lock file of Part3: True	equal	
+1/005/12	add Made.S 1.0.0 to Part4	equal	
+1/005/13	static graph: False	equal	
+1/005/14	NuGetAudit=false	equal	
+1/005/15	version Grpc.Tools [2.85.0-pre1]	equal	
+1/006/00	new solution	stock fails	NU1202 Part1: NU1202, net6.0: microsoft.entityframeworkcore.sqlite/11.0.0-rc.3.26522.148 несовместим
+1/006/01	new solution	equal	NU1605
+1/006/02	central versions: True	equal	
+1/006/03	version Azure.Storage.Blobs 12.25.1	equal	
+1/006/04	add Microsoft.EntityFrameworkCore.SqlServer 9.0.19 to Part1	stock fails	NU1202 Part1: NU1202, net8.0: microsoft.entityframeworkcore.sqlserver/10.0.9 несовместим
+1/006/05	add SkiaSharp 4.159.0-rc.2.26576.7 to Part1	equal	
+1/006/06	frameworks of Part3: net9.0 net10.0	equal	
+1/006/07	version Made.X [1.0.0]	equal	
+1/006/08	Azure.Storage.Blobs: ExcludeAssets="build;analyzers"	equal	
+1/006/09	frameworks of Part2: net9.0	equal	
+1/006/10	frameworks of Part2: net10.0-windows7.0	equal	
+1/006/11	add Made.J 1.0 to Part2	equal	
+1/006/12	frameworks of Part2: net472	equal	NU1605
+1/007/00	new solution	equal	NU1605
+1/007/01	lock file of Part2: True	equal	NU1605
+1/007/02	frameworks of Part2: net9.0	equal	NU1605
+1/007/03	version Made.S 1.1.0	equal	
+1/007/04	version Avalonia [12.0.3, )	equal	
+1/007/05	version Made.S 1.0.0	equal	NU1605
+1/007/06	frameworks of Part3: net8.0	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part2
+1/007/07	add Swashbuckle.AspNetCore 9.0 to Part2	equal	NU1605
+1/007/08	central versions: True	equal	NU1605
+1/007/09	frameworks of Part1: net10.0	equal	NU1605
+1/007/10	frameworks of Part2: net472	equal	NU1605
+1/007/11	nuget.config: sources	equal	NU1605
+1/008/00	new solution	stock fails	NU1201 NU1202 NU1605 Part1: NU1202, net9.0: quartz/4.10.0 несовместим
+1/008/01	new solution	stock fails	NU1202 Part1: NU1202, netcoreapp3.1: npgsql/9.0.0 несовместим
+1/008/02	new solution	stock fails	NU1103 NU1605 Part2: net9.0: не нашлось StackExchange.Redis [4.0.0, )
+1/008/03	new solution	stock fails	NU1107 NU1605 Part4: NU1107, net10.0: Made.X
+1/008/04	new solution	equal	NU1605
+1/008/05	version Made.R [0.9.0]	equal	NU1605
+1/008/06	TreatWarningsAsErrors=true	equal	NU1602 NU1605
+1/008/07	Made.M: 	equal	NU1602 NU1605
+1/008/08	version Microsoft.Extensions.Http.Polly [10.0.7, )	equal	NU1602 NU1605
+1/008/09	CentralPackageTransitivePinningEnabled=true	stock fails	NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/008/10	add Newtonsoft.Json 10.0.2 to Part4	stock fails	NU1109 NU1602 NU1603 NU1605 NU1903 Part1: NU1109, net48: понижение версии Made.M
+1/008/11	static graph: True	stock fails	NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/008/12	version Made.A [1.0.0, )	stock fails	NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/008/13	Part2: RestorePackagesWithLockFile=true	stock fails	NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/008/14	RestoreEnablePackagePruning=false	stock fails	NU1102 NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/008/15	frameworks of Part2: net6.0	stock fails	NU1109 NU1602 NU1605 Part1: NU1109, net48: понижение версии Made.M
+1/009/00	new solution	stock fails	NU1201 NU1605 Part5: NU1201, net9.0: несовместимый проект Part4
+1/009/01	new solution	stock fails	NU1102 NU1202 Part1: net10.0: не нашлось Made.E [3.0.*, )
+1/009/02	new solution	stock fails	NU1103 Part2: net10.0: не нашлось StyleCop.Analyzers [1.4.0, )
+1/009/03	new solution	equal	NU1605
+1/009/04	version StackExchange.Redis [3.0.17, 4.0.0)	equal	NU1605
+1/009/05	version log4net 2.0.14	equal	NU1605
+1/009/06	nuget.config: mapping	equal	NU1605
+1/009/07	lock file of Part1: True	equal	NU1605
+1/009/08	NoWarn=$(NoWarn);NU1902;NU1903	equal	NU1605
+1/009/09	version StackExchange.Redis 3.5.15	equal	NU1605
+1/009/10	add Npgsql.EntityFrameworkCore.PostgreSQL [8.0.10, ) to Part1	equal	NU1605
+1/009/11	add Made.G [1.2.0, ) to Part3	equal	NU1605
+1/009/12	StackExchange.Redis: PrivateAssets="compile"	equal	NU1605
+1/009/13	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/009/14	runtimes of Part2: linux-x64;win-x64	equal	NU1605
+1/010/00	new solution	stock fails	NU1107 NU1201 NU1605 Part2: NU1107, netstandard2.1: Made.V
+1/010/01	new solution	equal	NU1605
+1/010/02	add Made.V 1.0.0 to Part4	equal	NU1605
+1/010/03	frameworks of Part3: net10.0 netstandard2.0	equal	NU1605
+1/010/04	lock file of Part1: True	equal	NU1605
+1/010/05	version Made.K [2.0.0, 3.0.0)	stock fails	NU1107 NU1605 Part1: NU1107, net9.0: Made.U
+1/010/06	central versions: False	equal	NU1605
+1/010/07	static graph: True	equal	NU1605
+1/010/08	frameworks of Part3: net48	equal	NU1605
+1/010/09	version Made.V 2.0	equal	NU1605
+1/010/10	version Made.K [1.0.0, 2.0.0)	equal	NU1605
+1/010/11	lock file of Part2: True	equal	NU1605
+1/010/12	add Dapper [2.0.90, 3.0.0) to Part2	equal	NU1605
+1/011/00	new solution	equal	NU1605
+1/011/01	runtimes of Part2: linux-x64;win-x64	equal	NU1605
+1/011/02	Made.K: GeneratePathProperty="true"	equal	NU1605
+1/011/03	nuget.config: mapping	equal	NU1605
+1/011/04	version Made.V [1.1.0]	equal	NU1605
+1/011/05	Made.K: Aliases="other"	equal	NU1605
+1/011/06	lock file of Part1: True	equal	NU1605
+1/011/07	runtimes of Part2: osx-arm64	stock fails	NU1107 Part2: NU1107, net9.0/osx-arm64: Made.X
+1/011/08	version Made.K 1.0.0	equal	NU1605
+1/011/09	central versions: False	equal	NU1605
+1/011/10	add coverlet.collector 6.0.3 to Part2	equal	NU1605
+1/011/11	runtimes of Part1: linux-musl-arm64	equal	NU1605
+1/012/00	new solution	equal	NU1605
+1/012/01	remove Made.D from Part3	equal	
+1/012/02	version NLog 6.2.0	equal	
+1/012/03	version NLog 6.0	equal	
+1/012/04	static graph: False	equal	
+1/012/05	version Dapper 2.1.86	equal	
+1/012/06	CentralPackageTransitivePinningEnabled=true	equal	
+1/012/07	TreatWarningsAsErrors=true	equal	NU1604
+1/012/08	central versions: True	equal	NU1603
+1/012/09	version Dapper [2.1.21, 3.0.0)	equal	
+1/012/10	frameworks of Part2: net10.0	equal	
+1/012/11	runtimes of Part3: 	equal	
+1/013/00	new solution	stock fails	NU1107 NU1202 NU1605 Part3: NU1107, net10.0: Made.U
+1/013/01	new solution	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/013/02	new solution	stock fails	NU1102 NU1605 Part1: net10.0: не нашлось Made.E [3.0.*, )
+1/013/03	new solution	equal	
+1/013/04	NuGetAuditMode=direct	equal	
+1/013/05	version Made.W 2.0.0	equal	
+1/013/06	static graph: True	equal	
+1/013/07	central versions: False	equal	
+1/013/08	frameworks of Part1: net8.0	equal	
+1/013/09	remove Polly from Part2	equal	
+1/013/10	Part1: NoWarn=$(NoWarn);NU1902;NU1903	equal	
+1/013/11	version Microsoft.SourceLink.GitHub 10.0.112	equal	
+1/013/12	CentralPackageTransitivePinningEnabled=true	equal	
+1/013/13	static graph: False	equal	
+1/013/14	version Made.W 1.*-*	equal	
+1/014/00	new solution	equal	
+1/014/01	version Made.O 1.0.*	equal	
+1/014/02	NoWarn=$(NoWarn);NU1902;NU1903	equal	
+1/014/03	version Microsoft.Extensions.Logging 10.*	equal	
+1/014/04	runtimes of Part4: win-x64	equal	
+1/014/05	Version=2.3.4-beta	equal	
+1/014/06	static graph: True	equal	
+1/014/07	CentralPackageTransitivePinningEnabled=true	equal	
+1/014/08	version Made.H 2.0.0	equal	
+1/014/09	add Made.O 1.0.* to Part4	equal	
+1/014/10	Part2: WarningsAsErrors=NU1603;NU1605	equal	
+1/014/11	version Made.H 2.0.*	equal	
+1/015/00	new solution	equal	NU1605
+1/015/01	frameworks of Part1: net472 net6.0	equal	NU1605
+1/015/02	remove RabbitMQ.Client from Part1	equal	NU1605
+1/015/03	static graph: False	equal	NU1605
+1/015/04	add Made.F 2.0 to Part2	equal	NU1605
+1/015/05	add Microsoft.Extensions.Http.Polly 10.0.5 to Part1	equal	NU1605
+1/015/06	Made.F: IncludeAssets="compile"	equal	NU1605
+1/015/07	remove Microsoft.Extensions.Http.Polly from Part1	equal	NU1605
+1/015/08	lock file of Part2: True	equal	NU1605
+1/015/09	Made.F: NoWarn="NU1605;NU1608"	equal	NU1605
+1/015/10	nuget.config: mapping	equal	NU1605
+1/015/11	static graph: True	equal	NU1605
+1/016/00	new solution	stock fails	NU1107 NU1605 Part3: NU1107, net10.0: Made.P
+1/016/01	new solution	equal	
+1/016/02	frameworks of Part2: net48 net10.0	equal	
+1/016/03	add Newtonsoft.Json 6.0 to Part1	equal	
+1/016/04	NuGetAuditMode=direct	equal	
+1/016/05	version Newtonsoft.Json 6.0	equal	
+1/016/06	lock file of Part1: True	equal	
+1/016/07	version Microsoft.NET.Test.Sdk 18.6.0	equal	NU1605
+1/016/08	version Microsoft.NET.Test.Sdk 18.4.0	equal	NU1605
+1/016/09	version Microsoft.NET.Test.Sdk [18.12.1, )	equal	
+1/016/10	add Newtonsoft.Json [8.0.1, ) to Part2	equal	
+1/016/11	runtimes of Part2: 	equal	
+1/016/12	nuget.config: sources	equal	
+1/017/00	new solution	equal	NU1605
+1/017/01	version System.Net.Http [4.0.0, )	equal	NU1605
+1/017/02	nuget.config: sources	equal	NU1605
+1/017/03	frameworks of Part1: net48	equal	NU1605
+1/017/04	StyleCop.Analyzers: NoWarn="NU1605;NU1608"	equal	NU1605
+1/017/05	CentralPackageFloatingVersionsEnabled=true	equal	NU1605
+1/017/06	version System.Net.Http 4.3.3	equal	NU1605
+1/017/07	static graph: True	equal	NU1605
+1/017/08	version StyleCop.Analyzers [1.0.0, )	equal	NU1605
+1/017/09	NLog: PrivateAssets="compile"	equal	NU1605
+1/017/10	StyleCop.Analyzers: PrivateAssets="compile"	equal	NU1605
+1/017/11	frameworks of Part1: net9.0	equal	NU1605
+1/018/00	new solution	stock fails	NU1202 NU1605 Part3: NU1202, net8.0: microsoft.entityframeworkcore/10.0.12 несовместим
+1/018/01	new solution	stock fails	NU1107 NU1202 NU1605 Part3: NU1107, net10.0: Made.U
+1/018/02	new solution	stock fails	NU1107 NU1605 Part5: NU1107, net10.0-windows7.0: Made.L
+1/018/03	new solution	stock fails	NU1202 Part4: NU1202, netcoreapp3.1: microsoft.entityframeworkcore/11.0.0 несовместим
+1/018/04	new solution	stock fails	NU1202 Part2: NU1202, net8.0: microsoft.entityframeworkcore.design/11.0.0 несовместим
+1/018/05	new solution	equal	
+1/018/06	frameworks of Part3: net8.0	equal	
+1/018/07	version AWSSDK.S3 4.0.104.11	equal	
+1/018/08	nuget.config: mapping	equal	
+1/018/09	version FluentAssertions 7.2.2	equal	
+1/018/10	central versions: False	equal	NU1605
+1/018/11	FluentAssertions: Aliases="other"	equal	NU1605
+1/018/12	frameworks of Part1: net8.0	equal	NU1605
+1/018/13	nuget.config: usual	equal	NU1605
+1/018/14	runtimes of Part3: 	equal	NU1605
+1/018/15	static graph: False	equal	NU1605
+1/018/16	nuget.config: sources	equal	NU1605
+1/019/00	new solution	stock fails	NU1107 NU1605 Part1: NU1107, net10.0-windows7.0/osx-arm64: Made.U
+1/019/01	new solution	stock fails	NU1202 NU1605 Part2: NU1202, net472: grpc.aspnetcore/2.57.0 несовместим
+1/019/02	new solution	stock fails	NU1107 NU1201 NU1605 Part1: NU1107, netstandard2.1: Made.V
+1/019/03	new solution	equal	NU1605
+1/019/04	add Made.T (1.0.0, 2.0.0] to Part1	equal	NU1605
+1/019/05	version Made.T 0.9	equal	NU1605
+1/019/06	Made.T: 	equal	NU1605
+1/019/07	static graph: True	equal	NU1605
+1/019/08	project reference Part2 Part1	equal	NU1605
+1/019/09	lock file of Part2: True	equal	NU1605
+1/019/10	Part1: CentralPackageFloatingVersionsEnabled=true	equal	NU1605
+1/019/11	nuget.config: mapping	equal	NU1605
+1/019/12	runtimes of Part2: osx-arm64	equal	NU1605
+1/019/13	frameworks of Part1: net9.0	equal	
+1/019/14	Made.T: GeneratePathProperty="true"	equal	
+1/020/00	new solution	equal	NU1605
+1/020/01	version Made.S 1.1.0	equal	
+1/020/02	version Made.M 2.1.0-beta.1	equal	NU1605
+1/020/03	Dapper: GeneratePathProperty="true"	equal	NU1605
+1/020/04	RestorePackagesWithLockFile=true	equal	NU1605
+1/020/05	add Made.C [2.1.0-rc.1, ) to Part1	equal	NU1605
+1/020/06	add Made.L 1.1.0 to Part1	equal	NU1605
+1/020/07	project reference Part2 Part1	stock fails	NU1107 NU1605 Part2: NU1107, net9.0: Made.P
+1/020/08	add Made.L 1.1.0 to Part1	equal	NU1605
+1/020/09	Made.C: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	NU1605
+1/020/10	Dapper: PrivateAssets="all"	equal	NU1605
+1/020/11	version Made.C [1.2.0]	equal	NU1605
+1/021/00	new solution	equal	
+1/021/01	frameworks of Part1: net9.0	equal	
+1/021/02	version Made.T [1.0.1]	equal	
+1/021/03	Part2: TreatWarningsAsErrors=true	equal	NU1902
+1/021/04	version MailKit 4.18.2	equal	
+1/021/05	CentralPackageTransitivePinningEnabled=true	equal	
+1/021/06	RestorePackagesWithLockFile=true	equal	
+1/021/07	frameworks of Part1: netstandard2.0 net10.0	equal	NU1605
+1/021/08	central versions: False	equal	NU1902
+1/021/09	frameworks of Part1: net10.0-windows7.0 netstandard2.1	equal	NU1902
+1/021/10	frameworks of Part1: net8.0	equal	NU1902
+1/021/11	version Made.T [0.9.0]	equal	NU1608 NU1902
+1/022/00	new solution	stock fails	NU1107 NU1605 Part4: NU1107, net10.0: Made.L
+1/022/01	new solution	stock fails	NU1107 NU1202 Part1: NU1202, net9.0: npgsql.entityframeworkcore.postgresql/10.0.0 несовместим
+1/022/02	new solution	equal	NU1605
+1/022/03	add FluentAssertions 8.0.0-rc.2 to Part3	equal	NU1605
+1/022/04	version AutoMapper 12.0	stock fails	NU1202 NU1605 Part1: NU1202, net472: automapper/12.0.0 несовместим
+1/022/05	static graph: True	equal	NU1605
+1/022/06	CentralPackageTransitivePinningEnabled=true	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/07	System.Memory: GeneratePathProperty="true"	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/08	frameworks of Part4: net472	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/09	System.Memory: ExcludeAssets="runtime"	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/10	lock file of Part5: True	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/11	version System.Memory 4.5.0-rc1	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/12	version AutoMapper 15.1.2	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/022/13	nuget.config: mapping	stock fails	NU1109 NU1605 Part1: NU1109, net472: понижение версии System.Memory
+1/023/00	new solution	stock fails	NU1201 NU1202 NU1605 Part1: NU1202, netcoreapp3.1: microsoft.entityframeworkcore.sqlite/10.0.0 несовместим
+1/023/01	new solution	equal	
+1/023/02	central versions: True	equal	
+1/023/03	frameworks of Part2: net8.0	equal	
+1/023/04	version System.Text.Json [11.0.0-rc.1.26425.128, 12.0.0)	equal	
+1/023/05	System.Text.Json: PrivateAssets="all"	equal	
+1/023/06	lock file of Part2: True	equal	
+1/023/07	static graph: True	equal	
+1/023/08	add Microsoft.NET.Test.Sdk (18.12.0, 19.0.0] to Part1	equal	
+1/023/09	version Serilog.AspNetCore 3.4.0	equal	
+1/023/10	add Google.Protobuf 3.* to Part1	equal	
+1/023/11	runtimes of Part1: 	equal	
+1/023/12	static graph: False	equal	
+1/024/00	new solution	stock fails	NU1107 NU1202 Part2: NU1202, net9.0: microsoft.entityframeworkcore.design/10.0.11 несовместим
+1/024/01	new solution	stock fails	NU1107 Part2: NU1107, net6.0: Made.U
+1/024/02	new solution	stock fails	NU1107 NU1605 Part4: NU1107, net9.0: Made.U
+1/024/03	new solution	equal	NU1605
+1/024/04	runtimes of Part2: osx-arm64	equal	NU1605
+1/024/05	static graph: True	equal	NU1605
+1/024/06	Made.L: Aliases="other"	equal	NU1605
+1/024/07	add Made.B [1.1.0] to Part1	equal	NU1605
+1/024/08	frameworks of Part1: net9.0	equal	NU1605
+1/024/09	central versions: True	equal	NU1605
+1/024/10	frameworks of Part2: net10.0 net9.0	equal	NU1605
+1/024/11	static graph: False	equal	NU1605
+1/024/12	remove Made.L from Part2	equal	NU1605
+1/024/13	add Quartz 4.9.0 to Part2	stock fails	NU1202 NU1605 Part2: NU1202, net9.0: quartz/4.7.3 несовместим
+1/024/14	runtimes of Part2: linux-x64;win-x64	stock fails	NU1202 NU1605 Part2: NU1202, net9.0: quartz/4.7.3 несовместим
+1/025/00	new solution	equal	NU1605
+1/025/01	version Microsoft.Extensions.Caching.Memory 10.0.0	equal	NU1605
+1/025/02	version Microsoft.Extensions.Caching.Memory 10.0.11	equal	NU1605
+1/025/03	version Made.L 1.0.0	equal	NU1605
+1/025/04	Version=2.3.4-beta	equal	NU1605
+1/025/05	add Microsoft.Extensions.Caching.Memory [10.0.15, ) to Part1	equal	NU1605
+1/025/06	frameworks of Part1: net9.0	equal	NU1605
+1/025/07	lock file of Part2: True	equal	NU1605
+1/025/08	version Made.L 1.1.0	equal	
+1/025/09	runtimes of Part1: linux-x64	equal	
+1/025/10	central versions: False	equal	NU1605
+1/025/11	StyleCop.Analyzers: ExcludeAssets="runtime"	equal	NU1605
+1/026/00	new solution	stock fails	NU1107 NU1605 Part1: NU1107, net10.0/linux-musl-arm64: Made.R
+1/026/01	new solution	equal	NU1605
+1/026/02	version coverlet.collector 10.1.0	equal	NU1605
+1/026/03	RestorePackagesWithLockFile=true	equal	NU1605
+1/026/04	central versions: False	equal	NU1605
+1/026/05	Microsoft.Extensions.Logging: ExcludeAssets="runtime"	equal	NU1605
+1/026/06	frameworks of Part1: net472	equal	NU1605
+1/026/07	version Microsoft.Extensions.Logging [11.0.0-rc.2.26504.105, )	equal	NU1605
+1/026/08	add Dapper 2.1.15 to Part3	equal	NU1605
+1/026/09	version Made.X 1.0.0	equal	NU1605
+1/026/10	Made.X: PrivateAssets="compile"	equal	NU1605
+1/026/11	RestoreEnablePackagePruning=false	equal	NU1605
+1/026/12	lock file of Part1: True	equal	NU1605
+1/027/00	new solution	stock fails	NU1202 Part1: NU1202, netcoreapp3.1: microsoft.entityframeworkcore.sqlserver/9.0.22 несовместим
+1/027/01	new solution	stock fails	NU1107 NU1605 Part1: NU1107, net9.0: Made.U
+1/027/02	new solution	equal	
+1/027/03	static graph: True	equal	
+1/027/04	CentralPackageTransitivePinningEnabled=true	equal	
+1/027/05	frameworks of Part2: netcoreapp3.1	equal	
+1/027/06	project reference Part4 Part3	equal	NU1605
+1/027/07	nuget.config: mapping	equal	NU1605
+1/027/08	NuGetAudit=false	equal	NU1605
+1/027/09	static graph: False	equal	NU1605
+1/027/10	CentralPackageTransitivePinningEnabled=	equal	NU1605
+1/027/11	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/027/12	frameworks of Part5: net8.0	equal	NU1605
+1/027/13	frameworks of Part4: net6.0	equal	NU1605
+1/028/00	new solution	stock fails	NU1202 NU1605 Part2: NU1202, net9.0: microsoft.entityframeworkcore/10.0.5 несовместим
+1/028/01	new solution	equal	NU1605
+1/028/02	lock file of Part2: True	equal	NU1605
+1/028/03	lock file of Part3: True	equal	NU1605
+1/028/04	version Made.F [1.2.0, 2.0.0)	equal	NU1605
+1/028/05	static graph: True	equal	NU1605
+1/028/06	PackageId=Some.Other.Name	stock fails	Some.Other.Name: два проекта с именем Some.Other.Name
+1/028/07	version Made.W 1.0	stock fails	Some.Other.Name: два проекта с именем Some.Other.Name
+1/028/08	version Npgsql 11.0	stock fails	Some.Other.Name: NU1202, netcoreapp3.1: npgsql/11.0.0 несовместим
+1/028/09	Part2: DisableImplicitFrameworkReferences=true	stock fails	Some.Other.Name: NU1202, netcoreapp3.1: npgsql/11.0.0 несовместим
+1/028/10	CentralPackageTransitivePinningEnabled=true	stock fails	Some.Other.Name: NU1109, net10.0: понижение версии Made.L
+1/028/11	central versions: False	stock fails	Some.Other.Name: NU1202, netcoreapp3.1: npgsql/11.0.0-preview.1 несовместим
+1/028/12	Made.J: PrivateAssets="none"	stock fails	Some.Other.Name: NU1109, net10.0: понижение версии Made.L
+1/029/00	new solution	stock fails	NU1102 NU1107 NU1605 Part1: netstandard2.0: не нашлось Made.X [2.1.0, )
+1/029/01	new solution	stock fails	NU1108 NU1605 Part2: NU1108, netstandard2.0/linux-musl-arm64: Made.T
+1/029/02	new solution	stock fails	NU1102 Part4: net9.0: не нашлось Made.B (2.0.0, 3.0.0]
+1/029/03	new solution	stock fails	NU1107 NU1202 NU1605 Part3: NU1107, net10.0-windows7.0: Made.U
+1/029/04	new solution	equal	
+1/029/05	version Azure.Storage.Blobs 12.25.0	equal	
+1/029/06	lock file of Part2: True	equal	
+1/029/07	project reference Part4 Part2	equal	
+1/029/08	Azure.Storage.Blobs: PrivateAssets="all"	equal	
+1/029/09	version System.Drawing.Common 10.0.1	equal	
+1/029/10	central versions: False	equal	NU1605
+1/029/11	Part1: DisableImplicitFrameworkReferences=true	equal	NU1605
+1/029/12	lock file of Part4: True	equal	NU1605
+1/029/13	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/029/14	static graph: True	equal	NU1605
+1/029/15	System.Drawing.Common: IncludeAssets="compile"	equal	NU1605
+1/030/00	new solution	equal	
+1/030/01	central versions: True	equal	
+1/030/02	version Microsoft.Extensions.Caching.Memory 10.0.5	equal	
+1/030/03	nuget.config: sources	equal	
+1/030/04	central versions: False	equal	
+1/030/05	version Microsoft.Extensions.Caching.Memory (10.0.15, 11.0.0]	equal	
+1/030/06	runtimes of Part2: 	equal	
+1/030/07	remove Made.K from Part3	equal	
+1/030/08	static graph: True	equal	
+1/030/09	runtimes of Part1: linux-x64;win-x64	equal	NU1605
+1/030/10	AssetTargetFallback=	equal	NU1605
+1/030/11	Part1: NuGetAuditMode=direct	equal	NU1605
+1/031/00	new solution	equal	
+1/031/01	frameworks of Part2: net10.0	equal	
+1/031/02	frameworks of Part3: net10.0	equal	
+1/031/03	Made.W: ExcludeAssets="build;analyzers"	equal	
+1/031/04	Part3: RestoreEnablePackagePruning=false	equal	
+1/031/05	lock file of Part1: True	equal	
+1/031/06	version MongoDB.Driver 3.2.1	equal	
+1/031/07	version Made.W 2.0.0	equal	
+1/031/08	frameworks of Part2: net10.0	equal	
+1/031/09	version MongoDB.Driver [3.8.0, 4.0.0)	equal	
+1/031/10	add System.Net.Http 4.1.* to Part3	equal	
+1/031/11	version System.Net.Http 4.0.0	equal	
+1/032/00	new solution	equal	
+1/032/01	add Made.P 3.0.0-alpha to Part3	equal	
+1/032/02	project reference Part2 Part1	equal	
+1/032/03	Made.H: PrivateAssets="all"	equal	
+1/032/04	remove Made.P from Part2	equal	
+1/032/05	lock file of Part3: True	equal	
+1/032/06	static graph: False	equal	
+1/032/07	static graph: True	equal	
+1/032/08	lock file of Part1: True	equal	
+1/032/09	Google.Protobuf: NoWarn="NU1605;NU1608"	equal	
+1/032/10	add Made.B 1.1.0 to Part4	stock fails	NU1107 Part4: NU1107, net8.0: Made.U
+1/032/11	runtimes of Part4: osx-arm64	equal	NU1605
+1/033/00	new solution	equal	NU1605
+1/033/01	frameworks of Part1: net472 netstandard2.1	equal	NU1605
+1/033/02	version AutoMapper [16.1.0, )	equal	NU1605
+1/033/03	version AutoMapper 15.1.2	equal	NU1605
+1/033/04	frameworks of Part2: net472	equal	NU1605
+1/033/05	version Google.Protobuf 3.33.5	equal	NU1605
+1/033/06	Part3: Version=2.3.4-beta	equal	NU1605
+1/033/07	nuget.config: mapping	equal	NU1605
+1/033/08	project reference Part4 Part1	equal	NU1605
+1/033/09	frameworks of Part2: net8.0	equal	NU1605
+1/033/10	runtimes of Part5: linux-x64	equal	NU1605
+1/033/11	frameworks of Part4: netcoreapp3.1 net9.0	equal	NU1605
+1/034/00	new solution	equal	NU1605
+1/034/01	lock file of Part1: True	equal	NU1605
+1/034/02	Made.E: PrivateAssets="compile"	equal	NU1605
+1/034/03	Made.E: PrivateAssets="none"	equal	NU1605
+1/034/04	version coverlet.collector [10.1.0, )	equal	NU1605
+1/034/05	runtimes of Part2: linux-x64;win-x64	equal	NU1605
+1/034/06	Part1: AssetTargetFallback=	equal	NU1605
+1/034/07	central versions: False	equal	NU1605
+1/034/08	version Made.E 0.9	equal	NU1605
+1/034/09	version Made.U 1.0.0	equal	NU1605
+1/034/10	version Made.U *-*	equal	NU1605
+1/034/11	runtimes of Part1: linux-musl-arm64	equal	NU1605
+1/035/00	new solution	stock fails	NU1202 Part1: NU1202, netcoreapp3.1: microsoft.entityframeworkcore.sqlite/9.0.0 несовместим
+1/035/01	new solution	stock fails	NU1102 NU1605 Part1: netcoreapp3.1: не нашлось Made.O [3.0.0, )
+1/035/02	new solution	equal	
+1/035/03	nuget.config: mapping	equal	
+1/035/04	frameworks of Part3: net48	equal	
+1/035/05	nuget.config: usual	equal	
+1/035/06	nuget.config: sources	equal	
+1/035/07	version Made.W 2.0.0	equal	
+1/035/08	runtimes of Part2: linux-musl-arm64	equal	
+1/035/09	runtimes of Part2: win-x64	equal	
+1/035/10	version Made.G 1.0.0	equal	NU1605
+1/035/11	add Made.E 0.9.0 to Part3	equal	NU1605
+1/035/12	lock file of Part2: True	equal	NU1605
+1/035/13	central versions: False	equal	NU1605
+1/036/00	new solution	equal	
+1/036/01	project reference Part3 Part1	equal	
+1/036/02	runtimes of Part1: win-x64	equal	
+1/036/03	NoWarn=$(NoWarn);NU1902;NU1903	equal	
+1/036/04	version Made.E 0.9.0	equal	NU1605
+1/036/05	version Newtonsoft.Json 9.0.1	equal	NU1605
+1/036/06	lock file of Part3: True	equal	NU1605
+1/036/07	lock file of Part4: True	equal	NU1605
+1/036/08	Newtonsoft.Json: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	NU1605
+1/036/09	add System.Net.Http 2.0.20126.16343 to Part1	equal	NU1605
+1/036/10	NuGetAudit=false	equal	NU1605
+1/036/11	project reference Part4 Part1	equal	NU1605
+1/037/00	new solution	equal	NU1605
+1/037/01	version Made.O *-*	equal	
+1/037/02	remove Grpc.Tools from Part2	equal	
+1/037/03	version MongoDB.Driver [3.13.0]	equal	
+1/037/04	MongoDB.Driver: PrivateAssets="all"	equal	
+1/037/05	nuget.config: sources	equal	
+1/037/06	nuget.config: usual	equal	
+1/037/07	lock file of Part2: True	equal	
+1/037/08	version Made.O 3.0.0-alpha	equal	
+1/037/09	add xunit.runner.visualstudio 2.5 to Part2	equal	
+1/037/10	Part3: NuGetAuditLevel=critical	equal	
+1/037/11	project reference Part4 Part1	equal	
+1/038/00	new solution	stock fails	NU1107 Part1: NU1107, net8.0: Made.U
+1/038/01	new solution	stock fails	NU1107 Part1: NU1107, net9.0/osx-arm64: Made.X
+1/038/02	new solution	stock fails	NU1108 NU1202 NU1605 Part1: NU1108, net8.0/win-x64: Made.L
+1/038/03	new solution	equal	NU1605
+1/038/04	Part1: CentralPackageFloatingVersionsEnabled=true	equal	NU1605
+1/038/05	add Made.P 3.0.0-alpha* to Part1	equal	NU1605
+1/038/06	frameworks of Part1: netstandard2.0 net8.0	stock fails	NU1202 NU1605 Part1: NU1202, netstandard2.0: quartz/4.6.0 несовместим
+1/038/07	version Made.T 1.0.0	equal	NU1605
+1/038/08	version coverlet.collector 6.0.0	equal	NU1605
+1/038/09	version Made.Q 2.1.0-beta.1	equal	NU1605
+1/038/10	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/038/11	CentralPackageTransitivePinningEnabled=	equal	NU1605
+1/038/12	frameworks of Part2: net8.0 net10.0	equal	NU1605
+1/038/13	version Quartz (4.7.2, 5.0.0]	equal	NU1605
+1/038/14	remove Made.T from Part1	equal	NU1605
+1/039/00	new solution	stock fails	NU1107 NU1605 Part1: NU1107, net8.0: Made.P
+1/039/01	new solution	equal	
+1/039/02	add System.Net.Http [4.1.0] to Part1	equal	NU1605
+1/039/03	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/039/04	runtimes of Part2: linux-x64	equal	NU1605
+1/039/05	System.Net.Http: PrivateAssets="compile"	equal	NU1605
+1/039/06	version Made.L 1.1.0	equal	NU1605
+1/039/07	add Serilog.Sinks.Console [4.0.1, 5.0.0) to Part1	equal	NU1605
+1/039/08	System.Net.Http: Aliases="other"	equal	NU1605
+1/039/09	System.Net.Http: Aliases="other"	equal	NU1605
+1/039/10	frameworks of Part2: net8.0 net10.0	equal	NU1605
+1/039/11	Part1: NoWarn=$(NoWarn);NU1902;NU1903	equal	NU1605
+1/039/12	lock file of Part2: True	equal	NU1605
+1/040/00	new solution	stock fails	NU1201 NU1605 Part2: NU1201, net472: несовместимый проект Part1
+1/040/01	new solution	equal	NU1605
+1/040/02	project reference Part2 Part1	equal	NU1605
+1/040/03	add xunit 2.6.5 to Part1	equal	NU1605
+1/040/04	add Grpc.Tools 2.72.0 to Part2	equal	NU1605
+1/040/05	runtimes of Part2: 	equal	NU1605
+1/040/06	version Made.H 1.0.0	equal	
+1/040/07	lock file of Part1: True	equal	
+1/040/08	Made.R: PrivateAssets="compile"	equal	
+1/040/09	version Made.R 1.1.0	equal	NU1605
+1/040/10	add Made.H 2.0.1 to Part1	equal	NU1605
+1/040/11	version Made.H 1.0.0-pre.2	equal	NU1605
+1/040/12	version Made.R [1.0.1, 2.0.0)	equal	
+1/041/00	new solution	stock fails	NU1107 NU1605 Part1: NU1107, net10.0: Made.V
+1/041/01	new solution	equal	
+1/041/02	nuget.config: sources	equal	
+1/041/03	NoWarn=$(NoWarn);NU1902;NU1903	equal	
+1/041/04	CentralPackageTransitivePinningEnabled=true	equal	
+1/041/05	add Made.H 1.0.0-* to Part1	equal	
+1/041/06	RestoreEnablePackagePruning=false	equal	
+1/041/07	static graph: False	equal	
+1/041/08	frameworks of Part1: net8.0	equal	
+1/041/09	version Made.H 1.0.0	equal	
+1/041/10	Made.H: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	
+1/041/11	TreatWarningsAsErrors=true	stock fails	NU1507 Part1: NU1507 считается ошибкой: There are 2 package sources defined in your configuration. When using central package management, map your package sources with package source mapping (https://aka.ms/nuget-package-source-mapping) or specify a single package source. The following sources are defined: nuget.org, tools
+1/041/12	central versions: False	equal	
+1/042/00	new solution	equal	NU1605
+1/042/01	version Made.J 0.9.0	equal	NU1605
+1/042/02	nuget.config: sources	equal	NU1605
+1/042/03	NoWarn=$(NoWarn);NU1902;NU1903	equal	NU1605
+1/042/04	lock file of Part1: True	equal	NU1605
+1/042/05	System.Drawing.Common: PrivateAssets="all"	equal	NU1605
+1/042/06	version System.Drawing.Common 10.0.6	equal	NU1605
+1/042/07	System.Drawing.Common: ExcludeAssets="runtime"	equal	NU1605
+1/042/08	version Made.S 1.1.0	equal	NU1605
+1/042/09	version Made.J [1.0.1, 2.0.0)	equal	NU1605
+1/042/10	Part1: RestoreEnablePackagePruning=false	equal	NU1605
+1/042/11	Part5: PackageId=Some.Other.Name	equal	NU1605
+1/043/00	new solution	equal	NU1605
+1/043/01	frameworks of Part2: net8.0	equal	NU1605
+1/043/02	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/043/03	System.Drawing.Common: ExcludeAssets="build;analyzers"	equal	NU1605
+1/043/04	lock file of Part1: True	equal	NU1605
+1/043/05	Microsoft.Extensions.Http.Polly: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	NU1605
+1/043/06	remove System.Drawing.Common from Part1	equal	NU1605
+1/043/07	version Microsoft.Extensions.Http.Polly 11.0.0	equal	NU1605
+1/043/08	Made.R: PrivateAssets="none"	equal	NU1605
+1/043/09	lock file of Part2: True	equal	NU1605
+1/043/10	remove Made.D from Part1	equal	NU1605
+1/043/11	project reference Part2 Part1	equal	
+1/044/00	new solution	stock fails	NU1202 NU1605 Part1: NU1202, net472: microsoft.entityframeworkcore.design/10.0.14 несовместим
+1/044/01	new solution	equal	NU1605
+1/044/02	add Made.U (1.0.0, 2.0.0] to Part4	equal	NU1605
+1/044/03	remove MailKit from Part4	equal	NU1605
+1/044/04	static graph: True	equal	NU1605
+1/044/05	frameworks of Part3: netcoreapp3.1 net8.0	equal	NU1605
+1/044/06	nuget.config: sources	equal	NU1605
+1/044/07	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/044/08	frameworks of Part5: netstandard2.1	equal	NU1605
+1/044/09	lock file of Part4: True	equal	NU1605
+1/044/10	BenchmarkDotNet: NoWarn="NU1605;NU1608"	equal	NU1605
+1/044/11	project reference Part2 Part1	equal	NU1605
+1/044/12	runtimes of Part3: 	equal	NU1605
+1/045/00	new solution	stock fails	NU1102 NU1605 Part3: net6.0: не нашлось Made.S (1.1.0, 2.0.0]
+1/045/01	new solution	stock fails	NU1103 Part1: net9.0: не нашлось Made.Q (2.0.0, 3.0.0]
+1/045/02	new solution	stock fails	NU1202 NU1605 Part1: NU1202, net9.0: npgsql.entityframeworkcore.postgresql/10.0.2 несовместим
+1/045/03	new solution	stock fails	NU1107 NU1202 NU1605 Part1: NU1202, net8.0: microsoft.entityframeworkcore.sqlserver/10.0.5 несовместим
+1/045/04	new solution	equal	NU1605
+1/045/05	runtimes of Part1: osx-arm64	equal	NU1605
+1/045/06	runtimes of Part1: win-x64	equal	NU1605
+1/045/07	central versions: False	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/08	add Made.X [1.2.0, ) to Part2	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/09	version Made.O 3.0.0-alpha*	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/10	CentralPackageTransitivePinningEnabled=true	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/11	static graph: True	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/12	Made.B: Aliases="other"	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/13	NuGetAuditLevel=critical	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/14	CentralPackageTransitivePinningEnabled=	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/045/15	version Made.B [1.0.0, )	stock fails	NU1107 NU1605 Part2: NU1107, net10.0: Made.U
+1/046/00	new solution	equal	
+1/046/01	version Microsoft.Extensions.Logging 10.0.1	equal	
+1/046/02	Made.K: ExcludeAssets="build;analyzers"	equal	
+1/046/03	runtimes of Part4: linux-musl-arm64	equal	
+1/046/04	version Made.J 0.9.0	equal	
+1/046/05	remove Made.F from Part1	equal	NU1605
+1/046/06	frameworks of Part4: net8.0 net48	equal	NU1605
+1/046/07	version Microsoft.Extensions.Logging 11.0.0	equal	NU1605
+1/046/08	static graph: False	equal	NU1605
+1/046/09	add Made.S 1.1.* to Part2	equal	NU1605
+1/046/10	version Made.F 1.2.0	equal	NU1605
+1/046/11	Part4: NuGetAuditLevel=critical	equal	NU1605
+1/047/00	new solution	stock fails	NU1107 NU1202 NU1605 Part1: NU1202, net8.0: quartz/4.7.0 несовместим
+1/047/01	new solution	stock fails	NU1202 NU1605 Part1: NU1202, net6.0: microsoft.entityframeworkcore.design/9.0.23 несовместим
+1/047/02	new solution	equal	NU1605
+1/047/03	frameworks of Part1: net9.0 net10.0	equal	NU1605
+1/047/04	central versions: False	equal	
+1/047/05	project reference Part4 Part1	equal	
+1/047/06	version Made.A 2.*	equal	NU1605
+1/047/07	central versions: True	equal	NU1605
+1/047/08	lock file of Part3: True	equal	NU1605
+1/047/09	Part2: PackageId=Some.Other.Name	equal	NU1605
+1/047/10	runtimes of Part2: linux-musl-arm64	equal	NU1605
+1/047/11	frameworks of Part1: netstandard2.0 netcoreapp3.1	equal	NU1605
+1/047/12	lock file of Part4: True	equal	NU1605
+1/047/13	version Moq [4.14.7, 5.0.0)	equal	NU1605
+1/048/00	new solution	equal	NU1605
+1/048/01	CentralPackageTransitivePinningEnabled=true	equal	NU1605
+1/048/02	WarningsAsErrors=NU1603;NU1605	equal	NU1605
+1/048/03	version BouncyCastle.Cryptography 2.1.0	equal	NU1605
+1/048/04	version Made.Q 2.1	stock fails	NU1102 Part1: net9.0: не нашлось Made.Q [2.1.0, )
+1/048/05	nuget.config: sources	stock fails	NU1102 Part1: net9.0: не нашлось Made.Q [2.1.0, )
+1/048/06	version Made.Q 2.0.0	equal	
+1/048/07	Part2: WarningsAsErrors=NU1603;NU1605	equal	
+1/048/08	Made.Q: IncludeAssets="runtime; build; native; contentfiles; analyzers" PrivateAssets="all"	equal	
+1/048/09	remove BouncyCastle.Cryptography from Part1	equal	
+1/048/10	frameworks of Part2: net48	equal	
+1/048/11	frameworks of Part1: netcoreapp3.1	equal	
+1/049/00	new solution	equal	
+1/049/01	MailKit: 	equal	
+1/049/02	CentralPackageTransitivePinningEnabled=true	equal	
+1/049/03	System.Reactive: PrivateAssets="compile"	equal	
+1/049/04	frameworks of Part3: net8.0	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/05	version StackExchange.Redis 3.1.11	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/06	remove MailKit from Part2	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/07	version MailKit 1.3.0-rc1-1	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/08	StackExchange.Redis: PrivateAssets="all"	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/09	CentralPackageTransitivePinningEnabled=	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/10	remove Microsoft.Extensions.Http.Polly from Part1	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1
+1/049/11	CentralPackageTransitivePinningEnabled=	stock fails	NU1201 Part3: NU1201, net8.0: несовместимый проект Part1

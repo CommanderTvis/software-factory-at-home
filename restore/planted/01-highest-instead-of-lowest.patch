@@ -1,0 +1,15 @@
+A plain version takes the newest package instead of the lowest one that fits
+
+diff --git a/src/restore/version.rs b/src/restore/version.rs
+index ff8c5e0..59dca2d 100644
+--- a/src/restore/version.rs
++++ b/src/restore/version.rs
+@@ -504,7 +504,7 @@ impl Range {
+                 },
+             };
+         }
+-        current > considering
++        current < considering
+     }
+ 
+     pub fn best<'a>(&self, versions: impl IntoIterator<Item = &'a Version>) -> Option<&'a Version> {

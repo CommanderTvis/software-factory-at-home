@@ -1,0 +1,6 @@
+subject	file	package	from	to
+nopCommerce	src/Libraries/Nop.Services/Nop.Services.csproj	Markdig	1.3.2	1.8.0
+OrchardCore	Directory.Packages.props	Markdig	1.6.0	1.8.0
+Umbraco-CMS	Directory.Packages.props	Markdig	1.8.0	1.7.1
+abp	Directory.Packages.props	MailKit	4.17.0	4.18.0
+roslyn	Directory.Packages.props	Newtonsoft.Json	13.0.4	13.0.3

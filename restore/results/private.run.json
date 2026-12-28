@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T18:32Z",
+      "command": "mise run restore:private",
+      "machine": {
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "src": "27b60f3cbebaefaa7eb9c0a430145ae715b1682a",
+        "Cargo.lock": "17c921901a3bb916226179df4cec79f0f3f05b86",
+        "restore/lib": "1eede77bb7be78e84eca84c14c36263903429f8f",
+        "restore/mirror.cs": "f68f763c20891f8e44985289b5c8863c83e3447b",
+        "restore/trace.cs": "74e78d28e29e4dd8003267f67ca20de4a870e05e",
+        "restore/subjects.tsv": "663a94d34670eb3f9625ed9b097de5b896b6ce55",
+        "restore/private.cs": "b523f40f6809653c4fb937f17c91ddfb89b9df3b",
+        "restore/provider.cs": "4b7e498c85b4a534863580e515fa71a90f6376e5"
+      },
+      "sources": {},
+      "sdk": "11.0.100"
+    }
+  ],
+  "files": {
+    "private.tsv": "44be6dcbceb979ce6dbc9c51aeb7d9578fa2774bffea0a4186a3bca193103f7f"
+  }
+}

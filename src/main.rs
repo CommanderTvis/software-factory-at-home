@@ -6,6 +6,7 @@ mod client;
 mod csharp;
 mod daemon;
 mod dotnet;
+mod engine;
 mod job;
 mod kotlin;
 mod link;
@@ -18,9 +19,11 @@ mod queue;
 mod relief;
 mod report;
 mod repository;
+mod restore;
 mod test;
 mod tiering;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -85,6 +88,12 @@ enum Commands {
     /// Compile with stock csc and through sfah and compare the results
     #[command(help_template = TEMPLATE, override_usage = "sfah verify [OPTIONS] [PATH]", after_help = "Example: sfah verify -c Release\n\nExit codes: 0 same, 1 mismatch, 2 the comparison could not run.")]
     Verify(VerifyArgs),
+    /// Restore NuGet packages without dotnet restore
+    #[command(help_template = TEMPLATE, override_usage = "sfah restore [OPTIONS] [PATH]", after_help = "Writes the same files as dotnet restore. What it cannot do yet it hands over to dotnet restore and says why.\n\nExamples:\n  sfah restore\n  sfah restore App.slnx -p Configuration=Release\n\nExit codes: 0 restored, 1 a package problem counts as an error, otherwise the code of dotnet restore.")]
+    Restore(RestoreArgs),
+    /// Build output folders like dotnet build, with the engine that keeps its state between builds
+    #[command(help_template = TEMPLATE, override_usage = "sfah build [OPTIONS] [PATH]", after_help = "Without a path it builds the solution or project of the current folder. The projects, the targets and the result are\nthe same as with dotnet build. When the engine refuses, it says why and runs dotnet build.\n\nExamples:\n  sfah build\n  sfah build App/App.csproj -c Release -p Version=2.0.0\n\nExit codes: 0 built, 1 errors in the code or in a target, 2 the build could not run.")]
+    Build(BuildArgs),
     /// Use sfah instead of csc in dotnet builds of this git repository
     #[command(help_template = TEMPLATE, after_help = "Applies to all worktrees of the repository, present and future. No file of the repository changes.\nUndo: sfah unlink")]
     Link,
@@ -141,6 +150,42 @@ enum Commands {
     /// Ядра, память и расход процессов строками имя=значение (для scripts/machine-check.cs)
     #[command(hide = true)]
     Machine { pids: Vec<u32> },
+    /// Восстановить готовый граф проектов (`dgspec.json`): для сверки со штатным restore
+    #[command(hide = true)]
+    RestoreGraph {
+        graph: PathBuf,
+        /// Порядок элементов MSBuild, записанный вместе с графом
+        #[arg(long)]
+        order: Option<PathBuf>,
+        /// Сложить файлы под эту папку, а не в obj проектов
+        #[arg(long)]
+        into: Option<PathBuf>,
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Args)]
+struct RestoreArgs {
+    /// Solution, project or folder; the solution of the current folder by default
+    path: Option<PathBuf>,
+    /// MSBuild property for the evaluation of the projects
+    #[arg(
+        short,
+        long = "property",
+        value_name = "NAME=VALUE",
+        help_heading = "Options"
+    )]
+    property: Vec<String>,
+    /// Restore again even if nothing changed
+    #[arg(long, help_heading = "Options")]
+    force: bool,
+    /// Show the time of each step
+    #[arg(short, long, help_heading = "Options")]
+    verbose: bool,
+    /// Не отдавать восстановление dotnet restore, а завершиться с кодом 2 (для замеров и сверки)
+    #[arg(long, hide = true)]
+    strict: bool,
 }
 
 #[derive(Args)]
@@ -186,6 +231,30 @@ struct VerifyArgs {
     build: Build,
 }
 
+#[derive(Args)]
+struct BuildArgs {
+    /// Solution, project or folder
+    #[arg(value_name = "PATH", help_heading = "Arguments")]
+    path: Option<PathBuf>,
+    /// Build configuration; without it the projects choose, like in dotnet build
+    #[arg(short, long, value_name = "NAME", help_heading = "Options")]
+    configuration: Option<String>,
+    /// Global property of the projects, can be repeated
+    #[arg(
+        short,
+        long = "property",
+        value_name = "NAME=VALUE",
+        help_heading = "Options"
+    )]
+    properties: Vec<String>,
+    /// Do not restore packages first
+    #[arg(long, help_heading = "Options")]
+    no_restore: bool,
+    /// Forget previous builds of this worktree and run all targets
+    #[arg(long, help_heading = "Options")]
+    fresh: bool,
+}
+
 #[derive(Args, Clone, Copy)]
 struct Format {
     /// Answer in JSON
@@ -198,8 +267,11 @@ fn main() -> ExitCode {
     let name = args.next().unwrap_or_default();
     if Path::new(&name).file_stem() == Some(publish::NAME.as_ref()) {
         let args: Vec<OsString> = args.collect();
-        // Сборка и тесты идут через подмену csc; остальное, включая restore и publish, как и раньше.
+        // Сборку, тесты и восстановление делают движки, остальное и то, за что они не взялись, — publish::front.
         if let Some(code) = dotnet::build(&args) {
+            return code;
+        }
+        if let Some(code) = dotnet::restore(&args) {
             return code;
         }
         return publish::front(args);
@@ -228,6 +300,7 @@ fn main() -> ExitCode {
         Commands::Verify(args) => verify(&args),
         Commands::Test(args) => run_tests(&args),
         Commands::TestJob { directory } => job::run(&directory).map(|()| ExitCode::SUCCESS),
+        Commands::Build(args) => build(&args),
         Commands::Link => connect(),
         Commands::Unlink => disconnect(),
         Commands::Doctor(format) => doctor(format),
@@ -238,6 +311,15 @@ fn main() -> ExitCode {
         Commands::Uninstall => uninstall(),
         Commands::Csc { args } => return compile(&args),
         Commands::Daemon => daemon::run().map(|()| ExitCode::SUCCESS),
+        Commands::Restore(args) => restore_packages(&args),
+        Commands::RestoreGraph {
+            graph,
+            order,
+            into,
+            force,
+        } => restore::run(&graph, order.as_deref(), into.as_deref(), force)
+            .map(|()| ExitCode::SUCCESS)
+            .map_err(io::Error::other),
         Commands::Machine { pids } => {
             print!("{}", machine::describe(&pids));
             Ok(ExitCode::SUCCESS)
@@ -255,6 +337,70 @@ fn main() -> ExitCode {
         }
         ExitCode::from(EXIT_FAILED)
     })
+}
+
+fn restore_packages(args: &RestoreArgs) -> io::Result<ExitCode> {
+    let start = std::time::Instant::now();
+    let cwd = env::current_dir()?;
+    let path = args.path.as_deref();
+    let path = path.map_or_else(|| cwd.clone(), |path| cwd.join(path));
+    let entry = match restore::entry(&path) {
+        Ok(entry) => entry,
+        Err(reason) => return hand_over(args, &path, &reason),
+    };
+    let request = restore::Request {
+        entry: &entry,
+        cwd: &cwd,
+        properties: &args.property,
+        is_forced: args.force,
+    };
+    let report = match restore::restore(&request) {
+        Ok(report) => report,
+        Err(reason) => return hand_over(args, &entry, &reason),
+    };
+    report.warnings.iter().for_each(|line| println!("{line}"));
+    let seconds = start.elapsed().as_secs_f64();
+    match report.restored.len() {
+        0 => println!(
+            "all {} projects are up to date, {seconds:.2} s",
+            report.projects
+        ),
+        restored => println!(
+            "restored {restored} of {} projects, {seconds:.2} s; downloaded {} packages, {:.1} MB",
+            report.projects,
+            report.packages,
+            report.bytes as f64 / 1e6
+        ),
+    }
+    if args.verbose {
+        println!(
+            "graph: {}; requests: {}; milliseconds: {}",
+            report.graph,
+            report.requests,
+            report.times.text()
+        );
+    }
+    Ok(if report.has_errors {
+        ExitCode::from(EXIT_ERRORS)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Чего движок не умеет, делает штатный restore, и об этом сказано прямо.
+fn hand_over(args: &RestoreArgs, entry: &Path, reason: &str) -> io::Result<ExitCode> {
+    if args.strict {
+        return Err(io::Error::other(reason.to_owned()));
+    }
+    let count = restore::hand_over(entry, reason).map_err(io::Error::other)?;
+    eprintln!("sfah: handed over to dotnet restore ({count} so far): {reason}");
+    let mut command = std::process::Command::new("dotnet");
+    command.arg("restore").args(&args.path);
+    command.args(args.property.iter().map(|it| format!("-p:{it}")));
+    if args.force {
+        command.arg("--force");
+    }
+    Ok(exit_code(command.status()?.code().unwrap_or(1)))
 }
 
 /// Настоящий путь от пользователя: демон и MSBuild видят пути без символических ссылок.
@@ -714,6 +860,69 @@ fn run_tests(args: &test::TestArgs) -> io::Result<ExitCode> {
         )
     })?;
     test::run(args, &selected)
+}
+
+fn build(args: &BuildArgs) -> io::Result<ExitCode> {
+    let cwd = env::current_dir()?;
+    let target = csharp::select(&real_path(&cwd, args.path.as_deref())?)
+        .map_err(unselected)?
+        .target;
+    let directory = target.parent().unwrap_or(&target);
+    let sdk = Sdk::find(directory)?;
+    let mut properties = BTreeMap::new();
+    for property in &args.properties {
+        let (name, value) = property.split_once('=').ok_or_else(|| {
+            advise(
+                format!("not a property: {property}"),
+                "sfah build -p Name=Value",
+            )
+        })?;
+        properties.insert(name.to_owned(), value.to_owned());
+    }
+    let order = engine::Order {
+        target: target.clone(),
+        cwd: directory.to_path_buf(),
+        configuration: args.configuration.clone(),
+        properties,
+        no_restore: args.no_restore,
+        fresh: args.fresh,
+        ..engine::Order::default()
+    };
+    let refusal = match engine::build(&sdk, &order)? {
+        Ok(response) => {
+            let root = csharp::root(&target);
+            print!("{}", report::relative(&response.output, &cwd, &root));
+            println!(
+                "{}: {}; projects {}, {:.2} s; {}",
+                if response.exit_code == 0 {
+                    "built"
+                } else {
+                    "not built"
+                },
+                report::relative(&target.to_string_lossy(), &cwd, &root),
+                response.projects,
+                response.milliseconds / 1000.0,
+                report::relative(&response.work, &cwd, &root)
+            );
+            return Ok(exit_code(response.exit_code));
+        }
+        Err(refusal) => refusal,
+    };
+    // Стоковая сборка доделывает работу с любого места, но пользователь должен знать, что её делал не движок.
+    engine::hand_over("sfah build", &target, &refusal);
+    eprintln!("sfah: the engine did not build this, dotnet build does: {refusal}");
+    let mut stock = Command::new(&sdk.dotnet);
+    stock.arg("build").arg(&target).current_dir(directory);
+    if let Some(configuration) = &order.configuration {
+        stock.args(["-c", configuration]);
+    }
+    if order.no_restore {
+        stock.arg("--no-restore");
+    }
+    for (name, value) in &order.properties {
+        stock.arg(format!("-p:{name}={value}"));
+    }
+    Ok(exit_code(stock.status()?.code().unwrap_or(1)))
 }
 
 fn exit_code(code: i32) -> ExitCode {

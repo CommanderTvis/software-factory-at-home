@@ -57,6 +57,7 @@ internal static class Build
     {
         Host.EmptyTrash();
         Host.Run("cargo", ["build", "--release"]);
+        Tracer();
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
         Kotlin();
@@ -67,6 +68,11 @@ internal static class Build
         {
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var worker in sdks.Select(WorkerDirectory))
+                files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = Host.At($"target/trace/release/{TracerName}");
         }
         // Приёмник событий публикации и запуск генераторов без остальной компиляции.
         foreach (var name in new[] { "Logger", "Front" })
@@ -105,7 +111,7 @@ internal static class Build
 
     private static string RoslynState(Sdk sdk) => $"{FetchState(sdk)} {Host.Hash(Host.Root, Host.Sources(Host.At("roslyn/build")))} {Rules}";
 
-    private static string WorkerState(Sdk sdk, bool release) => $"{RoslynState(sdk)} {Host.Hash(Host.Root, Host.Sources(Host.At("worker")))} {(release ? "release" : "dev")}";
+    private static string WorkerState(Sdk sdk, bool release) => $"{RoslynState(sdk)} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker")), .. Host.Sources(Host.At("engine/host"))])} {(release ? "release" : "dev")}";
 
     /// <summary>Исходники тех коммитов, из которых собран SDK, с нашими патчами: .roslyn/{версия}.</summary>
     private static void Fetch(Sdk sdk)
@@ -177,6 +183,7 @@ internal static class Build
             var opened = Host.At($"artifacts/publicized/{sdk.Version}");
             var objects = Host.At($"artifacts/obj/{sdk.Version}");
             Host.Delete(objects);
+            Host.Delete(objects + "-engine");
             Tool("worker/publicize");
             Host.Run("dotnet", [Host.At("artifacts/publicize/publicize.dll"), opened, .. patched]);
             string[] clean = release ? ["-p:DebugType=none", "-p:DebugSymbols=false", PathMap] : [];
@@ -189,6 +196,17 @@ internal static class Build
             ]);
             foreach (var file in patched)
                 File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+            // Процесс, который выполняет цели, компилируется против MSBuild этого же SDK: он пользуется его внутренними членами.
+            var msbuild = Host.At($"artifacts/opened/{sdk.Version}");
+            var stock = SdkDirectory(sdk);
+            Host.Run("dotnet", [Host.At("artifacts/publicize/publicize.dll"), msbuild, Path.Combine(stock, "Microsoft.Build.dll"), Path.Combine(stock, "Microsoft.Build.Framework.dll")]);
+            Host.Run("dotnet",
+            [
+                "build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/host/Sfah.Engine.Host.csproj"),
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:OpenedDir={Host.Slashes(msbuild)}",
+                $"-p:BaseIntermediateOutputPath={Host.Slashes(objects)}-engine/", .. clean,
+                "-o", target,
+            ]);
         });
     }
 
@@ -197,6 +215,15 @@ internal static class Build
     /// <summary>Воркер Kotlin: artifacts/workers/kotlin. Один и тот же для всех платформ.</summary>
     private static void Kotlin() =>
         Once("воркер Kotlin", "worker-kotlin", $"{KotlinWorker.State} {Rules}", KotlinDirectory, () => KotlinWorker.Assemble(KotlinDirectory, Host.At("artifacts/obj/kotlin-jars")));
+
+    private const string TracerName = "libsfah_trace.so";
+
+    /// <summary>Слежка за файлами, которые трогают задачи сборки. Пока только для Linux: на других системах движок каждый раз выполняет цели.</summary>
+    private static void Tracer()
+    {
+        if (OperatingSystem.IsLinux())
+            Host.Run("cargo", ["build", "--release", "--manifest-path", Host.At("engine/trace/Cargo.toml"), "--target-dir", Host.At("target/trace")]);
+    }
 
     /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>
     private static void Tool(string directory)

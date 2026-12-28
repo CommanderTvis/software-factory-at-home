@@ -1,0 +1,11 @@
+{
+  "name": "rival",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "react": "19.2.1", "react-dom": "19.2.1", "typescript": "5.9.3", "vite": "7.2.4", "@swc/core": "1.15.3", "@biomejs/biome": "2.3.8", "turbo": "2.6.1",
+    "eslint": "9.39.1", "typescript-eslint": "8.48.0", "prettier": "3.7.3", "tailwindcss": "4.1.17", "@tailwindcss/vite": "4.1.17", "webpack": "5.103.0",
+    "monaco-editor": "0.55.1", "three": "0.181.2", "echarts": "6.0.0", "pdfjs-dist": "5.4.449", "onnxruntime-web": "1.23.2", "@mui/icons-material": "7.3.5", "@mui/material": "7.3.5",
+    "firebase": "12.6.0", "googleapis": "166.0.0", "aws-sdk": "2.1692.0", "date-fns": "4.1.0", "lucide-react": "0.555.0"
+  }
+}

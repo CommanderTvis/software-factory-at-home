@@ -59,12 +59,19 @@ impl Sdk {
 
     /// SDK, который `dotnet` выберет в этой папке с учётом `global.json`.
     pub fn find(cwd: &Path) -> io::Result<Self> {
-        let dotnet = which("dotnet").or_else(installed_dotnet).ok_or_else(|| {
-            advise(
-                "dotnet is neither in PATH nor where its installer and Homebrew put it",
-                "a .NET SDK is needed, dotnet build does not work without it either",
-            )
-        })?;
+        let dotnet = crate::dotnet::real_dotnet()
+            .or_else(installed_dotnet)
+            .ok_or_else(|| {
+                advise(
+                    "dotnet is neither in PATH nor where its installer and Homebrew put it",
+                    "a .NET SDK is needed, dotnet build does not work without it either",
+                )
+            })?;
+        Self::of(&dotnet, cwd)
+    }
+
+    /// То же для известной программы `dotnet`.
+    pub fn of(dotnet: &Path, cwd: &Path) -> io::Result<Self> {
         let pinned = cwd
             .ancestors()
             .map(|path| path.join("global.json"))
@@ -83,7 +90,7 @@ impl Sdk {
         {
             return Ok(sdk);
         }
-        let sdk = Self::ask(&dotnet, cwd)?;
+        let sdk = Self::ask(dotnet, cwd)?;
         if let (Some(parent), Some(stamp)) = (cache.parent(), sdk.stamp()) {
             fs::create_dir_all(parent)?;
             fs::write(&cache, serde_json::to_vec(&(&sdk, stamp))?)?;
@@ -390,6 +397,12 @@ impl Replaced {
             .arg("exec")
             .arg(self.sdk.roslyn().join("csc.dll"))
             .args(args);
+        // Входы компиляции движок знает из команды, следить за ней незачем: иначе её исходники выглядели бы прочитанными неизвестно кем.
+        if env::var_os("SFAH_TRACE_DIR").is_some() {
+            command
+                .env_remove("LD_PRELOAD")
+                .env_remove("SFAH_TRACE_DIR");
+        }
         command
     }
 }

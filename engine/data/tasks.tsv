@@ -1,0 +1,203 @@
+task	origin	package	repositories	projects	seconds
+AllowEmptyTelemetry	sdk		26	979	0.92
+AssignProjectConfiguration	sdk		26	979	3.31
+AssignTargetPath	sdk		26	979	1.31
+CheckForDuplicateItems	sdk		26	979	2.90
+CheckForDuplicateNuGetItemsTask	sdk		26	979	5.75
+CheckForImplicitPackageReferenceOverrides	sdk		26	979	0.97
+ConvertToAbsolutePath	sdk		26	979	2.24
+FindAppConfigFile	sdk		26	979	0.68
+FindUnderPath	sdk		26	979	2.13
+GetProjectTargetFrameworksTask	sdk		26	979	0.62
+GetRestoreDotnetCliToolsTask	sdk		26	979	0.65
+GetRestoreFrameworkReferencesTask	sdk		26	979	0.53
+GetRestoreNuGetAuditSuppressionsTask	sdk		26	979	0.34
+GetRestorePackageDownloadsTask	sdk		26	979	0.52
+GetRestorePackageReferencesTask	sdk		26	979	0.82
+GetRestoreProjectReferencesTask	sdk		26	979	1.01
+GetRestoreProjectStyleTask	sdk		26	979	1.34
+GetRestorePrunePackageReferencesTask	sdk		26	979	7.67
+GetRestoreSettingsTask	sdk		26	979	6.10
+JoinItems	sdk		26	979	0.76
+MSBuild	sdk		26	979	242884.59
+MakeDir	sdk		26	979	1.98
+Message	sdk		26	979	1.19
+ReadLinesFromFile	sdk		26	979	0.38
+RemoveDuplicates	sdk		26	979	1.53
+ResolvePackageAssets	sdk		26	979	26.97
+ResolvePackageFileConflicts	sdk		26	979	7.77
+SetRidAgnosticValueForProjects	sdk		26	979	0.51
+CallTarget	sdk		26	978	5665.49
+Delete	sdk		26	978	0.33
+AssignCulture	sdk		26	975	0.58
+Copy	sdk		26	975	53.11
+Hash	sdk		26	975	2.09
+ResolveAssemblyReference	sdk		26	975	33.63
+WriteLinesToFile	sdk		26	975	4.44
+GetFrameworkPath	sdk		26	972	0.63
+GenerateMSBuildEditorConfig	sdk		26	971	1.25
+Csc	sdk		26	970	8191.95
+GenerateDepsFile	sdk		26	967	17.67
+WriteCodeFragment	sdk		26	942	3.02
+CheckForDuplicateFrameworkReferences	sdk		26	927	0.76
+ProcessFrameworkReferences	sdk		26	927	10.05
+ResolveAppHosts	sdk		26	927	3.75
+Touch	sdk		26	926	0.63
+GetPackageDirectory	sdk		26	925	1.64
+ResolveFrameworkReferences	sdk		26	925	0.29
+ResolveTargetingPackAssets	sdk		26	925	2.52
+CheckForUnsupportedWinMDReferences	sdk		26	923	0.66
+CopyRefAssembly	sdk		26	923	0.81
+ApplyImplicitVersions	sdk		26	908	0.88
+GetPackagesToPrune	sdk		26	906	4.90
+GetReferenceNearestTargetFrameworkTask	sdk		26	896	4.79
+CheckIfPackageReferenceShouldBeFrameworkReference	sdk		26	847	3.67
+ValidateExecutableReferences	sdk		26	840	0.60
+GetAssemblyVersion	sdk		21	762	0.18
+GenerateGlobalUsings	sdk		19	695	0.97
+GetCentralPackageVersionsTask	sdk		17	683	1.74
+Microsoft.CodeAnalysis.BuildTasks.MapSourceRoots	sdk		25	679	0.47
+CombineTargetFrameworkInfoProperties	sdk		26	610	1.08
+CombineXmlElements	sdk		26	610	0.52
+Microsoft.Build.Tasks.Git.LocateRepository	sdk		22	606	3.81
+Microsoft.SourceLink.AzureRepos.Git.TranslateRepositoryUrls	sdk		22	606	0.46
+Microsoft.SourceLink.Bitbucket.Git.TranslateRepositoryUrls	sdk		22	606	0.46
+Microsoft.SourceLink.Common.SourceLinkHasSingleProvider	sdk		22	606	0.17
+Microsoft.SourceLink.GitHub.TranslateRepositoryUrls	sdk		22	606	0.66
+Microsoft.SourceLink.GitLab.TranslateRepositoryUrls	sdk		22	606	0.49
+Microsoft.Build.Tasks.Git.GetUntrackedFiles	sdk		21	594	4.48
+Microsoft.SourceLink.AzureRepos.Git.GetSourceLinkUrl	sdk		21	589	0.87
+Microsoft.SourceLink.Bitbucket.Git.GetSourceLinkUrl	sdk		21	589	0.85
+Microsoft.SourceLink.Common.GenerateSourceLinkFile	sdk		21	589	0.49
+Microsoft.SourceLink.GitHub.GetSourceLinkUrl	sdk		21	589	1.15
+Microsoft.SourceLink.GitLab.GetSourceLinkUrl	sdk		21	589	0.97
+GetGlobalPropertyValueTask	sdk		20	518	0.19
+ResolveKeySource	sdk		17	377	0.39
+GenerateRuntimeConfigurationFiles	sdk		26	369	2.21
+CreateAppHost	sdk		24	224	0.60
+CreateCSharpManifestResourceName	sdk		17	221	0.38
+EncodeRazorInputItem	sdk		12	158	0.04
+ApplyCssScopes	sdk		12	157	0.14
+ApplyJsModules	sdk		12	157	0.11
+ComputeCssScope	sdk		12	157	0.06
+DefineStaticWebAssetEndpoints	sdk		12	157	3.35
+DefineStaticWebAssets	sdk		12	157	4.72
+DiscoverDefaultScopedCssItems	sdk		12	157	0.07
+MergeConfigurationProperties	sdk		12	157	0.17
+UpdatePackageStaticWebAssets	sdk		12	157	0.14
+CollectStaticWebAssetsToCopy	sdk		12	156	0.15
+GenerateStaticWebAssetEndpointsManifest	sdk		12	156	1.05
+GenerateStaticWebAssetsDevelopmentManifest	sdk		12	156	0.76
+GenerateStaticWebAssetsManifest	sdk		12	156	2.64
+ResolveAllScopedCssAssets	sdk		12	156	0.05
+ApplyCompressionNegotiation	sdk		11	154	0.83
+DiscoverPrecompressedAssets	sdk		11	154	0.06
+ResolveCompressedAssets	sdk		11	154	0.39
+FindInList	sdk		12	148	0.06
+ReadStaticWebAssetsManifestFile	sdk		12	142	0.55
+FilterStaticWebAssetGroups	sdk		10	132	0.13
+ComputeEndpointsForReferenceStaticWebAssets	sdk		8	114	0.15
+ComputeReferenceStaticWebAssetItems	sdk		8	114	0.36
+ComputeStaticWebAssetsTargetPaths	sdk		5	107	0.06
+StaticWebAssetsGeneratePackManifest	sdk		5	107	0.05
+StaticWebAssetsGeneratePackagePropsFile	sdk		5	107	0.21
+ResolveStaticWebAssetsEmbeddedProjectConfiguration	sdk		3	106	0.06
+GeneratePackageAssetsManifestFile	sdk		4	105	0.08
+GeneratePackageAssetsTargetsFile	sdk		4	105	0.06
+TestingPlatformSelfRegisteredExtensions	package	microsoft.testing.platform.msbuild	12	80	0.27
+ResolveCodeAnalysisRuleSet	sdk		6	79	0.07
+CreateProperty	sdk		5	77	0.19
+Nerdbank.GitVersioning.Tasks.AssemblyVersionInfo	package	nerdbank.gitversioning	5	77	0.53
+Nerdbank.GitVersioning.Tasks.CompareFiles	package	nerdbank.gitversioning	5	77	0.09
+Nerdbank.GitVersioning.Tasks.SetCloudBuildVariables	package	nerdbank.gitversioning	5	77	0.17
+GetReferenceAssemblyPaths	sdk		9	68	0.44
+Microsoft.Build.Tasks.Git.LocateRepository	package	microsoft.build.tasks.git	7	68	1.14
+Microsoft.SourceLink.Common.GenerateSourceLinkFile	package	microsoft.sourcelink.common	7	68	0.17
+Microsoft.SourceLink.Common.SourceLinkHasSingleProvider	package	microsoft.sourcelink.common	7	68	0.04
+Microsoft.SourceLink.GitHub.GetSourceLinkUrl	package	microsoft.sourcelink.github	7	68	0.22
+Microsoft.SourceLink.GitHub.TranslateRepositoryUrls	package	microsoft.sourcelink.github	7	68	0.24
+Microsoft.Build.Tasks.Git.GetUntrackedFiles	package	microsoft.build.tasks.git	6	60	0.79
+GetAssemblyIdentity	sdk		4	54	0.10
+FindAssembliesWithReferencesTo	sdk		12	52	1.54
+XunitGenerateEntryPoint	package	xunit.v3.core.mtp-v2	7	43	0.23
+GenerateBindingRedirects	sdk		8	37	0.07
+GetFileHash	sdk		7	35	0.20
+GZipCompress	sdk		11	34	2.20
+AddFacadesToReferences	sdk		5	31	0.03
+FilterStaticWebAssetEndpoints	sdk		11	29	0.14
+GenerateMvcTestManifestTask	package	microsoft.aspnetcore.mvc.testing	8	29	1.51
+GetUmbracoBuildVersion	package	umbraco.gitversioning.extensions	1	29	0.03
+CacheGet	package	minver	3	28	0.02
+CacheSet	package	minver	3	28	0.02
+UpdateStaticWebAssetEndpoints	sdk		11	27	0.24
+EnsureHotReloadBrowserToolsKey	sdk		10	26	6.19
+WeaveAssemblyTask	repository		1	26	7.22
+CreateItem	sdk		4	24	0.03
+GenerateJsModuleManifest	sdk		11	24	0.14
+ResolveStaticWebAssetEndpointRoutes	sdk		11	24	0.03
+GetDependsOnNETStandard	sdk		4	23	0.09
+ProtoCompile	package	grpc.tools	2	21	1.69
+ProtoCompilerOutputs	package	grpc.tools	2	21	0.03
+ProtoReadDependencies	package	grpc.tools	2	21	0.04
+ProtoToolsPlatform	package	grpc.tools	2	21	0.01
+XunitGenerateEntryPoint	package	xunit.v3.core.mtp-v1	3	21	0.03
+CompileAvaloniaXamlTask	repository		1	19	23.19
+GenerateAvaloniaResourcesTask	repository		1	19	0.93
+AssignLinkMetadata	sdk		2	16	0.01
+CheckSdkVulnerabilities	sdk		1	15	0.12
+Exec	sdk		10	14	320.28
+SetGeneratedAppConfigMetadata	sdk		6	14	0.00
+WriteAppConfigWithSupportedRuntime	sdk		6	14	0.02
+TestingPlatformEntryPointTask	package	microsoft.testing.platform.msbuild	3	13	0.02
+UpdateExternallyDefinedStaticWebAssets	sdk		7	13	0.14
+CollectDeclaredReferencesTask	package	referencetrimmer	1	10	0.20
+GenerateResource	sdk		7	9	0.20
+GetNonExecutableReferences	package	aspire.hosting.apphost	5	9	0.01
+ReadPackageAssetsManifest	sdk		3	8	0.14
+ResolveAspireCliBundle	package	aspire.hosting.apphost	4	8	0.01
+ResolveAspireCliInvocation	package	aspire.hosting.apphost	4	8	0.02
+ResolveRuntimePackAssets	sdk		6	8	0.04
+CreateWindowsSdkKnownFrameworkReferences	sdk		5	7	0.12
+ConcatenateCssFiles	sdk		2	6	0.03
+WeaveAssemblyTask	package	benchmarkdotnet.annotations	2	6	2.43
+ConfigurationFileTask	package	microsoft.testing.platform.msbuild	1	5	0.03
+ComputeWasmBuildAssets	package	microsoft.net.sdk.webassembly.pack	3	4	0.64
+CreateFSharpManifestResourceName	sdk		3	4	0.01
+FSharpEmbedResXSource	sdk		3	4	0.05
+FSharpEmbedResourceText	sdk		3	4	0.03
+Fsc	sdk		3	4	23.58
+GenerateBlazorBootExtensionJson	sdk		3	4	0.04
+GenerateILLinkSubstitutions	sdk		3	4	0.04
+GenerateWasmBootJson	package	microsoft.net.sdk.webassembly.pack	3	4	0.39
+MapSourceRoots	sdk		3	4	0.01
+ResolveFingerprintedStaticWebAssetEndpointsForAssets	sdk		3	4	0.03
+RewriteCss	sdk		2	4	0.12
+AttachWebcilSizes	package	microsoft.net.sdk.webassembly.pack	2	3	0.07
+ConvertDllsToWebcil	package	microsoft.net.sdk.webassembly.pack	2	3	0.33
+GenerateStaticWebAssetEndpointsPropsFile	sdk		2	3	0.02
+GenerateStaticWebAssetsPropsFile	sdk		2	3	0.02
+XunitGenerateEntryPoint	package	xunit.v3.core.mtp-off	1	3	0.01
+GetAssemblyAttributes	sdk		2	2	0.01
+JsonSchemaAddReferences	repository		1	2	0.03
+ReplaceFileText	sdk		2	2	0.10
+XunitGenerateEntryPoint	package	xunit.v3.core	1	2	0.02
+CheckForTargetInAssetsFile	sdk		1	1	0.00
+ComputeManagedAssemblies	package	microsoft.net.illink.tasks	1	1	0.13
+ComputeManagedAssembliesToCompileToNative	package	microsoft.dotnet.ilcompiler	1	1	0.00
+ConvertDllsToWebCil	package	microsoft.net.sdk.webassembly.pack	1	1	0.22
+Error	sdk		1	1	0.00
+GetPublishItemsOutputGroupOutputs	sdk		1	1	0.00
+JsonPathUpdateValue	package	umbraco.jsonschema.extensions	1	1	0.01
+JsonSchemaGenerate	package	umbraco.jsonschema.extensions	1	1	0.07
+Microsoft.NET.Build.Tasks.PickBestRid	sdk		1	1	0.02
+Microsoft.Web.LibraryManager.Build.RestoreTask	package	microsoft.web.librarymanager.build	1	1	1.55
+NuGetMessageTask	sdk		1	1	0.00
+ProduceContentAssets	sdk		1	1	0.02
+RemoveDir	sdk		1	1	0.00
+ResolveOverlappingItemGroupConflicts	sdk		1	1	0.00
+RestoreTask	sdk		1	1	1.54
+RunAspireCliCommand	package	aspire.hosting.apphost	1	1	7.44
+ValidateLicenseTask	package	sixlabors.imagesharp	1	1	0.02
+Vbc	sdk		1	1	1.41
+WarnForInvalidProjectsTask	sdk		1	1	0.00
+Warning	sdk		1	1	0.00

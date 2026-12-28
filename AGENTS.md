@@ -42,14 +42,16 @@ This is a direction. It is neither built nor measured yet, and one question is o
 
 - `src/`: the Rust program `sfah`. It is the CLI, the stand-in for `csc` and the daemon.
 - `worker/`: the C# worker that hosts our Roslyn, one process per SDK version.
+- `engine/`: the build engine around that worker: `host/` runs MSBuild's evaluator and targets in a process that stays, `trace/` is the library that notes which files a build touches. `proof.cs` compares the engine with stock builds, `study.cs` measures it, `report.cs` writes `docs/build-engine.md` from `data/`. The records and the fast paths are in `worker/src/Engine/`, the client in `src/engine.rs`.
+- `src/restore/`: the package restore engine. `restore/` compares it with NuGet and measures it against uv and Bun.
 - `kotlin/worker/`: the Java worker that hosts the Kotlin compiler. The rest of `kotlin/` measures it and compares it with Gradle.
 - `roslyn/`: patches for Roslyn and the supported SDK versions. The patched sources live in the ignored `.roslyn/`: a change there is lost unless it becomes a patch.
 - `skills/`: the skill that users install for their agents.
 - `tests/`: Rust tests, including end-to-end runs on real SDKs. `fuzz/` compares random edits with a full check, `compat/` compares our Roslyn with the stock one.
 - `bench/`, `profiling/`, `reuse/`: measurements and their data.
 - `packaging/`: archives, installer, Homebrew formula, and the dotnet substitution for mise (`mise/`) and Nix (`nix/`) with their clean-HOME checks (`mise run packaging:mise`, `mise run packaging:nix`). The checks use `packaging/sample`.
-- `src/dotnet.rs`: the program under the name `dotnet` serves `build` and `test` through the csc substitute; the rest goes to `publish/`'s stand-in or the real `dotnet`.
-- `docs/`: start with `docs/architecture.md`, then `docs/reuse.md`.
+- `src/dotnet.rs`: the program under the name `dotnet` serves `build`, `test` and `restore` with the engines on Linux, and with the csc substitute elsewhere or when an engine refuses; the rest goes to `publish/`'s stand-in or the real `dotnet`.
+- `docs/`: start with `docs/architecture.md`, then `docs/reuse.md`. `docs/build-engine.md` and `docs/restore.md` say what the engines do and how fast.
 
 ## Commands
 

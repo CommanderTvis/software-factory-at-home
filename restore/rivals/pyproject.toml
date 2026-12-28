@@ -1,0 +1,17 @@
+[project]
+name = "rival"
+version = "1.0.0"
+requires-python = "==3.13.*"
+dependencies = [
+  "scipy==1.18.1", "pandas", "pyarrow", "duckdb", "scikit-learn",
+  "spacy", "transformers", "datasets", "onnxruntime", "jupyterlab", "notebook", "matplotlib", "plotly", "bokeh", "streamlit",
+  "apache-airflow", "apache-airflow-providers-amazon", "apache-airflow-providers-google", "apache-airflow-providers-microsoft-azure", "apache-airflow-providers-snowflake",
+  "dbt-core", "dbt-postgres", "sentry-sdk", "django", "djangorestframework", "celery", "flask", "langchain", "langchain-openai", "chromadb",
+  "mypy", "ruff", "black", "pytest", "sphinx", "poetry", "pre-commit", "statsmodels", "sqlalchemy", "psycopg2-binary",
+]
+
+[tool.uv]
+package = false
+no-build = true
+exclude-newer = "2026-12-20T00:00:00Z"
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]

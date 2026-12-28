@@ -167,6 +167,21 @@ When several worktrees build the same project at once, the first one compiles an
 
 Roslyn keeps bound method bodies until the end of a compilation if at least one analyzer is attached. The SDK always attaches suppressors, which do not need finished bodies, so patch `0004` does not keep them in that case. What this saves in memory and time when a large project is built, and that the result stays the same, is measured in [profiling/LINKBUILD.md](../profiling/LINKBUILD.md). The patch does not affect `sfah check`: a check attaches suppressors after binding the bodies, and only if there is something to suppress.
 
+## The engines under `dotnet`
+
+Under the name `dotnet` the program (`src/dotnet.rs`) sends `build`, `test` and `restore` to our own engines. They serve Linux, and the build engine only folders inside a git repository. Everywhere else, for options they do not know and whenever an engine refuses, the real `dotnet` runs with our substitute for `csc`. With `SFAH_BUILD_LOG=<file>` every command adds a line that says who served it and why.
+
+The build engine keeps a record for each target, folder, set of properties and environment: every file that was read, looked for, listed or written, with the parameters of each task, the compiler commands and the copies. The evaluator and the targets are MSBuild's own. They run in a second process per SDK, the engine host (`engine/host`), and a library that is loaded into the programs it starts (`engine/trace`) notes what those touch. The next build takes the first of these that fits:
+
+1. Nothing in the record changed: answer at once. Outputs that are missing come back from a store by content that all worktrees share.
+2. Only files changed that the compiler reads or a `Copy` task copies: compile those projects, then their dependents if the public part changed, and repeat the copies (`QuickEdit.cs`).
+3. The worktree is new or on a new commit: take the outputs of a built neighbour, replace its path and commit, then go on as in 2 (`Neighbour.cs`). Assemblies are moved as described above, without running known generators again (`QuickMove.cs`). An unknown generator is run twice in this place and once in another; it may differ by the path and by random GUIDs only. Projects that cannot be moved are compiled after all the others, once.
+4. Anything else: run the targets.
+
+Each of the first three may refuse at any point, and then the targets run. A task that could hide the path of the worktree in its result, a program that uses the network or a file whose reader is unknown is enough for that. When one project needs the targets, they run for the whole solution.
+
+The restore engine (`src/restore`) reads the feeds, resolves the graph and writes the files that NuGet writes. See [restore/README.md](../restore/README.md). The timings and the comparison with stock are in [build-engine.md](build-engine.md).
+
 ## Tests after an edit
 
 `sfah test` builds what the chosen tests need and runs them. The build has one contract: a project, a configuration and a worktree go in; complete output folders come out, or the errors of the compiler, or a refusal with a reason. `worker/src/Outputs` implements it by repeating a recorded ordinary build: the first `dotnet build` runs with a logger, and from its log the worker knows which compiler, `Copy` task or text of the SDK made each file. After an edit it compiles the changed projects through the same `CompilerHost` as `sfah link` does and repeats the copies. When the record does not explain a file or an input that MSBuild interprets has changed, `dotnet build` runs and is recorded again. Another build engine can take this place without a change in the command.

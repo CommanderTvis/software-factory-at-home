@@ -1,10 +1,14 @@
 using System.Collections.Concurrent;
 using System.IO.Pipes;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Sfah.Engine;
+using Sfah.Worker.Engine;
 
 namespace Sfah.Worker;
 
 /// <summary>Принимает соединения демона. Имя канала на macOS и Linux — путь к Unix-сокету.</summary>
-internal sealed class Server(CompilerHost host, string pipe)
+internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEvaluator evaluator, Hosts hosts, string pipe)
 {
     private readonly ManualResetEventSlim _stopped = new();
     private readonly ConcurrentDictionary<ulong, CancellationTokenSource> _running = new();
@@ -82,14 +86,39 @@ internal sealed class Server(CompilerHost host, string pipe)
         "record" => host.Outputs.Record(request),
         "check" => host.Check(request, cancellationToken),
         "verify" => host.Verify(request, cancellationToken),
+        "build" => Build(request, cancellationToken),
+        "packages" => new Response { Output = JsonSerializer.Serialize(evaluator.GetPackages(Evaluation(request), cancellationToken), EvaluationJson.Default.ProjectPackagesArray) },
+        "evaluate" => new Response { Output = JsonSerializer.Serialize(evaluator.Evaluate(Evaluation(request), cancellationToken), EvaluationJson.Default.HostEvaluationArray) },
         "cancel" => Cancel(request),
         "stats" => new Response { Stats = host.GetStats() },
         "trim" => host.Trim(),
-        "shed" => host.Trim(idle: true),
+        "shed" => Shed(),
         "collect" => host.Release(),
         "shutdown" => new Response(),
         _ => new Response { ExitCode = 1, Error = $"неизвестная операция {request.Op}" },
     };
+
+    private static EvaluationOrder Evaluation(Request request) => new(request.Args, request.Properties, request.Environment);
+
+    private Response Shed()
+    {
+        hosts.Release();
+        return host.Trim(idle: true);
+    }
+
+    private Response Build(Request request, CancellationToken cancellationToken)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var answer = engine.Build(new BuildOrder(request.Target, request.Root, request.Configuration, request.Properties)
+        {
+            Cwd = request.Cwd, Verbosity = request.Verbosity, Summary = request.Summary, Environment = request.Environment, Restore = !request.NoRestore, Fresh = request.NoCache, Compiler = request.Compiler,
+        }, cancellationToken);
+        return new Response
+        {
+            ExitCode = answer.Projects.Length > 0 || !answer.IsFailed && answer.Refusal is null ? 0 : 1,
+            Output = answer.Output, Console = answer.Console, Refusal = answer.Refusal, Work = answer.Work, Projects = answer.Projects.Length, Milliseconds = watch.Elapsed.TotalMilliseconds,
+        };
+    }
 
     /// <summary>Запрос с таким номером мог уже закончиться, поэтому неизвестный номер — не ошибка.</summary>
     private Response Cancel(Request request)
@@ -99,3 +128,7 @@ internal sealed class Server(CompilerHost host, string pipe)
         return new Response();
     }
 }
+
+[JsonSerializable(typeof(ProjectPackages[]))]
+[JsonSerializable(typeof(HostEvaluation[]))]
+internal sealed partial class EvaluationJson : JsonSerializerContext;

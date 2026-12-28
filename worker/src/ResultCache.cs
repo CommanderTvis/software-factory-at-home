@@ -90,6 +90,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         using var times = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var movable = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var place = portable ? null : places.Find(parsed, request);
+        if (place is { Commit.Length: 0 })
+            place = place with { Commit = Engine.CommitName.Of(parsed, hashes, request.Root) };
         static void Append(IncrementalHash target, string value)
         {
             target.AppendData(BitConverter.GetBytes(value.Length));
@@ -194,9 +196,11 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
         parsed.GeneratedFilesOutputDirectory is { Length: > 0 } folder && Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any();
 
     /// <summary>Записал ли исходник MSBuild. Сам worktree тоже может лежать в папке obj, поэтому она ищется только под его корнем.</summary>
-    public static bool IsIntermediate(string path, string root) =>
-        path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-        && path.IndexOf($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? root.Length : 0, StringComparison.Ordinal) >= 0;
+    public static bool IsIntermediate(string path, string root) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && IsInIntermediate(path, root);
+
+    /// <summary>То же о любом файле: настройки анализаторов со свойствами проекта пишет туда же MSBuild.</summary>
+    public static bool IsInIntermediate(string path, string root) =>
+        path.IndexOf($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? root.Length : 0, StringComparison.Ordinal) >= 0;
 
     private static bool IsPrefix(string prefix, string root) =>
         root.Length > 0 && (root + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);

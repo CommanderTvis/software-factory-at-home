@@ -5,8 +5,14 @@ edition = "2024"
 description = "Один демон компиляции на всю машину с кэшем, общим для всех git worktree"
 
 [dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 clap = { version = "4", features = ["derive"] }
+libdeflater = "1"
 memchr = "2"
+reqwest = { version = "0.13", default-features = false, features = ["http2", "rustls-no-provider"] }
+roxmltree = "0.21.3"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"

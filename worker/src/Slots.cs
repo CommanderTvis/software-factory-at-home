@@ -55,6 +55,9 @@ internal sealed class Slots(int cores, int limit, Func<int, int, bool> hasMemory
         }
     }
 
+    /// <summary>Сколько файлов у всех, кто уже начат.</summary>
+    public int Weight => Volatile.Read(ref _files);
+
     /// <summary>Занятые ядра вместе с процессами, которые запустил воркер, и длина очереди.</summary>
     public (double Busy, int Waiting) Load
     {

@@ -9,7 +9,7 @@ namespace Sfah.Worker;
 /// <summary>Запрос демона. Кадр: длина (4 байта, little-endian) и JSON в UTF-8.</summary>
 internal sealed record Request
 {
-    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>prepare</c>, <c>record</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c>, <c>shed</c>, <c>collect</c> или <c>shutdown</c>.</summary>
+    /// <summary><c>compile</c>, <c>check</c>, <c>verify</c>, <c>prepare</c>, <c>record</c>, <c>build</c>, <c>evaluate</c>, <c>packages</c>, <c>cancel</c>, <c>stats</c>, <c>trim</c>, <c>shed</c>, <c>collect</c> или <c>shutdown</c>.</summary>
     public required string Op { get; init; }
 
     /// <summary>Номер запроса. В <c>cancel</c> — номер того, который нужно прервать.</summary>
@@ -61,6 +61,22 @@ internal sealed record Request
     public long Path { get; init; }
 
     public string? LibDir { get; init; }
+
+    /// <summary>Не компилировать: взять из кэша или перенести из другого worktree, а если не выйдет, ответить <see cref="Response.IsPostponed"/>.</summary>
+    [JsonIgnore]
+    public bool IsReadyOnly { get; init; }
+
+    /// <summary>Для <c>build</c>: свойства проекта, окружение того, кто просит, и программа вместо csc.</summary>
+    public Dictionary<string, string> Properties { get; init; } = [];
+
+    public Dictionary<string, string> Environment { get; init; } = [];
+    public string Compiler { get; init; } = "";
+    public bool NoRestore { get; init; }
+
+    /// <summary>Для <c>build</c>: подробность вывода dotnet build, <c>minimal</c> или <c>quiet</c>, и нужен ли в конце итог. Пусто: вывод не нужен.</summary>
+    public string Verbosity { get; init; } = "";
+
+    public bool Summary { get; init; }
 }
 
 internal sealed record Response
@@ -72,6 +88,10 @@ internal sealed record Response
     public string? Error { get; init; }
 
     public bool FromCache { get; init; }
+
+    /// <summary>Готового результата нет, а компилировать запрос не разрешил.</summary>
+    [JsonIgnore]
+    public bool IsPostponed { get; init; }
 
     /// <summary>Ссылочная сборка проверенного проекта, адресованная содержимым.</summary>
     [JsonIgnore]
@@ -117,6 +137,15 @@ internal sealed record Response
 
     /// <summary>Проверены только изменённые файлы, остальное взято у ранее проверенного проекта.</summary>
     public bool Incremental { get; init; }
+
+    /// <summary>Движок сборки отказался, и собирать должен стоковый MSBuild.</summary>
+    public string? Refusal { get; init; }
+
+    /// <summary>Вывод сборки целиком, как у команды dotnet, если его просили.</summary>
+    public string Console { get; init; } = "";
+
+    /// <summary>Что сделал движок сборки и почему.</summary>
+    public string Work { get; init; } = "";
 
     public double Milliseconds { get; init; }
     public Stats? Stats { get; init; }

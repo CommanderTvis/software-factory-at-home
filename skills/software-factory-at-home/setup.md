@@ -81,9 +81,9 @@ Use `nix develop -c dotnet build` and `nix develop -c dotnet test`.
 
 | Way | Substituted | Stays stock | Checked |
 |---|---|---|---|
-| mise `_.path`, with `mise exec --` or an activated shell | `dotnet build`, `dotnet test` | restore and publish (their store works as before), `dotnet run`, `dotnet pack`, all other commands | clean HOME: output and exit code equal to stock, also for a build with an error |
+| mise `_.path`, with `mise exec --` or an activated shell | `dotnet build`, `dotnet test`, on Linux `dotnet restore` too | publish (its store works as before), `dotnet run`, `dotnet pack`, all other commands | clean HOME: output and exit code equal to stock, also for a build with an error |
 | mise shims | nothing: the SDK runs stock | everything | shown, not fixed |
-| Nix devShell | `dotnet build`, `dotnet test` | the same | clean HOME: output and exit code equal. nixpkgs has SDK 11.0.101, no worker is built for it, so the daemon compiles with the stock csc |
+| Nix devShell | `dotnet build`, `dotnet test`, on Linux `dotnet restore` too | the same | clean HOME: output and exit code equal. nixpkgs has SDK 11.0.101, no worker is built for it, so the daemon compiles with the stock csc |
 | `sfah link` (MSBuild import) | csc in `dotnet build` of a linked git repository | restore, publish, run | from before this table |
 | asdf | nothing yet. A plugin could put the stand-in in its bin folder, as `_.path` does | everything | not built |
 | SDKMAN! | nothing: it has no .NET candidate, and `.sdkmanrc` pins JVM tools | everything | not built |
@@ -93,6 +93,12 @@ Use `nix develop -c dotnet build` and `nix develop -c dotnet test`.
 To remove it from a project, delete the lines above from its file. `sfah uninstall`
 deletes `~/.sfah`, so after it the `_.path` and `shellHook` lines point nowhere:
 remove them too, and tell the user.
+
+On Linux `dotnet build`, `test` and `restore` run on our own engines, builds only
+in a git repository. Whatever an engine does not know, stock `dotnet` does, with the same
+result. On macOS and Windows only the compiler is replaced. To see what served a
+command, set `SFAH_BUILD_LOG=<file>`. To compare with stock, put
+`SFAH_BUILD=off` before a command.
 
 ## Update
 

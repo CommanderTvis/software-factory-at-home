@@ -1,0 +1,436 @@
+//! Команды `dotnet build` и `dotnet test` через программу под именем dotnet: вывод и код выхода те же, что у настоящего dotnet,
+//! а собирает движок. Нужен `artifacts/dist` (`mise run build`).
+#![cfg(target_os = "linux")] // на других системах нет слежки за файлами, и быстрых путей у движка тоже нет
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use tempfile::TempDir;
+
+struct Bench {
+    temp: TempDir,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = Command::new(common::dist_program())
+            .arg("stop")
+            .env("SFAH_HOME", self.temp.path().join("sfah"))
+            .output();
+    }
+}
+
+/// Вывод без времени и порядка: проекты собираются одновременно, и порядок строк случаен и у самого MSBuild.
+fn lines(text: &str) -> Vec<String> {
+    let mut lines: Vec<_> = text
+        .lines()
+        .filter(|line| !line.contains("Time Elapsed") && !line.contains("Duration:"))
+        .map(str::to_owned)
+        .collect();
+    lines.sort();
+    lines
+}
+
+impl Bench {
+    fn new() -> Self {
+        let temp = tempfile::Builder::new()
+            .prefix("sfah front")
+            .tempdir()
+            .unwrap();
+        let bench = Self { temp };
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/sample");
+        let status = Command::new("cp")
+            .arg("-r")
+            .args([&sample, &bench.root()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        bench.write(
+            "global.json",
+            r#"{ "sdk": { "version": "11.0.100", "rollForward": "disable" } }"#,
+        );
+        fs::create_dir(bench.temp.path().join("front")).unwrap();
+        std::os::unix::fs::symlink(
+            common::dist_program(),
+            bench.temp.path().join("front/dotnet"),
+        )
+        .unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "-A"],
+            &[
+                "-c",
+                "user.name=x",
+                "-c",
+                "user.email=x@localhost",
+                "commit",
+                "-qm",
+                "sample",
+            ],
+        ] {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(bench.root())
+                .status();
+            assert!(status.unwrap().success());
+        }
+        bench
+    }
+
+    fn root(&self) -> PathBuf {
+        common::real(self.temp.path()).join("tree")
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        fs::write(self.root().join(file), text).unwrap();
+    }
+
+    fn log(&self) -> PathBuf {
+        self.temp.path().join("log.tsv")
+    }
+
+    /// Код выхода и вывод команды. `front`: через подмену.
+    fn run(&self, front: bool, cwd: &Path, args: &[&str]) -> (i32, String) {
+        let path = std::env::var("PATH").unwrap();
+        let path = if front {
+            format!("{}:{path}", self.temp.path().join("front").display())
+        } else {
+            path
+        };
+        let output = Command::new("sh")
+            .args(["-c", r#"exec dotnet "$@" 2>&1"#, "sh"])
+            .args(args)
+            .current_dir(cwd)
+            .env("PATH", path)
+            .env("SFAH_HOME", self.temp.path().join("sfah"))
+            .env("SFAH_BUILD_LOG", self.log())
+            .env("MSBUILDDISABLENODEREUSE", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        (output.status.code().unwrap(), text)
+    }
+
+    /// Обе команды говорят одно и то же. Возвращает строку журнала о сборке через подмену.
+    fn same(&self, args: &[&str]) -> String {
+        let (code, stock) = self.run(false, &self.root(), args);
+        let (served_code, served) = self.run(true, &self.root(), args);
+        assert_eq!(code, served_code, "{stock}\n---\n{served}");
+        assert_eq!(lines(&stock), lines(&served), "{args:?}");
+        self.last()
+    }
+
+    fn last(&self) -> String {
+        let log = fs::read_to_string(self.log()).unwrap();
+        log.lines().last().unwrap().to_owned()
+    }
+}
+
+#[test]
+fn the_engine_answers_like_dotnet() {
+    let bench = Bench::new();
+    // Первую сборку делают обе стороны с уже восстановленными пакетами: строки о восстановлении иначе разные.
+    assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
+    let first = bench.same(&["build"]);
+    assert!(first.contains("\tengine\t"), "{first}");
+    let again = bench.same(&["build"]);
+    assert!(again.ends_with("nothing changed"), "{again}");
+    let quiet = bench.same(&["build", "-v", "q", "--nologo"]);
+    assert!(quiet.ends_with("nothing changed"), "{quiet}");
+
+    // Ошибка в проекте, от которого не зависит никто: остальные собраны, и их строки остаются.
+    let program = fs::read_to_string(bench.root().join("App/Program.cs")).unwrap();
+    bench.write("App/Program.cs", &format!("{program}\nclass {{"));
+    let broken = bench.same(&["build"]);
+    assert!(broken.contains("\tengine\t"), "{broken}");
+    // И в том, от которого зависят остальные.
+    bench.write("App/Program.cs", &program);
+    let greeter = fs::read_to_string(bench.root().join("Core/Greeter.cs")).unwrap();
+    bench.write("Core/Greeter.cs", &format!("{greeter}\nclass {{"));
+    bench.same(&["build"]);
+    bench.write("Core/Greeter.cs", &greeter);
+    bench.same(&["build"]);
+}
+
+#[test]
+fn a_test_sees_the_edit_before_it() {
+    let bench = Bench::new();
+    let (code, text) = bench.run(true, &bench.root(), &["test"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+    let greeter = fs::read_to_string(bench.root().join("Core/Greeter.cs")).unwrap();
+    bench.write("Core/Greeter.cs", &greeter.replace("hello, ", "bye, "));
+    let (code, text) = bench.run(true, &bench.root(), &["test"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(text.contains("Failed!") && text.contains("bye, "), "{text}");
+    assert!(bench.last().contains("compiled 1"), "{}", bench.last());
+    bench.write("Core/Greeter.cs", &greeter);
+    let (code, text) = bench.run(true, &bench.root(), &["test", "--filter", "Greeter"]);
+    assert_eq!(code, 0, "{text}");
+}
+
+/// Что движок не умеет, делает MSBuild, и журнал называет причину.
+#[test]
+fn an_unsupported_option_goes_to_msbuild() {
+    let bench = Bench::new();
+    let (code, text) = bench.run(
+        true,
+        &bench.root(),
+        &["build", "App/App.csproj", "-o", "out"],
+    );
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.root().join("out/App.dll").is_file());
+    let line = bench.last();
+    assert!(
+        line.contains("\tsfah\t") && line.ends_with("does not support: -o"),
+        "{line}"
+    );
+}
+
+/// Путь соседнего worktree, который написал автор, остаётся как есть: и в исходнике, и в файле, который сборка только копирует.
+#[test]
+fn a_new_worktree_keeps_the_place_an_author_wrote() {
+    let bench = Bench::new();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <ItemGroup><None Include="place.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>"#,
+        ),
+    );
+    let build = |front: bool, root: &Path| {
+        let (code, text) = bench.run(front, root, &["build"]);
+        assert_eq!(code, 0, "{text}");
+        [
+            "Core/bin/Debug/net11.0/place.txt",
+            "Core/bin/Debug/net11.0/Core.dll",
+            "App/bin/Debug/net11.0/App.dll",
+        ]
+        .map(|file| fs::read(root.join(file)).unwrap())
+    };
+    for (name, written) in [
+        ("path", bench.root().display().to_string()),
+        ("nothing", String::new()),
+    ] {
+        bench.write("Core/place.txt", &written);
+        bench.write(
+            "Core/Place.cs",
+            &format!("[assembly: System.Reflection.AssemblyMetadata(\"Place\", \"{written}\")]\n"),
+        );
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", name]);
+        build(true, &bench.root());
+        let second = common::real(bench.temp.path()).join(name);
+        let place = second.display().to_string();
+        git(&["worktree", "add", "-q", "--detach", &place]);
+        let stock = build(false, &second);
+        git(&["worktree", "remove", "--force", &place]);
+        git(&["worktree", "add", "-q", "--detach", &place]);
+        assert!(build(true, &second) == stock, "{name}: {}", bench.last());
+    }
+}
+
+/// Агент в новом worktree собирает решение, а потом один проект с тестами. Обе сборки берут соседскую работу, хотя сосед после
+/// сборки решения собирал тот же проект и переписал часть файлов, а здесь общие результаты уже лежат.
+#[test]
+fn a_new_worktree_builds_the_solution_and_then_one_project() {
+    let bench = Bench::new();
+    // Пустую папку среди исходников создаёт сама сборка, а git о ней не знает. Путь в длинных строках атрибутов разрезан на части.
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <ItemGroup>
+    <AssemblyMetadata Include="Asset" Value="$(MSBuildProjectDirectory)/a/long/path/which/CodeDom/cuts/into/pieces/of/eighty/characters/asset.js" />
+  </ItemGroup>
+  <Target Name="Folder" AfterTargets="Build"><MakeDir Directories="$(MSBuildProjectDirectory)/content" /></Target>
+</Project>"#,
+        ),
+    );
+    // Эта строка попадает ещё и в описание версии, вне метаданных.
+    let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write(
+        "App/App.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyTrademarkAttribute"><_Parameter1>$(MSBuildProjectDirectory)/another/long/path/which/CodeDom/cuts/into/pieces/asset.js</_Parameter1></AssemblyAttribute>
+  </ItemGroup>
+</Project>"#,
+        ),
+    );
+    // Список файлов для сервера: в нём путь папки и хеш, в который этот путь входит. Самих файлов в нём нет: их время в каждом worktree своё.
+    fs::create_dir_all(bench.root().join("Pages/wwwroot")).unwrap();
+    bench.write("Pages/wwwroot/.gitkeep", "");
+    bench.write(
+        "Pages/Pages.csproj",
+        r#"<Project Sdk="Microsoft.NET.Sdk.Razor"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup><Content Remove="wwwroot/**" /></ItemGroup></Project>"#,
+    );
+    let solution = fs::read_to_string(bench.root().join("Sample.slnx")).unwrap();
+    bench.write(
+        "Sample.slnx",
+        &solution.replace(
+            "</Solution>",
+            "  <Project Path=\"Pages/Pages.csproj\" />\n</Solution>",
+        ),
+    );
+    let targets: [&[&str]; 2] = [&["build"], &["build", "Tests/Tests.csproj"]];
+    let build = |front: bool, root: &Path, args: &[&str]| {
+        let (code, text) = bench.run(front, root, args);
+        assert_eq!(code, 0, "{text}");
+    };
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(bench.root())
+            .status();
+        assert!(status.unwrap().success());
+    };
+    git(&["add", "-A"]);
+    git(&[
+        "-c",
+        "user.name=x",
+        "-c",
+        "user.email=x@localhost",
+        "commit",
+        "-qm",
+        "folder",
+    ]);
+    for args in targets {
+        build(true, &bench.root(), args);
+    }
+    // Память ResolveAssemblyReference могла остаться от любой из двух сборок.
+    fs::write(
+        bench
+            .root()
+            .join("Tests/obj/Debug/net11.0/Tests.csproj.AssemblyReference.cache"),
+        "another build",
+    )
+    .unwrap();
+    let second = common::real(bench.temp.path()).join("second");
+    let place = second.display().to_string();
+    let outputs = || {
+        [
+            "Core/bin/Debug/net11.0/Core.dll",
+            "App/bin/Debug/net11.0/App.dll",
+            "Tests/bin/Debug/net11.0/Core.dll",
+            "Tests/bin/Debug/net11.0/Tests.dll",
+            "Tests/bin/Debug/net11.0/Tests.pdb",
+            "Tests/bin/Debug/net11.0/Tests.deps.json",
+            "Tests/obj/Debug/net11.0/ref/Tests.dll",
+            "Tests/obj/Debug/net11.0/Tests.AssemblyInfo.cs",
+            "Pages/obj/Debug/net11.0/staticwebassets.build.json",
+            "Pages/obj/Debug/net11.0/staticwebassets.build.json.cache",
+        ]
+        .map(|file| (file, fs::read(second.join(file)).unwrap()))
+    };
+    let greeter = fs::read_to_string(bench.root().join("Core/Greeter.cs")).unwrap();
+    let edited = greeter.replace("hello, ", "bye, ");
+    assert_ne!(edited, greeter);
+    let mut answers = vec![];
+    for front in [false, true] {
+        git(&["worktree", "add", "-q", "--detach", &place]);
+        let mut seen = vec![];
+        for args in targets {
+            build(front, &second, args);
+            if front {
+                let line = bench.last();
+                assert!(line.contains("took the outputs of"), "{args:?}: {line}");
+            }
+            assert!(second.join("Core/content").is_dir());
+            seen.push(outputs());
+        }
+        fs::write(second.join("Core/Greeter.cs"), &edited).unwrap();
+        for args in targets {
+            build(front, &second, args);
+            seen.push(outputs());
+        }
+        answers.push(seen);
+        git(&["worktree", "remove", "--force", &place]);
+    }
+    for (step, (stock, ours)) in answers[0].iter().zip(&answers[1]).enumerate() {
+        for ((file, stock), (_, ours)) in stock.iter().zip(ours) {
+            assert!(stock == ours, "build {step}: {file} differs");
+        }
+    }
+}
+
+/// Восстановление нашим движком: тот же вывод, код выхода и файлы, что у `dotnet restore`.
+#[test]
+fn restore_answers_like_dotnet() {
+    let bench = Bench::new();
+    let time = |text: String| {
+        let mut lines: Vec<_> = text
+            .lines()
+            // Неудачное восстановление повторяет сам dotnet, и об этом сказано в stderr.
+            .filter(|line| !line.starts_with("Software Factory at Home:"))
+            .map(|line| line.split(" (in ").next().unwrap().to_owned())
+            .collect();
+        lines.sort();
+        lines
+    };
+    let clean = || {
+        for project in ["App", "Core", "Tests"] {
+            let _ = fs::remove_dir_all(bench.root().join(project).join("obj"));
+        }
+    };
+    let files = || {
+        [
+            "project.assets.json",
+            "project.nuget.cache",
+            "Tests.csproj.nuget.g.props",
+        ]
+        .map(|file| fs::read_to_string(bench.root().join("Tests/obj").join(file)).unwrap())
+    };
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    let with = |package: &str| {
+        project.replace(
+            "</Project>",
+            &format!(
+                "  <ItemGroup><PackageReference Include=\"{package}\" /></ItemGroup>\n</Project>"
+            ),
+        )
+    };
+    for (name, text) in [
+        ("as is", project.clone()),
+        ("a warning", with("Newtonsoft.Json\" Version=\"12.0.2")),
+        ("an error", with("Sfah.No.Such.Package\" Version=\"1.0.0")),
+    ] {
+        bench.write("Core/Core.csproj", &text);
+        for args in [&["restore"][..], &["restore", "Tests", "-v", "q"]] {
+            clean();
+            let mut stock = vec![];
+            let mut ours = vec![];
+            for (front, answers) in [(false, &mut stock), (true, &mut ours)] {
+                clean();
+                for _ in 0..2 {
+                    let (code, text) = bench.run(front, &bench.root(), args);
+                    answers.push((code, time(text), files()));
+                }
+            }
+            assert_eq!(stock, ours, "{name}: {args:?}");
+            let by = if name == "an error" {
+                "\tstock\t"
+            } else {
+                "\tengine\t"
+            };
+            let last = bench.last();
+            assert!(last.contains(by), "{last}");
+        }
+    }
+}

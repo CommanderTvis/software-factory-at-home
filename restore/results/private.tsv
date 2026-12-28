@@ -1,0 +1,9 @@
+case	stock	engine	result	asked_stock	asked_engine
+no password at all	failed	handed over	ok	0	0
+password in nuget.config	restored	restored	ok	0	0
+password in an environment variable	restored	restored	ok	0	0
+credential provider, a .NET tool	restored	restored	ok	1	1
+credential provider, a library run by dotnet	restored	restored	ok	1	1
+wrong password in nuget.config, right one from the provider	restored	restored	ok	1	1
+provider gives an old password first	restored	restored	ok	2	2
+provider does not know the feed	failed	handed over	ok	4	1

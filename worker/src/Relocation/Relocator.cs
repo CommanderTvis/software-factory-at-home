@@ -85,18 +85,19 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
             if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
                 throw new IOException($"{path} изменился во время чтения");
             var text = Encoding.UTF8.GetString(bytes);
-            var portable = place.IsMentionedIn(text) ? Digest(place.ToPortable(text)) : hash;
+            // Разрезанные строки сначала собираются целиком: иначе путь в них не найти.
+            var portable = MovedText.Mentions(text, place) ? Digest(place.ToPortable(Engine.CodeFragment.Values(text) is null ? text : Engine.CodeFragment.Replace(text, place.ToPortable)!)) : hash;
             _texts[path] = (hash, place, portable);
             return portable;
         }
         // Сборку другого проекта этого решения записал тот же воркер, и он знает, чем она отличается от такой же в другом worktree.
         if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || !place.Folders.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)))
             return hash;
-        if (_identities.TryGetValue(hash, out var identity))
-            return identity;
-        var file = IdentityPath(hash);
-        return File.Exists(file) ? _identities[hash] = File.ReadAllText(file) : hash;
+        return IdentityOf(hash);
     }
+
+    /// <summary>Что известно об этой сборке. Если ничего, она отличается от всех.</summary>
+    public string IdentityOf(string hash) => _identities.TryGetValue(hash, out var known) ? known : File.Exists(IdentityPath(hash)) ? _identities[hash] = File.ReadAllText(IdentityPath(hash)) : hash;
 
     public void Remember(string hash, string identity)
     {
@@ -386,7 +387,7 @@ internal sealed class Relocator(string directory, ResultCache results, PlaceFind
             {
                 var text = source.Tree.GetText();
                 var ids = source.Index >= 0 ? entry.Ids[source.Index] : [];
-                if (ids.Length == 0 && !place.IsMentionedIn(text.ToString()))
+                if (ids.Length == 0 && !MovedText.Mentions(text.ToString(), place))
                     return null;
                 return new MovedDocument(text.GetChecksum(), source.Index >= 0 || embedded.Contains(source.Tree.FilePath)
                     ? EmbeddedText.FromSource(source.Tree.FilePath, text).Blob : default, new MovedText(source.Tree, entry.Place, place, ids));

@@ -1,0 +1,19 @@
+[package]
+name = "sfah-trace"
+version = "0.1.0"
+edition = "2024"
+description = "Какие файлы трогает процесс: библиотека для LD_PRELOAD"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

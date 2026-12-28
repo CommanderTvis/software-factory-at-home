@@ -33,6 +33,7 @@ components:
     options:
       - {label: "sfah test — builds what the chosen tests need and runs them, without MSBuild where possible", value: test}
       - {label: "sfah check — type check without code generation, for when the agent only asks about types", value: check}
+      - {label: "The stand-in for dotnet — agents keep calling dotnet build, test and restore, and our engines do the work", value: front}
       - {label: "Replacing csc in the ordinary build — dotnet build and tests use the same daemon", value: csc}
       - {label: "sfah verify — comparison with the stock compiler, the basis of trust", value: verify}
       - {label: "MCP server — add it if agents without a terminal become a noticeable share", value: mcp}
@@ -57,7 +58,9 @@ components:
   - id: build_substitution
     component: ChoicePicker
     label: "How builds reach the daemon"
+    variant: multipleSelection
     options:
+      - {label: "The stand-in for dotnet, first in PATH where the project pins its SDK — takes the whole command, not only the compiler", value: front}
       - {label: "User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to", value: user_import}
       - {label: "Directory.Build.props in the repository — the setting is visible to the whole team and CI", value: repository_props}
       - {label: "Replacing csc.dll inside the SDK — also catches builds that ignore MSBuild properties", value: replace_csc}
@@ -130,10 +133,10 @@ dataModel:
   compilers: [roslyn, kotlin]
   daemon_topology: [supervisor]
   core_language: [rust]
-  entry_points: [test, check, csc, verify]
+  entry_points: [test, check, front, csc, verify]
   roslyn_integration: [own_build]
   project_inputs: [design_time]
-  build_substitution: [user_import]
+  build_substitution: [front, user_import]
   check_scope: [diagnostics, generators, settings]
   cache_key: [content]
   shared_cache: [metadata, syntax, symbols, results, settings]
@@ -173,10 +176,12 @@ Gradle projects get a drop-in replacement for Gradle: the same commands, build s
 ```mermaid
 flowchart LR
     agent["Agent: sfah test, sfah check"] --> daemon
-    msbuild["MSBuild: Csc task"] --> shim["sfah csc"] --> daemon
+    front["dotnet build, test, restore"] --> daemon
+    msbuild["Stock MSBuild: Csc task"] --> shim["sfah csc"] --> daemon
     daemon["Daemon: routing, queue, memory budget"]
     daemon --> w10["Roslyn worker, SDK 10"]
     daemon --> w11["Roslyn worker, SDK 11"]
+    w10 --> host["Engine host: MSBuild's evaluator and targets"]
     w10 --> c10[("Shared worker cache")]
     w11 --> c11[("Shared worker cache")]
 ```
@@ -212,10 +217,11 @@ Chosen: Rust, one binary for the CLI and the daemon — instant start and little
 Ways into the daemon: any of
 sfah test — builds what the chosen tests need and runs them, without MSBuild where possible,
 sfah check — type check without code generation, for when the agent only asks about types,
+The stand-in for dotnet — agents keep calling dotnet build, test and restore, and our engines do the work,
 Replacing csc in the ordinary build — dotnet build and tests use the same daemon,
 sfah verify — comparison with the stock compiler, the basis of trust,
 MCP server — add it if agents without a terminal become a noticeable share
-Chosen: sfah test — builds what the chosen tests need and runs them, without MSBuild where possible, sfah check — type check without code generation, for when the agent only asks about types, Replacing csc in the ordinary build — dotnet build and tests use the same daemon, sfah verify — comparison with the stock compiler, the basis of trust
+Chosen: sfah test — builds what the chosen tests need and runs them, without MSBuild where possible, sfah check — type check without code generation, for when the agent only asks about types, The stand-in for dotnet — agents keep calling dotnet build, test and restore, and our engines do the work, Replacing csc in the ordinary build — dotnet build and tests use the same daemon, sfah verify — comparison with the stock compiler, the basis of trust
 -->
 
 ## Roslyn
@@ -237,7 +243,7 @@ The price of this choice is carrying the patches over to every new SDK release. 
 > [!IMPORTANT]
 > Roslyn syntax trees are already immutable and share nodes. The memory per worktree copy goes mostly into symbols and binding, and source symbols are tied to their compilation.
 
-Compilation arguments come from MSBuild itself: `sfah check` runs a design-time build once, remembers the `csc` command line and asks again only after project files or the set of sources change.
+For a check, compilation arguments come from MSBuild itself: `sfah check` runs a design-time build once, remembers the `csc` command line and asks again only after project files or the set of sources change.
 
 <!-- A2UI object ref project_inputs
 
@@ -248,15 +254,26 @@ MSBuildWorkspace — a ready model of the solution and its projects
 Chosen: MSBuild design-time build — exact csc arguments without compiling
 -->
 
+## Building and restoring
+
+The goal is that no command an agent types starts stock MSBuild or NuGet. Under the name `dotnet`, `sfah` serves `build`, `test` and `restore` with its own engines and gives the output, the exit code and the files of the stock command.
+
+The build engine keeps MSBuild's own evaluator and targets, because project files, packages and their tasks must keep working. They run in a process that stays in memory, and only when they have to. During such a build the engine records every file that was read, looked for, listed or written. The next build does only what a change needs: nothing, a compilation and its copies, or taking over the outputs of another worktree. When the record does not say what a change affects, the targets run. When the engine itself refuses, stock `dotnet build` runs, and the reason is written down.
+
+The restore engine reads feeds, resolves the graph and writes the same files as `dotnet restore`. What it does not know goes to stock.
+
+A result counts only if it equals a clean stock build at the same path. The proof (`mise run engine:proof`, `mise run restore:measure`) compares real repositories, random edits in two worktrees, and plants bugs that it has to find. Both engines serve Linux only until the proof has passed on macOS and Windows; there the stand-in replaces only the compiler.
+
 `sfah link` connects one git repository with all its worktrees. The import that installs the replacement lives at user level, so repositories stay unchanged, and it applies only to projects of the connected repositories.
 
 <!-- A2UI object ref build_substitution
 
-How builds reach the daemon: choice between
+How builds reach the daemon: any of
+The stand-in for dotnet, first in PATH where the project pins its SDK — takes the whole command, not only the compiler,
 User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to,
 Directory.Build.props in the repository — the setting is visible to the whole team and CI,
 Replacing csc.dll inside the SDK — also catches builds that ignore MSBuild properties
-Chosen: User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to
+Chosen: The stand-in for dotnet, first in PATH where the project pins its SDK — takes the whole command, not only the compiler, User-level MSBuild import that sets the path to csc — a standard mechanism; the import itself checks which repository the project belongs to
 -->
 
 <!-- A2UI object ref check_scope

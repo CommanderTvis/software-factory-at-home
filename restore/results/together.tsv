@@ -1,0 +1,14 @@
+check	number	result
+projects restored alone	260	ok
+worktrees restored at once	8	ok
+graphs evaluated by MSBuild	1	ok
+packages needed	407	ok
+package downloads	407	ok
+worktrees with other files than alone	0	ok
+package files that differ	0	ok
+killed restores	20	ok
+packages found after the kills	6363	ok
+folders of unfinished packages after the kills	76	ok
+packages half unpacked	0	ok
+next restores with another result	0	ok
+folders left after the next restore	0	ok

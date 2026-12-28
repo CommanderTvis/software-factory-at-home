@@ -44,6 +44,10 @@ return Host.Script(() =>
         Host.Copy(Host.At("packaging/sample"), stock);
         File.Copy(Host.At("packaging/mise/mise.toml"), Path.Combine(served, "mise.toml"));
 
+        // Движок собирает только в репозитории git: без него не отличить исходник от результата прошлой сборки.
+        foreach (var tree in new[] { served, stock })
+            Substitute.Commit(tree);
+
         Probe.Run(miseHere, ["trust"], served, clean).Require();
         Probe.Run(miseHere, ["install"], served, clean, seconds: 900).Require();
         Probe.Run(miseHere, ["reshim"], served, clean).Require();
@@ -63,8 +67,8 @@ return Host.Script(() =>
             var added = Substitute.Trace(trace).Skip(before).ToList();
             if (added.Count == 0)
                 throw new Refusal($"{label}: команда не дошла до sfah, журнал не вырос\n{answer.Text}");
-            if (added.Any(line => line.Split('\t')[2] != "sfah"))
-                throw new Refusal($"{label}: сборка пошла стоковой: {string.Join(" | ", added)}");
+            if (added.Any(line => line.Split('\t')[2] != "engine"))
+                throw new Refusal($"{label}: собирал не движок: {string.Join(" | ", added)}");
             return answer;
         }
 

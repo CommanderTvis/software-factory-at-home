@@ -524,7 +524,7 @@ impl Daemon {
                 let _ = protocol::write(&mut stream, &Response::default());
                 self.exit()
             }
-            "check" | "compile" | "verify" | "stats" | "prepare" | "record" => {
+            "check" | "compile" | "verify" | "build" | "stats" | "prepare" | "record" => {
                 {
                     let mut life = lock(&self.life);
                     life.serving += 1;
@@ -614,7 +614,9 @@ impl Daemon {
         // Первый кадр уходит сразу: клиент узнаёт, что демон принял запрос.
         self.beat(stream, Stage::Queued)?;
         // `stats` ничего не компилирует: `sfah doctor` отвечает и тогда, когда все места заняты или память выше бюджета.
-        let ticket = (request.op != "stats").then(|| self.queue.enter(&request.root, kind));
+        // `build` места не занимает: его занимают компиляции, которые он вызовет, и ждать собственную сборку они не должны.
+        let ticket = (!matches!(request.op.as_str(), "stats" | "build"))
+            .then(|| self.queue.enter(&request.root, kind));
         while ticket.as_ref().is_some_and(|ticket| !ticket.wait(BEAT)) {
             self.beat(stream, Stage::Queued)?;
             let stall = self.limits.stall;
