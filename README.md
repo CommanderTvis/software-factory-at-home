@@ -75,7 +75,3 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 - Kotlin works for the type check of Kotlin/JVM modules in Gradle builds. Modules with Java, KSP, kapt, Android or Multiplatform are still checked by Gradle itself: correct, but slow. Of 96 popular Kotlin projects almost all contain one of these, so for most projects the gain is still to come. It will come from a drop-in replacement for Gradle that keeps your build scripts and plugins. Rust is being studied.
 
 TypeScript is not planned: its checkers are already light enough, except in very large projects ([measurements](docs/typescript.md)).
-
----
-
-Developing Software Factory at Home itself: [AGENTS.md](AGENTS.md). License: [PolyForm Shield 1.0.0](LICENSE.md).
