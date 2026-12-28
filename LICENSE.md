@@ -87,3 +87,15 @@ A **product** can be a good or service, or a combination of them.
 **Your licenses** are all the licenses granted to you for the software under these terms.
 
 **Use** means anything you do with the software requiring one of your licenses.
+
+---
+
+# Runtime Exception
+
+This is an additional permission from the licensor of Software Factory at Home. It is not part of the PolyForm Shield License 1.0.0 above.
+
+What you compile, check, build or publish with the software is yours. The licensor claims no rights in it, and the license above puts no conditions on it.
+
+If parts of the software, such as runtime code, stubs or generated code, end up in that output, you may use, change and distribute them as part of it on any terms you choose, for any purpose, also in a product that competes with the software. You do not have to give the notices above with them.
+
+This exception does not cover output that is itself the software, or a changed version of it, for example when you build the software from its sources. Third-party code keeps its own terms.
