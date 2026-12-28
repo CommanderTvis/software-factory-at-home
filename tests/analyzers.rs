@@ -163,23 +163,55 @@ fn planted_violations_are_reported_as_by_the_build() {
         has(&clean, &[], &["XX000", ": error "]);
 
         // Синтаксис, символ из другого файла, конец компиляции, анализатор SDK и стиль кода.
-        bench.edit(root, "Lib/Orders.cs", "public class Orders", "public class orders2;\n\npublic class Orders");
-        has(&bench.same_as_build(root), &["XX0001"], &["XX0002", "legacyRow"]);
-        bench.edit(root, "Lib/Store.cs", "public static int Save", "[Slow]\n    public static int Save");
-        has(&bench.same_as_build(root), &["Lib/Orders.cs", "XX0002"], &[]);
+        bench.edit(
+            root,
+            "Lib/Orders.cs",
+            "public class Orders",
+            "public class orders2;\n\npublic class Orders",
+        );
+        has(
+            &bench.same_as_build(root),
+            &["XX0001"],
+            &["XX0002", "legacyRow"],
+        );
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "public static int Save",
+            "[Slow]\n    public static int Save",
+        );
+        has(
+            &bench.same_as_build(root),
+            &["Lib/Orders.cs", "XX0002"],
+            &[],
+        );
         bench.edit(root, "Lib/Store.cs", "\"store\"", "\"orders\"");
         has(&bench.same_as_build(root), &["XX0003"], &[]);
         bench.edit(root, "Lib/Orders.cs", "public string Name()", "private int Twice(int v) => v * 2;\n\n    public int Four() => Twice(2);\n\n    public string Name()");
         has(&bench.same_as_build(root), &["CA1822"], &[]);
-        bench.edit(root, "App/Program.cs", "var orders = new Orders();", "var orders = new Orders();\nConsole.WriteLine(Store.Save(2));");
+        bench.edit(
+            root,
+            "App/Program.cs",
+            "var orders = new Orders();",
+            "var orders = new Orders();\nConsole.WriteLine(Store.Save(2));",
+        );
         has(&bench.same_as_build(root), &["App/Program.cs"], &[]);
 
         // Правка тела в файле без нарушений не теряет чужие.
         bench.edit(root, "Lib/Store.cs", "=> value;", "=> value + 0;");
-        has(&bench.same_as_build(root), &["XX0001", "XX0002", "XX0003", "CA1822"], &[]);
+        has(
+            &bench.same_as_build(root),
+            &["XX0001", "XX0002", "XX0003", "CA1822"],
+            &[],
+        );
 
         // #pragma и SuppressMessage из другого файла.
-        bench.edit(root, "Lib/Orders.cs", "public class orders2;", "#pragma warning disable XX0001\npublic class orders2;\n#pragma warning restore XX0001");
+        bench.edit(
+            root,
+            "Lib/Orders.cs",
+            "public class orders2;",
+            "#pragma warning disable XX0001\npublic class orders2;\n#pragma warning restore XX0001",
+        );
         has(&bench.same_as_build(root), &["XX0002"], &["XX0001"]);
         fs::write(
             root.join("Lib/Quiet.cs"),
@@ -189,12 +221,32 @@ fn planted_violations_are_reported_as_by_the_build() {
         has(&bench.same_as_build(root), &["XX0002"], &["XX0003"]);
 
         // После ошибки в Lib сборка не доходит до App, а проверка доходит, поэтому нарушение в App убрано.
-        bench.edit(root, "App/Program.cs", "\nConsole.WriteLine(Store.Save(2));", "");
+        bench.edit(
+            root,
+            "App/Program.cs",
+            "\nConsole.WriteLine(Store.Save(2));",
+            "",
+        );
         // Ошибка компилятора в теле не скрывает анализаторы, а в объявлении скрывает их, как у сборки.
-        bench.edit(root, "Lib/Orders.cs", "_count += value;", "_count += \"one\";");
+        bench.edit(
+            root,
+            "Lib/Orders.cs",
+            "_count += value;",
+            "_count += \"one\";",
+        );
         has(&bench.same_as_build(root), &["CS0029", "XX0002"], &[]);
-        bench.edit(root, "Lib/Orders.cs", "_count += \"one\";", "_count += value;");
-        bench.edit(root, "Lib/Orders.cs", "private int _count;", "private int _count;\n    private Missing? _missing;");
+        bench.edit(
+            root,
+            "Lib/Orders.cs",
+            "_count += \"one\";",
+            "_count += value;",
+        );
+        bench.edit(
+            root,
+            "Lib/Orders.cs",
+            "private int _count;",
+            "private int _count;\n    private Missing? _missing;",
+        );
         has(&bench.same_as_build(root), &["CS0246"], &["XX0002"]);
     });
 }
@@ -203,14 +255,34 @@ fn planted_violations_are_reported_as_by_the_build() {
 fn settings_and_analyzer_updates_change_the_answer() {
     Bench::each(|bench| {
         let root = &bench.root;
-        bench.edit(root, "Lib/Store.cs", "public static int Save", "[Slow]\n    public static int Save");
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "public static int Save",
+            "[Slow]\n    public static int Save",
+        );
         has(&bench.same_as_build(root), &["warning XX0002"], &[]);
 
-        bench.edit(root, ".editorconfig", "[*.cs]", "[*.cs]\ndotnet_diagnostic.XX0002.severity = error");
+        bench.edit(
+            root,
+            ".editorconfig",
+            "[*.cs]",
+            "[*.cs]\ndotnet_diagnostic.XX0002.severity = error",
+        );
         has(&bench.same_as_build(root), &["error XX0002"], &[]);
-        bench.edit(root, ".editorconfig", "XX0002.severity = error", "XX0002.severity = none");
+        bench.edit(
+            root,
+            ".editorconfig",
+            "XX0002.severity = error",
+            "XX0002.severity = none",
+        );
         has(&bench.same_as_build(root), &[], &["XX0002"]);
-        bench.edit(root, ".editorconfig", "dotnet_diagnostic.XX0002.severity = none\n", "");
+        bench.edit(
+            root,
+            ".editorconfig",
+            "dotnet_diagnostic.XX0002.severity = none\n",
+            "",
+        );
         has(&bench.same_as_build(root), &["warning XX0002"], &[]);
 
         bench.properties(root, "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>");
@@ -221,7 +293,12 @@ fn settings_and_analyzer_updates_change_the_answer() {
         has(&bench.same_as_build(root), &["warning XX0002"], &[]);
 
         // Новая версия анализатора: его сообщения лежат в ресурсах.
-        bench.edit(root, "Rules/Messages.resx", "'{0}' is slow", "'{0}' is very slow");
+        bench.edit(
+            root,
+            "Rules/Messages.resx",
+            "'{0}' is slow",
+            "'{0}' is very slow",
+        );
         has(&bench.same_as_build(root), &["is very slow"], &[]);
     });
 }
@@ -230,13 +307,23 @@ fn settings_and_analyzer_updates_change_the_answer() {
 fn another_worktree_gets_its_own_answer() {
     Bench::each(|bench| {
         let root = &bench.root;
-        bench.edit(root, "Lib/Store.cs", "public static int Save", "[Slow]\n    public static int Save");
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "public static int Save",
+            "[Slow]\n    public static int Save",
+        );
         has(&bench.same_as_build(root), &["XX0002"], &[]);
 
         let second = root.with_file_name("second");
         bench.create(&second);
         has(&bench.same_as_build(&second), &[], &["XX0002"]);
-        bench.edit(&second, "Lib/Orders.cs", "public class Orders", "public class second;\n\npublic class Orders");
+        bench.edit(
+            &second,
+            "Lib/Orders.cs",
+            "public class Orders",
+            "public class second;\n\npublic class Orders",
+        );
         has(&bench.same_as_build(&second), &["XX0001"], &["XX0002"]);
         has(&bench.same_as_build(root), &["XX0002"], &["XX0001"]);
     });

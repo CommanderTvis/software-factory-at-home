@@ -573,7 +573,20 @@ fn unchanged_reference_assembly_stops_the_check() {
 }
 
 fn send(endpoint: &Path, message: &Value) -> Value {
-    let mut stream = UnixStream::connect(endpoint).unwrap();
+    // Файл сокета появляется раньше, чем воркер начинает слушать: подключение в этот промежуток отклоняется.
+    let started = Instant::now();
+    let mut stream = loop {
+        match UnixStream::connect(endpoint) {
+            Ok(stream) => break stream,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ConnectionRefused
+                    && started.elapsed() < Duration::from_secs(20) =>
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => panic!("{}: {error}", endpoint.display()),
+        }
+    };
     let body = serde_json::to_vec(message).unwrap();
     let length = u32::try_from(body.len()).unwrap().to_le_bytes();
     std::io::Write::write_all(&mut stream, &[&length[..], &body].concat()).unwrap();

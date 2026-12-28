@@ -65,7 +65,10 @@ jobs:
             local files=(sfah-nightly-*.tar.gz sfah-nightly-*.zip SHA256SUMS install.sh "$RUNNER_TEMP/filled/skill.tar.gz")
             if gh release view "$tag" > /dev/null 2>&1; then
               gh release upload "$tag" "${files[@]}" --clobber
-              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+              # Токен сборки не двигает тег на коммит, если в master с тех пор изменились workflow. Файлы уже новые,
+              # а коммит назван в описании, поэтому старое место тега не отменяет релиз.
+              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true > /dev/null ||
+                echo "::warning::тег $tag остался на прежнем коммите"
               gh release edit "$tag" --prerelease --latest=false --title "Nightly $day" --notes "$notes"
             else
               gh release create "$tag" "${files[@]}" --prerelease --latest=false --target "$GITHUB_SHA" --title "Nightly $day" --notes "$notes"
