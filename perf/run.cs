@@ -125,7 +125,6 @@ return Host.Script(() =>
     var planned = measured.ToDictionary(pair => pair.Key, pair => pair.Value.Max(g => Math.Min(quick ? 3 : int.MaxValue, Math.Min(cap, g.Runs))));
     var failed = new HashSet<string>();
     var rounds = planned.Values.Max();
-    var consecutive = 0;
     // Прогоны измерений всех гарантий, которые ещё не вошли в круг, порядок — случайный по числу seed.
     var passportCommand = $"mise run perf -- {string.Join(' ', args)}".TrimEnd();
     var details = new List<(string, string)> { ("machine", id), ("seed", seed.ToString(CultureInfo.InvariantCulture)), ("time limit", $"{limit.TotalHours:0.##} h"), ("baseline", isBaseline ? "yes" : "no"), ("quick", quick ? "yes" : "no"), ("guarantees", string.Join(", ", selected.Select(g => g.Name))) };
@@ -141,14 +140,17 @@ return Host.Script(() =>
             .ToList();
         if (items.Count == 0)
             continue;
-        if (!Calibrate(baseline, lab, work, calibrationFile, "between", round, other))
+        // Между кругами: до пяти заходов с паузой. Круг не пропускается: без него в данных была бы дыра.
+        // Если все пять вне допуска, замер останавливается; повтор той же командой продолжит с этого круга.
+        var ready = false;
+        for (var attempt = 1; attempt <= 5 && !ready; attempt++)
         {
-            consecutive++;
-            if (consecutive >= 3)
-                throw new Refusal("три калибровки подряд вне допуска: замер остановлен, см. perf/results");
-            continue;
+            ready = Calibrate(baseline, lab, work, calibrationFile, "between", round, other);
+            if (!ready && attempt < 5)
+                Thread.Sleep(TimeSpan.FromSeconds(30));
         }
-        consecutive = 0;
+        if (!ready)
+            throw new Refusal($"калибровка перед кругом {round} вне допуска пять раз подряд: замер остановлен, повторите ту же команду");
         foreach (var measure in items)
         {
             var g = representative[measure];
