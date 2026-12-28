@@ -155,6 +155,19 @@ static void PlantedChecks(List<string> report, List<string> failures)
     var control = Compare.Regress(Compare.PairedLogs(controlA, controlB, r => r.Seconds));
     report.Add($"  контроль: одна версия против себя — {Describe(control)}");
     lines.Add($"control\tno regression\t{(control.Regressed ? "regression" : "none")}\t{Describe(control)}");
+    // Ещё девять пар одной версии против себя: ложные регрессии должны встречаться редко, около одной из двадцати пар.
+    var falseAlarms = 0;
+    for (var k = 1; k <= 9; k++)
+    {
+        var (ca, cb) = Pair(clean, Home($"control-{k}-a"), Plant("clean"), Home($"control-{k}-b"), time, rounds, baseline);
+        var repeat = Compare.Regress(Compare.PairedLogs(ca, cb, r => r.Seconds));
+        if (repeat.Regressed)
+            falseAlarms++;
+        lines.Add($"control-{k}\tno regression\t{(repeat.Regressed ? "regression" : "none")}\t{Describe(repeat)}");
+    }
+    report.Add($"  контроль, ещё девять пар одной версии против себя: ложных регрессий {falseAlarms} из 9");
+    if (falseAlarms > 3)
+        failures.Add($"контроль: {falseAlarms} ложных регрессий из 9 пар одной версии");
     if (control.Regressed)
         failures.Add("контроль: одна версия против себя показала регрессию");
 
