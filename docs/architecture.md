@@ -231,7 +231,7 @@ The engine is assembled under `~/.sfah/gradle-dists` on first use. The files com
 Four kinds of work are not repeated:
 
 - The configuration cache is taken from another worktree after a proof. The same build is configured in two folders with different names; if the entries are equal after the paths are replaced, the entry is good for any folder. What the build scripts read is part of its key.
-- The outputs of a task come from the store when a neighbour ran it with the same inputs. For a task that Gradle's own build cache does not take, they are given out only after two worktrees have made the same bytes.
+- The outputs of a task come from the store when a neighbour ran it with the same inputs. If its inputs name a path of the worktree, they are given out only after two worktrees have made the same bytes. Two kinds of tasks always run, as in stock Gradle: checks (tests, `Exec`, `JavaExec` and verification tasks of plugins), because their result depends on the clock, the network or files that nobody declared, and tasks whose author does not promise that the declared inputs are complete.
 - A Kotlin, KSP, kapt or Java task that has to run starts from the nearest finished state, whichever worktree made it. [gradle/engine/kotlin/README.md](../gradle/engine/kotlin/README.md) says where such a state is refused.
 - A test process that has already loaded the class path waits for the next run. When tests are chosen by a pattern, classes that provably contain none of them are not sent to it.
 

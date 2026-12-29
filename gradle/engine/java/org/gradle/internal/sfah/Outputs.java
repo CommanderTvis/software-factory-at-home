@@ -62,7 +62,7 @@ final class Outputs {
     }
 
     /**
-     * @param sure одного выполнения довольно: автор описал входы, и путей worktree среди них нет. Иначе итог годится соседям, только если
+     * @param sure одного выполнения довольно: путей worktree среди входов нет. Иначе итог годится соседям, только если
      * в другом worktree вышел такой же.
      */
     record Key(HashCode hash, boolean sure, Repository repository) {

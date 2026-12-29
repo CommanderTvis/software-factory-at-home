@@ -13,6 +13,7 @@
 #:include ../../scripts/lib/Options.cs
 #:include kotlin/lib/Edits.cs
 
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -179,6 +180,7 @@ internal sealed partial class Series : IDisposable
         {
             Host.Delete(Path.Combine(user, "caches", "build-cache-1"));
             Directory.CreateDirectory(user);
+            File.Delete(Path.Combine(user, "sfah-checks.txt"));
             File.Copy(Path.Combine(Runner.UserHome, "gradle.properties"), Path.Combine(user, "gradle.properties"), true);
         }
         // Своё /tmp и свои папки демона Kotlin: иначе сборки двух миров встретились бы в одном процессе.
@@ -264,10 +266,42 @@ internal sealed partial class Series : IDisposable
     private string[] Arguments(string[] tasks, bool stock) =>
         // Проекты бывают настроены отправлять отчёт о каждой сборке на gradle.com: сверка наружу ничего не посылает.
         ["--console=plain", "--parallel", "--no-scan", .. stock ? ["--no-build-cache", "-Dorg.gradle.vfs.watch=false"] : (string[])["--build-cache"], .. subject.ConfigurationCache ? ["--configuration-cache"] : (string[])[],
-            "-I", Host.At("gradle/engine/gradle/repositories.init.gradle"), .. tasks];
+            "-I", Host.At("gradle/engine/gradle/repositories.init.gradle"), "-I", Host.At("gradle/engine/gradle/checks.init.gradle"), .. tasks];
 
-    /// <summary>Причины, по которым установка с образом GraalVM запускала JVM. Установка без образа их не пишет.</summary>
-    public string[] OnJvm() => Lines("jvm.log");
+    /// <summary>
+    /// Проверки, итог которых движок положил на свою полку для соседей. Чистая сборка стока такого не покажет: пока необъявленный вход у всех
+    /// один, невыполненный тест неотличим от выполненного.
+    /// </summary>
+    private IEnumerable<string> SharedChecks()
+    {
+        var list = Path.Combine(userHome, "sfah-checks.txt");
+        if (!Directory.Exists(home) || !File.Exists(list))
+            yield break;
+        var checks = File.ReadLines(list).ToHashSet();
+        foreach (var index in Directory.EnumerateFiles(home, "index", SearchOption.AllDirectories).Where(f => f.Contains("/outputs/", StringComparison.Ordinal)))
+        {
+            string task;
+            try
+            {
+                // Начало описания (Pack.write): число строк, затем сборка, время и задача.
+                using var reader = new BinaryReader(File.OpenRead(index));
+                string Text() => Encoding.UTF8.GetString(reader.ReadBytes(BinaryPrimitives.ReverseEndianness(reader.ReadUInt16())));
+                reader.ReadInt32();
+                (_, _) = (Text(), Text());
+                task = Text();
+            }
+            // Полку чистят и заполняют в фоне.
+            catch (IOException)
+            {
+                continue;
+            }
+            if (checks.Contains(task))
+                yield return $"{task} is a check, and its result is shared between worktrees";
+        }
+    }
+
+    /// <summary>Причины, по которым установка с образом GraalVM запускала JVM.</summary>
+    public string[] OnJvm() => File.Exists(Path.Combine(engine, "bin", "gradle-native")) ? Lines("jvm.log") : [];
 
     /// <summary>Компиляторы и тесты, которые образ запустил на JVM: своего исполняемого файла у них нет.</summary>
     public string[] Programs() => Lines("programs.log");
@@ -490,6 +524,7 @@ internal sealed partial class Series : IDisposable
         if (string.Join('|', ours.Failures) is var failures && failures != string.Join('|', stock.Failures))
             differences.Add($"failure [{failures}], stock [{string.Join('|', stock.Failures)}]");
         differences.AddRange(Tasks(ours, stock));
+        differences.AddRange(SharedChecks().Distinct());
                 if (stock.Exit == 0 && ours.Exit == 0)
         {
             var (one, two) = (Files(At(place)), Files(Path.Combine(copy, place)));
@@ -953,6 +988,22 @@ internal sealed partial class Series
                 Host.Delete(Path.Combine(At("feature"), build));
             yield return Check("feature", "the outputs are deleted" + time, all);
         }
+        // Файл вне проекта, о котором никто не объявил. Два worktree дали один итог, затем файл меняется: третий обязан проверить сам.
+        foreach (var place in Places)
+            Host.Delete(Path.Combine(At(place), "app/build"));
+        var outside = Path.Combine(folder, "outside.txt");
+        File.WriteAllText(outside, "one\n");
+        yield return Check("feature", "checks that read a file outside", [":app:outside"]);
+        yield return Check("fix-2", "checks that read a file outside, a neighbour ran them", [":app:outside"]);
+        Settle(60);
+        File.WriteAllText(outside, "two\n");
+        yield return Check("main", "the file outside has changed, two neighbours ran the checks", [":app:outside"]);
+        // Без кэша сборки сток выполнил бы их и после удаления итогов.
+        File.WriteAllText(outside, "three\n");
+        Host.Delete(Path.Combine(At("main"), "app/build"));
+        yield return Check("main", "the same without a build cache", [":app:outside", "--no-build-cache"]);
+        foreach (var place in Places)
+            Host.Delete(Path.Combine(At(place), "app/build"));
         yield return Check("feature", "a task that does not exist", ["nothing"]);
         yield return Check("feature", "an option that does not exist", ["--nothing"]);
     }

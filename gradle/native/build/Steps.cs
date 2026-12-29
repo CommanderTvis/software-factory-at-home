@@ -196,6 +196,8 @@ internal static class Build
         Directory.CreateSymbolicLink(Path.Combine(Image, "programs"), ProgramsFolder);
         Compile(Path.Combine(Image, "bin", "gradle-native"), "org.gradle.launcher.NativeMain", [.. jars, feature], ClassList, quick,
         [
+            // Старые версии компилятора Kotlin несут настройки JLine, а файлов, на которые те ссылаются, в перепакованном jar нет.
+            "--exclude-config", @".*kotlin-compiler-embeddable.*\.jar", "META-INF/native-image/.*",
             .. symbols ? ["-H:-DeleteLocalSymbols", "-H:+PreserveFramePointer", "--enable-monitoring=heapdump"] : Array.Empty<string>(),
             "--features=GradleFeature", "--initialize-at-build-time=HomeHook,ServicesHook",
             .. Opens.Select(o => $"--add-opens={o}=ALL-UNNAMED"), "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",

@@ -29,7 +29,7 @@ tasks.register('where', Where) {
     output = layout.buildDirectory.file('where/path.txt')
 }
 tasks.register('place', Place) {
-    names = file('names.txt')
+    folder = rootDir.path
     output = layout.buildDirectory.file('place/name.txt')
 }
 tasks.register('itself', Itself) {
@@ -47,7 +47,40 @@ if (providers.gradleProperty('folder').present) {
     tasks.named('jar') { manifest { attributes 'Folder': rootDir.name } }
 }
 
+// Checks that read a file outside the project. Each has to run in every worktree.
+tasks.register('outsideTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/Outside*'
+    // The key of the build cache differs between worktrees, so stock runs it too.
+    systemProperty 'folder', rootDir.path
+    testLogging { showStandardStreams = true }
+}
+tasks.register('outsideJava', JavaExec) {
+    classpath = sourceSets.main.output
+    mainClass = 'app.Look'
+    args 'build/outside-java.txt'
+    outputs.file('build/outside-java.txt')
+}
+tasks.register('outsideExec', Exec) {
+    inputs.file('names.txt').withPathSensitivity(PathSensitivity.NONE)
+    commandLine 'sh', '-c', 'cat ../../outside.txt > build/outside-exec.txt'
+    outputs.file('build/outside-exec.txt')
+}
+tasks.register('outsideScript') {
+    def (from, into) = [file('../../outside.txt'), file('build/outside-script.txt')]
+    inputs.file('names.txt').withPathSensitivity(PathSensitivity.NONE)
+    outputs.file(into)
+    doLast { into.text = from.text }
+}
+tasks.register('outsideSmoke', Smoke) {
+    folder = rootDir.path
+    output = layout.buildDirectory.file('outside-smoke.txt')
+}
+tasks.register('outside') { dependsOn 'outsideTest', 'outsideJava', 'outsideExec', 'outsideScript', 'outsideSmoke' }
+
 test {
+    exclude '**/Outside*'
     jacoco.enabled = providers.gradleProperty('coverage').present
     testLogging { showStandardStreams = true }
 }

@@ -1466,7 +1466,7 @@ index fcdbe41dd9440af32c9929546fc0a6e693220e82..d485f4f013bddf2223867200c82f723a
              new SkipUpToDateStep<>(
              new StoreExecutionStateStep<>(
              new BuildCacheStep<>(buildCacheController, deleter, fileSystemAccess, outputChangeListener,
-+            new NeighbourStep<>(buildId.asString(), fileSystem, streamHasher, stringInterner, deleter, fileSystemAccess, outputChangeListener, buildOutputCleanupRegistry::isOutputOwnedByBuild,
++            new NeighbourStep<>(buildId.asString(), fileSystem, streamHasher, stringInterner, deleter, fileSystemAccess, outputChangeListener,
 +            new BaseStep<>(buildId.asString(), fileSystem, streamHasher, stringInterner, deleter, fileSystemAccess, outputChangeListener,
              new ResolveInputChangesStep<>(
              new CaptureOutputsAfterExecutionStep<>(buildOperationRunner, buildId, outputSnapshotter, new OverlappingOutputsFilter(),

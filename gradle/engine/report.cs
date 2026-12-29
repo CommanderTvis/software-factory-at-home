@@ -127,7 +127,7 @@ internal static class Page
         Line();
         Line("## Nothing changed");
         Line();
-        Line($"The bar is 5 s for the whole command, whatever the size of the project. The largest project here is first. \"New worktree\" is another worktree with the same files, never built.");
+        Line($"The bar is 5 s for the whole command, whatever the size of the project. The largest project here is first. \"New worktree\" is another worktree with the same files, never built. Both sides run with Gradle's own build cache on, so with the outputs deleted and in a new worktree the test itself does not run: its result comes from that cache, with stock Gradle and with ours. In all tables with an edit the tests run.");
         Line();
         Measured[] ordered = [largest, .. all.Where(m => m != largest)];
         Measured[] hitOnly = [.. Project.All().Where(p => p.Tasks.Length == 0 && p.HitTasks.Length > 0).Select(p => new Measured(p)).Where(m => m.Exists)];
@@ -261,7 +261,8 @@ internal static class Notes
         - The command is a small native program. It sends the build to the running Gradle process over a local socket. It uses a protocol of its own, not that of stock Gradle's client, because that one is made of serialized Java objects. The first build of a process and unusual cases go through stock Gradle's client.
         - One process builds for all worktrees, one build after another. A second process starts only for other JVM settings or for a build that is started by a build. If less than 4 GB is free, builds of different processes wait for each other, at most 60 s.
         - A configuration (what Gradle remembers after running the build scripts) is stored without the folder's path. Before a neighbour may use it, two copies of the worktree in different folders are configured, and their results have to be equal except for the path. Everything the build scripts read is checked again at every use.
-        - An output is taken from a neighbour when all inputs are equal. This includes tasks that Gradle does not cache on its own, if the task declares its inputs and outputs. A task that was not declared cacheable has to give the same bytes twice, in two folders. An output that contains the path of its worktree is never shared.
+        - An output is taken from a neighbour when all inputs are equal and the author of the task promises that the declared inputs are complete: the task is cacheable, or it is only not worth caching. If an input contains the path of the worktree, the task has to give the same bytes twice, in two folders. An output that contains the path of its worktree is never shared.
+        - Tests, `Exec`, `JavaExec` and verification tasks of plugins never take a result from a neighbour, because they can depend on the clock, the network or files that nobody declared. A test is skipped only where stock Gradle skips it: its inputs have not changed in this worktree, or the user has switched on Gradle's own build cache and it has the result.
         - A process for the next tests starts in advance and waits with Gradle's own classes loaded. It is used only if command, environment and every file on its class path are the same as when it started. A process never runs tests twice.
 
 
@@ -290,8 +291,8 @@ internal static class Notes
         var later = rows.Where(r => r["step"] != "1").ToArray();
         return "## What is still left to stock Gradle\n\n" +
             $"- Configuring: {later.Count(r => r["configuration"] == "calculated")} of {later.Length} steps after the first one ran the build scripts, because one of them had changed, because the project does not support the configuration cache, or because the proof had failed or was not finished. A proof fails, for example, when a script writes a time, a random number or the name of its folder into the configuration.\n" +
-            "- Tasks that declare no inputs or outputs, or that say themselves that they must not be cached: they run in every worktree.\n" +
-            "- Projects that switch the build cache off get no outputs from neighbours.\n" +
+            "- Tests and other checks, tasks that declare no inputs or outputs, and tasks that do not promise complete inputs: they run in every worktree.\n" +
+            "- Builds without Gradle's build cache, which is Gradle's default, get no outputs of tasks from neighbours. Compilers still start from the nearest state.\n" +
             "- Tests with a Java agent other than JaCoCo's start a new process, and so does the first test run after another module's jar has changed while JaCoCo is on.\n" +
             "- Folders whose path has characters outside `A-Z a-z 0-9 / . _ ~ + -` do not share configurations.\n" +
             $"- Projects pinned to a Gradle version that is not covered are built by their own Gradle, and the command says so. Covered are all releases of {string.Join(", ", Pins.Versions.Select(v => string.Join('.', v.Key.Split('.')[..2])).Distinct().OrderBy(v => Version.Parse(v)))}.\n\n";

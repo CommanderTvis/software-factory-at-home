@@ -14,7 +14,6 @@ import org.gradle.internal.execution.steps.CachingContext;
 import org.gradle.internal.execution.steps.PreviousExecutionContext;
 import org.gradle.internal.execution.steps.Step;
 import org.gradle.internal.file.Deleter;
-import org.gradle.internal.hash.HashCode;
 import org.gradle.internal.hash.StreamHasher;
 import org.gradle.internal.nativeintegration.filesystem.FileSystem;
 import org.gradle.internal.snapshot.FileSystemSnapshot;
@@ -28,15 +27,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 
 /**
  * Берёт итог задачи у соседнего worktree, когда кэш сборки стока ответа не дал: либо задача кэш не использует, либо её ключ содержит путь
- * к папке. Имён задач и плагинов здесь нет: решает то, что задача о себе объявила, а где объявлено мало — совпадение всего worktree и тот же
- * итог в другой папке.
+ * к папке. Имён задач и плагинов здесь нет: решает то, что задача о себе объявила. Автор, который не обещал, что описал все входы, мог прочесть
+ * часы, сеть или файл вне worktree, поэтому такая задача выполняется всегда, как в стоке. Проверки ({@link Checks}) выполняются тоже всегда:
+ * невыполненный тест не должен выглядеть пройденным.
  */
 public final class NeighbourStep<C extends PreviousExecutionContext & CachingContext> implements Step<C, AfterExecutionResult> {
     private static final Logger LOGGER = LoggerFactory.getLogger(NeighbourStep.class);
@@ -45,20 +42,17 @@ public final class NeighbourStep<C extends PreviousExecutionContext & CachingCon
     private final Deleter deleter;
     private final FileSystemAccess files;
     private final OutputChangeListener changes;
-    private final Predicate<File> made;
     private final Step<? super C, ? extends AfterExecutionResult> delegate;
-    private final Map<File, Optional<HashCode>> worlds = new ConcurrentHashMap<>();
 
     public NeighbourStep(
         String build, FileSystem fileSystem, StreamHasher streamHasher, StringInterner strings,
-        Deleter deleter, FileSystemAccess files, OutputChangeListener changes, Predicate<File> made,
+        Deleter deleter, FileSystemAccess files, OutputChangeListener changes,
         Step<? super C, ? extends AfterExecutionResult> delegate
     ) {
         outputs = new Outputs(new Pack(fileSystem, streamHasher, strings, deleter), build);
         this.deleter = deleter;
         this.files = files;
         this.changes = changes;
-        this.made = made;
         this.delegate = delegate;
     }
 
@@ -117,6 +111,10 @@ public final class NeighbourStep<C extends PreviousExecutionContext & CachingCon
         if (before.isEmpty() || context.getNonIncrementalReason().isPresent() || Contexts.overlaps(context).isPresent()) {
             return null;
         }
+        if (Checks.isCheck(work)) {
+            LOGGER.info("sfah: {} checks the project, so it runs here", work.getDisplayName());
+            return null;
+        }
         boolean cacheable = state.whenEnabled().isPresent();
         Reuse reuse = null;
         if (!cacheable) {
@@ -134,7 +132,11 @@ public final class NeighbourStep<C extends PreviousExecutionContext & CachingCon
         Paths paths = new Paths(repository.folder().toString());
         RelocatingHasher hasher = new RelocatingHasher(paths);
         hash(hasher, before.get(), paths);
-        boolean promised = cacheable || reuse.isPromised() && !hasForeignActions(before.get());
+        boolean promised = (cacheable || reuse.isPromised()) && !hasForeignActions(before.get());
+        if (!promised) {
+            LOGGER.info("sfah: {} does not promise that its inputs are complete, so it runs here", work.getDisplayName());
+            return null;
+        }
         if (!paths.obstacles().isEmpty()) {
             LOGGER.info("sfah: the outputs of {} stay in this worktree: {}", work.getDisplayName(), paths.obstacles());
             return null;
@@ -142,14 +144,7 @@ public final class NeighbourStep<C extends PreviousExecutionContext & CachingCon
         if (cacheable && !hasher.moved) {
             return null;
         }
-        if (!promised) {
-            Optional<HashCode> world = worlds.computeIfAbsent(repository.folder().toFile(), folder -> world(repository, paths));
-            if (world.isEmpty()) {
-                return null;
-            }
-            hasher.putHash(world.get());
-        }
-        return new Outputs.Key(hasher.hash(), promised && !hasher.moved, repository);
+        return new Outputs.Key(hasher.hash(), !hasher.moved, repository);
     }
 
     /** @return null, если итоги ложатся не в worktree. */
@@ -169,14 +164,6 @@ public final class NeighbourStep<C extends PreviousExecutionContext & CachingCon
             }
         }
         return repository;
-    }
-
-    private Optional<HashCode> world(Repository repository, Paths paths) {
-        try {
-            return Optional.ofNullable(World.of(repository, paths, made));
-        } catch (IOException e) {
-            return Optional.empty();
-        }
     }
 
     /** Тот же состав, что у ключа кэша в стоке, но без путей worktree. */

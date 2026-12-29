@@ -6,6 +6,8 @@ import org.graalvm.nativeimage.hosted.RuntimeReflection;
 
 import java.lang.reflect.Field;
 import java.nio.file.spi.FileSystemProvider;
+import java.security.Provider;
+import java.security.Security;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -16,6 +18,19 @@ public final class GradleFeature extends RecordedClasses {
     public void afterRegistration(AfterRegistrationAccess access) {
         // Раньше, чем VM поставит свой хук, который читает java.class.path: они идут в порядке записи.
         RuntimeSupport.getRuntimeSupport().addStartupHook(new HomeHook());
+        leaveOutSecurityProviders(access.getApplicationClassLoader());
+    }
+
+    /**
+     * Когда сборщик перечисляет файловые системы, создаётся клиент sshd из jar Gradle и регистрирует BouncyCastle во всём процессе.
+     * В образе такого поставщика быть не должно: Gradle добавляет его сам, когда проверяет подписи.
+     */
+    private static void leaveOutSecurityProviders(ClassLoader application) {
+        for (Provider provider : Security.getProviders()) {
+            if (provider.getClass().getClassLoader() == application) {
+                Security.removeProvider(provider.getName());
+            }
+        }
     }
 
     @Override

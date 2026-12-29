@@ -15340,6 +15340,7 @@ org.gradle.internal.sfah.Bases
 org.gradle.internal.sfah.Bases$1Old
 org.gradle.internal.sfah.Bases$Found
 org.gradle.internal.sfah.Bases$Shape
+org.gradle.internal.sfah.Checks
 org.gradle.internal.sfah.ClientJvm
 org.gradle.internal.sfah.Compilers
 org.gradle.internal.sfah.Composition
@@ -15407,7 +15408,6 @@ org.gradle.internal.sfah.Works
 org.gradle.internal.sfah.Works$1
 org.gradle.internal.sfah.Works$2
 org.gradle.internal.sfah.Works$Places
-org.gradle.internal.sfah.World
 org.gradle.internal.sfah.configuration.Hash
 org.gradle.internal.sfah.configuration.RelocatingDecoder
 org.gradle.internal.sfah.configuration.RelocatingEncoder

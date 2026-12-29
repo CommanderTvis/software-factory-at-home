@@ -17,10 +17,16 @@
     "from": "if (names.size() < 2) {",
     "to": "if (names.isEmpty()) {"
   },
-  "blind-to-environment": {
-    "what": "environment variables are left out of the key",
-    "file": "gradle/engine/java/org/gradle/internal/sfah/World.java",
-    "from": "if (!SHELL.contains(variable.getKey())) {",
+  "unpromised-tasks": {
+    "what": "a program or a script that nobody described completely is not run, a neighbour's result is taken",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/NeighbourStep.java",
+    "from": "        if (!promised) {",
+    "to": "        hasher.moved |= !promised;\n        if (false) {"
+  },
+  "checks-not-run": {
+    "what": "a test or a check of a plugin is not run, a neighbour's result is taken",
+    "file": "gradle/engine/java/org/gradle/internal/sfah/NeighbourStep.java",
+    "from": "if (Checks.isCheck(work)) {",
     "to": "if (false) {"
   },
   "lost-mode": {

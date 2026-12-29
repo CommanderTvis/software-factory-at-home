@@ -36,7 +36,7 @@ The patches to Gradle are those of the engine, in `../engine/patches`; there is 
 
 ## Gradle versions covered
 
-Built and tested: 9.9.4. The patches of 9.1 to 9.8 contain the same changes and compile, but no executable of these versions has been built yet. The executable contains Java 25, and Gradle runs on Java 25 only from 9.1 on, so 8.13 to 9.0 run on the JVM. So does a build that wants its daemon on another Java version. The Kotlin compiler needs no patches for a new version.
+Built and tested: 9.9.4 and 9.1.0. The patches of 9.2 to 9.8 contain the same changes and compile; the workflow also builds 9.2.1 and 9.3.1. The executable contains Java 25, and Gradle runs on Java 25 only from 9.1 on, so 8.13 to 9.0 run on the JVM. So does a build that wants its daemon on another Java version. The Kotlin compiler needs no patches for a new version.
 
 ## Who solves which difficulty
 

@@ -4,7 +4,7 @@
 
 ## Nothing changed
 
-The bar is 5 s for the whole command, whatever the size of the project. The largest project here is first. "New worktree" is another worktree with the same files, never built.
+The bar is 5 s for the whole command, whatever the size of the project. The largest project here is first. "New worktree" is another worktree with the same files, never built. Both sides run with Gradle's own build cache on, so with the outputs deleted and in a new worktree the test itself does not run: its result comes from that cache, with stock Gradle and with ours. In all tables with an edit the tests run.
 
 | Project | Same worktree | Outputs deleted | New worktree |
 |---|---|---|---|
@@ -92,26 +92,27 @@ The time of parallel tasks is divided between them, so every row adds up to the 
 - The command is a small native program. It sends the build to the running Gradle process over a local socket. It uses a protocol of its own, not that of stock Gradle's client, because that one is made of serialized Java objects. The first build of a process and unusual cases go through stock Gradle's client.
 - One process builds for all worktrees, one build after another. A second process starts only for other JVM settings or for a build that is started by a build. If less than 4 GB is free, builds of different processes wait for each other, at most 60 s.
 - A configuration (what Gradle remembers after running the build scripts) is stored without the folder's path. Before a neighbour may use it, two copies of the worktree in different folders are configured, and their results have to be equal except for the path. Everything the build scripts read is checked again at every use.
-- An output is taken from a neighbour when all inputs are equal. This includes tasks that Gradle does not cache on its own, if the task declares its inputs and outputs. A task that was not declared cacheable has to give the same bytes twice, in two folders. An output that contains the path of its worktree is never shared.
+- An output is taken from a neighbour when all inputs are equal and the author of the task promises that the declared inputs are complete: the task is cacheable, or it is only not worth caching. If an input contains the path of the worktree, the task has to give the same bytes twice, in two folders. An output that contains the path of its worktree is never shared.
+- Tests, `Exec`, `JavaExec` and verification tasks of plugins never take a result from a neighbour, because they can depend on the clock, the network or files that nobody declared. A test is skipped only where stock Gradle skips it: its inputs have not changed in this worktree, or the user has switched on Gradle's own build cache and it has the result.
 - A process for the next tests starts in advance and waits with Gradle's own classes loaded. It is used only if command, environment and every file on its class path are the same as when it started. A process never runs tests twice.
 
 ## Is the result the same?
 
-`mise run gradle:verify` makes random edits in three worktrees that take work from each other and compares each step with a clean stock build of the same files under the same path: exit code, task outcomes, messages, test results and every output file. 20 projects, 16 of them other open projects with their own plugins, 346 steps, 674,338 file comparisons, no difference. 375 files could not be compared byte for byte, because stock Gradle does not repeat them itself. Lines of test reports are compared without their order, because tests that run at the same time are written in any order.
+`mise run gradle:verify` makes random edits in three worktrees that take work from each other and compares each step with a clean stock build of the same files under the same path: exit code, task outcomes, messages, test results and every output file. 20 projects, 16 of them other open projects with their own plugins, 384 steps, 684,642 file comparisons, no difference. 375 files could not be compared byte for byte, because stock Gradle does not repeat them itself. Lines of test reports are compared without their order, because tests that run at the same time are written in any order.
 
 In 24 steps files were missing that stock Gradle's own cache does not return either. In 6 steps class files differed from a clean build but were byte for byte what stock Gradle's incremental compiler writes after the same edit.
 
-13 bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found 13 of them.
+14 bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found 14 of them.
 
 ## What is still left to stock Gradle
 
-- Configuring: 191 of 292 steps after the first one ran the build scripts, because one of them had changed, because the project does not support the configuration cache, or because the proof had failed or was not finished. A proof fails, for example, when a script writes a time, a random number or the name of its folder into the configuration.
-- Tasks that declare no inputs or outputs, or that say themselves that they must not be cached: they run in every worktree.
-- Projects that switch the build cache off get no outputs from neighbours.
+- Configuring: 201 of 320 steps after the first one ran the build scripts, because one of them had changed, because the project does not support the configuration cache, or because the proof had failed or was not finished. A proof fails, for example, when a script writes a time, a random number or the name of its folder into the configuration.
+- Tests and other checks, tasks that declare no inputs or outputs, and tasks that do not promise complete inputs: they run in every worktree.
+- Builds without Gradle's build cache, which is Gradle's default, get no outputs of tasks from neighbours. Compilers still start from the nearest state.
 - Tests with a Java agent other than JaCoCo's start a new process, and so does the first test run after another module's jar has changed while JaCoCo is on.
 - Folders whose path has characters outside `A-Z a-z 0-9 / . _ ~ + -` do not share configurations.
-- Projects pinned to another version than Gradle 9.9.4 are built by their own Gradle, and the command says so.
+- Projects pinned to a Gradle version that is not covered are built by their own Gradle, and the command says so. Covered are all releases of 8.13, 8.14, 9.0, 9.1, 9.2, 9.3, 9.6, 9.7, 9.8, 9.9.
 
 ## Repeat it
 
-On Linux x64 as root with 4 cores and 16 GB: `mise run gradle:measure` repeats the tables, with `-- --clean` the clean builds, `mise run gradle:verify` the comparison, with `-- --bugs` the planted bugs. `mise run gradle:report -- --check` checks this page against the data in [`gradle/engine/results`](../gradle/engine/results).
+On Linux x64 with 4 cores and 16 GB: `mise run gradle:measure` repeats the tables, with `-- --clean` the clean builds, with `-- --hits` the full-hit subjects, `mise run gradle:verify` the comparison, with `-- --bugs` the planted bugs. On macOS and Linux: `mise run gradle:test` runs the cross-platform end-to-end checks. `mise run gradle:report -- --check` checks this page against the data in [`gradle/engine/results`](../gradle/engine/results).

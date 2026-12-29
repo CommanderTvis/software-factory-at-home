@@ -173,7 +173,7 @@ Gradle projects get a drop-in replacement for Gradle: the same commands, build s
 
 ### Gradle
 
-The engine is the project's own Gradle version with our classes in front of its class path. It is put together on the user's machine from the distribution that the project's wrapper has downloaded, so the program ships only the patches, about 1 MB per version. One process serves all worktrees. A worktree takes from its neighbours the configuration, the outputs of tasks and the nearest state for incremental compilers. Dependencies are fetched by the common daemon, many at a time, into one store for the machine.
+The engine is the project's own Gradle version with our classes in front of its class path. It is put together on the user's machine from the distribution that the project's wrapper has downloaded, so the program ships only the patches, about 1 MB per version. One process serves all worktrees. A worktree takes from its neighbours the configuration, the outputs of tasks and the nearest state for incremental compilers. It never takes the result of a test or another check: those run where stock Gradle would run them. Dependencies are fetched by the common daemon, many at a time, into one store for the machine.
 
 A configuration or an output that Gradle itself would not share is shared only after a proof: two runs in folders with different names have to give equal bytes, and everything they read is part of the key. Whatever cannot be proven runs as in stock Gradle.
 

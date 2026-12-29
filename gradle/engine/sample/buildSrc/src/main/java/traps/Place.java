@@ -11,18 +11,17 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
-/** Reads the name of the folder and does not declare it. */
-@DisableCachingByDefault
+/** Its input is an absolute path, and its output keeps the name of the folder. */
+@DisableCachingByDefault(because = "Not worth caching")
 public abstract class Place extends DefaultTask {
-    @InputFile
-    @PathSensitive(PathSensitivity.NONE)
-    public abstract RegularFileProperty getNames();
+    @Input
+    public abstract Property<String> getFolder();
 
     @OutputFile
     public abstract RegularFileProperty getOutput();
 
     @TaskAction
     public void run() throws IOException {
-        Files.writeString(getOutput().get().getAsFile().toPath(), getNames().get().getAsFile().getParentFile().getParentFile().getName() + "\n");
+        Files.writeString(getOutput().get().getAsFile().toPath(), new File(getFolder().get()).getName() + "\n");
     }
 }
