@@ -1,0 +1,9 @@
+sdk	kind	seed	worktree	builds	without_targets	with_targets	refused	compared	interrupted	wrong
+10.0.404	plain	1	a	31	15	16	0	16	6	0
+10.0.404	plain	1	b	31	16	15	0	16	6	0
+10.0.404	hard	2	a	31	6	25	0	16	8	0
+10.0.404	hard	2	b	31	4	27	0	16	7	0
+10.0.404	plain	3	a	31	11	20	0	16	4	0
+10.0.404	plain	3	b	31	7	24	0	16	9	0
+10.0.404	hard	4	a	31	6	25	0	16	7	0
+10.0.404	hard	4	b	31	3	28	0	16	7	0

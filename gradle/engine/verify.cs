@@ -25,12 +25,13 @@ using System.Text.RegularExpressions;
 
 return Host.Script(() =>
 {
-    var options = new Options([.. args.Where(a => a is not ("--bugs" or "--kotlin"))], "mise run gradle:verify -- [--subject имя]... [--steps 10] [--seed 1] [--out папка] [--bugs] [--bug имя]...", ["--subject", "--steps", "--seed", "--out", "--bug"]);
+    var options = new Options([.. args.Where(a => a is not ("--bugs" or "--kotlin"))], "mise run gradle:verify -- [--list файл] [--subject имя]... [--steps 10] [--seed 1] [--out папка] [--bugs] [--bug имя]...", ["--list", "--subject", "--steps", "--seed", "--out", "--bug"]);
     int Number(string name, int other) => options[name] is { } text ? int.Parse(text, CultureInfo.InvariantCulture) : other;
     var (steps, seed) = (Number("--steps", 10), Number("--seed", 1));
+    var list = options["--list"] ?? "gradle/engine/verify.json";
     var trial = options["--out"] is not null || options["--subject"] is not null && options["--steps"] is not null;
     var target = Directory.CreateDirectory(options["--out"] ?? (trial ? Path.Combine(Pins.Work, "try") : Host.At("gradle/engine/results"))).FullName;
-    string[] code = ["gradle/engine/verify.cs", "gradle/engine/verify.json", "gradle/engine/bugs.json", "gradle/engine/sample", "gradle/engine/lib", "gradle/engine/pins.json", "gradle/engine/patches", "gradle/engine/java",
+    string[] code = ["gradle/engine/verify.cs", list, "gradle/engine/bugs.json", "gradle/engine/sample", "gradle/engine/lib", "gradle/engine/pins.json", "gradle/engine/patches", "gradle/engine/java",
         "gradle/engine/plugins", "gradle/engine/workers", "gradle/engine/compat", "gradle/engine/init", "gradle/engine/build.cs", "src", "gradle/engine/gradle"];
     if (args.Contains("--kotlin"))
     {
@@ -49,7 +50,7 @@ return Host.Script(() =>
         return;
     }
     var wrong = 0;
-    foreach (var subject in Subject.All().Where(s => options.All("--subject") is not { Length: > 0 } names || names.Contains(s.Name)))
+    foreach (var subject in Subject.All(list).Where(s => options.All("--subject") is not { Length: > 0 } names || names.Contains(s.Name)))
     {
         Pins.Use(subject.Gradle);
         // gradle:build собирает только основную версию.
@@ -80,7 +81,7 @@ return Host.Script(() =>
         if (series.Programs() is { Length: > 0 } programs)
             Console.WriteLine($"{subject.Name}: программы сборки на JVM: {string.Join(", ", programs.CountBy(p => p).Select(p => $"{p.Key} ×{p.Value}"))}");
         if (!trial)
-            Provenance.Write([file], $"{Pins.Command}mise run gradle:verify -- --subject {subject.Name} --steps {steps} --seed {seed}", [(subject.Name, subject.Source)], [("gradle", Pins.GradleVersion), ("tasks", string.Join(' ', subject.Tasks)), ("steps", $"{steps}"), ("seed", $"{seed}")], code);
+            Provenance.Write([file], $"{Pins.Command}mise run gradle:verify -- {(options["--list"] is { } custom ? $"--list {custom} " : "")}--subject {subject.Name} --steps {steps} --seed {seed}", [(subject.Name, subject.Source)], [("gradle", Pins.GradleVersion), ("tasks", string.Join(' ', subject.Tasks)), ("steps", $"{steps}"), ("seed", $"{seed}")], code);
     }
     if (wrong > 0)
         throw new Refusal($"расхождений: {wrong}");
