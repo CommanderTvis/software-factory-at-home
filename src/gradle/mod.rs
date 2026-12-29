@@ -129,8 +129,7 @@ impl Place {
         let registry = home.join("gradle").join(&name).join("daemon");
         paths::private_dir(&home.join("gradle"))?;
         paths::private_dir(&registry)?;
-        let endpoint = paths::endpoint(home, &format!("g{name}-"))?;
-        let prefix = endpoint.trim_end_matches(".sock").to_string();
+        let prefix = paths::endpoint_of_process(home, &format!("g{name}-"))?;
         let place = Self { registry, prefix };
         place.tell("door", &place.prefix)?;
         // Программа и подмена, через которые движок берёт зависимости у демона sfah: `Loader.java`.

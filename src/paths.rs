@@ -202,6 +202,18 @@ pub fn endpoint(home: &Path, name: &str) -> io::Result<String> {
         .into_owned())
 }
 
+/// Начало адреса, к которому процесс сам допишет свой номер и `.sock`. Место для самого длинного номера учтено заранее:
+/// иначе сокет не открывался, и движок Gradle молча не включался.
+pub fn endpoint_of_process(home: &Path, name: &str) -> io::Result<String> {
+    let number = u32::MAX.to_string();
+    let endpoint = endpoint(home, &format!("{name}{number}"))?;
+    let endpoint = endpoint.strip_suffix(".sock").unwrap_or(&endpoint);
+    Ok(endpoint
+        .strip_suffix(&number)
+        .unwrap_or(endpoint)
+        .to_owned())
+}
+
 /// Длина `sun_path` вместе с нулём в конце: 104 байта на macOS и BSD, 108 на Linux.
 const SOCKET_PATH: usize = if cfg!(any(target_os = "linux", target_os = "android")) {
     108
@@ -283,6 +295,27 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         fs::write(temp.path().join("tree/.git"), "gitdir: elsewhere").unwrap();
         assert_eq!(worktree_root(&nested), temp.path().join("tree"));
+    }
+
+    /// Папка любой длины: адрес с номером процесса помещается в сокет и открывается.
+    #[cfg(unix)]
+    #[test]
+    fn a_process_adds_its_number_to_the_endpoint() {
+        let temp = tempfile::tempdir().unwrap();
+        for length in 1..SOCKET_PATH {
+            let home = temp.path().join("h".repeat(length));
+            fs::create_dir(&home).unwrap();
+            let start = endpoint_of_process(&home, "g0123456789abcdef-").unwrap();
+            assert!(start.ends_with("/g0123456789abcdef-"), "{start}");
+            let address = PathBuf::from(format!("{start}{}.sock", u32::MAX));
+            assert!(fits_socket(&address), "{length}: {}", address.display());
+            drop(std::os::unix::net::UnixListener::bind(&address).unwrap());
+            fs::remove_file(&address).unwrap();
+            let _ = fs::remove_dir(Path::new("/tmp").join(format!(
+                "sfah-{}",
+                digest(&[&fs::canonicalize(&home).unwrap().to_string_lossy()])
+            )));
+        }
     }
 
     #[cfg(unix)]
