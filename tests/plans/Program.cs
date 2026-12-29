@@ -79,7 +79,7 @@ try
         var ok = plan is not null && Errors(plan).Length == 0;
         // Красный план верен, если MSBuild с этим согласен: воркер сверил их сам. Плана может не быть совсем, если
         // от всего решения отказался MSBuild, например из-за ссылок по кругу. Дальше идём от исправного решения.
-        var agreed = plan is not null || error.StartsWith("MSBuild не смог подготовить проекты", StringComparison.Ordinal);
+        var agreed = plan is not null || error.StartsWith("MSBuild could not prepare projects", StringComparison.Ordinal);
         Console.WriteLine($"{step,4} {(ok ? "  " : agreed ? "кр" : "!!")} {seconds,6:0.00} с  {(plan is null ? "" : plan.GetType().GetProperty("Origin")!.GetValue(plan))} | {string.Join("; ", done)}");
         if (!agreed)
         {

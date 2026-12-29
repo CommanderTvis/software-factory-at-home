@@ -9,8 +9,8 @@ internal sealed partial record Outcome(int ExitCode, string[] Lines, string? Pro
 {
     public const string Root = "{root}";
     public const string Unconfirmed = "кэш не подтвердился";
-    public const string OnlyFull = "только в полной: ";
-    public const string OnlyQuick = "только при правке: ";
+    public const string OnlyFull = "only in full: ";
+    public const string OnlyQuick = "only in incremental: ";
     public const string InReference = "ссылочная сборка: ";
 
     /// <summary>Код, с которым sfah сообщает, что проверить не смог.</summary>
@@ -58,18 +58,18 @@ internal sealed partial record Outcome(int ExitCode, string[] Lines, string? Pro
             {
                 lines.Add(Portable(note));
                 // У пропущенного проекта тоже есть строка со временем, но его никто не проверял.
-                whole -= note.Contains(": пропущен,", StringComparison.Ordinal) ? 1 : 0;
+                whole -= note.Contains(": skipped,", StringComparison.Ordinal) ? 1 : 0;
                 continue;
             }
             switch (timing.Groups["from"].Value.Trim())
             {
-                case "кэш":
+                case "cache":
                     cached++;
                     break;
-                case "тела":
+                case "body":
                     edited++;
                     break;
-                case "" when timing.Groups["name"].Value != "план проектов":
+                case "" when !timing.Groups["name"].Value.StartsWith("project plan", StringComparison.Ordinal):
                     whole++;
                     break;
             }
@@ -79,7 +79,7 @@ internal sealed partial record Outcome(int ExitCode, string[] Lines, string? Pro
         string Portable(string text) => text.Replace(root, Root, StringComparison.Ordinal);
     }
 
-    [GeneratedRegex(@"^\s*\d+ мс  (?<from>кэш |тела|    )?(  )?(?<name>\S.*)$")]
+    [GeneratedRegex(@"^\s*\d+ ms  (?<from>cache|body |     )?(  )?(?<name>\S.*)$")]
     private static partial Regex Timing();
 }
 
@@ -114,11 +114,11 @@ internal sealed partial record Difference(string Kind, string Against, string[] 
             if (lost.Length > 0 && lost.SequenceEqual(invented))
                 return null;
             (lost, invented) = ([.. lost.Except(invented)], [.. invented.Except(lost)]);
-            var kind = lost.Concat(invented).All(l => l.StartsWith(Outcome.InReference, StringComparison.Ordinal)) ? ours.Lines.Any(l => l.Contains("ссылочная сборка", StringComparison.Ordinal)) ? "ссылочная сборка разошлась" : Outcome.Unconfirmed
+            var kind = lost.Concat(invented).All(l => l.StartsWith(Outcome.InReference, StringComparison.Ordinal)) ? ours.Lines.Any(l => l.Contains("reference assembly", StringComparison.Ordinal)) ? "ссылочная сборка разошлась" : Outcome.Unconfirmed
                 : lost.Any(l => l.Contains(" error ", StringComparison.Ordinal)) ? "ложный зелёный"
                 : invented.Any(l => l.Contains(" error ", StringComparison.Ordinal)) ? "ложный красный" : "другие диагностики";
             // Когда диагностики сошлись, остаётся строка воркера о том, что разошлось.
-            return new Difference(kind, against, lost, invented.Length + lost.Length > 0 ? invented : [.. ours.Lines.Where(l => l.Contains("разошлась с полной", StringComparison.Ordinal))]);
+            return new Difference(kind, against, lost, invented.Length + lost.Length > 0 ? invented : [.. ours.Lines.Where(l => l.Contains("differed from full check", StringComparison.Ordinal))]);
         }
         if (ours.Problem is { } problem)
             return new Difference(problem.Split(':')[0], against, [], [problem]);

@@ -46,7 +46,7 @@ impl RuntimeGraph {
                     let range = range
                         .as_str()
                         .and_then(Range::parse)
-                        .ok_or_else(|| format!("runtime.json: неверная версия «{name}»"))?;
+                        .ok_or_else(|| format!("runtime.json: invalid version '{name}'"))?;
                     extras.push(Extra {
                         name: name.as_ref().into(),
                         range,

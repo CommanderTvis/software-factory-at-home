@@ -56,7 +56,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             {
                 var watch = Stopwatch.StartNew();
                 var result = work();
-                times.Add($"{what} {watch.Elapsed.TotalSeconds:0.0} с");
+                times.Add($"{what} {watch.Elapsed.TotalSeconds:0.0} s");
                 return result;
             }
 
@@ -66,7 +66,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                 if (stock == ours)
                     return;
                 mismatched = true;
-                report.AppendLine($"{name}: {what} не совпадает").AppendLine("  csc:  " + stock.ReplaceLineEndings("\n        ")).AppendLine("  sfah: " + ours.ReplaceLineEndings("\n        "));
+                report.AppendLine($"{name}: {what} mismatch").AppendLine("  csc:  " + stock.ReplaceLineEndings("\n        ")).AppendLine("  sfah: " + ours.ReplaceLineEndings("\n        "));
             }
 
             // Оба компилятора пишут в одни и те же пути: полный путь PDB входит в сборку.
@@ -76,19 +76,19 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
 
             var compile = request with { Op = "compile", Args = redirected, Cwd = node.Directory, OutputRoot = directory };
             var fresh = Timed("sfah", () => host.Compile(compile, cancellationToken));
-            Compare("код завершения", stockOutput.ExitCode.ToString(), fresh.ExitCode.ToString());
-            Compare("вывод", Normalize(stockOutput.Output), Normalize(fresh.Output));
-            Compare("содержимое сборок", stockFiles, TakeFiles(directory));
+            Compare("exit code", stockOutput.ExitCode.ToString(), fresh.ExitCode.ToString());
+            Compare("output", Normalize(stockOutput.Output), Normalize(fresh.Output));
+            Compare("assembly contents", stockFiles, TakeFiles(directory));
 
             if (fresh.ExitCode == 0)
             {
-                var cached = Timed("кэш", () => host.Compile(compile, cancellationToken));
-                Compare("вывод из кэша", Normalize(stockOutput.Output), Normalize(cached.Output));
-                Compare("содержимое сборок из кэша", stockFiles, TakeFiles(directory));
+                var cached = Timed("cache", () => host.Compile(compile, cancellationToken));
+                Compare("cached output", Normalize(stockOutput.Output), Normalize(cached.Output));
+                Compare("cached assembly contents", stockFiles, TakeFiles(directory));
             }
 
             var check = Timed("check", () => host.Compile(request with { Op = "compile", Args = args, Cwd = node.Directory, Check = true, WantReference = true }, cancellationToken));
-            Compare("диагностики проверки", Diagnostics(stockOutput.Output), Diagnostics(check.Output));
+            Compare("check diagnostics", Diagnostics(stockOutput.Output), Diagnostics(check.Output));
 
             string? assembly = null;
             if (node.IsAnalyzer && check.ExitCode == 0)
@@ -166,7 +166,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                     return (new Response
                     {
                         ExitCode = 1,
-                        Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: пропущен, ошибки в проекте {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
+                        Output = $"{ProjectPlans.Expand(node.Project.Project, request.Root)}: skipped, errors in {ProjectPlans.Expand(nodes[dependency].Project.Project, request.Root)}\n",
                     }, null);
                 foreach (var output in nodes[dependency].Project.Outputs)
                     replacements[ProjectPlans.Expand(output, request.Root)] = built;
@@ -188,15 +188,15 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             {
                 ExitCode = 1,
                 Output = ProjectPlans.Expand(plan.Errors, request.Root)
-                    + "часть проектов не проверена: MSBuild не смог их подготовить. Повторить попытку: sfah check --no-cache\n",
+                    + "some projects were not checked: MSBuild could not prepare them. Retry: sfah check --no-cache\n",
             });
         }
         var timings = "";
         if (request.Verbose)
         {
-            timings = $"{planned.TotalMilliseconds,8:0} мс  план проектов ({plan.Origin})\n" + string.Concat(nodes.Zip(steps, (node, step) => (node, step.Result.Response))
+            timings = $"{planned.TotalMilliseconds,8:0} ms  project plan ({plan.Origin})\n" + string.Concat(nodes.Zip(steps, (node, step) => (node, step.Result.Response))
                 .OrderByDescending(pair => pair.Response.Milliseconds)
-                .Select(pair => $"{pair.Response.Milliseconds,8:0} мс  {(pair.Response.FromCache ? "кэш " : pair.Response.Incremental ? "тела" : "    ")}  {Path.GetFileNameWithoutExtension(pair.node.Project.Project)} {pair.node.Project.Framework}\n"));
+                .Select(pair => $"{pair.Response.Milliseconds,8:0} ms  {(pair.Response.FromCache ? "cache" : pair.Response.Incremental ? "body " : "     ")}  {Path.GetFileNameWithoutExtension(pair.node.Project.Project)} {pair.node.Project.Framework}\n"));
         }
         return new Response
         {
@@ -230,14 +230,14 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
                     return found[0];
                 if (found.Length > 1)
                 {
-                    problem = $"в {directory} несколько файлов {pattern}, укажите нужный: sfah check <файл>";
+                    problem = $"multiple {pattern} files in {directory}, specify one: sfah check <file>";
                     return null;
                 }
             }
             if (directory == request.Root)
                 break;
         }
-        problem = $"не найдено решение или проект C# от {start} до {request.Root}";
+        problem = $"no C# solution or project found from {start} to {request.Root}";
         return null;
     }
 
@@ -325,7 +325,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             if (done.Contains(index))
                 return;
             if (!active.Add(index))
-                throw new InvalidOperationException($"цикл зависимостей через {nodes[index].Project.Project}");
+                throw new InvalidOperationException($"dependency cycle through {nodes[index].Project.Project}");
             foreach (var dependency in nodes[index].Dependencies)
                 Visit(dependency);
             done.Add(index);

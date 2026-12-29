@@ -224,7 +224,7 @@ fn finish(child: Child) -> (bool, String) {
 fn answer(output: &str) -> Vec<&str> {
     let mut lines: Vec<_> = output
         .lines()
-        .filter(|line| line.contains(" error ") || line.contains("пропущен"))
+        .filter(|line| line.contains(" error ") || line.contains("skipped"))
         .collect();
     lines.sort_unstable();
     lines
@@ -255,7 +255,7 @@ fn errors_at_every_place_of_a_chain() {
                             let (ok, output) = bench.check(tree, &[]);
                             assert!(!ok, "{output}");
                             assert_eq!(
-                                output.matches("пропущен").count(),
+                                output.matches("skipped").count(),
                                 skipped,
                                 "{project}: {output}"
                             );
@@ -287,7 +287,7 @@ fn dependents_start_before_the_bodies_are_finished() {
         tree.release("Root", 2);
         let (ok, output) = finish(running);
         assert!(
-            !ok && output.contains("CS0103") && !output.contains("пропущен"),
+            !ok && output.contains("CS0103") && !output.contains("skipped"),
             "{output}"
         );
     }
@@ -300,7 +300,7 @@ fn answers_built_on_a_wrong_reference_are_dropped() {
         // Чем стал Root и что из-за этого должны сообщить зависимые.
         for (to, expected) in [
             ("public static string Picked(object value)", "CS0117"),
-            ("public static Missing Pick(object value)", "пропущен"),
+            ("public static Missing Pick(object value)", "skipped"),
         ] {
             let bench = Bench::new(None);
             let tree = bench.tree(sdk);

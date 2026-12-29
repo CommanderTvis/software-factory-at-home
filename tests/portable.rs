@@ -173,7 +173,7 @@ const LIB: &str = "public class Lib { public static int Count() { return 1; } }"
 const EDITED: &str = "public class Lib { public static int Count() { return 2; } }";
 
 fn is_cached(output: &str, project: &str) -> bool {
-    output.contains(&format!("кэш   {project} "))
+    output.contains(&format!("cache  {project} "))
 }
 
 #[test]

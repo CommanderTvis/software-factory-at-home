@@ -122,8 +122,8 @@ internal sealed class Roots
     /// <summary>В маленьком проекте новый корень ничего не сбережёт.</summary>
     private const int MinDebt = 100;
 
-    public const string First = "первая проверка проекта";
-    public const string Failure = "сбой при проверке по корню";
+    public const string First = "first check of project";
+    public const string Failure = "root check failed";
 
     private sealed class Entry(Root root, long number)
     {
@@ -159,12 +159,12 @@ internal sealed class Roots
                 return null;
             entries = [.. family];
         }
-        refusal = "другие настройки компиляции";
+        refusal = "different compiler options";
         var best = entries.Select(entry => (Entry: entry, Distance: inputs.DistanceTo(entry.Root.Inputs)))
             .Where(pair => pair.Distance is not null).OrderBy(pair => pair.Distance).ThenBy(pair => pair.Entry.Number).FirstOrDefault();
         if (best.Entry is null)
             return null;
-        refusal = "отличия затронули больше половины файлов";
+        refusal = "changes affect more than half of the files";
         if (best.Distance > Reach(inputs))
             return null;
         lock (_guard)
@@ -174,7 +174,7 @@ internal sealed class Roots
                 return best.Entry.Root;
             best.Entry.Users[user] = 0;
         }
-        refusal = "worktree далеко ушёл от корня";
+        refusal = "worktree diverged too far from the root";
         return null;
     }
 

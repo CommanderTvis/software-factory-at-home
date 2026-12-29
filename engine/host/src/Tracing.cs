@@ -60,7 +60,7 @@ internal static unsafe class Tracing
         try
         {
             if (Rotation((byte*)path) != 0)
-                throw new IOException($"слежка не пишет в {directory}");
+                throw new IOException($"tracing does not write to {directory}");
         }
         finally
         {

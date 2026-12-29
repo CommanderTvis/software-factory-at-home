@@ -134,7 +134,7 @@ internal sealed class FileHashes
             return known.Portable;
         var bytes = File.ReadAllBytes(path);
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
-            throw new IOException($"{path} изменился во время чтения");
+            throw new IOException($"{path} changed while reading");
         var text = Encoding.UTF8.GetString(bytes);
         var moved = portable(text);
         var result = moved == text ? hash : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(moved)));
@@ -153,7 +153,7 @@ internal sealed class FileHashes
             return known.Names;
         var bytes = File.ReadAllBytes(path);
         if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
-            throw new IOException($"{path} изменился во время чтения");
+            throw new IOException($"{path} changed while reading");
         var text = Decode(bytes);
         var names = text.Contains(root, StringComparison.Ordinal) || PlaceFinder.LeavesRoot(text, path, root);
         _naming[(path, root)] = (hash, names);

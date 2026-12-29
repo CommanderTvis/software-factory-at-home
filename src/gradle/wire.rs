@@ -53,7 +53,7 @@ pub struct Message(pub Vec<u8>);
 
 impl Message {
     pub fn count(&mut self, count: usize) {
-        let count = u32::try_from(count).expect("столько строк не бывает");
+        let count = u32::try_from(count).expect("line count fits in u32");
         self.0.extend(count.to_be_bytes());
     }
 

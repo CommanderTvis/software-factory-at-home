@@ -84,7 +84,7 @@ public sealed partial class CollectInputs : Microsoft.Build.Utilities.Task
         catch (Exception e)
         {
             // Без этой записи план остаётся верным, только обновлять его придётся через MSBuild.
-            inputs = new ProjectInputs { Uncertain = $"не удалось прочитать проект: {e.Message}" };
+            inputs = new ProjectInputs { Uncertain = $"could not read project: {e.Message}" };
         }
         File.WriteAllBytes(Output, JsonSerializer.SerializeToUtf8Bytes(inputs, InputsJson.Default.ProjectInputs));
         return true;
@@ -135,7 +135,7 @@ public sealed partial class CollectInputs : Microsoft.Build.Utilities.Task
         public ProjectInputs Collect()
         {
             if (project.EvaluatedItemElements.Count == 0)
-                throw new InvalidOperationException("MSBuild не назвал элементы проекта");
+                throw new InvalidOperationException("MSBuild did not report project items");
             var imports = project.ImportPaths.Append(project.FullPath).Where(path => !IsSdk(path)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var scans = imports.Where(File.Exists).Select(path => (path, scan: Scans.GetOrAdd((path, File.GetLastWriteTimeUtc(path).Ticks), static key => ScanFile(key.Path)))).ToArray();
             string[] Expanded(Func<Scan, string[]> what) =>
@@ -145,7 +145,7 @@ public sealed partial class CollectInputs : Microsoft.Build.Utilities.Task
                 [.. Expanded(what).Where(value => value.IndexOfAny(['%', '@', '*', '\0']) < 0).Select(Absolute).Distinct(StringComparer.Ordinal)];
 
             if (scans.FirstOrDefault(s => s.scan.Lists).path is { } lister)
-                _uncertain = $"{lister} сам перечисляет файлы";
+                _uncertain = $"{lister} enumerates files itself";
             return new ProjectInputs
             {
                 Imports = imports,
@@ -187,7 +187,7 @@ public sealed partial class CollectInputs : Microsoft.Build.Utilities.Task
                 if (operation is { Include: [], Remove: [] })
                     continue;
                 if (element.ItemType == "Compile" && (element.MatchOnMetadata.Length > 0 || HidesList(element)))
-                    _uncertain ??= $"{file}: состав Compile задан через метаданные или свойство со списком";
+                    _uncertain ??= $"{file}: Compile items are defined via metadata or a property holding a list";
                 all.Add(operation);
             }
 
@@ -200,7 +200,7 @@ public sealed partial class CollectInputs : Microsoft.Build.Utilities.Task
                     needed.UnionWith(Parts(operation).Where(IsList).Select(part => part[1..]));
             }
             if (all.Where(o => needed.Contains(o.Type)).SelectMany(Parts).Any(part => part[0] == '?'))
-                _uncertain ??= "состав Compile задан преобразованием другого списка";
+                _uncertain ??= "Compile items are defined by transforming another item list";
             return [.. all.Where(o => needed.Contains(o.Type) || Parts(o).Any(part => part.Contains('*') || part.Contains('?') && (!IsList(part) || !o.Sdk) || part[0] == '@' && !o.Sdk))];
         }
 

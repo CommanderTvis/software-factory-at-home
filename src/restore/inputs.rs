@@ -651,7 +651,7 @@ impl Inputs {
             for line in text.lines().filter(|line| line.contains("ReadAll")) {
                 reads_files = true;
                 if line.contains(".git") {
-                    volatile = Some(format!("{}: читает .git", file.path));
+                    volatile = Some(format!("{}: reads .git", file.path));
                 }
             }
             // `.git/HEAD` есть только в основной копии: в worktree `.git` — файл.

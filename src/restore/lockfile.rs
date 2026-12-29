@@ -248,10 +248,10 @@ pub fn read(path: &Path, spec: &Spec, root: usize) -> Result<State, String> {
         .is_some_and(|it| it.is_enabled == Some(false))
     {
         return Err(
-            "NU1005: packages.lock.json при выключенном RestorePackagesWithLockFile".into(),
+            "NU1005: packages.lock.json present with RestorePackagesWithLockFile disabled".into(),
         );
     }
-    let broken = |what: &str| format!("{}: не разобрать {what}", path.display());
+    let broken = |what: &str| format!("{}: cannot parse {what}", path.display());
     let json = Value::parse(text.trim_start_matches('\u{feff}'))
         .map_err(|error| broken(&error.to_string()))?;
     if !matches!(json.get("version"), Some(Value::Number(it)) if **it == *"1" || **it == *"2") {
@@ -319,7 +319,7 @@ fn stale(
     targets: &[(Framework, Vec<Known>)],
 ) -> Result<Option<String>, String> {
     if targets.len() != project.frameworks.len() {
-        return Ok(Some("другие фреймворки".to_string()));
+        return Ok(Some("different frameworks".to_string()));
     }
     let sorted = |names: Vec<&str>| {
         let mut names: Vec<String> = names.into_iter().map(str::to_lowercase).collect();
@@ -330,12 +330,12 @@ fn stale(
     let runtimes = locked.targets.iter().filter_map(|it| it.1.as_deref());
     let runtimes: BTreeSet<&str> = runtimes.collect();
     if own != sorted(runtimes.into_iter().collect()) {
-        return Ok(Some("другие платформы".to_string()));
+        return Ok(Some("different runtimes".to_string()));
     }
     for section in &project.frameworks {
         let framework = &section.target.framework;
         let Some((_, entries)) = targets.iter().find(|(name, _)| name == framework) else {
-            return Ok(Some(format!("нет {framework}")));
+            return Ok(Some(format!("missing {framework}")));
         };
         let of = |kind: Kind| entries.iter().filter(move |it| it.kind == kind);
         let packages = section
@@ -343,13 +343,13 @@ fn stale(
             .iter()
             .filter(|it| it.reference.kinds == Kinds::PACKAGE);
         if packages.clone().count() != of(Kind::Direct).count() {
-            return Ok(Some(format!("{framework}: другие ссылки на пакеты")));
+            return Ok(Some(format!("{framework}: different package references")));
         }
         for package in packages {
             let name = package.name();
             let known = of(Kind::Direct).find(|it| eq_ignore_case(&it.name, name));
             if known.is_none_or(|known| known.requested != package.reference.range) {
-                return Ok(Some(format!("{framework}: ссылка на {name}")));
+                return Ok(Some(format!("{framework}: reference to {name}")));
             }
         }
         let moved = of(Kind::Transitive).find(|it| section.central_version(&it.name).is_some());
@@ -376,7 +376,7 @@ fn stale_projects(
     let find = |unique_name: &str| {
         let at = spec.find(unique_name);
         at.map(|at| &spec.projects[at])
-            .ok_or_else(|| format!("в графе нет {unique_name}"))
+            .ok_or_else(|| format!("{unique_name} is not in the graph"))
     };
     let mut visited: HashSet<&str> = HashSet::new();
     let mut queue: VecDeque<&Project> = VecDeque::new();
@@ -391,14 +391,14 @@ fn stale_projects(
                 .iter()
                 .find(|it| it.kind == Kind::Project && eq_ignore_case(&it.name, name));
             let Some(known) = known else {
-                return Ok(Some(format!("новый проект {name}")));
+                return Ok(Some(format!("new project {name}")));
             };
             let nearest = match other.style {
                 Style::PackagesConfig | Style::Unknown => other.frameworks.first(),
                 _ => other.nearest_section(&section.target, &section.alias),
             };
             let Some(nearest) = nearest else {
-                return Ok(Some(format!("{name} не подходит")));
+                return Ok(Some(format!("{name} does not match")));
             };
             let packages = nearest.dependencies.iter().filter(|it| {
                 it.reference.kinds == Kinds::PACKAGE
@@ -411,7 +411,7 @@ fn stale_projects(
                 .filter(|it| it.private != Flags::ALL);
             let count = packages.clone().count() + projects.clone().count();
             if count != known.needs.len() && section.prune.is_empty() {
-                return Ok(Some(format!("ссылки проекта {name}")));
+                return Ok(Some(format!("project references of {name}")));
             }
             let need = |name: &str| known.needs.iter().find(|it| eq_ignore_case(&it.0, name));
             for package in packages {
@@ -421,13 +421,13 @@ fn stale_projects(
                     Some((_, range)) => *range == package.reference.range,
                 };
                 if !is_known {
-                    return Ok(Some(format!("ссылка {name} на {}", package.name())));
+                    return Ok(Some(format!("reference from {name} to {}", package.name())));
                 }
             }
             for project in projects {
                 let needed = &find(&project.unique_name)?.name;
                 if need(needed).is_none() {
-                    return Ok(Some(format!("ссылка {name} на {needed}")));
+                    return Ok(Some(format!("reference from {name} to {needed}")));
                 }
             }
             for reference in &nearest.projects {

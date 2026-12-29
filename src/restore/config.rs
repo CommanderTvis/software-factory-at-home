@@ -114,7 +114,7 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
     // Содержимое файла в ошибку не попадает: в нём бывают пароли.
     let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
     let text = text.trim_start_matches('\u{feff}');
-    let document = roxmltree::Document::parse(text).map_err(|_| format!("{file}: не разобрать"))?;
+    let document = roxmltree::Document::parse(text).map_err(|_| format!("{file}: cannot parse"))?;
     let folder = Path::new(file).parent().unwrap_or(Path::new("/"));
     let attribute = |node: roxmltree::Node, name: &str| node.attribute(name).map(expand);
     let refuse = |what: &str| Err(format!("{file}: {what}"));
@@ -138,14 +138,14 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
                     let (Some(name), Some(value)) =
                         (attribute(item, "key"), attribute(item, "value"))
                     else {
-                        return refuse("источник без имени или адреса");
+                        return refuse("source without a name or address");
                     };
                     for (flag, what) in [
                         (
                             "disableTLSCertificateValidation",
-                            "источник без проверки TLS",
+                            "source without TLS verification",
                         ),
-                        ("allowInsecureConnections", "источник без шифрования"),
+                        ("allowInsecureConnections", "source without encryption"),
                     ] {
                         if attribute(item, flag).is_some_and(|it| eq_ignore_case(it.trim(), "true"))
                         {
@@ -153,7 +153,7 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
                         }
                     }
                     if item.has_attribute("minPublishAgeHours") {
-                        return refuse("источник с minPublishAgeHours");
+                        return refuse("source with minPublishAgeHours");
                     }
                     let url = match is_url(&value) {
                         true => value,
@@ -217,7 +217,7 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
                 }
             }
             "clientCertificates" if items.clone().next().is_some() => {
-                return refuse("клиентские сертификаты");
+                return refuse("client certificates");
             }
             "trustedSigners" if items.clone().next().is_some() => {
                 // NuGet сливает разделы по именам подписавших; два раздела сразу — редкость.
@@ -225,7 +225,7 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
                     && !items.clone().any(|it| it.has_tag_name("clear"))
                 {
                     merged.policy.refused =
-                        Some(format!("{file}: trustedSigners в нескольких файлах"));
+                        Some(format!("{file}: trustedSigners in multiple files"));
                 }
                 merged.policy.trusted = signers(section);
             }
@@ -237,7 +237,7 @@ fn apply(merged: &mut Merged, file: &str) -> Result<(), String> {
                     let name = attribute(item, "key").unwrap_or_default();
                     let value = attribute(item, "value").unwrap_or_default();
                     if name.to_ascii_lowercase().starts_with("http_proxy") {
-                        return refuse("прокси в nuget.config");
+                        return refuse("proxy in nuget.config");
                     }
                     if eq_ignore_case(&name, "signatureValidationMode") {
                         merged.policy.is_required = eq_ignore_case(&value, "require");
@@ -328,10 +328,10 @@ impl Settings {
             {
                 let kinds = secret.kinds.to_ascii_lowercase();
                 if !kinds.trim().is_empty() && !kinds.split(',').any(|it| it.trim() == "basic") {
-                    return Err(format!("источник {name}: вход не через basic"));
+                    return Err(format!("source {name}: authentication is not basic"));
                 }
                 if !secret.is_clear {
-                    return Err(format!("источник {name}: зашифрованный пароль"));
+                    return Err(format!("source {name}: encrypted password"));
                 }
                 credentials = Some(Credentials {
                     user: secret.user.clone(),
@@ -381,14 +381,14 @@ impl Settings {
             apply(&mut merged, file)?;
             let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
             let document = roxmltree::Document::parse(text.trim_start_matches('\u{feff}'))
-                .map_err(|_| format!("{file}: не разобрать"))?;
+                .map_err(|_| format!("{file}: cannot parse"))?;
             let mut nodes = document.descendants();
             let is_off = |it: roxmltree::Node| {
                 it.has_tag_name("disabledPackageSources")
                     && it.children().any(|it| it.has_tag_name("add"))
             };
             if nodes.any(is_off) {
-                return Err(format!("{file}: выключенные источники"));
+                return Err(format!("{file}: disabled sources"));
             }
         }
         Ok(merged.sources.into_iter().map(|it| it.url).collect())

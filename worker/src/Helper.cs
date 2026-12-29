@@ -95,7 +95,7 @@ internal sealed class Helper(string cacheDirectory, string dotnet, string socket
             {
                 Forget(helper);
                 if (attempt == 1)
-                    throw new InvalidOperationException($"помощник не ответил: {e.Message}", e);
+                    throw new InvalidOperationException($"helper did not respond: {e.Message}", e);
             }
             finally
             {
@@ -138,7 +138,7 @@ internal sealed class Helper(string cacheDirectory, string dotnet, string socket
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        throw new IOException("соединение закрыто");
+        throw new IOException("connection closed");
     }
 
     private static NamedPipeClientStream Connect(Running helper)

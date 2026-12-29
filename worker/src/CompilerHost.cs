@@ -692,7 +692,7 @@ internal sealed class CompilerHost
     private Response? RunByRoot(
         Request request, string[] args, CheckInputs inputs, Root root, StageTrace? trace, Action<string>? publish, out string refusal, CancellationToken cancellationToken)
     {
-        refusal = "пути проекта не переносятся";
+        refusal = "project paths are not relocatable";
         var files = new WorktreeFiles(request.Root, root.Worktree);
         // Анализаторы загружаются из хранилища по настоящим путям, а набор правил компилятор читает мимо файловой системы.
         string[] moved = [.. args.Select(arg => ProjectPlans.IsAnalyzer(arg) || arg.StartsWith("/ruleset:", StringComparison.OrdinalIgnoreCase) ? arg : files.ToRoot(arg))];
@@ -773,9 +773,9 @@ internal sealed class CompilerHost
     {
         ExitCode = 1,
         CacheMismatch = true,
-        Output = $"проверка правки разошлась с полной: код {quick.ExitCode} и {full.ExitCode}, ссылочная сборка {quick.Reference} и {full.Reference}\n"
-            + string.Concat(Lines(quick).Except(Lines(full)).Select(l => "только при правке: " + l + "\n"))
-            + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "только в полной: " + l + "\n")),
+        Output = $"incremental check differed from full check: exit code {quick.ExitCode} vs {full.ExitCode}, reference assembly {quick.Reference} vs {full.Reference}\n"
+            + string.Concat(Lines(quick).Except(Lines(full)).Select(l => "only in incremental: " + l + "\n"))
+            + string.Concat(Lines(full).Except(Lines(quick)).Select(l => "only in full: " + l + "\n")),
     };
 
     /// <param name="inputs">Не заданы, если проверка не станет корнем.</param>
@@ -829,7 +829,7 @@ internal sealed class CompilerHost
         var late = Late(compiler, root: null);
         root = compiler.Checked is { } known ? known with { Reference = late ?? new(reference) } : null;
         if (shared && inputs is not null && root is null)
-            _roots.Reject(inputs, compiler.Refusal ?? "компилятор не дошёл до проверки");
+            _roots.Reject(inputs, compiler.Refusal ?? "compiler did not reach the check");
         return new Response
         {
             ExitCode = exitCode,

@@ -105,7 +105,7 @@ namespace Sfah.Engine
                     {
                         "build" => host.Build(order),
                         "evaluate" => host.Evaluate(order),
-                        _ => throw new InvalidOperationException($"неизвестная операция {order.Op}"),
+                        _ => throw new InvalidOperationException($"unknown operation {order.Op}"),
                     };
                 }
                 catch (Exception e)

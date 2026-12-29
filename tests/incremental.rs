@@ -63,7 +63,7 @@ impl Bench {
         for (sdk, framework) in SDKS {
             let bench = Bench::new(sdk, framework);
             let output = bench.check(true);
-            assert!(!output.contains("тела"), "{output}");
+            assert!(!output.contains("body "), "{output}");
             scenario(&bench);
             let (quick, full) = (bench.run(&["check"]), bench.run(&["check", "--no-cache"]));
             assert_eq!(quick.0, full.0);
@@ -112,7 +112,7 @@ impl Bench {
         let output = self.command(args).output().expect("сначала mise run build");
         let text = String::from_utf8_lossy(&output.stdout).into_owned()
             + &String::from_utf8_lossy(&output.stderr);
-        assert!(!text.contains("разошлась"), "{text}");
+        assert!(!text.contains("differed"), "{text}");
         (output.status.success(), text)
     }
 
@@ -131,7 +131,7 @@ impl Bench {
         let output = self.check(errors.is_empty());
         for project in bodies {
             assert!(
-                output.contains(&format!("тела  {project} ")),
+                output.contains(&format!("body   {project} ")),
                 "{project} проверен не как правка\n{output}"
             );
         }
@@ -148,7 +148,7 @@ fn edits_inside_bodies() {
         let api = "Root/Api.cs";
         let root = &["Root"][..];
         let output = bench.edit(api, "=> 1;", "=> 1; // один", root, &[]);
-        assert!(output.contains("кэш   Direct"), "{output}");
+        assert!(output.contains("cache  Direct"), "{output}");
         bench.edit(api, "=> 1;", "=> 2;", root, &[]);
         bench.edit(api, "=> 2;", "=> \"2\";", root, &["CS0029"]);
         // Та же ошибка во второй раз не должна пропасть.
@@ -554,7 +554,7 @@ fn unchanged_reference_assembly_stops_the_check() {
     Bench::each(|bench| {
         let output = bench.edit("Root/Api.cs", "=> 1;", "=> 3;", &["Root"], &[]);
         assert!(
-            output.contains("кэш   Direct") && output.contains("кэш   Far"),
+            output.contains("cache  Direct") && output.contains("cache  Far"),
             "{output}"
         );
         // Direct меняется внутри, Far остаётся в кэше.
@@ -566,7 +566,7 @@ fn unchanged_reference_assembly_stops_the_check() {
             &[],
         );
         assert!(
-            output.contains("кэш   Root") && output.contains("кэш   Far"),
+            output.contains("cache  Root") && output.contains("cache  Far"),
             "{output}"
         );
     });
@@ -684,7 +684,7 @@ fn cancelled_check_leaves_no_trace() {
             worker.send(&json!({"op": "cancel", "id": 1}));
             let answer = running.join().unwrap();
             assert!(
-                answer["error"].as_str().unwrap().contains("отменён"),
+                answer["error"].as_str().unwrap().contains("cancelled"),
                 "{answer}"
             );
             assert!(
@@ -948,7 +948,7 @@ fn intercepted_calls_follow_the_edits() {
         assert!(output.contains("CS9144"), "{output}");
         project("FIRST;OTHER");
         let output = bench.check(true);
-        assert!(output.contains("тела  Root"), "{output}");
+        assert!(output.contains("body   Root"), "{output}");
     });
 }
 
@@ -1162,7 +1162,7 @@ public static class Talk { public static string Tag() => "<include file='absent.
         .unwrap();
         bench.check(true);
         let output = bench.check(true);
-        assert!(output.contains("кэш   Root "), "{output}");
+        assert!(output.contains("cache  Root "), "{output}");
         let talk = "Root/Talk.cs";
         bench.edit(talk, "описан", "назван", &["Root"], &[]);
         bench.edit("Root/Api.cs", "=> 1;", "=> \"\";", &["Root"], &["CS0029"]);
@@ -1192,7 +1192,7 @@ fn an_included_rule_set_is_an_input() {
             r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><CodeAnalysisRuleSet>main.ruleset</CodeAnalysisRuleSet></PropertyGroup></Project>"#,
         );
         bench.check(true);
-        assert!(bench.check(true).contains("кэш   Root "));
+        assert!(bench.check(true).contains("cache  Root "));
         let (warning, error) = ("Action=\"Warning\"", "Action=\"Error\"");
         bench.edit("Root/inner.ruleset", warning, error, &[], &["CS0219"]);
         bench.edit("Root/inner.ruleset", error, warning, &[], &[]);
@@ -1282,7 +1282,7 @@ public static class Documented { }
             r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591</NoWarn><WarningsAsErrors>CS1574;CS1589</WarningsAsErrors></PropertyGroup></Project>"#,
         );
         bench.check(true);
-        assert!(bench.check(true).contains("кэш   Root "));
+        assert!(bench.check(true).contains("cache  Root "));
         let (api, root) = ("Root/Api.cs", &["Root"][..]);
         bench.edit(api, "=> 1;", "=> 2;", root, &[]);
 
@@ -1330,7 +1330,7 @@ public static class Documented { }
             .unwrap();
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success(), "{text}");
-        assert!(text.contains("тела  Root "), "{text}");
+        assert!(text.contains("body   Root "), "{text}");
         write("Root/docs.xml", good);
     });
 }
@@ -1384,16 +1384,16 @@ fn changes_of_the_file_set_are_answered_by_the_root() {
     Bench::each(|bench| {
         let by_root = |what: &str, green: bool, plan: &str| {
             let output = bench.check(green);
-            assert!(output.contains("тела  Root "), "{what}\n{output}");
+            assert!(output.contains("body   Root "), "{what}\n{output}");
             // Вместо «кэш» и «тела» у проекта, проверенного целиком, пробелы.
-            assert!(!output.contains("мс        "), "{what}\n{output}");
+            assert!(!output.contains("ms         "), "{what}\n{output}");
             assert!(
-                output.contains(&format!("план проектов ({plan})")),
+                output.contains(&format!("project plan ({plan})")),
                 "{what}\n{output}"
             );
             output
         };
-        let own = "обновлён без MSBuild";
+        let own = "updated without MSBuild";
         let file = |name: &str| bench.root.join("Root").join(name);
         // Чтобы отличия не набрали половину файлов сами по себе.
         for number in 0..8 {
@@ -1462,7 +1462,7 @@ fn changes_of_the_file_set_are_answered_by_the_root() {
             );
             assert_ne!(content, edited);
             fs::write(&project, edited).unwrap();
-            by_root(property, true, "обновлён, MSBuild: Root");
+            by_root(property, true, "updated, MSBuild: Root");
         }
     });
 }
@@ -1479,11 +1479,11 @@ fn worktrees_differ_from_one_root() {
             let output = bench.command(args).current_dir(&root).output().unwrap();
             let text = String::from_utf8_lossy(&output.stdout).into_owned()
                 + &String::from_utf8_lossy(&output.stderr);
-            assert!(!text.contains("разошлась"), "{name}: {text}");
+            assert!(!text.contains("differed"), "{name}: {text}");
             (output.status.success(), text)
         };
         let quick = at(&["check", "-v"]);
-        assert!(quick.1.contains("тела  Root"), "{name}: {}", quick.1);
+        assert!(quick.1.contains("body   Root"), "{name}: {}", quick.1);
         let full = at(&["check", "--no-cache"]);
         assert_eq!(quick.0, full.0, "{name}");
         assert_eq!(diagnostics(&quick.1), diagnostics(&full.1), "{name}");

@@ -57,7 +57,7 @@ internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEva
                 }
                 catch (Exception) when (cancellation.IsCancellationRequested)
                 {
-                    response = new Response { ExitCode = 1, Error = "запрос отменён" };
+                    response = new Response { ExitCode = 1, Error = "request cancelled" };
                 }
                 catch (Exception e)
                 {
@@ -98,7 +98,7 @@ internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEva
         "shed" => Shed(),
         "collect" => host.Release(),
         "shutdown" => new Response(),
-        _ => new Response { ExitCode = 1, Error = $"неизвестная операция {request.Op}" },
+        _ => new Response { ExitCode = 1, Error = $"unknown operation {request.Op}" },
     };
 
     /// <summary>Просьба воркера в машинном коде: вести уходят по мере готовности, ответ последним.</summary>

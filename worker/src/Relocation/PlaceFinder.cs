@@ -95,7 +95,7 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
                 return known.Portable;
             var bytes = File.ReadAllBytes(path);
             if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
-                throw new IOException($"{path} изменился во время чтения");
+                throw new IOException($"{path} changed while reading");
             var text = Encoding.UTF8.GetString(bytes);
             if (Places.HasMark(text))
                 throw new NotMovableException("в созданном файле стоит метка места");

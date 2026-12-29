@@ -172,12 +172,12 @@ impl Access {
             return Ok(None);
         };
         if !url.starts_with("https://") {
-            return Err(format!("источник {}: пароль без шифрования", self.name));
+            return Err(format!("source {}: password without encryption", self.name));
         }
         let pair = format!("{}:{}", credentials.user, credentials.password);
         let value = format!("Basic {}", base64(pair.as_bytes()));
         let value = HeaderValue::from_str(&value);
-        let mut value = value.map_err(|_| format!("источник {}: странный пароль", self.name))?;
+        let mut value = value.map_err(|_| format!("source {}: invalid password", self.name))?;
         value.set_sensitive(true);
         Ok(Some(value))
     }
@@ -289,7 +289,11 @@ impl Client {
     }
 
     pub fn handle(&self) -> &Handle {
-        self.runtime.0.as_ref().expect("есть до Drop").handle()
+        self.runtime
+            .0
+            .as_ref()
+            .expect("present until Drop")
+            .handle()
     }
 
     /// Качает тело, которое, наверное, понадобится. Неудача ничего не значит: тогда его скачают обычным путём.
@@ -345,7 +349,7 @@ impl Client {
                     continue;
                 }
                 Err((Some(StatusCode::UNAUTHORIZED), _)) => {
-                    return Err(format!("источник {} просит войти", access.name));
+                    return Err(format!("source {} requires authentication", access.name));
                 }
                 // Остальное проходит само: узел nuget.org изредка отвечает 304 на запрос без условий. NuGet тоже повторяет.
                 Err((Some(status), _))
@@ -412,7 +416,7 @@ impl Client {
             }
         }
         if length.is_some_and(|length| length != bytes.len() as u64) {
-            return Ok(Err((None, "ответ оборван".to_string())));
+            return Ok(Err((None, "response truncated".to_string())));
         }
         Ok(Ok(Some(Body { bytes, hash })))
     }
@@ -447,8 +451,8 @@ impl Client {
             self.remember(&absent, &[]);
             return Ok(None);
         };
-        let bytes =
-            unzip(body.bytes).ok_or_else(|| format!("{}: ответ не распаковать", shown(url)))?;
+        let bytes = unzip(body.bytes)
+            .ok_or_else(|| format!("{}: could not decompress response", shown(url)))?;
         self.remember(&path, &bytes);
         Ok(Some(bytes))
     }

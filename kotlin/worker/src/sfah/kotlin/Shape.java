@@ -55,7 +55,7 @@ record Shape(String outside) {
                     advance.invoke(lexer);
                 }
             } catch (Throwable error) {
-                throw new IllegalStateException("лексер компилятора не сработал", error);
+                throw new IllegalStateException("compiler lexer failed", error);
             }
         }
     }

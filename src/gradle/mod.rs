@@ -314,7 +314,7 @@ fn visit(mut stream: UnixStream, request: &[u8]) -> io::Result<Answer> {
                 // Ввод читается по просьбе сборки, как у стокового клиента.
                 let sender = wanted.get_or_insert_with(|| {
                     let (sender, receiver) = std::sync::mpsc::channel::<()>();
-                    let mut stream = input.take().expect("поток ввода один");
+                    let mut stream = input.take().expect("single input stream");
                     thread::spawn(move || {
                         let mut buffer = vec![0; 1 << 14];
                         while receiver.recv().is_ok() {

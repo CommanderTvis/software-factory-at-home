@@ -102,7 +102,7 @@ impl Bench {
             .expect("сначала mise run build");
         let text = String::from_utf8_lossy(&output.stdout).into_owned()
             + &String::from_utf8_lossy(&output.stderr);
-        assert!(!text.contains("разошлась"), "{text}");
+        assert!(!text.contains("differed"), "{text}");
         (output.status.success(), text)
     }
 
@@ -145,7 +145,7 @@ impl Bench {
         let quick = self.run_in(root, &["check", "-v"]);
         for project in ["Root", "Direct", "Far"] {
             assert_eq!(
-                quick.1.contains(&format!("тела  {project} ")),
+                quick.1.contains(&format!("body   {project} ")),
                 bodies.contains(&project),
                 "{project}\n{}",
                 quick.1
@@ -225,7 +225,7 @@ fn an_implicit_dependency_survives_a_restart() {
             bench.replace("Root/Numbers.cs", "GetEnumerator", "Start");
             let (ok, output) = bench.run(&["check", "-v"]);
             assert!(!ok && output.contains("CS1579"), "{output}");
-            assert!(output.contains("тела  Root "), "{output}");
+            assert!(output.contains("body   Root "), "{output}");
         }
     }
 }
@@ -316,12 +316,12 @@ fn a_full_check_ignores_the_records() {
     bench.replace("Root/Api.cs", "=> text.Length;", "=> missing;");
     let (ok, output) = bench.run(&["check", "--no-cache", "-v"]);
     assert!(
-        !ok && output.contains("CS0103") && !output.contains("тела"),
+        !ok && output.contains("CS0103") && !output.contains("body "),
         "{output}"
     );
     bench.replace("Root/Api.cs", "=> missing;", "=> text.Length;");
     let (ok, output) = bench.run(&["check", "--no-cache", "-v"]);
-    assert!(ok && !output.contains("тела"), "{output}");
+    assert!(ok && !output.contains("body "), "{output}");
     bench.restart();
     assert_eq!(records, bench.records());
     for path in &records {
@@ -408,7 +408,7 @@ fn a_name_from_included_documentation_survives_a_restart() {
         bench.replace("Root/Target.cs", "One()", "Two()");
         let (ok, output) = bench.run(&["check", "-v"]);
         assert!(!ok && output.contains("CS1574"), "{output}");
-        assert!(output.contains("тела  Root "), "{output}");
+        assert!(output.contains("body   Root "), "{output}");
     }
 }
 
@@ -457,7 +457,7 @@ public class Named : IIncrementalGenerator
         bench.replace("Root/Api.cs", "=> 1;", "=> 2;");
         let (ok, output) = bench.run(&["check", "-v"]);
         assert!(ok, "{output}");
-        assert!(output.contains("тела  Root "), "{output}");
+        assert!(output.contains("body   Root "), "{output}");
         let (_, status) = bench.run(&["status"]);
         assert!(!status.contains("расхождени"), "{status}");
     }

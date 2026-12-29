@@ -199,7 +199,7 @@ fn write(outputs: &[engine::Output], into: Option<&Path>) -> Result<(), String> 
         for (path, text) in &outputs[at].files {
             let text: Vec<&[u8]> = text.0.iter().map(|it| it.as_bytes()).collect();
             if !path.is_absolute() {
-                return Err(format!("{}: путь не от корня", path.display()));
+                return Err(format!("{}: path is not rooted", path.display()));
             }
             let path = match into {
                 Some(into) => into.join(path.strip_prefix("/").unwrap_or(path)),

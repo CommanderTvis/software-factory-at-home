@@ -259,6 +259,43 @@ pub fn linked(repository: &Repository) -> bool {
         && shim_path().is_ok_and(|shim| shim.exists())
 }
 
+/// Стоит ли первым в `PATH` подменённый `dotnet` из `sfah front` и не выключен ли он.
+pub fn front_serves_builds() -> bool {
+    if env::var("SFAH_BUILD").is_ok_and(|value| value == "off" || value == "0") {
+        return false;
+    }
+    let name = if cfg!(windows) {
+        "dotnet.exe"
+    } else {
+        "dotnet"
+    };
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    let Some(first) = env::split_paths(&path_var)
+        .map(|folder| folder.join(name))
+        .find(|candidate| candidate.is_file())
+    else {
+        return false;
+    };
+    if let Ok(home) = paths::home() {
+        let front = home.join("front").join(name);
+        if first == front
+            || fs::canonicalize(&first)
+                .ok()
+                .zip(fs::canonicalize(&front).ok())
+                .is_some_and(|(a, b)| a == b)
+        {
+            return true;
+        }
+    }
+    env::current_exe()
+        .and_then(fs::canonicalize)
+        .ok()
+        .zip(fs::canonicalize(&first).ok())
+        .is_some_and(|(mine, found)| mine == found)
+}
+
 fn shim_points_to(shim: &Path, exe: &Path) -> bool {
     if cfg!(windows) {
         // Здесь это копия: сравниваются сами файлы и записанный рядом путь оригинала.

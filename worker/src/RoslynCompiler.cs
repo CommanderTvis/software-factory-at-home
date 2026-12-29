@@ -224,7 +224,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             _isPlain = true;
             return CreateFromTrees(parsed, consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions);
         }
-        Refusal = "повторы файлов, app.config или файл не читается";
+        Refusal = "duplicate files, app.config, or unreadable file";
         // Особые случаи (скрипты, повторы файлов, файлы, которые не читаются, app.config) отдаются стоковому пути целиком.
         return Base is not null ? null : base.CreateCompilation(consoleOutput, touchedFilesLogger, errorLogger, analyzerConfigOptions, globalConfigOptions);
     }
@@ -717,7 +717,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         if (isStopped)
         {
             result = new ProjectCheck(input, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
-            Refusal = Base is null ? "ошибки разбора" : null;
+            Refusal = Base is null ? "parse errors" : null;
         }
         else if (Suspects is not null)
         {
@@ -731,7 +731,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
         }
         else if (generated.Any(tree => tree.GetDiagnostics(cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error)))
         {
-            Refusal = "ошибки разбора в созданном файле";
+            Refusal = "parse errors in generated file";
             return false;
         }
         else
@@ -808,7 +808,7 @@ internal sealed class RoslynCompiler : CSharpCompiler
             if (Base is not null && !Base.Inputs.Parse.Equals(parse))
             {
                 // Подавитель увидел бы у общих деревьев параметры разбора корня.
-                Refusal = "подавители и другие символы препроцессора";
+                Refusal = "suppressors and different preprocessor symbols";
                 return;
             }
             if (_suppression is null)

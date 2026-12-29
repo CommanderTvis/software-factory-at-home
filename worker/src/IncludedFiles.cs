@@ -215,7 +215,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
     private static byte[] ReadExact(string path, string hash)
     {
         var bytes = File.ReadAllBytes(path);
-        return Convert.ToHexStringLower(SHA256.HashData(bytes)) == hash ? bytes : throw new IOException($"{path} изменился во время чтения");
+        return Convert.ToHexStringLower(SHA256.HashData(bytes)) == hash ? bytes : throw new IOException($"{path} changed while reading");
     }
 
     /// <summary>Ищет файлы по правилам компилятора и запоминает, где искал.</summary>

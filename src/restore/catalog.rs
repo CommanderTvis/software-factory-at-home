@@ -119,7 +119,7 @@ impl<'a> Catalog<'a> {
         for at in closure {
             let project = &self.spec.projects[*at];
             if names.insert(key(&project.name), *at).is_some() {
-                return Err(format!("два проекта с именем {}", project.name));
+                return Err(format!("two projects named {}", project.name));
             }
         }
         Ok(names)
@@ -135,7 +135,7 @@ impl<'a> Catalog<'a> {
             .targets
             .iter()
             .position(|target| *target == section.target)
-            .expect("фреймворк есть в графе");
+            .expect("framework is in the graph");
         View {
             catalog: self,
             names,

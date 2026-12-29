@@ -817,6 +817,13 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
         })
     });
 
+    let linked = targets
+        .iter()
+        .find(|target| target.language == Language::CSharp)
+        .and_then(|target| Repository::find(target.path.parent().unwrap_or(&target.path)))
+        .map(|repository| link::linked(&repository));
+    let front = has(Language::CSharp) && link::front_serves_builds();
+
     if args.format.json {
         let (diagnostics, omitted) = report.first(args.limit.unwrap_or(0));
         println!(
@@ -836,6 +843,7 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
                 "projects": projects,
                 "cachedProjects": cached,
                 "milliseconds": milliseconds,
+                "linked": linked,
             })
         );
         return Ok(ExitCode::from(code));
@@ -864,6 +872,9 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
         ));
     }
     println!("{summary}");
+    if linked == Some(false) && !front {
+        println!("repository is not linked: dotnet build uses stock csc; run: sfah link");
+    }
     Ok(ExitCode::from(code))
 }
 

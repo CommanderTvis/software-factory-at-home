@@ -237,7 +237,7 @@ internal static class Frame
             return null;
         var length = BinaryPrimitives.ReadInt32LittleEndian(header);
         if (length is < 0 or > MaxLength)
-            throw new InvalidDataException($"длина кадра {length}");
+            throw new InvalidDataException($"frame length {length}");
         var body = new byte[length];
         stream.ReadExactly(body);
         return body;

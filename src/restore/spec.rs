@@ -138,12 +138,14 @@ fn filled(json: &Value, name: &str) -> Option<String> {
 }
 
 fn range(text: &str) -> Result<Range, String> {
-    Range::parse(text).ok_or_else(|| format!("неверный диапазон версий «{text}»"))
+    Range::parse(text).ok_or_else(|| format!("invalid version range '{text}'"))
 }
 
 impl Project {
     fn read(json: Value, uppercases_paths: bool) -> Result<Self, String> {
-        let restore = json.get("restore").ok_or("у проекта нет раздела restore")?;
+        let restore = json
+            .get("restore")
+            .ok_or("project has no restore section")?;
         let style = match restore.text("projectStyle") {
             "PackageReference" => Style::PackageReference,
             "PackagesConfig" => Style::PackagesConfig,
@@ -169,7 +171,7 @@ impl Project {
         }
         let version = match json.text("version") {
             "" => Version::new([1, 0, 0, 0], ""),
-            text => Version::parse(text).ok_or("неверная версия проекта")?,
+            text => Version::parse(text).ok_or("invalid project version")?,
         };
         let entries = |json: Option<&Value>| -> Vec<Arc<str>> {
             let entries = json.map(Value::entries).unwrap_or_default();
@@ -324,7 +326,7 @@ fn write_unaliased(writer: &mut Writer, value: &Value, depth: usize) {
 impl Section {
     fn read(header: &str, json: &Value, references: Option<&Value>) -> Result<Self, String> {
         let framework = |text: &str| {
-            Framework::parse(text).ok_or_else(|| format!("неизвестный фреймворк «{text}»"))
+            Framework::parse(text).ok_or_else(|| format!("unknown framework '{text}'"))
         };
         let fallback = json
             .texts("imports")
@@ -353,7 +355,7 @@ impl Section {
             let range = range(version.as_str().unwrap_or_default())?;
             prune.insert(
                 key(name),
-                range.max.ok_or("packagesToPrune без верхней границы")?,
+                range.max.ok_or("packagesToPrune without an upper bound")?,
             );
         }
         let mut downloads = Vec::new();
@@ -627,7 +629,7 @@ impl Spec {
 
     pub fn read(mut json: Value, order: &str, uppercases_paths: bool) -> Result<Self, String> {
         let Some(Value::Object(entries)) = json.take("projects") else {
-            return Err("в графе проектов нет раздела projects".to_string());
+            return Err("project graph has no projects section".to_string());
         };
         let order = Order::read(order);
         // Граф большого решения — десятки мегабайт, а проекты друг от друга не зависят.

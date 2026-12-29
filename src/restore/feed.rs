@@ -103,7 +103,7 @@ impl Drop for Feeds {
 }
 
 fn parse(bytes: &[u8], url: &str) -> Result<Value<'static>, String> {
-    let fail = || format!("{}: источник ответил не JSON", shown(url));
+    let fail = || format!("{}: source did not return JSON", shown(url));
     let text = std::str::from_utf8(bytes).map_err(|_| fail())?;
     let json = Value::parse(text.trim_start_matches('\u{feff}')).map_err(|_| fail())?;
     Ok(json.into_owned())
@@ -114,11 +114,11 @@ impl Feed {
         let url = source.url.clone();
         let is_https = starts_with_ignore_case(&url, "https://");
         let refused = if starts_with_ignore_case(&url, "http://") {
-            Some("без шифрования")
+            Some("is not encrypted")
         } else if is_https && !ends_with_ignore_case(&url, ".json") {
-            Some("говорит на протоколе v2")
+            Some("uses protocol v2")
         } else if !is_https && url.contains("://") {
-            Some("с непонятным адресом")
+            Some("has an unsupported address")
         } else {
             None
         };
@@ -127,7 +127,7 @@ impl Feed {
             access: Access::new(&source.name, &source.url, source.credentials.clone()),
             url,
             kind: match refused {
-                Some(what) => Kind::Unknown(format!("источник {} {what}", source.name)),
+                Some(what) => Kind::Unknown(format!("source {} {what}", source.name)),
                 None if is_https => Kind::Http(OnceCell::new()),
                 None => Kind::Folder(OnceLock::new()),
             },
@@ -139,7 +139,7 @@ impl Feed {
         let slot = match &self.kind {
             Kind::Http(slot) => slot,
             Kind::Unknown(reason) => return Err(reason.clone()),
-            Kind::Folder(_) => return Err("у папки нет оглавления".to_string()),
+            Kind::Folder(_) => return Err("folder source has no index".to_string()),
         };
         // Первый запрос один, остальные ждут его ответа.
         let read = || async { self.read_index(client).await.map(Arc::new) };
@@ -148,7 +148,7 @@ impl Feed {
 
     async fn read_index(&self, client: &Client) -> Result<Index, String> {
         let bytes = client.text(&self.url, &self.access, FRESH).await?;
-        let bytes = bytes.ok_or_else(|| format!("источника {} нет", self.name))?;
+        let bytes = bytes.ok_or_else(|| format!("source {} does not exist", self.name))?;
         let json = parse(&bytes, &self.url)?;
         let resources = json.get("resources").map(Value::items).unwrap_or_default();
         // Порядок типов — предпочтение NuGet, а не порядок в файле.
@@ -183,7 +183,7 @@ impl Feed {
     async fn packages(&self, client: &Client) -> Result<String, String> {
         let index = self.index(client).await?;
         let packages = index.packages.clone();
-        packages.ok_or_else(|| format!("у источника {} нет PackageBaseAddress", self.name))
+        packages.ok_or_else(|| format!("source {} has no PackageBaseAddress", self.name))
     }
 
     fn is_permanent(url: &str) -> bool {
@@ -248,7 +248,7 @@ impl Feed {
         };
         let json = parse(&bytes, &url)?;
         let versions = json.texts("versions").map(|text| {
-            Version::parse(text).ok_or_else(|| format!("{}: версия {text:?}", shown(&url)))
+            Version::parse(text).ok_or_else(|| format!("{}: invalid version {text:?}", shown(&url)))
         });
         versions.collect()
     }
@@ -291,7 +291,7 @@ impl Feed {
         };
         let bytes = client.text(&url, &self.access, FRESH).await?;
         let json = parse(
-            &bytes.ok_or_else(|| format!("{}: нет ответа", shown(&url)))?,
+            &bytes.ok_or_else(|| format!("{}: no response", shown(&url)))?,
             &url,
         )?;
         if !json.flag("allRepositorySigned") {
@@ -409,7 +409,7 @@ fn list_folder(root: &Path) -> Result<Vec<Archive>, String> {
                     id: nuspec.id,
                     version: nuspec
                         .version
-                        .ok_or_else(|| format!("{}: нет версии", path.display()))?,
+                        .ok_or_else(|| format!("{}: missing version", path.display()))?,
                     path,
                 });
             }
@@ -498,7 +498,7 @@ impl Shared {
         let nuspec = Nuspec::parse(&bytes).map_err(|error| format!("{id} {version}: {error}"))?;
         if !eq_ignore_case(&nuspec.id, id) || nuspec.version.as_ref() != Some(version) {
             return Err(format!(
-                "{id} {version}: источник прислал другой пакет, {}",
+                "{id} {version}: source returned another package, {}",
                 nuspec.id
             ));
         }
@@ -577,7 +577,8 @@ impl Shared {
                 break;
             }
         }
-        let ((bytes, hash), feed) = found.ok_or_else(|| format!("{id} {version}: не скачать"))?;
+        let ((bytes, hash), feed) =
+            found.ok_or_else(|| format!("{id} {version}: could not download"))?;
         let start = Instant::now();
         let trust = self.trust()?;
         let allowed = match trust {
@@ -682,7 +683,7 @@ impl Feeds {
         let feeds = make(&settings.sources)?;
         let audit = make(&settings.audit)?;
         if sign::is_required() && trust.is_none() {
-            return Err("не найти доверенные корни SDK".to_string());
+            return Err("could not find SDK trusted roots".to_string());
         }
         let mut urls: Vec<String> = settings.sources.iter().map(|it| it.url.clone()).collect();
         let mapping = settings.mapping.iter();
@@ -726,7 +727,10 @@ impl Feeds {
         for (feed, answer) in feeds.iter().zip(answers) {
             let Some(pages) = answer? else {
                 if !self.audit.is_empty() {
-                    return Err(format!("NU1905: у источника {} нет уязвимостей", feed.name));
+                    return Err(format!(
+                        "NU1905: source {} has no vulnerability data",
+                        feed.name
+                    ));
                 }
                 continue;
             };
@@ -741,7 +745,7 @@ impl Feeds {
                             Some(Value::Number(text)) => text.parse().unwrap_or(-1),
                             _ => -1,
                         },
-                        versions: range.ok_or_else(|| format!("NU1900: диапазон у {id}"))?,
+                        versions: range.ok_or_else(|| format!("NU1900: invalid range for {id}"))?,
                     });
                 }
             }
@@ -782,7 +786,7 @@ impl Remote for Feeds {
     fn nuspec(&self, id: &str, version: &Version) -> Result<Arc<Nuspec>, String> {
         let found = self.shared.nuspec(id, version)?;
         let (nuspec, _) =
-            found.ok_or_else(|| format!("{id} {version}: источник не отдаёт nuspec"))?;
+            found.ok_or_else(|| format!("{id} {version}: source does not serve nuspec"))?;
         Ok(nuspec)
     }
 }

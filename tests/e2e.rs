@@ -258,8 +258,8 @@ fn projects_wait_for_a_generator_with_an_error_in_a_method_body() {
                     .any(|line| parts.iter().all(|part| line.contains(part)))
             };
             assert!(has(["Gen.cs", "CS0103"]), "{lines:?}");
-            assert!(has(["Core.csproj: пропущен", "Gen.csproj"]), "{lines:?}");
-            assert!(has(["App.csproj: пропущен", "Core.csproj"]), "{lines:?}");
+            assert!(has(["Core.csproj: skipped", "Gen.csproj"]), "{lines:?}");
+            assert!(has(["App.csproj: skipped", "Core.csproj"]), "{lines:?}");
             assert!(
                 !lines.iter().any(|line| line.contains("CS0006")),
                 "{lines:?}"
@@ -313,7 +313,7 @@ fn syntax_error_in_a_generated_file_is_reported() {
         let second = bench.worktree("second");
         replace(&second.join("Core/Core.cs"), "hi {who}", "hello {who}");
         let answer = green(&second, "соседний worktree");
-        assert!(answer.contains("тела  Core "), "{answer}");
+        assert!(answer.contains("body   Core "), "{answer}");
         replace(&second.join("Gen/Gen.cs"), good, broken);
         red(&second, "по корню соседа");
         replace(&second.join("Gen/Gen.cs"), broken, good);
@@ -390,7 +390,7 @@ fn deep_expressions_fit_the_stack() {
         let second = bench.worktree("second");
         fs::write(second.join("Core/Deep.cs"), nested(11_001)).unwrap();
         let output = text(&bench.sfah(&second, &["check", "-v"]));
-        assert!(output.contains("тела  Core "), "{output}");
+        assert!(output.contains("body   Core "), "{output}");
 
         let build = bench.build(&second, None);
         assert!(build.status.success(), "{}", text(&build));
@@ -1056,7 +1056,7 @@ public sealed class Quiet : Microsoft.CodeAnalysis.Diagnostics.DiagnosticSuppres
         .unwrap();
         let output = check();
         expect(&output, true);
-        assert!(text(&output).contains("тела  Core"), "{}", text(&output));
+        assert!(text(&output).contains("body   Core"), "{}", text(&output));
 
         // Без DEBUG подавитель молчит, хотя сам файл про этот символ не спрашивает.
         replace(
@@ -1877,7 +1877,7 @@ fn analyzer_loading_problems_are_reported_like_csc() {
                 .unwrap();
             let answer = text(&output);
             assert!(
-                !answer.contains("разошлась") && !answer.contains("/analyzers/"),
+                !answer.contains("differed") && !answer.contains("/analyzers/"),
                 "{answer}"
             );
             (output.status.success(), loading(&answer, root), answer)
@@ -1904,7 +1904,7 @@ fn analyzer_loading_problems_are_reported_like_csc() {
         }
         assert_eq!(expected.len(), 4, "{expected:?}");
         let (ok, found, answer) = check(&second);
-        assert!(ok && answer.contains("тела  Late"), "{answer}");
+        assert!(ok && answer.contains("body   Late"), "{answer}");
         assert_eq!(found, expected, "{answer}");
         assert!(
             answer.contains("Own..ctor() in ../Own/Own.cs:line 7"),
@@ -1913,12 +1913,12 @@ fn analyzer_loading_problems_are_reported_like_csc() {
 
         // Готовый ответ с диска, свой и чужой: пути каждый раз свои.
         let (ok, found, answer) = check(&second);
-        assert!(ok && answer.contains("кэш   Late"), "{answer}");
+        assert!(ok && answer.contains("cache  Late"), "{answer}");
         assert_eq!(found, expected, "{answer}");
         let third = tree("third");
         set(&third, "<Quiet />", "<Quiet>1</Quiet>");
         let (ok, found, answer) = check(&third);
-        assert!(ok && answer.contains("кэш   Late"), "{answer}");
+        assert!(ok && answer.contains("cache  Late"), "{answer}");
         assert_eq!(found, expected, "{answer}");
         assert!(
             answer.contains("Own..ctor() in ../Own/Own.cs:line 7"),

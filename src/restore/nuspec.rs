@@ -42,7 +42,7 @@ impl Nuspec {
             .root_element()
             .children()
             .find(|node| node.is_element() && node.tag_name().name() == "metadata")
-            .ok_or("в nuspec нет элемента metadata")?;
+            .ok_or("nuspec has no metadata element")?;
         let reader = Reader {
             space: metadata.default_namespace(),
         };
@@ -55,7 +55,7 @@ impl Nuspec {
         let version = value("version");
         let is_true = |text: String| matches!(text.trim(), "true" | "1");
         Ok(Self {
-            id: value("id").ok_or("в nuspec нет id")?,
+            id: value("id").ok_or("nuspec has no id")?,
             version: version.as_deref().and_then(Version::parse),
             dependencies: reader.dependencies(metadata)?,
             framework_assemblies: reader.framework_assemblies(metadata)?,
@@ -111,9 +111,7 @@ fn content(node: Node) -> String {
 fn framework(text: Option<&str>) -> Result<Framework, String> {
     match text {
         None | Some("") => Ok(Framework::any()),
-        Some(text) => {
-            Framework::parse(text).ok_or_else(|| format!("неизвестный фреймворк «{text}»"))
-        }
+        Some(text) => Framework::parse(text).ok_or_else(|| format!("unknown framework '{text}'")),
     }
 }
 
@@ -173,7 +171,7 @@ impl<'a> Reader<'a> {
     ) -> Result<Vec<Dependency>, String> {
         let mut packages: Vec<Dependency> = Vec::new();
         for node in nodes {
-            let id = node.attribute("id").ok_or("зависимость без id")?;
+            let id = node.attribute("id").ok_or("dependency without id")?;
             // Неверная версия читается как «любая»: так делает нестрогая проверка NuGet.
             let range = node
                 .attribute("version")
@@ -290,7 +288,7 @@ impl<'a> Reader<'a> {
             None => Ok(None),
             Some(text) if eq_ignore_case(text, "true") => Ok(Some(true)),
             Some(text) if eq_ignore_case(text, "false") => Ok(Some(false)),
-            Some(text) => Err(format!("неверное значение {name}: «{text}»")),
+            Some(text) => Err(format!("invalid value for {name}: '{text}'")),
         };
         let mut entries = Vec::new();
         for node in self.nested(metadata, "contentFiles", "files") {
@@ -298,7 +296,9 @@ impl<'a> Reader<'a> {
                 let text = node.attribute(name).filter(|text| !text.is_empty());
                 text.map(str::to_string)
             };
-            let include = node.attribute("include").ok_or("files без include")?;
+            let include = node
+                .attribute("include")
+                .ok_or("files entry without include")?;
             entries.push(ContentEntry {
                 include: include.to_string(),
                 exclude: filled("exclude"),

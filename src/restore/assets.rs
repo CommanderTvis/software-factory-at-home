@@ -105,11 +105,11 @@ pub struct Input<'a, 'g> {
 
 fn package(input: &Input, library: &Found) -> Result<Arc<Local>, String> {
     let identity = &library.identity;
-    let version = identity.version.as_ref().ok_or("у пакета нет версии")?;
+    let version = identity.version.as_ref().ok_or("package has no version")?;
     input
         .catalog
         .package(&identity.name, version)?
-        .ok_or_else(|| format!("{} {version} не распакован", identity.name))
+        .ok_or_else(|| format!("{} {version} is not unpacked", identity.name))
 }
 
 pub fn build<'g>(input: &Input<'_, 'g>, log: &mut Log) -> Result<Assets<'g>, String> {
@@ -133,7 +133,10 @@ pub fn build<'g>(input: &Input<'_, 'g>, log: &mut Log) -> Result<Assets<'g>, Str
             .iter()
             .any(|other| other.project.is_none() && is_same(&other.identity))
         {
-            return Err(format!("{}: и пакет, и проект", library.identity.name));
+            return Err(format!(
+                "{}: both a package and a project",
+                library.identity.name
+            ));
         }
         libraries.push(Library::Project {
             identity: library.identity.clone(),
@@ -159,7 +162,7 @@ pub fn build<'g>(input: &Input<'_, 'g>, log: &mut Log) -> Result<Assets<'g>, Str
             if graph.runtime.is_none() {
                 let section = project
                     .section(&graph.alias)
-                    .expect("граф построен по разделу");
+                    .expect("graph built from section");
                 let entries = central_transitive(graph, section, flags)?;
                 if !entries.is_empty() {
                     central.push((graph.target.framework.to_string(), entries));
@@ -201,7 +204,7 @@ fn target<'g>(
     let flags = &input.flags[at];
     let section = project
         .section(&graph.alias)
-        .expect("граф построен по разделу");
+        .expect("graph built from section");
     let framework = &graph.target.framework;
     let checks_android = project.has_level(11, 0, 100)
         && framework.is_core_app()
@@ -256,7 +259,7 @@ fn target<'g>(
                 .iter()
                 .map(ToString::to_string)
                 .collect();
-            let version = identity.version.as_ref().expect("у пакета есть версия");
+            let version = identity.version.as_ref().expect("package has a version");
             let text = format!(
                 "Package '{} {version}' was restored using '{}' instead of the project target framework '{framework}'. This package may not be fully compatible with your project.",
                 identity.name,
@@ -280,7 +283,7 @@ fn target<'g>(
             && (is_android(&selection.compile_framework, &selection.compile)
                 || is_android(&selection.runtime_framework, &selection.runtime))
         {
-            let version = identity.version.as_ref().expect("у пакета есть версия");
+            let version = identity.version.as_ref().expect("package has a version");
             let text = format!(
                 "Package '{}' {version} uses the deprecated MonoAndroid framework instead of 'net6.0-android' or later. Consider upgrading to a newer version of this package or contacting the package author.",
                 identity.name
@@ -296,7 +299,7 @@ fn target<'g>(
         if checked.and(Flags::COMPILE.with(Flags::RUNTIME)) != Flags::NONE {
             if !selection.is_compatible() && local.has_assemblies() {
                 return Err(format!(
-                    "NU1202, {}: {} несовместим",
+                    "NU1202, {}: {} is incompatible",
                     graph.name(),
                     local.relative
                 ));
@@ -315,7 +318,7 @@ fn target<'g>(
     }
     if let Some((name, library)) = compiled.first() {
         return Err(format!(
-            "NU1203, {}: {library} не даёт реализации {name}",
+            "NU1203, {}: {library} does not provide an implementation for {name}",
             graph.name()
         ));
     }
@@ -505,7 +508,7 @@ fn central_transitive(
                 let own = &node.library.identity.name;
                 let dependency = root.dependencies.iter().find(|it| it.is_named(own));
                 let dependency =
-                    dependency.ok_or_else(|| format!("{own}: нет ссылки из проекта"))?;
+                    dependency.ok_or_else(|| format!("{own}: missing project reference"))?;
                 suppress_parent = suppress_parent.and(dependency.suppress_parent);
             } else if let Some(outer) = node.outer {
                 queue.push(outer);

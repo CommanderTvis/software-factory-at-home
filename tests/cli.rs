@@ -212,8 +212,12 @@ fn check_reports_errors_first_with_relative_paths_and_a_cap() {
     assert_eq!(output.status.code(), Some(1), "{lines:?}");
     assert!(lines[0].starts_with("Many.cs(2,") && lines[0].contains("error CS0029"));
     assert!(lines[2].contains("1 errors, 1 warnings"), "{lines:?}");
-    assert!(lines.last().unwrap().contains("checked Core.csproj"));
-    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(lines[3].contains("checked Core.csproj"), "{lines:?}");
+    assert_eq!(
+        lines[4],
+        "repository is not linked: dotnet build uses stock csc; run: sfah link"
+    );
+    assert_eq!(lines.len(), 5, "{lines:?}");
 
     let output = bench.sfah(&root, &["check", "--json"]);
     let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();

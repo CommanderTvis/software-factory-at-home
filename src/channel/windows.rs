@@ -372,7 +372,7 @@ fn check_owner(pipe: &OwnedHandle) -> io::Result<()> {
     }
     Err(io::Error::new(
         io::ErrorKind::PermissionDenied,
-        "канал с этим именем создан другим пользователем",
+        "the pipe with this name was created by another user",
     ))
 }
 

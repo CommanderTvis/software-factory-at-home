@@ -133,7 +133,7 @@ fn pattern(text: &'static str, default: DefaultFramework, maps_any_to_dotnet: bo
         if begin > 0 {
             segments.push(Segment::Literal(&rest[..begin]));
         }
-        let end = rest.find('}').expect("шаблон закрыт");
+        let end = rest.find('}').expect("pattern is closed");
         let name = &rest[begin + 1..end];
         rest = &rest[end + 1..];
         segments.push(Segment::Token {
@@ -146,7 +146,7 @@ fn pattern(text: &'static str, default: DefaultFramework, maps_any_to_dotnet: bo
                 "msbuild" => Token::MsBuild,
                 "satelliteAssembly" => Token::Satellite,
                 "codeLanguage" => Token::Language,
-                other => unreachable!("неизвестное поле шаблона {other}"),
+                other => unreachable!("unknown pattern field {other}"),
             },
             delimiter: rest.bytes().next(),
             only_matches: name.ends_with('?'),
@@ -947,7 +947,7 @@ fn content_file(nuspec: &Nuspec, path: &str, language: &str) -> Result<Item, Str
                 action = BUILD_ACTIONS
                     .into_iter()
                     .find(|known| eq_ignore_case(known, name))
-                    .ok_or_else(|| format!("{}: неизвестное действие «{name}»", nuspec.id))?;
+                    .ok_or_else(|| format!("{}: unknown action '{name}'", nuspec.id))?;
             }
             copies = entry.copies.unwrap_or(copies);
             flattens = entry.flattens.unwrap_or(flattens);
@@ -1005,10 +1005,10 @@ fn glob(pattern: &str, path: &str) -> Result<bool, String> {
         .filter(|part| !part.is_empty() && *part != ".")
     {
         match part {
-            ".." => return Err(format!("шаблон с выходом наверх: «{pattern}»")),
+            ".." => return Err(format!("pattern escapes root: '{pattern}'")),
             "*.*" => parts.push("*"),
             part if part != "**" && part.contains("**") => {
-                return Err(format!("незнакомый шаблон: «{pattern}»"));
+                return Err(format!("unknown pattern: '{pattern}'"));
             }
             part => parts.push(part),
         }
@@ -1070,7 +1070,7 @@ fn clear(items: &mut Vec<Item>, keeps_properties: bool) {
                 .cmp(&depth(b))
                 .then_with(|| cmp_ignore_case(&a.path, &b.path))
         })
-        .expect("группа не пуста");
+        .expect("group is not empty");
     let folder = first.path.rfind('/').map_or(0, |at| at + 1);
     let properties = if keeps_properties {
         first.properties.clone()

@@ -30,9 +30,9 @@ internal sealed class Overlaid(
         if (parsed.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new ProjectCheck(next, RawDiagnostics.Empty with { Parsed = parsed }, Repeated: 0, SameReference: false);
         if (!SameGlobals())
-            return Refuse("изменились общие using или атрибуты сборки");
+            return Refuse("global usings or assembly attributes changed");
         if (ReportsImports() && next.SyntaxTrees.Any(tree => ((CompilationUnitSyntax)tree.GetRoot()).Usings.Any(IsGlobal)))
-            return Refuse("лишний общий using виден только при полной проверке");
+            return Refuse("unused global using is only visible on a full check");
         if (impact == Impact.Unsafe)
             _shared.ExceptWith(_shared.Where(tree => Names.Contains(tree, SyntaxKind.UnsafeKeyword) || Names.Mentions(tree, ["SkipLocalsInit", "SkipLocalsInitAttribute"])).ToList());
         // Операторы верхнего уровня в библиотеке — ошибка, и сообщает о ней тоже поиск точки входа.
@@ -49,7 +49,7 @@ internal sealed class Overlaid(
             if (AddParts(compilation) || AddIntercepted(compilation))
                 continue;
             if (Spread(compilation) is not { } surface)
-                return Refuse("отличия видны всему проекту");
+                return Refuse("changes are visible to the whole project");
             if (surface.Dependents.Count > 0)
             {
                 _shared.ExceptWith(surface.Dependents);
@@ -58,10 +58,10 @@ internal sealed class Overlaid(
             if (Bind(compilation, parsed, surface.IsSame) is { } result)
                 return result;
             if (!_grown)
-                return Refuse("диагностику без места в коде не отнести к файлам");
+                return Refuse("diagnostic without a source location cannot be attributed to a file");
             _grown = false;
         }
-        return Refuse("отличия затронули больше половины файлов");
+        return Refuse("changes affect more than half of the files");
     }
 
     private ProjectCheck? Refuse(string reason)
@@ -125,7 +125,7 @@ internal sealed class Overlaid(
         IEnumerable<NamedTypeSymbol> outside = [];
         if (!sameReferences && !AddReferences(compilation, surface, out outside))
         {
-            Refuse("сменилась базовая библиотека или есть сборки с одним именем");
+            Refuse("base library changed or duplicate assembly names");
             return null;
         }
 
@@ -139,17 +139,17 @@ internal sealed class Overlaid(
 
         if (surface.HasAssemblyAttributes)
         {
-            Refuse("сменились атрибуты сборки, от которой зависит проект");
+            Refuse("referenced assembly attributes changed");
             return null;
         }
         if (surface.HasWellKnown)
         {
-            Refuse("изменился тип, известный компилятору");
+            Refuse("well-known compiler type changed");
             return null;
         }
         if (surface.HasNewNames && DiffersOnlyInCase(compilation))
         {
-            Refuse("имена типов различаются только регистром");
+            Refuse("type names differ only in case");
             return null;
         }
         if (surface.Broad.Count > 0)
@@ -164,7 +164,7 @@ internal sealed class Overlaid(
         var dependents = _shared.AsParallel().WithCancellation(cancellationToken).Where(tree => heirs.Contains(tree) || Depends(tree, surface)).ToList();
         if (dependents.Any(HasGlobals))
         {
-            Refuse("отличия затронули файл с общими using или атрибутами сборки");
+            Refuse("changes affect a file with global usings or assembly attributes");
             return null;
         }
         return (dependents, isSame);

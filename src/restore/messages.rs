@@ -240,7 +240,7 @@ impl<'a> Log<'a> {
             // До разрешения такая ошибка его отменяет, и файлы получаются другими.
             if self.graphs.is_empty() {
                 return Err(format!(
-                    "{} считается ошибкой: {}",
+                    "{} is treated as an error: {}",
                     message.code, message.text
                 ));
             }
@@ -282,7 +282,9 @@ pub fn before(log: &mut Log, sources: &[String], has_mapping: bool) -> Result<()
                 let name = dependency.name();
                 if dependency.is_auto_referenced {
                     if section.central_version(name).is_some() {
-                        return Err(format!("NU1009: {name} задан SDK и в PackageVersion"));
+                        return Err(format!(
+                            "NU1009: {name} is set by both the SDK and PackageVersion"
+                        ));
                     }
                     continue;
                 }
@@ -291,7 +293,7 @@ pub fn before(log: &mut Log, sources: &[String], has_mapping: bool) -> Result<()
                     && is_plain
                     && dependency.reference.range.is_some()
                 {
-                    return Err(format!("NU1008: у {name} версия задана в проекте"));
+                    return Err(format!("NU1008: {name} specifies a version in the project"));
                 }
             }
         }
@@ -299,20 +301,17 @@ pub fn before(log: &mut Log, sources: &[String], has_mapping: bool) -> Result<()
     for section in &project.frameworks {
         let framework = &section.target.framework;
         if !framework.platform.is_empty() && framework.platform_version == [0; 4] {
-            return Err(format!("NU1012: у {framework} нет версии платформы"));
+            return Err(format!("NU1012: {framework} has no platform version"));
         }
         if section.alias.contains(['/', '\\']) || !section.alias.is_ascii() {
-            return Err(format!(
-                "NU1019: недопустимое имя фреймворка {}",
-                section.alias
-            ));
+            return Err(format!("NU1019: invalid framework name {}", section.alias));
         }
         for dependency in &section.dependencies {
             let range = dependency.reference.range.as_ref();
             if range.is_none_or(|range| *range == Range::all() && !range.is_floating())
                 && dependency.reference.kinds != Kinds::REFERENCE
             {
-                return Err(format!("NU1015: у {} нет версии", dependency.name()));
+                return Err(format!("NU1015: {} has no version", dependency.name()));
             }
         }
     }
@@ -412,7 +411,7 @@ pub fn unexpected(log: &mut Log, graphs: &[Graph], is_locked: bool) -> Result<()
     unbounded.sort_by(|(a, _), (b, _)| cmp_ignore_case(a.name(), b.name()));
     let messages = unbounded.into_iter().map(|(dependency, graphs)| {
         let name = dependency.name();
-        let range = dependency.reference.range.as_ref().expect("диапазон есть");
+        let range = dependency.reference.range.as_ref().expect("range is present");
         ignored.insert(key(name));
         let text = format!(
             "Project dependency {} does not contain an inclusive lower bound. Include a lower bound in the dependency version to ensure consistent restore results.",
@@ -436,7 +435,7 @@ pub fn unexpected(log: &mut Log, graphs: &[Graph], is_locked: bool) -> Result<()
     for graph in graphs {
         let section = project
             .section(&graph.alias)
-            .expect("граф построен по разделу");
+            .expect("graph built from section");
         for dependency in &section.dependencies {
             let name = dependency.name();
             let Some(range) = &dependency.reference.range else {
@@ -567,7 +566,7 @@ pub fn has_audit(project: &Project) -> Result<bool, String> {
     match text.to_ascii_lowercase().as_str() {
         "" | "true" | "enable" | "default" => Ok(true),
         "false" | "disable" => Ok(false),
-        _ => Err(format!("NU1014: непонятное значение NuGetAudit «{text}»")),
+        _ => Err(format!("NU1014: invalid NuGetAudit value '{text}'")),
     }
 }
 
@@ -581,12 +580,12 @@ pub fn audit(log: &mut Log, graphs: &[Graph], known: &Vulnerabilities) -> Result
         Some("moderate") => 1,
         Some("high") => 2,
         Some("critical") => 3,
-        Some(other) => return Err(format!("NU1014: непонятный NuGetAuditLevel «{other}»")),
+        Some(other) => return Err(format!("NU1014: invalid NuGetAuditLevel '{other}'")),
     };
     let is_all = match lower(&audit.mode).as_deref() {
         None | Some("direct") => false,
         Some("all") => true,
-        Some(other) => return Err(format!("NU1014: непонятный NuGetAuditMode «{other}»")),
+        Some(other) => return Err(format!("NU1014: invalid NuGetAuditMode '{other}'")),
     };
     struct Affected<'a> {
         library: &'a Identity,
@@ -665,7 +664,7 @@ pub fn audit(log: &mut Log, graphs: &[Graph], known: &Vulnerabilities) -> Result
                 .library
                 .version
                 .as_ref()
-                .expect("у пакета есть версия");
+                .expect("package has a version");
             let text = format!(
                 "Package '{name}' {version} has a known {label} severity vulnerability, {}",
                 advisory.url
@@ -705,7 +704,7 @@ pub fn downgrades(log: &mut Log, graphs: &[Graph]) -> Result<(), String> {
             steps.join(" -> ")
         };
         for it in lowered(graph) {
-            let zero = || Version::parse("0.0.0").expect("версия верна");
+            let zero = || Version::parse("0.0.0").expect("valid version");
             let from = it.wanted.min.clone().unwrap_or_else(zero);
             // Найденный пакет назван своей версией, как она написана в его nuspec, ненайденный — тем, что написано в проекте.
             let to = match &it.chosen.version {
@@ -736,7 +735,7 @@ pub fn errors(graphs: &[Graph], spec: &Spec) -> Result<(), String> {
                 .as_ref()
                 .map(Range::to_string)
                 .unwrap_or_default();
-            return Err(format!("{name}: не нашлось {} {range}", missing.name));
+            return Err(format!("{name}: could not find {} {range}", missing.name));
         }
         for (code, found) in [("NU1108", &graph.cycles), ("NU1107", &graph.conflicts)] {
             if let Some(library) = found.first() {
@@ -745,7 +744,10 @@ pub fn errors(graphs: &[Graph], spec: &Spec) -> Result<(), String> {
         }
         let mut central = lowered(graph).filter(|it| it.is_central_transitive);
         if let Some(library) = central.next() {
-            return Err(format!("NU1109, {name}: понижение версии {}", library.name));
+            return Err(format!(
+                "NU1109, {name}: package downgrade for {}",
+                library.name
+            ));
         }
         for library in graph.libraries() {
             if let Some(at) = library.project {
@@ -756,7 +758,7 @@ pub fn errors(graphs: &[Graph], spec: &Spec) -> Result<(), String> {
                         .is_none()
                 {
                     return Err(format!(
-                        "NU1201, {name}: несовместимый проект {}",
+                        "NU1201, {name}: incompatible project {}",
                         project.name
                     ));
                 }

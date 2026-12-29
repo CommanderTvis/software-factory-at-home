@@ -19,7 +19,7 @@ struct Node<'a> {
     whole: &'a [u8],
 }
 
-const BROKEN: &str = "подпись не разобрать";
+const BROKEN: &str = "cannot parse signature";
 const SEQUENCE: u8 = 0x30;
 const SET: u8 = 0x31;
 const INTEGER: u8 = 0x02;
@@ -188,7 +188,7 @@ fn hash(name: &str) -> Result<&'static Algorithm, String> {
         "2.16.840.1.101.3.4.2.1" => Ok(&digest::SHA256),
         "2.16.840.1.101.3.4.2.2" => Ok(&digest::SHA384),
         "2.16.840.1.101.3.4.2.3" => Ok(&digest::SHA512),
-        _ => Err(format!("подпись с хэшем {name}")),
+        _ => Err(format!("signature uses hash {name}")),
     }
 }
 
@@ -206,7 +206,7 @@ fn verifier(
         "1.2.840.113549.1.1.11" | "1.2.840.10045.4.3.2" => SHA256,
         "1.2.840.113549.1.1.12" | "1.2.840.10045.4.3.3" => SHA384,
         "1.2.840.113549.1.1.13" => SHA512,
-        _ => return Err(format!("подпись с алгоритмом {kind}")),
+        _ => return Err(format!("signature uses algorithm {kind}")),
     };
     let is_rsa = kind.starts_with("1.2.840.113549.1.1.");
     match (key.algorithm.as_str(), hashed) {
@@ -216,7 +216,7 @@ fn verifier(
         ("1.2.840.10045.3.1.7", SHA256) if !is_rsa => Ok(&signature::ECDSA_P256_SHA256_ASN1),
         ("1.3.132.0.34", SHA384) if !is_rsa => Ok(&signature::ECDSA_P384_SHA384_ASN1),
         ("1.3.132.0.34", SHA256) if !is_rsa => Ok(&signature::ECDSA_P384_SHA256_ASN1),
-        _ => Err(format!("подпись {kind} ключом {}", key.algorithm)),
+        _ => Err(format!("signature {kind} with key {}", key.algorithm)),
     }
 }
 
@@ -230,7 +230,7 @@ fn verify(
     let algorithm = verifier(kind, hashed, key)?;
     UnparsedPublicKey::new(algorithm, &key.key)
         .verify(message, signature)
-        .map_err(|_| "подпись не сходится".to_string())
+        .map_err(|_| "signature verification failed".to_string())
 }
 
 // ---- Сертификаты ----
@@ -361,10 +361,10 @@ impl Certificate {
             }
             "2.5.29.14" => self.key_id = Node::parse(value)?.of(OCTET_STRING)?.body.to_vec(),
             // Ограничения имён нужно исполнять, а не пропускать.
-            "2.5.29.30" => return Err("сертификат с ограничением имён".to_string()),
+            "2.5.29.30" => return Err("certificate has name constraints".to_string()),
             // Политики: NuGet их не требует.
             "2.5.29.32" => {}
-            _ if is_critical => return Err(format!("сертификат с важным расширением {name}")),
+            _ if is_critical => return Err(format!("certificate has critical extension {name}")),
             _ => {}
         }
         Ok(())
@@ -414,7 +414,7 @@ impl Roots {
         let mut roots = Self::default();
         for part in text.split("-----BEGIN CERTIFICATE-----").skip(1) {
             let body = part.split("-----END").next().unwrap_or_default();
-            let bytes = unbase64(body).ok_or_else(|| format!("{}: не PEM", path.display()))?;
+            let bytes = unbase64(body).ok_or_else(|| format!("{}: not PEM", path.display()))?;
             // Корень, который не разобрать, просто никого не удостоверит.
             if let Ok(root) = Node::parse(&bytes).and_then(Certificate::parse) {
                 roots.0.entry(root.subject.clone()).or_default().push(root);
@@ -432,7 +432,7 @@ impl Roots {
         revocation: &Revocation,
     ) -> Result<(), String> {
         if !leaf.has_purpose(purpose) || leaf.usage.is_some_and(|usage| usage & 0x80 == 0) {
-            return Err("сертификат не для этой подписи".to_string());
+            return Err("certificate is not valid for this signature".to_string());
         }
         let mut current = leaf;
         for depth in 0..6 {
@@ -461,7 +461,7 @@ impl Roots {
                 .iter()
                 .filter(|it| it.whole != current.whole)
                 .find(is_signed_by);
-            let parent = parent.ok_or("сертификат ведёт к неизвестному корню")?;
+            let parent = parent.ok_or("certificate chains to an unknown root")?;
             let allows = |purposes: &Vec<String>| {
                 purposes
                     .iter()
@@ -472,12 +472,12 @@ impl Roots {
                 || parent.max_path.is_some_and(|max| max < depth)
                 || !parent.purposes.as_ref().is_none_or(allows)
             {
-                return Err("промежуточный сертификат не вправе выдавать другие".to_string());
+                return Err("intermediate certificate cannot issue certificates".to_string());
             }
             revocation.check(current, parent)?;
             current = parent;
         }
-        Err("слишком длинная цепочка сертификатов".to_string())
+        Err("certificate chain is too long".to_string())
     }
 }
 
@@ -532,7 +532,7 @@ impl List {
 
 fn now() -> Result<i64, String> {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    Ok(since.map_err(|_| "часы отстают")?.as_millis() as i64)
+    Ok(since.map_err(|_| "system clock is behind")?.as_millis() as i64)
 }
 
 type Fetch = Box<dyn Fn(&str) -> Option<List> + Send + Sync>;
@@ -562,13 +562,13 @@ impl Revocation {
             });
             if let Some(list) = list {
                 return match list.serials.contains(&certificate.serial) {
-                    true => Err("сертификат отозван".to_string()),
+                    true => Err("certificate is revoked".to_string()),
                     false => Ok(()),
                 };
             }
         }
         match self.is_required {
-            true => Err("не узнать, не отозван ли сертификат".to_string()),
+            true => Err("could not check certificate revocation".to_string()),
             false => Ok(()),
         }
     }
@@ -602,7 +602,9 @@ impl Policy {
     fn check(&self, signed: &[(Author, Certificate, Vec<String>)]) -> Result<(), String> {
         if self.trusted.is_empty() {
             return match self.is_required {
-                true => Err("NU3034: подписи обязательны, а trustedSigners пуст".to_string()),
+                true => {
+                    Err("NU3034: signatures are required, but trustedSigners is empty".to_string())
+                }
                 false => Ok(()),
             };
         }
@@ -615,7 +617,7 @@ impl Policy {
         });
         match is_trusted {
             true => Ok(()),
-            false => Err("NU3034: подписавшего нет в trustedSigners".to_string()),
+            false => Err("NU3034: signer is not in trustedSigners".to_string()),
         }
     }
 }
@@ -740,7 +742,7 @@ impl<'a> Message<'a> {
         let digest = oid(*next()?.of(SEQUENCE)?.children()?.first().ok_or(BROKEN)?)?;
         let signed = next()?;
         if signed.tag != 0xa0 {
-            return Err("подпись без подписанных свойств".to_string());
+            return Err("signature has no signed attributes".to_string());
         }
         let algorithm = oid(*next()?.of(SEQUENCE)?.children()?.first().ok_or(BROKEN)?)?;
         let signature = next()?.of(OCTET_STRING)?.body;
@@ -758,17 +760,17 @@ impl<'a> Message<'a> {
             _ => who.tag == 0x80 && !it.key_id.is_empty() && it.key_id == who.body,
         };
         let certificate = self.certificates.iter().find(is_signer);
-        let certificate = certificate.ok_or("в подписи нет сертификата")?.clone();
+        let certificate = certificate.ok_or("signature has no certificate")?.clone();
         let attributes = attributes(signed)?;
         let expected = digest::digest(hash(&digest)?, content);
         match attribute(&attributes, "1.2.840.113549.1.9.4") {
             Some([value]) if value.of(OCTET_STRING)?.body == expected.as_ref() => {}
-            _ => return Err("подписан другой текст".to_string()),
+            _ => return Err("signed content does not match".to_string()),
         }
         if let Some(kind) = kind {
             match attribute(&attributes, "1.2.840.113549.1.9.3") {
                 Some([value]) if oid(*value)? == kind => {}
-                _ => return Err("подписан текст другого вида".to_string()),
+                _ => return Err("signed content has unexpected type".to_string()),
             }
         }
         // Подписывается SET, а в сообщении он записан с тегом [0].
@@ -792,7 +794,7 @@ fn check_reference(list: &[(String, Vec<Node>)], certificate: &Certificate) -> R
     let (values, is_second) = match (second, first) {
         (Some(values), _) => (values, true),
         (None, Some(values)) => (values, false),
-        _ => return Err("подпись не называет свой сертификат".to_string()),
+        _ => return Err("signature does not identify its certificate".to_string()),
     };
     let [value] = values else {
         return Err(BROKEN.to_string());
@@ -810,7 +812,7 @@ fn check_reference(list: &[(String, Vec<Node>)], certificate: &Certificate) -> R
         [] => return Err(BROKEN.to_string()),
     };
     if digest::digest(algorithm, &certificate.whole).as_ref() != value.of(OCTET_STRING)?.body {
-        return Err("подпись называет другой сертификат".to_string());
+        return Err("signature identifies a different certificate".to_string());
     }
     Ok(())
 }
@@ -831,10 +833,10 @@ fn author(list: &[(String, Vec<Node>)]) -> Result<Author, String> {
             _ => continue,
         };
         if found.replace(author).is_some() {
-            return Err("подпись двух видов сразу".to_string());
+            return Err("signature has two types".to_string());
         }
     }
-    found.ok_or_else(|| "подпись неизвестного вида".to_string())
+    found.ok_or_else(|| "signature has unknown type".to_string())
 }
 
 /// Кому доверять: корни для подписей и для меток времени.
@@ -878,17 +880,17 @@ impl Trust {
     fn check(&self, message: &Message, signer: &Signer, now: i64) -> Result<(), String> {
         let certificate = &signer.certificate;
         if attribute(&signer.attributes, "1.2.840.113549.1.9.5").is_none() {
-            return Err("подпись без времени".to_string());
+            return Err("signature has no timestamp".to_string());
         }
         if certificate.has_purpose(LIFETIME_SIGNING) || certificate.not_before > now {
-            return Err("негодный сертификат".to_string());
+            return Err("invalid certificate".to_string());
         }
         let (from, to) = match attribute(&signer.unsigned, "1.2.840.113549.1.9.16.2.14") {
             Some([token, ..]) => self.timestamp(*token, signer.signature, now)?,
             _ => (now, now),
         };
         if from <= certificate.not_before || to >= certificate.not_after {
-            return Err("подписано не в срок действия сертификата".to_string());
+            return Err("signed outside certificate validity period".to_string());
         }
         self.code.check(
             certificate,
@@ -919,7 +921,7 @@ impl Trust {
         };
         let algorithm = oid(*algorithm.children()?.first().ok_or(BROKEN)?)?;
         if digest::digest(hash(&algorithm)?, signed).as_ref() != value.of(OCTET_STRING)?.body {
-            return Err("метка времени от другой подписи".to_string());
+            return Err("timestamp belongs to another signature".to_string());
         }
         let time = time.time()?;
         let accuracy = match rest.first().filter(|it| it.tag == SEQUENCE) {
@@ -948,7 +950,7 @@ impl Trust {
             || time < certificate.not_before
             || time > certificate.not_after
         {
-            return Err("метка времени не в срок".to_string());
+            return Err("timestamp is outside validity period".to_string());
         }
         let others = &message.certificates;
         self.time
@@ -967,7 +969,7 @@ impl Trust {
         let now = now()?;
         let message = Message::parse(Node::parse(signature)?)?;
         let [signer] = message.signers[..] else {
-            return Err("подписей не одна".to_string());
+            return Err("expected a single signature".to_string());
         };
         const DATA: &str = "1.2.840.113549.1.7.1";
         if message.kind != DATA {
@@ -977,7 +979,7 @@ impl Trust {
         let content = std::str::from_utf8(message.content).map_err(|_| BROKEN)?;
         let mut lines = content.lines();
         if lines.next() != Some("Version:1") || lines.next() != Some("") {
-            return Err("подпись неизвестной версии".to_string());
+            return Err("signature has unknown version".to_string());
         }
         let (name, expected) = lines
             .next()
@@ -985,7 +987,7 @@ impl Trust {
             .ok_or(BROKEN)?;
         let algorithm = hash(name.strip_suffix("-Hash").ok_or(BROKEN)?)?;
         if unbase64(expected).is_none_or(|expected| expected != content_hash(algorithm)) {
-            return Err("содержимое пакета изменено после подписи".to_string());
+            return Err("package content changed after signing".to_string());
         }
         self.check(&message, &primary, now)?;
         let mut repository = None;
@@ -1002,7 +1004,7 @@ impl Trust {
             let counter = message.signer(*node, primary.signature, None)?;
             if author(&counter.attributes)? == Author::Repository {
                 if repository.is_some() {
-                    return Err("две подписи источника".to_string());
+                    return Err("two repository signatures".to_string());
                 }
                 self.check(&message, &counter, now)?;
                 let owners = owners(&counter.attributes)?;
@@ -1011,9 +1013,11 @@ impl Trust {
             }
         }
         if let Some(allowed) = allowed {
-            let fingerprint = repository.ok_or("нет подписи источника")?.fingerprint();
+            let fingerprint = repository
+                .ok_or("missing repository signature")?
+                .fingerprint();
             if !allowed.contains(&fingerprint) {
-                return Err("подпись источника чужим сертификатом".to_string());
+                return Err("repository signature uses an untrusted certificate".to_string());
             }
         }
         self.policy.check(&signed)

@@ -42,7 +42,7 @@ pub struct Archive<'a> {
     end: usize,
 }
 
-const BROKEN: &str = "архив пакета не разобрать";
+const BROKEN: &str = "cannot parse package archive";
 
 fn short(bytes: &[u8], at: usize) -> Result<u16, String> {
     let part = bytes.get(at..at + 2).ok_or(BROKEN)?;
@@ -90,7 +90,7 @@ impl<'a> Archive<'a> {
         let count = usize::from(short(bytes, tail + 10)?);
         let start = long(bytes, tail + 16)?;
         if count == 0xffff || start == u32::MAX {
-            return Err("архив zip64".to_string());
+            return Err("zip64 archive".to_string());
         }
         let mut entries = Vec::with_capacity(count);
         let mut at = start as usize;
@@ -105,9 +105,9 @@ impl<'a> Archive<'a> {
             let extra = usize::from(short(bytes, at + 30)?);
             let comment = usize::from(short(bytes, at + 32)?);
             let name = bytes.get(at + 46..at + 46 + name_size).ok_or(BROKEN)?;
-            let name = std::str::from_utf8(name).map_err(|_| "имя файла не в UTF-8")?;
+            let name = std::str::from_utf8(name).map_err(|_| "file name is not UTF-8")?;
             if short(bytes, at + 8)? & 1 != 0 {
-                return Err("архив с паролем".to_string());
+                return Err("password-protected archive".to_string());
             }
             let record_size = 46 + name_size + extra + comment;
             entries.push(Entry {
@@ -148,7 +148,7 @@ impl<'a> Archive<'a> {
         entry: &Entry,
         unpacker: &mut libdeflater::Decompressor,
     ) -> Result<Vec<u8>, String> {
-        let fail = || format!("{}: файл в архиве испорчен", entry.name);
+        let fail = || format!("{}: archive entry is corrupted", entry.name);
         let header = entry.offset;
         if !self
             .bytes
@@ -184,7 +184,7 @@ impl<'a> Archive<'a> {
         let mut found = self.entries.iter().filter(|entry| entry.name == SIGNATURE);
         let first = found.next();
         if found.next().is_some() {
-            return Err("две подписи в пакете".to_string());
+            return Err("two signatures in package".to_string());
         }
         if let Some(entry) = first {
             let is_plain = entry.method == 0
@@ -192,7 +192,7 @@ impl<'a> Archive<'a> {
                 && long(self.bytes, entry.record + 38)? == 0
                 && short(self.bytes, entry.offset + 6)? == 0;
             if !is_plain {
-                return Err("подпись записана не по правилам".to_string());
+                return Err("malformed signature".to_string());
             }
         }
         Ok(first)
@@ -267,7 +267,7 @@ pub fn nuspec(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .entries
         .iter()
         .find(is_spec)
-        .ok_or("в пакете нет nuspec")?;
+        .ok_or("package has no nuspec")?;
     archive.unpack(entry, &mut libdeflater::Decompressor::new())
 }
 
@@ -356,11 +356,11 @@ fn scratch_name() -> Result<String, String> {
             let name = (!entry.is_null()).then(|| std::ffi::CStr::from_ptr((*entry).pw_name));
             name.map(|name| name.to_string_lossy().into_owned())
         });
-        let name = name.as_ref().ok_or("имя пользователя неизвестно")?;
+        let name = name.as_ref().ok_or("unknown user name")?;
         Ok(format!("NuGetScratch{name}"))
     }
     #[cfg(not(unix))]
-    Err("имя пользователя неизвестно".to_string())
+    Err("unknown user name".to_string())
 }
 
 pub struct Package<'a> {
@@ -460,7 +460,7 @@ pub fn install(
                 })?;
             }
             None if allowed.is_some() || !trust.accepts_unsigned() => {
-                return Err("пакет без подписи".to_string());
+                return Err("unsigned package".to_string());
             }
             None => {}
         }
@@ -471,17 +471,17 @@ pub fn install(
         .entries
         .iter()
         .filter(|entry| !entry.name.contains('/') && ends_with_ignore_case(&entry.name, ".nuspec"));
-    let spec = specs.next().ok_or("в пакете нет nuspec")?;
+    let spec = specs.next().ok_or("package has no nuspec")?;
     if specs.next().is_some() {
-        return Err("в пакете два nuspec".to_string());
+        return Err("package has two nuspec files".to_string());
     }
     let spec_bytes = archive.unpack(spec, &mut unpacker)?;
     let nuspec = Nuspec::parse(&spec_bytes)?;
     if !eq_ignore_case(&nuspec.id, package.id) || nuspec.version.as_ref() != Some(package.version) {
-        return Err(format!("в архиве другой пакет, {}", nuspec.id));
+        return Err(format!("archive contains another package, {}", nuspec.id));
     }
     if package.nuspec.is_some_and(|known| *known != nuspec) {
-        return Err("nuspec источника и пакета различаются".to_string());
+        return Err("source nuspec and package nuspec differ".to_string());
     }
 
     let relative = relative(package.id, package.version);
@@ -518,7 +518,7 @@ pub fn install(
                 && !name.contains(['\\', '\0', ':'])
                 && name.split('/').all(|part| part != "..");
             if !is_safe {
-                return Err(format!("опасное имя файла {name:?}"));
+                return Err(format!("unsafe file name {name:?}"));
             }
             let path = staging.join(name);
             if name.ends_with('/') {

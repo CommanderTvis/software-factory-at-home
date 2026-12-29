@@ -31,7 +31,7 @@ impl<'a> Value<'a> {
         let value = parser.value()?;
         parser.skip();
         if parser.at != parser.bytes.len() {
-            return Err(parser.error("лишний текст"));
+            return Err(parser.error("trailing text"));
         }
         Ok(value)
     }
@@ -134,7 +134,7 @@ struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     fn error(&self, what: &str) -> String {
-        format!("JSON, байт {}: {what}", self.at)
+        format!("JSON, byte {}: {what}", self.at)
     }
 
     /// Пробелы и комментарии: Newtonsoft их пропускает, и в `runtime.json` они встречаются.
@@ -160,7 +160,7 @@ impl<'a> Parser<'a> {
 
     fn expect(&mut self, byte: u8) -> Result<(), String> {
         if self.bytes.get(self.at) != Some(&byte) {
-            return Err(self.error(&format!("ожидался знак «{}»", byte as char)));
+            return Err(self.error(&format!("expected '{}'", byte as char)));
         }
         self.at += 1;
         Ok(())
@@ -193,7 +193,7 @@ impl<'a> Parser<'a> {
                         return Ok(value);
                     }
                 }
-                Err(self.error("ожидалось значение"))
+                Err(self.error("expected a value"))
             }
         }
     }
@@ -204,7 +204,7 @@ impl<'a> Parser<'a> {
     ) -> Result<Value<'a>, String> {
         self.depth += 1;
         if self.depth > DEPTH {
-            return Err(self.error("слишком глубокая вложенность"));
+            return Err(self.error("nesting too deep"));
         }
         self.at += 1;
         let value = read(self)?;
@@ -250,7 +250,7 @@ impl<'a> Parser<'a> {
                 Ok(())
             }
             Some(byte) if *byte == end => Ok(()),
-            _ => Err(self.error("ожидалась запятая или конец")),
+            _ => Err(self.error("expected comma or end")),
         }
     }
 
@@ -261,7 +261,7 @@ impl<'a> Parser<'a> {
         let mut copied = start;
         loop {
             match self.bytes.get(self.at) {
-                None => return Err(self.error("строка не закончена")),
+                None => return Err(self.error("unterminated string")),
                 Some(b'"') => {
                     let rest = &self.text[copied..self.at];
                     self.at += 1;
@@ -309,7 +309,7 @@ impl<'a> Parser<'a> {
                     char::from_u32(u32::from(first)).unwrap_or('\u{fffd}')
                 }
             }
-            _ => return Err(self.error("неизвестное экранирование")),
+            _ => return Err(self.error("unknown escape sequence")),
         })
     }
 
@@ -317,7 +317,7 @@ impl<'a> Parser<'a> {
         let digits = self.text.get(self.at..self.at + 4);
         let unit = digits.and_then(|digits| u16::from_str_radix(digits, 16).ok());
         self.at += 4;
-        unit.ok_or_else(|| self.error("неверный код символа"))
+        unit.ok_or_else(|| self.error("invalid character escape"))
     }
 }
 

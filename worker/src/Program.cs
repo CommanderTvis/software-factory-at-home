@@ -32,7 +32,7 @@ namespace Sfah.Worker
                 var index = Array.IndexOf(args, name);
                 return index >= 0 && index + 1 < args.Length ? args[index + 1]
                     : name == "--cores" ? Environment.ProcessorCount.ToString()
-                    : throw new ArgumentException($"не задан {name}");
+                    : throw new ArgumentException($"missing {name}");
             }
 
             // Roslyn с патчами лежит рядом с воркером, а сателлитные сборки с переводами берутся из SDK.

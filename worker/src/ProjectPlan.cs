@@ -50,7 +50,7 @@ internal sealed record ProjectPlan
     public string Errors { get; init; } = "";
 
     /// <summary>Откуда план взялся, для подробного вывода.</summary>
-    public string Origin { get; init; } = "из кэша";
+    public string Origin { get; init; } = "from cache";
 }
 
 /// <summary>План на диске. Проекты лежат отдельно по хешу содержимого: соседние планы отличаются одним или двумя.</summary>
@@ -85,7 +85,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
     // Для тестов: каждый обновлённый план сверяется с полным, который MSBuild делает заново, а расхождение становится ошибкой.
     private static readonly bool Verifies = Environment.GetEnvironmentVariable("SFAH_VERIFY_INCREMENTAL") == "1";
 
-    private const string Untouched = "обновлён без MSBuild";
+    private const string Untouched = "updated without MSBuild";
 
     private readonly Lock _guard = new();
     // Семафоры, а не блокировки: отменённый запрос не должен дожидаться чужого MSBuild.
@@ -115,13 +115,13 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             if (!refresh && TryLoad(key, root) is { } known)
                 return (known, "");
             PlanState? state = null;
-            var origin = "MSBuild, всё решение";
+            var origin = "MSBuild, whole solution";
             if (!refresh && Nearest(family, files) is { } nearest)
             {
                 var update = new PlanUpdate(this, target, root, configuration, cancellationToken);
                 state = update.Apply(nearest, files);
                 if (state is not null)
-                    origin = update.Asked.Count == 0 ? Untouched : "обновлён, MSBuild: " + string.Join(", ", update.Asked.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+                    origin = update.Asked.Count == 0 ? Untouched : "updated, MSBuild: " + string.Join(", ", update.Asked.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
                 if (state is not null && Verifies && Verify(state, target, root, configuration, files, cancellationToken) is { } difference)
                     return (null, difference);
             }
@@ -201,24 +201,24 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             return null;
         var lines = new List<string>();
         if (fresh is null || fresh.Errors != updated.Errors)
-            lines.Add($"ошибки: «{updated.Errors}», а у MSBuild «{fresh?.Errors ?? error}»");
+            lines.Add($"errors: \"{updated.Errors}\", MSBuild had \"{fresh?.Errors ?? error}\"");
         var ours = updated.Projects.Zip(updated.Inputs).ToDictionary(p => (p.First.Project, p.First.Framework));
         foreach (var (project, inputs) in fresh is null ? [] : fresh.Projects.Zip(fresh.Inputs))
         {
             var name = $"{project.Project} {project.Framework}";
             if (!ours.Remove((project.Project, project.Framework), out var known))
             {
-                lines.Add($"{name}: в обновлённом плане нет проекта");
+                lines.Add($"{name}: missing from updated plan");
                 continue;
             }
             // Порядок файлов MSBuild не обещает, и там, где его нельзя привести к алфавитному, он у каждого запуска свой.
             var ordered = inputs.Uncertain is null && known.Second.Uncertain is null;
-            Compare("аргументы", known.First.Args, project.Args, ordered);
-            Compare("выходы", known.First.Outputs, project.Outputs, true);
-            Compare("файлы MSBuild", Pairs(known.First.Generated), Pairs(project.Generated), false);
-            Compare("входы кодогенерации", Pairs(known.First.ContentInputs), Pairs(project.ContentInputs), false);
+            Compare("arguments", known.First.Args, project.Args, ordered);
+            Compare("outputs", known.First.Outputs, project.Outputs, true);
+            Compare("MSBuild files", Pairs(known.First.Generated), Pairs(project.Generated), false);
+            Compare("codegen inputs", Pairs(known.First.ContentInputs), Pairs(project.ContentInputs), false);
             foreach (var (what, expected) in Fields(inputs))
-                Compare("правила выбора файлов, " + what, Fields(known.Second)[what], expected, true);
+                Compare("file selection rules, " + what, Fields(known.Second)[what], expected, true);
 
             static Dictionary<string, string[]> Fields(ProjectInputs inputs) => JsonSerializer.SerializeToNode(inputs, InputsJson.Default.ProjectInputs)!.AsObject()
                 .ToDictionary(field => field.Key, field => field.Value is System.Text.Json.Nodes.JsonArray list ? [.. list.Select(item => item!.ToJsonString())] : new[] { field.Value?.ToJsonString() ?? "" });
@@ -230,12 +230,12 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                 if (ordered ? left.SequenceEqual(right) : left.Order(StringComparer.Ordinal).SequenceEqual(right.Order(StringComparer.Ordinal)))
                     return;
                 lines.Add($"{name}: {what}");
-                lines.AddRange(left.Except(right).Take(5).Select(value => "  только в обновлённом: " + value));
-                lines.AddRange(right.Except(left).Take(5).Select(value => "  только у MSBuild: " + value));
+                lines.AddRange(left.Except(right).Take(5).Select(value => "  only in updated: " + value));
+                lines.AddRange(right.Except(left).Take(5).Select(value => "  only in MSBuild: " + value));
             }
         }
-        lines.AddRange(ours.Keys.Select(key => $"{key.Project} {key.Framework}: у MSBuild такого проекта нет"));
-        return lines.Count == 0 ? null : "проверка плана разошлась с MSBuild:\n" + string.Join('\n', lines) + "\n";
+        lines.AddRange(ours.Keys.Select(key => $"{key.Project} {key.Framework}: not present in MSBuild"));
+        return lines.Count == 0 ? null : "plan check differed from MSBuild:\n" + string.Join('\n', lines) + "\n";
     }
 
     public static string Expand(string value, string root) => value.Replace(RootMark, root, StringComparison.Ordinal);
@@ -409,7 +409,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             var (exitCode, log, errors) = CompilerHost.Execute(start, cancellationToken);
             var captures = Directory.GetFiles(output, "*.txt");
             if (captures.Length == 0)
-                return (null, $"MSBuild не смог подготовить проекты (код {exitCode})\n{log}{errors}".TrimEnd() + "\n");
+                return (null, $"MSBuild could not prepare projects (exit code {exitCode})\n{log}{errors}".TrimEnd() + "\n");
 
             var outer = Directory.GetFiles(output, "*.outer").Select(ReadInputs).OfType<ProjectInputs>()
                 .GroupBy(inputs => inputs.Imports.FirstOrDefault(path => path.EndsWith("proj", StringComparison.OrdinalIgnoreCase)) ?? "").ToDictionary(g => g.Key, g => g.First());
@@ -423,7 +423,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                 .Where(line => line.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(line => line.Trim()).Distinct()
                 .Select(line => line.Replace(root, RootMark, StringComparison.Ordinal) + "\n"));
             if (exitCode != 0 && problems.Length == 0)
-                problems = $"MSBuild завершился с кодом {exitCode}\n";
+                problems = $"MSBuild exited with code {exitCode}\n";
             return (new PlanState([.. projects.Select(p => p.Project)], [.. projects.Select(p => p.Inputs)], files, problems), "");
         }
         finally
@@ -505,7 +505,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
 
         string Slashed(string path) => Portable(path).Replace('\\', '/');
         string[] Sorted(IEnumerable<string> paths) => [.. paths.Select(Slashed).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-        var own = ReadInputs(values["inputs"].First()[0]) ?? new ProjectInputs { Uncertain = "нет записи о проекте" };
+        var own = ReadInputs(values["inputs"].First()[0]) ?? new ProjectInputs { Uncertain = "missing project inputs record" };
         var both = outer.TryGetValue(project, out var wider) ? new[] { own, wider } : [own];
         bool IsLocal(string path) => path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !path.StartsWith(intermediate, StringComparison.Ordinal);
         var imports = both.SelectMany(i => i.Imports).Where(path => !path.StartsWith(intermediate, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
@@ -531,8 +531,8 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
             References = [.. expected.Select(Portable).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
             Intermediate = Slashed(intermediate),
             Uncertain = both.Select(i => i.Uncertain).FirstOrDefault(reason => reason is not null)
-                ?? (custom ? "часть кода создаёт генератор MSBuild" : null)
-                ?? (generated.Any(file => file.Key.EndsWith("config", StringComparison.Ordinal) && file.Value.Contains(".cs]", StringComparison.OrdinalIgnoreCase)) ? "настройки анализа перечисляют исходники" : null),
+                ?? (custom ? "some code is generated by MSBuild" : null)
+                ?? (generated.Any(file => file.Key.EndsWith("config", StringComparison.Ordinal) && file.Value.Contains(".cs]", StringComparison.OrdinalIgnoreCase)) ? "analyzer config lists source files" : null),
             Export = Hash([.. plan.Outputs, .. plan.Args.Where(IsReference),
                 assets is null ? "" : exports.GetOrAdd(assets, path => Portable(RestoredProject(path)))]),
         };
@@ -541,7 +541,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         if (new SourceModel(plan, inputs).Sources(plan.Args, files, inputs.Intermediate) is { } sources && sources.ToHashSet().SetEquals(plan.Args) && sources.Length == plan.Args.Length)
             plan = plan with { Args = sources };
         else
-            inputs = inputs with { Uncertain = inputs.Uncertain ?? "MSBuild выбрал другие исходники, чем модель" };
+            inputs = inputs with { Uncertain = inputs.Uncertain ?? "MSBuild selected different sources than the model" };
         return (plan, inputs);
     }
 

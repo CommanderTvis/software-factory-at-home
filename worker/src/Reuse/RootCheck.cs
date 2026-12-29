@@ -114,7 +114,7 @@ internal sealed record RootCheck(
             var image = EmitReference(Compilation, cancellationToken);
             // Проверенная компиляция уже связала тела, и на сборке это сказаться не должно.
             if (Sfah.Worker.CompilerHost.VerifiesIncremental && !(image ?? []).AsSpan().SequenceEqual(EmitReference(Compilation.Clone(), cancellationToken)))
-                throw new InvalidOperationException($"ссылочная сборка {Compilation.AssemblyName} разошлась с выпущенной отдельно");
+                throw new InvalidOperationException($"reference assembly {Compilation.AssemblyName} differed from standalone emit");
             return image;
         }
         finally
@@ -131,10 +131,10 @@ internal sealed record RootCheck(
     private string? FindUnfit()
     {
         if (HasErrors(Raw.Parsed) || HasErrors(Raw.Declared))
-            return "в корне ошибки в объявлениях";
+            return "declaration errors in the root";
         return Compilation.IsSubmission || Compilation.Options.OutputKind.IsNetModule() || Compilation.Assembly.Modules.Length > 1
             || Compilation.SourceModule.ReferencedAssemblySymbols.Any(assembly => assembly.IsLinked)
-            ? "сценарий, модуль или /link" : null;
+            ? "script, module, or /link" : null;
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ internal sealed record RootCheck(
         refusal = Unfit;
         if (refusal != "")
             return null;
-        refusal = "другие настройки компиляции";
+        refusal = "different compiler options";
         var impact = OptionsImpact.Compare(Compilation, next);
         if (impact == Impact.Everything)
             return null;

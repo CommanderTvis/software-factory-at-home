@@ -127,7 +127,7 @@ pub fn ask(source: &str, is_retry: bool) -> Result<Option<Credentials>, String> 
     for plugin in plugins {
         let answer = Conversation::start(&plugin).and_then(|mut it| it.ask(source, is_retry));
         let answer = answer
-            .map_err(|error| format!("поставщик пароля {}: {error}", plugin.path.display()))?;
+            .map_err(|error| format!("credential provider {}: {error}", plugin.path.display()))?;
         if answer.is_some() {
             return Ok(answer);
         }
@@ -183,7 +183,7 @@ impl Conversation {
             .stdout(Stdio::piped());
         let mut child = command.spawn().map_err(|error| error.to_string())?;
         let input = child.stdin.take();
-        let output = child.stdout.take().ok_or("нет вывода")?;
+        let output = child.stdout.take().ok_or("no output")?;
         let (sender, lines) = channel();
         std::thread::spawn(move || {
             // Непонятная строка обрывает разговор: молча пропустить её нельзя, показать тоже.
@@ -227,9 +227,9 @@ impl Conversation {
         if let Some(payload) = payload {
             message["Payload"] = payload;
         }
-        let input = self.input.as_mut().ok_or("разговор окончен")?;
+        let input = self.input.as_mut().ok_or("conversation ended")?;
         let written = writeln!(input, "{message}").and_then(|()| input.flush());
-        written.map_err(|_| "не слушает".to_string())?;
+        written.map_err(|_| "not listening".to_string())?;
         Ok(id)
     }
 
@@ -238,8 +238,8 @@ impl Conversation {
         let left = end.saturating_duration_since(Instant::now());
         let message = match self.lines.recv_timeout(left) {
             Ok(message) => message,
-            Err(RecvTimeoutError::Timeout) => return Err("не ответил вовремя".to_string()),
-            Err(RecvTimeoutError::Disconnected) => return Err("оборвал разговор".to_string()),
+            Err(RecvTimeoutError::Timeout) => return Err("timed out".to_string()),
+            Err(RecvTimeoutError::Disconnected) => return Err("closed connection".to_string()),
         };
         if message["Type"] == "Request" && message["Method"] == "Log" {
             let id = message["RequestId"].as_str().unwrap_or_default();
@@ -274,13 +274,13 @@ impl Conversation {
                     .to_string();
                 self.send("Response", "Handshake", Some(&other), Some(answer))?;
                 if !is_known {
-                    return Err("другая версия протокола".to_string());
+                    return Err("unsupported protocol version".to_string());
                 }
                 has_greeted = true;
             } else if message["RequestId"] == id.as_str() {
                 let payload = &message["Payload"];
                 if !is_success(payload) || payload["ProtocolVersion"] != PROTOCOL {
-                    return Err("другая версия протокола".to_string());
+                    return Err("unsupported protocol version".to_string());
                 }
                 is_answered = true;
             }
@@ -300,7 +300,7 @@ impl Conversation {
             match message["Type"].as_str() {
                 Some("Response") => return Ok(message["Payload"].take()),
                 Some("Progress") => end = Instant::now() + patience,
-                _ => return Err(format!("отказал на {method}")),
+                _ => return Err(format!("refused {method}")),
             }
         }
     }
@@ -316,7 +316,7 @@ impl Conversation {
             "RequestTimeout": format!("{hours:02}:{minutes:02}:{:02}", patience % 60),
         });
         if !is_success(&self.request("Initialize", hello)?) {
-            return Err("не запустился".to_string());
+            return Err("failed to start".to_string());
         }
         let claims = self.request("GetOperationClaims", json!({}))?;
         let mut claims = claims["Claims"].as_array().into_iter().flatten();
@@ -348,7 +348,7 @@ fn credentials(answer: &Value) -> Result<Option<Credentials>, String> {
             .is_some_and(|it| it.eq_ignore_ascii_case("basic"))
     };
     if kinds.is_some_and(|kinds| !kinds.iter().any(is_basic)) {
-        return Err("вход не через basic".to_string());
+        return Err("authentication is not basic".to_string());
     }
     Ok(Some(Credentials { user, password }))
 }

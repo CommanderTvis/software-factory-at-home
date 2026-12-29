@@ -239,7 +239,7 @@ internal sealed class SavedRoots(string directory, string objects, string compil
         compiler.Run(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (compiler.Checked is not { Check.Unfit: "" } root || !root.Input.ExternalReferences.All(r => r is PortableExecutableReference { FilePath: { } path } && linked.ContainsKey(path)))
-            throw new InvalidDataException($"корень не восстановлен: {compiler.Refusal} {compiler.Checked?.Check.Unfit} {compiler.Output}");
+            throw new InvalidDataException($"root could not be restored: {compiler.Refusal} {compiler.Checked?.Check.Unfit} {compiler.Output}");
         // Метаданные читаются сейчас, пока содержимое файлов известно: позже под тем же путём могла бы лежать другая сборка.
         foreach (var external in root.Input.ExternalReferences)
             ((PortableExecutableReference)external).GetMetadataNoCopy();
@@ -283,13 +283,13 @@ internal sealed class SavedRoots(string directory, string objects, string compil
     private static byte[] Compress(ReadOnlySpan<byte> bytes)
     {
         var packed = new byte[BrotliEncoder.GetMaxCompressedLength(bytes.Length)];
-        return BrotliEncoder.TryCompress(bytes, packed, out var written, quality: 1, window: 20) ? packed[..written] : throw new InvalidDataException("текст не сжимается");
+        return BrotliEncoder.TryCompress(bytes, packed, out var written, quality: 1, window: 20) ? packed[..written] : throw new InvalidDataException("text could not be compressed");
     }
 
     private static void Decompress(ReadOnlySpan<byte> packed, Span<byte> bytes)
     {
         if (!BrotliDecoder.TryDecompress(packed, bytes, out var written) || written != bytes.Length)
-            throw new InvalidDataException("запись повреждена");
+            throw new InvalidDataException("corrupted entry");
     }
 
     private static void WriteBlob(BinaryWriter writer, byte[] bytes)

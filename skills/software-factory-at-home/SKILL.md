@@ -104,8 +104,7 @@ run again. Wait for it; a full build takes longer. An edit inside a method
 repeats only what it can affect.
 
 Diagnostics are ordinary `csc` lines, errors first, at most 30 (`--limit 0`
-shows all). The last line is a summary. Some notes of the compiler worker are
-still in Russian; rely on the exit code, or use `--json`.
+shows all). The last line is a summary.
 
 | Exit | Meaning | Do |
 |---|---|---|

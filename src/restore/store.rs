@@ -53,7 +53,7 @@ fn list(folder: &Path, prefix: &str, files: &mut Vec<String>) -> Result<(), Stri
         let name = entry.file_name();
         let name = name
             .to_str()
-            .ok_or_else(|| format!("{}: имя файла не в UTF-8", folder.display()))?;
+            .ok_or_else(|| format!("{}: file name is not UTF-8", folder.display()))?;
         let kind = entry.file_type().map_err(fail)?;
         let path = format!("{prefix}{name}");
         let is_folder = kind.is_dir() || (kind.is_symlink() && entry.path().is_dir());
@@ -152,7 +152,7 @@ impl Folder {
             if !self.is_fallback && has_hash {
                 // NuGet сам дописывает metadata к пакетам, распакованным старыми версиями; здесь это редкость.
                 return Err(format!(
-                    "{relative}: пакет распакован старым NuGet, нет .nupkg.metadata"
+                    "{relative}: package unpacked by older NuGet, missing .nupkg.metadata"
                 ));
             }
             return Ok(None);
@@ -161,7 +161,7 @@ impl Folder {
         let json = Value::parse(&text)?;
         let sha512 = json.text("contentHash").to_string();
         if sha512.is_empty() {
-            return Err(format!("{relative}: в .nupkg.metadata нет contentHash"));
+            return Err(format!("{relative}: .nupkg.metadata has no contentHash"));
         }
         let mut files = Vec::new();
         list(&folder, "", &mut files)?;
@@ -172,7 +172,7 @@ impl Folder {
                 let name = files.iter().find(|file| {
                     !file.contains('/') && super::text::ends_with_ignore_case(file, ".nuspec")
                 });
-                read_text(&folder.join(name.ok_or(format!("{relative}: нет nuspec"))?))?
+                read_text(&folder.join(name.ok_or(format!("{relative}: missing nuspec"))?))?
             }
         };
         let nuspec = Nuspec::parse(&nuspec).map_err(|error| format!("{relative}: {error}"))?;

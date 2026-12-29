@@ -114,15 +114,15 @@ void Prepare()
     var (cached, bodies, full) = (0, 0, 0);
     foreach (var note in notes)
     {
-        if (Regex.Match(note, @"^\s*\d+ мс  (?<from>кэш |тела|    )?(  )?(?<name>\S.*)$") is not { Success: true } timing)
+        if (Regex.Match(note, @"^\s*\d+ ms  (?<from>cache|body |     )?(  )?(?<name>\S.*)$") is not { Success: true } timing)
         {
-            full -= note.Contains(": пропущен,", StringComparison.Ordinal) ? 1 : 0;
+            full -= note.Contains(": skipped,", StringComparison.Ordinal) ? 1 : 0;
             continue;
         }
         var from = timing.Groups["from"].Value.Trim();
-        cached += from == "кэш" ? 1 : 0;
-        bodies += from == "тела" ? 1 : 0;
-        full += from == "" && !timing.Groups["name"].Value.StartsWith("план проектов", StringComparison.Ordinal) ? 1 : 0;
+        cached += from == "cache" ? 1 : 0;
+        bodies += from == "body" ? 1 : 0;
+        full += from == "" && !timing.Groups["name"].Value.StartsWith("project plan", StringComparison.Ordinal) ? 1 : 0;
     }
     return (answer.Seconds, answer.Code, diagnostics, notes, cached, bodies, full);
 }

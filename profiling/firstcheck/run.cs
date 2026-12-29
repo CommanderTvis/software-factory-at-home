@@ -336,7 +336,7 @@ internal sealed class Sfah(string side, string environment = "", string? cores =
             throw new Refusal($"{side} {root}: код {code}\n{output}");
         // Полная проверка каждый раз спрашивает план у MSBuild, а у стоковой стороны он уже есть.
         if (isFull)
-            wall -= double.Parse(Regex.Match(output, @"(\d+) мс  план проектов").Groups[1].Value);
+            wall -= double.Parse(Regex.Match(output, @"(\d+) ms  project plan").Groups[1].Value);
         var sample = new Sample(wall, cpu);
         if (isTraced)
         {

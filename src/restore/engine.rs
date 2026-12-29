@@ -216,7 +216,7 @@ pub fn parallel<T: Send>(
 fn refuse(project: &Project) -> Result<(), String> {
     let refused = |what: &str| Err(format!("{}: {what}", project.name));
     if project.style != Style::PackageReference {
-        return refused("не PackageReference");
+        return refused("not PackageReference");
     }
     if project.uses_legacy_resolver {
         return refused("RestoreUseLegacyDependencyResolver");
@@ -225,7 +225,7 @@ fn refuse(project: &Project) -> Result<(), String> {
         return refused("runtime.json supports");
     }
     if project.frameworks.is_empty() {
-        return refused("нет целевых фреймворков");
+        return refused("no target frameworks");
     }
     let mut seen: Vec<&Section> = Vec::new();
     for section in &project.frameworks {
@@ -233,13 +233,13 @@ fn refuse(project: &Project) -> Result<(), String> {
             return refused("PackageTargetFallback");
         }
         if section.has_secondary {
-            return refused("второй фреймворк (secondaryFramework)");
+            return refused("secondary framework (secondaryFramework)");
         }
         if seen
             .iter()
             .any(|it| it.target.framework == section.target.framework)
         {
-            return refused("один фреймворк под двумя именами");
+            return refused("same framework under two names");
         }
         seen.push(section);
     }
@@ -440,7 +440,7 @@ impl<'a> Engine<'a> {
                 let range = reference
                     .range
                     .as_ref()
-                    .expect("отобраны ссылки с диапазоном");
+                    .expect("filtered references have a range");
                 let needs = match self.catalog.choose(&reference.name, range) {
                     Ok(Some(choice)) => {
                         if is_certain && matches!(choice.nuspec, Nuspecs::Remote(_)) {
@@ -526,7 +526,7 @@ impl<'a> Engine<'a> {
             .map(|graph| {
                 let section = project
                     .section(&graph.alias)
-                    .expect("граф построен по разделу");
+                    .expect("graph built from section");
                 resolver::flags(graph, section)
             })
             .collect();
@@ -551,11 +551,14 @@ impl<'a> Engine<'a> {
         for section in &project.frameworks {
             for (name, versions) in &section.downloads {
                 for range in versions {
-                    let version = range.min.as_ref().ok_or("PackageDownload без версии")?;
+                    let version = range
+                        .min
+                        .as_ref()
+                        .ok_or("PackageDownload without a version")?;
                     let local = self.catalog.package(name, version)?;
                     expected.push(
                         local
-                            .ok_or_else(|| format!("{name} {version} не скачан"))?
+                            .ok_or_else(|| format!("{name} {version} is not downloaded"))?
                             .marker
                             .clone(),
                     );
@@ -639,7 +642,10 @@ impl<'a> Engine<'a> {
         let mut downloads = Vec::new();
         for (name, versions) in sections.iter().flat_map(|it| &it.downloads) {
             for range in versions {
-                let version = range.min.clone().ok_or("PackageDownload без версии")?;
+                let version = range
+                    .min
+                    .clone()
+                    .ok_or("PackageDownload without a version")?;
                 downloads.push((Arc::from(name.as_str()), version));
             }
         }
@@ -708,7 +714,12 @@ impl<'a> Engine<'a> {
             Err(_) => RuntimeGraph::default(),
         };
         for local in &packages {
-            merged = merged.merge(local.runtimes.as_ref().expect("отобраны только такие"));
+            merged = merged.merge(
+                local
+                    .runtimes
+                    .as_ref()
+                    .expect("filtered to matching entries"),
+            );
         }
         let merged = Arc::new(merged);
         let mut runtimes = self.runtimes.lock().unwrap();
@@ -818,7 +829,7 @@ pub fn write_pieces(path: &Path, pieces: &[&[u8]]) -> Result<(), String> {
     if is_same(path, pieces) {
         return Ok(());
     }
-    let folder = path.parent().ok_or("у файла нет папки")?;
+    let folder = path.parent().ok_or("file has no parent directory")?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let temporary = folder.join(format!(".{name}.{}.tmp", std::process::id()));
     let mut result = create(&temporary, pieces);

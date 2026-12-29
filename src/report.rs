@@ -313,7 +313,7 @@ mod tests {
 
         let bare = Diagnostic::parse("error CS5001: нет Main").unwrap();
         assert!(bare.file.is_none());
-        assert!(Diagnostic::parse("App: пропущен, ошибки в проекте Core").is_none());
+        assert!(Diagnostic::parse("App: skipped, errors in Core").is_none());
     }
 
     #[test]

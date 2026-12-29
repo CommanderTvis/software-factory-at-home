@@ -70,7 +70,7 @@ final class Stored {
                 ((List<?>) value).forEach(one -> result.add(restore(item, one)));
                 return result;
             }
-            throw new IllegalStateException("поле такого типа не сохраняется: " + type);
+            throw new IllegalStateException("field of this type cannot be saved: " + type);
         }
         var plain = (Class<?>) type;
         if (plain == String.class || plain == boolean.class || plain == Boolean.class || plain == double.class)
@@ -82,7 +82,7 @@ final class Stored {
         if (plain.isEnum())
             return Enum.valueOf((Class) plain, (String) value);
         if (!plain.isRecord())
-            throw new IllegalStateException("поле такого типа не сохраняется: " + type);
+            throw new IllegalStateException("field of this type cannot be saved: " + type);
         var parts = plain.getRecordComponents();
         var types = new Class<?>[parts.length];
         var values = new Object[parts.length];

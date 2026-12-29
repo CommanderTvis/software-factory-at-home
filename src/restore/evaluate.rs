@@ -152,20 +152,20 @@ fn mark(text: &str, root: &str) -> String {
 
 /// Меняет версию пакета во всех проектах графа. Ошибка — граф устроен сложнее, чем одна версия на пакет.
 fn patch(graph: &mut Value, old: &Literal, new: &Literal) -> Result<(), String> {
-    let range = |text: &str| Range::parse(text).ok_or_else(|| format!("версия «{text}»"));
+    let range = |text: &str| Range::parse(text).ok_or_else(|| format!("version '{text}'"));
     let (from, to) = (
         range(&old.version)?.to_string(),
         range(&new.version)?.to_string(),
     );
     let swap = |value: &mut Value, from: &str, to: &str| {
         if value.as_str() != Some(from) {
-            return Err(format!("{}: в графе другая версия", old.id));
+            return Err(format!("{}: graph has a different version", old.id));
         }
         *value = Value::Text(to.to_string().into());
         Ok(())
     };
     let mut count = 0;
-    let projects = graph.get_mut("projects").ok_or("в графе нет проектов")?;
+    let projects = graph.get_mut("projects").ok_or("no projects in graph")?;
     for (_, project) in projects.entries_mut() {
         let Some(frameworks) = project.get_mut("frameworks") else {
             continue;
@@ -186,14 +186,16 @@ fn patch(graph: &mut Value, old: &Literal, new: &Literal) -> Result<(), String> 
                     if value.get("versionOverride").is_some() {
                         return Err(format!("{}: VersionOverride", old.id));
                     }
-                    let version = value.get_mut("version").ok_or("зависимость без версии")?;
+                    let version = value
+                        .get_mut("version")
+                        .ok_or("dependency without a version")?;
                     swap(version, &from, &to)?;
                 }
             }
         }
     }
     if count == 0 {
-        return Err(format!("{} нет в графе", old.id));
+        return Err(format!("{} is not in the graph", old.id));
     }
     Ok(())
 }
@@ -233,7 +235,10 @@ fn changes<'a>(
         let id = super::text::key(&new.id);
         let count = |all: &[Literal]| all.iter().filter(|it| eq_ignore_case(&it.id, &id)).count();
         if old.id != new.id || inputs.tangled.contains(&id) || count(&inputs.literals) != 1 {
-            return Err(format!("{}: версия задана не в одном месте", new.id));
+            return Err(format!(
+                "{}: version is defined in more than one place",
+                new.id
+            ));
         }
         found.push((old, new));
     }
@@ -311,7 +316,7 @@ impl Evaluator<'_> {
     fn patched(&self, inputs: &Inputs, shape: &Path) -> Result<Stored, String> {
         let text = std::fs::read_to_string(shape).map_err(|error| error.to_string())?;
         let mut lines = text.lines();
-        let key = lines.next().ok_or("пустой файл")?;
+        let key = lines.next().ok_or("empty file")?;
         let old: Vec<Literal> = lines
             .filter_map(|line| line.split_once('\t'))
             .map(|(id, version)| Literal {
@@ -322,7 +327,7 @@ impl Evaluator<'_> {
         let changes = changes(inputs, &old)?;
         let mut stored = Stored::read(&self.home.join("graphs").join(key))
             .filter(Stored::is_usable)
-            .ok_or("основы уже нет")?;
+            .ok_or("base entry is gone")?;
         let mut graph = Value::parse(&stored.spec)?;
         for (old, new) in changes {
             patch(&mut graph, old, new)?;

@@ -370,7 +370,10 @@ impl<C: Catalog> Resolver<'_, C> {
                 return Ok(());
             }
         }
-        Err(format!("{}: граф не сходится", self.request.name))
+        Err(format!(
+            "{}: dependency graph does not converge",
+            self.request.name
+        ))
     }
 
     /// Один обход. `false` — вытеснение задело уже выбранное, и обход надо начать заново.
@@ -520,7 +523,7 @@ impl<C: Catalog> Resolver<'_, C> {
         library: &Arc<Found>,
         evictions: &mut HashMap<u32, (Path, u32, Kinds)>,
     ) -> Decision {
-        let evicted = self.chosen.remove(&item.name).expect("версия выбрана");
+        let evicted = self.chosen.remove(&item.name).expect("version is chosen");
         let before = evictions.len();
         evictions.retain(|_, (path, name, kinds)| {
             let is_own = *name == item.name
@@ -601,7 +604,7 @@ impl<C: Catalog> Resolver<'_, C> {
             {
                 // Номер диапазона в очереди остаётся прежним, меняется только запомненный: так в оригинале.
                 let changed = self.index.range(&dependency.reference);
-                let chosen = self.chosen.get_mut(&item.name).expect("версия выбрана");
+                let chosen = self.chosen.get_mut(&item.name).expect("version is chosen");
                 chosen.ranges[at] = changed;
             }
             let pin = if is_package {
