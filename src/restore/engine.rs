@@ -100,6 +100,7 @@ fn create(path: &Path, pieces: &[&[u8]]) -> std::io::Result<()> {
 }
 
 /// Пишет поверх старого содержимого, и только там, где оно другое. Не выйдет, если файла нет или у него есть второе имя.
+#[cfg(unix)]
 fn overwrite(path: &Path, pieces: &[&[u8]]) -> std::io::Result<()> {
     use std::os::unix::fs::{FileExt, MetadataExt};
     const PART: usize = 4 << 10;
@@ -131,6 +132,11 @@ fn overwrite(path: &Path, pieces: &[&[u8]]) -> std::io::Result<()> {
         file.set_len(at)?;
     }
     Ok(())
+}
+
+#[cfg(not(unix))]
+fn overwrite(_: &Path, _: &[&[u8]]) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 fn put(mut file: std::fs::File, pieces: &[&[u8]]) -> std::io::Result<()> {

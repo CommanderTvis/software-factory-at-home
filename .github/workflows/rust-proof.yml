@@ -28,7 +28,8 @@ permissions:
 
 concurrency:
   group: rust-proof-${{ github.ref }}
-  cancel-in-progress: true
+  # Начатая сверка доходит до конца, в очереди остаётся только самый новый запуск.
+  cancel-in-progress: false
 
 jobs:
   list:

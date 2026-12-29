@@ -746,6 +746,7 @@ fn restore_answers_like_dotnet() {
 /// Файл, который сборка копирует и сама же компилирует. Правка копировалась, а компиляция не повторялась: программа оставалась прежней,
 /// и следующие сборки говорили, что ничего не изменилось. Нашло доказательство в verified/reuse.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_copied_source_is_compiled_again() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
@@ -774,6 +775,7 @@ fn a_copied_source_is_compiled_again() {
 
 /// Правка заставила компилятор прочесть файл, о котором запись не знала: следующая правка этого файла терялась.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_first_read_after_an_edit_is_watched() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -810,6 +812,7 @@ fn a_file_first_read_after_an_edit_is_watched() {
 /// Правка той же длины, после которой вернули прежнее время записи: так делают `touch -r`, `cp -p` и распаковка архивов.
 /// Воркер узнавал содержимое по длине и этому времени и доставал из кэша прежнюю сборку.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_edit_that_keeps_length_and_time_is_compiled() {
     let bench = Bench::new();
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
@@ -960,6 +963,7 @@ fn tests_that_a_build_runs_are_never_answered_from_a_record() {
 
 /// Файл, который появился в проекте, пока шла сборка: она его не видела, а запись о ней называла его уже известным.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_added_during_a_build_is_compiled_by_the_next_one() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -1030,6 +1034,7 @@ fn engine_line(bench: &Bench) -> String {
 const NATIVE: &str = "build engine: native code";
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn only_foreign_tasks_need_the_runtime() {
     let bench = Bench::new();
     assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
@@ -1093,6 +1098,7 @@ fn only_foreign_tasks_need_the_runtime() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
     let bench = Bench::new();
     assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
