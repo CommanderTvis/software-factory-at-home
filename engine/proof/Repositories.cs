@@ -89,6 +89,7 @@ internal static class Repositories
             if (actual != built)
                 Copy(folder, aside);
             string[] kept = edited is null ? [] : [edited];
+            var racedChecked = false;
             for (var left = 6; ; left--)
             {
                 if (expected is null)
@@ -98,10 +99,14 @@ internal static class Repositories
                     expected = new Snapshot(folder);
                 }
                 var differences = Trees.Differences(expected.Files(unstable), actual.Files(unstable));
-                if (left == 0 && Raced(folder, differences, actual, kept) is { Count: > 0 } raced)
+                if (!racedChecked && differences.Count > 0 && (left == 0 || differences.All(d => d.StartsWith("differs ", StringComparison.Ordinal) && d.EndsWith(".xml", StringComparison.Ordinal))))
                 {
-                    writer.WriteLine($"пишут несколько target framework, остаётся любой: {string.Join(", ", raced)}");
-                    differences = [.. differences.Except(raced)];
+                    racedChecked = true;
+                    if (Raced(folder, aside, differences, actual, kept) is { Count: > 0 } raced)
+                    {
+                        writer.WriteLine($"пишут несколько target framework, остаётся любой: {string.Join(", ", raced)}");
+                        differences = [.. differences.Except(raced)];
+                    }
                 }
                 if (differences.Count == 0 || left == 0)
                 {
@@ -124,34 +129,82 @@ internal static class Repositories
                 expected.Vary(new Snapshot(folder), unstable);
             }
         }
-        // Все target framework проекта могут писать документацию в один файл, и остаётся она от того, кто закончил последним. Такая разница
-        // законна, только если наш файл — в точности тот, который пишет сток для одного из них. Их он собирает по очереди.
-        static List<string> Raced(string folder, List<string> differences, Snapshot actual, string[] kept)
+        // Все target framework проекта могут писать документацию в один файл, и остаётся она от того, кто закончил последним (а при
+        // параллельном копировании на Linux — и у стока, и у движка — оборванный на границе 4 КБ точный префикс одного из них).
+        // Такая разница законна, только если файл совпадает с одним из вариантов по байтам (или его 4 КБ-префиксом) и лежит в том же или зависимом проекте.
+        static List<string> Raced(string folder, string aside, List<string> differences, Snapshot actual, string[] kept)
         {
             const string Mark = "differs ";
             string[] documents = [.. differences.Where(one => one.StartsWith(Mark, StringComparison.Ordinal) && one.EndsWith(".xml", StringComparison.Ordinal)).Select(one => one[Mark.Length..])];
-            var versions = documents.ToDictionary(path => path, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
-            foreach (var project in documents.Select(path => Owner(folder, path)).OfType<string>().Distinct().ToArray())
+            if (documents.Length == 0)
+                return [];
+            var wantedNames = documents.Select(Path.GetFileName).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var candidates = documents.Select(path => Owner(folder, path)).OfType<string>()
+                .Concat(Directory.EnumerateFiles(folder, "*.csproj", SearchOption.AllDirectories).Where(p => !p.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+                .Distinct(StringComparer.Ordinal).ToArray();
+            var racedByProject = new List<(string Project, string FileName, Dictionary<string, byte[]> Variants)>();
+            foreach (var project in candidates)
             {
-                if (System.Xml.Linq.XDocument.Load(project).Descendants("TargetFrameworks").FirstOrDefault()?.Value is not { } frameworks || frameworks.Contains('$'))
+                System.Xml.Linq.XDocument doc;
+                try { doc = System.Xml.Linq.XDocument.Load(project); }
+                catch { continue; }
+                if (doc.Descendants("TargetFrameworks").FirstOrDefault()?.Value is not { } frameworks || frameworks.Contains('$'))
                     continue;
+                var docFiles = doc.Descendants("DocumentationFile").Select(e => Path.GetFileName(e.Value.Replace('\\', '/'))).ToHashSet(StringComparer.Ordinal);
+                if (!docFiles.Overlaps(wantedNames) && !documents.Any(d => Owner(folder, d) == project && Path.GetFileNameWithoutExtension(project) == Path.GetFileNameWithoutExtension(d)))
+                    continue;
+                var projectDir = Path.GetDirectoryName(project)!;
+                var perPath = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
                 foreach (var framework in frameworks.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     Clean(folder, kept);
                     if (Reference.Stock(project, "-f", framework).Code != 0)
                         continue;
-                    foreach (var path in documents.Where(path => File.Exists(Path.Combine(folder, path))))
-                        versions[path].Add(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, path)))));
+                    foreach (var xml in Directory.EnumerateFiles(projectDir, "*.xml", SearchOption.AllDirectories).Where(f => wantedNames.Contains(Path.GetFileName(f))))
+                    {
+                        var rel = Path.GetRelativePath(folder, xml);
+                        var bytes = File.ReadAllBytes(xml);
+                        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+                        (perPath.TryGetValue(rel, out var map) ? map : perPath[rel] = new(StringComparer.Ordinal)).TryAdd(hash, bytes);
+                    }
+                }
+                foreach (var (rel, variants) in perPath.Where(pair => pair.Value.Count > 1))
+                    racedByProject.Add((project, Path.GetFileName(rel), variants));
+            }
+            if (racedByProject.Count == 0)
+                return [];
+            static bool MatchesVariant(Dictionary<string, byte[]> variants, string hash, string actualPath) =>
+                variants.ContainsKey(hash)
+                || (File.Exists(actualPath) && File.ReadAllBytes(actualPath) is { Length: >= 4096 } bytes && bytes.Length % 4096 == 0
+                    && variants.Values.Any(v => bytes.Length < v.Length && v.AsSpan(0, bytes.Length).SequenceEqual(bytes)));
+            return [.. documents.Where(path => Owner(folder, path) is { } owner && racedByProject.Any(r => r.FileName == Path.GetFileName(path) && MatchesVariant(r.Variants, actual.Hash(path), Path.Combine(aside, path)) && Uses(owner, r.Project))).Select(path => Mark + path)];
+        }
+        static bool Uses(string consumer, string target)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal) { Path.GetFullPath(consumer) };
+            var queue = new Queue<string>(seen);
+            var wanted = Path.GetFullPath(target);
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                if (cur == wanted)
+                    return true;
+                System.Xml.Linq.XDocument doc;
+                try { doc = System.Xml.Linq.XDocument.Load(cur); }
+                catch { continue; }
+                foreach (var inc in doc.Descendants("ProjectReference").Select(e => e.Attribute("Include")?.Value).OfType<string>())
+                {
+                    var next = Path.GetFullPath(inc.Replace('\\', '/'), Path.GetDirectoryName(cur)!);
+                    if (File.Exists(next) && seen.Add(next))
+                        queue.Enqueue(next);
                 }
             }
-            // Копия такого файла в другой папке тоже может быть от любого из них.
-            var shared = versions.Where(pair => pair.Value.Count > 1).ToLookup(pair => Path.GetFileName(pair.Key), pair => pair.Value, StringComparer.Ordinal);
-            return [.. documents.Where(path => shared[Path.GetFileName(path)].Any(known => known.Contains(actual.Hash(path)))).Select(path => Mark + path)];
+            return false;
         }
         static string? Owner(string root, string path)
         {
             for (var folder = Path.GetDirectoryName(Path.Combine(root, path)); folder is not null && folder.Length >= root.Length; folder = Path.GetDirectoryName(folder))
-                if (Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.csproj").FirstOrDefault() is { } project)
+                if (Directory.Exists(folder) && Directory.EnumerateFiles(folder).FirstOrDefault(f => Path.GetExtension(f) is ".csproj" or ".fsproj" or ".vbproj") is { } project)
                     return project;
             return null;
         }
@@ -268,9 +321,9 @@ internal static class Repositories
 
         public string Hash(string path) => _files.GetValueOrDefault(path, "");
 
-        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе.</summary>
+        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе. Файлы .xml сюда не попадают: их точный хеш по target framework проверяет Raced.</summary>
         public void Vary(Snapshot other, HashSet<string> unstable) =>
-            unstable.UnionWith(_files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key).Concat(other._files.Keys.Where(path => !_files.ContainsKey(path))).Select(Trees.MaskedName));
+            unstable.UnionWith(_files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key).Concat(other._files.Keys.Where(path => !_files.ContainsKey(path))).Where(path => !path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).Select(Trees.MaskedName));
 
         public Dictionary<string, string> Files(IReadOnlySet<string> unstable) => Trees.Without(_files, unstable, path => _texts.GetValueOrDefault(path, ""));
 

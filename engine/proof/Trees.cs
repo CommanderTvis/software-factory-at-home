@@ -1,7 +1,13 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Sfah.Worker.Engine;
 
@@ -29,20 +35,80 @@ internal static partial class Trees
     /// <summary>В начале памяти ResolvePackageAssets стоит хеш её входов вместе с путями: заголовок и 32 байта. Чужой хеш значит только новый расчёт.</summary>
     private const int AssetsKey = 40;
 
-    /// <summary>
-    /// То, что стоковая сборка каждый раз пишет заново: ключ горячей перезагрузки, от него отпечатки и хеши, время файлов.
-    /// </summary>
-    [GeneratedRegex(@"\b[a-z0-9]{10}\b|[A-Za-z0-9+/_-]{43}=|(?<=""Last-Modified"",""Value"":"")[^""]*|\\u0022[^""\\]*\\u0022|(?<=""(Hash|Integrity|LastWriteTime|FileLength|ContentLength)"":)[^,}]*|(?<=""Content-Length"",""Value"":"")\d+|\b0\.\d{6,}\b")]
-    private static partial Regex Random();
+    /// <summary>Десятизначный отпечаток статического файла между разделителями (не обычное слово из 10 букв).</summary>
+    [GeneratedRegex(@"(?<=[-.=])[a-z0-9]{10}(?=[-.}])")]
+    private static partial Regex Fingerprint();
 
-    /// <summary>Файл, который меняется от сборки к сборке, сравнивается без случайных частей.</summary>
-    private static string Mask(string text) => string.Join('\n', Random().Replace(text, "*").Split(',').Order(StringComparer.Ordinal));
+    /// <summary>Публичный ключ горячей перезагрузки в BrowserTools.Config.js: меняется при каждой чистой сборке.</summary>
+    [GeneratedRegex(@"(?<=publicKey: ')[A-Za-z0-9+/=]+(?=')")]
+    private static partial Regex PublicKey();
+
+    /// <summary>Запасная маска для не-JSON текста: только даты и 43-символьные SHA-256 base64.</summary>
+    [GeneratedRegex(@"[A-Za-z0-9+/_-]{43}=|(?<=""Last-Modified"",""Value"":"")[^""]*|(?<=""LastWriteTime"":)[^,}]*")]
+    private static partial Regex FallbackRandom();
 
     /// <summary>
-    /// Имя файла без случайных частей. Свободнее сравнивается только тот самый файл, который повторные стоковые сборки дали разным:
-    /// у соседнего фреймворка случайность надо увидеть отдельно.
+    /// Структурное сравнение JSON: времена (LastWriteTime, Last-Modified) и верхний Hash манифеста (проверяется отдельно через AssetManifest)
+    /// маскируются всегда, а отпечатки, Integrity, длины и Quality — только у записей BrowserTools.Config.js со случайным RSA-ключом.
     /// </summary>
-    public static string MaskedName(string path) => Random().Replace(path, "*");
+    private static string Mask(string text)
+    {
+        JsonNode? root;
+        try { root = JsonNode.Parse(text); }
+        catch (JsonException) { return FallbackRandom().Replace(text, "*"); }
+        return root is null ? "" : CanonicalJson(root, isHotReload: false, key: null);
+    }
+
+    private static bool IsHotReloadEntry(JsonObject obj)
+    {
+        foreach (var field in new[] { "AssetFile", "Route", "Identity", "OriginalItemSpec", "RelativePath", "SubPath", "RelatedAsset" })
+            if (obj[field] is JsonValue v && v.TryGetValue<string>(out var s) && (s.Contains("BrowserTools.Config.js", StringComparison.Ordinal) || s.Contains("uxs3n7spzy", StringComparison.Ordinal)))
+                return true;
+        return false;
+    }
+
+    private static string CanonicalJson(JsonNode node, bool isHotReload, string? key)
+    {
+        if (node is JsonObject obj)
+        {
+            var hr = isHotReload || IsHotReloadEntry(obj);
+            var headerName = obj["Name"] is JsonValue nv && nv.TryGetValue<string>(out var ns) ? ns : null;
+            var sb = new StringBuilder("{");
+            var first = true;
+            foreach (var (k, v) in obj.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append(JsonValue.Create(k).ToJsonString()).Append(':');
+                if (v is null)
+                    sb.Append("null");
+                else if (k == "LastWriteTime" || (k == "Hash" && key is null) || (k == "Value" && headerName == "Last-Modified"))
+                    sb.Append("\"*\"");
+                else if (hr && (k is "Fingerprint" or "Integrity" or "FileLength" or "ContentLength" or "Quality"
+                    || (k == "Value" && headerName is "ETag" or "Content-Length" or "fingerprint" or "integrity" or "original-resource")))
+                    sb.Append("\"*\"");
+                else if (hr && k is "AssetFile" or "Route" or "Identity" or "SubPath" or "RelativePath" && v is JsonValue sv && sv.TryGetValue<string>(out var str))
+                    sb.Append(JsonValue.Create(Fingerprint().Replace(str, "*")).ToJsonString());
+                else
+                    sb.Append(CanonicalJson(v, hr, k));
+            }
+            return sb.Append('}').ToString();
+        }
+        if (node is JsonArray arr)
+        {
+            var items = arr.Select(x => x is null ? "null" : CanonicalJson(x, isHotReload, key)).ToList();
+            if (key is "Assets" or "Endpoints")
+                items.Sort(StringComparer.Ordinal);
+            return "[" + string.Join(',', items) + "]";
+        }
+        return node.ToJsonString();
+    }
+
+    /// <summary>
+    /// Имя файла без случайного отпечатка (вида -xxxxxxxxxx- или .xxxxxxxxxx.). Свободнее сравнивается только тот самый файл,
+    /// который повторные стоковые сборки дали разным: у соседнего фреймворка случайность надо увидеть отдельно.
+    /// </summary>
+    public static string MaskedName(string path) => Fingerprint().Replace(path, "*");
 
     /// <summary>В именах для [JSExport] и [JSImport] генератор .NET 8 и 9 пишет string.GetHashCode, а он в каждом процессе свой.</summary>
     [GeneratedRegex(@"(?<=\.__(Wrapper|signature)_\w+_)\d+$")]
@@ -60,7 +126,9 @@ internal static partial class Trees
         Parallel.ForEach(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), path =>
         {
             var relative = Path.GetRelativePath(root, path);
-            if (relative.StartsWith(".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !IsOutput(relative) || Private.Any(name => relative.EndsWith(name, StringComparison.Ordinal)))
+            if (relative.StartsWith(".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !IsOutput(relative))
+                return;
+            if (relative.Split(Path.DirectorySeparatorChar).Contains("obj") && Private.Any(name => relative.EndsWith(name, StringComparison.Ordinal)))
                 return;
             using var stream = File.OpenRead(path);
             if (relative.EndsWith(".assets.cache", StringComparison.Ordinal))
@@ -70,14 +138,14 @@ internal static partial class Trees
         return new(found, StringComparer.Ordinal);
     }
 
-    /// <summary>То, что можно сравнить в файле, который меняется и у стоковой сборки: текст или, у сборки, её имена и ссылки. null: ничего.</summary>
+    /// <summary>То, что можно сравнить в файле, который меняется и у стоковой сборки: текст или, у сборки, её типы, члены, IL и ссылки. null: ничего.</summary>
     public static string? Text(string path)
     {
         var info = new FileInfo(path);
         if (Path.GetExtension(path) is ".dll")
             return info.Length < 1 << 26 ? Names(path) : null;
         if (info.Length > 1 << 17)
-            return Path.GetExtension(path) is ".json" ? File.ReadAllText(path) : null;
+            return Path.GetExtension(path) is ".json" or ".cs" ? File.ReadAllText(path) : null;
         var bytes = File.ReadAllBytes(path);
         return bytes.AsSpan().IndexOf((byte)0) >= 0 ? null : Encoding.UTF8.GetString(bytes);
     }
@@ -101,15 +169,41 @@ internal static partial class Trees
 
     /// <summary>Как сравнивается файл, который меняется и у стоковой сборки.</summary>
     public static string LooseKind(string path) =>
-        Path.GetExtension(path) is ".dll" ? "names and references" : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? "JSON without hashes and times" : "presence only";
+        Path.GetExtension(path) is ".dll" ? "metadata, IL and references"
+        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? "JSON without times and HotReload key"
+        : Path.GetExtension(path) is ".cs" ? "C# without GUIDs"
+        : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? "JS without publicKey"
+        : "presence only";
 
     /// <summary>То, что остаётся от такого файла для сравнения.</summary>
     public static string Loose(string path, Func<string, string> text) =>
-        // Сжатая копия ключа и сам ключ случайны целиком. У сборки постоянны имена и ссылки.
-        Path.GetExtension(path) is ".dll" ? text(path) : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? Mask(text(path)) + Manifest(text(path)) : "";
+        // Сжатая копия ключа и сам ключ случайны целиком. У сборки постоянны метаданные, IL и ссылки, у .cs — код без GUID.
+        Path.GetExtension(path) is ".dll" ? text(path)
+        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? Mask(text(path)) + Manifest(text(path))
+        : Path.GetExtension(path) is ".cs" ? Unique().Replace(text(path), "*")
+        : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? PublicKey().Replace(text(path), "*")
+        : "";
 
     /// <summary>Хеш в списке файлов для сервера маска скрывает, но он обязан быть хешем самого списка.</summary>
     private static string Manifest(string text) => Encoding.UTF8.GetBytes(text) is var content && AssetManifest.Is(content) && AssetManifest.Compute(content) != AssetManifest.HashOf(content) ? "\nthe hash inside is not its own" : "";
+
+    private static readonly (OpCode[] Single, OpCode[] Multi) s_opcodes = BuildOpcodes();
+
+    private static (OpCode[], OpCode[]) BuildOpcodes()
+    {
+        var single = new OpCode[256];
+        var multi = new OpCode[256];
+        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+            if (field.GetValue(null) is OpCode op)
+            {
+                var v = (ushort)op.Value;
+                if (v < 256) single[v] = op;
+                else if ((v >> 8) == 0xFE) multi[v & 0xFF] = op;
+            }
+        return (single, multi);
+    }
+
+    private static string Norm(string value) => Unique().Replace(Wrapper().Replace(value, ""), "*");
 
     private static string Names(string path)
     {
@@ -125,13 +219,101 @@ internal static partial class Trees
             return "";
         }
         var reader = image.GetMetadataReader();
-        var names = reader.TypeDefinitions.Select(handle => reader.GetTypeDefinition(handle))
+        string TypeName(EntityHandle handle) => handle.IsNil ? "" : handle.Kind switch
+        {
+            HandleKind.TypeDefinition => reader.GetTypeDefinition((TypeDefinitionHandle)handle) is var td ? Norm(reader.GetString(td.Namespace) + "." + reader.GetString(td.Name)) : "",
+            HandleKind.TypeReference => reader.GetTypeReference((TypeReferenceHandle)handle) is var tr ? Norm(reader.GetString(tr.Namespace) + "." + reader.GetString(tr.Name)) : "",
+            HandleKind.TypeSpecification => "TS:" + Convert.ToHexStringLower(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)handle).Signature)),
+            _ => handle.Kind.ToString(),
+        };
+        string Token(int tok)
+        {
+            if ((tok >> 24) == 0x70)
+                return "S:" + Norm(reader.GetUserString(MetadataTokens.UserStringHandle(tok & 0x00FFFFFF)));
+            var h = MetadataTokens.EntityHandle(tok);
+            return h.IsNil ? "nil" : h.Kind switch
+            {
+                HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification => TypeName(h),
+                HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)h) is var md ? $"{TypeName(md.GetDeclaringType())}.{Norm(reader.GetString(md.Name))}" : "",
+                HandleKind.FieldDefinition => reader.GetFieldDefinition((FieldDefinitionHandle)h) is var fd ? $"{TypeName(fd.GetDeclaringType())}.{Norm(reader.GetString(fd.Name))}" : "",
+                HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)h) is var mr ? $"{TypeName(mr.Parent)}.{Norm(reader.GetString(mr.Name))}" : "",
+                HandleKind.MethodSpecification => reader.GetMethodSpecification((MethodSpecificationHandle)h) is var ms ? $"MS:{Token(MetadataTokens.GetToken(ms.Method))}" : "",
+                HandleKind.StandaloneSignature => "SIG",
+                _ => h.Kind.ToString(),
+            };
+        }
+        string Disasm(byte[] il)
+        {
+            var sb = new StringBuilder();
+            var i = 0;
+            while (i < il.Length)
+            {
+                OpCode op;
+                if (il[i] == 0xFE && i + 1 < il.Length) { op = s_opcodes.Multi[il[i + 1]]; i += 2; }
+                else { op = s_opcodes.Single[il[i]]; i += 1; }
+                sb.Append(op.Name);
+                switch (op.OperandType)
+                {
+                    case OperandType.InlineNone: break;
+                    case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                        sb.Append(' ').Append(il[i]); i += 1; break;
+                    case OperandType.InlineVar:
+                        sb.Append(' ').Append(BinaryPrimitives.ReadUInt16LittleEndian(il.AsSpan(i))); i += 2; break;
+                    case OperandType.InlineI or OperandType.InlineBrTarget or OperandType.ShortInlineR:
+                        sb.Append(' ').Append(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i))); i += 4; break;
+                    case OperandType.InlineI8 or OperandType.InlineR:
+                        sb.Append(' ').Append(BinaryPrimitives.ReadInt64LittleEndian(il.AsSpan(i))); i += 8; break;
+                    case OperandType.InlineMethod or OperandType.InlineField or OperandType.InlineType or OperandType.InlineTok or OperandType.InlineSig or OperandType.InlineString:
+                        sb.Append(' ').Append(Token(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i)))); i += 4; break;
+                    case OperandType.InlineSwitch:
+                        var n = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i)); i += 4;
+                        sb.Append(' ').Append(n);
+                        for (var k = 0; k < n; k++) { sb.Append(',').Append(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i))); i += 4; }
+                        break;
+                }
+                sb.Append(';');
+            }
+            return sb.ToString();
+        }
+        var lines = new List<string>();
+        foreach (var handle in reader.TypeDefinitions)
+        {
+            var type = reader.GetTypeDefinition(handle);
             // CsWinRT оставляет один класс из одинаковых, и какой именно, решает порядок хешей в процессе.
-            .Where(type => !reader.GetString(type.Namespace).EndsWith("VtableClasses", StringComparison.Ordinal)).SelectMany(type => type.GetMethods().Select(method => reader.GetString(reader.GetMethodDefinition(method).Name))
-            .Concat(type.GetFields().Select(field => reader.GetString(reader.GetFieldDefinition(field).Name))).Select(member => Unique().Replace(Wrapper().Replace(reader.GetString(type.Name) + "." + member, ""), "*")))
-            .Concat(reader.AssemblyReferences.Select(handle => reader.GetAssemblyReference(handle)).Select(reference => $"{reader.GetString(reference.Name)} {reference.Version}"));
-        // Имена с угловой скобкой придумывает компилятор, и в них стоят номера.
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', names.Where(name => !name.Contains('<')).Order(StringComparer.Ordinal)))));
+            var ns = reader.GetString(type.Namespace);
+            if (ns.EndsWith("VtableClasses", StringComparison.Ordinal))
+                continue;
+            var tn = Norm(reader.GetString(type.Name));
+            // Имена с угловой скобкой придумывает компилятор, и в них стоят номера.
+            if (tn.Contains('<'))
+                continue;
+            lines.Add($"T {ns}.{tn} : {TypeName(type.BaseType)}");
+            foreach (var fh in type.GetFields())
+            {
+                var field = reader.GetFieldDefinition(fh);
+                var fn = Norm(reader.GetString(field.Name));
+                if (!fn.Contains('<'))
+                    lines.Add($"F {ns}.{tn}.{fn} {field.Attributes}");
+            }
+            foreach (var mh in type.GetMethods())
+            {
+                var method = reader.GetMethodDefinition(mh);
+                var mn = Norm(reader.GetString(method.Name));
+                if (mn.Contains('<'))
+                    continue;
+                var il = method.RelativeVirtualAddress != 0 ? Disasm(image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes() ?? []) : "";
+                lines.Add($"M {ns}.{tn}.{mn} {method.Attributes} [{il}]");
+            }
+        }
+        foreach (var handle in reader.AssemblyReferences)
+        {
+            var reference = reader.GetAssemblyReference(handle);
+            lines.Add($"R {reader.GetString(reference.Name)} {reference.Version}");
+        }
+        foreach (var handle in reader.ManifestResources)
+            lines.Add($"RES {reader.GetString(reader.GetManifestResource(handle).Name)}");
+        lines.Sort(StringComparer.Ordinal);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
     }
 
     public static List<string> Differences(Dictionary<string, string> expected, Dictionary<string, string> actual)

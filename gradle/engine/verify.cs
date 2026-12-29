@@ -469,6 +469,32 @@ internal sealed partial class Series : IDisposable
     [GeneratedRegex(@"\s*#\d+\s*")]
     private static partial Regex ConstantNumber { get; }
 
+    /// <summary>Имена и строки класса: записи Utf8 его таблицы констант (JVMS 4.4).</summary>
+    private static List<string> Texts(byte[] bytes)
+    {
+        int Two(int at) => BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(at));
+        List<string> texts = [];
+        for (var (i, at) = (1, 10); i < Two(8); i++)
+        {
+            var tag = bytes[at];
+            if (tag == 1)
+                texts.Add(Encoding.Latin1.GetString(bytes, at + 3, Two(at + 1)));
+            at += tag switch
+            {
+                1 => 3 + Two(at + 1),
+                3 or 4 or 9 or 10 or 11 or 12 or 17 or 18 => 5,
+                5 or 6 => 9,
+                7 or 8 or 16 or 19 or 20 => 3,
+                15 => 4,
+                _ => throw new Refusal($"неизвестная константа класса: {tag}"),
+            };
+            // long и double занимают два номера.
+            if (tag is 5 or 6)
+                i++;
+        }
+        return texts;
+    }
+
     /// <summary>Jar отличаются только тем, что в одной нет части записей другой.</summary>
     private static bool IsSubset(string ours, byte[] stock)
     {
@@ -568,6 +594,12 @@ internal sealed partial class Series : IDisposable
     [GeneratedRegex(@"(?<=\.)(user|stock)-home\b|\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d|\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z|(?<= (INFO|WARN) )\d+(?= --- )|(?<=\bwith PID )\d+|(?<=\(process running for )[\d.]+|\b\d\d:\d\d:\d\d\.\d{3}\b|(?<=\bjunit-platform-unique-ids-)\d+|\bbnd\d+\.bnd|\b\d+(\.\d+)?( ?ms| ?s| secs?| seconds?| mins?)\b|Gradle Test Executor \d+|@[0-9a-f]{5,8}\b|\b[0-9a-f]{8}-[0-9a-f-]{27}\b|(?<=\bat (worker\.)?org\.gradle\.[^(\n]*\(\w+\.java:)\d+")]
     private static partial Regex Noise { get; }
 
+    private static bool IsPickedUp(string line) =>
+        line.StartsWith("Picked up JAVA_TOOL_OPTIONS:", StringComparison.Ordinal) || line.StartsWith("Picked up _JAVA_OPTIONS:", StringComparison.Ordinal) || line.StartsWith("Picked up JDK_JAVA_OPTIONS:", StringComparison.Ordinal);
+
+    private static bool IsJvmWarning(string line) =>
+        (line.StartsWith("OpenJDK ", StringComparison.Ordinal) || line.StartsWith("Java HotSpot", StringComparison.Ordinal)) && line.Contains(" Server VM warning: ", StringComparison.Ordinal);
+
     private static Result Parse(int exit, double seconds, string text)
     {
         var (outcomes, messages, failures) = (new Dictionary<string, string>(), new Dictionary<string, List<string>>(), new List<string>());
@@ -576,10 +608,10 @@ internal sealed partial class Series : IDisposable
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.TrimEnd();
-            if (line.StartsWith("Picked up ", StringComparison.Ordinal))
+            if (IsPickedUp(line))
                 continue;
             // Сама JVM теста пишет мимо Gradle, и у стока строка попадает то под свою задачу, то под соседнюю.
-            if (line.Contains(" Server VM warning: ", StringComparison.Ordinal))
+            if (IsJvmWarning(line))
                 (messages.TryGetValue("the JVM", out var jvm) ? jvm : messages["the JVM"] = []).Add(line);
             else if (TaskLine.Match(line) is { Success: true } match)
             {
@@ -587,7 +619,7 @@ internal sealed partial class Series : IDisposable
                 if (match.Groups[2].Success || !outcomes.ContainsKey(task))
                     outcomes[task] = match.Groups[2].Value;
             }
-            else if (line.StartsWith("> ", StringComparison.Ordinal) && failure is null || line.StartsWith("FAILURE: ", StringComparison.Ordinal) || line.StartsWith("BUILD ", StringComparison.Ordinal)
+            else if ((line.StartsWith("> Configure ", StringComparison.Ordinal) || line.StartsWith("> Transform ", StringComparison.Ordinal)) && failure is null || line.StartsWith("FAILURE: ", StringComparison.Ordinal) || line.StartsWith("BUILD ", StringComparison.Ordinal)
                 || line.StartsWith("Configuration cache ", StringComparison.Ordinal) || line.StartsWith("[Incubating]", StringComparison.Ordinal) || line.Contains(" actionable task", StringComparison.Ordinal) || line.Contains("the configuration cache.", StringComparison.Ordinal))
                 task = null;
             else if (line == "* What went wrong:")
@@ -636,7 +668,7 @@ internal sealed partial class Series : IDisposable
         differences.AddRange(SharedChecks().Distinct());
                 if (stock.Exit == 0 && ours.Exit == 0)
         {
-            var (one, two) = (Files(At(place)), Files(Path.Combine(copy, place)));
+            var (one, two) = (Files(At(place), isEngine: true), Files(Path.Combine(copy, place), isEngine: false));
             files = two.Count;
             other = Compare(one, two);
             // Задач просили меньше обычного: итоги остальных лежат с прошлых шагов и у стока лежали бы.
@@ -647,7 +679,7 @@ internal sealed partial class Series : IDisposable
             {
                 Stock(place, tasks, environment, cache: true);
                 Stock(place, tasks, environment, cache: true);
-                forgotten.UnionWith(two.Keys.Except(Files(Path.Combine(copy, place)).Keys));
+                forgotten.UnionWith(two.Keys.Except(Files(Path.Combine(copy, place), isEngine: false).Keys));
             }
             lost = other.Count(d => d.Value == "missing" && forgotten.Contains(d.Key));
             other = other.Where(d => d.Value != "missing" || !forgotten.Contains(d.Key)).ToDictionary();
@@ -662,11 +694,12 @@ internal sealed partial class Series : IDisposable
                 if (again % 2 == 0)
                     End(stockHome);
                 Stock(place, tasks, environment);
-                var third = Files(Path.Combine(copy, place));
-                // Не совпал сам с собой — сток этот файл не повторяет.
-                var loose = Compare(third, two).Keys.ToHashSet();
-                unstable += other.Keys.Count(loose.Contains);
-                other = other.Where(d => !loose.Contains(d.Key)).ToDictionary();
+                var third = Files(Path.Combine(copy, place), isEngine: false);
+                // Не совпал сам с собой — сток этот файл не повторяет. Пропажу или лишний файл прощаем, только если файл пропадает у самого стока.
+                var stockDiff = Compare(third, two);
+                bool Unstable(KeyValuePair<string, string> entry) => stockDiff.TryGetValue(entry.Key, out var kind) && (kind == entry.Value || kind != "different");
+                unstable += other.Count(Unstable);
+                other = other.Where(d => !Unstable(d)).ToDictionary();
             }
             // Инкрементальный javac читает неизменённые классы из файлов .class, где нет имён параметров, и пишет другие байты и другие
             // заметки, чем при сборке с нуля. Правило не верит на слово: сток повторяет ту же правку поверх сборки без неё.
@@ -676,7 +709,7 @@ internal sealed partial class Series : IDisposable
             if (other.Any(d => d.Value == "not in stock" || d.Value == "different" && (Origin(place, d.Key) is not null || d.Key.EndsWith(".jar", StringComparison.Ordinal))) || Messages(ours, stock).Any())
             {
                 second = Edited(place, tasks, environment);
-                var third = Files(Path.Combine(copy, place));
+                var third = Files(Path.Combine(copy, place), isEngine: false);
                 Remember(place, other.Keys.Where(n => third.TryGetValue(n, out var hash) && one.TryGetValue(n, out var mine) && hash == mine));
                 // Правка меняет версию проекта, а с ней имя jar: прежний остаётся лежать и у стока. Принимается только файл с теми же байтами.
                 // Одну и ту же jar пишут несколько задач (jar, shadowJar, своя после них): при правке сток считает последнюю готовой и оставляет
@@ -757,13 +790,24 @@ internal sealed partial class Series : IDisposable
                 yield return $"{task} says [{extra}]";
         }
         // Тест говорит всё, что говорил бы у стока.
+        var testRan = false;
         foreach (var (task, lines) in stock.Messages)
             if (ours.Outcomes.GetValueOrDefault(task) == "" && Regex.IsMatch(task, "[tT]est$") && !task.Contains(":compile", StringComparison.Ordinal))
             {
+                testRan = true;
                 var known = ours.Messages.GetValueOrDefault(task, []).ToHashSet();
                 if (lines.FirstOrDefault(l => !known.Contains(l)) is { } lost)
                     yield return $"{task} does not say [{lost}]";
             }
+        // Если тест выполнялся, предупреждения его JVM тоже не должны пропасть (например, при потере jvmArgs).
+        if (!testRan)
+            testRan = ours.Outcomes.Any(o => o.Value == "" && Regex.IsMatch(o.Key, "[tT]est$") && !o.Key.Contains(":compile", StringComparison.Ordinal));
+        if (testRan && stock.Messages.TryGetValue("the JVM", out var stockJvm))
+        {
+            var known = ours.Messages.GetValueOrDefault("the JVM", []).ToHashSet();
+            if (stockJvm.FirstOrDefault(l => !known.Contains(l)) is { } lost)
+                yield return $"the JVM does not say [{lost}]";
+        }
     }
 
     private static Dictionary<string, string> Compare(Dictionary<string, string> one, Dictionary<string, string> two)
@@ -782,7 +826,7 @@ internal sealed partial class Series : IDisposable
     /// <summary>
     /// Все файлы, кроме служебных: история Gradle, временные папки и инкрементальные кэши компиляторов у чистой сборки другие по определению.
     /// </summary>
-    private Dictionary<string, string> Files(string root)
+    private Dictionary<string, string> Files(string root, bool isEngine)
     {
         Dictionary<string, string> files = [];
         Dictionary<string, DateTime> times = [];
@@ -802,7 +846,7 @@ internal sealed partial class Series : IDisposable
                 {
                     // Время сборки в имени: сверяется самый новый файл, прежние остаются и у стока.
                     times[plain] = entry.LastWriteTimeUtc;
-                    files[plain] = entry.LinkTarget is { } link ? "link " + link : Hash(name, (FileInfo)entry);
+                    files[plain] = entry.LinkTarget is { } link ? "link " + link : Hash(name, (FileInfo)entry, isEngine);
                 }
             }
         }
@@ -810,7 +854,7 @@ internal sealed partial class Series : IDisposable
         return files;
     }
 
-    [GeneratedRegex(@"(time|timestamp|hostname|duration|started|finished|id)=""[^""]*""|\d+(\.\d+)?s\b|\d{4}-\d\d-\d\dT[\d:.+Z-]+|\b\d{1,2} \w{3} \d{4}.*|Gradle Test Executor \d+")]
+    [GeneratedRegex(@"(time|timestamp|hostname|duration|started|finished|id)=""[^""]*""|\d+(\.\d+)?s\b|\d{4}-\d\d-\d\dT[\d:.+Z-]+|\b\d{1,2} [A-Z][a-z]{2} \d{4}(?: \d\d:\d\d:\d\d(?: [A-Z]{2,5})?)?|Gradle Test Executor \d+")]
     private static partial Regex Clock { get; }
 
     [GeneratedRegex(@"[\w-]+\.(?:(?:user|stock)-home\b(?:/caches/[^/]+/transforms/[0-9a-f]{32})?|engine-home/gradle/[0-9a-f]+)")]
@@ -819,7 +863,7 @@ internal sealed partial class Series : IDisposable
     [GeneratedRegex(@"[^""\s]*home/daemon/[^/]+/")]
     private static partial Regex BlameDaemon { get; }
 
-    private string Hash(string name, FileInfo file)
+    private string Hash(string name, FileInfo file, bool isEngine)
     {
         var mode = OperatingSystem.IsWindows() ? "" : $"{(file.UnixFileMode & UnixFileMode.UserExecute) != 0} ";
         // Отчёты и двоичные журналы тестов хранят время. Сами результаты сверяются по XML.
@@ -827,7 +871,7 @@ internal sealed partial class Series : IDisposable
             return "present";
         if (name.Contains("/test-results/", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal))
             // Порядок строк не сверяется: тесты, которые идут одновременно, записаны по времени конца.
-            return mode + string.Join('\n', Clock.Replace(File.ReadAllText(file.FullName), "#").Replace("<![CDATA[", "<![CDATA[\n").Replace("]]>", "\n]]>").Split('\n').Where(l => !l.StartsWith("Picked up ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+            return mode + string.Join('\n', Clock.Replace(File.ReadAllText(file.FullName), "#").Replace("<![CDATA[", "<![CDATA[\n").Replace("]]>", "\n]]>").Split('\n').Where(l => !IsPickedUp(l)).Order(StringComparer.Ordinal));
         if (name.Contains("build/reports/", StringComparison.Ordinal))
             return "present";
         // Плагин Android пишет в промежуточные файлы полные пути распакованных библиотек, а папка Gradle у движка и у стока своя.
@@ -846,56 +890,210 @@ internal sealed partial class Series : IDisposable
             return mode + (name.EndsWith("/merger.xml", StringComparison.Ordinal) || name.Contains("/merged_res_blame_folder/", StringComparison.Ordinal)
                 ? string.Join('\n', text.Replace("<", "\n<", StringComparison.Ordinal).Split('\n').Order(StringComparer.Ordinal)) : text);
         }
-        // Полные пути jar для TestKit. Папки Gradle и его дома у движка и у стока свои: заменяются ровно они, остальное сверяется.
+        // Полные пути jar для TestKit. Каждая сторона заменяет только свои папки, а у движка каждый заменённый путь обязан существовать на диске.
         if (name.EndsWith("/plugin-under-test-metadata.properties", StringComparison.Ordinal))
         {
             var text = File.ReadAllText(file.FullName);
-            foreach (var (path, plain) in new[]
+            (string Path, string Plain)[] prefixes = isEngine
+                ? [(Path.Combine(home, "gradle", "instrumented") + "/", "home/caches/"), (engine + "/", "gradle/"), (userHome + "/", "home/")]
+                : [(Pins.Gradle + "/", "gradle/"), (stockHome + "/", "home/")];
+            var missing = new StringBuilder();
+            if (isEngine)
             {
-                (Path.Combine(home, "gradle", "instrumented") + "/", "home/caches/"), (engine + "/", "gradle/"), (Pins.Gradle + "/", "gradle/"),
-                (userHome + "/", "home/"), (stockHome + "/", "home/"),
-            })
+                foreach (var line in text.Split('\n'))
+                    if (line.StartsWith("implementation-classpath=", StringComparison.Ordinal))
+                        foreach (var raw in line["implementation-classpath=".Length..].TrimEnd().Split(@"\:", StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            var entry = raw.Replace(@"\\", @"\", StringComparison.Ordinal);
+                            if (prefixes.Any(p => entry.StartsWith(p.Path, StringComparison.Ordinal)) && !File.Exists(entry) && !Directory.Exists(entry))
+                                missing.Append("\nmissing-entry:").Append(entry);
+                        }
+            }
+            foreach (var (path, plain) in prefixes)
                 text = text.Replace(path, plain, StringComparison.Ordinal);
-            return mode + text;
+            return mode + text + missing;
         }
-        // Spring AOT нумерует бины тестов в порядке, в каком Spring Data нашла репозитории, а он случаен: из пяти чистых сборок стока
-        // PetClinic все пять разные. CGLIB так же нумерует методы. Поэтому сверяется всё, кроме номеров и порядка.
+        // Spring AOT нумерует репозитории и методы CGLIB в порядке обхода, а он случаен. Сверяются полные классы вместе с байт-кодом,
+        // числовыми константами и порядком строк везде, кроме счётчиков AOT/CGLIB и двух методов с перестановкой блоков.
         if (AotTest.IsMatch(name))
-            return mode + (name.EndsWith(".class", StringComparison.Ordinal) ? string.Join('\n', Texts(File.ReadAllBytes(file.FullName)).Select(NoDigits).Distinct().Order(StringComparer.Ordinal))
-                : string.Join('\n', File.ReadAllLines(file.FullName).Select(NoDigits).Order(StringComparer.Ordinal)));
+            return mode + (name.EndsWith(".class", StringComparison.Ordinal) ? ClassForm(File.ReadAllBytes(file.FullName))
+                : AotJava(name, File.ReadAllText(file.FullName)));
         using var stream = file.OpenRead();
         return mode + Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    [GeneratedRegex(@"build/(generated/aotTest(Sources|Classes|Resources)|classes/java/aotTest)/")]
+    [GeneratedRegex(@"build/(generated/aotTest(Sources|Classes)|classes/java/aotTest)/")]
     private static partial Regex AotTest { get; }
 
-    private static string NoDigits(string text) => string.Concat(text.Where(c => !char.IsAsciiDigit(c)));
+    [GeneratedRegex(@"(?<=Autowiring|BeanDefinition|InstanceSupplier|named-queries#|CGLIB\$\w+\$|CGLIB\$STATICHOOK)\d+")]
+    private static partial Regex AotIndex { get; }
 
-    /// <summary>Имена и строки класса: записи Utf8 его таблицы констант (JVMS 4.4).</summary>
-    private static List<string> Texts(byte[] bytes)
+    private static string AotJava(string name, string text)
     {
-        int Two(int at) => BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(at));
-        List<string> texts = [];
-        for (var (i, at) = (1, 10); i < Two(8); i++)
+        var clean = AotIndex.Replace(text, "");
+        return name.EndsWith("_BeanFactoryRegistrations.java", StringComparison.Ordinal) || name.Contains("RepositoryComposition__", StringComparison.Ordinal)
+            ? string.Join('\n', clean.Split('\n').Order(StringComparer.Ordinal))
+            : clean;
+    }
+
+    /// <summary>Канонический вид класса JVM (JVMS 4): флаги, предки, поля, методы и полный байт-код с разрешёнными ссылками пула констант.</summary>
+    private static string ClassForm(byte[] bytes)
+    {
+        int U2(int at) => BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(at));
+        int U4(int at) => (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at));
+        static string Clean(string text) => AotIndex.Replace(text, "");
+        var cpCount = U2(8);
+        var tags = new byte[cpCount];
+        var offs = new int[cpCount];
+        var pos = 10;
+        for (var i = 1; i < cpCount; i++)
         {
-            var tag = bytes[at];
-            if (tag == 1)
-                texts.Add(Encoding.Latin1.GetString(bytes, at + 3, Two(at + 1)));
-            at += tag switch
+            tags[i] = bytes[pos];
+            offs[i] = pos;
+            pos += tags[i] switch
             {
-                1 => 3 + Two(at + 1),
+                1 => 3 + U2(pos + 1),
                 3 or 4 or 9 or 10 or 11 or 12 or 17 or 18 => 5,
                 5 or 6 => 9,
                 7 or 8 or 16 or 19 or 20 => 3,
                 15 => 4,
-                _ => throw new Refusal($"неизвестная константа класса: {tag}"),
+                _ => throw new Refusal($"неизвестная константа класса: {tags[i]}"),
             };
             // long и double занимают два номера.
-            if (tag is 5 or 6)
+            if (tags[i] is 5 or 6)
                 i++;
         }
-        return texts;
+        string Utf8(int idx) => idx == 0 ? "" : Encoding.Latin1.GetString(bytes, offs[idx] + 3, U2(offs[idx] + 1));
+        string Cp(int idx)
+        {
+            if (idx <= 0 || idx >= cpCount) return $"#{idx}";
+            var o = offs[idx];
+            return tags[idx] switch
+            {
+                1 => Clean(Utf8(idx)),
+                3 => $"int:{U4(o + 1)}",
+                4 => $"float:{BitConverter.Int32BitsToSingle(U4(o + 1)):R}",
+                5 => $"long:{BinaryPrimitives.ReadInt64BigEndian(bytes.AsSpan(o + 1))}",
+                6 => $"double:{BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64BigEndian(bytes.AsSpan(o + 1))):R}",
+                7 => $"class:{Clean(Utf8(U2(o + 1)))}",
+                8 => $"str:{Clean(Utf8(U2(o + 1)))}",
+                9 => $"field:{Cp(U2(o + 1))}.{Cp(U2(o + 3))}",
+                10 => $"method:{Cp(U2(o + 1))}.{Cp(U2(o + 3))}",
+                11 => $"imethod:{Cp(U2(o + 1))}.{Cp(U2(o + 3))}",
+                12 => $"{Clean(Utf8(U2(o + 1)))}:{Clean(Utf8(U2(o + 3)))}",
+                15 => $"mh:{bytes[o + 1]}:{Cp(U2(o + 2))}",
+                16 => $"mt:{Clean(Utf8(U2(o + 1)))}",
+                17 or 18 => $"indy:{U2(o + 1)}:{Cp(U2(o + 3))}",
+                _ => $"tag{tags[idx]}",
+            };
+        }
+        var access = U2(pos); pos += 2;
+        var thisCls = Cp(U2(pos)); pos += 2;
+        var superCls = Cp(U2(pos)); pos += 2;
+        var ifCount = U2(pos); pos += 2;
+        var ifaces = new string[ifCount];
+        for (var i = 0; i < ifCount; i++) { ifaces[i] = Cp(U2(pos)); pos += 2; }
+        Array.Sort(ifaces, StringComparer.Ordinal);
+        var fieldCount = U2(pos); pos += 2;
+        var fields = new List<string>(fieldCount);
+        for (var i = 0; i < fieldCount; i++)
+        {
+            var fl = U2(pos); var nm = Clean(Utf8(U2(pos + 2))); var ds = Clean(Utf8(U2(pos + 4))); var ac = U2(pos + 6); pos += 8;
+            var cv = "";
+            for (var a = 0; a < ac; a++)
+            {
+                var an = Utf8(U2(pos)); var al = U4(pos + 2);
+                if (an == "ConstantValue" && al == 2) cv = "=" + Cp(U2(pos + 6));
+                pos += 6 + al;
+            }
+            fields.Add($"F {fl:X} {nm} {ds}{cv}");
+        }
+        fields.Sort(StringComparer.Ordinal);
+        var methodCount = U2(pos); pos += 2;
+        var methods = new List<string>(methodCount);
+        for (var i = 0; i < methodCount; i++)
+        {
+            var fl = U2(pos); var nm = Clean(Utf8(U2(pos + 2))); var ds = Clean(Utf8(U2(pos + 4))); var ac = U2(pos + 6); pos += 8;
+            var body = "";
+            for (var a = 0; a < ac; a++)
+            {
+                var an = Utf8(U2(pos)); var al = U4(pos + 2);
+                if (an == "Code")
+                {
+                    var insns = Disassemble(bytes, pos + 14, U4(pos + 10), Cp);
+                    if (nm == "registerBeanDefinitions" || nm.StartsWith("CGLIB$STATICHOOK", StringComparison.Ordinal))
+                        insns.Sort(StringComparer.Ordinal);
+                    body = " {" + string.Join("; ", insns) + "}";
+                }
+                pos += 6 + al;
+            }
+            methods.Add($"M {fl:X} {nm} {ds}{body}");
+        }
+        methods.Sort(StringComparer.Ordinal);
+        var sb = new StringBuilder();
+        sb.Append($"C {access:X} {thisCls} < {superCls} [{string.Join(',', ifaces)}]\n");
+        foreach (var f in fields) sb.Append(f).Append('\n');
+        foreach (var m in methods) sb.Append(m).Append('\n');
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    private static List<string> Disassemble(byte[] b, int start, int len, Func<int, string> cp)
+    {
+        var list = new List<string>();
+        var p = 0;
+        while (p < len)
+        {
+            var op = b[start + p];
+            var o = start + p;
+            switch (op)
+            {
+                case 0x10: list.Add($"bipush {(sbyte)b[o + 1]}"); p += 2; break;
+                case 0x11: list.Add($"sipush {BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(o + 1))}"); p += 3; break;
+                case 0x12: list.Add($"ldc {cp(b[o + 1])}"); p += 2; break;
+                case 0x13: list.Add($"ldc {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))}"); p += 3; break;
+                case 0x14: list.Add($"ldc2 {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))}"); p += 3; break;
+                case 0x15 or 0x16 or 0x17 or 0x18 or 0x19 or 0x36 or 0x37 or 0x38 or 0x39 or 0x3a or 0xa9 or 0xbc:
+                    list.Add($"{op:X2} {b[o + 1]}"); p += 2; break;
+                case 0x84: list.Add($"iinc {b[o + 1]} {(sbyte)b[o + 2]}"); p += 3; break;
+                case >= 0x99 and <= 0xa8 or 0xc6 or 0xc7:
+                    list.Add($"{op:X2} {BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(o + 1))}"); p += 3; break;
+                case 0xc8 or 0xc9:
+                    list.Add($"{(op == 0xc8 ? 0xa7 : 0xa8):X2} {BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(o + 1))}"); p += 5; break;
+                case >= 0xb2 and <= 0xb8 or 0xbb or 0xbd or 0xc0 or 0xc1:
+                    list.Add($"{op:X2} {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))}"); p += 3; break;
+                case 0xb9: list.Add($"b9 {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))} {b[o + 3]}"); p += 5; break;
+                case 0xba: list.Add($"ba {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))}"); p += 5; break;
+                case 0xc5: list.Add($"c5 {cp(BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o + 1)))} {b[o + 3]}"); p += 4; break;
+                case 0xaa:
+                    var pad1 = (4 - ((p + 1) % 4)) % 4;
+                    var q1 = start + p + 1 + pad1;
+                    var def1 = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q1));
+                    var lo = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q1 + 4));
+                    var hi = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q1 + 8));
+                    var count = hi - lo + 1;
+                    var targets = string.Join(',', Enumerable.Range(0, count).Select(k => BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q1 + 12 + k * 4))));
+                    list.Add($"tsw {def1} {lo}..{hi} [{targets}]");
+                    p += 1 + pad1 + 12 + count * 4;
+                    break;
+                case 0xab:
+                    var pad2 = (4 - ((p + 1) % 4)) % 4;
+                    var q2 = start + p + 1 + pad2;
+                    var def2 = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q2));
+                    var npairs = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q2 + 4));
+                    var pairs = string.Join(',', Enumerable.Range(0, npairs).Select(k => $"{BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q2 + 8 + k * 8))}:{BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(q2 + 12 + k * 8))}"));
+                    list.Add($"lsw {def2} [{pairs}]");
+                    p += 1 + pad2 + 8 + npairs * 8;
+                    break;
+                case 0xc4:
+                    var sub = b[o + 1];
+                    list.Add($"wide {sub:X2}");
+                    p += sub == 0x84 ? 6 : 4;
+                    break;
+                default:
+                    list.Add($"{op:X2}"); p += 1; break;
+            }
+        }
+        return list;
     }
 
     /// <summary>Ждёт, пока демон в простое докажет, что запись настройки годится соседям.</summary>
@@ -1066,7 +1264,7 @@ internal sealed partial class Series
     /// <summary>Случайный файл среди итогов сборки, кроме служебных.</summary>
     private string? Built(string place, System.Random random)
     {
-        var files = Files(At(place)).Keys.Where(f => f.Contains("build/classes/", StringComparison.Ordinal) || f.Contains("build/libs/", StringComparison.Ordinal) || f.Contains("build/resources/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+        var files = Files(At(place), isEngine: true).Keys.Where(f => f.Contains("build/classes/", StringComparison.Ordinal) || f.Contains("build/libs/", StringComparison.Ordinal) || f.Contains("build/resources/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
         return files.Length == 0 ? null : files[random.Next(files.Length)];
     }
 
