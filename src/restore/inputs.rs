@@ -23,6 +23,7 @@ pub struct Literal {
     pub version: String,
 }
 
+#[derive(Default)]
 pub struct Inputs {
     pub root: PathBuf,
     /// Полный ключ: совпал — граф тот же.
@@ -36,6 +37,10 @@ pub struct Inputs {
     pub sdks: BTreeSet<String>,
     /// Почему граф этого дерева нельзя запоминать.
     pub volatile: Option<String>,
+    /// Все настройки NuGet, которые могут относиться к проектам.
+    pub configs: Vec<PathBuf>,
+    /// Источники или папку пакетов задаёт не только nuget.config.
+    pub has_own_sources: bool,
 }
 
 /// Файл дерева: путь от корня и содержимое, если оно важно.
@@ -523,6 +528,8 @@ impl Inputs {
         let mut reads_files = false;
         let mut sees_git = false;
         let mut uses_versions = false;
+        let mut configs = Vec::new();
+        let mut has_own_sources = false;
         let (mut full, mut shape) = (Hash::new(), Hash::new());
         let mut packages = BTreeSet::new();
         let (mut literals, mut tangled) = (Vec::new(), BTreeSet::new());
@@ -540,6 +547,10 @@ impl Inputs {
             let text = String::from_utf8_lossy(bytes);
             names(&text, &mut used);
             probes(&text, &mut probed);
+            has_own_sources |= super::ahead::is_own(&text);
+            if eq_ignore_case(name(&file.path), "nuget.config") {
+                configs.push(root.join(&file.path));
+            }
             sdks(
                 &text,
                 eq_ignore_case(name(&file.path), "global.json"),
@@ -628,7 +639,12 @@ impl Inputs {
         }
         for path in outside(&root) {
             both(path.to_string_lossy().as_bytes());
-            both(&std::fs::read(&path).unwrap_or_default());
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            both(&bytes);
+            has_own_sources |= super::ahead::is_own(&String::from_utf8_lossy(&bytes));
+            if ends_with_ignore_case(&path.to_string_lossy(), ".config") {
+                configs.push(path);
+            }
         }
         for (name, value) in environment(&used) {
             both(name.as_bytes());
@@ -642,6 +658,8 @@ impl Inputs {
             tangled,
             sdks: packages,
             volatile,
+            configs,
+            has_own_sources,
         })
     }
 }

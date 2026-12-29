@@ -51,10 +51,12 @@ internal static partial class MovedImage
             throw new NotMovableException("в сборке нет отладочной папки");
         var debugEnd = debugOffset + optional.DebugTableDirectory.Size + entries.Sum(entry => entry.DataSize);
         var prefix = image.AsSpan(text.PointerToRawData, debugOffset).ToArray();
-        MoveMetadata(prefix, reader, cor, text, changes);
+        var hasFileTypes = MoveMetadata(prefix, reader, cor, text, changes);
         var growth = 0;
         if (changes.From != changes.To)
             (prefix, growth) = MoveStrings(prefix, pe, reader, text, changes);
+        if (hasFileTypes || changes.From.EntryPoint.Length > 0)
+            (prefix, growth) = MoveNames(prefix, pe, reader, text, changes, growth);
 
         var (directory, movedPdb) = MoveDebugDirectory(pe, entries, reader, pdb, changes);
         var debug = new BlobBuilder();
@@ -118,7 +120,8 @@ internal static partial class MovedImage
     private static void Add(Span<byte> bytes, int offset, int shift) => Write(bytes, offset, Read(bytes, offset) + shift);
 
     /// <summary>Имена file-типов и хеш коммита. Длина у них постоянная, поэтому куч и таблиц замена не сдвигает.</summary>
-    private static void MoveMetadata(byte[] section, MetadataReader reader, CorHeader cor, SectionHeader text, ImageChanges changes)
+    /// <returns>Есть ли в сборке file-типы: их новые имена стоят в куче на прежних местах.</returns>
+    private static bool MoveMetadata(byte[] section, MetadataReader reader, CorHeader cor, SectionHeader text, ImageChanges changes)
     {
         var metadata = cor.MetadataDirectory.RelativeVirtualAddress - text.VirtualAddress;
         Span<byte> Heap(HeapIndex index) => section.AsSpan(metadata + reader.GetHeapMetadataOffset(index), reader.GetHeapSize(index));
@@ -131,18 +134,16 @@ internal static partial class MovedImage
         }
 
         var strings = Heap(HeapIndex.String);
-        var isRenamed = false;
-        foreach (var hash in FindFileHashes(strings))
+        var hashes = FindFileHashes(strings);
+        foreach (var hash in hashes)
         {
             var moved = changes.FileHashes(hash) ?? throw new NotMovableException("file-тип из неизвестного файла");
             if (moved == hash)
                 continue;
-            isRenamed = true;
             Replace(strings, Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(moved));
             Replace(Heap(HeapIndex.Blob), Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(moved));
         }
-        if (isRenamed)
-            CheckOrder(strings);
+        return hashes.Count > 0;
     }
 
     /// <summary>Есть ли путь в коде и метаданных. Ресурсы не в счёт: они одинаковы, иначе и ключ был бы другим.</summary>
@@ -192,31 +193,6 @@ internal static partial class MovedImage
                 found.Add(Encoding.ASCII.GetString(rest[..Length]));
         }
         return found;
-    }
-
-    /// <summary>Куча строк отсортирована с конца строки. Новые имена обязаны остаться на тех же местах.</summary>
-    private static void CheckOrder(ReadOnlySpan<byte> heap)
-    {
-        string? previous = null;
-        heap = heap[1..];
-        for (int end; (end = heap.IndexOf((byte)0)) > 0; heap = heap[(end + 1)..])
-        {
-            var current = Encoding.UTF8.GetString(heap[..end]);
-            if (previous is not null && !IsBefore(previous, current))
-                throw new NotMovableException("порядок имён file-типов зависит от пути");
-            previous = current;
-        }
-
-        static bool IsBefore(string x, string y)
-        {
-            for (int i = x.Length - 1, j = y.Length - 1; i >= 0 && j >= 0; i--, j--)
-            {
-                if (x[i] != y[j])
-                    return x[i] < y[j];
-            }
-            // Одна строка — конец другой. Тогда они занимали бы одно место.
-            return false;
-        }
     }
 
     private static (DebugDirectoryBuilder Directory, byte[]? Pdb) MoveDebugDirectory(
@@ -462,11 +438,15 @@ internal static partial class MovedImage
             content.AsSpan(reader.GetTableMetadataOffset(TableIndex.FieldRva) + row * reader.GetTableRowSize(TableIndex.FieldRva), 4).Clear();
         if (place.Commit.Length > 0)
             Replace(content, Encoding.UTF8.GetBytes(place.Commit), new byte[place.Commit.Length]);
-        foreach (var found in FindFileHashes(content))
+        var hashes = FindFileHashes(content);
+        foreach (var found in hashes)
         {
             if (fileHashes(found) is { } common)
                 Replace(content, Encoding.ASCII.GetBytes(found), Encoding.ASCII.GetBytes(common));
         }
+        // Порядок имён от места зависит, поэтому и он приводится к общему.
+        if (hashes.Count > 0 || place.EntryPoint.Length > 0)
+            content = SortNames(content, 0, reader, place.EntryPoint, new string('0', place.EntryPoint.Length)).Section;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(BitConverter.GetBytes((int)headers.CoffHeader.Machine));

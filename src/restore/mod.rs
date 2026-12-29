@@ -3,6 +3,7 @@
 //! Правила перенесены из NuGet.Client (Apache-2.0, см. `LICENSE-NuGet.txt` рядом). Всё, чего движок не умеет,
 //! он открыто отдаёт `dotnet restore`: неверный результат хуже медленного.
 
+mod ahead;
 mod assets;
 mod buildfiles;
 mod catalog;
@@ -126,7 +127,12 @@ fn home() -> Result<PathBuf, String> {
 }
 
 /// Разрешает граф, докачивает пакеты и возвращает файлы проектов. Ничего, кроме папки пакетов, не меняет.
-fn solve(spec: &Spec, home: &Path, is_forced: bool) -> Result<Solved, String> {
+fn solve(
+    spec: &Spec,
+    home: &Path,
+    client: &Arc<Client>,
+    is_forced: bool,
+) -> Result<Solved, String> {
     // Рядом с частью проектов может лежать свой nuget.config: у них свои источники, а иногда и папка пакетов.
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for root in &spec.roots {
@@ -143,11 +149,10 @@ fn solve(spec: &Spec, home: &Path, is_forced: bool) -> Result<Solved, String> {
             None => groups.push(vec![*root]),
         }
     }
-    let client = Arc::new(Client::new(home.join("http"))?);
     let mut outputs = Vec::new();
     let mut packages = 0;
     for group in groups {
-        let (own, installed) = solve_group(spec, group.clone(), &client, home, is_forced)?;
+        let (own, installed) = solve_group(spec, group.clone(), client, home, is_forced)?;
         outputs.extend(group.into_iter().zip(own));
         packages += installed;
     }
@@ -227,7 +232,9 @@ pub fn run(
     let order = order.map(read).transpose()?.unwrap_or_default();
     let spec = Spec::parse(&read(graph)?, &order, false)?;
     times.add("graph", &mut start);
-    let solved = solve(&spec, &home()?, is_forced)?;
+    let home = home()?;
+    let client = Arc::new(Client::new(home.join("http"))?);
+    let solved = solve(&spec, &home, &client, is_forced)?;
     times.add("solve", &mut start);
     write(&solved.outputs, into)?;
     times.add("write", &mut start);
@@ -331,7 +338,9 @@ pub fn restore(request: &Request) -> Result<Report, String> {
             ..Report::default()
         });
     }
+    let client = Arc::new(Client::new(home.join("http"))?);
     let evaluator = Evaluator {
+        client: &client,
         entry: request.entry,
         cwd: request.cwd,
         properties: request.properties,
@@ -348,7 +357,7 @@ pub fn restore(request: &Request) -> Result<Report, String> {
     let mut spec = Spec::parse(&graph.spec, &graph.order, false)?;
     spec.takes_local_versions = sdk.version.starts_with("10.");
     times.add("graph", &mut start);
-    let solved = solve(&spec, &home, request.is_forced)?;
+    let solved = solve(&spec, &home, &client, request.is_forced)?;
     times.add("solve", &mut start);
     write(&solved.outputs, None)?;
     times.add("write", &mut start);

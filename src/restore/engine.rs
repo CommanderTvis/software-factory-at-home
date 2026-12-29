@@ -407,6 +407,8 @@ impl<'a> Engine<'a> {
         if is_complete {
             return Ok(true);
         }
+        let needs_audit = |root: &usize| messages::has_audit(&self.spec.projects[*root]);
+        let needs_audit = self.roots.iter().any(|it| needs_audit(it) == Ok(true));
         let state = Mutex::new((VecDeque::from(seeds), asked, 0_usize));
         let is_changed = Condvar::new();
         let work = || {
@@ -438,7 +440,9 @@ impl<'a> Engine<'a> {
                         if is_certain && matches!(choice.nuspec, Nuspecs::Remote(_)) {
                             self.network.begin(&reference.name, &choice.version);
                         }
-                        if leads_on {
+                        // Рядом с распакованным пакетом лежит и всё, что ему понадобилось. Дальше него обход собрал бы описания
+                        // сотен проигравших версий; если чего-то всё же нет, это скачает разрешение проекта.
+                        if leads_on && matches!(choice.nuspec, Nuspecs::Remote(_)) {
                             self.catalog.needs(&choice)
                         } else {
                             Vec::new()
@@ -468,6 +472,10 @@ impl<'a> Engine<'a> {
         std::thread::scope(|scope| {
             for _ in 0..WALKERS {
                 scope.spawn(work);
+            }
+            // Список уязвимостей понадобится каждому проекту. Ошибка останется в памяти до того, кто его спросит.
+            if needs_audit {
+                scope.spawn(|| self.network.vulnerabilities().map(drop));
             }
         });
         Ok(false)
@@ -739,12 +747,16 @@ fn is_misread(text: &[u8]) -> bool {
     })
 }
 
+fn lines(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let lines = text.split(|byte| *byte == b'\n');
+    lines.map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+}
+
 /// Делит файл на сообщения по порядку их текста и всё остальное: порядка сообщений в файле NuGet не сравнивает.
 fn messages_apart(text: &[u8]) -> (Vec<&[u8]>, Vec<Vec<&[u8]>>) {
     let (mut others, mut messages) = (Vec::new(), Vec::<Vec<&[u8]>>::new());
     let mut is_inside = false;
-    for line in text.split(|byte| *byte == b'\n') {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
+    for line in lines(text) {
         match line {
             b"  \"logs\": [" => is_inside = true,
             // Запятая после раздела есть, только если он не последний.
@@ -768,28 +780,26 @@ fn means_the_same(old: &[u8], new: &[u8]) -> bool {
     if old == new {
         return true;
     }
-    let ((old, old_messages), (new, new_messages)) = (messages_apart(old), messages_apart(new));
-    if old_messages != new_messages {
-        return false;
-    }
     let range = |line: &[u8]| {
         let line = std::str::from_utf8(line).ok()?;
         let (name, value) = line.trim_end_matches([',', '\r']).split_once("\": \"")?;
         let range = Range::parse(value.strip_suffix('"')?)?;
         Some((name.to_string(), line.ends_with(','), range))
     };
-    let (mut old, mut new) = (old.into_iter(), new.into_iter());
-    loop {
-        match (old.next(), new.next()) {
-            (None, None) => return true,
-            (Some(old), Some(new)) if old == new => {}
-            (Some(old), Some(new)) => match (range(old), range(new)) {
-                (Some(old), Some(new)) if old == new => {}
-                _ => return false,
-            },
-            _ => return false,
-        }
+    let is_same = |old: &[u8], new: &[u8]| {
+        old == new || range(old).is_some_and(|old| range(new).is_some_and(|new| old == new))
+    };
+    // Почти всегда ответ даёт первая же другая строка, если она стоит до сообщений.
+    let is_before =
+        |(old, new): &(&[u8], &[u8])| *old != b"  \"logs\": [" && *new != b"  \"logs\": [";
+    let mut pairs = lines(old).zip(lines(new)).take_while(is_before);
+    if !pairs.all(|(old, new)| is_same(old, new)) {
+        return false;
     }
+    let ((old, old_messages), (new, new_messages)) = (messages_apart(old), messages_apart(new));
+    old_messages == new_messages
+        && old.len() == new.len()
+        && old.iter().zip(&new).all(|(old, new)| is_same(old, new))
 }
 
 pub fn write_pieces(path: &Path, pieces: &[&[u8]]) -> Result<(), String> {

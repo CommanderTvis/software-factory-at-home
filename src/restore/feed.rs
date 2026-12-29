@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use tokio::sync::OnceCell;
 
 /// Сколько живут ответы, которые меняются. Столько же держит их NuGet.
 const FRESH: Duration = Duration::from_secs(30 * 60);
@@ -34,7 +35,7 @@ struct Index {
 }
 
 enum Kind {
-    Http(OnceLock<Result<Arc<Index>, String>>),
+    Http(OnceCell<Result<Arc<Index>, String>>),
     /// Папка с пакетами и то, что в ней нашлось: имя, версия, файл.
     Folder(OnceLock<Result<Vec<Archive>, String>>),
     /// Источник, с которым движок говорить не умеет. Важно, только если к нему придётся обратиться.
@@ -127,7 +128,7 @@ impl Feed {
             url,
             kind: match refused {
                 Some(what) => Kind::Unknown(format!("источник {} {what}", source.name)),
-                None if is_https => Kind::Http(OnceLock::new()),
+                None if is_https => Kind::Http(OnceCell::new()),
                 None => Kind::Folder(OnceLock::new()),
             },
             allowed: OnceLock::new(),
@@ -140,11 +141,9 @@ impl Feed {
             Kind::Unknown(reason) => return Err(reason.clone()),
             Kind::Folder(_) => return Err("у папки нет оглавления".to_string()),
         };
-        if let Some(index) = slot.get() {
-            return index.clone();
-        }
-        let index = self.read_index(client).await.map(Arc::new);
-        slot.get_or_init(|| index).clone()
+        // Первый запрос один, остальные ждут его ответа.
+        let read = || async { self.read_index(client).await.map(Arc::new) };
+        slot.get_or_init(read).await.clone()
     }
 
     async fn read_index(&self, client: &Client) -> Result<Index, String> {
@@ -270,7 +269,7 @@ impl Feed {
         let (id, version) = (id.to_lowercase(), version.folder());
         let base = self.packages(client).await?;
         let url = format!("{base}{id}/{version}/{id}.{version}.nupkg");
-        let body = client.fetch(&url, &self.access, "identity").await?;
+        let body = client.archive(&url, &self.access).await?;
         Ok(body.map(|body| (body.bytes, body.hash)))
     }
 
@@ -321,21 +320,67 @@ impl Feed {
             .text(&url, &self.access, FRESH)
             .await?
             .ok_or_else(|| fail(&url))?;
-        let mut pages = Vec::new();
-        for entry in parse(&index, &url)?.items() {
+        let index = parse(&index, &url)?;
+        let pages = index.items().iter().map(async |entry| {
             let url = entry.text("@id");
             let age = if Self::is_permanent(url) {
                 FOREVER
             } else {
                 FRESH
             };
-            let page = client
-                .text(url, &self.access, age)
-                .await?
-                .ok_or_else(|| fail(url))?;
-            pages.push(parse(&page, url)?);
+            let page = client.text(url, &self.access, age).await?;
+            parse(&page.ok_or_else(|| fail(url))?, url)
+        });
+        let pages = together(pages).await;
+        pages.into_iter().collect::<Result<_, _>>().map(Some)
+    }
+}
+
+/// Ждёт все ответы сразу; порядок прежний.
+async fn together<F: Future>(futures: impl Iterator<Item = F>) -> Vec<F::Output> {
+    let mut waiting: Vec<_> = futures.map(|it| (Box::pin(it), None)).collect();
+    std::future::poll_fn(|context| {
+        for (future, answer) in &mut waiting {
+            if answer.is_none()
+                && let std::task::Poll::Ready(ready) = future.as_mut().poll(context)
+            {
+                *answer = Some(ready);
+            }
         }
-        Ok(Some(pages))
+        if waiting.iter().all(|(_, answer)| answer.is_some()) {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+    waiting.into_iter().filter_map(|(_, it)| it).collect()
+}
+
+/// Начинает качать пакеты, о которых решение ещё не просило: см. `ahead.rs`.
+pub fn guess(client: &Arc<Client>, source: &super::config::Source, wanted: Vec<(String, Version)>) {
+    /// Столько тел едет сразу.
+    const LANES: usize = 16;
+    let Ok(feed) = Feed::new(source).map(Arc::new) else {
+        return;
+    };
+    let wanted = Arc::new(Mutex::new(VecDeque::from(wanted)));
+    for _ in 0..LANES {
+        let (client, feed, wanted) = (client.clone(), feed.clone(), wanted.clone());
+        client.clone().handle().spawn(async move {
+            let Ok(base) = feed.packages(&client).await else {
+                return;
+            };
+            loop {
+                let next = wanted.lock().unwrap().pop_front();
+                let Some((id, version)) = next else {
+                    return;
+                };
+                let version = version.folder();
+                let url = format!("{base}{id}/{version}/{id}.{version}.nupkg");
+                client.guess(url, &feed.access).await;
+            }
+        });
     }
 }
 
@@ -674,9 +719,12 @@ impl Feeds {
         };
         let mut merged = Vulnerabilities::default();
         let mut is_known = false;
-        for feed in feeds {
-            let answer = feed.vulnerabilities(&self.shared.client);
-            let Some(pages) = self.shared.client.handle().block_on(answer)? else {
+        let answers = feeds
+            .iter()
+            .map(|it| it.vulnerabilities(&self.shared.client));
+        let answers = self.shared.client.handle().block_on(together(answers));
+        for (feed, answer) in feeds.iter().zip(answers) {
+            let Some(pages) = answer? else {
                 if !self.audit.is_empty() {
                     return Err(format!("NU1905: у источника {} нет уязвимостей", feed.name));
                 }

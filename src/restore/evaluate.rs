@@ -1,6 +1,7 @@
 //! Граф проектов решения. Его вычисляет MSBuild, один раз на одинаковые входы: результат лежит в общей папке
 //! с меткой вместо корня worktree. Если изменилась только литеральная версия пакета, готовый граф правится на месте.
 
+use super::http::Client;
 use super::inputs::{Inputs, Literal};
 use super::json::{Dialect, Value, Writer};
 use super::text::eq_ignore_case;
@@ -9,6 +10,7 @@ use crate::csharp::Sdk;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// Стоит вместо корня worktree. В JSON и в путях такой символ не встречается.
@@ -237,6 +239,7 @@ pub struct Evaluator<'a> {
     pub sdk: &'a Sdk,
     /// Папка кеша restore.
     pub home: &'a Path,
+    pub client: &'a Arc<Client>,
 }
 
 impl Evaluator<'_> {
@@ -324,7 +327,11 @@ impl Evaluator<'_> {
         let folder = self.home.join(format!("run-{}", std::process::id()));
         std::fs::create_dir_all(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
+        if let Some((source, wanted)) = super::ahead::wanted(self.entry, self.properties, inputs) {
+            super::feed::guess(self.client, &source, wanted);
+        }
         let result = self.run_in(&folder, inputs, root);
+        self.client.stop_guessing();
         let _ = std::fs::remove_dir_all(&folder);
         result
     }

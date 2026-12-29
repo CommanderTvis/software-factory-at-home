@@ -163,7 +163,7 @@ internal sealed class Document
     private void EmptyCache()
     {
         Say("## An empty package cache");
-        Say("Wire is the time the engine's own downloads need at this speed if nothing else took any. The target is 5 s or wire plus 20 %, whichever is larger. The second engine column starts knowing nothing about the solution and has to run MSBuild once; the first already has the graph from another worktree.");
+        Say("Wire is the time the engine's own downloads need at this speed if nothing else took any. The target is 5 s or wire plus 20 %, whichever is larger. The second engine column starts knowing nothing about the solution and has to run MSBuild once; packages whose versions stand in the project files download meanwhile. The first already has the graph from another worktree.");
         Rows("Solution | Mbit/s | Stock, MB | Engine, MB | Wire | `dotnet restore` | `sfah restore`, graph known | `sfah restore`, nothing known | Target | Met", Subjects.SelectMany(s => Speeds.Select(v =>
         {
             var size = Megabytes(s, "empty", v, "engine");
@@ -236,6 +236,7 @@ internal sealed class Document
     {
         Say("## How it works");
         Say("The graph of projects comes from MSBuild once, through the targets that `dotnet restore` uses. It is stored by the content of everything that evaluation could read, with a mark in place of the worktree's root, so a second worktree with the same inputs takes it without MSBuild. If only literal package versions differ, the engine changes them in the stored graph. Worktrees that start together wait for one evaluation.");
+        Say("While MSBuild evaluates, the engine downloads the packages whose versions are written literally in the project files. It asks only nuget.org, and only if every `nuget.config` in reach chooses that source for the package. The archives wait in memory, at most 512 MB, and only those that the solved graph asks for are checked and installed.");
         Say("Only the evaluated graph is stored by content. Resolved results are not: resolving again takes less time than checking that nothing in the package folder and the feeds has changed.");
         Say("Resolving, choice of files, warnings and the written files follow NuGet.Client, version by version of the rules in SDK 10.0.4xx and 11.0.1xx. Code carried over keeps its licence notice, `src/restore/LICENSE-NuGet.txt`. Files are written only after every project has succeeded. A package is unpacked in a folder of its own and appears under its name with one rename, `.nupkg.metadata` last, so a killed restore leaves nothing that NuGet would take for a package. A lock per package makes parallel restores download it once.");
         Say("Passwords come from `nuget.config`, from `NuGetPackageSourceCredentials_…` or from a NuGet credential provider, in NuGet's order. They are sent only after the feed asks, only over https, and appear in no message and no stored file.");

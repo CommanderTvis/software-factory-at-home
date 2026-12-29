@@ -248,7 +248,7 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
     /// </summary>
     private static bool IsWritten(CSharpCommandLineArguments parsed, Places from, Places to)
     {
-        string[] marks = [.. new[] { from, to }.SelectMany(place => place.Folders.Append(place.Commit)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
+        string[] marks = [.. new[] { from, to }.SelectMany(place => place.Folders.Append(place.Commit).Append(place.EntryPoint)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
         byte[][] forms = [.. marks.SelectMany(mark => new[] { Encoding.UTF8.GetBytes(mark), Encoding.Unicode.GetBytes(mark), Encoding.BigEndianUnicode.GetBytes(mark) })];
         return parsed.SourceFiles.Concat(parsed.AdditionalFiles).Select(file => file.Path).Concat(parsed.AnalyzerConfigPaths)
             .Select(path => Path.GetFullPath(path, parsed.BaseDirectory ?? "/")).Where(path => !ResultCache.IsInIntermediate(path, to.Root)).AsParallel()
@@ -422,7 +422,7 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
             foreach (var value in values)
                 writer.Write(value);
         }
-        Strings([trace.Place.Root, trace.Place.Output, trace.Place.Commit, trace.Output]);
+        Strings([trace.Place.Root, trace.Place.Output, trace.Place.Commit, trace.Output, trace.Place.EntryPoint]);
         writer.Write(trace.Files.Length);
         foreach (var file in trace.Files)
         {
@@ -468,7 +468,7 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
         var references = new ReferenceStamp[reader.ReadInt32()];
         for (var i = 0; i < references.Length; i++)
             references[i] = new ReferenceStamp(reader.ReadInt32(), reader.ReadInt32(), new Guid(reader.ReadBytes(16)));
-        return new Trace(new Places(place[0], place[1], place[2]), files, names, directives, unclear)
+        return new Trace(new Places(place[0], place[1], place[2], place.Length > 4 ? place[4] : ""), files, names, directives, unclear)
         {
             Outputs = outputs, Output = place[3], References = references, HasPath = reader.ReadBoolean(), IsProven = reader.ReadBoolean(),
         };

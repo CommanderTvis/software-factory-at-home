@@ -5,11 +5,13 @@ use super::plugin;
 use aws_lc_rs::digest;
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, HeaderValue};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 use tokio::runtime::{Handle, Runtime};
+use tokio::sync::oneshot;
 
 /// SHA-512 начала файла. Копия даёт посчитать два разных продолжения, не проходя начало дважды.
 #[derive(Clone)]
@@ -68,12 +70,21 @@ const TRIES: u32 = 4;
 /// Столько раз NuGet просит поставщиков паролей об одном источнике.
 const ASKED: u32 = 4;
 
+/// Тела, которые качаются впрок, по адресам.
+#[derive(Default)]
+struct Ahead {
+    bodies: HashMap<String, oneshot::Receiver<Body>>,
+    /// Граф уже известен: новых догадок не надо.
+    is_over: bool,
+}
+
 pub struct Client {
     // Отдельным потокам нужен только `Handle`; сам `Runtime` живёт вместе с клиентом.
     runtime: Background,
     clients: Vec<reqwest::Client>,
     next: AtomicUsize,
     cache: PathBuf,
+    ahead: Mutex<Ahead>,
     pub requests: AtomicU64,
     pub bytes: AtomicU64,
 }
@@ -271,6 +282,7 @@ impl Client {
             clients,
             next: AtomicUsize::new(0),
             cache,
+            ahead: Mutex::default(),
             requests: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
         })
@@ -278,6 +290,39 @@ impl Client {
 
     pub fn handle(&self) -> &Handle {
         self.runtime.0.as_ref().expect("есть до Drop").handle()
+    }
+
+    /// Качает тело, которое, наверное, понадобится. Неудача ничего не значит: тогда его скачают обычным путём.
+    pub async fn guess(&self, url: String, access: &Access) {
+        /// Больше этого впрок в память не берётся.
+        const BUDGET: u64 = 512 << 20;
+        let (sender, receiver) = oneshot::channel();
+        {
+            let mut ahead = self.ahead.lock().unwrap();
+            if ahead.is_over || self.bytes.load(Ordering::Relaxed) > BUDGET {
+                return;
+            }
+            ahead.bodies.insert(url.clone(), receiver);
+        }
+        if let Ok(Some(body)) = self.fetch(&url, access, "identity").await {
+            let _ = sender.send(body);
+        }
+    }
+
+    /// Начатое докачивается, нового не будет.
+    pub fn stop_guessing(&self) {
+        self.ahead.lock().unwrap().is_over = true;
+    }
+
+    /// Тело пакета: уже скачанное впрок или из сети.
+    pub async fn archive(&self, url: &str, access: &Access) -> Result<Option<Body>, String> {
+        let known = self.ahead.lock().unwrap().bodies.remove(url);
+        if let Some(body) = known
+            && let Ok(body) = body.await
+        {
+            return Ok(Some(body));
+        }
+        self.fetch(url, access, "identity").await
     }
 
     /// `None` — источник ответил «нет такого».

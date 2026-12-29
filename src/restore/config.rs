@@ -364,6 +364,36 @@ impl Settings {
         })
     }
 
+    /// Адреса источников, которые выбрал бы сам NuGet. `is_new` — файла пользователя ещё нет: NuGet создаст его с nuget.org.
+    /// Выключенные источники бывают по-разному, поэтому с ними ответа нет.
+    pub fn addresses<'a>(
+        files: impl DoubleEndedIterator<Item = &'a str> + Clone,
+        is_new: bool,
+    ) -> Result<Vec<String>, String> {
+        let mut merged = Merged::default();
+        if is_new {
+            merged.sources.push(Item {
+                name: "nuget.org".to_string(),
+                url: super::ahead::PUBLIC.to_string(),
+            });
+        }
+        for file in files.rev() {
+            apply(&mut merged, file)?;
+            let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+            let document = roxmltree::Document::parse(text.trim_start_matches('\u{feff}'))
+                .map_err(|_| format!("{file}: не разобрать"))?;
+            let mut nodes = document.descendants();
+            let is_off = |it: roxmltree::Node| {
+                it.has_tag_name("disabledPackageSources")
+                    && it.children().any(|it| it.has_tag_name("add"))
+            };
+            if nodes.any(is_off) {
+                return Err(format!("{file}: выключенные источники"));
+            }
+        }
+        Ok(merged.sources.into_iter().map(|it| it.url).collect())
+    }
+
     /// Каким источникам разрешено отдавать пакет: решает самый длинный подошедший шаблон (`SearchTree`).
     pub fn allows(&self, id: &str) -> Vec<bool> {
         if self.mapping.is_empty() {
