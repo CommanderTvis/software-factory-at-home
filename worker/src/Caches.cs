@@ -71,12 +71,13 @@ internal sealed class LruCache<TKey, TValue>(long capacity) where TKey : notnull
 }
 
 /// <summary>
-/// Хеши содержимого файлов. Повторно файл читается, только если изменились его размер, время записи или время изменения (ctime).
+/// Хеши содержимого файлов. Повторно файл читается, только если изменились его размер, время записи, время изменения (ctime) или сам файл (inode):
+/// ссылку могли перевести на другой, созданный в тот же миг.
 /// Одного времени записи мало: его возвращают <c>touch -r</c>, <c>cp -p</c> и распаковка архивов.
 /// </summary>
 internal sealed class FileHashes
 {
-    private readonly record struct Stamp(long Length, long Written, long Changed);
+    private readonly record struct Stamp(long Length, long Written, long Changed, ulong Node);
 
     private readonly ConcurrentDictionary<string, (Stamp Stamp, FileContent Content)> _known = new(StringComparer.Ordinal);
 
@@ -90,7 +91,7 @@ internal sealed class FileHashes
     {
         if (Engine.FileState.Of(path) is not { IsDirectory: false } state)
             throw new FileNotFoundException(null, path);
-        var stamp = new Stamp(state.Length, state.Written, state.Changed);
+        var stamp = new Stamp(state.Length, state.Written, state.Changed, state.Node);
         if (_known.TryGetValue(path, out var known) && known.Stamp == stamp)
             return known.Content;
 

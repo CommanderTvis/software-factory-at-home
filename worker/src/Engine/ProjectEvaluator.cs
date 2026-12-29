@@ -50,10 +50,17 @@ internal sealed class ProjectEvaluator(Hosts hosts) : IProjectEvaluator
         var path = hosts.NewAnswer();
         try
         {
-            var answer = hosts.Use(order.Environment, Path.GetDirectoryName(order.Projects[0])!, process => process.Ask(new HostOrder
+            HostAnswer? Once() => hosts.Use(order.Environment, Path.GetDirectoryName(order.Projects[0])!, process =>
             {
-                Op = "evaluate", Answer = path, Projects = order.Projects, Properties = properties, PropertyNames = names, ItemTypes = items, Targets = targets,
-            }, cancellationToken), cancellationToken);
+                var found = process.Ask(new HostOrder
+                {
+                    Op = "evaluate", Answer = path, Projects = order.Projects, Properties = properties, PropertyNames = names, ItemTypes = items, Targets = targets,
+                }, cancellationToken);
+                var read = found.Error is null ? hosts.Variables.In(found.Evaluations.SelectMany(one => one.Imports.Append(one.Project)).Distinct(StringComparer.Ordinal), []) : Variables.Everything;
+                return hosts.Accepts(process, order.Environment, read) ? found : null;
+            }, cancellationToken);
+            // Второй раз процесс уже запущен с окружением этого заказа.
+            var answer = Once() ?? Once() ?? throw new InvalidOperationException("the process that evaluates projects does not see the environment");
             return answer.Error is null ? answer.Evaluations : throw new InvalidOperationException(answer.Error);
         }
         finally

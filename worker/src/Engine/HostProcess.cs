@@ -33,7 +33,7 @@ internal sealed class HostProcess : IDisposable
     /// <param name="compiled">Движок в машинном коде или null: тогда работает движок с IL.</param>
     public HostProcess(string? compiled, string dotnet, string sdk, string directory, IReadOnlyDictionary<string, string> environment, string cwd)
     {
-        (_directory, _isCompiled) = (directory, compiled is not null);
+        (_directory, _isCompiled, _environment) = (directory, compiled is not null, environment);
         var start = new ProcessStartInfo(compiled ?? dotnet)
         {
             WorkingDirectory = cwd, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -67,6 +67,12 @@ internal sealed class HostProcess : IDisposable
 
     /// <summary>Переменная, по которой загрузчик системы подключает библиотеку к каждой программе.</summary>
     private static string Preload => OperatingSystem.IsMacOS() ? "DYLD_INSERT_LIBRARIES" : "LD_PRELOAD";
+
+    private readonly IReadOnlyDictionary<string, string> _environment;
+
+    /// <summary>Видит ли процесс те же значения этих переменных. Окружение он получает один раз, при запуске.</summary>
+    public bool Sees(IReadOnlyDictionary<string, string> environment, IEnumerable<string> names) =>
+        names.ToArray() is var asked && Variables.Values(asked, _environment, "") == Variables.Values(asked, environment, "");
 
     public string NewTrace()
     {

@@ -46,7 +46,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
             Demand(kind == Change.Edited, path, kind == Change.Added ? "appeared" : "disappeared");
             var use = record.Facts.UseOf(path);
             Demand((use & FileUse.Output) == 0, path, "an output that something else changed");
-            Demand(record.Facts.HashOf(path) is not null, path, "changed outside of the worktree");
+            Demand(record.Facts.HashOf(path) is not null && path.StartsWith(order.Root + Path.DirectorySeparatorChar, StringComparison.Ordinal), path, "changed outside of the worktree");
             Demand(!record.Imports.Contains(path), path, "a project file");
             CheckReaders(path, use);
             Demand(inputs.Contains(path) || sources.Contains(path), path, "it is not known what it affects");

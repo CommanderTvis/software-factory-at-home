@@ -19,6 +19,8 @@ internal sealed class Hosts : IDisposable
     public Hosts(string dotnet, string sdk, string directory)
     {
         (_dotnet, _sdk, _directory, _compiled) = (dotnet, sdk, directory, HostProcess.Compiled(sdk));
+        Variables = new Variables(directory);
+        Shared = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(sdk, "..", ".."))) + Path.DirectorySeparatorChar;
         // Записи процессов, которые не успели их убрать.
         var traces = Path.Combine(directory, "trace");
         if (Directory.Exists(traces))
@@ -28,6 +30,29 @@ internal sealed class Hosts : IDisposable
     }
 
     private readonly string? _compiled;
+
+    /// <summary>Папка с dotnet, всеми SDK и их пакетами.</summary>
+    public string Shared { get; }
+
+    /// <summary>Сеансовые переменные, которые называют проекты.</summary>
+    public Variables Variables { get; }
+
+    /// <summary>Имена, которые встретились этому воркеру. С ними процесс сразу запускается заново, а не после напрасной работы.</summary>
+    private readonly ConcurrentDictionary<string, byte> _named = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Годится ли ответ процесса сборке с этим окружением. Процесс мог запустить другой сеанс, а то, что проект называет его переменную,
+    /// видно только после работы. Негодный процесс завершается, и работу нужно повторить.
+    /// </summary>
+    public bool Accepts(HostProcess process, IReadOnlyDictionary<string, string> environment, IReadOnlySet<string> names)
+    {
+        foreach (var name in names)
+            _named[name] = 0;
+        if (process.Sees(environment, names))
+            return true;
+        process.Dispose();
+        return false;
+    }
 
     /// <summary>Папки проектов, с которыми движок в машинном коде не справился, и почему. До конца жизни воркера их собирает движок с IL.</summary>
     private readonly ConcurrentDictionary<string, string> _missed = new(StringComparer.Ordinal);
@@ -68,7 +93,7 @@ internal sealed class Hosts : IDisposable
         (T Answer, string? Missed) Try(string? compiled)
         {
             var key = $"{compiled} {EnvironmentKey.Of(environment)}";
-            if (_current is { } known && (known.Key != key || !known.Process.IsAlive))
+            if (_current is { } known && (known.Key != key || !known.Process.IsAlive || !known.Process.Sees(environment, _named.Keys)))
                 Stop();
             var process = (_current ??= (key, new HostProcess(compiled, _dotnet, _sdk, _directory, environment, cwd))).Process;
             try

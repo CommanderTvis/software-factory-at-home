@@ -105,11 +105,12 @@ internal sealed class Facts
     /// <summary>
     /// Запоминает нынешнее состояние всего, что видела сборка.
     /// </summary>
-    /// <param name="root">Содержимое сверяется только внутри worktree. Файлы SDK и пакетов узнаются по времени и размеру.</param>
+    /// <param name="root">Вне worktree содержимое сверяется у всего, кроме файлов SDK и пакетов: те узнаются по времени и размеру.</param>
+    /// <param name="dotnet">Папка, где лежат SDK.</param>
     /// <param name="began">Начало сборки. Вход, изменившийся после него, мог быть прочитан и до правки: тогда запоминать нечего.</param>
     /// <param name="earlier">Записанное прошлой сборкой того же worktree.</param>
     /// <param name="problem">Почему запомнить нельзя.</param>
-    public static Facts? Observe(Trace trace, string root, long began, Facts? earlier, out string? problem)
+    public static Facts? Observe(Trace trace, string root, string dotnet, long began, Facts? earlier, out string? problem)
     {
         var facts = new Facts();
         var absent = new ConcurrentDictionary<string, ConcurrentBag<ulong>>(StringComparer.Ordinal);
@@ -142,7 +143,7 @@ internal sealed class Facts
             }
             if (isInside && (use & FileUse.Output) == 0 && state.Changed >= began)
                 Interlocked.CompareExchange(ref moved, path, null);
-            var hash = isInside ? TryHash(path) : null;
+            var hash = isInside ? TryHash(path) : IsShared(path, state, dotnet) ? null : HashOutside(path, state, began);
             if ((use & (FileUse.Tool | FileUse.ToolAsked)) == FileUse.ToolAsked && trace.AskedAt.GetValueOrDefault(path) >= state.Changed
                 && (state.Changed >= began || earlier?.HashOf(path) is { } old && old != hash))
                 use |= FileUse.Indifferent;
@@ -170,6 +171,42 @@ internal sealed class Facts
 
         // Что в bin и obj, пишет сама сборка, и не обо всём слежка рассказывает: о компиляторе она молчит.
         bool IsStranger(string entry) => !GeneratedFiles.IsInOutputs(entry, root) && !trace.Files.ContainsKey(entry) && FileState.Of(entry) is { IsDirectory: false } state && state.Changed >= began;
+    }
+
+    private static readonly ConcurrentDictionary<string, (FileState State, string? Hash)> s_outside = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, bool> s_packages = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Чужой файл, правку которого по времени и размеру не узнать: их можно вернуть. Время изменения записи не годится: его меняет и жёсткая
+    /// ссылка. Файл, изменённый во время сборки, она могла прочитать и до правки, поэтому следующая сверка его не признает.
+    /// </summary>
+    private static string? HashOutside(string path, FileState state, long began)
+    {
+        if (state.Changed >= began)
+            return "";
+        if (s_outside.TryGetValue(path, out var known) && known.State == state)
+            return known.Hash;
+        var hash = TryHash(path);
+        if (state.IsSettled(FileState.Now))
+            s_outside[path] = (state, hash);
+        return hash;
+    }
+
+    /// <summary>
+    /// Файл SDK или установленного пакета: их тысячи, и на месте их не правят. Содержимого нет и у файлов системы вроде /proc, а большие
+    /// библиотеки не бывают исходниками.
+    /// </summary>
+    private static bool IsShared(string path, FileState state, string dotnet) =>
+        state.Length is 0 or > 4 << 20 || path.StartsWith(dotnet, StringComparison.Ordinal) || Path.GetDirectoryName(path) is { } folder && IsInPackage(folder);
+
+    /// <summary>В папку каждого пакета NuGet кладёт этот файл последним.</summary>
+    private static bool IsInPackage(string folder)
+    {
+        if (s_packages.TryGetValue(folder, out var known))
+            return known;
+        var isFound = File.Exists(Path.Combine(folder, ".nupkg.metadata")) || Path.GetDirectoryName(folder) is { } above && IsInPackage(above);
+        // Пакет ещё могут установить, а установленный остаётся пакетом.
+        return isFound ? s_packages[folder] = true : false;
     }
 
     private static string? TryHash(string path)
@@ -206,7 +243,7 @@ internal sealed class Facts
                 differences.Add(new(path, Change.Removed));
                 return;
             }
-            if (state == fact.State && state.IsSettled(now))
+            if (state == fact.State && fact.Hash != "" && state.IsSettled(now))
                 return;
             var hash = fact.Hash is null ? null : TryHash(path);
             if (hash != fact.Hash || hash is null && (state.Length, state.Written) != (fact.State.Length, fact.State.Written))
@@ -369,7 +406,7 @@ internal sealed class Facts
         var trace = new Trace();
         foreach (var path in paths)
             trace.Files.TryAdd(path, FileUse.Host);
-        if (Observe(trace, root, long.MaxValue, null, out _) is not { } seen)
+        if (Observe(trace, root, "\0", long.MaxValue, null, out _) is not { } seen)
             return;
         foreach (var (path, fact) in seen._files)
             _files[path] = fact;

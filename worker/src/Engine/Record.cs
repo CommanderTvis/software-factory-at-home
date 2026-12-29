@@ -22,7 +22,7 @@ internal sealed class BuildRecord
         return found;
     }
 
-    private const int Format = 11;
+    private const int Format = 12;
 
     public required string Root { get; init; }
 

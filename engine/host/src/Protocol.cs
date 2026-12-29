@@ -133,6 +133,11 @@ internal sealed record HostAnswer
     /// <summary>Команды задач Exec и задачи, которые запускают тесты.</summary>
     public HostCommand[] Commands { get; init; } = [];
 
+    /// <summary>Все файлы проектов, прочитанные этой сборкой, и сборки чужих задач: в них ищут имена переменных окружения.</summary>
+    public string[] Imported { get; init; } = [];
+
+    public string[] TaskAssemblies { get; init; } = [];
+
     /// <summary>Файлы проектов этого worktree: их правка меняет саму сборку.</summary>
     public string[] Imports { get; init; } = [];
 

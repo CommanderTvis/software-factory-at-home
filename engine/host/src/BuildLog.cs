@@ -28,7 +28,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
     private readonly Dictionary<string, HostHash> _hashes = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hiding = new(StringComparer.Ordinal), _gitReaders = new(StringComparer.Ordinal), _skipped = new(StringComparer.Ordinal);
     private readonly HashSet<(int Instance, string Target)> _passed = [], _copying = [];
-    private readonly HashSet<string> _markers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _markers = new(StringComparer.Ordinal), _assemblies = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HostStep> _steps = new(StringComparer.Ordinal);
     private bool _knowsBranch;
     /// <summary>По сборке: какая из её задач встретилась первой.</summary>
@@ -101,6 +101,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                 Commands = [.. _commands.Select(one => new HostCommand(one.Text, one.IsTest, Fresh(one.Target) is null, Fresh(one.Target) ?? []))], Compilations = [.. _compilations], CompileInputs = [.. _compileInputs],
                 Copies = Pairs(_pairs), ReferenceCopies = Pairs(_references), Readers = _readers, Uncertain = [.. _uncertain], KnowsBranch = _knowsBranch, Isolated = [.. _isolated.Select(pair => new[] { pair.Value, pair.Key })], Outputs = projects.Outputs,
                 Hashes = [.. _hashes.Values], Hiding = [.. _hiding], Skipped = [.. _skipped], Steps = [.. _steps.Values], Markers = [.. _markers], GitReaders = [.. _gitReaders],
+                Imported = [.. projects.Projects.Values.SelectMany(project => project.ImportPaths.Append(project.FullPath)).Distinct(StringComparer.Ordinal)], TaskAssemblies = [.. _assemblies],
                 Imports = [.. projects.Projects.Values.SelectMany(project => project.ImportPaths.Append(project.FullPath)).Where(path => path.StartsWith(_root, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)],
             };
         }
@@ -210,6 +211,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                         (at.ProjectInstanceId, _targets.GetValueOrDefault((at.ProjectContextId, at.TargetId), "")));
                     if (isStock)
                         break;
+                    _assemblies.Add(x.TaskAssemblyLocation ?? "");
                     var name = $"the task {x.TaskName} of {x.TaskAssemblyLocation}";
                     if (powers is { Hashes: true, Leaves: true })
                         _hiding.Add(name);

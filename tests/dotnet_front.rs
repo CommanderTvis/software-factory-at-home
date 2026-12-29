@@ -107,6 +107,16 @@ impl Bench {
 
     /// Код выхода и вывод команды. `front`: через подмену.
     fn run(&self, front: bool, cwd: &Path, args: &[&str]) -> (i32, String) {
+        self.run_with(front, cwd, args, &[])
+    }
+
+    fn run_with(
+        &self,
+        front: bool,
+        cwd: &Path,
+        args: &[&str],
+        variables: &[(&str, &str)],
+    ) -> (i32, String) {
         let path = std::env::var("PATH").unwrap();
         let path = if front {
             format!("{}:{path}", self.temp.path().join("front").display())
@@ -123,6 +133,7 @@ impl Bench {
             .env("SFAH_BUILD", "on")
             .env("SFAH_TRACE", self.temp.path().join("stages.tsv"))
             .env("MSBUILDDISABLENODEREUSE", "1")
+            .envs(variables.iter().copied())
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -650,6 +661,314 @@ fn a_target_with_a_marker_runs_once() {
     fs::remove_file(bench.root().join("App/two.data")).unwrap();
     let removed = build();
     assert!(copied("one.data") && !copied("two.data"), "{removed}");
+}
+
+const PLAIN: &str = r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>"#;
+
+/// Есть ли в файле такая строка программы: в метаданных они лежат в UTF-16.
+fn holds(path: &Path, text: &str) -> bool {
+    let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs::read(path)
+        .unwrap()
+        .windows(wide.len())
+        .any(|it| it == wide)
+}
+
+/// Меняет содержимое, а время записи возвращает прежнее.
+fn rewrite(path: &Path, content: &str) {
+    let time = fs::metadata(path).unwrap().modified().unwrap();
+    fs::write(path, content).unwrap();
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+/// Ссылку переводят на другой файл той же длины, созданный в тот же миг: различает их только inode.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_link_to_another_file_of_the_same_age_is_compiled() {
+    let bench = Bench::new();
+    let folder = bench.root().join("Links");
+    fs::create_dir_all(folder.join("shared")).unwrap();
+    bench.write("Links/Links.csproj", &format!(r#"{PLAIN}<ItemGroup><Compile Remove="shared/**" /><None Include="Data.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>"#));
+    let time = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let write = |name: &str, text: &str| {
+        let path = folder.join("shared").join(name);
+        fs::write(&path, text).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+        path
+    };
+    // Время изменения записи задать нельзя, поэтому пара создаётся, пока оно не совпадёт.
+    let twins = |name: &str, first: &str, second: &str| {
+        use std::os::unix::fs::MetadataExt;
+        for _ in 0..1000 {
+            let (a, b) = (
+                write(&format!("A{name}"), first),
+                write(&format!("B{name}"), second),
+            );
+            let (a, b) = (fs::metadata(a).unwrap(), fs::metadata(b).unwrap());
+            if (a.ctime(), a.ctime_nsec()) == (b.ctime(), b.ctime_nsec()) {
+                return;
+            }
+        }
+        panic!("the clock of this file system is too fine");
+    };
+    let code = |n: u32| {
+        format!("public static class Code {{ public static string Value => \"link-000{n}\"; }}\n")
+    };
+    twins("Code.cs", &code(1), &code(2));
+    twins("Data.txt", "data-1", "data-2");
+    for name in ["Code.cs", "Data.txt"] {
+        std::os::unix::fs::symlink(format!("shared/A{name}"), folder.join(name)).unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let arguments = ["build", "Links/Links.csproj"];
+    let (exit, text) = bench.run(true, &bench.root(), &arguments);
+    assert_eq!(exit, 0, "{text}");
+    for name in ["Code.cs", "Data.txt"] {
+        fs::remove_file(folder.join(name)).unwrap();
+        std::os::unix::fs::symlink(format!("shared/B{name}"), folder.join(name)).unwrap();
+    }
+    let (exit, text) = bench.run(true, &bench.root(), &arguments);
+    assert_eq!(exit, 0, "{text}");
+    let output = folder.join("bin/Debug/net11.0");
+    assert!(
+        holds(&output.join("Links.dll"), "link-0002"),
+        "{}",
+        bench.last()
+    );
+    assert_eq!(
+        fs::read_to_string(output.join("Data.txt")).unwrap(),
+        "data-2"
+    );
+}
+
+/// Переменные сеанса в ключ сборки не входят, пока их не называет проект. А назвав, получает своё значение и тогда, когда движок запустил
+/// другой сеанс.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_session_variable_that_a_project_names_is_an_input() {
+    let bench = Bench::new();
+    let folder = bench.root().join("Session");
+    fs::create_dir(&folder).unwrap();
+    bench.write("Session/Session.csproj", &format!("{PLAIN}</Project>"));
+    bench.write("Session/Code.cs", "public static class Code { public static string Value =>\n#if LOUD\n\"loud\"\n#else\n\"plain\"\n#endif\n; }\n");
+    let build = |variables: &[(&str, &str)]| {
+        let (code, text) = bench.run_with(
+            true,
+            &bench.root(),
+            &["build", "Session/Session.csproj"],
+            variables,
+        );
+        assert_eq!(code, 0, "{text}");
+        let output = folder.join("bin/Debug/net11.0/Session.dll");
+        let loud = holds(&output, "loud");
+        assert_ne!(loud, holds(&output, "plain"));
+        loud
+    };
+    assert!(!build(&[("TERM", "plain")]));
+    assert!(!build(&[("TERM", "loud")]));
+    assert!(bench.last().contains("nothing changed"), "{}", bench.last());
+    // Правка называет переменную, а процесс с целями запущен ещё с прежним значением.
+    for (name, condition) in [
+        ("TERM", "'$(term)' == 'loud'"),
+        (
+            "CLAUDE_MODE",
+            "'$([System.Environment]::GetEnvironmentVariable(\"CLAUDE_MODE\"))' == 'loud'",
+        ),
+        ("AI_AGENT", "'$(AI_AGENT)' == 'loud'"),
+    ] {
+        let condition = condition.replace('"', "&quot;");
+        bench.write("Session/Session.csproj", &format!(r#"{PLAIN}<PropertyGroup Condition="{condition}"><DefineConstants>$(DefineConstants);LOUD</DefineConstants></PropertyGroup></Project>"#));
+        for _ in 0..2 {
+            assert!(build(&[(name, "loud")]), "{name}: {}", bench.last());
+            assert!(!build(&[(name, "plain")]), "{name}: {}", bench.last());
+        }
+        build(&[(name, "plain")]);
+        assert!(bench.last().contains("nothing changed"), "{}", bench.last());
+    }
+}
+
+/// Файл вне worktree изменили, а время записи вернули: менять его время движок не вправе, но и цели такой правки не видят.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn an_edit_outside_that_keeps_length_and_time_is_built() {
+    for is_ignored in [true, false] {
+        let bench = Bench::new();
+        // Без .gitignore движок не вправе удалять результаты.
+        if !is_ignored {
+            fs::remove_file(bench.root().join(".gitignore")).unwrap();
+        }
+        let (folder, outside) = (
+            bench.root().join("Inner"),
+            bench.temp.path().join("outside"),
+        );
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir(&outside).unwrap();
+        let code = |n: u32| {
+            format!(
+                "public static class Outside {{ public static string Value => \"outside-000{n}\"; }}\n"
+            )
+        };
+        let rules = |level: &str| format!("[*.cs]\ndotnet_diagnostic.CS0219.severity = {level}\n");
+        let above = bench.temp.path().join(".editorconfig");
+        fs::write(outside.join("Outside.cs"), code(1)).unwrap();
+        fs::write(outside.join("data.txt"), "data-1").unwrap();
+        fs::write(&above, rules("none   ")).unwrap();
+        // Свой файл с root = true закрыл бы тот, что выше.
+        let _ = fs::remove_file(bench.root().join(".editorconfig"));
+        bench.write(
+        "Inner/Code.cs",
+        "public static class Code { public static int Run() { int assigned = 1; return 42; } }\n",
+    );
+        bench.write("Inner/Inner.csproj", &format!(r#"{PLAIN}<ItemGroup><Compile Include="../../outside/Outside.cs" /><None Include="../../outside/data.txt" Link="data.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup></Project>"#));
+        let arguments = ["build", "Inner/Inner.csproj"];
+        let (exit, text) = bench.run(true, &bench.root(), &arguments);
+        assert_eq!(exit, 0, "{text}");
+        assert!(!text.contains("CS0219"), "{text}");
+        rewrite(&outside.join("Outside.cs"), &code(2));
+        rewrite(&outside.join("data.txt"), "data-2");
+        rewrite(&above, &rules("warning"));
+        let time = fs::metadata(&above).unwrap().modified().unwrap();
+        let (exit, text) = bench.run(true, &bench.root(), &arguments);
+        assert_eq!(exit, 0, "{text}");
+        assert!(text.contains("warning CS0219"), "{text}");
+        let output = folder.join("bin/Debug/net11.0");
+        assert!(
+            holds(&output.join("Inner.dll"), "outside-0002"),
+            "{}",
+            bench.last()
+        );
+        assert_eq!(
+            fs::read_to_string(output.join("data.txt")).unwrap(),
+            "data-2"
+        );
+        assert_eq!(fs::metadata(&above).unwrap().modified().unwrap(), time);
+    }
+}
+
+/// Убранный target framework не мешает собрать остальные движком: о его компиляции помнит прошлая запись, а файлов её уже нет.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_project_that_lost_a_framework_is_built_by_the_engine() {
+    let bench = Bench::new();
+    fs::create_dir(bench.root().join("Many")).unwrap();
+    let project = |frameworks: &str| {
+        format!(
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>{frameworks}<ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion><GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591</NoWarn></PropertyGroup></Project>"#
+        )
+    };
+    bench.write(
+        "Many/Code.cs",
+        "public static class Code { public static int X => 1; }\n",
+    );
+    for frameworks in [
+        "<TargetFrameworks>net10.0;net11.0</TargetFrameworks>",
+        "<TargetFramework>net11.0</TargetFramework>",
+    ] {
+        bench.write("Many/Many.csproj", &project(frameworks));
+        let (exit, text) = bench.run(true, &bench.root(), &["build", "Many/Many.csproj"]);
+        assert_eq!(exit, 0, "{text}");
+        assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+        // Папку убранного стирает и сам движок, когда собирает с пустых папок, и пользователь.
+        let _ = fs::remove_dir_all(bench.root().join("Many/obj/Debug/net10.0"));
+    }
+}
+
+/// Перевод, добавленный после сборки, попадает в deps.json, как при сборке с нуля. Стоковая повторная сборка его там не пишет.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_new_translation_is_listed_among_the_dependencies() {
+    for is_ignored in [true, false] {
+        let bench = Bench::new();
+        // Без .gitignore движок не вправе удалять результаты.
+        if !is_ignored {
+            fs::remove_file(bench.root().join(".gitignore")).unwrap();
+        }
+        let folder = bench.root().join("Words");
+        fs::create_dir(&folder).unwrap();
+        bench.write("Words/Words.csproj", &format!("{PLAIN}</Project>"));
+        bench.write(
+            "Words/Code.cs",
+            "public static class Code { public static int X => 1; }\n",
+        );
+        let resource = |text: &str| {
+            format!(
+                r#"<root><resheader name="resmimetype"><value>text/microsoft-resx</value></resheader><resheader name="version"><value>2.0</value></resheader><resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader><resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader><data name="A"><value>{text}</value></data></root>"#
+            )
+        };
+        let list = || {
+            let (exit, text) = bench.run(true, &bench.root(), &["build", "Words/Words.csproj"]);
+            assert_eq!(exit, 0, "{text}");
+            assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+            fs::read_to_string(folder.join("bin/Debug/net11.0/Words.deps.json")).unwrap()
+        };
+        bench.write("Words/Strings.resx", &resource("one"));
+        assert!(!list().contains("Words.resources.dll"));
+        bench.write("Words/Strings.fr.resx", &resource("un"));
+        let found = list();
+        assert!(found.contains("fr/Words.resources.dll"), "{found}");
+        fs::remove_file(folder.join("Strings.fr.resx")).unwrap();
+        assert!(!list().contains("Words.resources.dll"));
+    }
+}
+
+/// Компиляции, которые пишут один файл разом, не портят его и не запоминают чужой: тексты у них разной длины, и короткий поверх длинного
+/// оставил бы хвост.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn compilations_that_write_one_file_at_once_do_not_mix_it() {
+    const COUNT: usize = 8;
+    let bench = Bench::new();
+    let mut all = String::new();
+    for n in 0..COUNT {
+        let folder = format!("P{n}");
+        fs::create_dir(bench.root().join(&folder)).unwrap();
+        bench.write(
+            &format!("{folder}/{folder}.csproj"),
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><DocumentationFile>../bin/all.xml</DocumentationFile></PropertyGroup></Project>"#,
+        );
+        let members: String = (0..=n * 400)
+            .map(|m| {
+                format!(
+                    "/// <summary>The value number {m}</summary>\npublic const int V{m} = {m};\n"
+                )
+            })
+            .collect();
+        bench.write(
+            &format!("{folder}/Code.cs"),
+            &format!("/// <summary>All</summary>\npublic static class C{n} {{\n{members}}}\n"),
+        );
+        all.push_str(&format!(r#"<Project Path="{folder}/{folder}.csproj" />"#));
+    }
+    bench.write("All.slnx", &format!("<Solution>{all}</Solution>"));
+    // Текст одного проекта целиком.
+    let owner = || {
+        let text = fs::read_to_string(bench.root().join("bin/all.xml")).unwrap();
+        let n = (0..COUNT)
+            .find(|n| text.contains(&format!("<name>P{n}</name>")))
+            .unwrap();
+        assert_eq!(text.matches("<member ").count(), n * 400 + 2, "P{n}");
+        assert_eq!(text.matches("</doc>").count(), 1, "P{n}");
+        assert!(text.trim_end().ends_with("</doc>"), "P{n}");
+        n
+    };
+    let (code, text) = bench.run(true, &bench.root(), &["build", "All.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    owner();
+    // Каждый по одному: теперь ответ даёт хранилище.
+    for n in 0..COUNT {
+        fs::remove_dir_all(bench.root().join(format!("P{n}/obj"))).unwrap();
+        fs::remove_dir_all(bench.root().join("bin")).unwrap();
+        let project = format!("P{n}/P{n}.csproj");
+        let (code, text) = bench.run(true, &bench.root(), &["build", &project]);
+        assert_eq!(code, 0, "{text}");
+        assert_eq!(owner(), n);
+    }
 }
 
 /// Две компиляции пишут один файл, как все target framework YamlDotNet с общим DocumentationFile. Остаётся он от той, что началась позже,

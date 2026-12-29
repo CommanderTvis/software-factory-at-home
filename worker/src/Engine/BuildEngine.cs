@@ -79,7 +79,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         foreach (var (name, value) in order.Properties)
             properties[name] = value;
 
-        var path = RecordPath(order, properties, environment);
+        var path = RecordPath(order, properties, environment, out _);
         var mark = Path.Combine(Path.GetDirectoryName(path)!, "running");
         var reason = Recover(mark, order.Root);
         var record = order.Fresh || HostProcess.Tracer is null ? null : _records.TryGetValue(path, out var known) ? known : BuildRecord.Load(path);
@@ -286,7 +286,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private static BuildAnswer Success(BuildOrder order, BuildRecord record, string work) =>
         new() { Projects = record.Projects, Console = StockConsole.Compose(order, record.Said, ""), Output = string.Concat(record.Messages.Select(line => line + "\n")), Work = work };
 
-    private string RecordPath(BuildOrder order, Dictionary<string, string> properties, IReadOnlyDictionary<string, string> environment)
+    /// <param name="key">Имя той же сборки без сеансовых переменных: под ним помнится, какие из них она называет.</param>
+    private string RecordPath(BuildOrder order, Dictionary<string, string> properties, IReadOnlyDictionary<string, string> environment, out string key)
     {
         var text = new StringBuilder();
         // Папку вызова видят проекты, поэтому сборка из другой папки — другая сборка. Чаще всего это корень или папка проекта.
@@ -294,6 +295,9 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         foreach (var (name, value) in properties.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             text.Append('\0').Append(name.ToUpperInvariant()).Append('=').Append(value);
         static string Short(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..24];
+        key = Short(text.ToString());
+        if (_hosts.Variables.Of(key) is { Length: > 0 } names)
+            text.Append('\0').Append(Variables.Values(names, environment, order.Root));
         return Path.Combine(_directory, "records", Short(order.Root), Short(text.ToString()));
     }
 
@@ -359,7 +363,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         if (File.Exists(path))
             File.Move(path, path + Spoiled, overwrite: true);
         var answerPath = _hosts.NewAnswer();
-        BuildAnswer? Run() => _hosts.Use<BuildAnswer?>(environment, Path.GetDirectoryName(order.Target)!, process => ExecuteOn(process, order, properties, answerPath, path, mark, earlier, reason, cancellationToken), cancellationToken);
+        BuildAnswer? Run() => _hosts.Use<BuildAnswer?>(environment, Path.GetDirectoryName(order.Target)!, process => ExecuteOn(process, order, properties, environment, answerPath, ref path, mark, earlier, reason, cancellationToken), cancellationToken);
         try
         {
             // Процесс с целями могла завершить система, когда кончилась память. Вторая неудача подряд — уже отказ.
@@ -388,7 +392,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     }
 
     /// <summary>null: процесс завершился, не ответив.</summary>
-    private BuildAnswer? ExecuteOn(HostProcess process, BuildOrder order, Dictionary<string, string> properties, string answerPath, string path, string mark, BuildRecord? earlier, string reason,
+    private BuildAnswer? ExecuteOn(HostProcess process, BuildOrder order, Dictionary<string, string> properties, IReadOnlyDictionary<string, string> environment, string answerPath, ref string path, string mark, BuildRecord? earlier, string reason,
         CancellationToken cancellationToken)
     {
         var began = FileState.Now;
@@ -422,6 +426,17 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             Recover(mark, order.Root);
             return new BuildAnswer { Refusal = $"{order.Target}: {error}", Work = reason };
         }
+        // Если проект не вычислился, список файлов неполон, а ложная ошибка заставит агента чинить правильный код.
+        var names = _hosts.Variables.In(answer.Imported, answer.TaskAssemblies);
+        if (!_hosts.Accepts(process, environment, answer.IsSuccess || answer.Imported.Length > 0 && !answer.Messages.Any(line => line.Contains("error MSB", StringComparison.Ordinal)) ? names : Variables.Everything))
+        {
+            Recover(mark, order.Root);
+            return null;
+        }
+        // Запись должна лечь туда, где её найдёт сборка с теми же значениями, и только она.
+        RecordPath(order, properties, environment, out var key);
+        _hosts.Variables.Add(key, names);
+        path = RecordPath(order, properties, environment, out _);
         var output = string.Concat(answer.Messages.Select(line => line + "\n"));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         if (!answer.IsSuccess)
@@ -467,9 +482,11 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
 
         var compilations = new Dictionary<string, Compilation>(StringComparer.Ordinal);
         // Пропущенная компиляция значит, что её входы и команда прежние.
+        // Target framework или проект могли убрать. Свежесть остальных MSBuild проверил, а значит, видел их сборки.
+        bool IsStillBuilt(Compilation one) => trace.Files.ContainsKey(one.Assembly) && File.Exists(one.Assembly);
         // Повторённые сейчас начались позже пропущенных и стоят после них: на порядок опирается быстрая правка.
         Compilation[] repeated = [.. answer.Compilations.Select(command => CompilationReader.Read(command, order.Compiler))];
-        foreach (var one in (earlier?.Compilations ?? []).ExceptBy(repeated.Select(one => one.Assembly), one => one.Assembly, StringComparer.Ordinal).Concat(repeated))
+        foreach (var one in (earlier?.Compilations ?? []).Where(IsStillBuilt).ExceptBy(repeated.Select(one => one.Assembly), one => one.Assembly, StringComparer.Ordinal).Concat(repeated))
             compilations[one.Assembly] = one;
         // Файлы, которые назвали сами исходники, — такие же входы: их правка требует той же компиляции, хотя MSBuild о них не знает.
         foreach (var one in compilations.Values.Where(one => one.IsOurs).ToArray())
@@ -506,7 +523,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         if (Fault.MissedImport)
             foreach (var path in answer.Imports.Where(path => path.EndsWith(".props", StringComparison.Ordinal)))
                 trace.Files.Remove(path);
-        if (Facts.Observe(trace, order.Root, began, earlier?.Facts, out problem) is not { } facts)
+        if (Facts.Observe(trace, order.Root, _hosts.Shared, began, earlier?.Facts, out problem) is not { } facts)
             return null;
         if (earlier is not null)
             facts.AddUses(earlier.Facts);
@@ -550,10 +567,19 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private void Prepare(BuildRecord record, List<Difference> differences, string root)
     {
         var broken = new List<string>();
+        var (prefix, isUnseen, now) = (root + Path.DirectorySeparatorChar, false, DateTime.UtcNow);
+        // Время самого нового результата: вход новее него заметит любая цель.
+        var newest = new Lazy<long>(() => record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0).Select(path => FileState.Of(path)?.Written ?? 0).DefaultIfEmpty().Max());
         foreach (var (path, kind) in differences)
         {
-            if (kind == Change.Removed || !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            if (kind == Change.Removed)
                 continue;
+            if (!path.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                // Чужому файлу время менять нельзя.
+                isUnseen |= (record.Facts.UseOf(path) & FileUse.Output) == 0 && FileState.Of(path) is { IsDirectory: false } state && state.Written <= newest.Value;
+                continue;
+            }
             if ((record.Facts.UseOf(path) & FileUse.Output) != 0)
             {
                 if (File.Exists(path) && Facts.Hash(path) is var hash && !_records.Values.Any(other => other != record && other.Facts.HashOf(path) == hash))
@@ -561,9 +587,17 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             }
             else if (File.Exists(path))
             {
-                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+                File.SetLastWriteTimeUtc(path, now);
+                // У ссылки меняется её собственное время, а цели смотрят на файл, на который она ведёт.
+                isUnseen |= File.ResolveLinkTarget(path, returnFinalTarget: false) is not null && FileState.Of(path) is { } state && state.Written <= newest.Value;
             }
         }
+        // Правку со старым временем цели не увидят, пока на месте то, что из неё сделано.
+        if (isUnseen)
+            Clear(record, root);
+        // Список сборок с переводами зависит от того, какие есть файлы, а цель, которая его пишет, сверяет только их время.
+        if (differences.Any(difference => difference.Kind != Change.Edited && (record.Facts.UseOf(difference.Path) & FileUse.Output) == 0))
+            Age(record.Facts.Paths.Where(path => path.EndsWith(".deps.json", StringComparison.Ordinal) && path.StartsWith(prefix, StringComparison.Ordinal) && (record.Facts.UseOf(path) & FileUse.Output) != 0));
         foreach (var path in GeneratedFiles.Among([.. record.Markers.Where(File.Exists)], root))
             File.Delete(path);
         broken.RemoveAll(path => !File.Exists(path));
@@ -578,6 +612,13 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
     }
 
+    /// <summary>Цели перепишут эти файлы: любой их вход новее.</summary>
+    private static void Age(IEnumerable<string> paths)
+    {
+        foreach (var path in paths.Where(File.Exists))
+            File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddYears(30));
+    }
+
     /// <summary>
     /// Стирает результаты, кроме файлов восстановления: их имена постоянны, а устаревшие NuGet перепишет сам.
     /// </summary>
@@ -587,6 +628,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         foreach (var path in GeneratedFiles.Among([.. record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0).Concat(record.Facts.OnlyListed.Where(path => GeneratedFiles.IsInOutputs(path, root)))
             .Where(path => path.StartsWith(prefix, StringComparison.Ordinal) && !IsRestore(path) && File.Exists(path))], root))
             File.Delete(path);
+        // Чего git не велит не замечать, удалять нельзя: вдруг оно чьё-то.
+        Age(record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(prefix, StringComparison.Ordinal) && !IsRestore(path)));
     }
 
     /// <summary>

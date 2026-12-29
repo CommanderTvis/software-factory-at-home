@@ -7,8 +7,8 @@ namespace Sfah.Worker.Engine;
 internal static class EnvironmentKey
 {
     /// <summary>
-    /// Меняются от вызова к вызову и от окна к окну, а на результат сборки не влияют. Проект, который всё же читает одну из них,
-    /// получит значение, с которым собирался в последний раз.
+    /// Меняются от вызова к вызову и от окна к окну, а на результат сборки почти никогда не влияют. Проекты, которые всё же называют одну из них,
+    /// находит <see cref="Variables"/>, и для них она входит в ключ.
     /// </summary>
     private static readonly HashSet<string> Volatile = new(StringComparer.Ordinal)
     {
@@ -22,7 +22,7 @@ internal static class EnvironmentKey
     /// Переменные самих агентов и менеджеров окружений: сеанс, сокет, счётчик, прежнее состояние оболочки. У каждого агента они свои, и иначе
     /// ни один не воспользовался бы сборкой другого.
     /// </summary>
-    private static readonly string[] Sessions = ["CLAUDE_", "CODEX_", "CURSOR_", "GEMINI_CLI_", "CCR_", "__MISE_", "DIRENV_", "VSCODE_"];
+    internal static readonly string[] Sessions = ["CLAUDE_", "CODEX_", "CURSOR_", "GEMINI_CLI_", "CCR_", "__MISE_", "DIRENV_", "VSCODE_"];
 
     /// <summary>Переменная не из ключа, которую называет команда или файл программы из worktree. Короткие имена вроде TERM встречаются в любом тексте.</summary>
     public static string? Mentioned(string script, IEnumerable<string> files)
@@ -42,7 +42,19 @@ internal static class EnvironmentKey
         return null;
     }
 
-    private static bool IsVolatile(string name) => Volatile.Contains(name) || Sessions.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
+    /// <summary>Те, что задаёт не сам движок.</summary>
+    internal static IEnumerable<string> Names => Volatile.Where(name => name != "_" && !name.StartsWith("SFAH_", StringComparison.Ordinal) && name != "LD_PRELOAD");
+
+    private static readonly System.Text.RegularExpressions.Regex s_words = new($@"(?<!\w)(?:{string.Join('|', Names)}|(?:{string.Join('|', Sessions)})\w*)(?!\w)", System.Text.RegularExpressions.RegexOptions.CultureInvariant),
+        s_properties = new($@"\$\(\s*({string.Join('|', Names)}|_|(?:{string.Join('|', Sessions)})\w*)(?!\w)", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Имя целым словом где угодно в тексте: в функции, в кавычках, в коде задачи.</summary>
+    internal static System.Text.RegularExpressions.Regex Words() => s_words;
+
+    /// <summary>То же как свойство MSBuild: там регистр не важен.</summary>
+    internal static System.Text.RegularExpressions.Regex Properties() => s_properties;
+
+    internal static bool IsVolatile(string name) => Volatile.Contains(name) || Sessions.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
 
     public static string Of(IReadOnlyDictionary<string, string> environment)
     {
