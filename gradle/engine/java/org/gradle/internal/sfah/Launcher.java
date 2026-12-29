@@ -84,6 +84,17 @@ public final class Launcher {
         }
     }
 
+    /** Записывает программу сборки (компилятор, тесты), которую образ запустил на JVM: готового исполняемого файла для неё нет. */
+    public static void programOnJvm(String name) {
+        if (Engine.isActive()) {
+            try {
+                Files.writeString(Engine.home().resolve("daemon").resolve("programs.log"), name + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                LOGGER.info("sfah: program on the JVM not saved", e);
+            }
+        }
+    }
+
     /** Нужно ли собрать AOT-кэш для сохранённой команды демона. */
     static boolean needsTraining(Path registry) {
         if (SingleClassLoader.isNativeImage() || Runtime.version().feature() < 25 || Engine.freeMemoryKb() < MIN_FREE_MEMORY_KB) {

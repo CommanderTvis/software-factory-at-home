@@ -2,13 +2,16 @@
 
 internal static class Build
 {
+    /// <summary>Какую версию Gradle собирать в образ. Другую поддержанную движком, от 9.1 (первая на Java 25), задаёт SFAH_GRADLE_VERSION, как у gradle:build.</summary>
+    private static string Version => Environment.GetEnvironmentVariable("SFAH_GRADLE_VERSION") is { Length: > 0 } version ? version : Pins.GradleVersion;
+
     private static string Classes => Path.Combine(Pins.Work, "patched", "classes");
 
     /// <summary>Рабочая папка движка: его установка — основа образа.</summary>
     private static string EngineWork => Path.Combine(Pins.Work, "engine");
 
     /// <summary>Установка движка (gradle/engine) плюс lib/native/patched.jar, который стоит в class path первым.</summary>
-    public static string Home => Path.Combine(Pins.Work, "dist", $"gradle-{Pins.GradleVersion}");
+    public static string Home => Path.Combine(Pins.Work, "dist", $"gradle-{Version}");
 
     /// <summary>Все jar установки в порядке поиска: патчи, ядро, модули плагинов. Повторяются в них только package-info.</summary>
     public static string[] ClassPath(string home) =>
@@ -36,10 +39,11 @@ internal static class Build
     /// </summary>
     public static void Install()
     {
-        Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "all"], [("SFAH_GRADLE_WORK", EngineWork), ("SFAH_GRADLE_VERSION", Pins.GradleVersion)]);
+        Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "all"], [("SFAH_GRADLE_WORK", EngineWork), ("SFAH_GRADLE_VERSION", Version)]);
         Host.Delete(Home);
         Directory.CreateDirectory(Path.GetDirectoryName(Home)!);
-        Host.Copy(Path.Combine(EngineWork, "engine"), Home);
+        // Папка основной версии движка без номера.
+        Host.Copy(Path.Combine(EngineWork, Version == Pins.GradleVersion ? "engine" : $"engine-{Version}"), Home);
         Host.Delete(Classes);
         Directory.CreateDirectory(Classes);
         var jars = string.Join(Path.PathSeparator, [.. ClassPath(Home), .. Jars(Path.Combine(Home, "lib", "agents"))]);
@@ -64,10 +68,11 @@ internal static class Build
     /// <summary>Команда sfah этого репозитория.</summary>
     private static string Program => Host.At("target/release/sfah") is var program && File.Exists(program) ? program : throw new Refusal("нужна команда sfah: mise run build");
 
-    private static string ClassList => Path.Combine(Pins.Work, "image", "classes.txt");
+    /// <summary>Один список на все версии Gradle: имена, которых в версии нет, сборка образа пропускает.</summary>
+    private static string ClassList => Host.At("gradle/native/classes.txt");
 
     /// <summary>Установка с образом: bin/gradle-native — образ, bin/gradle — движок на JVM для сборок, которым нужен другой JDK.</summary>
-    public static string Image => Path.Combine(Pins.Work, "image", $"gradle-{Pins.GradleVersion}");
+    public static string Image => Path.Combine(Pins.Work, "image", $"gradle-{Version}");
 
     /// <summary>Собирает закреплённый коммит форка с патчами из patches/graal. Меняет только свой клон.</summary>
     public static void GraalVm()
@@ -116,7 +121,7 @@ internal static class Build
             void Build(int worktree, string[] tasks)
             {
                 string log(string process) => $"-Xlog:class+load:file={logs}/{process}-%p.log";
-                List<string> arguments = ["--offline", "--console=plain", "--no-scan", $"-Dorg.gradle.jvmargs=-Xmx2g {log("daemon")}"];
+                List<string> arguments = ["--offline", "--console=plain", "--no-scan", "--build-cache", "--configuration-cache", $"-Dorg.gradle.jvmargs=-Xmx2g {log("daemon")}"];
                 if (project.Url is not null)
                     arguments.AddRange(["-I", Host.At("kotlin/gradle/repositories.init.gradle"), "-I", Host.At("gradle/native/repositories.init.gradle")]);
                 Host.Run(Program, ["gradle", .. arguments, .. tasks],
@@ -182,8 +187,6 @@ internal static class Build
     /// <param name="symbols">Имена функций и указатели кадров для perf и gdb, снимки кучи.</param>
     public static void NativeImage(bool quick, bool symbols = false)
     {
-        if (!File.Exists(ClassList))
-            TrainClasses();
         var jars = ClassPath(Home);
         var feature = CompileFeature();
         Host.Delete(Image);
@@ -199,15 +202,72 @@ internal static class Build
         ]);
     }
 
+    /// <summary>Номер jar движка, как в выпуске (gradle:build -- overlay): образ годится только к jar с тем же номером.</summary>
+    private static string EngineId(string work)
+    {
+        var folder = Path.Combine(Pins.Work, "overlay");
+        Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "overlay", Version, folder], [("SFAH_GRADLE_WORK", work), ("SFAH_GRADLE_VERSION", Version)]);
+        return File.ReadAllText(Path.Combine(folder, "id")).Trim();
+    }
+
+    private static string Platform => $"linux-{(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64")}";
+
+    /// <summary>
+    /// Архив с папкой native, которая в выпуске лежит рядом с jar движка (libexec/sfah/gradle/версия): образ, классы только для него и классы JDK.
+    /// Файлов самого Gradle в нём нет.
+    /// </summary>
+    public static void Pack()
+    {
+        var program = Path.Combine(Image, "bin", "gradle-native");
+        if (!File.Exists(program))
+            throw new Refusal("образа нет: mise run gradle:native:build -- image");
+        var folder = Path.Combine(Pins.Work, "pack");
+        Host.Delete(folder);
+        var native = Path.Combine(folder, Version, "native");
+        var jdk = Directory.CreateDirectory(Path.Combine(native, "jdk")).FullName;
+        Host.Run("cp", ["-a", "--reflink=auto", program, native]);
+        File.Copy(Path.Combine(Image, "lib", "native", "patched.jar"), Path.Combine(native, "patched.jar"));
+        // Образ читает отсюда тела классов JDK. Программ JDK, HotSpot и исходников ему не надо.
+        foreach (var name in new[] { "conf", "legal", "lib", "release" })
+            Host.Run("cp", ["-aL", Path.Combine(Pins.LabsJdk, name), jdk]);
+        foreach (var name in new[] { "src.zip", "static", "server" })
+            Host.Run("rm", ["-rf", Path.Combine(jdk, "lib", name)]);
+        using (var stream = File.OpenRead(program))
+            File.WriteAllText(Path.Combine(native, "id"), $"{EngineId(EngineWork)} {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream))[..12]}\n");
+        var archive = Path.Combine(folder, $"sfah-gradle-native-{Version}-{Platform}.tar.zst");
+        Host.Run("tar", ["-C", folder, "--use-compress-program=zstd -T0 -12", "--owner=0", "--group=0", "-cf", archive, Version]);
+        Console.WriteLine($"{archive}: {new FileInfo(archive).Length / 1048576} МБ");
+    }
+
+    /// <summary>Собирает установку из движка этой машины и архива шага pack, как это делает sfah: для проверок образа, собранного в другом месте.</summary>
+    public static void Unpack(string archive)
+    {
+        var folder = Path.Combine(Pins.Work, "unpacked");
+        Host.Delete(folder);
+        Directory.CreateDirectory(folder);
+        Host.Run("tar", ["-C", folder, "--zstd", "-xf", archive]);
+        var native = Path.Combine(folder, Version, "native");
+        var (wanted, own) = (File.ReadAllText(Path.Combine(native, "id")).Split(' ')[0], EngineId(EngineWork));
+        if (wanted != own)
+            throw new Refusal($"образ собран из jar {wanted}, а здесь {own}: сборка движка не повторяется или исходники другие");
+        var home = Path.Combine(folder, $"gradle-{Version}");
+        Host.Copy(Path.Combine(EngineWork, Version == Pins.GradleVersion ? "engine" : $"engine-{Version}"), home);
+        File.Move(Path.Combine(native, "gradle-native"), Path.Combine(home, "bin", "gradle-native"));
+        Directory.CreateDirectory(Path.Combine(home, "lib", "native"));
+        File.Move(Path.Combine(native, "patched.jar"), Path.Combine(home, "lib", "native", "patched.jar"));
+        Directory.Move(Path.Combine(native, "jdk"), Path.Combine(home, "jdk"));
+        Console.WriteLine(home);
+    }
+
     /// <summary>Программы, которые сборки запускали на JVM (Programs.java): для каждой записаны команда и загруженные классы.</summary>
     private static string ProgramsFolder => Path.Combine(Pins.Work, "programs");
 
     /// <summary>Собирает исполняемые файлы для записанных программ, у которых их ещё нет.</summary>
-    public static void Programs(bool quick)
+    public static void Programs(bool quick, string key)
     {
         var feature = CompileFeature();
         var failed = new List<string>();
-        foreach (var folder in Directory.EnumerateDirectories(ProgramsFolder).Order(StringComparer.Ordinal))
+        foreach (var folder in Directory.EnumerateDirectories(ProgramsFolder, key + "*").Order(StringComparer.Ordinal))
         {
             var (program, logs) = (Path.Combine(folder, "program"), Directory.GetFiles(folder, "classes-*.log"));
             if (File.Exists(program) || logs.Length == 0)
@@ -281,7 +341,7 @@ internal static class Build
             "-H:Preserve=module=java.base,module=java.management,module=jdk.jfr",
             // Параллельный сборщик форка в оптимизированном коде изредка портит кучу (гонка: с одним потоком сборки ошибки нет), поэтому последовательный.
             // JIT по умолчанию работает одним потоком, и код плагинов остаётся в интерпретаторе минутами.
-            "--gc=serial", "-R:JITCompilerThreadCount=4", "--parallelism=4", "-J-Xmx9g", $"-J-Xlog:gc:file={Path.Combine(folder, "builder-gc.log")}", "-J-Xmn1g", "-J-XX:+UseCompactObjectHeaders", "-J-XX:+UseStringDeduplication", "-J-XX:SoftRefLRUPolicyMSPerMB=0", "-J-XX:MarkSweepDeadRatio=0",
+            "--gc=serial", "-R:JITCompilerThreadCount=4", "--parallelism=4", "-J-Xmx10g", $"-J-Xlog:gc:file={Path.Combine(folder, "builder-gc.log")}", "-J-Xmn1g", "-J-XX:+UseCompactObjectHeaders", "-J-XX:+UseStringDeduplication", "-J-XX:SoftRefLRUPolicyMSPerMB=0", "-J-XX:MarkSweepDeadRatio=0",
             .. quick ? ["-Ob"] : Array.Empty<string>(),
             "-o", output, main,
         ], Clean, folder);
@@ -298,11 +358,11 @@ internal static class Build
             return;
         var file = Host.At("gradle/native/results/sizes.tsv");
         // Версию программы знает только имя её jar.
-        var version = main == "org.gradle.launcher.NativeMain" ? $"gradle-{Pins.GradleVersion}" : classPath.Select(Path.GetFileNameWithoutExtension).FirstOrDefault(n => n!.Contains("compiler-embeddable", StringComparison.Ordinal)) ?? Path.GetFileNameWithoutExtension(classPath[0]);
+        var version = main == "org.gradle.launcher.NativeMain" ? $"gradle-{Version}" : classPath.Select(Path.GetFileNameWithoutExtension).FirstOrDefault(n => n!.Contains("compiler-embeddable", StringComparison.Ordinal)) ?? Path.GetFileNameWithoutExtension(classPath[0]);
         var key = $"{version}\t{(quick ? "quick" : "optimized")}\t";
         var rows = File.Exists(file) ? File.ReadLines(file).Skip(1).Where(l => !l.StartsWith(key, StringComparison.Ordinal)).ToList() : [];
         rows.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{key}{new FileInfo(output).Length / 1048576.0:0}\t{seconds:0}\t{File.ReadLines(classes).Count()}"));
         File.WriteAllLines(file, ["program\tbuild\tsize_mb\tseconds\tclasses", .. rows.Order(StringComparer.Ordinal)]);
-        Provenance.Write([file], "mise run gradle:native:build -- image; mise run gradle:native:build -- programs", [("gradle", Pins.GradleVersion)], [("jdk", Path.GetFileName(Pins.LabsJdk))], code, append: File.Exists(Provenance.PathOf(file)));
+        Provenance.Write([file], "mise run gradle:native:build -- image; mise run gradle:native:build -- programs", [("gradle", Version)], [("jdk", Path.GetFileName(Pins.LabsJdk))], code, append: File.Exists(Provenance.PathOf(file)));
     }
 }

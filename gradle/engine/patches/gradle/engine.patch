@@ -824,7 +824,7 @@ index 6880fa99463f864c9bd9890cad76a1b6e8b1b1ff..d61213dbbb2229355ee253702c10527a
              .createCrossVersionCacheBuilder(CACHE_KEY)
              .withDisplayName(CACHE_NAME)
 diff --git a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
-index 550328511aea9a9dcbc114288e33ef93bf73eacd..72149705dd000790e61d49fd3b39111d5314f347 100644
+index 550328511aea9a9dcbc114288e33ef93bf73eacd..d18df468ddfa8a424c1e3f70dab8c6fe67c274a4 100644
 --- a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
 +++ b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
 @@ -27,6 +27,7 @@ import org.gradle.api.logging.Logger;
@@ -933,7 +933,7 @@ index 550328511aea9a9dcbc114288e33ef93bf73eacd..72149705dd000790e61d49fd3b39111d
  
          return startProcess(
              daemonArgs,
-@@ -204,6 +248,81 @@ public class DefaultDaemonStarter implements DaemonStarter {
+@@ -204,6 +248,92 @@ public class DefaultDaemonStarter implements DaemonStarter {
          );
      }
  
@@ -985,7 +985,11 @@ index 550328511aea9a9dcbc114288e33ef93bf73eacd..72149705dd000790e61d49fd3b39111d
 +        List<String> result = new ArrayList<>();
 +        boolean hasMinHeap = false;
 +        long maxHeapBytes = -1;
++        long maxMetaspaceBytes = 512L << 20;
 +        for (String option : daemonOpts) {
++            if (option.startsWith("-XX:MaxMetaspaceSize=")) {
++                maxMetaspaceBytes = parseSize(option.substring("-XX:MaxMetaspaceSize=".length()));
++            }
 +            if (option.startsWith("-Xms") || option.startsWith("-XX:MinHeapSize=")) {
 +                hasMinHeap = true;
 +            }
@@ -1001,8 +1005,15 @@ index 550328511aea9a9dcbc114288e33ef93bf73eacd..72149705dd000790e61d49fd3b39111d
 +                result.add("-Xms" + initial);
 +            }
 +        }
++        if (maxHeapBytes > 0) {
++            // The image keeps the loaded classes in its heap, a JVM keeps them in the metaspace.
++            result.add("-Xmx" + (maxHeapBytes + Math.max(0, Math.min(maxMetaspaceBytes, 1L << 30))));
++        }
 +        for (String option : daemonOpts) {
-+            if (option.startsWith("-D") || option.startsWith("-Xmx") || option.startsWith("-Xms")
++            if (option.startsWith("-Xmx") || option.startsWith("-XX:MaxHeapSize=")) {
++                continue;
++            }
++            if (option.startsWith("-D") || option.startsWith("-Xms")
 +                || option.startsWith("-Xmn") || option.startsWith("-Xss") || supportedRuntimeOption(option)) {
 +                result.add(option);
 +            } else {

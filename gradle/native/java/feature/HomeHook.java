@@ -1,6 +1,7 @@
 import com.oracle.svm.guest.staging.ArgsSupport;
 import com.oracle.svm.guest.staging.jdk.RuntimeSupport;
 import org.gradle.internal.classloader.LauncherClassLoader;
+import org.gradle.internal.sfah.Launcher;
 import org.gradle.launcher.NativeMain;
 
 import java.io.File;
@@ -38,6 +39,7 @@ final class HomeHook implements RuntimeSupport.Hook {
         System.setProperty("java.system.class.loader", LauncherClassLoader.class.getName());
         Programs.folder = home + "/programs";
         Programs.classFileHome = home + "/jdk";
+        Programs.onJvm = Launcher::programOnJvm;
         String[] initial = ArgsSupport.singleton().getInitialArgs();
         int skip = Integer.getInteger("org.gradle.native.skip", 0);
         if (skip > 0 && skip <= initial.length) {

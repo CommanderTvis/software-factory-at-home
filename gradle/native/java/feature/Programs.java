@@ -16,6 +16,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 
 /**
  * Программы на Java, которые запускает сборка: компилятор Kotlin и другие демоны плагинов. Если из точно таких же jar уже собран
@@ -27,6 +28,8 @@ final class Programs {
     static String folder;
     /** JDK, из файлов которого программы берут классы JDK. */
     static String classFileHome;
+    /** Кто считает программы, оставшиеся на JVM. В самих программах никто. */
+    static Consumer<String> onJvm;
 
     private Programs() {
     }
@@ -36,6 +39,28 @@ final class Programs {
         if (folder == null || command.isEmpty() || !command.get(0).endsWith("/bin/java")) {
             return null;
         }
+        List<String> program = find(command);
+        if (onJvm != null && (program == null || program.get(0).equals(command.get(0)))) {
+            onJvm.accept(name(command));
+        }
+        return program;
+    }
+
+    /** Главный класс программы или то, что стоит на его месте. */
+    private static String name(List<String> command) {
+        for (int i = 1; i < command.size(); i++) {
+            String word = command.get(i);
+            if (word.equals("-cp") || word.equals("-classpath") || word.equals("--class-path")
+                || word.equals("--add-opens") || word.equals("--add-exports") || word.equals("--add-modules") || word.equals("--add-reads")) {
+                i++;
+            } else if (!word.startsWith("-") && !word.startsWith("@")) {
+                return word.substring(word.lastIndexOf('/') + 1);
+            }
+        }
+        return "java";
+    }
+
+    private static List<String> find(List<String> command) {
         String classPath = null;
         List<String> kept = new ArrayList<>();
         TreeSet<String> meaningful = new TreeSet<>();

@@ -69,6 +69,15 @@ return Host.Script(() =>
         foreach (var row in series.Random(steps, seed))
             Add(row);
         wrong += rows.Count(r => r.Difference != "");
+        if (series.OnJvm() is { Length: > 0 } fallbacks)
+        {
+            Console.WriteLine($"{subject.Name}: на JVM вместо образа: {string.Join(", ", fallbacks.CountBy(f => f).Select(f => $"{f.Key} ×{f.Value}"))}");
+            // Образ умеет только свою Java. С ней откат означает, что сверен не образ.
+            if ((subject.Jdk ?? Pins.DefaultJdk) == "25")
+                wrong++;
+        }
+        if (series.Programs() is { Length: > 0 } programs)
+            Console.WriteLine($"{subject.Name}: программы сборки на JVM: {string.Join(", ", programs.CountBy(p => p).Select(p => $"{p.Key} ×{p.Value}"))}");
         if (!trial)
             Provenance.Write([file], $"{Pins.Command}mise run gradle:verify -- --subject {subject.Name} --steps {steps} --seed {seed}", [(subject.Name, subject.Source)], [("gradle", Pins.GradleVersion), ("tasks", string.Join(' ', subject.Tasks)), ("steps", $"{steps}"), ("seed", $"{seed}")], code);
     }
@@ -256,6 +265,14 @@ internal sealed partial class Series : IDisposable
         // Проекты бывают настроены отправлять отчёт о каждой сборке на gradle.com: сверка наружу ничего не посылает.
         ["--console=plain", "--parallel", "--no-scan", .. stock ? ["--no-build-cache", "-Dorg.gradle.vfs.watch=false"] : (string[])["--build-cache"], .. subject.ConfigurationCache ? ["--configuration-cache"] : (string[])[],
             "-I", Host.At("gradle/engine/gradle/repositories.init.gradle"), .. tasks];
+
+    /// <summary>Причины, по которым установка с образом GraalVM запускала JVM. Установка без образа их не пишет.</summary>
+    public string[] OnJvm() => Lines("jvm.log");
+
+    /// <summary>Компиляторы и тесты, которые образ запустил на JVM: своего исполняемого файла у них нет.</summary>
+    public string[] Programs() => Lines("programs.log");
+
+    private string[] Lines(string name) => Directory.Exists(home) ? [.. Directory.EnumerateFiles(home, name, SearchOption.AllDirectories).SelectMany(File.ReadLines)] : [];
 
     private Result Engine(string place, string[] tasks, (string, string)[] environment) =>
         Build(Runner.Sfah, ["gradle", .. Arguments(tasks, false)], At(place),
@@ -722,7 +739,7 @@ internal sealed partial class Series : IDisposable
             }
     }
 
-    /// <summary>JVM, которые завели эти сборки: их выдают папки в окружении.</summary>
+    /// <summary>JVM и демоны образа, которые завели эти сборки: их выдают папки в окружении.</summary>
     private static IEnumerable<int> Processes(string folder)
     {
         foreach (var directory in Directory.EnumerateDirectories("/proc"))
@@ -732,7 +749,7 @@ internal sealed partial class Series : IDisposable
                 try
                 {
                     var command = File.ReadAllText($"{directory}/cmdline");
-                    found = Path.GetFileName(command.Split('\0')[0]) == "java" && (command.Contains(folder + "/", StringComparison.Ordinal) || File.ReadAllText($"{directory}/environ").Contains(folder + "\0", StringComparison.Ordinal));
+                    found = Path.GetFileName(command.Split('\0')[0]) is "java" or "gradle-native" && (command.Contains(folder + "/", StringComparison.Ordinal) || File.ReadAllText($"{directory}/environ").Contains(folder + "\0", StringComparison.Ordinal));
                 }
                 catch (IOException)
                 {

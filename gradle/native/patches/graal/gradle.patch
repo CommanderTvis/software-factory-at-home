@@ -1376,6 +1376,40 @@ index cf9cd68196086e0e4ae63de716cd5975909149c4..e5d7fd54af907631815dea7ff91c37d9
              checkOutOfMemory(result);
              return clazz.cast(result);
          } finally {
+diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/reflect/serialize/MissingSerializationRegistrationUtils.java b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/reflect/serialize/MissingSerializationRegistrationUtils.java
+index 1618fc10351be9afda4bacd9b49b875841a5e16e..ab01bd23b98128116b3c74ce8b33f997f4812584 100644
+--- a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/reflect/serialize/MissingSerializationRegistrationUtils.java
++++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/reflect/serialize/MissingSerializationRegistrationUtils.java
+@@ -32,14 +32,29 @@ import java.util.Set;
+ 
+ import com.oracle.svm.configure.config.ConfigurationType;
+ import com.oracle.svm.core.MissingRegistrationUtils;
++import com.oracle.svm.core.hub.RuntimeClassLoading;
+ 
+ public final class MissingSerializationRegistrationUtils extends MissingRegistrationUtils {
+ 
+     public static void reportSerialization(Class<?> cl) {
++        if (!isReported()) {
++            return;
++        }
+         reportSerialization(cl, typeDescriptor(cl));
+     }
+ 
++    /**
++     * With run-time class loading, serialization works without registration. Then the report has no
++     * reader, but its stack trace costs more than writing the object.
++     */
++    private static boolean isReported() {
++        return throwMissingRegistrationErrors() || !RuntimeClassLoading.isSupported();
++    }
++
+     public static void reportSerialization(Class<?> cl, String serializedType) {
++        if (!isReported()) {
++            return;
++        }
+         ConfigurationType type = getConfigurationType(cl);
+         type.setSerializable();
+ 
 diff --git a/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java b/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java
 index 6041becd79f4dffe8ae4697dde39b55c15c7eb92..b42e47ae43d9bee4a9297b08be98ef5e6caf6894 100644
 --- a/substratevm/src/com.oracle.svm.graal/src/com/oracle/svm/graal/meta/RuntimeCodeInstaller.java
@@ -1490,10 +1524,50 @@ index 926eb1d05a2ef3a4debc3a703e84f25e3d468d9b..7dcb6dca3e8c9f40e40b2fe46b808305
  
      @KeepOriginal
 diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
-index e71ae117d22cdec2ed4383724431c6076fd0ba1f..473bfa646b7a1cce94d9ef2f9389ea3436cc14fa 100644
+index e71ae117d22cdec2ed4383724431c6076fd0ba1f..5c6e1ac09d52de35f21b01bff391ee6862698333 100644
 --- a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
 +++ b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/classloading/RuntimeClassLoadingFeature.java
-@@ -198,9 +198,10 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+@@ -105,6 +105,7 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+     @Override
+     public void duringAnalysis(DuringAnalysisAccess a) {
+         DuringAnalysisAccessImpl access = (DuringAnalysisAccessImpl) a;
++        keepUsedHolders(access);
+         for (AnalysisType type : access.getUniverse().getTypes()) {
+             if (type.isReachable() && !keptFieldsForLoadedClasses.contains(type) && (isAccessibleToLoadedClasses(type) || runsBodiesFromClassFile(type))) {
+                 keptFieldsForLoadedClasses.add(type);
+@@ -138,6 +139,31 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+         }
+     }
+ 
++    /**
++     * Compiled code calls a method through the dispatch table of its class and reads a field at the
++     * offset in its class, also when the image creates no object of the class. Only a reachable class
++     * is found by its name at run time. Another one would be loaded a second time from its class file,
++     * with its own dispatch table and offsets, and the compiled code would call the wrong method.
++     */
++    private static void keepUsedHolders(DuringAnalysisAccessImpl access) {
++        for (AnalysisMethod method : access.getUniverse().getMethods()) {
++            if (method.isInvoked()) {
++                keepUsedHolder(access, method.getDeclaringClass());
++            }
++        }
++        for (AnalysisField field : access.getUniverse().getFields()) {
++            if (field.isAccessed()) {
++                keepUsedHolder(access, field.getDeclaringClass());
++            }
++        }
++    }
++
++    private static void keepUsedHolder(DuringAnalysisAccessImpl access, AnalysisType holder) {
++        if (!holder.isReachable() && holder.registerAsReachable("holder of a member that compiled code uses")) {
++            access.requireAnalysisIteration();
++        }
++    }
++
+     private static void registerForCreation(AnalysisMethod constructor) {
+         Executable executable = OriginalMethodProvider.getJavaMethod(constructor);
+         if (executable == null) {
+@@ -198,9 +224,10 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
  
      private static long computeJDKClassFileChecksum(AnalysisType type) {
          Class<?> javaClass = OriginalClassProvider.getJavaClass(type);
@@ -1505,7 +1579,7 @@ index e71ae117d22cdec2ed4383724431c6076fd0ba1f..473bfa646b7a1cce94d9ef2f9389ea34
          Module module = javaClass.getModule();
          if (!module.isNamed() || !isJDKModule(module.getName())) {
              return -1;
-@@ -326,7 +327,8 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
+@@ -326,7 +353,8 @@ public class RuntimeClassLoadingFeature implements InternalFeature {
              if (field.isPrivate()) {
                  keptPrivateFields.incrementAndGet();
              }

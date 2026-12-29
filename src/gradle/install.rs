@@ -331,8 +331,12 @@ pub fn engine(
     let Ok(id) = fs::read_to_string(overlay.join("id")) else {
         return Ok(None);
     };
-    // Работающий демон держит свою папку, поэтому у другой сборки наших jar папка другая.
-    let name = format!("{}-{}", stock.version, id.trim());
+    let native = native(&overlay, &id);
+    // Работающий демон держит свою папку, поэтому у другой сборки наших jar и у другого образа папка другая.
+    let name = match &native {
+        Some((_, image)) => format!("{}-{}-{image}", stock.version, id.trim()),
+        None => format!("{}-{}", stock.version, id.trim()),
+    };
     let folder = paths::home()?.join("gradle-dists");
     let target = folder.join(&name);
     if target.join("lib/sfah/patched.jar").is_file() {
@@ -377,8 +381,30 @@ pub fn engine(
     fs::remove_file(&script)?;
     fs::copy(overlay.join("gradle"), &script)?;
     fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    if let Some((native, _)) = &native {
+        let own = draft.join("lib/native");
+        fs::create_dir_all(&own)?;
+        fs::copy(native.join("patched.jar"), own.join("patched.jar"))?;
+        // Образ большой: в папке установки ссылка, а копия только на другой файловой системе.
+        let (from, to) = (
+            native.join("gradle-native"),
+            draft.join("bin/gradle-native"),
+        );
+        if fs::hard_link(&from, &to).is_err() {
+            fs::copy(&from, &to)?;
+        }
+        link_tree(&native.join("jdk"), &draft.join("jdk"))?;
+    }
     fs::rename(&draft, &target)?;
     Ok(Some(target))
+}
+
+/// Папка с образом рядом с нашими jar и его собственный номер. В образ вкомпилированы классы jar, поэтому он годится только к тем, из которых собран.
+fn native(overlay: &Path, id: &str) -> Option<(PathBuf, String)> {
+    let folder = overlay.join("native");
+    let text = fs::read_to_string(folder.join("id")).ok()?;
+    let (jars, image) = text.trim().split_once(' ')?;
+    (jars == id.trim()).then(|| (folder, image.to_string()))
 }
 
 /// Наши jar собраны против стоковых: строка на каждый jar установки, размер и путь.
@@ -428,6 +454,17 @@ mod tests {
         assert!(
             Distribution::parse("distributionUrl=\\\nhttps://x/gradle-9.9.4-bin.zip").is_none()
         );
+    }
+
+    #[test]
+    fn an_image_of_other_jars_is_not_used() {
+        let folder = env::temp_dir().join(format!("sfah-native-{}", std::process::id()));
+        fs::create_dir_all(folder.join("native")).unwrap();
+        assert!(native(&folder, "abc\n").is_none());
+        fs::write(folder.join("native/id"), "abc 123\n").unwrap();
+        assert_eq!(native(&folder, "abc\n").unwrap().1, "123");
+        assert!(native(&folder, "abd").is_none());
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

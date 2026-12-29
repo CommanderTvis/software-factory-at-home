@@ -1,0 +1,118 @@
+# Gradle в образе GraalVM: сборка, проверки движка на образе и сверка выводов со стоковым Gradle. Ничего не публикуется.
+name: gradle-native
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['gradle/native/**', 'gradle/engine/**', '.github/workflows/gradle-native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gradle-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # GraalVM из закреплённого коммита форка с нашими патчами. Меняется редко, поэтому лежит в кэше: сборка с нуля идёт часы.
+  graal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/sfah-native-gradle/graal/graal/sdk/mxbuild/linux-amd64/GRAALVM_*_STAGE1
+          key: graalvm-${{ runner.os }}-${{ hashFiles('gradle/native/pins.json', 'gradle/native/patches/graal/*') }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: mise run gradle:native:build -- graal
+
+  image:
+    needs: graal
+    # Версии, у которых в verify.json есть проект на Java 25: на другой Java образ не работает.
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [9.9.4, 9.3.1, 9.2.1, 9.1.0]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SFAH_GRADLE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/sfah-native-gradle/graal/graal/sdk/mxbuild/linux-amd64/GRAALVM_*_STAGE1
+          key: graalvm-${{ runner.os }}-${{ hashFiles('gradle/native/pins.json', 'gradle/native/patches/graal/*') }}
+          fail-on-cache-miss: true
+      - run: mise run gradle:native:build -- install
+      # Сборщику нужно около 12 ГБ: сервер сборки .NET и демоны до него останавливаются.
+      - run: |
+          mise exec -- dotnet build-server shutdown
+          mise run gradle:native:build -- image
+      - run: mise run gradle:native:build -- pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-native-${{ matrix.version }}
+          path: ~/.cache/sfah-native-gradle/pack/*.tar.zst
+          compression-level: 0
+          retention-days: 7
+
+  test:
+    needs: image
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [9.9.4]
+        suite: [traps, cli, snapshots, main-dirty, buildsrc, dropin, discovery]
+        include:
+          - { version: 9.3.1, suite: traps }
+          - { version: 9.2.1, suite: traps }
+          - { version: 9.1.0, suite: traps }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SFAH_GRADLE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "gradle-native-${{ matrix.version }}", path: native }
+      - run: |
+          mise run gradle:native:build -- unpack native/*.tar.zst
+          echo "SFAH_GRADLE_ENGINE=$HOME/.cache/sfah-native-gradle/unpacked/gradle-$SFAH_GRADLE_VERSION" >> "$GITHUB_ENV"
+      - run: mise run gradle:test -- --only ${{ matrix.suite }}
+
+  # Только проекты на Java 25. Каждый запуск JVM вместо образа — ошибка сверки.
+  verify:
+    needs: image
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [9.9.4]
+        subject: [traps, sample, java, service, detekt, shadow, turbine, nullaway, rxjava, mockito, micrometer, versions, sshj, archunit, graphql-java, dataloader, pipelineunit, dgs, resilience4j]
+        include:
+          - { version: 9.3.1, subject: turbine-9.3 }
+          - { version: 9.2.1, subject: turbine-9.2 }
+          - { version: 9.1.0, subject: turbine-9.1 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      SFAH_GRADLE_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "gradle-native-${{ matrix.version }}", path: native }
+      - run: |
+          mise run gradle:native:build -- unpack native/*.tar.zst
+          echo "SFAH_GRADLE_ENGINE=$HOME/.cache/sfah-native-gradle/unpacked/gradle-$SFAH_GRADLE_VERSION" >> "$GITHUB_ENV"
+      # Сверка собирает стоковым Gradle под теми же путями в своём пространстве имён.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: mise run gradle:verify -- --subject ${{ matrix.subject }} --steps 10 --seed 1

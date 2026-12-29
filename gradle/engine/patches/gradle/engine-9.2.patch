@@ -640,11 +640,70 @@ index 8b9c5eaa191db92e176c2ddba3569d8839edb8b9..5d7b2f7d63207c9ea2f77bff0ca79f90
      private File getLastResortErrorLogFile(File workingDirectory) {
          return new File(workingDirectory, "worker-error-" + new SimpleDateFormat("yyyyMMddHHmmss").format(new Date()) + ".txt");
      }
+diff --git a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/internal/installation/CurrentGradleInstallationLocator.java b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/internal/installation/CurrentGradleInstallationLocator.java
+index c349d4e3897b5b5671776858c7916d2e2733dc1c..09c0e825b1c8b71352049e45c33ed6c34c42b000 100644
+--- a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/internal/installation/CurrentGradleInstallationLocator.java
++++ b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/internal/installation/CurrentGradleInstallationLocator.java
+@@ -17,6 +17,7 @@
+ package org.gradle.internal.installation;
+ 
+ import org.gradle.internal.classloader.ClasspathUtil;
++import org.gradle.internal.classloader.SingleClassLoader;
+ 
+ import java.io.File;
+ 
+@@ -28,6 +29,10 @@ abstract class CurrentGradleInstallationLocator {
+     }
+ 
+     public synchronized static CurrentGradleInstallation locate() {
++        File home = SingleClassLoader.getGradleHome();
++        if (home != null) {
++            return new CurrentGradleInstallation(new GradleInstallation(home));
++        }
+         return locateViaClassLoader(CurrentGradleInstallationLocator.class.getClassLoader());
+     }
+ 
+@@ -76,6 +81,11 @@ abstract class CurrentGradleInstallationLocator {
+     private static File determineDistRootDir(File codeSource) {
+         File parentDir = codeSource.getParentFile();
+ 
++        if (parentDir.getName().equals("sfah")) {
++            // This class itself is in lib/sfah/patched.jar.
++            return determineDistRootDir(parentDir);
++        }
++
+         if (parentDir.getName().equals("lib")) {
+             File pluginsDir = new File(parentDir, "plugins");
+             return parentDir.isDirectory() && pluginsDir.exists() && pluginsDir.isDirectory() ? parentDir.getParentFile() : null;
 diff --git a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
-index d53b6aba58d738ad2c39cea50e26bbb8e4afcf81..077cdb66003217a8eca9abc316fb3eb631785ad6 100644
+index d53b6aba58d738ad2c39cea50e26bbb8e4afcf81..5666a1598434dbee7031d2a0852f6f03c2ffcb00 100644
 --- a/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
 +++ b/platforms/core-runtime/build-process-services/src/main/java/org/gradle/launcher/bootstrap/ProcessBootstrap.java
-@@ -53,7 +53,7 @@ public class ProcessBootstrap {
+@@ -22,6 +22,7 @@ import org.gradle.api.internal.classpath.DefaultModuleRegistry;
+ import org.gradle.internal.classloader.ClassLoaderFactory;
+ import org.gradle.internal.classloader.ClassLoaderUtils;
+ import org.gradle.internal.classloader.DefaultClassLoaderFactory;
++import org.gradle.internal.classloader.SingleClassLoader;
+ import org.gradle.internal.classloader.VisitableURLClassLoader;
+ import org.gradle.internal.classpath.ClassPath;
+ import org.gradle.internal.installation.CurrentGradleInstallation;
+@@ -45,6 +46,15 @@ public class ProcessBootstrap {
+     }
+ 
+     private static void runNoExit(String bootstrapName, String moduleName, String mainClassName, String[] args) throws Exception {
++        if (SingleClassLoader.isEnabled()) {
++            // Свои загрузчики не нужны: всё уже в загрузчике приложения. Закрывать нечего.
++            Thread.currentThread().setContextClassLoader(SingleClassLoader.get());
++            Class<?> mainClass = SingleClassLoader.get().loadClass(mainClassName);
++            Object entryPoint = mainClass.getConstructor().newInstance();
++            mainClass.getMethod("run", String[].class).invoke(entryPoint, new Object[]{args});
++            return;
++        }
++
+         ClassLoader runtimeClassLoader;
+         ClassLoader antClassLoader;
+ 
+@@ -53,7 +63,7 @@ public class ProcessBootstrap {
              ClassPathRegistry classPathRegistry = new DefaultClassPathRegistry(new DefaultClassPathProvider(moduleRegistry));
              ClassLoaderFactory classLoaderFactory = new DefaultClassLoaderFactory();
              ClassPath antClasspath = classPathRegistry.getClassPath("ANT");
@@ -653,11 +712,45 @@ index d53b6aba58d738ad2c39cea50e26bbb8e4afcf81..077cdb66003217a8eca9abc316fb3eb6
              antClassLoader = classLoaderFactory.createIsolatedClassLoader("ant-loader", antClasspath);
              runtimeClassLoader = VisitableURLClassLoader.fromClassPath("ant-and-gradle-loader", antClassLoader, runtimeClasspath);
          } catch (NoClassDefFoundError e) {
+diff --git a/platforms/core-runtime/classloaders/src/main/java/org/gradle/internal/classloader/ClassLoaderVisitor.java b/platforms/core-runtime/classloaders/src/main/java/org/gradle/internal/classloader/ClassLoaderVisitor.java
+index bad8d0dc97c3c207921610772a44a45d526f7c6e..c5dfbdd5f1824459daf535d0db6e59b02666147b 100644
+--- a/platforms/core-runtime/classloaders/src/main/java/org/gradle/internal/classloader/ClassLoaderVisitor.java
++++ b/platforms/core-runtime/classloaders/src/main/java/org/gradle/internal/classloader/ClassLoaderVisitor.java
+@@ -47,8 +47,10 @@ public class ClassLoaderVisitor {
+         } else {
+             if (isPreJava9LauncherAppClassloader(classLoader)) {
+                 visitClassPath(extractPreJava9Classpath(classLoader));
++            } else if (SingleClassLoader.isEnabled() && classLoader == SingleClassLoader.get()) {
++                visitClassPath(extractJava9Classpath(SingleClassLoader.getClassPath()));
+             } else {
+-                visitClassPath(extractJava9Classpath());
++                visitClassPath(extractJava9Classpath(System.getProperty(JAVA_CLASS_PATH)));
+             }
+             if (classLoader.getParent() != null) {
+                 visitParent(classLoader.getParent());
+@@ -64,8 +66,7 @@ public class ClassLoaderVisitor {
+         return ((URLClassLoader) classLoader).getURLs();
+     }
+ 
+-    private URL[] extractJava9Classpath() {
+-        String cp = System.getProperty(JAVA_CLASS_PATH);
++    private URL[] extractJava9Classpath(String cp) {
+         String[] elements = cp.split(File.pathSeparator);
+ 
+         URL[] urls = new URL[elements.length];
 diff --git a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
-index e840b0b781877932453accfdfb26d9e462bc6510..ee37733f6337381fb2078b07772ce62f64da9ef8 100644
+index e840b0b781877932453accfdfb26d9e462bc6510..9f92e93b1a11315a7dcf2d6f4d49fbf226b99760 100644
 --- a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
 +++ b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/client/DefaultDaemonStarter.java
-@@ -135,7 +135,7 @@ public class DefaultDaemonStarter implements DaemonStarter {
+@@ -23,6 +23,7 @@ import org.gradle.api.internal.provider.ProviderInternal;
+ import org.gradle.api.logging.Logger;
+ import org.gradle.api.logging.Logging;
+ import org.gradle.internal.UncheckedException;
++import org.gradle.internal.classloader.SingleClassLoader;
+ import org.gradle.internal.classpath.ClassPath;
+ import org.gradle.internal.concurrent.CompositeStoppable;
+ import org.gradle.internal.installation.CurrentGradleInstallation;
+@@ -135,7 +136,7 @@ public class DefaultDaemonStarter implements DaemonStarter {
              searchClassPath = registry.getAdditionalClassPath().getAsFiles();
          } else {
              // When running from a Gradle distro, only need the daemon main jar. The daemon can find everything from there.
@@ -666,15 +759,46 @@ index e840b0b781877932453accfdfb26d9e462bc6510..ee37733f6337381fb2078b07772ce62f
              searchClassPath = Collections.emptyList();
          }
          if (classpath.isEmpty()) {
-@@ -146,6 +146,7 @@ public class DefaultDaemonStarter implements DaemonStarter {
+@@ -146,15 +147,32 @@ public class DefaultDaemonStarter implements DaemonStarter {
  
          List<String> daemonArgs = new ArrayList<>();
          daemonArgs.addAll(getPriorityArgs(daemonRequestContext.getPriority()));
+-        daemonArgs.add(resolvedJava.getAbsolutePath());
 +        int javaIndex = daemonArgs.size();
-         daemonArgs.add(resolvedJava.getAbsolutePath());
          Collection<String> daemonOpts = daemonRequestContext.getDaemonOpts();
-         daemonArgs.addAll(JpmsConfiguration.forDaemonProcesses(majorJavaVersion, daemonRequestContext.getNativeServicesMode().isPotentiallyEnabled()));
-@@ -206,7 +207,18 @@ public class DefaultDaemonStarter implements DaemonStarter {
+-        daemonArgs.addAll(JpmsConfiguration.forDaemonProcesses(majorJavaVersion, daemonRequestContext.getNativeServicesMode().isPotentiallyEnabled()));
+-        daemonArgs.addAll(daemonOpts);
+-        daemonArgs.add("-cp");
+-        daemonArgs.add(CollectionUtils.join(File.pathSeparator, classpath.getAsFiles()));
++        // Демон по запросу проекта может работать на другом JDK, с отладчиком или с агентом: образ умеет только свой JDK без агентов, тогда это обычный демон на JVM.
++        boolean debug = Boolean.getBoolean("org.gradle.daemon.debug");
++        boolean nativeDaemon = SingleClassLoader.isNativeImage() && majorJavaVersion == Runtime.version().feature() && !debug && !needsJvm(daemonOpts);
++        boolean singleClassLoader = nativeDaemon || SingleClassLoader.isEnabled() && !SingleClassLoader.isNativeImage();
++        if (nativeDaemon) {
++            daemonArgs.add(ProcessHandle.current().info().command().orElseThrow(() -> new IllegalStateException("Cannot find the path of the running executable")));
++            daemonArgs.addAll(nativeImageOptions(daemonOpts));
++            daemonArgs.add("-Djava.home=" + resolvedJava.getParentFile().getParentFile().getAbsolutePath());
++        } else {
++            if (SingleClassLoader.isNativeImage()) {
++                org.gradle.internal.sfah.Launcher.onJvm(daemonDir.getBaseDir(), majorJavaVersion == Runtime.version().feature() ? "daemon: agent or debugger" : "daemon: Java " + majorJavaVersion);
++            }
++            daemonArgs.add(resolvedJava.getAbsolutePath());
++            daemonArgs.addAll(JpmsConfiguration.forDaemonProcesses(majorJavaVersion, daemonRequestContext.getNativeServicesMode().isPotentiallyEnabled()));
++            daemonArgs.addAll(daemonOpts);
++            daemonArgs.add("-cp");
++            daemonArgs.add(singleClassLoader ? SingleClassLoader.getClassPath() : CollectionUtils.join(File.pathSeparator, classpath.getAsFiles()));
++        }
++        if (singleClassLoader) {
++            daemonArgs.add("-D" + SingleClassLoader.HOME_PROPERTY + "=" + SingleClassLoader.getGradleHome());
++        }
+ 
+         // TODO: remove in Gradle 10
+-        if (Boolean.getBoolean("org.gradle.daemon.debug")) {
++        if (debug) {
+             // NOTE: DeprecationLogger is not initialized yet, so we cannot use it here.
+             LOGGER.warn(
+                 "The org.gradle.daemon.debug launcher system property has been deprecated. " +
+@@ -206,7 +224,18 @@ public class DefaultDaemonStarter implements DaemonStarter {
          } catch (IOException e) {
              throw UncheckedException.throwAsUncheckedException(e);
          }
@@ -694,11 +818,123 @@ index e840b0b781877932453accfdfb26d9e462bc6510..ee37733f6337381fb2078b07772ce62f
  
          return startProcess(
              daemonArgs,
+@@ -216,6 +245,92 @@ public class DefaultDaemonStarter implements DaemonStarter {
+         );
+     }
+ 
++    private static boolean needsJvm(Collection<String> daemonOpts) {
++        for (String option : daemonOpts) {
++            if (option.startsWith("-javaagent") || option.startsWith("-agent") || option.startsWith("-Xrunjdwp") || option.equals("-Xdebug")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static long parseSize(String text) {
++        if (text.isEmpty()) {
++            return -1;
++        }
++        int unit = "kmgt".indexOf(Character.toLowerCase(text.charAt(text.length() - 1)));
++        try {
++            return Long.parseLong(unit < 0 ? text : text.substring(0, text.length() - 1)) << 10 * (unit + 1);
++        } catch (NumberFormatException e) {
++            return -1;
++        }
++    }
++
++    private static boolean supportedRuntimeOption(String option) {
++        return option.startsWith("-XX:ActiveProcessorCount=")
++            || option.startsWith("-XX:MaxDirectMemorySize=")
++            || option.startsWith("-XX:MaxHeapSize=")
++            || option.startsWith("-XX:MinHeapSize=")
++            || option.startsWith("-XX:MaxNewSize=")
++            || option.startsWith("-XX:MaxHeapFree=")
++            || option.startsWith("-XX:StackSize=")
++            || option.startsWith("-XX:JITCompilerThreadCount=")
++            || option.equals("-XX:+DisableExplicitGC") || option.equals("-XX:-DisableExplicitGC")
++            || option.equals("-XX:+ExitOnOutOfMemoryError") || option.equals("-XX:-ExitOnOutOfMemoryError")
++            || option.equals("-XX:+PrintGC") || option.equals("-XX:-PrintGC")
++            || option.equals("-XX:+VerboseGC") || option.equals("-XX:-VerboseGC")
++            || option.equals("-XX:+PrintGCSummary") || option.equals("-XX:+PrintGCTimes")
++            || option.equals("-XX:+JITTieredCompilation") || option.equals("-XX:-JITTieredCompilation");
++    }
++
++    /**
++     * Из параметров JVM образ понимает размеры кучи и стека, системные свойства и часть параметров -XX.
++     * Остальные настраивают части HotSpot, которых в образе нет, и остановили бы запуск, поэтому они отбрасываются.
++     * Если пользователь задал -Xmx без -Xms, начальную кучу поднимаем до половины -Xmx (не выше 512 МБ), чтобы молодое поколение
++     * не начинало с 26 МБ и не запускало десятки ранних сборок мусора, но и не держало гигабайты в простое.
++     */
++    private static List<String> nativeImageOptions(Collection<String> daemonOpts) {
++        List<String> result = new ArrayList<>();
++        boolean hasMinHeap = false;
++        long maxHeapBytes = -1;
++        long maxMetaspaceBytes = 512L << 20;
++        for (String option : daemonOpts) {
++            if (option.startsWith("-XX:MaxMetaspaceSize=")) {
++                maxMetaspaceBytes = parseSize(option.substring("-XX:MaxMetaspaceSize=".length()));
++            }
++            if (option.startsWith("-Xms") || option.startsWith("-XX:MinHeapSize=")) {
++                hasMinHeap = true;
++            }
++            if (option.length() > 4 && option.startsWith("-Xmx")) {
++                maxHeapBytes = parseSize(option.substring(4));
++            } else if (option.startsWith("-XX:MaxHeapSize=")) {
++                maxHeapBytes = parseSize(option.substring("-XX:MaxHeapSize=".length()));
++            }
++        }
++        if (!hasMinHeap && maxHeapBytes > 0) {
++            long initial = Math.min(maxHeapBytes / 2, 512L * 1024 * 1024);
++            if (initial > 0) {
++                result.add("-Xms" + initial);
++            }
++        }
++        if (maxHeapBytes > 0) {
++            // The image keeps the loaded classes in its heap, a JVM keeps them in the metaspace.
++            result.add("-Xmx" + (maxHeapBytes + Math.max(0, Math.min(maxMetaspaceBytes, 1L << 30))));
++        }
++        for (String option : daemonOpts) {
++            if (option.startsWith("-Xmx") || option.startsWith("-XX:MaxHeapSize=")) {
++                continue;
++            }
++            if (option.startsWith("-D") || option.startsWith("-Xms")
++                || option.startsWith("-Xmn") || option.startsWith("-Xss") || supportedRuntimeOption(option)) {
++                result.add(option);
++            } else {
++                LOGGER.info("The native daemon ignores the JVM option {}", option);
++            }
++        }
++        return result;
++    }
++
+     @NonNull
+     private DefaultToolchainSpec getDaemonJvmToolchainSpec(DaemonJvmCriteria.Spec daemonJvmCriteria) {
+         DefaultToolchainSpec toolchainSpec = new DefaultToolchainSpec(propertyFactory);
 diff --git a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
-index b589a97d848905743848a73259ca1198c975ef3c..9b715bdc322af726febd3a02d7a8f1936cb7cd0a 100644
+index b589a97d848905743848a73259ca1198c975ef3c..37002fe563a28d7b30d774221759987369c2b45e 100644
 --- a/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
 +++ b/platforms/core-runtime/client-services/src/main/java/org/gradle/launcher/daemon/configuration/DaemonParameters.java
-@@ -148,7 +148,9 @@ public class DaemonParameters {
+@@ -17,6 +17,7 @@ package org.gradle.launcher.daemon.configuration;
+ 
+ import com.google.common.collect.ImmutableList;
+ import org.gradle.api.internal.file.FileCollectionFactory;
++import org.gradle.internal.classloader.SingleClassLoader;
+ import org.gradle.internal.buildconfiguration.tasks.DaemonJvmPropertiesAccessor;
+ import org.gradle.internal.nativeintegration.services.NativeServices.NativeServicesMode;
+ import org.gradle.jvm.toolchain.JavaLanguageVersion;
+@@ -77,7 +78,9 @@ public class DaemonParameters {
+         }
+         jvmOptions.jvmArgs(DEFAULT_JVM_ARGS);
+         this.gradleUserHomeDir = gradleUserHomeDir;
+-        this.baseDir = new File(gradleUserHomeDir, "daemon");
++        // Демон образа, который заменили новой сборкой той же версии, иначе принял бы запрос нового клиента.
++        String image = SingleClassLoader.getImageId();
++        this.baseDir = new File(gradleUserHomeDir, image == null ? "daemon" : "daemon-native/" + image);
+         this.envVariables = environmentVariables == null ? new HashMap<>(System.getenv()) : environmentVariables;
+         toolchainConfiguration = new DefaultToolchainConfiguration(this.envVariables);
+     }
+@@ -148,7 +151,9 @@ public class DaemonParameters {
  
      public Map<String, String> getEffectiveSystemProperties() {
          Map<String, String> systemProperties = new HashMap<String, String>();
@@ -709,6 +945,17 @@ index b589a97d848905743848a73259ca1198c975ef3c..9b715bdc322af726febd3a02d7a8f193
          GUtil.addToMap(systemProperties, jvmOptions.getMutableSystemProperties());
          GUtil.addToMap(systemProperties, jvmOptions.getImmutableSystemProperties());
          return systemProperties;
+@@ -199,6 +204,10 @@ public class DaemonParameters {
+     }
+ 
+     public boolean shouldApplyInstrumentationAgent() {
++        if (SingleClassLoader.isEnabled()) {
++            // Агента в образе нет. Плагины и скрипты Gradle тогда переписывает заранее и кладёт в кэш, это его собственный запасной путь.
++            return false;
++        }
+         return applyInstrumentationAgent;
+     }
+ 
 diff --git a/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java b/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java
 index f567005bdee60a39260564ee1139d7ffcca70fa4..fc522133d738522a8f61c7e0744cd5c24dce73c2 100644
 --- a/platforms/core-runtime/daemon-server/src/main/java/org/gradle/launcher/daemon/bootstrap/DaemonMain.java
@@ -820,6 +1067,62 @@ index 23e6da9e8e5de155a14714b3ff9b8aa84b27bce7..588891c7a6598de301c75e26d3dcc572
              execution.setResult(result);
          } finally {
              buildEventConsumer.waitForFinish();
+diff --git a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectionCheck.java b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectionCheck.java
+index 93c340fcce5db5fb1fb2f55ab711eaaed3c6ece1..a74cca810e83b47261b2cb5cd2e3d0e8d263b5c5 100644
+--- a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectionCheck.java
++++ b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectionCheck.java
+@@ -24,6 +24,7 @@ import java.lang.management.GarbageCollectorMXBean;
+ import java.lang.management.ManagementFactory;
+ import java.lang.management.MemoryPoolMXBean;
+ import java.lang.management.MemoryType;
++import java.lang.management.MemoryUsage;
+ import java.util.List;
+ 
+ public class GarbageCollectionCheck implements Runnable {
+@@ -58,7 +59,14 @@ public class GarbageCollectionCheck implements Runnable {
+                     long currentCount = garbageCollectorMXBean.getCollectionCount();
+                     // There has been a GC event
+                     if (latest == null || latest.getCount() != currentCount) {
+-                        heapEvents.slideAndInsert(new GarbageCollectionEvent(clock.getCurrentTime(), memoryPoolMXBean.getCollectionUsage(), currentCount));
++                        MemoryUsage usage = memoryPoolMXBean.getCollectionUsage();
++                        if (usage != null && usage.getMax() <= 0) {
++                            long max = Math.max(usage.getCommitted(), Runtime.getRuntime().maxMemory());
++                            if (max > 0) {
++                                usage = new MemoryUsage(usage.getInit(), usage.getUsed(), usage.getCommitted(), max);
++                            }
++                        }
++                        heapEvents.slideAndInsert(new GarbageCollectionEvent(clock.getCurrentTime(), usage, currentCount));
+                     }
+                 }
+                 if (memoryPoolMXBean.getType() == MemoryType.NON_HEAP && poolName.equals(nonHeapMemoryPool)) {
+diff --git a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectorMonitoringStrategy.java b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectorMonitoringStrategy.java
+index c1925f12b92436fae3d591840b35a135aa1b8bcd..f0c841c44b6bd20a12c1dba5000f2e2b9461258a 100644
+--- a/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectorMonitoringStrategy.java
++++ b/platforms/core-runtime/launcher/src/main/java/org/gradle/launcher/daemon/server/health/gc/GarbageCollectorMonitoringStrategy.java
+@@ -43,11 +43,13 @@ public class GarbageCollectorMonitoringStrategy {
+         new GarbageCollectorMonitoringStrategy("G1 Old Gen", "Metaspace", "G1 Old Generation", 0.4, 75, 80, 2.0);
+     public static final GarbageCollectorMonitoringStrategy IBM_ALL =
+         new GarbageCollectorMonitoringStrategy("Java heap", "Not Used", "MarkSweepCompact", 0.8, 70, -1, 6.0);
++    public static final GarbageCollectorMonitoringStrategy SUBSTRATE_SERIAL =
++        new GarbageCollectorMonitoringStrategy("old generation space", null, "complete scavenger", 1.2, 80, -1, 5.0);
+     public static final GarbageCollectorMonitoringStrategy UNKNOWN =
+         new GarbageCollectorMonitoringStrategy(null, null, null, -1, -1, -1, -1);
+ 
+     public static final List<GarbageCollectorMonitoringStrategy> STRATEGIES = ImmutableList.of(
+-        ORACLE_PARALLEL_CMS, ORACLE_6_CMS, ORACLE_SERIAL, ORACLE_G1, IBM_ALL, UNKNOWN
++        ORACLE_PARALLEL_CMS, ORACLE_6_CMS, ORACLE_SERIAL, ORACLE_G1, IBM_ALL, SUBSTRATE_SERIAL, UNKNOWN
+     );
+ 
+     private static final Logger LOGGER = Logging.getLogger(GarbageCollectionMonitor.class);
+@@ -127,7 +129,7 @@ public class GarbageCollectorMonitoringStrategy {
+         }
+ 
+         List<String> memoryPools = CollectionUtils.collect(ManagementFactory.getMemoryPoolMXBeans(), MemoryPoolMXBean::getName);
+-        if (!memoryPools.contains(gcStrategy.heapPoolName) || !memoryPools.contains(gcStrategy.nonHeapPoolName)) {
++        if (!memoryPools.contains(gcStrategy.heapPoolName) || (gcStrategy.nonHeapPoolName != null && !memoryPools.contains(gcStrategy.nonHeapPoolName))) {
+             LOGGER.info("Unable to determine which memory pools to monitor for {}", Jvm.current());
+             return GarbageCollectorMonitoringStrategy.UNKNOWN;
+         }
 diff --git a/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java b/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java
 index 4a6f88b7e13b16c89291c218891b3441824e0969..d2a7011a2d686e31861a764e968c7271eeb20066 100644
 --- a/platforms/jvm/testing-jvm/src/main/java/org/gradle/api/internal/tasks/testing/detection/DefaultTestExecuter.java
@@ -1213,15 +1516,26 @@ index 5ec0304cce3bdbc1f8284500618072da234360ee..021cbdd0999ffe0adcf63c343ad19446
          }
  
 diff --git a/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java b/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
-index 87a07f09f42e1c4774e8f278cba14171b0ae020f..09fcc51220956698630b4d25f00594c66dd94128 100644
+index 87a07f09f42e1c4774e8f278cba14171b0ae020f..8d94b4dfede60e94553b9a3d7baba0affca3597b 100644
 --- a/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
 +++ b/subprojects/core/src/main/java/org/gradle/initialization/DefaultClassLoaderRegistry.java
-@@ -33,7 +33,7 @@ public class DefaultClassLoaderRegistry implements ClassLoaderRegistry {
+@@ -18,6 +18,7 @@ package org.gradle.initialization;
+ 
+ import org.gradle.api.internal.ClassPathRegistry;
+ import org.gradle.internal.classloader.FilteringClassLoader;
++import org.gradle.internal.classloader.SingleClassLoader;
+ import org.gradle.internal.classpath.intercept.CallInterceptorRegistry;
+ import org.gradle.internal.reflect.Instantiator;
+ 
+@@ -33,7 +34,10 @@ public class DefaultClassLoaderRegistry implements ClassLoaderRegistry {
          this.instantiator = instantiator;
          ClassLoader runtimeClassLoader = getClass().getClassLoader();
          this.apiOnlyClassLoader = restrictToGradleApi(runtimeClassLoader);
 -        this.pluginsClassLoader = new MixInLegacyTypesClassLoader(runtimeClassLoader, classPathRegistry.getClassPath("GRADLE_EXTENSIONS"), legacyTypesSupport);
-+        this.pluginsClassLoader = new MixInLegacyTypesClassLoader(runtimeClassLoader, org.gradle.internal.sfah.Patched.plugins(classPathRegistry.getClassPath("GRADLE_EXTENSIONS")), legacyTypesSupport);
++        this.pluginsClassLoader = SingleClassLoader.isEnabled()
++            // The classes of the modules are in the application class loader, and those that this loader changes are changed when the image is built.
++            ? runtimeClassLoader
++            : new MixInLegacyTypesClassLoader(runtimeClassLoader, org.gradle.internal.sfah.Patched.plugins(classPathRegistry.getClassPath("GRADLE_EXTENSIONS")), legacyTypesSupport);
          this.gradleApiSpec = apiSpecFor(pluginsClassLoader);
          this.workerExtensionSpec = new MixInLegacyTypesClassLoader.Spec("legacy-mixin-loader", classPathRegistry.getClassPath("GRADLE_WORKER_EXTENSIONS").getAsURLs());
          this.apiAndPluginsClassLoader = restrictTo(gradleApiSpec, pluginsClassLoader);

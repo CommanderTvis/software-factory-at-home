@@ -186,7 +186,9 @@ internal sealed class Harness(string root, string engine, string jdk)
         var aotFiles = daemonDirs.SelectMany(d => Directory.GetFiles(d, "aot-*.aot")).ToArray();
         Require(launchFiles.Length > 0, "launch.bin was not created after first build");
         Console.WriteLine($"  launch.bin: {launchFiles.Length}, aot-*.aot: {aotFiles.Length}");
-        Require(aotFiles.Length > 0 == Path.GetFileName(jdk).Contains("-25.", StringComparison.Ordinal), "AOT cache (aot-*.aot) was not trained on Java 25");
+        // Образ скомпилирован заранее, кэш AOT нужен только JVM.
+        var native = File.Exists(Path.Combine(Pins.Engine, "bin", "gradle-native"));
+        Require(aotFiles.Length > 0 == (!native && Path.GetFileName(jdk).Contains("-25.", StringComparison.Ordinal)), "AOT cache (aot-*.aot) was not trained on Java 25");
 
         // Соседний worktree должен взять конфигурацию и кешируемые выходы.
         var r2 = RunGradle(fix2, sfahHome, common);
