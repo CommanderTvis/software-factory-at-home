@@ -2,6 +2,8 @@
 //! подавителей, `#pragma`, `TreatWarningsAsErrors` и `RunAnalyzers`. Каждый шаг сверяется со стоковой сборкой того же кода.
 #![cfg(unix)]
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -692,24 +694,6 @@ fn reviewed_analyzers_repeat_only_the_edited_file() {
     });
 }
 
-/// Собран ли воркер в машинном коде. Без него проверкам ниже нечего проверять, а задача CI, которая его собирает, следит, что он есть.
-fn has_native_worker() -> bool {
-    let workers = repository().join("artifacts/dist/libexec/sfah/workers");
-    let found = SDKS.iter().all(|(sdk, _)| {
-        let folder = workers.join(format!("roslyn-{sdk}"));
-        folder
-            .join(format!(
-                "sfah-worker-native{}",
-                std::env::consts::EXE_SUFFIX
-            ))
-            .is_file()
-    });
-    if !found {
-        eprintln!("воркера в машинном коде нет, проверка пропущена");
-    }
-    found
-}
-
 /// Строка `sfah status` о машинном коде: сколько компиляций ушло среде выполнения и почему.
 fn native_line(bench: &Bench) -> String {
     let status = bench.sfah(&bench.root, &["status"]).output().unwrap();
@@ -811,7 +795,7 @@ public sealed partial class LimitsJson : JsonSerializerContext;
 /// Генератор привязки настроек находит `InterceptableLocation` и его методы отражением: ILC не должен их выбросить.
 #[test]
 fn trimmable_libraries_and_older_frameworks_stay_in_native_code() {
-    if !has_native_worker() {
+    if !common::has_native_code() {
         return;
     }
     Bench::each(|bench| {
@@ -848,7 +832,7 @@ fn trimmable_libraries_and_older_frameworks_stay_in_native_code() {
 
 #[test]
 fn only_foreign_analyzers_need_the_runtime() {
-    if !has_native_worker() {
+    if !common::has_native_code() {
         return;
     }
     Bench::each(|bench| {
@@ -881,7 +865,7 @@ fn only_foreign_analyzers_need_the_runtime() {
 
 #[test]
 fn a_failure_in_native_code_is_repeated_with_the_runtime() {
-    if !has_native_worker() {
+    if !common::has_native_code() {
         return;
     }
     Bench::each(|bench| {

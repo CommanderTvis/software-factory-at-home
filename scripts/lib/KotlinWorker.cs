@@ -2,6 +2,7 @@
 #:include Host.cs
 
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
@@ -13,6 +14,9 @@ internal static class KotlinWorker
     private const string Oldest = "21";
     private const string Repository = "https://maven-central.storage-download.googleapis.com/maven2/";
     private const string Folder = "kotlin/worker";
+
+    /// <summary>Под Windows arm64 Temurin этой версии нет. Там собираются без jar: ни воркер Kotlin, ни загрузчик Gradle на Windows не работают.</summary>
+    public static bool HasJdk { get; } = !(OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.Arm64);
 
     /// <summary>От чего зависит собранное.</summary>
     public static string State => $"{Jdk} {Oldest} {Host.Hash(Host.Root, [Host.At("scripts/lib/KotlinWorker.cs"), Host.At($"{Folder}/jars.json"), .. Sources, .. Scripts])}";
@@ -26,6 +30,13 @@ internal static class KotlinWorker
     public static void Assemble(string target, string downloads)
     {
         Directory.CreateDirectory(target);
+        if (!HasJdk)
+        {
+            // Скрипты нужны и без воркера: по ним отвечает сама Gradle.
+            foreach (var script in Scripts)
+                File.Copy(script, Path.Combine(target, Path.GetFileName(script)), overwrite: true);
+            return;
+        }
         var jars = Jars(downloads);
         foreach (var file in jars.Concat(Scripts))
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);

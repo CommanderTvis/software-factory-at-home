@@ -5,6 +5,7 @@
 #:include ../scripts/lib/Probe.cs
 
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -53,6 +54,9 @@ internal sealed class Smoke(string package, string sample, string work, string h
 {
     private static readonly string[] Patched = ["Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.CSharp.dll"];
 
+    /// <summary>Для Windows arm64 jar собираются на другой системе (scripts/lib/KotlinWorker.cs), и в artifacts/dist их нет. В архивах они есть.</summary>
+    private readonly bool hasJars = !(OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.Arm64 && Path.GetFullPath(package) == Host.At("artifacts/dist"));
+
     private readonly string program = Path.Combine(package, "bin", "sfah" + Host.Exe);
 
     public Answer Sfah(string directory, params string[] arguments) => Probe.Run(program, arguments, directory, seconds: 300);
@@ -100,6 +104,11 @@ internal sealed class Smoke(string package, string sample, string work, string h
     /// <summary>Подключение загрузчика Gradle: скрипт пользователя указывает на jar из архива, а отключение его убирает.</summary>
     private void TryMaven()
     {
+        if (!hasJars)
+        {
+            Console.WriteLine("загрузчик Gradle: на Windows arm64 его не из чего собрать, пропущен");
+            return;
+        }
         var home = Path.Combine(work, "maven-home");
         var script = Path.Combine(home, "init.d", "sfah-maven.init.gradle");
         var hook = Path.Combine(package, "libexec", "sfah", "workers", "maven", "hook.jar");
@@ -121,7 +130,7 @@ internal sealed class Smoke(string package, string sample, string work, string h
     private void TryKotlin()
     {
         var worker = Path.Combine(package, "libexec", "sfah", "workers", "kotlin");
-        foreach (var name in new[] { "sfah-worker-kotlin.jar", "plan.init.gradle", "inputs.init.gradle", "check.init.gradle" })
+        foreach (var name in (string[])[.. hasJars ? ["sfah-worker-kotlin.jar"] : Array.Empty<string>(), "plan.init.gradle", "inputs.init.gradle", "check.init.gradle"])
             if (new FileInfo(Path.Combine(worker, name)) is not { Exists: true, Length: > 0 })
                 throw Failure($"в архиве нет kotlin/{name}");
         if (OperatingSystem.IsWindows())

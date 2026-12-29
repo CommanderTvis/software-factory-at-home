@@ -11,7 +11,7 @@ use std::process::{Command, ExitCode};
 use std::{env, fs};
 
 use crate::csharp::Sdk;
-use crate::{engine, link, restore};
+use crate::{engine, link, paths, restore};
 
 /// Выключатель: off оставляет сборку стоковой, on включает движки на macOS. Для одной сборки удобнее `-p:SfahDisabled=true`, как и в sfah.targets.
 const SWITCH: &str = "SFAH_BUILD";
@@ -315,7 +315,9 @@ fn sdk_folder(real: &Path) -> Option<PathBuf> {
     if version.is_empty() || version.contains(char::is_whitespace) {
         return None;
     }
-    let root = fs::canonicalize(real).ok()?.parent()?.to_path_buf();
+    let root = paths::plain(fs::canonicalize(real).ok()?)
+        .parent()?
+        .to_path_buf();
     let folder = root.join("sdk").join(version);
     folder.join("MSBuild.dll").is_file().then_some(folder)
 }
@@ -333,7 +335,8 @@ pub fn real_dotnet() -> Option<PathBuf> {
             }
             // Ссылка менеджера версий ведёт на него самого, и под своим именем он dotnet не запустит.
             let is_dotnet = real.file_name() == Some(NAME.as_ref());
-            Some(if is_dotnet { real } else { path })
+            // Эту папку dotnet называет и своей, и путь с `\\?\` дошёл бы до MSBuild, который его не понимает.
+            Some(if is_dotnet { paths::plain(real) } else { path })
         })
 }
 
@@ -343,6 +346,18 @@ mod tests {
 
     fn words(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
+    }
+
+    /// На Windows `canonicalize` добавляет к пути `\\?\`, а MSBuild такой путь не понимает.
+    #[test]
+    fn the_real_dotnet_has_a_path_that_msbuild_understands() {
+        if let Some(found) = real_dotnet() {
+            assert!(
+                !found.to_string_lossy().starts_with(r"\\?\"),
+                "{}",
+                found.display()
+            );
+        }
     }
 
     #[test]

@@ -253,10 +253,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-      # На машине 7 ГБ памяти. ILC хватает кучи в 4 ГБ, а без предела он берёт больше и уходит в подкачку.
+      # На машине 7 ГБ памяти, и без предела ILC берёт больше и уходит в подкачку. Движку для .NET 11 нужно почти 4 ГБ кучи: с пределом в 3,6 ГБ
+      # он кончает «Insufficient memory» и кодом 1, с 5,5 ГБ весь процесс занимает до 4,8 ГБ.
       - run: mise exec dotnet -- dotnet run --file scripts/build.cs -- native
         env:
-          DOTNET_GCHeapHardLimit: '0x100000000'
+          DOTNET_GCHeapHardLimit: '0x160000000'
       - name: Программы подписаны и запускаются
         run: |
           set -euo pipefail

@@ -1191,6 +1191,9 @@ const NATIVE: &str = "build engine: native code";
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn only_foreign_tasks_need_the_runtime() {
+    if !common::has_native_code() {
+        return;
+    }
     let bench = Bench::new();
     assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
     let own = bench.same(&["build"]);
@@ -1255,6 +1258,9 @@ fn only_foreign_tasks_need_the_runtime() {
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
+    if !common::has_native_code() {
+        return;
+    }
     let bench = Bench::new();
     assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
     // Воркер наследует переменную от первой команды.

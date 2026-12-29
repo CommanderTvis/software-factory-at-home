@@ -6,8 +6,8 @@ use std::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::{
-    HERE, LOG, Path, Text, note, note_clock, note_connect, note_environment, note_exec, note_found, note_move,
-    note_open, note_stream, thread_directory,
+    HERE, LOG, Path, Text, note, note_clock, note_connect, note_environment, note_exec, note_found,
+    note_move, note_open, note_stream, thread_directory,
 };
 
 pub const PRELOAD: &[u8] = b"LD_PRELOAD=";
@@ -48,9 +48,30 @@ impl Next {
         if known != 0 {
             return known;
         }
-        let found = unsafe { libc::dlsym(libc::RTLD_NEXT, self.0.as_ptr()) } as usize;
+        let mut found = 0;
+        if let Some(version) = version(self.0.to_bytes()) {
+            found = unsafe { libc::dlvsym(libc::RTLD_NEXT, self.0.as_ptr(), version.as_ptr()) }
+                as usize;
+        }
+        if found == 0 {
+            found = unsafe { libc::dlsym(libc::RTLD_NEXT, self.0.as_ptr()) } as usize;
+        }
         self.1.store(found, Ordering::Relaxed);
         found
+    }
+}
+
+/// Функции, которых в glibc две, и нынешняя версия каждой. Без версии `dlsym` с `RTLD_NEXT` до glibc 2.36 находит старую (ошибка 14932),
+/// а та ведёт себя иначе: `realpath` без своего буфера отказывает, и .NET 10 падает при запуске. На arm64 версия у каждой одна.
+fn version(name: &[u8]) -> Option<&'static CStr> {
+    if !cfg!(target_arch = "x86_64") {
+        return None;
+    }
+    match name {
+        b"realpath" => Some(c"GLIBC_2.3"),
+        b"posix_spawn" | b"posix_spawnp" => Some(c"GLIBC_2.15"),
+        b"clock_gettime" => Some(c"GLIBC_2.17"),
+        _ => None,
     }
 }
 

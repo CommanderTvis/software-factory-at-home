@@ -20,6 +20,25 @@ pub fn dist_program() -> PathBuf {
         .join(format!("sfah{EXE_SUFFIX}"))
 }
 
+/// Есть ли в `artifacts/dist` воркер и движок в машинном коде. `SFAH_NATIVE_BUILD=0` собирает без них, и тогда их проверкам нечего проверять.
+/// За тем, чтобы они были там, где должны, следят задачи CI, которые их собирают.
+pub fn has_native_code() -> bool {
+    let workers = Path::new(env!("CARGO_MANIFEST_DIR")).join("artifacts/dist/libexec/sfah/workers");
+    let found = ["10.0.404", "11.0.100"].iter().all(|sdk| {
+        let worker = workers.join(format!("roslyn-{sdk}"));
+        worker
+            .join(format!("sfah-worker-native{EXE_SUFFIX}"))
+            .is_file()
+            && worker
+                .join(format!("engine/{sdk}/MSBuild{EXE_SUFFIX}"))
+                .is_file()
+    });
+    if !found {
+        eprintln!("НЕ ПРОВЕРЕНО: программ в машинном коде в artifacts/dist нет");
+    }
+    found
+}
+
 /// Настоящий путь: на macOS временная папка доступна и через символическую ссылку.
 /// На Windows `canonicalize` добавил бы префикс, который не понимает MSBuild.
 pub fn real(path: &Path) -> PathBuf {

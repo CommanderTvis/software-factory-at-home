@@ -73,17 +73,22 @@ internal static class Build
     /// </summary>
     public static string Dist(bool release)
     {
+        if (release && !KotlinWorker.HasJdk)
+            throw new Refusal("архивы на Windows arm64 не собираются: для них нужен JDK, которого там нет");
         Host.EmptyTrash();
         Host.Run("cargo", ["build", "--release"]);
         var tracer = Tracer();
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
         Kotlin();
-        Maven();
+        if (KotlinWorker.HasJdk)
+            Maven();
+        else
+            Console.WriteLine("на Windows arm64 нет JDK для сборки: воркера Kotlin и загрузчика Gradle в результате не будет, на Windows они и не работают");
         var dist = Host.At("artifacts/dist");
         var machine = !release && Environment.GetEnvironmentVariable("SFAH_PRECOMPILE") != "0";
         var files = new Dictionary<string, string> { [$"bin/sfah{Host.Exe}"] = Host.At($"target/release/sfah{Host.Exe}") };
-        foreach (var worker in sdks.Select(WorkerDirectory).Select(worker => machine ? Precompiled(worker, Precompile.Here) : worker).Append(KotlinDirectory).Append(MavenDirectory))
+        foreach (var worker in sdks.Select(WorkerDirectory).Select(worker => machine ? Precompiled(worker, Precompile.Here) : worker).Append(KotlinDirectory).Concat(KotlinWorker.HasJdk ? [MavenDirectory] : []))
         {
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
