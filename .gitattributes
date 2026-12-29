@@ -1,3 +1,5 @@
+# Git на Windows иначе ставит CRLF, а части файлов попадают в программы и ищутся по строкам: sfah link терял список репозиториев.
+* text=auto eol=lf
 # cmd сбивается на метках в файле с LF, а sh и git apply не понимают CRLF.
 *.cmd text eol=crlf
 *.sh text eol=lf
