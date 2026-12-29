@@ -200,7 +200,9 @@ internal sealed class Neighbour
             var isForeign = origins[path].Any(from => !from.StartsWith(_prefix, StringComparison.Ordinal));
             // Один и тот же файл лежит во многих папках.
             var content = isForeign || clean.ContainsKey(hash) ? null : File.ReadAllBytes(from!);
-            if (content is not null && _move.IsInBinary(content))
+            var isBinary = content is not null && _move.IsInBinary(content);
+            var memory = isBinary && PackageAssets.Is(path) ? PackageAssets.Move(content!, _move) : null;
+            if (isBinary && memory is null)
             {
                 // Память самих задач о прошлой сборке. Без неё они проверят всё заново.
                 Demand(path.EndsWith(".cache", StringComparison.Ordinal), $"{path}: the path of the worktree is inside a binary file");
@@ -212,7 +214,7 @@ internal sealed class Neighbour
             var isFragment = content is not null && CodeFragment.Is(content);
             // Складывают строки только исходники.
             Demand(content is null || isFragment || Path.GetExtension(path).ToLowerInvariant() is not (".cs" or ".vb" or ".fs") || !_move.IsCut(content), $"{path}: the path of the worktree is cut into pieces");
-            var moved = content is null ? null : isFragment ? _move.ReplaceInFragment(content) : Moved(path, content);
+            var moved = memory is not null ? memory : content is null ? null : isFragment ? _move.ReplaceInFragment(content) : Moved(path, content);
             Demand(!isFragment || moved is not null, $"{path}: its strings are written in an unknown way");
             // Память задач о прошлой сборке чужому хешу не поверит и посчитает заново.
             if (content is not null && !path.EndsWith(".cache", StringComparison.Ordinal) && !path.EndsWith(".cache.json", StringComparison.Ordinal))
@@ -257,7 +259,9 @@ internal sealed class Neighbour
         foreach (var path in seen)
         {
             var content = File.ReadAllBytes(path);
-            if (_move.IsInBinary(content))
+            if (_move.IsInBinary(content) && PackageAssets.Is(path) && PackageAssets.Move(content, _move) is { } memory)
+                Write(() => File.WriteAllBytes(_move.Path(path), memory));
+            else if (_move.IsInBinary(content))
                 dropped.Add(_move.Path(path));
             else if (Moved(path, content) is var moved && (moved is not null || !IsHere))
                 Write(() => File.WriteAllBytes(_move.Path(path), moved ?? content));

@@ -652,6 +652,75 @@ fn a_target_with_a_marker_runs_once() {
     assert!(copied("one.data") && !copied("two.data"), "{removed}");
 }
 
+/// Папка пакетов внутри репозитория, как у Hangfire: память задачи о пакетах хранит полные пути. В новом worktree её не оказывалось вовсе.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_new_worktree_with_its_own_packages_gets_the_memory_of_the_package_task() {
+    let bench = Bench::new();
+    let packages = PathBuf::from(std::env::var("HOME").unwrap()).join(".nuget/packages");
+    bench.write(
+        "NuGet.config",
+        &format!(
+            r#"<configuration>
+  <config><add key="globalPackagesFolder" value="packages" /></config>
+  <packageSources><clear /><add key="local" value="{}" /></packageSources>
+</configuration>"#,
+            packages.display()
+        ),
+    );
+    bench.write(".gitignore", "bin/\nobj/\npackages/\n");
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"<ItemGroup><PackageReference Include="xunit.abstractions" Version="2.0.3" /></ItemGroup></Project>"#,
+        ),
+    );
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "packages"]);
+    let build = |front, folder: &Path| {
+        let (code, text) = bench.run(front, folder, &["build", "Core/Core.csproj"]);
+        assert_eq!(code, 0, "{text}");
+    };
+    build(true, &bench.root());
+    let second = common::real(bench.temp.path()).join("a longer second worktree");
+    git(&[
+        "worktree",
+        "add",
+        "-q",
+        "--detach",
+        &second.display().to_string(),
+    ]);
+    build(true, &second);
+    assert!(
+        bench.last().contains("took the outputs of"),
+        "{}",
+        bench.last()
+    );
+    // Перед содержимым стоят подпись, версия и хеш входов.
+    let memory = second.join("Core/obj/Debug/net11.0/Core.assets.cache");
+    let ours = fs::read(&memory).unwrap();
+    fs::remove_file(&memory).unwrap();
+    build(false, &second);
+    let stock = fs::read(&memory).unwrap();
+    let place = second.display().to_string();
+    assert!(String::from_utf8_lossy(&stock).contains(&place));
+    assert_eq!(
+        String::from_utf8_lossy(&ours[40..]),
+        String::from_utf8_lossy(&stock[40..])
+    );
+}
+
 /// Несколько новых worktree сразу, а готового рядом ещё нет: цели выполняются один раз, остальные дожидаются и берут готовое.
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
