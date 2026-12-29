@@ -180,9 +180,10 @@ internal sealed class Helper(string cacheDirectory, string dotnet, string[] argu
 
     private Running Start()
     {
-        // Имя канала на Unix — путь к сокету, и у него есть предел длины. Каталог временных файлов у воркера свой.
-        var name = "sfah-helper-" + Guid.NewGuid().ToString("N")[..12];
-        var pipe = OperatingSystem.IsWindows() ? name : Path.Combine(Path.GetTempPath(), name);
+        // Имя канала на Unix — путь к сокету, и у него есть предел длины. Папку, где он соблюдён, демон уже выбрал для сокета самого воркера.
+        var own = Environment.GetCommandLineArgs() is var words && Array.IndexOf(words, "--pipe") is >= 0 and var at ? words.ElementAtOrDefault(at + 1) : null;
+        var name = "h" + Guid.NewGuid().ToString("N")[..12];
+        var pipe = OperatingSystem.IsWindows() ? "sfah-" + name : Path.Combine(Path.GetDirectoryName(own) ?? Path.GetTempPath(), name + ".sock");
         var start = new ProcessStartInfo(dotnet) { RedirectStandardInput = true };
         foreach (var argument in (string[])["exec", Path.Combine(NativeCode.Home, "sfah-worker-roslyn.dll"), .. arguments])
             start.ArgumentList.Add(argument);

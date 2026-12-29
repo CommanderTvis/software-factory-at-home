@@ -711,7 +711,6 @@ fn has_native_worker() -> bool {
 }
 
 /// Строка `sfah status` о машинном коде: сколько компиляций ушло среде выполнения и почему.
-#[cfg(target_os = "linux")]
 fn native_line(bench: &Bench) -> String {
     let status = bench.sfah(&bench.root, &["status"]).output().unwrap();
     String::from_utf8_lossy(&status.stdout)
