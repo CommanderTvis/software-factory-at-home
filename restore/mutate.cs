@@ -16,12 +16,12 @@ using System.Globalization;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run restore:mutate -- [--steps 600] [--seed 1] [--parallel 4] [--sfah программа] [--planted]", ["--steps", "--seed", "--parallel", "--sfah"], ["--planted"]);
+    var options = new Options(args, "mise run restore:mutate -- [--steps 600] [--seed 1] [--parallel 4] [--sfah программа] [--planted] [--direct]", ["--steps", "--seed", "--parallel", "--sfah"], ["--planted", "--direct"]);
     int Number(string name, int usual) => int.Parse(options[name] ?? $"{usual}", CultureInfo.InvariantCulture);
     var (steps, seed, parallel) = (Number("--steps", 600), Number("--seed", 1), Number("--parallel", 4));
     var program = Path.GetFullPath(options["--sfah"] ?? Host.At("target/release/sfah"));
-    var isTrial = options["--steps"] is not null || options["--seed"] is not null || options["--sfah"] is not null;
-    using var mirror = new Mirror();
+    var isTrial = options["--steps"] is not null || options["--seed"] is not null || options["--sfah"] is not null || options.Has("--direct");
+    using var mirror = options.Has("--direct") ? null : new Mirror();
     using var box = new Box($"mutate-{seed}", mirror);
     box.Clear();
     var feed = Path.Combine(box.Root, "feed");

@@ -19,12 +19,12 @@ using System.Globalization;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run restore:verify -- [--subject имя]... [--parallel 2] [--sfah программа]", ["--subject", "--parallel", "--sfah"]);
+    var options = new Options(args, "mise run restore:verify -- [--subject имя]... [--parallel 2] [--sfah программа] [--direct]", ["--subject", "--parallel", "--sfah"], ["--direct"]);
     var program = Path.GetFullPath(options["--sfah"] ?? Host.At("target/release/sfah"));
     if (!File.Exists(program))
         throw new Refusal($"нет {program}: cargo build --release");
     var subjects = Subject.Chosen(options);
-    using var mirror = new Mirror();
+    using var mirror = options.Has("--direct") ? null : new Mirror();
     var rows = new string[subjects.Length];
     Parallel.For(0, subjects.Length, new ParallelOptions { MaxDegreeOfParallelism = int.Parse(options["--parallel"] ?? "2", CultureInfo.InvariantCulture) }, at =>
     {
@@ -38,14 +38,14 @@ return Host.Script(() =>
         }
         Console.WriteLine(rows[at]);
     });
-    if (options.All("--subject").Length > 0)
+    if (options.All("--subject").Length > 0 || options.Has("--direct"))
         return;
     var file = Host.At("restore/results/corpus.tsv");
     File.WriteAllLines(file, [Check.Header, .. rows]);
     Provenance.Write([file], "mise run restore:verify", subjects.Select(s => (s.Name, $"{s.Url} {s.Commit}")), [("network", "restore/mirror.cs, no limit")], Lab.Code);
 });
 
-internal sealed class Check(Subject subject, Mirror mirror, string program)
+internal sealed class Check(Subject subject, Mirror? mirror, string program)
 {
     public const string Header = "subject\tstock\tengine\treason\tprojects\tfiles\tfiles_different\tpackages\tvaries\tpackage_files\tpackage_files_different\tpackages_only_stock\tbytes_only_stock\tworktree\tworktree_different\tworktree_graph";
 
@@ -105,7 +105,7 @@ internal sealed class Check(Subject subject, Mirror mirror, string program)
         var copy = Path.Combine(box.Root, "worktree");
         Host.Copy(folder, copy, "obj", "bin", ".git");
         File.WriteAllText(Path.Combine(copy, ".git"), "gitdir: elsewhere\n");
-        mirror.Requests();
+        mirror?.Requests();
         var second = box.Engine(program, copy, subject.Solution);
         var fresh = Lab.Outputs(copy);
         var freshCaches = Lab.Caches(copy, fresh.Keys);

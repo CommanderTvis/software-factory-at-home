@@ -73,11 +73,13 @@ internal sealed class Race(Rival rival, Mirror mirror, Cage cage, int runs, List
         {
             // Новая версия не должна остаться в кэше ни от прошлого запуска, ни от этого: кэш каждый раз прежний.
             var kept = Path.Combine(box.Root, "kept");
-            Host.Run("cp", ["-al", Cache, kept]);
+            var copyFlag = OperatingSystem.IsMacOS() ? "-cR" : "-al";
+            box.Clear(kept);
+            Host.Run("cp", [copyFlag, Cache, kept]);
             Series("changed", 300, () =>
             {
                 box.Clear(Cache);
-                Host.Run("cp", ["-al", kept, Cache]);
+                Host.Run("cp", [copyFlag, kept, Cache]);
                 var folder = Fresh("copy", hasLock: true, locked);
                 mirror.Set(0, 0);
                 Install(folder).Require();

@@ -17,11 +17,12 @@ using System.Globalization;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run restore:measure -- [--subject имя]... [--case имя]... [--runs 5] [--sfah программа] [--continue]", ["--subject", "--case", "--runs", "--sfah"], ["--continue"]);
+    var options = new Options(args, "mise run restore:measure -- [--subject имя]... [--case имя]... [--runs 5] [--sfah программа] [--continue] [--engine-only]", ["--subject", "--case", "--runs", "--sfah"], ["--continue", "--engine-only"]);
     var program = Path.GetFullPath(options["--sfah"] ?? Host.At("target/release/sfah"));
     if (!File.Exists(program))
         throw new Refusal($"нет {program}: cargo build --release");
-    var isTrial = options.All("--subject").Length + options.All("--case").Length > 0 || options["--sfah"] is not null;
+    var engineOnly = options.Has("--engine-only");
+    var isTrial = options.All("--subject").Length + options.All("--case").Length > 0 || options["--sfah"] is not null || engineOnly;
     var changes = File.ReadLines(Host.At("restore/changes.tsv")).Skip(1).Select(l => l.Split('\t')).ToDictionary(f => f[0], f => new Change(f[1], f[2], f[3], f[4]));
     var subjects = options.All("--subject").Length > 0 ? Subject.Chosen(options) : [.. Subject.All().Where(s => changes.ContainsKey(s.Name))];
     var runs = int.Parse(options["--runs"] ?? "5", CultureInfo.InvariantCulture);
@@ -34,7 +35,7 @@ return Host.Script(() =>
     using var cage = new Cage();
     var table = new Table();
     foreach (var subject in subjects)
-        parts.Take(subject.Name, table, part => new Meter(subject, changes[subject.Name], mirror, cage, program, runs, part).Run(options.All("--case")));
+        parts.Take(subject.Name, table, part => new Meter(subject, changes[subject.Name], mirror, cage, program, runs, part, engineOnly).Run(options.All("--case")));
     if (isTrial)
         return;
     string[] files = [Host.At("restore/results/runs.tsv"), Host.At("restore/results/phases.tsv")];
@@ -95,7 +96,7 @@ internal sealed class Parts(string? identity, bool isContinued)
     public void Forget() => Directory.Delete(Folder, recursive: true);
 }
 
-internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage cage, string program, int runs, Table table)
+internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage cage, string program, int runs, Table table, bool engineOnly = false)
 {
     public const int Latency = 20;
     public static readonly string Tools = Host.At("artifacts/restore-tools/trace");
@@ -117,7 +118,8 @@ internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage 
         mirror.Set(0, 0);
         // Сначала вся загрузка в зеркало: в замерах оно интернет уже не спрашивает.
         // Узлы MSBuild рождаются здесь и живут до конца, поэтому первый запуск тоже внутри: иначе их время и память остались бы несосчитанными.
-        cage.Measure(() => Stock(folder)).Answer.Require();
+        if (!engineOnly)
+            cage.Measure(() => Stock(folder)).Answer.Require();
         Engine(folder).Require();
         if (Is("unchanged"))
         {
@@ -166,7 +168,8 @@ internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage 
                 Directory.Delete(extra, true);
             mirror.Set(0, 0);
             Engine(folder).Require();
-            Stock(folder).Require();
+            if (!engineOnly)
+                Stock(folder).Require();
             box.Clear(box.Http, Path.Combine(box.Home, "restore/http"));
             mirror.Set(300, Latency);
         });
@@ -177,7 +180,9 @@ internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage 
     {
         Dictionary<string, string>? expected = null;
         var trace = Path.Combine(box.Root, "trace.tsv");
-        string[] tools = hasGraph ? ["stock", "engine-graph", "engine"] : ["stock", "engine"];
+        string[] tools = engineOnly
+            ? (hasGraph ? ["engine-graph", "engine"] : ["engine"])
+            : (hasGraph ? ["stock", "engine-graph", "engine"] : ["stock", "engine"]);
         foreach (var tool in tools)
         {
             // Нулевой запуск не считается: у штатного он с записью событий, у движка — разогрев.
@@ -200,6 +205,8 @@ internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage 
                 {
                     var written = Lab.Outputs(target);
                     if (tool == "stock")
+                        expected = written;
+                    else if (expected is null)
                         expected = written;
                     else if (!isCopy)
                     {

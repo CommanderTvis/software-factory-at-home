@@ -158,7 +158,7 @@ internal static class Lab
 }
 
 /// <summary>Папки одного запуска: пакеты, кэш ответов, память движка. Ничего общего с настоящими папками машины.</summary>
-internal sealed class Box(string name, Mirror mirror) : IDisposable
+internal sealed class Box(string name, Mirror? mirror) : IDisposable
 {
     public string Root { get; } = Path.Combine(Lab.Root, "box", name);
     public string Packages => Path.Combine(Root, "packages");
@@ -171,7 +171,7 @@ internal sealed class Box(string name, Mirror mirror) : IDisposable
         ("NUGET_PLUGINS_CACHE_PATH", Path.Combine(Root, "plugins")), ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("DOTNET_NOLOGO", "1"), ("MSBUILDDISABLENODEREUSE", "1"),
         ("DOTNET_CLI_USE_MSBUILD_SERVER", "0"), ("SFAH_DISABLED", "1"),
         // Их выставляет `dotnet run`, под которым идёт сам скрипт, и они увели бы сборку в его SDK.
-        ("MSBuildSDKsPath", null), ("MSBuildExtensionsPath", null), ("MSBUILD_EXE_PATH", null), ("DOTNET_HOST_PATH", null), ("MSBuildLoadMicrosoftTargetsReadOnly", null), .. mirror.Environment, .. more ?? [],
+        ("MSBuildSDKsPath", null), ("MSBuildExtensionsPath", null), ("MSBUILD_EXE_PATH", null), ("DOTNET_HOST_PATH", null), ("MSBuildLoadMicrosoftTargetsReadOnly", null), .. mirror?.Environment ?? [], .. more ?? [],
     ];
 
     public Answer Stock(string folder, string entry, IEnumerable<string>? arguments = null, IEnumerable<(string, string?)>? environment = null, int seconds = 900) =>

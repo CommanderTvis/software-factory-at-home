@@ -84,21 +84,25 @@ internal static class Pool
         }
     }
 
-    /// <summary>Версии каждого пакета через зеркало: без прошлых веков, но с предварительными.</summary>
-    public static Dictionary<string, string[]> Read(Mirror mirror)
+    /// <summary>Версии каждого пакета через зеркало (или напрямую, если зеркала нет): без прошлых веков, но с предварительными.</summary>
+    public static Dictionary<string, string[]> Read(Mirror? mirror)
     {
-        mirror.Set(0, 0);
-        var environment = mirror.Environment.ToDictionary(e => e.Item1, e => e.Item2);
-        using var handler = new HttpClientHandler { Proxy = new WebProxy(environment["HTTPS_PROXY"]) };
-        // Доверять удостоверяющему центру зеркала, и только ему.
-        var root = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(environment["SSL_CERT_FILE"]!);
-        handler.ServerCertificateCustomValidationCallback = (_, certificate, chain, _) =>
+        using var handler = new HttpClientHandler();
+        if (mirror is not null)
         {
-            chain!.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
-            chain.ChainPolicy.CustomTrustStore.Add(root);
-            chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
-            return chain.Build(certificate!);
-        };
+            mirror.Set(0, 0);
+            var environment = mirror.Environment.ToDictionary(e => e.Item1, e => e.Item2);
+            handler.Proxy = new WebProxy(environment["HTTPS_PROXY"]);
+            // Доверять удостоверяющему центру зеркала, и только ему.
+            var root = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(environment["SSL_CERT_FILE"]!);
+            handler.ServerCertificateCustomValidationCallback = (_, certificate, chain, _) =>
+            {
+                chain!.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.Add(root);
+                chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+                return chain.Build(certificate!);
+            };
+        }
         using var client = new HttpClient(handler);
         return Names.ToDictionary(n => n, n =>
         {

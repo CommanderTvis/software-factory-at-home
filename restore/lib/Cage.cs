@@ -20,12 +20,20 @@ internal sealed class Cage : IDisposable
     /// <summary>Как сосчитаны процессор и память: это пишется в паспорт.</summary>
     public string Accounting => HasGroup
         ? $"cgroup v1, memory limited to {LimitGb} GB, peak includes page cache"
-        : "no cgroup v1 or root on this machine: CPU of the process tree from /proc, peak is the sum of resident memory sampled every 25 ms, no memory limit";
+        : OperatingSystem.IsMacOS()
+            ? "macOS: CPU of the process tree from proc_pid_rusage, peak is the sum of physical footprint sampled every 25 ms, no memory limit"
+            : "no cgroup v1 or root on this machine: CPU of the process tree from /proc, peak is the sum of resident memory sampled every 25 ms, no memory limit";
 
     public string MemoryLimit => HasGroup ? $"{LimitGb}" : "none";
 
     public Cage()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            HasGroup = false;
+            outside.UnionWith(Tree().Keys);
+            return;
+        }
         // Чужой узел MSBuild взял бы работу штатного restore на себя, мимо счёта.
         if (Directory.EnumerateDirectories("/proc").Select(d => Path.Combine(d, "cmdline")).Any(f => Read(f).Contains("/nodemode:", StringComparison.OrdinalIgnoreCase)))
             throw new Refusal("работают узлы MSBuild от другой сборки: dotnet build-server shutdown");
@@ -33,7 +41,7 @@ internal sealed class Cage : IDisposable
         if (!HasGroup)
         {
             if (!OperatingSystem.IsLinux() || Prctl(SetChildSubreaper, 1, 0, 0, 0) != 0)
-                throw new Refusal("для замера нужен Linux: cgroup v1 с root или prctl(PR_SET_CHILD_SUBREAPER)");
+                throw new Refusal("для замера нужен Linux: cgroup v1 с root или prctl(PR_SET_CHILD_SUBREAPER), либо macOS");
             outside.UnionWith(Tree().Keys);
             return;
         }
@@ -117,6 +125,12 @@ internal sealed class Cage : IDisposable
 
     private double TreeCpu()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            var own = MacRusage(Environment.ProcessId);
+            var ticks = own.ChildTicks + Measured().Values.Aggregate(0UL, (sum, entry) => sum + (ulong)entry.Ticks);
+            return ticks * MacTickSeconds;
+        }
         var usage = new long[18];
         if (Getrusage(RusageChildren, usage) != 0)
             throw new Refusal("getrusage не ответил");
@@ -144,7 +158,31 @@ internal sealed class Cage : IDisposable
     }
 
     /// <summary>Все потомки этого процесса: родитель, время в тиках (своё и собранных детей), резидентная память в байтах.</summary>
-    private static Dictionary<int, Entry> Tree()
+    private static Dictionary<int, Entry> Tree() => OperatingSystem.IsMacOS() ? TreeMac() : TreeLinux();
+
+    private static Dictionary<int, Entry> TreeMac()
+    {
+        var all = new Dictionary<int, Entry>();
+        var queue = new Queue<int>([Environment.ProcessId]);
+        var children = new int[1024];
+        while (queue.TryDequeue(out var parent))
+        {
+            var bytes = ProcListChildPids(parent, children, children.Length * sizeof(int));
+            var count = Math.Min(bytes / sizeof(int), children.Length);
+            for (var i = 0; i < count; i++)
+            {
+                var pid = children[i];
+                if (pid <= 0 || pid == Environment.ProcessId || all.ContainsKey(pid))
+                    continue;
+                var info = MacRusage(pid);
+                all[pid] = new(parent, (long)(info.SelfTicks + info.ChildTicks), (long)info.Footprint);
+                queue.Enqueue(pid);
+            }
+        }
+        return all;
+    }
+
+    private static Dictionary<int, Entry> TreeLinux()
     {
         var page = Environment.SystemPageSize;
         var all = new Dictionary<int, Entry>();
@@ -182,6 +220,24 @@ internal sealed class Cage : IDisposable
             Probe.Run("kill", [line], "/", seconds: 10);
     }
 
+    private static (ulong SelfTicks, ulong ChildTicks, ulong Footprint) MacRusage(int pid)
+    {
+        var buffer = new ulong[64];
+        if (ProcPidRusage(pid, 4, buffer) != 0)
+            return (0, 0, 0);
+        // rusage_info_v4: 16 байт uuid (2 ulong), затем поля user(0), system(1), phys_footprint(7), child_user(10), child_system(11).
+        return (buffer[2] + buffer[3], buffer[12] + buffer[13], buffer[9]);
+    }
+
+    private static readonly double MacTickSeconds = OperatingSystem.IsMacOS() ? ReadMacTickSeconds() : 0;
+
+    private static double ReadMacTickSeconds()
+    {
+        var timebase = new uint[2];
+        MachTimebaseInfo(timebase);
+        return Math.Max(timebase[0], 1u) / (double)Math.Max(timebase[1], 1u) / 1e9;
+    }
+
     private const int SetChildSubreaper = 36, RusageChildren = -1, ClockTicks = 2;
 
     [DllImport("libc", EntryPoint = "prctl")]
@@ -193,4 +249,13 @@ internal sealed class Cage : IDisposable
 
     [DllImport("libc", EntryPoint = "sysconf")]
     private static extern long Sysconf(int name);
+
+    [DllImport("libSystem.B.dylib", EntryPoint = "proc_listchildpids")]
+    private static extern int ProcListChildPids(int ppid, [Out] int[] buffer, int buffersize);
+
+    [DllImport("libSystem.B.dylib", EntryPoint = "proc_pid_rusage")]
+    private static extern int ProcPidRusage(int pid, int flavor, [Out] ulong[] buffer);
+
+    [DllImport("libSystem.B.dylib", EntryPoint = "mach_timebase_info")]
+    private static extern int MachTimebaseInfo([Out] uint[] info);
 }
