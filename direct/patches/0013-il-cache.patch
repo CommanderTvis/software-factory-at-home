@@ -1,0 +1,19 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+index e8cdeff1cc62faef6e6c1cfeefb5c8100eca9640..cf77d540c4d90a6fd25a35ee1874ca9273db3475 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+@@ -77,10 +77,13 @@ public abstract class Compilation : ICompilation
+ 
+         private ILCache _methodILCache;
+ 
++        // ILC_DIRECT_GC: без сборок мусора выброшенное не освобождается, а методы встраивают снова и снова.
++        private static readonly int s_methodILCacheLimit = Environment.GetEnvironmentVariable("ILC_DIRECT_GC") is null or "" or "0" ? 1000 : int.MaxValue;
++
+         public virtual MethodIL GetMethodIL(MethodDesc method)
+         {
+             // Flush the cache when it grows too big
+-            if (_methodILCache.Count > 1000)
++            if (_methodILCache.Count > s_methodILCacheLimit)
+                 _methodILCache = new ILCache(_methodILCache.ILProvider);
+ 
+             return _methodILCache.GetOrCreateValue(method).MethodIL;

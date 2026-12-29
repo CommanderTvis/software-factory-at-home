@@ -1,0 +1,13 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+index dddb51e758e218a99da041ba60922ac8d5dfe453..b7d545008774d0816d674481a7980b6c66888409 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+@@ -56,7 +56,7 @@ public class Logger
+             IDictionary<int, bool> warningsAsErrors,
+             bool disableGeneratedCodeHeuristics)
+         {
+-            _logWriter = writer;
++            _logWriter = StableLogWriter.Wrap(writer);
+             IsVerbose = isVerbose;
+             _suppressedWarnings = new HashSet<int>(suppressedWarnings);
+             _isSingleWarn = singleWarn;

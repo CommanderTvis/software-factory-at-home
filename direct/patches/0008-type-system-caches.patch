@@ -1,0 +1,86 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Canon/MethodForInstantiatedType.Canon.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Canon/MethodForInstantiatedType.Canon.cs
+index 2125dd63c19947c23751454d4adbceedf17fe041..fde725e8cdfbdc2efe5c066dc1194964421175c8 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Canon/MethodForInstantiatedType.Canon.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Canon/MethodForInstantiatedType.Canon.cs
+@@ -11,7 +11,16 @@ public override bool IsCanonicalMethod(CanonicalFormKind policy)
+             return OwningType.IsCanonicalSubtype(policy);
+         }
+ 
++        private MethodDesc _specificCanonCache;
++
+         public override MethodDesc GetCanonMethodTarget(CanonicalFormKind kind)
++        {
++            if (kind == CanonicalFormKind.Specific)
++                return _specificCanonCache ??= ComputeCanonMethodTarget(kind);
++            return ComputeCanonMethodTarget(kind);
++        }
++
++        private MethodDesc ComputeCanonMethodTarget(CanonicalFormKind kind)
+         {
+             TypeDesc canonicalizedTypeOfTargetMethod = OwningType.ConvertToCanonForm(kind);
+             if (canonicalizedTypeOfTargetMethod == OwningType)
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Common/InstantiatedType.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Common/InstantiatedType.cs
+index fd0ee365905e00f1b36a3eb358ca98471ac92738..728bf0f9c4affb3cffee6d3c8625a2ce57532d0e 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Common/InstantiatedType.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Common/InstantiatedType.cs
+@@ -152,7 +152,11 @@ public override IEnumerable<MethodDesc> GetMethods()
+             }
+         }
+ 
+-        public override IEnumerable<MethodDesc> GetVirtualMethods()
++        private MethodDesc[] _virtualMethods;
++
++        public override IEnumerable<MethodDesc> GetVirtualMethods() => _virtualMethods ??= new List<MethodDesc>(InstantiateVirtualMethods()).ToArray();
++
++        private IEnumerable<MethodDesc> InstantiateVirtualMethods()
+         {
+             foreach (var typicalMethodDef in _typeDef.GetVirtualMethods())
+             {
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+index d1c4ba9d4e30601325f8cc9d63477297cbb0c0af..253861040026cc056506b10e8390728cf452e135 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+@@ -90,6 +90,8 @@ protected override bool CompareValueToValue(IEntityHandleObject value1, IEntityH
+                     return value1.Handle.Equals(value2.Handle);
+             }
+ 
++            internal IEntityHandleObject Create(EntityHandle handle) => CreateValueFromKey(handle);
++
+             protected override IEntityHandleObject CreateValueFromKey(EntityHandle handle)
+             {
+                 object item;
+@@ -183,7 +185,7 @@ private ModuleDesc ResolveModuleReference(ModuleReferenceHandle handle)
+             return _moduleResolver.ResolveModule(this.Assembly, fileName);
+         }
+ 
+-        private readonly LockFreeReaderHashtable<EntityHandle, IEntityHandleObject> _resolvedTokens;
++        private readonly HandleTable _resolvedTokens;
+         private readonly IModuleResolver _moduleResolver;
+ 
+         internal EcmaModule(TypeSystemContext context, PEReader peReader, MetadataReader metadataReader, IAssemblyDesc containingAssembly, IModuleResolver customModuleResolver)
+@@ -191,7 +193,7 @@ internal EcmaModule(TypeSystemContext context, PEReader peReader, MetadataReader
+         {
+             _peReader = peReader;
+             _metadataReader = metadataReader;
+-            _resolvedTokens = new EcmaObjectLookupHashtable(this);
++            _resolvedTokens = new HandleTable(this, metadataReader);
+             _moduleResolver = customModuleResolver ?? context;
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaType.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaType.cs
+index 0cfdf0104648bb299f1c1708a2672a98277ea400..d6abf69197cd24eb6e28aaebea300a0076bc37be 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaType.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaType.cs
+@@ -297,7 +297,11 @@ public override IEnumerable<EcmaMethod> GetMethods()
+             }
+         }
+ 
+-        public override IEnumerable<EcmaMethod> GetVirtualMethods()
++        private EcmaMethod[] _virtualMethods;
++
++        public override IEnumerable<EcmaMethod> GetVirtualMethods() => _virtualMethods ??= new List<EcmaMethod>(ReadVirtualMethods()).ToArray();
++
++        private IEnumerable<EcmaMethod> ReadVirtualMethods()
+         {
+             MetadataReader reader = _module.MetadataReader;
+             foreach (var handle in _typeDefinition.GetMethods())

@@ -15,6 +15,8 @@ namespace Sfah.Direct
         public void Run()
         {
             SplitEdges();
+            PlainIndexes();
+            NullChecks();
             if (_flagUses.Length < _f.InsCount)
                 _flagUses = new int[_f.InsCount * 2];
             else
@@ -80,6 +82,134 @@ namespace Sfah.Direct
                 _flow.Refresh(_f);
         }
 
+        /// <summary>Адрес вызова, прочитанный только ради него, читает сама инструкция call.</summary>
+        private void TargetInMemory(CallInfo call, int id)
+        {
+            ref Ins l = ref _f.Ins[call.TargetVal];
+            if (l.Op != Op.Load || l.Mem != Mem.I64 || l.Uses != 1 || l.B != 0 || l.Has(InsFlags.Volatile) || l.Block != _f.Ins[id].Block || Leaf(l.A) || l.Imm != (int)l.Imm)
+                return;
+            bool safe = l.Has(InsFlags.NonFaulting);
+            int steps = 0;
+            for (int k = l.Next; k != id; k = _f.Ins[k].Next)
+            {
+                ref Ins m = ref _f.Ins[k];
+                if (k == 0 || ++steps > 16 || m.Op is Op.Store or Op.StoreRef or Op.CopyBlk or Op.ZeroBlk or Op.Call or Op.TlsAddr || Operands.HasEffect(m) && (!safe || m.Op is not (Op.Load or Op.NullCheck or Op.BoundsCheck)))
+                    return;
+            }
+            int old = call.TargetVal;
+            (call.Kind, call.TargetVal, call.TargetDisp) = (CallKind.IndirectMem, l.A, (int)l.Imm);
+            _f.Remove(old);
+        }
+
+        /// <summary>Проверка на null, за которой сразу идёт обращение по тому же адресу, не нужна: упадёт само обращение.</summary>
+        private void NullChecks()
+        {
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0;)
+                {
+                    int next = _f.Ins[id].Next;
+                    if (_f.Ins[id].Op == Op.NullCheck && Covered(id))
+                        _f.Remove(id);
+                    id = next;
+                }
+            }
+        }
+
+        private bool Covered(int check)
+        {
+            int at = _f.Ins[check].A, steps = 0;
+            for (int id = _f.Ins[check].Next; id != 0 && ++steps < 12; id = _f.Ins[id].Next)
+            {
+                ref Ins i = ref _f.Ins[id];
+                if (i.Op is Op.Load or Op.Store && i.A == at && i.B == 0 && i.Imm is >= 0 and < 2048 && !i.Has(InsFlags.Volatile))
+                {
+                    if (i.Op == Op.Load && i.Uses == 0)
+                        return false;
+                    i.Flags &= ~InsFlags.NonFaulting;
+                    return true;
+                }
+                if (Operands.HasEffect(i) || i.Op is Op.Br or Op.Jump or Op.Switch)
+                    return false;
+            }
+            return false;
+        }
+
+        private bool[] _clean = [];
+
+        /// <summary>
+        /// Индекс, посчитанный 32-битной командой, уже дополнен нулями: в адресе он годится без отдельного расширения.
+        /// Части адреса всегда в регистрах, а из кадра 32-битное значение читается тоже 32-битной командой.
+        /// </summary>
+        private void PlainIndexes()
+        {
+            bool found = false;
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0 && !found; id = _f.Ins[id].Next)
+                    found = _f.Ins[id].Op is Op.Load or Op.Store or Op.Lea or Op.StoreRef && _f.Ins[id].B != 0 && _f.Ins[_f.Ins[id].B].Op == Op.Zext32;
+            }
+            if (!found)
+                return;
+            if (_clean.Length < _f.InsCount)
+                _clean = new bool[_f.InsCount * 2];
+            var phis = new List<int>();
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0; id = _f.Ins[id].Next)
+                {
+                    ref Ins i = ref _f.Ins[id];
+                    _clean[id] = i.Ty == Ty.I32 && i.Op switch
+                    {
+                        Op.Const => i.Imm >= 0,
+                        Op.Load or Op.Add or Op.Sub or Op.Mul or Op.And or Op.Or or Op.Xor or Op.Shl or Op.Shr or Op.Sar or Op.Neg or Op.Not or Op.Zext8 or Op.Zext16 or Op.Phi => true,
+                        _ => false,
+                    };
+                    if (i.Op == Op.Phi && _clean[id])
+                        phis.Add(id);
+                }
+            }
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach (int id in phis)
+                {
+                    if (!_clean[id])
+                        continue;
+                    foreach (int arg in _f.Phi(id))
+                    {
+                        if (!_clean[arg])
+                        {
+                            _clean[id] = false;
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0; id = _f.Ins[id].Next)
+                {
+                    ref Ins i = ref _f.Ins[id];
+                    if (i.Op is not (Op.Load or Op.Store or Op.Lea or Op.StoreRef) || i.B == 0)
+                        continue;
+                    ref Ins wide = ref _f.Ins[i.B];
+                    int narrow = wide.A;
+                    if (wide.Op != Op.Zext32 || !_clean[narrow] || _f.Ins[narrow].Op == Op.Const)
+                        continue;
+                    int old = i.B;
+                    i.B = narrow;
+                    if (wide.Uses == ushort.MaxValue)
+                        continue;
+                    if (--wide.Uses == 0)
+                        _f.Remove(old);
+                    else if (_f.Ins[narrow].Uses < ushort.MaxValue)
+                        _f.Ins[narrow].Uses++;
+                }
+            }
+        }
+
         private int Clone(int id, int before)
         {
             Ins copy = _f.Ins[id];
@@ -116,9 +246,16 @@ namespace Sfah.Direct
         {
             int a = _f.Ins[id].A, b = _f.Ins[id].B;
             if (Leaf(a) && !(_f.Ins[a].Op == Op.LclAddr || (_f.Ins[a].Op == Op.SymAddr && b == 0)))
-                _f.Ins[id].A = Clone(a, user);
+            {
+                // Не одним выражением: Clone может переложить Ins в новый массив, и запись осталась бы в старом.
+                int copy = Clone(a, user);
+                _f.Ins[id].A = copy;
+            }
             if (Leaf(b))
-                _f.Ins[id].B = Clone(b, user);
+            {
+                int copy = Clone(b, user);
+                _f.Ins[id].B = copy;
+            }
         }
 
         private void Lower(int id)
@@ -266,7 +403,8 @@ namespace Sfah.Direct
                 case Op.Switch:
                 {
                     int wide = _f.NewIns(Op.Zext32, Ty.I64);
-                    _f.Ins[wide].A = InReg(_f.Ins[id].A, id);
+                    int from = InReg(_f.Ins[id].A, id);
+                    _f.Ins[wide].A = from;
                     _f.Ins[wide].Uses = 1;
                     _f.InsertBefore(id, wide);
                     _f.Ins[id].A = wide;
@@ -288,6 +426,8 @@ namespace Sfah.Direct
                 case Op.Call:
                 {
                     var call = (CallInfo)i.Sym;
+                    if (call.Kind == CallKind.Indirect)
+                        TargetInMemory(call, id);
                     if (Leaf(call.TargetVal) && call.Kind == CallKind.IndirectMem)
                         call.TargetVal = Clone(call.TargetVal, id);
                     return;
@@ -328,7 +468,11 @@ namespace Sfah.Direct
                 else if (i.Uses == 1)
                 {
                     if (constant)
-                        FoldLoad(x, id, _f.Ins[y].Imm);
+                    {
+                        // Однобайтовая инструкция приняла бы 0x80 и выше за отрицательное. Оба числа неотрицательны, поэтому сравнение без знака даёт то же.
+                        if (FoldLoad(x, id, _f.Ins[y].Imm) && _f.Ins[x].Mem == Mem.U8)
+                            _f.Ins[id].Sub = (byte)_f.Ins[id].Cond.Unsigned();
+                    }
                     else if (!FoldLoad(y, id) && FoldLoad(x, id))
                     {
                         i = ref _f.Ins[id];

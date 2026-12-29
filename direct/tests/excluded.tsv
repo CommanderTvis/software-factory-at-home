@@ -41,3 +41,72 @@ Regressions/coreclr/0099/AboveStackLimit.csproj	all	печатает текущ�
 Regressions/coreclr/GitHub_45929/test45929.csproj	all	печатает текущее время
 Regressions/coreclr/GitHub_135234/test135234.csproj	all	печатает рост рабочего набора, а он в каждом запуске свой
 JIT/opt/ObjectStackAllocation/ObjectStackAllocationTests.csproj	all	проверяет не поведение, а оптимизацию RyuJIT: объект размещён на стеке, выделений в куче ноль. Прямой генератор выделяет в куче
+JIT/Regression/CLR-x86-JIT/V1.1-M1-Beta1/b143840/b143840.ilproj	all	его потоки печатают и после конца теста, в вывод следующих
+JIT/Regression/Regression_PdbOnly_ro.csproj: b08046cs.ExternalException.TestEntryPoint	all	его потоки печатают и после конца теста, в вывод следующих
+JIT/Regression/CLR-x86-JIT/V1.2-Beta1/b103058/b103058.csproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Regression/CLR-x86-JIT/V1.2-M02/b115932/b115932a.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Regression/CLR-x86-JIT/V1.2-M02/b115932/b115932b.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Regression/CLR-x86-JIT/V2.0-RTM/b471305/b471305.ilproj	all	печатает адреса, а они в каждом запуске свои
+JIT/Regression/Regression_PdbOnly_r_3.csproj: ShowLocallocAlignment.App.TestEntryPoint	all	печатает адреса, а они в каждом запуске свои
+JIT/Regression/JitBlue/Runtime_4781/Runtime_4781_1.csproj	all	его объекты печатают из финализатора, когда придётся, в вывод следующих тестов
+JIT/Regression/Regression_PdbOnly_r_3.csproj: DevDiv2_8863.Program.TestEntryPoint	all	его объекты печатают из финализатора, когда придётся, в вывод следующих тестов
+JIT/Regression/VS-ia64-JIT/M00/b113493/b113493.csproj	all	его потоки печатают и после конца теста, в вывод следующих
+JIT/Regression/Regression_NoOptimize_r_1.csproj: Repro.Program.TestEntryPoint	all	порядок строк зависит от потоков
+JIT/Regression/Regression_PdbOnly_r_1.csproj: b13647.Bug.TestEntryPoint	all	печатает время или число шагов за время
+JIT/Regression/Regression_PdbOnly_r_2.csproj: b59297.PerfNotIf.TestEntryPoint	all	печатает время или число шагов за время
+JIT/Regression/Regression_d.csproj: b425314.Mutate.TestEntryPoint	all	печатает время или число шагов за время
+JIT/Regression/Regression_o_1.csproj: GitHub_19438.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/Regression/Regression_o_2.csproj: Runtime_40444.Runtime_40444.TestEntryPoint	all	печатает время или число шагов за время
+JIT/Regression/VS-ia64-JIT/V1.2-M02/b14364/b14364.ilproj	all	печатает время или число шагов за время
+JIT/Regression/Regression_PdbOnly_r_3.csproj: b539509.App.TestEntryPoint	all	RyuJIT переставляет два исключения: выход за границы массива раньше неудачного приведения, спецификация требует наоборот
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_add.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_and.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_div.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_mod.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_mul.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_or.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_shl.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_shr.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_sub.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/opt/cse/VolatileTest.csproj: JIT.jit64.opt.cse.VolatileTest_op_xor.Program.TestEntryPoint	all	печатает время или число шагов за время
+JIT/jit64/regress/vsw/539509/test1_539509.csproj: App.TestEntryPoint	all	RyuJIT переставляет два исключения: выход за границы массива раньше неудачного приведения, спецификация требует наоборот
+JIT/jit64/regress/vsw/373472/test_373472.csproj: StrideTest.TestEntryPoint	all	печатает финализатор, а когда он сработает, не определено
+JIT/jit64/regress/vsw/373472/test_il.ilproj: StrideTest.Main	all	печатает финализатор, а когда он сработает, не определено
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx2.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx512.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx512_VectorT512.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx_NoAvx2.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx2_VectorT512.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Baseline.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx512_NoAvx512.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx2_NoAvx2.csproj: Program.Main	all	печатает размер исполняемого файла
+nativeaot/SmokeTests/HardwareIntrinsics/X64Avx2_VectorT128.csproj: Program.Main	all	печатает размер исполняемого файла
+baseservices/exceptions/regressions/V1/SEH/VJ/ExternalException.csproj: ExternalException.TestEntryPoint	all	порядок строк двух потоков не определён
+baseservices/exceptions/regressions/V1/SEH/VJ/HandlerException.csproj: HandlerException.TestEntryPoint	all	порядок строк двух потоков не определён
+baseservices/exceptions/regressions/V1/SEH/VJ/MultipleException.csproj: MultipleException.TestEntryPoint	all	порядок строк двух потоков не определён
+baseservices/exceptions/regressions/V1/SEH/VJ/NestedException.csproj: NestedException.TestEntryPoint	all	порядок строк двух потоков не определён
+whole-trimmingbehaviors	all	в стеке нет встроенного метода NativeLibrary.GetSymbol
+baseservices/exceptions/StackTracePreserve/StackTracePreserveTests.csproj: InactiveForeignException.TestEntryPoint	all	ищет в стеке метод, который вправе быть встроенным
+baseservices/exceptions/regressions/V1/SEH/VJ/RecursiveException.csproj: RecursiveException.TestEntryPoint	all	порядок строк двух потоков не определён
+baseservices/exceptions/regressions/V1/SEH/VJ/UserExceptionThread.csproj: UserExceptionThread.TestEntryPoint	all	порядок строк двух потоков не определён
+baseservices/threading/generics/threadstart/GThread23_threadstart.csproj: Test_thread23.TestEntryPoint	all	печатает финализатор, а когда он сработает, не определено
+baseservices/threading/regressions/beta2/437017.csproj: Test.TestEntryPoint	all	печатает из многих потоков без порядка
+baseservices/threading/regressions/beta2/437044.csproj: Test.TestEntryPoint	all	печатает из многих потоков без порядка
+baseservices/threading/threadstatic/threadstatic07.csproj: Sensor.TestEntryPoint	all	печатает из многих потоков без порядка
+Loader/classloader/TypeInitialization/CircularCctors/CircularCctorThreeThreads03.csproj: Test_CircularCctorThreeThreads03.TestEntryPoint	all	порядок строк трёх потоков не определён
+baseservices/threading/threadpool/unregister/regression_749068.csproj: Prog.Program.TestEntryPoint	all	печатает из потока пула и число миллисекунд
+baseservices/finalization/Finalizer.csproj: Test.TestEntryPoint	all	финализаторы печатают посреди следующих тестов, когда случится сборка мусора
+GC/API/GC/GetGCMemoryInfo.csproj: Test_GetGCMemoryInfo.TestEntryPoint	all	печатает номер сборки мусора и занятую память с точностью до байта
+GC/Scenarios/StringCreator/stringcreator.csproj: DefaultNamespace.StringCreator.Main	all	печатает занятую память с точностью до байта
+GC/Scenarios/BinTree/thdtreegrowingobj.csproj: DefaultNamespace.ThdTreeGrowingObj.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/BinTree/thdtreelivingobj.csproj: DefaultNamespace.ThdTreeLivingObj.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/arrcpy.csproj: DefaultNamespace.ArrCpy.TestEntryPoint	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/gcvariant2.csproj: DefaultNamespace.GCVariant2.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/gcvariant3.csproj: DefaultNamespace.GCVariant3.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/gcvariant4.csproj: DefaultNamespace.GCVariant4.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/simpvariant.csproj: DefaultNamespace.SimpObject.TestEntryPoint	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/Boxing/variantlinklist.csproj: DefaultNamespace.VariantLinkList.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/DoublinkList/dlbigleak.csproj: DoubLink.DLBigLeak.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/WeakReference/weakreffinal.csproj: DefaultNamespace.Test.Main	all	два потока печатают занятую память и ход работы, порядок и числа случайны
+GC/Scenarios/muldimjagary/muldimjagary.csproj: DefaultNamespace.MulDimJagAry.TestEntryPoint	all	два потока печатают занятую память и ход работы, порядок и числа случайны

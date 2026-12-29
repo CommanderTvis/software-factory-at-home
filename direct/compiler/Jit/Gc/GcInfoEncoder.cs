@@ -279,6 +279,74 @@ namespace Sfah.Direct
             _changeCount++;
         }
 
+        /// <summary>Всё, что передано после Reset, как есть. Вызывается до Finish: он сортирует перемены на месте.</summary>
+        public void Describe(System.Text.Json.Utf8JsonWriter w)
+        {
+            if (FrameRegister >= 0)
+                w.WriteNumber("frameRegister", FrameRegister);
+            if (ReversePInvokeSlot != NoSlot)
+                w.WriteNumber("reversePInvokeSlot", ReversePInvokeSlot);
+            w.WriteBoolean("onlyLeaf", ReportOnlyLeaf);
+            w.WriteStartArray("slots");
+            for (int k = 0; k < _slotCount; k++)
+            {
+                ref Slot slot = ref _slots[k];
+                w.WriteStartObject();
+                if ((slot.Flags & IsRegister) != 0)
+                {
+                    w.WriteNumber("reg", slot.Place);
+                }
+                else
+                {
+                    w.WriteNumber("offset", slot.Place);
+                    w.WriteString("base", ((GcStackBase)slot.Base).ToString());
+                }
+                if ((slot.Flags & (byte)GcSlotFlags.Interior) != 0)
+                    w.WriteBoolean("interior", true);
+                if ((slot.Flags & (byte)GcSlotFlags.Pinned) != 0)
+                    w.WriteBoolean("pinned", true);
+                if ((slot.Flags & (byte)GcSlotFlags.Untracked) != 0)
+                    w.WriteBoolean("untracked", true);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("safePoints");
+            for (int k = 0; k < _siteCount; k++)
+            {
+                ref Site site = ref _sites[k];
+                w.WriteStartObject();
+                w.WriteNumber("at", site.Offset);
+                w.WriteStartArray("live");
+                for (int n = 0; n < site.Words * 64; n++)
+                {
+                    if ((_live[site.Start + (n >> 6)] >> (n & 63) & 1) != 0)
+                        w.WriteNumberValue(n);
+                }
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("ranges");
+            for (int k = 0; k < _rangeCount; k++)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("from", _ranges[k].Start);
+                w.WriteNumber("to", _ranges[k].Stop);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("changes");
+            for (int k = 0; k < _changeCount; k++)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("at", (int)(_changeKeys[k] >> 32));
+                w.WriteNumber("slot", (int)_changeKeys[k]);
+                w.WriteBoolean("live", (_changeValues[k] & 1) != 0);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+
         /// <summary>Готовая запись; действительна до следующего Reset.</summary>
         public ReadOnlySpan<byte> Finish()
         {

@@ -1,0 +1,35 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/SortableDependencyNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/SortableDependencyNode.cs
+index b146e3509eda89daa0d337cbfc4efd9557b62df6..3d06c2b5f8732f6f28d7b573d29af717bc514fe7 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/SortableDependencyNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/SortableDependencyNode.cs
+@@ -136,7 +136,7 @@ public int Compare(EmbeddedObjectNode x, EmbeddedObjectNode y)
+         /// for emission into the binary, so any EmbeddedObjectNode or DependencyNodeCore objects are
+         /// skipped for efficiency.
+         /// </summary>
+-        public class ObjectNodeComparer : IComparer<DependencyNodeCore<NodeFactory>>
++        public class ObjectNodeComparer : IGroupingComparer<DependencyNodeCore<NodeFactory>>
+         {
+             private CompilerComparer _comparer;
+ 
+@@ -145,6 +145,21 @@ public ObjectNodeComparer(CompilerComparer comparer)
+                 _comparer = comparer;
+             }
+ 
++            // The same order as Compare, split into the part that is cheap to compare and the rest
++            public bool TryGetGroup(DependencyNodeCore<NodeFactory> node, out (int, int, int) group)
++            {
++                if (node is not ObjectNode objectNode)
++                {
++                    group = default;
++                    return false;
++                }
++                group = (objectNode.Phase, objectNode.CustomSort, objectNode.ClassCode);
++                return true;
++            }
++
++            public int CompareInGroup(DependencyNodeCore<NodeFactory> x, DependencyNodeCore<NodeFactory> y)
++                => x == y ? 0 : ((ObjectNode)x).CompareToImpl((ObjectNode)y, _comparer);
++
+             public int Compare(DependencyNodeCore<NodeFactory> x1, DependencyNodeCore<NodeFactory> y1)
+             {
+                 ObjectNode x = x1 as ObjectNode;

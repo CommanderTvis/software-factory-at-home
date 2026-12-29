@@ -66,7 +66,7 @@ namespace Sfah.Direct
                     return !i.Has(InsFlags.NonFaulting);
                 case Op.Call:
                     var call = (CallInfo)i.Sym;
-                    return !call.Pure && !call.NoSideEffects || call.Init;
+                    return !call.Pure && !call.NoSideEffects || call.Init || call.Jump;
                 default:
                     return IsTerminator(i.Op);
             }

@@ -22,6 +22,9 @@ namespace Sfah.Direct
         // Нумерация DWARF: rax, rdx, rcx, rbx, rsi, rdi, rbp, rsp; дальше по порядку
         private static ReadOnlySpan<byte> DwarfNumbers => [0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15];
 
+        /// <summary>Номер регистра процессора по номеру DWARF.</summary>
+        public static int FromDwarf(int number) => DwarfNumbers.IndexOf((byte)number);
+
         private byte[] _bytes = new byte[32 * CodeSize];
         private int _length;
         private int _last;

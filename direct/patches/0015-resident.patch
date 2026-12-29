@@ -1,0 +1,834 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs b/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
+index 18bd95a227087ae1d88655a75993c6a8827fd467..bee4c97cb94e0d6f01dc7a51f28aaf62671077bc 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs
+@@ -182,17 +182,36 @@ public static unsafe PEReader OpenPEFile(string filePath, out MemoryMappedViewAc
+             }
+         }
+ 
++        // The resident compiler compares the new assembly with the previous one, and csc would overwrite a file mapped into memory.
++        private static unsafe PEReader OpenCopy(string filePath)
++        {
++            byte[] bytes = File.ReadAllBytes(filePath);
++            byte* copy = (byte*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)Math.Max(bytes.Length, 1));
++            bytes.CopyTo(new Span<byte>(copy, bytes.Length));
++            return new PEReader(copy, bytes.Length);
++        }
++
++        /// <summary>A new version of an already loaded assembly, see <see cref="EcmaModule.OpenVersion"/>.</summary>
++        public EcmaModule OpenVersion(EcmaModule module, string filePath)
++        {
++            filePath = Path.GetFullPath(filePath);
++            PEReader peReader = OpenCopy(filePath);
++            return module.OpenVersion(peReader, PortablePdbSymbolReader.TryOpenEmbedded(peReader, GetMetadataStringDecoder()) ?? OpenAssociatedSymbolFile(filePath, peReader, copy: true));
++        }
++
+         private EcmaModule AddModule(string filePath, string expectedSimpleName, bool useForBinding, ModuleData oldModuleData = null, bool throwOnFailureToLoad = true)
+         {
+             PEReader peReader = null;
+             MemoryMappedViewAccessor mappedViewAccessor = null;
+             PdbSymbolReader pdbReader = null;
++            bool tracked = false;
+             try
+             {
+                 if (oldModuleData == null)
+                 {
+                     filePath = Path.GetFullPath(filePath);
+-                    peReader = OpenPEFile(filePath, out mappedViewAccessor);
++                    tracked = ResidentFiles.Opening(filePath);
++                    peReader = tracked ? OpenCopy(filePath) : OpenPEFile(filePath, out mappedViewAccessor);
+ 
+                     try
+                     {
+@@ -205,7 +224,7 @@ private EcmaModule AddModule(string filePath, string expectedSimpleName, bool us
+ #endif
+ 
+                         pdbReader = PortablePdbSymbolReader.TryOpenEmbedded(peReader, GetMetadataStringDecoder())
+-                                    ?? OpenAssociatedSymbolFile(filePath, peReader);
++                                    ?? OpenAssociatedSymbolFile(filePath, peReader, tracked);
+                     }
+                     catch (BadImageFormatException ex)
+                     {
+@@ -226,6 +245,7 @@ private EcmaModule AddModule(string filePath, string expectedSimpleName, bool us
+                 }
+ 
+                 EcmaModule module = EcmaModule.Create(this, peReader, containingAssembly: null, pdbReader);
++                module.IsTracked = tracked;
+ 
+                 MetadataReader metadataReader = module.MetadataReader;
+                 string simpleName = metadataReader.GetString(metadataReader.GetAssemblyDefinition().Name);
+@@ -329,7 +349,7 @@ public MetadataStringDecoder GetMetadataStringDecoder()
+         // Symbols
+         //
+ 
+-        private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peReader)
++        private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peReader, bool copy)
+         {
+             string pdbFileName = null;
+             BlobContentId pdbContentId = default;
+@@ -355,9 +375,15 @@ private PdbSymbolReader OpenAssociatedSymbolFile(string peFilePath, PEReader peR
+                 break;
+             }
+ 
++            if (copy)
++                ResidentFiles.OpeningSymbols(peFilePath, pdbFileName ?? Path.ChangeExtension(peFilePath, ".pdb"));
++
+             if (pdbFileName == null)
+                 return null;
+ 
++            if (copy)
++                return PortablePdbSymbolReader.TryOpenCopy(pdbFileName, GetMetadataStringDecoder(), pdbContentId);
++
+             // Try to open the symbol file as portable pdb first
+             PdbSymbolReader reader = PortablePdbSymbolReader.TryOpen(pdbFileName, GetMetadataStringDecoder(), pdbContentId);
+             // Fallback to the diasymreader for non-portable pdbs
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+index 35ac6afaf1b62ad16353bd484cbbc7bd334ddbeb..3193edd8d05c946a7e80648f6a0ad1ff65dda8e1 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+@@ -88,6 +88,9 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+             for (int i = firstNode; i < markedNodes.Count; i++)
+             {
+                 DependencyNodeCore<NodeFactory> entry = markedNodes[i];
++#if !READYTORUN
++                int firstDependency = dynamicDependencies.Count;
++#endif
+ 
+ #if !READYTORUN
+                 // This method is often called with a long list of ScannedMethodNode
+@@ -259,6 +262,14 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+                     }
+                     while (currentType != null);
+                 }
++
++                // The resident compiler needs the cause of every dependency.
++                for (int d = firstDependency; Resident.Enabled && d < dynamicDependencies.Count; d++)
++                {
++                    if (dynamicDependencies[d].OtherReasonNode is not null)
++                        Resident.Unsupported = "условная динамическая зависимость";
++                    dynamicDependencies[d] = new CombinedDependencyListEntry(dynamicDependencies[d].Node, entry, dynamicDependencies[d].Reason);
++                }
+ #endif
+             }
+ 
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+index 230411a3571d634e1e77d55549f2f09c630da9c9..f368a81c20aafbaa4d7782e18c1cb7defe617f18 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+@@ -47,9 +47,15 @@ private sealed class CycleInfoHashtable : LockFreeReaderHashtable<EcmaModule, Mo
+             protected override int GetKeyHashCode(EcmaModule key) => key.GetHashCode();
+             protected override int GetValueHashCode(ModuleCycleInfo value) => value.Module.GetHashCode();
+ 
++            /// <summary>Resident compiler: do the new method bodies have the same cycles.</summary>
++            public bool IsUpToDate(EcmaModule module)
++                => !TryGetValue(module, out ModuleCycleInfo known) || new HashSet<TypeSystemEntity>(CreateValueFromKey(module).EntitiesInCycles).SetEquals(known.EntitiesInCycles);
++
+             protected override ModuleCycleInfo CreateValueFromKey(EcmaModule key)
+             {
++                object reader = Resident.Enter(Resident.GenericCycles);
+                 GraphBuilder gb = new GraphBuilder(key);
++                Resident.Leave(reader);
+                 Graph<EcmaGenericParameter> graph = gb.Graph;
+ 
+                 var formalsNeedingLazyGenerics = graph.ComputeVerticesInvolvedInAFlaggedCycle();
+@@ -158,6 +164,8 @@ private bool CouldBeDeep(TypeDesc type, ref int instantiations, int depth)
+                 return AnyCouldBeDeep(type.Instantiation, ref instantiations, depth + 1);
+             }
+ 
++            public bool IsUpToDate(EcmaModule module) => _hashtable.IsUpToDate(module);
++
+             private bool IsDeepPossiblyCyclicInstantiation(TypeSystemEntity entity)
+             {
+                 if (entity is TypeDesc type)
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+index d986e238ad394301f65af1eef5a666b80723c31b..515e4520c15ce7416d6c48b3286c3b1d51333321 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+@@ -5,6 +5,8 @@
+ 
+ using ILCompiler.DependencyAnalysis;
+ 
++using Internal.TypeSystem;
++
+ using Debug = System.Diagnostics.Debug;
+ 
+ namespace ILCompiler
+@@ -19,6 +21,12 @@ public interface IObjectDataDeduplicator
+         /// Called iteratively until the overall mapping converges.
+         /// </summary>
+         void DeduplicatePass(NodeFactory factory, Dictionary<ISymbolNode, ISymbolNode> previousSymbolRemapping, Dictionary<ISymbolNode, ISymbolNode> symbolRemapping);
++
++        /// <summary>Resident compiler: bodies changed, whatever is known about them is out of date.</summary>
++        void Forget() { }
++
++        /// <summary>Resident compiler: can the body of this method take part in the remapping.</summary>
++        bool MayFold(MethodDesc method) => true;
+     }
+ 
+     public sealed class ObjectDataInterner
+@@ -57,6 +65,30 @@ private void EnsureMap(NodeFactory factory)
+             _symbolRemapping = symbolRemapping;
+         }
+ 
++        internal bool MayFold(MethodDesc method)
++        {
++            foreach (IObjectDataDeduplicator deduplicator in _deduplicators ?? [])
++            {
++                if (deduplicator.MayFold(method))
++                    return true;
++            }
++            return false;
++        }
++
++        /// <summary>Resident compiler: the code changed, but the set of equal bodies has to stay the same.</summary>
++        internal void Refresh(NodeFactory factory)
++        {
++            if (_deduplicators == null)
++                return;
++            Dictionary<ISymbolNode, ISymbolNode> before = _symbolRemapping;
++            _symbolRemapping = null;
++            foreach (IObjectDataDeduplicator deduplicator in _deduplicators)
++                deduplicator.Forget();
++            EnsureMap(factory);
++            if (!MappingsEqual(before, _symbolRemapping))
++                throw new FullBuildRequiredException("изменился набор методов с одинаковым кодом");
++        }
++
+         private static bool MappingsEqual(Dictionary<ISymbolNode, ISymbolNode> a, Dictionary<ISymbolNode, ISymbolNode> b)
+         {
+             if (a is null)
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
+index 30d0d180b9ec7ba3e4a1651f0b0b6f28d4a05641..e2d0de672c84bfbfe9f3f76e5f71f5a78b9a5e9b 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.Symbols.cs
+@@ -9,15 +9,14 @@ namespace Internal.TypeSystem.Ecma
+     // Pluggable file that adds PDB handling functionality to EcmaModule
+     public partial class EcmaModule
+     {
+-        public PdbSymbolReader PdbReader
+-        {
+-            get;
+-        }
++        private readonly PdbSymbolReader _pdbReader;
++
++        public PdbSymbolReader PdbReader => Latest._pdbReader;
+ 
+         internal EcmaModule(TypeSystemContext context, PEReader peReader, MetadataReader metadataReader, IAssemblyDesc containingAssembly, PdbSymbolReader pdbReader, IModuleResolver customModuleResolver)
+             : this(context, peReader, metadataReader, containingAssembly, customModuleResolver)
+         {
+-            PdbReader = pdbReader;
++            _pdbReader = pdbReader;
+         }
+ 
+         public static EcmaModule Create(TypeSystemContext context, PEReader peReader, IAssemblyDesc containingAssembly, PdbSymbolReader pdbReader, IModuleResolver customModuleResolver = null)
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+index 253861040026cc056506b10e8390728cf452e135..988fa4fc5a7b8227b25dcf2c4f29782c9e69eb70 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs
+@@ -94,6 +94,9 @@ protected override bool CompareValueToValue(IEntityHandleObject value1, IEntityH
+ 
+             protected override IEntityHandleObject CreateValueFromKey(EntityHandle handle)
+             {
++                if (_module.FromOriginal(handle) is { } original)
++                    return original;
++
+                 object item;
+                 switch (handle.Kind)
+                 {
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
+index 36752e1ae968bac2dc267628f96f978081db687f..529fce3a978bd43bfee567a4967a911aa4ffe131 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs
+@@ -79,6 +79,18 @@ public static PdbSymbolReader TryOpen(string pdbFilename, MetadataStringDecoder
+             return new PortablePdbSymbolReader(reader, mappedViewAccessor);
+         }
+ 
++        /// <summary>Reads the whole file into memory: the resident compiler needs the previous version, and the file on disk gets overwritten.</summary>
++        public static unsafe PdbSymbolReader TryOpenCopy(string pdbFilename, MetadataStringDecoder stringDecoder, BlobContentId expectedContentId)
++        {
++            byte[] bytes = File.ReadAllBytes(pdbFilename);
++            if (bytes.Length < 4 || bytes[0] != 'B' || bytes[1] != 'S' || bytes[2] != 'J' || bytes[3] != 'B')
++                return null;
++            byte* copy = (byte*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)bytes.Length);
++            bytes.CopyTo(new Span<byte>(copy, bytes.Length));
++            var reader = new MetadataReader(copy, bytes.Length, MetadataReaderOptions.Default, stringDecoder);
++            return new BlobContentId(reader.DebugMetadataHeader.Id) == expectedContentId ? new PortablePdbSymbolReader(reader, null) : null;
++        }
++
+         public static PdbSymbolReader TryOpenEmbedded(PEReader peReader, MetadataStringDecoder stringDecoder)
+         {
+             foreach (DebugDirectoryEntry debugEntry in peReader.SafeReadDebugDirectory())
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
+index f910a24ba94f43c35fbedec50c0dacfb10677edf..31c4cf1d323cfa2f0e88ea5f4dc6698e6aae1eea 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/IL/EcmaMethodIL.cs
+@@ -25,16 +25,19 @@ public sealed partial class EcmaMethodIL : MethodIL
+ 
+         public static EcmaMethodIL Create(EcmaMethod method)
+         {
+-            var rva = method.MetadataReader.GetMethodDefinition(method.Handle).RelativeVirtualAddress;
++            EcmaModule module = method.Module.Latest;
++            var rva = module.MetadataReader.GetMethodDefinition(method.Handle).RelativeVirtualAddress;
+             if (rva == 0)
+                 return null;
+-            return new EcmaMethodIL(method, rva);
++            if (method.Module.IsTracked)
++                Reading?.Invoke(method);
++            return new EcmaMethodIL(method, module, rva);
+         }
+ 
+-        private EcmaMethodIL(EcmaMethod method, int rva)
++        private EcmaMethodIL(EcmaMethod method, EcmaModule module, int rva)
+         {
+             _method = method;
+-            _module = method.Module;
++            _module = module;
+             _methodBody = _module.PEReader.GetMethodBody(rva);
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+index cf77d540c4d90a6fd25a35ee1874ca9273db3475..bfcecf49fefa26b4365710805c3310927a43364d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+@@ -86,9 +86,23 @@ public virtual MethodIL GetMethodIL(MethodDesc method)
+             if (_methodILCache.Count > s_methodILCacheLimit)
+                 _methodILCache = new ILCache(_methodILCache.ILProvider);
+ 
+-            return _methodILCache.GetOrCreateValue(method).MethodIL;
++            ILCache.MethodILData data = _methodILCache.GetOrCreateValue(method);
++            if (Resident.Enabled)
++                Resident.Repeat(data.Reads);
++            return data.MethodIL;
+         }
+ 
++        internal DependencyAnalyzerBase<NodeFactory> Graph => _dependencyGraph;
++
++        /// <summary>Resident compiler: method bodies changed, read them again.</summary>
++        public virtual void ForgetMethodIL() => _methodILCache = new ILCache(_methodILCache.ILProvider);
++
++        /// <summary>Resident compiler: the lines of a method moved, its code is the same.</summary>
++        public virtual void RefreshDebugInfo(DependencyNodeCore<NodeFactory> node) => throw new NotSupportedException();
++
++        /// <summary>Writes the output from the graph that is already built.</summary>
++        public virtual void WriteOutput(string outputFile, ObjectDumper dumper) => throw new NotSupportedException();
++
+         protected abstract void ComputeDependencyNodeDependencies(List<DependencyNodeCore<NodeFactory>> obj);
+ 
+         /// <summary>The same for one node, called from any thread.</summary>
+@@ -591,6 +605,21 @@ protected override bool CompareValueToValue(MethodILData value1, MethodILData va
+             }
+             protected override MethodILData CreateValueFromKey(MethodDesc key)
+             {
++                if (Resident.Enabled)
++                {
++                    List<object> outer = Resident.StartReads();
++                    MethodIL methodIL;
++                    object[] reads;
++                    try
++                    {
++                        methodIL = ILProvider.GetMethodIL(key);
++                    }
++                    finally
++                    {
++                        reads = Resident.StopReads(outer);
++                    }
++                    return new MethodILData() { Method = key, MethodIL = methodIL, Reads = reads };
++                }
+                 return new MethodILData() { Method = key, MethodIL = ILProvider.GetMethodIL(key) };
+             }
+ 
+@@ -598,6 +627,7 @@ internal sealed class MethodILData
+             {
+                 public MethodDesc Method;
+                 public MethodIL MethodIL;
++                public object[] Reads;
+             }
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
+index 6ae737aa39c41a89612c8136de0ca61900130ea5..ebe8c9e0ad0080cfdae3b6102c92002020ea3e99 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.Aot.cs
+@@ -274,6 +274,8 @@ internal DefType GetClosestDefType(TypeDesc type)
+ 
+         private readonly LazyGenericsSupport.GenericCycleDetector _genericCycleDetector;
+ 
++        internal bool GenericCyclesAreUpToDate(Internal.TypeSystem.Ecma.EcmaModule module) => _genericCycleDetector.IsUpToDate(module);
++
+         public void DetectGenericCycles(TypeSystemEntity owner, TypeSystemEntity referent)
+         {
+             _genericCycleDetector.DetectCycle(owner, referent);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
+index fd6a96b50a1b3578c0e8ad8705a0bc10b9552556..9226f60f0cd0f24170f68810007923d10f54ecba 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/CompilerGeneratedState.cs
+@@ -58,7 +58,12 @@ private sealed class TypeCacheHashtable : LockFreeReaderHashtable<MetadataType,
+             protected override int GetValueHashCode(TypeCache value) => value.Type.GetHashCode();
+ 
+             protected override TypeCache CreateValueFromKey(MetadataType key)
+-                => new TypeCache(key, _ilProvider);
++            {
++                object? reader = Resident.Enter(Resident.GeneratedCode);
++                var cache = new TypeCache(key, _ilProvider);
++                Resident.Leave(reader);
++                return cache;
++            }
+ 
+             public TypeCache GetOrCreateValue(MetadataType key, out bool created)
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
+index 3d2f5db67f0696c2552f759e76bf9ad0aeaf365b..2aeaa2d40572595bedbabb913c862056e7f7305f 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs
+@@ -331,6 +331,19 @@ private static DynamicallyAccessedMemberTypes GetMemberTypesForConstraints(Gener
+             protected override int GetValueHashCode(TypeAnnotations value) => value.Type.GetHashCode();
+ 
+             protected override TypeAnnotations CreateValueFromKey(TypeDesc key)
++            {
++                object? reader = Resident.Enter(Resident.Annotations);
++                try
++                {
++                    return CreateAnnotations(key);
++                }
++                finally
++                {
++                    Resident.Leave(reader);
++                }
++            }
++
++            private TypeAnnotations CreateAnnotations(TypeDesc key)
+             {
+                 // We scan the entire type at this point; the reason for doing that is properties.
+                 //
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
+index 07533b6b60092162c4f468a6abf69c823b88add9..b68c38502c92fa67f267a46626c7f842b7e3a422 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DataflowAnalyzedMethodNode.cs
+@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis
+     /// </summary>
+     public class DataflowAnalyzedMethodNode : DependencyNodeCore<NodeFactory>
+     {
+-        private readonly MethodIL _methodIL;
++        private MethodIL _methodIL;
+         private List<(MethodDesc OwningMethod, INodeWithRuntimeDeterminedDependencies Dependency)> _runtimeDependencies;
+ 
+         public DataflowAnalyzedMethodNode(MethodIL methodIL)
+@@ -28,6 +28,18 @@ public DataflowAnalyzedMethodNode(MethodIL methodIL)
+             _methodIL = methodIL;
+         }
+ 
++        public MethodDesc Method => _methodIL.OwningMethod;
++
++        /// <summary>Resident compiler: the method has a new body.</summary>
++        public void Update(MethodIL methodIL)
++        {
++            if (_runtimeDependencies is { Count: > 0 })
++                throw new FullBuildRequiredException($"отражение в методе {Method} зависит от параметров типа");
++            if (methodIL == null || methodIL.OwningMethod != _methodIL.OwningMethod || methodIL.GetMethodILDefinition() != methodIL)
++                throw new FullBuildRequiredException($"у метода {Method} нет обычного тела");
++            _methodIL = methodIL;
++        }
++
+         public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+         {
+             var mdManager = (UsageBasedMetadataManager)factory.MetadataManager;
+@@ -64,7 +76,7 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+ 
+                     foreach (var d in n.Dependency.InstantiateDependencies(factory, method.OwningType.Instantiation, method.Instantiation, isConcreteInstantiation: !method.IsSharedByGenericInstantiations))
+                     {
+-                        yield return new CombinedDependencyListEntry(d.Node, null, d.Reason);
++                        yield return new CombinedDependencyListEntry(d.Node, Resident.Enabled ? markedNodes[i] : null, d.Reason);
+                     }
+                 }
+             }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
+index 33b7594383c49adaaba0547230d50665699ea65a..d9f16b3dfc27b684ba9fc2b66f241c7a8f820d6e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EmbeddedObjectNode.cs
+@@ -42,7 +42,7 @@ public int IndexFromBeginningOfArray
+ 
+         public void InitializeOffsetFromBeginningOfArray(int offset)
+         {
+-            Debug.Assert(_offset == InvalidOffset || _offset == offset);
++            Debug.Assert(_offset == InvalidOffset || _offset == offset || Resident.Enabled);
+             _offset = offset;
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+index 76dd4e258d1efee05e03cdcda60bfbe067002b92..65d61b073eca5dca613b3752bdd890c81da2e520 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+@@ -18,7 +18,7 @@ namespace ILCompiler.DependencyAnalysis
+     /// Represents a method that should be scanned by an IL scanner and its dependencies
+     /// analyzed.
+     /// </summary>
+-    public class ScannedMethodNode : DependencyNodeCore<NodeFactory>, IMethodBodyNode
++    public class ScannedMethodNode : DependencyNodeCore<NodeFactory>, IMethodBodyNode, IResidentMethodNode
+     {
+         private readonly MethodDesc _method;
+         private DependencyList _dependencies;
+@@ -49,6 +49,13 @@ public ScannedMethodNode(MethodDesc method)
+ 
+         public override DependencyNodeCore<NodeFactory> DeferredComputation => this;
+ 
++        /// <summary>Resident compiler: the body changed, it has to be scanned again.</summary>
++        public void Reset()
++        {
++            _dependencies = null;
++            _conditionalDependencies = null;
++        }
++
+         public void InitializeDependencies(NodeFactory factory, (DependencyList, CombinedDependencyList) dependencies, TypeSystemException scanningException = null)
+         {
+             _dependencies = dependencies.Item1;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceDocumentsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceDocumentsNode.cs
+index d78fb125fd4480f92421ca574093c06911bedaa4..1374f520516cbf8591a8f7e41384435999da2d25 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceDocumentsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceDocumentsNode.cs
+@@ -33,6 +33,13 @@ public override ObjectNodeSection GetSection(NodeFactory factory)
+                 return ObjectNodeSection.DataSection;
+         }
+ 
++        /// <summary>Resident compiler: the numbers are given out again by the first use.</summary>
++        internal void Reset()
++        {
++            _documentToIndex = new Dictionary<string, int>(StringComparer.Ordinal);
++            _documents.Clear();
++        }
++
+         public int GetDocumentId(string documentName)
+         {
+             if (!_documentToIndex.TryGetValue(documentName, out int index))
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceLineNumbersNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceLineNumbersNode.cs
+index aa8aa3d814b5b9499c1a8f258e9d15e05216afe6..a2c2650c23cc14ce69a58f14358588e24e6772a6 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceLineNumbersNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/StackTraceLineNumbersNode.cs
+@@ -27,6 +27,30 @@ public StackTraceLineNumbersNode(ExternalReferencesTableNode externalReferences,
+             _documents = documents;
+         }
+ 
++        // Resident compiler: the table of references is written once, so its indexes are remembered.
++        private readonly System.Collections.Generic.Dictionary<ISymbolNode, uint> _indexes = new();
++        private bool _again;
++        private int _methods;
++
++        /// <summary>Resident compiler: code or lines changed. The set of methods with line numbers has to stay the same.</summary>
++        internal void Reset()
++        {
++            _again = true;
++            _documents.Reset();
++        }
++
++        private uint IndexOf(ISymbolNode entrypoint)
++        {
++            if (!Resident.Enabled)
++                return _externalReferences.GetIndex(entrypoint);
++            _methods++;
++            if (_indexes.TryGetValue(entrypoint, out uint index))
++                return index;
++            if (_again)
++                throw new FullBuildRequiredException("у метода появились номера строк");
++            return _indexes[entrypoint] = _externalReferences.GetIndex(entrypoint);
++        }
++
+         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         {
+             sb.Append(nameMangler.CompilationUnitPrefix).Append("__stacktrace_line_numbers"u8);
+@@ -44,6 +68,8 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+             if (relocsOnly)
+                 return new ObjectData(Array.Empty<byte>(), Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
+ 
++            int methodsBefore = _methods;
++            _methods = 0;
+             NativeWriter nativeWriter = new NativeWriter();
+             VertexHashtable hashtable = new VertexHashtable();
+             Section nativeSection = nativeWriter.NewSection();
+@@ -62,7 +88,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 if (blob == null)
+                     continue;
+ 
+-                Vertex methodPointer = nativeWriter.GetUnsignedConstant(_externalReferences.GetIndex(entrypointSymbol));
++                Vertex methodPointer = nativeWriter.GetUnsignedConstant(IndexOf(entrypointSymbol));
+                 var hashtableEntry = nativeWriter.GetTuple(methodPointer, blob);
+ 
+                 uint hashcode = VersionResilientHashCode.CombineThreeValuesIntoHash((uint)mapping.OwningTypeHandle, (uint)mapping.MethodNameHandle, (uint)mapping.MethodSignatureHandle);
+@@ -81,7 +107,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 if (blob == null)
+                     continue;
+ 
+-                Vertex methodPointer = nativeWriter.GetUnsignedConstant(_externalReferences.GetIndex(entrypointSymbol));
++                Vertex methodPointer = nativeWriter.GetUnsignedConstant(IndexOf(entrypointSymbol));
+                 var hashtableEntry = nativeWriter.GetTuple(methodPointer, blob);
+ 
+                 uint hashcode = VersionResilientHashCode.CombineTwoValuesIntoHash((uint)mapping.OwningTypeHandle, (uint)mapping.MethodHandle);
+@@ -133,6 +159,8 @@ static Vertex CreateLineNumbersBlob(NativeWriter writer, StackTraceDocumentsNode
+                 return numEntries == 0 ? null : writer.GetTuple(writer.GetUnsignedConstant(numEntries), new BlobVertex(ms.ToArray()));
+             }
+ 
++            if (_again && _methods != methodsBefore)
++                throw new FullBuildRequiredException("у метода исчезли номера строк");
+             byte[] streamBytes = nativeWriter.Save();
+ 
+             return new ObjectData(streamBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+index b7d545008774d0816d674481a7980b6c66888409..7772f345e89e473857aa10751fd5604e6ae35239 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Logger.cs
+@@ -84,8 +84,11 @@ public Logger(TextWriter writer, ILProvider ilProvider, bool isVerbose, bool dis
+         {
+         }
+ 
++        private static object? Definition(TypeSystemEntity? origin) => origin is MethodDesc method ? method.GetTypicalMethodDefinition() : origin;
++
+         public void LogMessage(string message)
+         {
++            Resident.Logged(null);
+             MessageContainer? messageContainer = MessageContainer.CreateInfoMessage(message);
+             if (messageContainer.HasValue)
+                 _logWriter.WriteMessage(messageContainer.Value);
+@@ -93,6 +96,7 @@ public void LogMessage(string message)
+ 
+         public void LogWarning(string text, int code, MessageOrigin origin, string subcategory = MessageSubCategory.None)
+         {
++            Resident.Logged(Definition(origin.MemberDefinition));
+             MessageContainer? warning = MessageContainer.CreateWarningMessage(this, text, code, origin, subcategory);
+             if (warning.HasValue)
+             {
+@@ -104,6 +108,7 @@ public void LogWarning(string text, int code, MessageOrigin origin, string subca
+ 
+         public void LogWarning(MessageOrigin origin, DiagnosticId id, params string[] args)
+         {
++            Resident.Logged(Definition(origin.MemberDefinition));
+             MessageContainer? warning = MessageContainer.CreateWarningMessage(this, origin, id, args);
+             if (warning.HasValue)
+             {
+@@ -145,6 +150,7 @@ public void LogWarning(string origin, DiagnosticId id, params string[] args)
+ 
+         public void LogError(string text, int code, string subcategory = MessageSubCategory.None, MessageOrigin? origin = null)
+         {
++            Resident.Logged(Definition(origin?.MemberDefinition));
+             MessageContainer? error = MessageContainer.CreateErrorMessage(text, code, subcategory, origin);
+             if (error.HasValue)
+             {
+@@ -155,6 +161,7 @@ public void LogError(string text, int code, string subcategory = MessageSubCateg
+ 
+         public void LogError(MessageOrigin? origin, DiagnosticId id, params string[] args)
+         {
++            Resident.Logged(Definition(origin?.MemberDefinition));
+             MessageContainer? error = MessageContainer.CreateErrorMessage(origin, id, args);
+             if (error.HasValue)
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+index 588becf01260ca2e6c01be46e17432897ca0782a..f864e9df5703379131dd55f1e03824154c47b4e7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+@@ -121,6 +121,25 @@ internal ObjectNode.ObjectData PrepareForDehydration(DehydratableObjectNode node
+                 hydratedData.DefinedSymbols);
+         }
+ 
++        internal void RemoveFrozenObject(FrozenObjectNode node)
++        {
++            if (!_frozenObjects.Remove(node))
++                throw new FullBuildRequiredException("объекта нет в списке готовых объектов");
++        }
++
++        /// <summary>Resident compiler: the rebuilt assembly has a new MVID, the rest of its metadata is the same.</summary>
++        internal void ReplaceModuleIdentity(byte[] before, byte[] after)
++        {
++            Span<byte> blob = _metadataBlob;
++            int at = blob.IndexOf(before);
++            // A module without anything visible to reflection is not described at all.
++            if (at < 0)
++                return;
++            if (blob.Slice(at + 1).IndexOf(before) >= 0)
++                throw new FullBuildRequiredException("MVID сборки встречается в метаданных дважды");
++            after.CopyTo(blob.Slice(at));
++        }
++
+         public IEnumerable<ObjectNode.ObjectData> GetDehydratableData()
+         {
+ #if DEBUG
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+index 667716d723b38dfabf987f89db30bfe5516c89e4..3f4734ab9fffb155fe13d63e4a34686d3c0579a8 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+@@ -22,6 +22,10 @@ public MethodBodyDeduplicator(bool genericsOnly)
+             _genericsOnly = genericsOnly;
+         }
+ 
++        public void Forget() => _keys = null;
++
++        public bool MayFold(MethodDesc method) => CanFold(method);
++
+         public bool CanFold(MethodDesc method)
+         {
+             if (!_genericsOnly || method.HasInstantiation || method.OwningType.HasInstantiation)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
+index f885f77bc608944c50c57e18e4fec571843327d6..0a1ebc81c7e7c7d9620ea6a620cd865be2d9b803 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/PreinitializationManager.cs
+@@ -160,7 +160,9 @@ public PreinitializationInfoHashtable(CompilationModuleGroup compilationGroup, I
+ 
+             protected override TypePreinit.PreinitializationInfo CreateValueFromKey(MetadataType key)
+             {
++                object reader = Resident.Enter(Resident.Preinitialization);
+                 var info = TypePreinit.ScanType(_compilationGroup, _ilProvider, _policy, _readOnlyPolicy, _flowAnnotations, key);
++                Resident.Leave(reader);
+ 
+                 // We either successfully preinitialized or
+                 // the type doesn't have a canonical form or
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+index 615c08f7b2984fef5cee26be77ef324ef125b388..e2c002c09d4a14098f95438751649317d690fe2c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+@@ -17,6 +17,9 @@ private sealed class Cell { public long Ticks, Count; }
+         /// <summary>Чья сейчас работа: разбор программы (scan) или компиляция (compile).</summary>
+         public static string Stage = "scan";
+ 
++        /// <summary>Постоянный компилятор: новая сборка в том же процессе.</summary>
++        public static void Reset() => s_cells.Clear();
++
+         public static long Start() => Enabled || s_nodes != null ? Stopwatch.GetTimestamp() : 0;
+ 
+         public static void Stop(string name, long start)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+index 00fb8cce08a24a69ce8a8b881b346863aa9c583d..b8028f7c8841a2ff5b159c7210c1887c311a025e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+@@ -15,7 +15,7 @@
+ namespace ILCompiler.DependencyAnalysis
+ {
+     [DebuggerTypeProxy(typeof(MethodCodeNodeDebugView))]
+-    public class MethodCodeNode : ObjectNode, IMethodBodyNode, INodeWithCodeInfo, INodeWithDebugInfo, INodeWithFunclets, ISpecialUnboxThunkNode, IMethodCodeNodeWithTypeSignature
++    public class MethodCodeNode : ObjectNode, IMethodBodyNode, INodeWithCodeInfo, INodeWithDebugInfo, INodeWithFunclets, ISpecialUnboxThunkNode, IMethodCodeNodeWithTypeSignature, IResidentMethodNode
+     {
+         private MethodDesc _method;
+         private ObjectData _methodCode;
+@@ -57,6 +57,21 @@ public override ObjectNodeSection GetSection(NodeFactory factory)
+ 
+         public override DependencyAnalysisFramework.DependencyNodeCore<NodeFactory> DeferredComputation => this;
+ 
++        /// <summary>Resident compiler: the method has to be compiled again.</summary>
++        public void Reset()
++        {
++            _methodCode = null;
++            _frameInfos = null;
++            _gcInfo = null;
++            _ehInfo = null;
++            _debugLocInfos = null;
++            _debugVarInfos = null;
++            _debugEHClauseInfos = null;
++            _nonRelocationDependencies = null;
++            _debugInfo = null;
++            _localTypes = null;
++        }
++
+         public override bool InterestingForDynamicDependencyAnalysis => _method.HasInstantiation || _method.OwningType.HasInstantiation;
+ 
+         public virtual void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+@@ -168,6 +183,13 @@ public void InitializeDebugVarInfos(DebugVarInfo[] debugVarInfos)
+             _debugVarInfos = debugVarInfos;
+         }
+ 
++        /// <summary>Resident compiler. A body that ILC made up, such as one that only throws, has no lines and keeps none.</summary>
++        internal void UpdateDebugInfo(MethodDebugInformation debugInfo)
++        {
++            if (_debugInfo != MethodDebugInformation.None)
++                _debugInfo = debugInfo;
++        }
++
+         public void InitializeDebugInfo(MethodDebugInformation debugInfo)
+         {
+             Debug.Assert(_debugInfo == null);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index b6e86f777f6e060997303b6360df2f912e71a9ff..5ff80f3271dd7a77b6f179bef4d5982e91c9cb5d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -100,6 +100,23 @@ public FrozenRuntimeTypeNode NecessaryRuntimeTypeIfPossible(TypeDesc type)
+         protected override void CompileInternal(string outputFile, ObjectDumper dumper)
+         {
+             _dependencyGraph.ComputeMarkedNodes();
++            WriteOutput(outputFile, dumper);
++        }
++
++        public override void ForgetMethodIL()
++        {
++            base.ForgetMethodIL();
++            Sfah.Direct.Importer.Forget();
++        }
++
++        public override void RefreshDebugInfo(DependencyNodeCore<NodeFactory> node)
++        {
++            var method = (MethodCodeNode)node;
++            method.UpdateDebugInfo(GetDebugInfo(GetMethodIL(method.Method)));
++        }
++
++        public override void WriteOutput(string outputFile, ObjectDumper dumper)
++        {
+             var nodes = _dependencyGraph.MarkedNodeList;
+ 
+             nodes = _fileLayoutOptimizer.ApplyProfilerGuidedMethodSort(nodes);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index ef5e58ff79ae78f2db115ab2968ef5dafe504ac1..68bd374716bc4b311389d9f2c1583230e57d167c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -128,6 +128,10 @@ public int Run()
+                     genericCycleDepthCutoff: Get(_command.MaxGenericCycleDepth),
+                     genericCycleBreadthCutoff: Get(_command.MaxGenericCycleBreadth));
+ 
++            IILScanner residentScanner = null;
++            if (Resident.Enabled)
++                ResidentSession.Track();
++
+             typeSystemContext.InputFilePaths = _command.Result.GetValue(_command.InputFilePaths);
+             typeSystemContext.ReferenceFilePaths = Get(_command.ReferenceFiles);
+             if (!typeSystemContext.InputFilePaths.ContainsKey(systemModuleName)
+@@ -526,6 +530,8 @@ void RunScanner()
+                             DependencyTrackingLevel.All : DependencyTrackingLevel.First);
+ 
+                 IILScanner scanner = scannerBuilder.ToILScanner();
++                if (Resident.Enabled)
++                    residentScanner = scanner;
+ 
+                 ILScanResults scanResults = scanner.Scan();
+ 
+@@ -753,11 +759,28 @@ static bool IsRelatedToInvalidInput(MethodDesc method)
+ 
+             // Rename the temporary file to the final output file
+             File.Move(tempOutputFilePath, outputFilePath, overwrite: true);
++            if (Resident.Enabled && (ResidentServer.Obstacle = residentScanner == null ? "сборка идёт без предварительного разбора программы" : WhyNotStay()) == null)
++                ResidentServer.Session = new ResidentSession(typeSystemContext, residentScanner, compilation, outputFilePath, Get(_command.ExportsFile));
+             PhaseTimes.Write();
+ 
+             return 0;
+         }
+ 
++        /// <summary>
++        /// Modes in which the build writes something besides the program, or reads the sources in another way, are never updated in place.
++        /// Returns what is in the way, or null.
++        /// </summary>
++        private string WhyNotStay()
++        {
++            bool plain = !Get(_command.MultiFile) && !Get(_command.IsVerbose) && !Get(_command.InstrumentReachability) && !Get(_command.WaitForDebugger)
++                && Get(_command.UseReachability) == null && Get(_command.MapFileName) == null && Get(_command.MstatFileName) == null
++                && Get(_command.SourceLinkFileName) == null && Get(_command.MetadataLogFileName) == null && Get(_command.DgmlLogFileName) == null
++                && Get(_command.ScanDgmlLogFileName) == null && Get(_command.IlDump) == null && Get(_command.MakeReproPath) == null
++                && Get(_command.SingleMethodName) == null && Get(_command.OrderFile) == null && Get(_command.MibcFilePaths).Length == 0
++                && string.IsNullOrEmpty(Get(_command.Guard));
++            return plain ? null : "заданы ключи для разбора самой сборки или профиль";
++        }
++
+         private static void DiffCompilationResults<T>(ref bool result, IEnumerable<T> set1, IEnumerable<T> set2, string prefix,
+             string set1name, string set2name, Predicate<T> filter)
+         {
+@@ -847,7 +870,9 @@ private static IEnumerable<int> ProcessWarningCodes(IEnumerable<string> warningC
+ 
+         private T Get<T>(Option<T> option) => _command.Result.GetValue(option);
+ 
+-        private static int Main(string[] args)
++        private static int Main(string[] args) => ResidentServer.Run(args, () => Build(args));
++
++        private static int Build(string[] args)
+         {
+             CompilerMemory.Prepare();
+             return new ILCompilerRootCommand(args)

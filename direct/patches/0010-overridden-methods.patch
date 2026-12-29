@@ -1,0 +1,129 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+index 3480113d2e10375cc2b1dc5034271b53709b8dc0..e18752b29636204ec651e7d9b5d6ced1660cfd1b 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+@@ -514,7 +514,9 @@ public ScannedDevirtualizationManager(NodeFactory factory, ImmutableArray<Depend
+                     _disqualifiedTypes.Add(continuationType);
+                 }
+ 
+-                var vtables = new Dictionary<TypeDesc, List<MethodDesc>>();
++                // Independent of the rest and takes half of the time, so it can run next to it
++                Task overriddenMethods = ParallelGraph.Enabled ? Task.Run(() => CollectOverriddenMethods(factory, markedNodes)) : null;
++
+                 var dynamicInterfaceCastableImplementationTargets = new HashSet<TypeDesc>();
+ 
+                 foreach (var node in markedNodes)
+@@ -635,47 +637,64 @@ public ScannedDevirtualizationManager(NodeFactory factory, ImmutableArray<Depend
+                                 baseType = baseType.BaseType;
+                             }
+ 
+-                            static List<MethodDesc> BuildVTable(NodeFactory factory, TypeDesc currentType, TypeDesc implType, List<MethodDesc> vtable)
+-                            {
+-                                if (currentType == null)
+-                                    return vtable;
++                            _canHaveDynamicInterfaceImplementations |= type.IsIDynamicInterfaceCastable;
++                        }
++                    }
++                }
+ 
+-                                BuildVTable(factory, currentType.BaseType, implType, vtable);
++                if (_canHaveDynamicInterfaceImplementations)
++                {
++                    _disqualifiedTypes.UnionWith(dynamicInterfaceCastableImplementationTargets);
++                }
+ 
+-                                IReadOnlyList<MethodDesc> slice = factory.VTable(currentType).Slots;
+-                                foreach (MethodDesc decl in slice)
+-                                {
+-                                    vtable.Add(implType.GetClosestDefType()
+-                                        .FindVirtualFunctionTargetMethodOnObjectType(decl));
+-                                }
++                if (overriddenMethods != null)
++                    overriddenMethods.GetAwaiter().GetResult();
++                else
++                    CollectOverriddenMethods(factory, markedNodes);
++            }
+ 
+-                                return vtable;
+-                            }
++            private void CollectOverriddenMethods(NodeFactory factory, ImmutableArray<DependencyNodeCore<NodeFactory>> markedNodes)
++            {
++                var vtables = new Dictionary<TypeDesc, List<MethodDesc>>();
+ 
+-                            baseType = type.BaseType;
+-                            if (!type.IsArray && baseType != null)
+-                            {
+-                                if (!vtables.TryGetValue(baseType, out List<MethodDesc> baseVtable))
+-                                    vtables.Add(baseType, baseVtable = BuildVTable(factory, baseType, baseType, new List<MethodDesc>()));
++                foreach (var node in markedNodes)
++                {
++                    TypeDesc type = (node as ConstructedEETypeNode)?.Type;
++                    if (type == null || type.IsInterface)
++                        continue;
+ 
+-                                if (!vtables.TryGetValue(type, out List<MethodDesc> vtable))
+-                                    vtables.Add(type, vtable = BuildVTable(factory, type, type, new List<MethodDesc>()));
++                    static List<MethodDesc> BuildVTable(NodeFactory factory, TypeDesc currentType, TypeDesc implType, List<MethodDesc> vtable)
++                    {
++                        if (currentType == null)
++                            return vtable;
+ 
+-                                for (int i = 0; i < baseVtable.Count; i++)
+-                                {
+-                                    if (baseVtable[i] != vtable[i])
+-                                        _overriddenMethods.Add(baseVtable[i].GetCanonMethodTarget(CanonicalFormKind.Specific));
+-                                }
+-                            }
++                        BuildVTable(factory, currentType.BaseType, implType, vtable);
+ 
+-                            _canHaveDynamicInterfaceImplementations |= type.IsIDynamicInterfaceCastable;
++                        IReadOnlyList<MethodDesc> slice = factory.VTable(currentType).Slots;
++                        foreach (MethodDesc decl in slice)
++                        {
++                            vtable.Add(implType.GetClosestDefType()
++                                .FindVirtualFunctionTargetMethodOnObjectType(decl));
+                         }
++
++                        return vtable;
+                     }
+-                }
+ 
+-                if (_canHaveDynamicInterfaceImplementations)
+-                {
+-                    _disqualifiedTypes.UnionWith(dynamicInterfaceCastableImplementationTargets);
++                    TypeDesc baseType = type.BaseType;
++                    if (!type.IsArray && baseType != null)
++                    {
++                        if (!vtables.TryGetValue(baseType, out List<MethodDesc> baseVtable))
++                            vtables.Add(baseType, baseVtable = BuildVTable(factory, baseType, baseType, new List<MethodDesc>()));
++
++                        if (!vtables.TryGetValue(type, out List<MethodDesc> vtable))
++                            vtables.Add(type, vtable = BuildVTable(factory, type, type, new List<MethodDesc>()));
++
++                        for (int i = 0; i < baseVtable.Count; i++)
++                        {
++                            if (baseVtable[i] != vtable[i])
++                                _overriddenMethods.Add(baseVtable[i].GetCanonMethodTarget(CanonicalFormKind.Specific));
++                        }
++                    }
+                 }
+             }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index 3c64ced09df4428e175cfe7bb4297b9ef79cdf1f..d1fa4b649a1a8b20ed5ec0f3077116ae446c57d1 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -537,10 +537,11 @@ void RunScanner()
+                 if (scanDgmlLogFileName != null)
+                     scanResults.WriteDependencyLog(scanDgmlLogFileName);
+ 
+-                DevirtualizationManager devirtualizationManager = scanResults.GetDevirtualizationManager();
+-
++                // First, because it does not need the results: they may still be under construction on other threads
+                 metadataManager = ((UsageBasedMetadataManager)metadataManager).ToAnalysisBasedMetadataManager();
+ 
++                DevirtualizationManager devirtualizationManager = scanResults.GetDevirtualizationManager();
++
+                 builder.UseTypeMapManager(scanResults.GetTypeMapManager());
+ 
+                 interopStubManager = scanResults.GetInteropStubManager(interopStateManager, pinvokePolicy);

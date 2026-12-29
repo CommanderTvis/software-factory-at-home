@@ -38,26 +38,60 @@ namespace Sfah.Direct
     }
 
     /// <summary>Тело метода, которое сейчас читается: сам метод или встроенный.</summary>
+    /// <summary>Что видно по одному телу IL, кто бы его ни вызывал. Мелкие методы встраивают тысячи раз, поэтому одно на все потоки и не меняется.</summary>
+    internal sealed class Shape
+    {
+        public MethodDesc Method;
+        public byte[] Code;
+        public ILExceptionRegion[] Regions;
+        public TypeInfo[] LocalTypes, ArgTypes;
+        public TypeInfo Ret;
+        public bool InitLocals, Loops;
+        public bool[] Pinned, LocalAddr, ArgAddr, ArgStored, Leader;
+        public int[] LocalStores;
+        /// <summary>Участки IL, замкнутые переходами назад.</summary>
+        public System.Collections.Generic.List<(int From, int To)> Cycles;
+    }
+
     internal sealed unsafe class Frame
     {
         public Frame Parent;
         public int Depth;
         public MethodDesc Method;
         public MethodIL IL;
+        public Shape Shape;
         public byte[] Code;
         public ILExceptionRegion[] Regions;
         public CORINFO_CONTEXT_STRUCT* Context;
         public CORINFO_MODULE_STRUCT_* Scope;
         public bool HasEh => Regions.Length != 0;
         public int[] Locals;
-        public TypeInfo[] LocalTypes;
+        public TypeInfo[] LocalTypes => Shape.LocalTypes;
         public Slot[] Args;
         public int[] ArgVars;
-        public TypeInfo[] ArgTypes;
-        public bool[] LocalAddr, ArgAddr, ArgStored, Leader;
-        public int[] LocalStores;
-        public bool InitLocals;
-        public TypeInfo Ret;
+        public TypeInfo[] ArgTypes => Shape.ArgTypes;
+        public bool[] LocalAddr => Shape.LocalAddr;
+        public bool[] ArgAddr => Shape.ArgAddr;
+        public bool[] ArgStored => Shape.ArgStored;
+        public bool[] Leader => Shape.Leader;
+        public int[] LocalStores => Shape.LocalStores;
+        public bool InitLocals => Shape.InitLocals;
+        /// <summary>Встроен в цикл вызывающего.</summary>
+        public bool Repeated;
+
+        public bool InCycle(int il)
+        {
+            if (Shape.Cycles is { } cycles)
+            {
+                foreach ((int from, int to) in cycles)
+                {
+                    if (il >= from && il <= to)
+                        return true;
+                }
+            }
+            return Repeated;
+        }
+        public TypeInfo Ret => Shape.Ret;
         // Для встроенного: куда идти после return и где результат.
         public Block RetBlock;
         public int RetVar = -1, Rets;
@@ -88,6 +122,35 @@ namespace Sfah.Direct
         public Dictionary<(int, int), BlockWork> Clones;
     }
 
+    /// <summary>
+    /// Таблицы Zone.BlockAt: ячейка на байт IL, почти все пустые. Своя таблица у каждого встроенного метода занимала шестую часть памяти генератора,
+    /// поэтому они служат снова. После ошибки разбора таблица не возвращается, и вместо неё появится новая.
+    /// </summary>
+    internal static class BlockTables
+    {
+        [ThreadStatic]
+        private static Stack<BlockWork[]> t_free;
+
+        public static BlockWork[] Take(int length)
+        {
+            if (length <= Common && (t_free ??= new()).TryPop(out BlockWork[] table))
+                return table;
+            return new BlockWork[Math.Max(length, Common)];
+        }
+
+        public static void Return(Zone zone)
+        {
+            BlockWork[] table = zone.BlockAt;
+            zone.BlockAt = null;
+            if (table.Length != Common)
+                return;
+            Array.Clear(table, 0, zone.End - zone.Start);
+            t_free.Push(table);
+        }
+
+        private const int Common = 2048;
+    }
+
     internal sealed class BlockWork
     {
         public Block Block;
@@ -104,7 +167,7 @@ namespace Sfah.Direct
         private Frame _fr;
         private Block _cur;
         private BlockWork _work;
-        private Slot[] _stack = new Slot[64];
+        private Slot[] _stack;
         private int _sp, _base;
         private int _il, _opStart;
         private int _ctxVar = -1, _thisVar = -1;
@@ -124,6 +187,7 @@ namespace Sfah.Direct
         {
             _ee = ee;
             _f = f;
+            _stack = f.Stack;
         }
 
         // ---------- Выпуск инструкций ----------
@@ -854,11 +918,11 @@ namespace Sfah.Direct
         // ---------- Метод целиком ----------
 
         /// <summary>Что в теле метода берётся по адресу и что переписывается. Заодно находит циклы.</summary>
-        private static bool Scan(Frame fr)
+        private static bool Scan(Shape fr)
         {
             byte[] code = fr.Code;
-            fr.LocalAddr = new bool[fr.Locals.Length];
-            fr.LocalStores = new int[fr.Locals.Length];
+            fr.LocalAddr = new bool[fr.LocalTypes.Length];
+            fr.LocalStores = new int[fr.LocalTypes.Length];
             fr.ArgAddr = new bool[fr.ArgTypes.Length];
             fr.ArgStored = new bool[fr.ArgTypes.Length];
             fr.Leader = new bool[code.Length + 1];
@@ -876,6 +940,7 @@ namespace Sfah.Direct
                 int op = IlOp.Next(code, ref at, out int operand);
                 switch ((ILOpcode)op)
                 {
+                    case ILOpcode.endfinally: case ILOpcode.endfilter: CheckEnd(fr, (ILOpcode)op, start); break;
                     case ILOpcode.ldloca_s: fr.LocalAddr[code[operand]] = true; break;
                     case ILOpcode.ldloca: fr.LocalAddr[BitConverter.ToUInt16(code, operand)] = true; break;
                     case ILOpcode.ldarga_s: fr.ArgAddr[code[operand]] = true; break;
@@ -885,8 +950,8 @@ namespace Sfah.Direct
                     case ILOpcode.stloc_0: case ILOpcode.stloc_1: case ILOpcode.stloc_2: case ILOpcode.stloc_3: fr.LocalStores[op - (int)ILOpcode.stloc_0]++; break;
                     case ILOpcode.stloc_s: fr.LocalStores[code[operand]]++; break;
                     case ILOpcode.stloc: fr.LocalStores[BitConverter.ToUInt16(code, operand)]++; break;
-                    case >= ILOpcode.br_s and <= ILOpcode.blt_un_s: case ILOpcode.leave_s: loops |= Mark(fr, at + (sbyte)code[operand], start); break;
-                    case >= ILOpcode.br and <= ILOpcode.blt_un: case ILOpcode.leave: loops |= Mark(fr, at + BitConverter.ToInt32(code, operand), start); break;
+                    case >= ILOpcode.br_s and <= ILOpcode.blt_un_s: case ILOpcode.leave_s: loops |= Mark(fr, at + (sbyte)code[operand], start, op == (int)ILOpcode.leave_s); break;
+                    case >= ILOpcode.br and <= ILOpcode.blt_un: case ILOpcode.leave: loops |= Mark(fr, at + BitConverter.ToInt32(code, operand), start, op == (int)ILOpcode.leave); break;
                     case ILOpcode.switch_:
                         for (int i = operand + 4; i < at; i += 4)
                             loops |= Mark(fr, at + BitConverter.ToInt32(code, i), start);
@@ -896,37 +961,131 @@ namespace Sfah.Direct
             return loops;
         }
 
-        private static bool Mark(Frame fr, int target, int from)
+        private static bool Mark(Shape fr, int target, int from, bool leave = false)
         {
+            if (fr.Regions.Length != 0)
+                CheckFlow(fr, from, target, leave);
             fr.Leader[target] = true;
+            if (target <= from)
+                (fr.Cycles ??= []).Add((target, from));
             return target <= from;
         }
 
-        private Frame NewFrame(MethodIL il, MethodDesc method, CORINFO_CONTEXT_STRUCT* context)
+        // Переход мимо правил для областей исключений делает неверным весь метод, даже если до него не доходит.
+        // Правила те же, что у RyuJIT в fgControlFlowPermitted; остальные нарушения видны при чтении.
+        private static void CheckFlow(Shape fr, int from, int to, bool leave)
         {
-            var fr = new Frame { IL = il, Method = method, Context = context, Code = il.GetILBytes(), Regions = il.GetExceptionRegions(), InitLocals = il.IsInitLocals, Scope = _ee.DScope(il), Parent = _fr, Depth = _fr == null ? 0 : _fr.Depth + 1 };
+            int source = Handler(fr.Regions, from, out bool filter), target = Handler(fr.Regions, to, out bool toFilter);
+            bool wrong;
+            if (source == target && filter == toFilter)
+            {
+                wrong = false;
+            }
+            else if (source < 0 || !leave || filter)
+            {
+                wrong = true;
+            }
+            else
+            {
+                ref ILExceptionRegion own = ref fr.Regions[source];
+                wrong = own.Kind is ILExceptionRegionKind.Finally or ILExceptionRegionKind.Fault || toFilter && target != source
+                    || target >= 0 && !(own.HandlerOffset >= fr.Regions[target].HandlerOffset && own.HandlerOffset < fr.Regions[target].HandlerOffset + fr.Regions[target].HandlerLength);
+            }
+            foreach (ref ILExceptionRegion r in fr.Regions.AsSpan())
+            {
+                bool inside = Within(from, r.TryOffset, r.TryLength), there = Within(to, r.TryOffset, r.TryLength);
+                if (inside && !there)
+                    wrong |= !leave;
+                else if (there && !inside && to != r.TryOffset)
+                    // Войти в середину можно только из catch этого же try.
+                    wrong |= !leave || !FromCatch(fr.Regions, from, r.TryOffset, r.TryLength);
+            }
+            if (wrong)
+                ThrowHelper.ThrowInvalidProgramException();
+        }
+
+        private static bool Within(int il, int start, int length) => il >= start && il < start + length;
+
+        private static bool FromCatch(ILExceptionRegion[] regions, int il, int start, int length)
+        {
+            foreach (ref ILExceptionRegion r in regions.AsSpan())
+            {
+                if (r.TryOffset == start && r.TryLength == length && r.Kind is (ILExceptionRegionKind.Catch or ILExceptionRegionKind.Filter) && Within(il, r.HandlerOffset, r.HandlerLength))
+                    return true;
+            }
+            return false;
+        }
+
+        // Самая внутренняя область обработчика или фильтра. Порядку областей в таблице не верим: неверный IL ставит внешние раньше.
+        private static int Handler(ILExceptionRegion[] regions, int il, out bool filter)
+        {
+            int best = -1, least = int.MaxValue;
+            filter = false;
+            for (int i = 0; i < regions.Length; i++)
+            {
+                ref ILExceptionRegion r = ref regions[i];
+                bool inFilter = r.Kind == ILExceptionRegionKind.Filter && il >= r.FilterOffset && il < r.HandlerOffset;
+                int size = inFilter ? r.HandlerOffset - r.FilterOffset : r.HandlerLength;
+                if ((inFilter || il >= r.HandlerOffset && il < r.HandlerOffset + r.HandlerLength) && size < least)
+                    (best, least, filter) = (i, size, inFilter);
+            }
+            return best;
+        }
+
+        private static void CheckEnd(Shape fr, ILOpcode op, int il)
+        {
+            int own = Handler(fr.Regions, il, out bool filter);
+            bool right = own >= 0 && (op == ILOpcode.endfilter ? filter : !filter && fr.Regions[own].Kind is ILExceptionRegionKind.Finally or ILExceptionRegionKind.Fault);
+            if (!right)
+                ThrowHelper.ThrowInvalidProgramException();
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<MethodIL, Shape> s_shapes = new();
+
+        /// <summary>Забывает всё, что запомнено о телах методов: они принадлежат одной сборке.</summary>
+        internal static void Forget()
+        {
+            s_shapes.Clear();
+            s_noReturn.Clear();
+        }
+
+        private static Shape ShapeOf(MethodIL il, MethodDesc method)
+        {
+            if (s_shapes.TryGetValue(il, out Shape known) && known.Method == method)
+                return known;
             LocalVariableDefinition[] locals = il.GetLocals();
-            fr.Locals = new int[locals.Length];
-            fr.LocalTypes = new TypeInfo[locals.Length];
             MethodSignature sig = method.Signature;
             int hasThis = sig.IsStatic ? 0 : 1;
-            fr.ArgTypes = new TypeInfo[sig.Length + hasThis];
-            fr.ArgVars = new int[fr.ArgTypes.Length];
-            fr.Args = new Slot[fr.ArgTypes.Length];
-            Array.Fill(fr.ArgVars, -1);
+            var shape = new Shape { Method = method, Code = il.GetILBytes(), Regions = il.GetExceptionRegions(), InitLocals = il.IsInitLocals, LocalTypes = new TypeInfo[locals.Length], Pinned = new bool[locals.Length], ArgTypes = new TypeInfo[sig.Length + hasThis] };
             if (hasThis != 0)
-                fr.ArgTypes[0] = TypeInfo.Of(method.OwningType.IsValueType ? method.OwningType.MakeByRefType() : method.OwningType);
+                shape.ArgTypes[0] = TypeInfo.Of(method.OwningType.IsValueType ? method.OwningType.MakeByRefType() : method.OwningType);
             for (int i = 0; i < sig.Length; i++)
-                fr.ArgTypes[i + hasThis] = TypeInfo.Of(sig[i]);
-            fr.Ret = TypeInfo.Of(sig.ReturnType);
-            fr.Root = new Zone { End = fr.Code.Length, BlockAt = new BlockWork[fr.Code.Length], ClauseMap = new int[fr.Regions.Length] };
-            Array.Fill(fr.Root.ClauseMap, -1);
+                shape.ArgTypes[i + hasThis] = TypeInfo.Of(sig[i]);
+            shape.Ret = TypeInfo.Of(sig.ReturnType);
             for (int i = 0; i < locals.Length; i++)
             {
-                TypeDesc type = locals[i].Type;
-                fr.LocalTypes[i] = TypeInfo.Of(type);
-                int var = fr.Locals[i] = NewTemp(fr.LocalTypes[i]);
-                _f.Vars[var].Pinned = locals[i].IsPinned;
+                shape.LocalTypes[i] = TypeInfo.Of(locals[i].Type);
+                shape.Pinned[i] = locals[i].IsPinned;
+            }
+            shape.Loops = Scan(shape);
+            s_shapes[il] = shape;
+            return shape;
+        }
+
+        private Frame NewFrame(MethodIL il, Shape shape, CORINFO_CONTEXT_STRUCT* context)
+        {
+            var fr = new Frame { IL = il, Method = shape.Method, Shape = shape, Context = context, Code = shape.Code, Regions = shape.Regions, Scope = _ee.DScope(il), Parent = _fr, Depth = _fr == null ? 0 : _fr.Depth + 1 };
+            int args = shape.ArgTypes.Length;
+            fr.Locals = shape.LocalTypes.Length == 0 ? [] : new int[shape.LocalTypes.Length];
+            fr.ArgVars = args == 0 ? [] : new int[args];
+            fr.Args = args == 0 ? [] : new Slot[args];
+            Array.Fill(fr.ArgVars, -1);
+            fr.Root = new Zone { End = fr.Code.Length, BlockAt = BlockTables.Take(fr.Code.Length), ClauseMap = fr.Regions.Length == 0 ? [] : new int[fr.Regions.Length] };
+            Array.Fill(fr.Root.ClauseMap, -1);
+            for (int i = 0; i < fr.Locals.Length; i++)
+            {
+                int var = fr.Locals[i] = NewTemp(shape.LocalTypes[i]);
+                _f.Vars[var].Pinned = shape.Pinned[i];
             }
             return fr;
         }
@@ -955,18 +1114,21 @@ namespace Sfah.Direct
             }
         }
 
+        // Метод просил не оптимизировать себя: вызовы в нём остаются такими, как записаны.
+        private bool _plain;
+
         /// <summary>Читает весь метод. Возвращённая структура — в _f.</summary>
         public void ImportRoot(MethodIL il)
         {
             MethodDesc method = _ee.DMethod;
+            _plain = method.IsNoOptimization;
             if (method.IsAsyncCall())
                 throw new NotSupportedYet("async");
             if (method.IsSynchronized)
                 throw new NotSupportedYet("synchronized");
             _budget = 4000;
             _nextContext = 0;
-            Frame fr = NewFrame(il, method, CorInfoImpl.DRootContext);
-            Scan(fr);
+            Frame fr = NewFrame(il, ShapeOf(il, method), CorInfoImpl.DRootContext);
             _fr = fr;
             _cur = _f.NewBlock();
             _cur.Reachable = true;
@@ -977,6 +1139,7 @@ namespace Sfah.Direct
             InitClass(method, CorInfoImpl.DRootContext);
             JumpTo(Goto(fr.Root, 0));
             Drain(fr);
+            BlockTables.Return(fr.Root);
         }
 
         private void Drain(Frame fr)
@@ -1018,6 +1181,8 @@ namespace Sfah.Direct
                 if (_il >= code.Length)
                     throw new NotSupportedYet("IL кончился без перехода");
                 _opStart = _il;
+                if (_fr.Parent == null)
+                    _f.At = _il;
                 Step();
                 if (_abort != null || _cur == null)
                     return;

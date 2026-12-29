@@ -13,8 +13,8 @@ namespace Sfah.Direct
     internal sealed partial class Emitter(CorInfoImpl ee, Func f, Flow flow, RegAlloc ra)
     {
         public const int InlineZero = 128, InlineCopy = 128, BulkBarrier = 96;
-        private const Reg Scratch = Reg.R11;
-        private const Xmm ScratchX = Xmm.X15;
+        private const Reg Scratch = (Reg)Shuffler.Scratch;
+        private const Xmm ScratchX = (Xmm)(Shuffler.ScratchX - 16);
 
         private readonly CorInfoImpl _ee = ee;
         private readonly Func _f = f;
@@ -42,7 +42,7 @@ namespace Sfah.Direct
         {
             /// <summary>Начало до перестановок, начало самой инструкции, адрес возврата вызова, конец.</summary>
             public Label S, B, R, E;
-            public bool Call, NoSafePoint, First, Single;
+            public bool Call, NoSafePoint, First, Single, Edge;
             public byte Result;
         }
 
@@ -71,9 +71,14 @@ namespace Sfah.Direct
 
         // ---------- Метод ----------
 
-        public void Run()
+        private Trace _trace;
+
+        public void Run(Trace trace = null)
         {
+            _trace = trace;
             _a.Reset();
+            if (_a.Starts != null || trace != null)
+                _a.Starts = trace == null ? null : [];
             _a.UseVex = false;
             _pieces.Clear();
             _bodies.Clear();
@@ -81,6 +86,7 @@ namespace Sfah.Direct
             _throwReturns.Clear();
             _hidden.Clear();
             _tables.Clear();
+            _lines.Clear();
             _dataSize = 0;
             _dataAlign = 8;
             _dataNode = null;
@@ -236,6 +242,7 @@ namespace Sfah.Direct
         {
             _unwind.Reset();
             int start = _a.Position;
+            _trace?.From(start, Origin.Prolog);
             if (_frame)
             {
                 _a.Push(Reg.RBP);
@@ -309,6 +316,7 @@ namespace Sfah.Direct
         // Аргументы приходят в регистрах соглашения, распределитель выбрал им свои.
         private void Params()
         {
+            _trace?.From(_a.Position, Origin.Param);
             _pending.Clear();
             for (int id = _f.Blocks[0].First; id != 0; id = _f.Ins[id].Next)
             {
@@ -321,11 +329,18 @@ namespace Sfah.Direct
                     _pending.Add(new Move { From = from, To = to, Ty = i.Ty });
             }
             Shuffle();
-            Moves(_ra.After, 0, true);
+            _trace?.From(_a.Position, Origin.After, FirstIns(0));
+            // Аргументы — всегда первые инструкции. Если их нет, под номером 0 стоит обычная инструкция, и её перестановки идут после неё.
+            if (_f.Ins[_f.Blocks[0].First].Op == Op.Param)
+                Moves(_ra.After, 0, true);
         }
+
+        // Инструкция, которой распределитель дал первый номер в блоке.
+        private int FirstIns(int block) => _f.Blocks[block].First;
 
         private void Epilog(bool funclet, bool ret = true)
         {
+            _trace?.From(_a.Position, Origin.Epilog, _trace.Current.Item2);
             if (funclet)
             {
                 _a.Alu(AluOp.Add, 8, Reg.RSP, _funcletSize);
@@ -345,9 +360,13 @@ namespace Sfah.Direct
             }
             if (ret)
                 _a.Ret();
+            else
+                _trace?.From(_a.Position, Origin.Ins, _trace.Current.Item2);
         }
 
         // ---------- Блоки ----------
+
+        private readonly List<(Label At, int Il)> _lines = [];
 
         private void Body()
         {
@@ -373,6 +392,7 @@ namespace Sfah.Direct
                     {
                         _unwind.Reset();
                         int start = _a.Position;
+                        _trace?.From(start, Origin.Prolog);
                         Allocate(_funcletSize, start);
                     }
                     _falls = true;
@@ -380,11 +400,28 @@ namespace Sfah.Direct
                 Enter(b.Funclet, b.Try);
                 bool empty = Trivial(b);
                 // Адрес возврата не должен совпасть с целью чужого перехода: там живо другое.
-                if (_lastReturn == _a.Position && b.Preds.Count > 1)
-                    _a.Nop();
-                _a.Bind(_blocks[b.Id]);
+                // И с началом блока, где сначала идут перестановки: места прошлого блока там уже не названы.
                 int first = b.From >> 2;
-                if (empty && !_falls && !b.IsHandlerEntry && !b.ReloadsFrame && n != 0)
+                if (_lastReturn == _a.Position && (b.Preds.Count > 1 || _full && !empty))
+                {
+                    _trace?.From(_a.Position, Origin.Pad);
+                    _a.Nop();
+                    // По адресу возврата живо всё, что было живо в конце прошлого блока: его конец — после nop.
+                    if (_full)
+                    {
+                        Label after = _a.Mark();
+                        for (int k = first - 1; k >= 0; k--)
+                        {
+                            _marks[k].E = after;
+                            if (_marks[k].Call)
+                                break;
+                        }
+                    }
+                }
+                _a.Bind(_blocks[b.Id]);
+                _flagsAt = -1;
+                // Все переходы идут мимо пустых блоков, и проваливаются тоже сквозь них.
+                if (empty)
                 {
                     Label here = _a.Mark();
                     _marks[first] = new Mark { S = here, B = here, E = here };
@@ -398,20 +435,39 @@ namespace Sfah.Direct
                     _pos = index * 4;
                     ref Mark m = ref _marks[index];
                     m.S = _full ? _a.Mark() : default;
-                    if (index == first)
-                        Moves(_ra.Start, b.Order, false);
-                    Moves(_ra.Before, index, false);
+                    if (_trace != null)
+                    {
+                        _trace.From(_a.Position, Origin.Start, id);
+                        if (index == first)
+                            Moves(_ra.Start, b.Order, false);
+                        _trace.From(_a.Position, Origin.Before, id);
+                        Moves(_ra.Before, index, false);
+                        _trace.From(_a.Position, Origin.Edge, id);
+                    }
+                    else
+                    {
+                        if (index == first)
+                            Moves(_ra.Start, b.Order, false);
+                        Moves(_ra.Before, index, false);
+                    }
+                    int moved = _a.Position;
                     Moves(_ra.Edge, index, false);
+                    bool edge = _a.Position != moved;
+                    _trace?.From(_a.Position, Origin.Ins, id);
                     m.B = _full ? _a.Mark() : default;
                     _marks[index].First = index == first;
+                    _marks[index].Edge = edge;
                     int emitted = _a.Emitted;
                     ref Ins i = ref _f.Ins[id];
+                    if (_f.Lined && _f.Lines[id] is >= 0 and var il && (_lines.Count == 0 || _lines[^1].Il != il))
+                        _lines.Add((_a.Mark(), il));
                     if (!i.Has(InsFlags.Folded))
                         Emit(id);
-                    if (i.Op is not Op.Param && !(b.Id == 0 && index == 0 && i.Op == Op.Param))
+                    _trace?.From(_a.Position, Origin.After, id);
+                    if (i.Op is not (Op.Param or Op.CatchArg))
                         Moves(_ra.After, index, true);
                     _marks[index].E = _full ? _a.Mark() : default;
-                    _marks[index].Single = _a.Emitted - emitted <= 1;
+                    _marks[index].Single = _a.Emitted - emitted <= 1 && i.Op != Op.TlsAddr;
                 }
             }
             Close(funclet, bodyStart, filter);
@@ -443,6 +499,7 @@ namespace Sfah.Direct
                 if (fn != funclet)
                     continue;
                 Enter(funclet, t);
+                _trace?.From(_a.Position, Origin.Throw);
                 _a.Bind(label);
                 _a.Call(_ee.DHelper(helper));
                 _throwReturns.Add(_a.Mark());
@@ -464,8 +521,12 @@ namespace Sfah.Direct
                 if (_f.Ins[id].Op != Op.CatchArg)
                     continue;
                 int to = _ra.At(id, b.From);
+                _trace?.From(_a.Position, Origin.Catch, id);
                 if (to != RegAlloc.None)
                     MoveLoc(to, (int)Reg.RDI, Ty.Ref);
+                if (id != b.First)
+                    throw new InvalidOperationException("исключение берут не первой инструкцией обработчика");
+                _trace?.From(_a.Position, Origin.After, id);
                 Moves(_ra.After, b.From >> 2, true);
                 return;
             }
@@ -486,8 +547,8 @@ namespace Sfah.Direct
         private Block Target(int id)
         {
             Block b = _f.Blocks[id];
-            for (int guard = 0; guard < 16 && Trivial(b) && !b.IsHandlerEntry && !b.ReloadsFrame && b.Succ[0] != b.Id; guard++)
-                b = _f.Blocks[b.Succ[0]];
+            for (int guard = 0; Trivial(b); guard++)
+                b = guard <= _f.Blocks.Count ? _f.Blocks[b.Succ[0]] : throw new InvalidOperationException("кольцо пустых блоков");
             return b;
         }
 
@@ -501,10 +562,7 @@ namespace Sfah.Direct
                     return false;
                 if (b == target)
                     return true;
-                if (!Trivial(b) || b.IsHandlerEntry || b.ReloadsFrame)
-                    return false;
-                // Пустой блок после нас сам перейдёт куда надо, если это та же цель.
-                if (Target(b.Id) != target)
+                if (!Trivial(b))
                     return false;
             }
             return false;
@@ -514,15 +572,12 @@ namespace Sfah.Direct
         {
             if (Next(target))
             {
-                _falls = NextIsTrivial();
+                _falls = true;
                 return;
             }
             _a.Jmp(_blocks[target.Id]);
             _falls = false;
         }
-
-        // Проваливаемся в пустой блок: переход из него выпускать не нужно, следующий за ним и есть цель.
-        private bool NextIsTrivial() => !Trivial(_ra.Order[_block.Order + 1]);
 
         // ---------- Перестановки ----------
 
@@ -540,57 +595,26 @@ namespace Sfah.Direct
             Shuffle();
         }
 
-        /// <summary>Параллельная пересылка: ни один источник не теряется, циклы идут через запасной регистр.</summary>
+        private readonly List<Step> _steps = [];
+
         private void Shuffle()
         {
-            while (_pending.Count != 0)
+            Shuffler.Order(_pending, _steps);
+            foreach (Step step in _steps)
             {
-                bool moved = false;
-                for (int k = 0; k < _pending.Count; k++)
-                {
-                    Move m = _pending[k];
-                    if (m.Leaf == 0 && m.From == m.To || m.To == RegAlloc.None)
-                    {
-                        _pending.RemoveAt(k--);
-                        moved = true;
-                        continue;
-                    }
-                    bool busy = false;
-                    for (int j = 0; j < _pending.Count && !busy; j++)
-                        busy = j != k && Reads(_pending[j], m.To);
-                    if (busy)
-                        continue;
-                    if (m.Leaf != 0)
-                        LeafTo(m.To, m.Leaf);
-                    else
-                        MoveLoc(m.To, m.From, m.Ty);
-                    _pending.RemoveAt(k--);
-                    moved = true;
-                }
-                if (moved || _pending.Count == 0)
-                    continue;
-                // Цикл: первый источник уходит в запасной регистр.
-                Move c = _pending[0];
-                int spare = c.Ty.IsXmm() ? 16 + (int)ScratchX : (int)Scratch;
-                MoveLoc(spare, c.From, c.Ty);
-                for (int k = 0; k < _pending.Count; k++)
-                {
-                    if (_pending[k].Leaf == 0 && _pending[k].From == c.From)
-                        _pending[k] = _pending[k] with { From = spare };
-                }
+                Move m = step.Move;
+                _trace?.Step(_a.Position, m);
+                if (m.Leaf != 0)
+                    LeafTo(m.To, m.Leaf);
+                else
+                    MoveLoc(m.To, m.From, m.Ty, step.Through);
+                _trace?.StepEnd(_a.Position);
             }
-        }
-
-        private bool Reads(in Move m, int loc)
-        {
-            if (m.Leaf == 0)
-                return m.From == loc;
-            return false;
         }
 
         private Addr SlotAddr(int loc) => new(Reg.RBP, _slotBase + _ra.SlotWord[loc - RegAlloc.FirstSlot] * 8);
 
-        private void MoveLoc(int to, int from, Ty ty)
+        private void MoveLoc(int to, int from, Ty ty, int through = -1)
         {
             if (to == from)
                 return;
@@ -621,20 +645,18 @@ namespace Sfah.Direct
             {
                 StoreX(SlotAddr(to), (Xmm)(from - 16), ty);
             }
-            else if (_scratchBusy || ty.IsXmm())
+            else if (through < 0 ? ty.IsXmm() : through == Shuffler.ScratchX)
             {
-                // Из кадра в кадр. Запасной xmm свободен, пока цикл идёт по целым.
+                // Из кадра в кадр.
                 LoadX(ScratchX, SlotAddr(from), ty.IsInt() ? Ty.F64 : ty);
                 StoreX(SlotAddr(to), ScratchX, ty.IsInt() ? Ty.F64 : ty);
             }
             else
             {
-                _a.Mov(ty.Is64() ? 8 : 4, Scratch, SlotAddr(from));
-                _a.Mov(ty.Is64() ? 8 : 4, SlotAddr(to), Scratch);
+                _a.Mov(ty.Size(), Scratch, SlotAddr(from));
+                _a.Mov(ty.Size(), SlotAddr(to), Scratch);
             }
         }
-
-        private bool _scratchBusy => _pending.Exists(m => m.Leaf == 0 && m.From == (int)Scratch);
 
         private void LoadX(Xmm to, in Addr from, Ty ty)
         {
@@ -733,8 +755,6 @@ namespace Sfah.Direct
 
         private void ViaScratch(int to, int leaf)
         {
-            if (_scratchBusy)
-                throw new NotSupportedYet("запасной регистр занят");
             LeafTo((int)Scratch, leaf, true);
             _a.Mov(8, SlotAddr(to), Scratch);
         }
@@ -784,6 +804,7 @@ namespace Sfah.Direct
                 Array.Resize(ref _data, _data.Length * 2);
             _data.AsSpan(_dataSize, at + size - _dataSize).Clear();
             _dataSize = at + size;
+            _trace?.Constant(at, size);
             return at;
         }
 
@@ -792,6 +813,7 @@ namespace Sfah.Direct
         private void Publish()
         {
             byte[] code = _a.Code.ToArray();
+            _trace?.Code(code, _a.Starts, _a.Final, _a.Relocs);
             foreach (ref readonly Reloc r in _a.Relocs)
             {
                 RelocType type = r.Kind switch
@@ -810,6 +832,8 @@ namespace Sfah.Direct
             }
             if (_dataNode != null)
                 _ee.DReadOnlyData(_data.AsSpan(0, _dataSize).ToArray(), _dataAlign);
+            if (_trace != null)
+                TraceData();
             var frames = new FrameInfo[_bodies.Count];
             for (int k = 0; k < frames.Length; k++)
             {
@@ -818,7 +842,30 @@ namespace Sfah.Direct
                 frames[k] = new FrameInfo(flags, _a.OffsetOf(start), _a.OffsetOf(end), unwind);
             }
             CORINFO_EH_CLAUSE[] clauses = Clauses();
-            _ee.DPublish(code, 16, GcInfo(code.Length), frames, clauses, []);
+            byte[] gc = GcInfo(code.Length);
+            _trace?.GcEnd(gc);
+            _trace?.Unwind(frames, _bodies.ConvertAll(body => body.Funclet));
+            _trace?.Clauses(clauses);
+            _ee.DPublish(code, 16, gc, frames, clauses, _f.Lined ? [.. _lines.ConvertAll(line => new DebugLocInfo(_a.OffsetOf(line.At), line.Il))] : null);
+        }
+
+        private void TraceData()
+        {
+            var blocks = new List<(int, int)>();
+            foreach (Block b in _ra.Order)
+                blocks.Add((b.Id, _a.OffsetOf(_blocks[b.Id])));
+            _trace.Blocks(blocks);
+            _trace.Data(_dataNode, _data.AsSpan(0, _dataSize), _dataAlign, _tables.ConvertAll(table => (table.At, Array.ConvertAll(table.Targets, _a.OffsetOf))));
+            var saved = new List<Reg>();
+            foreach (Reg r in (ReadOnlySpan<Reg>)[Reg.R15, Reg.R14, Reg.R13, Reg.R12, Reg.RBX])
+            {
+                if ((_callee >> (int)r & 1) != 0)
+                    saved.Add(r);
+            }
+            var slots = new List<(int, int)>();
+            for (int k = 0; k < _ra.Slots.Count; k++)
+                slots.Add((_ra.Slots[k].Size, _slotBase + _ra.SlotWord[k] * 8));
+            _trace.Frame(_frame, _f.HasLocAlloc, saved, _frameSize, _outgoing, _funcletSize, _zeroFrom, _zeroTo, _gcVars, slots);
         }
 
         private int Home(EhClause eh) => eh.EnclosingHandler < 0 ? 0 : eh.InFilter ? _f.Eh[eh.EnclosingHandler].FilterFunclet : _f.Eh[eh.EnclosingHandler].Funclet;
@@ -967,6 +1014,7 @@ namespace Sfah.Direct
                 Interruptible(length);
             else
                 SafePoints();
+            _trace?.Gc(_gc);
             return _gc.Finish().ToArray();
         }
 
@@ -1056,16 +1104,22 @@ namespace Sfah.Direct
 
         private void Interruptible(int length)
         {
-            var on = new List<(int Offset, int Slot)>();
+            var on = new List<(int Slot, int From, int To)>();
             _ra.ForGc((k, start, end) =>
             {
                 ref RegAlloc.Interval i = ref _ra.Intervals[k];
                 Ty ty = _f.Ins[i.Value].Ty;
-                int from = Offset(start), to = EndOffset(end);
-                // Кусок, начавшийся в середине инструкции после вызова, живёт с её конца.
+                // Разрез посреди инструкции копирует значение перед ней: с этого места его читают уже из двух мест.
+                int from = Offset(start == i.Start && _ra.Copied(k) ? start & ~3 : start), to = EndOffset(end);
                 Live(from, to, GcSlot(i.Loc, ty));
                 if (_ra.StoreAtDef[i.Parent] && i.Loc < 32)
+                {
+                    // До самой записи в кадре мусор. В цикле её адрес бывает больше адресов, где место уже читают, поэтому только в её куске.
+                    int store = _ra.StoreIndex[i.Parent];
+                    if (store * 4 + 2 >= start && store * 4 + 2 < end)
+                        from = Math.Max(from, _a.OffsetOf(_marks[store].E));
                     Live(from, to, GcSlot(_ra.HomeSlot(i.Parent), ty));
+                }
             });
             for (int n = 0; n < _ra.InsTotal; n++)
             {
@@ -1078,38 +1132,49 @@ namespace Sfah.Direct
                 if ((r & 12) != 0)
                     Live(from, to, _gc.Register(Reg.RDX, (r & 8) != 0 ? GcSlotFlags.Interior : 0));
             }
-            foreach ((int offset, int slot) in on)
-                _gc.SetLive(offset, slot, true);
+            // Куски разных значений в одном месте бывают внахлёст, а конец одного не должен закрыть другой: сначала объединение.
+            on.Sort((x, y) => x.Slot != y.Slot ? x.Slot - y.Slot : x.From - y.From);
+            for (int k = 0; k < on.Count;)
+            {
+                (int slot, int from, int to) = on[k];
+                for (k++; k < on.Count && on[k].Slot == slot && on[k].From <= to; k++)
+                    to = Math.Max(to, on[k].To);
+                _gc.SetLive(from, slot, true);
+                _gc.SetLive(to, slot, false);
+            }
 
             void Live(int from, int to, int slot)
             {
-                if (from >= to)
-                    return;
-                _gc.SetLive(to, slot, false);
-                on.Add((from, slot));
+                if (from < to)
+                    on.Add((slot, from, to));
             }
 
             // Прерывать можно на границах инструкций промежуточного кода и сразу после вызовов.
-            var points = new List<(int Offset, bool Single)>();
+            // Конец участка — конец его собственной инструкции: дальше могут стоять перестановки, посреди которых описание неверно.
+            var points = new List<(int Offset, int End)>();
             for (int n = 0; n < _ra.InsTotal; n++)
             {
                 ref Mark m = ref _marks[n];
-                int s = _a.OffsetOf(m.S), b = _a.OffsetOf(m.B);
+                int s = _a.OffsetOf(m.S), b = _a.OffsetOf(m.B), e = m.Single ? Math.Max(b + 1, _a.OffsetOf(m.E)) : b + 1;
+                // Без своего кода (пустой блок, переход к следующему) это адрес чужой инструкции: прежние места тут уже не названы, новые ещё не названы.
+                if (s == b && _a.OffsetOf(m.E) == s)
+                    continue;
                 if (s == b || !m.First)
-                    points.Add((s, s == b && m.Single));
-                if (s != b)
-                    points.Add((b, m.Single));
+                    points.Add((s, s == b ? e : s + 1));
+                // После перестановок на ребре живы уже регистры следующего блока, а описаны ещё прежние: на самом переходе прерывать нельзя.
+                if (s != b && !m.Edge)
+                    points.Add((b, e));
                 if (m.Call && !m.NoSafePoint)
-                    points.Add((_a.OffsetOf(m.R), false));
+                    points.Add((_a.OffsetOf(m.R), _a.OffsetOf(m.R) + 1));
             }
             foreach (Label label in _throwReturns)
-                points.Add((_a.OffsetOf(label), false));
+                points.Add((_a.OffsetOf(label), _a.OffsetOf(label) + 1));
             points.Sort((x, y) => x.Offset - y.Offset);
             int prolog = _a.OffsetOf(_prologMark), open = -1, end = 0;
             for (int k = 0; k < points.Count; k++)
             {
-                (int at, bool single) = points[k];
-                if (at < prolog || at >= length || at < end - 1)
+                (int at, int stop) = points[k];
+                if (at < prolog || at >= length)
                     continue;
                 if (open >= 0 && at > end)
                 {
@@ -1118,16 +1183,7 @@ namespace Sfah.Direct
                 }
                 if (open < 0)
                     open = at;
-                // Одна машинная инструкция до следующей границы: участок не рвётся.
-                end = at + 1;
-                if (single)
-                {
-                    int next = k + 1;
-                    while (next < points.Count && points[next].Offset == at)
-                        next++;
-                    if (next < points.Count)
-                        end = points[next].Offset;
-                }
+                end = Math.Max(end, Math.Min(stop, length));
             }
             if (open >= 0)
                 _gc.Range(open, end - open);

@@ -1,0 +1,724 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
+index ba0b8280fb0b30c1abb503ed9b7586670f6c1f98..a8fca4d8659b23d91baedaf6c906f4d038adb767 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ShadowMethodNode.cs
+@@ -42,6 +42,9 @@ public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         public override bool StaticDependenciesAreComputed
+             => CanonicalMethodNode.StaticDependenciesAreComputed;
+ 
++        public override DependencyNodeCore<NodeFactory> DeferredComputation
++            => ((DependencyNodeCore<NodeFactory>)CanonicalMethodNode).DeferredComputation;
++
+         public ShadowMethodNode(MethodDesc method, IMethodNode canonicalMethod)
+         {
+             Debug.Assert(!method.IsRuntimeDeterminedExactMethod);
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyTrackingLevel.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyTrackingLevel.cs
+index 65df1280a4fb013a7f3538a775636c2f1a1a30cd..fa7fb6d48b9b0e91107aa3728f5ca781d3e2c5fa 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyTrackingLevel.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyTrackingLevel.cs
+@@ -37,6 +37,9 @@ public static DependencyAnalyzerBase<NodeFactory> CreateDependencyGraph(this Dep
+             // Choose which dependency graph implementation to use based on the amount of logging requested.
+             switch (trackingLevel)
+             {
++                case DependencyTrackingLevel.None when ParallelGraph.Enabled:
++                    return new ParallelDependencyAnalyzer<NodeFactory>(factory, comparer);
++
+                 case DependencyTrackingLevel.None:
+                     if (EventSourceLogStrategy<NodeFactory>.IsEventSourceEnabled)
+                         return new DependencyAnalyzer<EventSourceLogStrategy<NodeFactory>, NodeFactory>(factory, comparer);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+index 9a2ffae5c102e3145ab2eaca2f4d240ee8c7e4a1..e8cdeff1cc62faef6e6c1cfeefb5c8100eca9640 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+@@ -54,6 +54,7 @@ public abstract class Compilation : ICompilation
+             _inliningPolicy = inliningPolicy;
+ 
+             _dependencyGraph.ComputeDependencyRoutine += ComputeDependencyNodeDependencies;
++            _dependencyGraph.ComputeNode = ComputeNodeDependencies;
+             NodeFactory.AttachToDependencyGraph(_dependencyGraph);
+ 
+             var rootingService = new RootingServiceProvider(nodeFactory, _dependencyGraph.AddRoot);
+@@ -87,6 +88,9 @@ public virtual MethodIL GetMethodIL(MethodDesc method)
+ 
+         protected abstract void ComputeDependencyNodeDependencies(List<DependencyNodeCore<NodeFactory>> obj);
+ 
++        /// <summary>The same for one node, called from any thread.</summary>
++        protected abstract void ComputeNodeDependencies(DependencyNodeCore<NodeFactory> node);
++
+         protected abstract void CompileInternal(string outputFile, ObjectDumper dumper);
+ 
+         public void DetectGenericCycles(MethodDesc caller, MethodDesc callee)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfEmbeddedDataNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfEmbeddedDataNode.cs
+index f6e68343f9a7987b8b03bb200ec003874244851e..4ba3b9fe3826142e77a7c8f9882c3298c9af769f 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfEmbeddedDataNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfEmbeddedDataNode.cs
+@@ -75,12 +75,16 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
+             ObjectDataBuilder builder = new ObjectDataBuilder(factory, relocsOnly);
+             builder.RequireInitialPointerAlignment();
+ 
+-            if (_sorter != null)
+-                _nestedNodesList.Sort(_sorter);
++            // The list grows while the graph is being marked
++            lock (_nestedNodes)
++            {
++                if (_sorter != null)
++                    _nestedNodesList.Sort(_sorter);
+ 
+-            builder.AddSymbol(this);
++                builder.AddSymbol(this);
+ 
+-            GetElementDataForNodes(ref builder, factory, relocsOnly);
++                GetElementDataForNodes(ref builder, factory, relocsOnly);
++            }
+ 
+             ObjectData objData = builder.ToObjectData();
+             return objData;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+index da95fde9335dc1ed471cb4116f800cc3e15ca326..a7f94acac09dc5514ef30fdd67cbe968f9c1ab91 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+@@ -65,7 +65,7 @@ public partial class EETypeNode : DehydratableObjectNode, IEETypeNode, ISymbolDe
+     {
+         protected readonly TypeDesc _type;
+         private readonly WritableDataNode _writableDataNode;
+-        protected bool? _mightHaveInterfaceDispatchMap;
++        protected int _mightHaveInterfaceDispatchMap; // 0 - not computed, 1 - no, 2 - yes
+         private bool _hasConditionalDependenciesFromMetadataManager;
+ 
+         protected readonly VirtualMethodAnalysisFlags _virtualMethodAnalysisFlags;
+@@ -188,12 +188,12 @@ private static VirtualMethodAnalysisFlags AnalyzeVirtualMethods(TypeDesc type)
+ 
+         protected bool MightHaveInterfaceDispatchMap(NodeFactory factory)
+         {
+-            if (!_mightHaveInterfaceDispatchMap.HasValue)
++            if (_mightHaveInterfaceDispatchMap == 0)
+             {
+-                _mightHaveInterfaceDispatchMap = EmitVirtualSlots && InterfaceDispatchMapNode.MightHaveInterfaceDispatchMap(_type, factory);
++                _mightHaveInterfaceDispatchMap = EmitVirtualSlots && InterfaceDispatchMapNode.MightHaveInterfaceDispatchMap(_type, factory) ? 2 : 1;
+             }
+ 
+-            return _mightHaveInterfaceDispatchMap.Value;
++            return _mightHaveInterfaceDispatchMap == 2;
+         }
+ 
+         protected override string GetName(NodeFactory factory) => this.GetMangledName(factory.NameMangler);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+index 8ea88173bfeee9ccb8ebdecb1c27411b1cfae94b..7bcf6d311a9efaf524ba203e32d851b52eb44f85 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+@@ -55,7 +55,8 @@ public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+ 
+         public void AddVertexNodeToNativeLayout(NativeLayoutVertexNode vertexNode)
+         {
+-            _vertexNodesToWrite.Add(vertexNode);
++            lock (_vertexNodesToWrite)
++                _vertexNodesToWrite.Add(vertexNode);
+         }
+ 
+         public void SaveNativeLayoutInfoWriter(NodeFactory factory)
+@@ -63,6 +64,9 @@ public void SaveNativeLayoutInfoWriter(NodeFactory factory)
+             if (_writerSavedBytes != null)
+                 return;
+ 
++            if (StableOrder.Enabled)
++                StableOrder.Sort(_vertexNodesToWrite, factory);
++
+             foreach (var vertexNode in _vertexNodesToWrite)
+                 vertexNode.WriteVertex(factory);
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
+index 0d841e00416d7575b9b32367df3d6330c0331358..c613762062c97b5b781059ca8cfee4ff431a0601 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
+@@ -4,6 +4,7 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
++using System.Text;
+ 
+ using Internal.NativeFormat;
+ using Internal.Runtime;
+@@ -25,7 +26,7 @@ namespace ILCompiler.DependencyAnalysis
+     /// Each NativeLayoutVertexNode that gets marked in the graph will register itself with the NativeLayoutInfoNode,
+     /// so that the NativeLayoutInfoNode can write it later to the native layout blob during the call to its GetData API.
+     /// </summary>
+-    public abstract class NativeLayoutVertexNode : DependencyNodeCore<NodeFactory>
++    public abstract partial class NativeLayoutVertexNode : DependencyNodeCore<NodeFactory>
+     {
+         public override bool HasConditionalStaticDependencies => false;
+         public override bool HasDynamicDependencies => false;
+@@ -92,6 +93,13 @@ protected Vertex SetSavedVertex(Vertex value)
+ 
+     internal class NativeLayoutMethodEntryVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++            key.Append((int)_flags);
++        }
++
+         [Flags]
+         public enum MethodEntryFlags
+         {
+@@ -253,6 +261,12 @@ protected virtual IMethodNode GetMethodEntrypointNode(NodeFactory factory)
+ 
+     internal sealed class NativeLayoutMethodSignatureVertexNode : NativeLayoutVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            key.Append("MethodSignature ");
++            AppendSignature(key, _signature);
++        }
++
+         private Internal.TypeSystem.MethodSignature _signature;
+         private NativeLayoutTypeSignatureVertexNode _returnTypeSig;
+         private NativeLayoutTypeSignatureVertexNode[] _parametersSig;
+@@ -306,6 +320,12 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     internal abstract class NativeLayoutTypeSignatureVertexNode : NativeLayoutVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            key.Append("TypeSignature ");
++            AppendType(key, _type);
++        }
++
+         protected readonly TypeDesc _type;
+ 
+         protected NativeLayoutTypeSignatureVertexNode(TypeDesc type)
+@@ -533,6 +553,12 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     internal sealed class NativeLayoutPlacedSignatureVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            key.Append("PlacedSignature ");
++            _signatureToBePlaced.AppendOrderKey(key, factory);
++        }
++
+         private NativeLayoutVertexNode _signatureToBePlaced;
+ 
+         protected override string GetName(NodeFactory factory) => "NativeLayoutPlacedSignatureVertexNode";
+@@ -562,6 +588,8 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     internal sealed class NativeLayoutPlacedVertexSequenceOfUIntVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory) => key.Append("PlacedUInts ").AppendJoin(' ', _uints);
++
+         private List<uint> _uints;
+ 
+         protected override string GetName(NodeFactory factory) => "NativeLayoutPlacedVertexSequenceVertexNode";
+@@ -598,6 +626,16 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     internal sealed class NativeLayoutPlacedVertexSequenceVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            key.Append("PlacedSequence ");
++            foreach (NativeLayoutVertexNode vertex in _vertices)
++            {
++                vertex.AppendOrderKey(key, factory);
++                key.Append(';');
++            }
++        }
++
+         private List<NativeLayoutVertexNode> _vertices;
+ 
+         protected override string GetName(NodeFactory factory) => "NativeLayoutPlacedVertexSequenceVertexNode";
+@@ -701,6 +739,9 @@ public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFacto
+ 
+     public sealed class NativeLayoutDictionarySignatureNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++            => key.Append("DictionarySignature ").Append(_owningMethodOrType is MethodDesc method ? "method " + factory.NameMangler.GetMangledMethodName(method) : "type " + factory.NameMangler.GetMangledTypeName((TypeDesc)_owningMethodOrType));
++
+         private TypeSystemEntity _owningMethodOrType;
+         public NativeLayoutDictionarySignatureNode(NodeFactory nodeFactory, TypeSystemEntity owningMethodOrType)
+         {
+@@ -799,6 +840,12 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     public sealed class NativeLayoutTemplateMethodLayoutVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++        }
++
+         private MethodDesc _method;
+ 
+         protected override string GetName(NodeFactory factory) => "NativeLayoutTemplateMethodLayoutVertexNode" + factory.NameMangler.GetMangledMethodName(_method);
+@@ -875,6 +922,12 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     public sealed class NativeLayoutTemplateTypeLayoutVertexNode : NativeLayoutSavedVertexNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendType(key, _type);
++        }
++
+         private TypeDesc _type;
+ 
+         public TypeDesc CanonType => _type.ConvertToCanonForm(CanonicalFormKind.Specific);
+@@ -1100,6 +1153,12 @@ public override Vertex WriteVertex(NodeFactory factory)
+ 
+     public abstract class NativeLayoutTypeSignatureBasedGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendType(key, _type);
++        }
++
+         private NativeLayoutTypeSignatureVertexNode _signature;
+         private TypeDesc _type;
+ 
+@@ -1185,6 +1244,12 @@ public NativeLayoutDefaultConstructorGenericDictionarySlotNode(NodeFactory facto
+ 
+     public abstract class NativeLayoutStaticsGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendType(key, _type);
++        }
++
+         private NativeLayoutTypeSignatureVertexNode _signature;
+         private TypeDesc _type;
+ 
+@@ -1236,6 +1301,12 @@ public NativeLayoutNonGcStaticsGenericDictionarySlotNode(NodeFactory factory, Ty
+ 
+     public sealed class NativeLayoutInterfaceDispatchGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++        }
++
+         private NativeLayoutTypeSignatureVertexNode _signature;
+         private MethodDesc _method;
+ 
+@@ -1278,6 +1349,12 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutGvmDispatchGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++        }
++
+         private MethodDesc _method;
+ 
+         public NativeLayoutGvmDispatchGenericDictionarySlotNode(NodeFactory factory, MethodDesc method)
+@@ -1321,6 +1398,12 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutMethodDictionaryGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++        }
++
+         private MethodDesc _method;
+ 
+         public NativeLayoutMethodDictionaryGenericDictionarySlotNode(NodeFactory factory, MethodDesc method)
+@@ -1361,6 +1444,12 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutFieldLdTokenGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendType(key, _field.OwningType);
++        }
++
+         private FieldDesc _field;
+ 
+         public NativeLayoutFieldLdTokenGenericDictionarySlotNode(FieldDesc field)
+@@ -1404,6 +1493,12 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutMethodLdTokenGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _method);
++        }
++
+         private MethodDesc _method;
+ 
+         public NativeLayoutMethodLdTokenGenericDictionarySlotNode(NodeFactory factory, MethodDesc method)
+@@ -1450,6 +1545,13 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutConstrainedMethodDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            AppendMethod(key, _constrainedMethod);
++            AppendType(key, _constraintType);
++        }
++
+         private MethodDesc _constrainedMethod;
+         private TypeDesc _constraintType;
+         private bool _directCall;
+@@ -1543,6 +1645,12 @@ protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeF
+ 
+     public sealed class NativeLayoutMethodEntrypointGenericDictionarySlotNode : NativeLayoutGenericDictionarySlotNode
+     {
++        internal override void AppendOrderKey(StringBuilder key, NodeFactory factory)
++        {
++            base.AppendOrderKey(key, factory);
++            _wrappedNode.AppendOrderKey(key, factory);
++        }
++
+         private MethodDesc _method;
+         private WrappedMethodEntryVertexNode _wrappedNode;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
+index e60f87afae3752d8d6ca621272cda1a58f57baaa..a76f0c271fde72c637a613414d57453818a79423 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
+@@ -1649,7 +1649,7 @@ public Utf8String GetSymbolAlternateName(ISymbolNode node, out bool isHidden)
+ 
+         public ArrayOfEmbeddedPointersNode<IMethodNode> EagerCctorTable = new ArrayOfEmbeddedPointersNode<IMethodNode>(
+             "__EagerCctor",
+-            null);
++            StableOrder.Enabled ? StableOrder.EagerConstructors : null);
+ 
+         public ArrayOfFrozenObjectsNode FrozenSegmentRegion = new ArrayOfFrozenObjectsNode();
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+index cd4dd351393edf65ae690bad30a3d93e7589536a..76dd4e258d1efee05e03cdcda60bfbe067002b92 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ScannedMethodNode.cs
+@@ -47,6 +47,8 @@ public ScannedMethodNode(MethodDesc method)
+ 
+         public override bool StaticDependenciesAreComputed => _dependencies != null;
+ 
++        public override DependencyNodeCore<NodeFactory> DeferredComputation => this;
++
+         public void InitializeDependencies(NodeFactory factory, (DependencyList, CombinedDependencyList) dependencies, TypeSystemException scanningException = null)
+         {
+             _dependencies = dependencies.Item1;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+index 2d994f76ec054c5199519d4899f77b244a2b05f8..5b35a9cf33920f79f8352a745c587bc85e25c723 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+@@ -109,7 +109,7 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+             if (relocsOnly && !declTypeVTable.HasKnownVirtualMethodUse)
+                 return false;
+ 
+-            _sealedVTableEntries = new List<SealedVTableEntry>();
++            var entries = new List<SealedVTableEntry>();
+ 
+             // Interfaces don't have any instance virtual slots with the exception of interfaces that provide
+             // IDynamicInterfaceCastable implementation.
+@@ -140,7 +140,7 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+                     else
+                         node = factory.MethodEntrypoint(implMethod.GetCanonMethodTarget(CanonicalFormKind.Specific), unboxingStub: !implMethod.Signature.IsStatic && declType.IsValueType);
+ 
+-                    _sealedVTableEntries.Add(SealedVTableEntry.FromVirtualMethod(implMethod, node));
++                    entries.Add(SealedVTableEntry.FromVirtualMethod(implMethod, node));
+                 }
+             }
+ 
+@@ -200,7 +200,7 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+                                 else
+                                     node = factory.MethodEntrypoint(targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific), unboxingStub: !targetMethod.Signature.IsStatic && declType.IsValueType);
+ 
+-                                _sealedVTableEntries.Add(SealedVTableEntry.FromVirtualMethod(targetMethod, node));
++                                entries.Add(SealedVTableEntry.FromVirtualMethod(targetMethod, node));
+                             }
+                         }
+                     }
+@@ -235,12 +235,15 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+                             else
+                                 node = factory.MethodEntrypoint(canonImplMethod, unboxingStub: implMethod.OwningType.IsValueType && !implMethod.Signature.IsStatic);
+ 
+-                            _sealedVTableEntries.Add(SealedVTableEntry.FromDefaultInterfaceMethod(implMethod, providingInterfaceDefinitionType, node));
++                            entries.Add(SealedVTableEntry.FromDefaultInterfaceMethod(implMethod, providingInterfaceDefinitionType, node));
+                         }
+                     }
+                 }
+             }
+ 
++            // Published complete: other threads may ask at the same time
++            _sealedVTableEntries = entries;
++
+             return true;
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/VTableSliceNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/VTableSliceNode.cs
+index c5b22842c4666924c5cac0a43f331ff05caa835c..fa9cc5ff46b06123e69501325642871015e765a2 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/VTableSliceNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/VTableSliceNode.cs
+@@ -206,7 +206,8 @@ public void AddEntry(MethodDesc virtualMethod)
+             if (_type.IsObject && virtualMethod.Name == "Finalize"u8)
+                 return;
+ 
+-            _usedMethods.Add(virtualMethod);
++            lock (_usedMethods)
++                _usedMethods.Add(virtualMethod);
+         }
+ 
+         public override bool HasConditionalStaticDependencies
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+index 7348e9164f2da2e6ce12ceae19fc30c9eacc2ca2..758e9841e348924e0352c30f0dea6dec2487b5a0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+@@ -89,6 +89,13 @@ protected override void ComputeDependencyNodeDependencies(List<DependencyNodeCor
+             }
+         }
+ 
++        protected override void ComputeNodeDependencies(DependencyNodeCore<NodeFactory> node)
++        {
++            long start = PhaseTimes.Start();
++            CompileSingleMethod((ScannedMethodNode)node);
++            PhaseTimes.Stop("scan.methods.threads", start);
++        }
++
+         private void CompileMultiThreaded(List<ScannedMethodNode> methodsToCompile)
+         {
+             if (Logger.IsVerbose)
+@@ -797,10 +804,13 @@ public override TypeDesc[] GetImplementingClasses(TypeDesc type)
+                         types = new TypeDesc[implementations.Count];
+                     }
+ 
++                    int first = index;
+                     foreach (TypeDesc implementation in implementations)
+                     {
+                         types[index++] = implementation;
+                     }
++                    if (StableOrder.Enabled)
++                        Array.Sort(types, first, implementations.Count, TypeSystemComparer.Instance);
+                     return types;
+                 }
+                 return null;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+index 7de1176f3cbbe489de594e78c8a8d4c185e67c2c..588becf01260ca2e6c01be46e17432897ca0782a 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+@@ -63,27 +63,27 @@ public abstract class MetadataManager : ICompilationRootProvider
+         protected readonly DynamicInvokeThunkGenerationPolicy _dynamicInvokeThunkGenerationPolicy;
+ 
+         private readonly List<DispatchCellNode> _dispatchCells = new List<DispatchCellNode>();
+-        private readonly SortedSet<NonGCStaticsNode> _cctorContextsGenerated = new SortedSet<NonGCStaticsNode>(CompilerComparer.Instance);
+-        private readonly SortedSet<MetadataType> _typesWithGCStaticsGenerated = new SortedSet<MetadataType>(CompilerComparer.Instance);
+-        private readonly SortedSet<MetadataType> _typesWithNonGCStaticsGenerated = new SortedSet<MetadataType>(CompilerComparer.Instance);
+-        private readonly SortedSet<MetadataType> _typesWithThreadStaticsGenerated = new SortedSet<MetadataType>(CompilerComparer.Instance);
+-        private readonly SortedSet<TypeDesc> _typesWithEETypesGenerated = new SortedSet<TypeDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<TypeDesc> _typesWithConstructedEETypesGenerated = new SortedSet<TypeDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<MethodDesc> _methodsGenerated = new SortedSet<MethodDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<MethodDesc> _reflectableMethods = new SortedSet<MethodDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<GenericDictionaryNode> _genericDictionariesGenerated = new SortedSet<GenericDictionaryNode>(CompilerComparer.Instance);
+-        private readonly SortedSet<IMethodBodyNode> _methodBodiesGenerated = new SortedSet<IMethodBodyNode>(CompilerComparer.Instance);
+-        private readonly SortedSet<FrozenObjectNode> _frozenObjects = new SortedSet<FrozenObjectNode>(CompilerComparer.Instance);
+-        private readonly SortedSet<TypeGVMEntriesNode> _typeGVMEntries
+-            = new SortedSet<TypeGVMEntriesNode>(Comparer<TypeGVMEntriesNode>.Create((a, b) => TypeSystemComparer.Instance.Compare(a.AssociatedType, b.AssociatedType)));
+-        private readonly SortedSet<DefType> _typesWithDelegateMarshalling = new SortedSet<DefType>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<DefType> _typesWithStructMarshalling = new SortedSet<DefType>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<NonGCStaticsNode> _cctorContextsGenerated = new MarkedSet<NonGCStaticsNode>(CompilerComparer.Instance);
++        private readonly MarkedSet<MetadataType> _typesWithGCStaticsGenerated = new MarkedSet<MetadataType>(CompilerComparer.Instance);
++        private readonly MarkedSet<MetadataType> _typesWithNonGCStaticsGenerated = new MarkedSet<MetadataType>(CompilerComparer.Instance);
++        private readonly MarkedSet<MetadataType> _typesWithThreadStaticsGenerated = new MarkedSet<MetadataType>(CompilerComparer.Instance);
++        private readonly MarkedSet<TypeDesc> _typesWithEETypesGenerated = new MarkedSet<TypeDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<TypeDesc> _typesWithConstructedEETypesGenerated = new MarkedSet<TypeDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<MethodDesc> _methodsGenerated = new MarkedSet<MethodDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<MethodDesc> _reflectableMethods = new MarkedSet<MethodDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<GenericDictionaryNode> _genericDictionariesGenerated = new MarkedSet<GenericDictionaryNode>(CompilerComparer.Instance);
++        private readonly MarkedSet<IMethodBodyNode> _methodBodiesGenerated = new MarkedSet<IMethodBodyNode>(CompilerComparer.Instance);
++        private readonly MarkedSet<FrozenObjectNode> _frozenObjects = new MarkedSet<FrozenObjectNode>(CompilerComparer.Instance);
++        private readonly MarkedSet<TypeGVMEntriesNode> _typeGVMEntries
++            = new MarkedSet<TypeGVMEntriesNode>(Comparer<TypeGVMEntriesNode>.Create((a, b) => TypeSystemComparer.Instance.Compare(a.AssociatedType, b.AssociatedType)));
++        private readonly MarkedSet<DefType> _typesWithDelegateMarshalling = new MarkedSet<DefType>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<DefType> _typesWithStructMarshalling = new MarkedSet<DefType>(TypeSystemComparer.Instance);
+         private HashSet<NativeLayoutTemplateMethodSignatureVertexNode> _templateMethodEntries = new HashSet<NativeLayoutTemplateMethodSignatureVertexNode>();
+-        private readonly SortedSet<TypeDesc> _typeTemplates = new SortedSet<TypeDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<MetadataType> _typesWithGenericStaticBaseInfo = new SortedSet<MetadataType>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<MethodDesc> _genericMethodHashtableEntries = new SortedSet<MethodDesc>(TypeSystemComparer.Instance);
+-        private readonly SortedSet<MethodDesc> _exactMethodHashtableEntries = new SortedSet<MethodDesc>(TypeSystemComparer.Instance);
+-        private readonly HashSet<TypeDesc> _usedInterfaces = new HashSet<TypeDesc>();
++        private readonly MarkedSet<TypeDesc> _typeTemplates = new MarkedSet<TypeDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<MetadataType> _typesWithGenericStaticBaseInfo = new MarkedSet<MetadataType>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<MethodDesc> _genericMethodHashtableEntries = new MarkedSet<MethodDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<MethodDesc> _exactMethodHashtableEntries = new MarkedSet<MethodDesc>(TypeSystemComparer.Instance);
++        private readonly MarkedSet<TypeDesc> _usedInterfaces = new MarkedSet<TypeDesc>(TypeSystemComparer.Instance);
+ 
+         private List<(DehydratableObjectNode Node, ObjectNode.ObjectData Data)> _dehydratableData = new List<(DehydratableObjectNode Node, ObjectNode.ObjectData data)>();
+ 
+@@ -138,6 +138,25 @@ public IEnumerable<ObjectNode.ObjectData> GetDehydratableData()
+         public void AttachToDependencyGraph(DependencyAnalyzerBase<NodeFactory> graph)
+         {
+             graph.NewMarkedNode += Graph_NewMarkedNode;
++            _cctorContextsGenerated.Graph = graph;
++            _typesWithGCStaticsGenerated.Graph = graph;
++            _typesWithNonGCStaticsGenerated.Graph = graph;
++            _typesWithThreadStaticsGenerated.Graph = graph;
++            _typesWithEETypesGenerated.Graph = graph;
++            _typesWithConstructedEETypesGenerated.Graph = graph;
++            _methodsGenerated.Graph = graph;
++            _reflectableMethods.Graph = graph;
++            _genericDictionariesGenerated.Graph = graph;
++            _methodBodiesGenerated.Graph = graph;
++            _frozenObjects.Graph = graph;
++            _typeGVMEntries.Graph = graph;
++            _typesWithDelegateMarshalling.Graph = graph;
++            _typesWithStructMarshalling.Graph = graph;
++            _typeTemplates.Graph = graph;
++            _typesWithGenericStaticBaseInfo.Graph = graph;
++            _genericMethodHashtableEntries.Graph = graph;
++            _exactMethodHashtableEntries.Graph = graph;
++            _usedInterfaces.Graph = graph;
+         }
+ 
+         internal static ReadyToRunSectionType BlobIdToReadyToRunSection(ReflectionMapBlob blobId)
+@@ -889,7 +908,7 @@ record ??= transformed.GetTransformedTypeReference(definition);
+             }
+ 
+             HashSet<FieldDesc> canonicalFields = new HashSet<FieldDesc>();
+-            foreach (var field in GetFieldsWithRuntimeMapping())
++            foreach (var field in StableOrder.Fields(GetFieldsWithRuntimeMapping()))
+             {
+                 Field record = transformed.GetTransformedFieldDefinition(field.GetTypicalFieldDefinition());
+                 if (record == null)
+@@ -1056,9 +1075,23 @@ public IEnumerable<ReflectionStackTraceMapping> GetReflectionStackTraceMappings(
+             return _reflectionStackTraceMappings;
+         }
+ 
++        private DispatchCellNode[] _sortedDispatchCells;
++        private NativeLayoutTemplateMethodSignatureVertexNode[] _sortedTemplateMethodEntries;
++
++        private static T[] SortedOnce<T>(ref T[] sorted, IEnumerable<T> items, IComparer<T> comparer)
++        {
++            if (sorted == null)
++            {
++                T[] result = [.. items];
++                Array.Sort(result, comparer);
++                sorted = result;
++            }
++            return sorted;
++        }
++
+         internal IEnumerable<DispatchCellNode> GetDispatchCells()
+         {
+-            return _dispatchCells;
++            return StableOrder.Enabled ? SortedOnce(ref _sortedDispatchCells, _dispatchCells, CompilerComparer.Instance) : _dispatchCells;
+         }
+ 
+         internal IEnumerable<NonGCStaticsNode> GetCctorContextMapping()
+@@ -1163,7 +1196,9 @@ internal IEnumerable<TypeDesc> GetTypesWithConstructedEETypes()
+ 
+         internal IEnumerable<NativeLayoutTemplateMethodSignatureVertexNode> GetTemplateMethodEntries()
+         {
+-            return _templateMethodEntries;
++            return StableOrder.Enabled
++                ? SortedOnce(ref _sortedTemplateMethodEntries, _templateMethodEntries, Comparer<NativeLayoutTemplateMethodSignatureVertexNode>.Create((x, y) => TypeSystemComparer.Instance.Compare(x.Method, y.Method)))
++                : _templateMethodEntries;
+         }
+ 
+         public bool IsReflectionBlocked(TypeDesc type)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+index 371b27a2bb9728d055b01ac7f05ef33834ad868d..227b7c2326c076ccbcd17ee31197754cd43cf7fe 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+@@ -2,6 +2,7 @@
+ // The .NET Foundation licenses this file to you under the MIT license.
+ 
+ using System;
++using System.Collections.Concurrent;
+ using System.Collections.Generic;
+ using System.IO;
+ using System.Reflection.Metadata;
+@@ -60,7 +61,7 @@ public sealed class UsageBasedMetadataManager : MetadataManager
+ 
+         internal IReadOnlyDictionary<string, bool> FeatureSwitches { get; }
+ 
+-        private readonly HashSet<ModuleDesc> _rootEntireAssembliesExaminedModules = new HashSet<ModuleDesc>();
++        private readonly ConcurrentDictionary<ModuleDesc, bool> _rootEntireAssembliesExaminedModules = new ConcurrentDictionary<ModuleDesc, bool>();
+ 
+         private readonly HashSet<string> _rootEntireAssembliesModules;
+         private readonly HashSet<string> _trimmedAssemblies;
+@@ -330,10 +331,9 @@ protected override void GetMetadataDependenciesDueToReflectability(ref Dependenc
+ 
+             MetadataType mdType = type as MetadataType;
+             ModuleDesc module = mdType?.Module;
+-            if (module != null && !_rootEntireAssembliesExaminedModules.Contains(module))
++            if (module != null && _rootEntireAssembliesExaminedModules.TryAdd(module, true))
+             {
+                 // If the owning assembly needs to be fully compiled, do that.
+-                _rootEntireAssembliesExaminedModules.Add(module);
+ 
+                 string assemblyName = module.Assembly.GetName().Name;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
+index 38d3e7c7023586070f0f221cfaae53eb8538ea6f..e62a405192d0e486c494128fc76abb4850ac4a48 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzerBase.cs
+@@ -21,7 +21,7 @@ namespace ILCompiler.DependencyAnalysisFramework
+     ///
+     /// </summary>
+     /// <typeparam name="DependencyContextType"></typeparam>
+-    public abstract class DependencyAnalyzerBase<DependencyContextType>
++    public abstract partial class DependencyAnalyzerBase<DependencyContextType>
+     {
+         /// <summary>
+         /// Add a root node
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
+index d8913b8022c48d9b7d988aa9aefe59182f8954f2..0b381edb2b2b65dae45f90b7a27efb49274836d9 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNode.cs
+@@ -5,7 +5,7 @@
+ 
+ namespace ILCompiler.DependencyAnalysisFramework
+ {
+-    public abstract class DependencyNode : IDependencyNode
++    public abstract partial class DependencyNode : IDependencyNode
+     {
+         private object _mark;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
+index 8c8e37893cc3332fed5d6d140f1508892aabf765..743d1818f3a73b02c1fa203f31a277aa7f6b4ed7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyNodeCore.cs
+@@ -6,7 +6,7 @@
+ 
+ namespace ILCompiler.DependencyAnalysisFramework
+ {
+-    public abstract class DependencyNodeCore<DependencyContextType> : DependencyNode, IDependencyNode<DependencyContextType>
++    public abstract partial class DependencyNodeCore<DependencyContextType> : DependencyNode, IDependencyNode<DependencyContextType>
+     {
+         public struct DependencyListEntry
+         {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+index f8418a8d67befc2d3291ae2ad956f0ddd0f94552..00fb8cce08a24a69ce8a8b881b346863aa9c583d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/DependencyAnalysis/MethodCodeNode.cs
+@@ -55,6 +55,8 @@ public override ObjectNodeSection GetSection(NodeFactory factory)
+ 
+         public override bool StaticDependenciesAreComputed => _methodCode != null;
+ 
++        public override DependencyAnalysisFramework.DependencyNodeCore<NodeFactory> DeferredComputation => this;
++
+         public override bool InterestingForDynamicDependencyAnalysis => _method.HasInstantiation || _method.OwningType.HasInstantiation;
+ 
+         public virtual void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index b17d0f1501797dc43ee06bcc3b224b01a9cbcf49..66427192d85ad0df56df79211ef3a95301fa9b77 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -158,6 +158,9 @@ protected override void ComputeDependencyNodeDependencies(List<DependencyNodeCor
+                 CompileMultiThreaded(methodsToCompile);
+             }
+         }
++
++        protected override void ComputeNodeDependencies(DependencyNodeCore<NodeFactory> node) => CompileSingleMethod((MethodCodeNode)node);
++
+         private void CompileMultiThreaded(List<MethodCodeNode> methodsToCompile)
+         {
+             if (Logger.IsVerbose)

@@ -1,0 +1,24 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index ac90e08abe452ac1e69c4c42859335ac4ceed341..3c64ced09df4428e175cfe7bb4297b9ef79cdf1f 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -844,8 +844,10 @@ private static IEnumerable<int> ProcessWarningCodes(IEnumerable<string> warningC
+ 
+         private T Get<T>(Option<T> option) => _command.Result.GetValue(option);
+ 
+-        private static int Main(string[] args) =>
+-            new ILCompilerRootCommand(args)
++        private static int Main(string[] args)
++        {
++            CompilerMemory.Prepare();
++            return new ILCompilerRootCommand(args)
+                 .UseVersion()
+                 .UseExtendedHelp(ILCompilerRootCommand.PrintExtendedHelp)
+                 .Parse(args, new()
+@@ -856,5 +858,6 @@ private static IEnumerable<int> ProcessWarningCodes(IEnumerable<string> warningC
+                 {
+                     EnableDefaultExceptionHandler = false
+                 });
++        }
+     }
+ }

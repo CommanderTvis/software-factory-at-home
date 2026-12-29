@@ -22,6 +22,10 @@ internal static partial class Compare
     [GeneratedRegex(@"(?m)^(\s+at app!<BaseAddress>)\+0x[0-9a-f]+")]
     private static partial Regex Nameless { get; }
 
+    // Время запуска, которое печатает общий каркас тестов runtime.
+    [GeneratedRegex(@"\b\d\d/\d\d/20(2[6-9]|[3-9]\d) \d\d:\d\d:\d\d\b")]
+    private static partial Regex Now { get; }
+
     // 2. Рабочая папка запуска: у каждой программы своя.
     // 3. Номер потока и процесса не выводит ни одна наша программа, поэтому они не трогаются.
     [GeneratedRegex(@"^\s+at .*$")]
@@ -30,7 +34,7 @@ internal static partial class Compare
     /// <summary>Вид, в котором сравниваются выводы.</summary>
     public static string Normal(string text, params string[] folders)
     {
-        text = Nameless.Replace(Offset.Replace(text, "$1"), "$1");
+        text = Now.Replace(Nameless.Replace(Offset.Replace(text, "$1"), "$1"), "<now>");
         foreach (var folder in folders)
             text = text.Replace(folder, "<work>");
         return text;

@@ -1,0 +1,164 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaField.cs b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaField.cs
+index 243635c8e0f38110e062416ea73e9d75d9c5d789..1a7db217a59f6a3f5c9f3f1110f01979efaf2d0b 100644
+--- a/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaField.cs
++++ b/src/runtime/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaField.cs
+@@ -330,16 +330,14 @@ public static byte[] GetFieldRvaData(this EcmaField field)
+         {
+             Debug.Assert(field.HasRva);
+             int addr = field.MetadataReader.GetFieldDefinition(field.Handle).GetRelativeVirtualAddress();
+-            var memBlock = field.Module.PEReader.GetSectionData(addr).GetContent();
++            var memBlock = field.Module.PEReader.GetSectionData(addr);
+ 
+             int size = field.FieldType.GetElementSize().AsInt;
+             if (size > memBlock.Length)
+                 throw new BadImageFormatException();
+ 
+-            byte[] result = new byte[size];
+-            memBlock.CopyTo(0, result, 0, size);
+-
+-            return result;
++            // GetContent would copy the whole rest of the section for every field.
++            return memBlock.GetReader(0, size).ReadBytes(size);
+         }
+     }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DehydratableObjectNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DehydratableObjectNode.cs
+index ba527a6be59b9f6784d4ee3fb94bc7cc6402dbe0..60dda57e6e898f41ec916c16a89c6ec314eb3adb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DehydratableObjectNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DehydratableObjectNode.cs
+@@ -35,6 +35,8 @@ public sealed override ObjectData GetData(NodeFactory factory, bool relocsOnly =
+             return factory.MetadataManager.PrepareForDehydration(this, result);
+         }
+ 
++        internal ObjectData GetHydratedData(NodeFactory factory) => GetDehydratableData(factory);
++
+         protected abstract ObjectNodeSection GetDehydratedSection(NodeFactory factory);
+         protected abstract ObjectData GetDehydratableData(NodeFactory factory, bool relocsOnly = false);
+     }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+index 5b35a9cf33920f79f8352a745c587bc85e25c723..aae7a395d15c4eeb96fb2801c74743e22bf0a277 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+@@ -110,6 +110,7 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+                 return false;
+ 
+             var entries = new List<SealedVTableEntry>();
++            DependencyList nonRelocationDependencies = null;
+ 
+             // Interfaces don't have any instance virtual slots with the exception of interfaces that provide
+             // IDynamicInterfaceCastable implementation.
+@@ -224,8 +225,8 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+                                 // The above thunk will index into interface list to find the right context. Make sure to keep all interfaces prior to this one
+                                 for (int i = 0; i <= providingInterfaceIndex; i++)
+                                 {
+-                                    _nonRelocationDependencies ??= new DependencyList();
+-                                    _nonRelocationDependencies.Add(factory.InterfaceUse(declTypeRuntimeInterfaces[i].GetTypeDefinition()), "Interface with shared default methods folows this");
++                                    nonRelocationDependencies ??= new DependencyList();
++                                    nonRelocationDependencies.Add(factory.InterfaceUse(declTypeRuntimeInterfaces[i].GetTypeDefinition()), "Interface with shared default methods folows this");
+                                 }
+                             }
+ 
+@@ -242,7 +243,8 @@ public bool BuildSealedVTableSlots(NodeFactory factory, bool relocsOnly)
+             }
+ 
+             // Published complete: other threads may ask at the same time
+-            _sealedVTableEntries = entries;
++            _nonRelocationDependencies = nonRelocationDependencies;
++            System.Threading.Volatile.Write(ref _sealedVTableEntries, entries);
+ 
+             return true;
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+index 94880f401f49b3c98fc868904352e7f4406545d8..667716d723b38dfabf987f89db30bfe5516c89e4 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+@@ -15,6 +15,7 @@ public sealed class MethodBodyDeduplicator : IObjectDataDeduplicator
+     {
+         private readonly bool _genericsOnly;
+         private int _previousHashCount;
++        private List<MethodInternKey> _keys;
+ 
+         public MethodBodyDeduplicator(bool genericsOnly)
+         {
+@@ -36,21 +37,40 @@ public void DeduplicatePass(NodeFactory factory, Dictionary<ISymbolNode, ISymbol
+         {
+             var methodHash = new HashSet<MethodInternKey>(_previousHashCount, new MethodInternComparer(factory, previousSymbolRemapping, _genericsOnly));
+ 
+-            foreach (IMethodBodyNode body in factory.MetadataManager.GetCompiledMethodBodies())
++            // Keys do not depend on the previous pass, so with the direct link they are computed once, on all cores.
++            List<MethodInternKey> keys = _keys;
++            if (keys == null)
+             {
+-                if (!CanFold(body.Method))
+-                    continue;
++                var bodies = new List<IMethodBodyNode>();
++                foreach (IMethodBodyNode body in factory.MetadataManager.GetCompiledMethodBodies())
++                {
++                    if (!CanFold(body.Method))
++                        continue;
++
++                    // We don't track special unboxing thunks as virtual method use related so ignore them
++                    if (body is ISpecialUnboxThunkNode unboxThunk && unboxThunk.IsSpecialUnboxingThunk)
++                        continue;
++
++                    // Bodies that are visible from outside should not be folded because we don't know
++                    // if they're address taken.
++                    if (!factory.GetSymbolAlternateName(body, out _).IsNull)
++                        continue;
+ 
+-                // We don't track special unboxing thunks as virtual method use related so ignore them
+-                if (body is ISpecialUnboxThunkNode unboxThunk && unboxThunk.IsSpecialUnboxingThunk)
+-                    continue;
++                    bodies.Add(body);
++                }
+ 
+-                // Bodies that are visible from outside should not be folded because we don't know
+-                // if they're address taken.
+-                if (!factory.GetSymbolAlternateName(body, out _).IsNull)
+-                    continue;
++                var computed = new MethodInternKey[bodies.Count];
++                System.Threading.Tasks.Parallel.For(0, computed.Length,
++                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = DirectLink.DirectLink.Enabled ? System.Environment.ProcessorCount : 1 },
++                    i => computed[i] = new MethodInternKey(bodies[i], factory));
++                keys = new List<MethodInternKey>(computed);
++                if (DirectLink.DirectLink.Enabled)
++                    _keys = keys;
++            }
+ 
+-                var key = new MethodInternKey(body, factory);
++            foreach (MethodInternKey key in keys)
++            {
++                IMethodBodyNode body = key.Method;
+                 if (methodHash.TryGetValue(key, out MethodInternKey found))
+                 {
+                     symbolRemapping.TryAdd(body, found.Method);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index 66427192d85ad0df56df79211ef3a95301fa9b77..b6e86f777f6e060997303b6360df2f912e71a9ff 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -117,6 +117,12 @@ protected override void CompileInternal(string outputFile, ObjectDumper dumper)
+                 options |= ObjectWritingOptions.ControlFlowGuard;
+ 
+             long start = PhaseTimes.Start();
++            if (DirectLink.DirectLink.TryEmit(outputFile, nodes, NodeFactory, options, dumper, _logger))
++            {
++                PhaseTimes.Stop("link", start);
++                return;
++            }
++
+             ObjectWriter.ObjectWriter.EmitObject(outputFile, nodes, NodeFactory, options, dumper, _logger);
+             PhaseTimes.Stop("write", start);
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index d1fa4b649a1a8b20ed5ec0f3077116ae446c57d1..ef5e58ff79ae78f2db115ab2968ef5dafe504ac1 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -653,6 +653,8 @@ void RunScanner()
+             if (sourceLinkFileName != null)
+                 dumpers.Add(new SourceLinkWriter(sourceLinkFileName));
+ 
++            DirectLink.DirectLink.Prepare(Get(_command.ExportsFile), Get(_command.ExportDynamicSymbols), Get(_command.ExportUnmanagedEntryPoints) ? compilationRoots : null);
++
+             // Write to a temporary file and rename on success to avoid leaving partial files on failure
+             string tempOutputFilePath = outputFilePath + ".tmp";
+             long compileStart = PhaseTimes.Start();

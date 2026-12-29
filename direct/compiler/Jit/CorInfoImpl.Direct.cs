@@ -18,9 +18,13 @@ namespace Internal.JitInterface
     unsafe partial class CorInfoImpl
     {
         private DirectCompiler _direct;
+        private bool _directActive;
+        private MethodIL _directBody;
 
         internal RyuJitCompilation DCompilation => _compilation;
         internal NodeFactory DFactory => _compilation.NodeFactory;
+        /// <summary>Программе нужны номера строк: ILC читал её pdb.</summary>
+        internal bool DLined => JitConfigProvider.Instance.HasFlag(CorJitFlag.CORJIT_FLAG_DEBUG_INFO);
         internal MethodDesc DMethod => MethodBeingCompiled;
         internal CompilerTypeSystemContext DContext => _compilation.TypeSystemContext;
 
@@ -30,7 +34,10 @@ namespace Internal.JitInterface
             if (!DirectOptions.Enabled || !DirectOptions.Selects(MethodBeingCompiled))
                 return false;
             _direct ??= new DirectCompiler(this);
-            string refusal = _direct.Compile(methodIL);
+            string refusal;
+            _directActive = true;
+            try { refusal = _direct.Compile(methodIL); }
+            finally { _directActive = false; }
             DirectOptions.Log(MethodBeingCompiled, refusal);
             if (refusal == null)
                 return true;
@@ -45,6 +52,7 @@ namespace Internal.JitInterface
             _ehClauses = null;
             _additionalDependencies = null;
             _debugLocInfos = null;
+            _debugVarInfos = null;
             _lastException = null;
             if (DirectOptions.NoFallback)
                 throw new CodeGenerationFailedException(MethodBeingCompiled, new NotSupportedException("direct: " + refusal));
@@ -120,21 +128,27 @@ namespace Internal.JitInterface
         internal bool DResolveVirtual(CORINFO_DEVIRTUALIZATION_INFO* info) => resolveVirtualMethod(info);
         internal TypeCompareState DCompareForCast(TypeDesc from, TypeDesc to) => compareTypesForCast(ObjectToHandle(from), ObjectToHandle(to));
         internal TypeCompareState DCompareForEquality(TypeDesc a, TypeDesc b) => compareTypesForEquality(ObjectToHandle(a), ObjectToHandle(b));
+        /// <summary>Все классы программы, объекты которых могут оказаться за этим типом. null — их больше предела или они неизвестны.</summary>
+        internal TypeDesc[] DExactClasses(TypeDesc type, int limit)
+        {
+            CORINFO_CLASS_STRUCT_** found = stackalloc CORINFO_CLASS_STRUCT_*[limit];
+            int count = getExactClasses(ObjectToHandle(type), limit, found);
+            if (count <= 0 || count > limit)
+                return null;
+            var result = new TypeDesc[count];
+            for (int i = 0; i < count; i++)
+                result[i] = HandleToObject(found[i]);
+            return result;
+        }
+        internal ISymbolNode DMethodTable(TypeDesc type) => _compilation.NecessaryTypeSymbolIfPossible(type);
         internal bool DIsExact(TypeDesc type) => isExactType(ObjectToHandle(type));
         internal TypeDesc DTypeForBox(TypeDesc type) => HandleToObject(getTypeForBox(ObjectToHandle(type)));
         internal CorInfoHelpFunc DBoxHelper(TypeDesc type) => getBoxHelper(ObjectToHandle(type));
         internal CorInfoHelpFunc DUnboxHelper(TypeDesc type) => getUnBoxHelper(ObjectToHandle(type));
         internal CorInfoInline DCanInline(MethodDesc callee) => canInline(ObjectToHandle(MethodBeingCompiled), ObjectToHandle(callee));
         /// <summary>IL метода для встраивания. null, если тела нет.</summary>
-        internal MethodIL DInlineBody(MethodDesc method, CORINFO_CONTEXT_STRUCT* context, out CorInfoOptions options)
-        {
-            CORINFO_METHOD_INFO info;
-            options = 0;
-            if (!getMethodInfo(ObjectToHandle(method), &info, context))
-                return null;
-            options = info.options;
-            return (MethodIL)HandleToObject((void*)info.scope);
-        }
+        internal MethodIL DInlineBody(MethodDesc method, CORINFO_CONTEXT_STRUCT* context) =>
+            getMethodInfo(ObjectToHandle(method), null, context) ? _directBody : null;
         internal bool DPInvokeStubRequired(MethodDesc method) => pInvokeMarshalingRequired(ObjectToHandle(method), null);
         internal bool DCalliToCall(ref CORINFO_RESOLVED_TOKEN token, bool must) => convertPInvokeCalliToCall(ref token, must);
         internal ISymbolNode DPInvokeTarget(MethodDesc method)
@@ -157,6 +171,16 @@ namespace Internal.JitInterface
         {
             CORINFO_OBJECT_STRUCT_* handle = getRuntimeTypePointer(ObjectToHandle(type));
             return handle == null ? null : (ISymbolNode)HandleToObject((void*)handle);
+        }
+        /// <summary>Где записано, что статический конструктор уже отработал, и где лежат сами статики.</summary>
+        internal (ISymbolNode Flag, int Offset, ISymbolNode Base, bool Indirect)? DStaticReady(CallInfo call)
+        {
+            CORINFO_CLASS_STRUCT_* cls = ObjectToHandle(call.StaticOf);
+            CORINFO_CONST_LOOKUP flag = default, at = default;
+            int offset = 0;
+            if (!getIsClassInitedFlagAddress(cls, ref flag, ref offset) || !getStaticBaseAddress(cls, call.StaticGc, ref at))
+                return null;
+            return (DSymbol(flag.addr), offset, DSymbol(at.addr), at.accessType == InfoAccessType.IAT_PVALUE);
         }
         internal bool DStaticContent(FieldDesc field, byte* buffer, int size, int offset) =>
             getStaticFieldContent(ObjectToHandle(field), buffer, size, offset, false);
@@ -197,6 +221,7 @@ namespace Internal.JitInterface
             _numFrameInfos = _usedFrameInfos = frames.Length;
             _ehClauses = clauses;
             _debugLocInfos = lines;
+            _debugVarInfos = lines == null ? null : [];
         }
 
         internal void DCodeReloc(int offset, RelocType type, ISymbolNode target) => _codeRelocs.Add(new Relocation(type, offset, target));

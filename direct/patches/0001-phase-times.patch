@@ -1,0 +1,264 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+index c2cf6b7fdf4505045e17cab2bf9942f27326a3a6..cff2800d2c2674f364e5f2d41a90a1366165eeb6 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+@@ -398,6 +398,8 @@ public virtual void EmitObject(Stream outputFileStream, IReadOnlyCollection<Depe
+                     currentSymbolName = GetMangledName(symbolNode);
+                 }
+ 
++                ReportNode(node, currentSymbolName, nodeContents);
++
+                 ObjectNodeSection section = node.GetSection(_nodeFactory);
+                 SectionWriter sectionWriter = ShouldShareSymbol(node, section) ?
+                     GetOrCreateSection(section, currentSymbolName, currentSymbolName) :
+@@ -700,6 +702,8 @@ private protected virtual List<(long Offset, byte[] Value)> ComputeChecksums(Str
+             return pendingWrites;
+         }
+ 
++        partial void ReportNode(ObjectNode node, Utf8String name, ObjectData contents);
++
+         partial void HandleControlFlowForRelocation(ISymbolNode relocTarget, Utf8String relocSymbolName);
+ 
+         partial void PrepareForUnwindInfo();
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+index fd9c43327f3811cd7379d54e266031ed12f5fc04..8de39ce951787b4e16cab6bc2e0d269b280603f7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+@@ -138,6 +138,29 @@ private protected uint GetVarTypeIndex(bool isStateMachineMoveNextMethod, DebugV
+             }
+         }
+ 
++        /// <summary>Строка описи узлов для замеров: вид, имя, размер, хеш содержимого вместе с именами целей, миллисекунды JIT.</summary>
++        partial void ReportNode(ObjectNode node, Utf8String name, ObjectData contents)
++        {
++            if (PhaseTimes.Nodes == null)
++                return;
++            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
++            hash.AppendData(contents.Data);
++            foreach (Relocation reloc in contents.Relocs ?? [])
++                hash.AppendData(System.Text.Encoding.UTF8.GetBytes($"|{reloc.Offset} {reloc.RelocType} {GetMangledName(reloc.Target)}+{reloc.Target.Offset}"));
++            if (node is INodeWithCodeInfo code)
++            {
++                hash.AppendData(code.GCInfo ?? []);
++                foreach (FrameInfo frame in code.FrameInfos ?? [])
++                {
++                    hash.AppendData(System.Text.Encoding.UTF8.GetBytes($"|{frame.Flags} {frame.StartOffset} {frame.EndOffset}|"));
++                    hash.AppendData(frame.BlobData);
++                }
++            }
++            string shown = name.IsNull ? contents.DefinedSymbols.Length > 0 ? GetMangledName(contents.DefinedSymbols[0]).ToString() : "-" : name.ToString();
++            PhaseTimes.Nodes.WriteLine(FormattableString.Invariant(
++                $"{node.GetType().Name}\t{shown}\t{contents.Data.Length}\t{Convert.ToHexStringLower(hash.GetHashAndReset().AsSpan(0, 8))}\t{PhaseTimes.NodeMilliseconds(node):F3}"));
++        }
++
+         partial void HandleControlFlowForRelocation(ISymbolNode relocTarget, Utf8String relocSymbolName)
+         {
+             if (relocTarget is IMethodNode or AssemblyStubNode or AddressTakenExternFunctionSymbolNode)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
+index f4adb44450ee85a1f459b0ca0703b43b6f713e67..796e96c62cab6c1420b3856041de697a1afa1c8d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/DependencyAnalyzer.cs
+@@ -306,7 +306,9 @@ public override void ComputeMarkedNodes()
+                     // Run mark stack algorithm as much as possible
+                     using (PerfEventSource.StartStopEvents.DependencyAnalysisEvents())
+                     {
++                        long markStart = ILCompiler.PhaseTimes.Start();
+                         ProcessMarkStack();
++                        ILCompiler.PhaseTimes.Stop(ILCompiler.PhaseTimes.Stage + ".mark", markStart);
+                     }
+ 
+                     // Compute all dependencies which were not ready during the ProcessMarkStack step
+@@ -314,12 +316,16 @@ public override void ComputeMarkedNodes()
+ 
+                     if (deferredDependenciesInCurrentPhase != null)
+                     {
++                        long methodsStart = ILCompiler.PhaseTimes.Start();
+                         ComputeDependencies(deferredDependenciesInCurrentPhase);
++                        ILCompiler.PhaseTimes.Stop(ILCompiler.PhaseTimes.Stage + ".methods", methodsStart);
++                        methodsStart = ILCompiler.PhaseTimes.Start();
+                         foreach (DependencyNodeCore<DependencyContextType> node in deferredDependenciesInCurrentPhase)
+                         {
+                             Debug.Assert(node.StaticDependenciesAreComputed);
+                             GetStaticDependenciesImpl(node);
+                         }
++                        ILCompiler.PhaseTimes.Stop(ILCompiler.PhaseTimes.Stage + ".mark", methodsStart);
+ 
+                         deferredDependenciesInCurrentPhase.Clear();
+                     }
+@@ -342,8 +348,11 @@ public override void ComputeMarkedNodes()
+                     }
+                 } while ((_markStack.Count != 0) || (_deferredStaticDependencies.Count != 0));
+ 
++                long sortStart = ILCompiler.PhaseTimes.Start();
+                 if (_resultSorter != null)
+                     _markedNodes.MergeSortAllowDuplicates(_resultSorter);
++                ILCompiler.PhaseTimes.Stop(ILCompiler.PhaseTimes.Stage + ".sort", sortStart);
++                ILCompiler.PhaseTimes.Count(ILCompiler.PhaseTimes.Stage + ".nodes", _markedNodes.Count);
+ 
+                 _markedNodesFinal = _markedNodes.ToImmutableArray();
+                 _markedNodes = null;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
+index 28aa33b5afe7335f389cf5b89b01986552d73af0..eceb862694479c96adbf0e64f8b87053630e7505 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj
+@@ -31,6 +31,7 @@
+     <Compile Include="IDependencyNode.cs" />
+     <Compile Include="NoLogStrategy.cs" />
+     <Compile Include="PerfEventSource.cs" />
++    <Compile Include="PhaseTimes.cs" />
+     <Compile Include="..\..\Common\Sorting\ArrayAccessor.cs">
+       <Link>Sorting\ArrayAccessor.cs</Link>
+     </Compile>
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..615c08f7b2984fef5cee26be77ef324ef125b388
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+@@ -0,0 +1,84 @@
++// Время фаз для замеров. Работает, только если задан ILC_PHASES=файл: на вывод компилятора не влияет.
++using System;
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using System.IO;
++using System.Linq;
++using System.Threading;
++
++namespace ILCompiler
++{
++    public static class PhaseTimes
++    {
++        public static readonly string File = Environment.GetEnvironmentVariable("ILC_PHASES");
++        public static bool Enabled => File != null;
++        private sealed class Cell { public long Ticks, Count; }
++        private static readonly ConcurrentDictionary<string, Cell> s_cells = new();
++        /// <summary>Чья сейчас работа: разбор программы (scan) или компиляция (compile).</summary>
++        public static string Stage = "scan";
++
++        public static long Start() => Enabled || s_nodes != null ? Stopwatch.GetTimestamp() : 0;
++
++        public static void Stop(string name, long start)
++        {
++            if (Enabled)
++                Add(name, Stopwatch.GetTimestamp() - start, 1);
++        }
++
++        public static void Count(string name, long count = 1)
++        {
++            if (Enabled)
++                Add(name, 0, count);
++        }
++
++        /// <summary>Процессорное время всех потоков: на общей машине оно надёжнее часов.</summary>
++        public static TimeSpan Cpu() => Enabled ? Environment.CpuUsage.TotalTime : default;
++
++        public static void StopCpu(string name, TimeSpan start)
++        {
++            if (Enabled)
++                Add(name, (long)((Cpu() - start).TotalSeconds * Stopwatch.Frequency), 1);
++        }
++
++        private static void Add(string name, long ticks, long count)
++        {
++            Cell cell = s_cells.GetOrAdd(name, _ => new Cell());
++            Interlocked.Add(ref cell.Ticks, ticks);
++            Interlocked.Add(ref cell.Count, count);
++        }
++
++        /// <summary>Пик памяти процесса, МБ.</summary>
++        private static long PeakMegabytes() => !System.IO.File.Exists("/proc/self/status") ? 0 :
++            long.Parse(System.IO.File.ReadLines("/proc/self/status").First(line => line.StartsWith("VmHWM:", StringComparison.Ordinal)).Split((char[])null, StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture) / 1024;
++
++        // Опись узлов объектного файла: по двум описям видно, что пересборка сделала заново с тем же результатом.
++        private static readonly string s_nodes = Environment.GetEnvironmentVariable("ILC_NODES");
++        public static readonly StreamWriter Nodes = s_nodes == null ? null : new StreamWriter(s_nodes);
++        private static readonly ConcurrentDictionary<object, long> s_nodeTicks = new();
++
++        public static void NodeTime(object node, long start)
++        {
++            if (Nodes != null)
++                s_nodeTicks[node] = Stopwatch.GetTimestamp() - start;
++        }
++
++        public static double NodeMilliseconds(object node) => s_nodeTicks.TryGetValue(node, out long ticks) ? ticks * 1000.0 / Stopwatch.Frequency : 0;
++
++        public static void Write()
++        {
++            Nodes?.Dispose();
++            if (!Enabled)
++                return;
++            Add("peak.mb", 0, PeakMegabytes());
++            Add("gc.gen0", 0, GC.CollectionCount(0));
++            Add("gc.gen1", 0, GC.CollectionCount(1));
++            Add("gc.gen2", 0, GC.CollectionCount(2));
++            Add("gc.pause", (long)(GC.GetTotalPauseDuration().TotalSeconds * Stopwatch.Frequency), 1);
++            Add("alloc.mb", 0, GC.GetTotalAllocatedBytes() >> 20);
++            Add("cpu", (long)(Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds * Stopwatch.Frequency), 1);
++            Add("process", (long)((DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds * Stopwatch.Frequency), 1);
++            System.IO.File.WriteAllLines(File, s_cells.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c =>
++                FormattableString.Invariant($"{c.Key}\t{c.Value.Ticks / (double)Stopwatch.Frequency:F4}\t{c.Value.Count}")));
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index 5c635bf69e3b4ce5b23160934870da2640f7032b..b17d0f1501797dc43ee06bcc3b224b01a9cbcf49 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -116,7 +116,9 @@ protected override void CompileInternal(string outputFile, ObjectDumper dumper)
+             if ((_compilationOptions & RyuJitCompilationOptions.ControlFlowGuardAnnotations) != 0)
+                 options |= ObjectWritingOptions.ControlFlowGuard;
+ 
++            long start = PhaseTimes.Start();
+             ObjectWriter.ObjectWriter.EmitObject(outputFile, nodes, NodeFactory, options, dumper, _logger);
++            PhaseTimes.Stop("write", start);
+         }
+ 
+         protected override void ComputeDependencyNodeDependencies(List<DependencyNodeCore<NodeFactory>> obj)
+@@ -188,7 +190,10 @@ private void CompileSingleThreaded(List<MethodCodeNode> methodsToCompile)
+         private void CompileSingleMethod(MethodCodeNode methodCodeNodeNeedingCode)
+         {
+             CorInfoImpl corInfo = _corinfos.GetValue(Thread.CurrentThread, thread => new CorInfoImpl(this));
++            long start = PhaseTimes.Start();
+             CompileSingleMethod(corInfo, methodCodeNodeNeedingCode);
++            PhaseTimes.Stop("compile.jit.threads", start);
++            PhaseTimes.NodeTime(methodCodeNodeNeedingCode, start);
+         }
+ 
+         private void CompileSingleMethod(CorInfoImpl corInfo, MethodCodeNode methodCodeNodeNeedingCode)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index 34305bc9ebf5045f7565633d63c14a4f0a744ef8..ac90e08abe452ac1e69c4c42859335ac4ceed341 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -499,12 +499,15 @@ public int Run()
+ #endif
+ 
+             int parallelism = Get(_command.Parallelism);
++            long scanStart = PhaseTimes.Start();
+             if (useScanner)
+             {
+                 // Run the scanner in a separate stack frame so that there's no dangling references to
+                 // it once we're done with it and it can be garbage collected.
+                 RunScanner();
+             }
++            PhaseTimes.Stop("scan", scanStart);
++            PhaseTimes.Stage = "compile";
+ 
+             [MethodImpl(MethodImplOptions.NoInlining)]
+             void RunScanner()
+@@ -651,7 +654,9 @@ void RunScanner()
+ 
+             // Write to a temporary file and rename on success to avoid leaving partial files on failure
+             string tempOutputFilePath = outputFilePath + ".tmp";
++            long compileStart = PhaseTimes.Start();
+             CompilationResults compilationResults = compilation.Compile(tempOutputFilePath, ObjectDumper.Compose(dumpers));
++            PhaseTimes.Stop("compile+write", compileStart);
+             string exportsFile = Get(_command.ExportsFile);
+             if (exportsFile != null)
+             {
+@@ -745,6 +750,7 @@ static bool IsRelatedToInvalidInput(MethodDesc method)
+ 
+             // Rename the temporary file to the final output file
+             File.Move(tempOutputFilePath, outputFilePath, overwrite: true);
++            PhaseTimes.Write();
+ 
+             return 0;
+         }

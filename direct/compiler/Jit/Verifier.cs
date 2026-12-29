@@ -107,17 +107,33 @@ namespace Sfah.Direct
             }
         }
 
+        private readonly List<Move> _pending = [];
+        private readonly List<Step> _steps = [];
+
+        // Те же шаги в том же порядке, что и в коде, вместе с запасными регистрами: пересылка обязана сохранить значение и целиком.
         private void Apply(Dictionary<int, int> state, int at)
         {
-            var writes = new List<(int, int)>();
+            if (at == 0)
+                return;
+            _pending.Clear();
             for (; at != 0; at = _ra.Moves[at].Next)
+                _pending.Add(_ra.Moves[at]);
+            Shuffler.Order(_pending, _steps);
+            foreach (Step step in _steps)
             {
-                Move m = _ra.Moves[at];
-                int value = m.Leaf != 0 ? m.Value : state.GetValueOrDefault(m.From);
-                writes.Add((m.To, value));
+                Move m = step.Move;
+                int value = m.Leaf != 0 ? m.Leaf : state.GetValueOrDefault(m.From);
+                if (step.Through >= 0)
+                    state.Remove(step.Through);
+                if (value != 0 && _f.Ins[value].Ty.Size() > m.Ty.Size())
+                    value = 0;
+                if (value == 0)
+                    state.Remove(m.To);
+                else
+                    state[m.To] = value;
             }
-            foreach ((int to, int value) in writes)
-                state[to] = value;
+            state.Remove(Shuffler.Scratch);
+            state.Remove(Shuffler.ScratchX);
         }
 
         private void Walk(Block b, Dictionary<int, int> state, bool check)
@@ -193,7 +209,7 @@ namespace Sfah.Direct
                 for (int id = to.First; id != 0 && _f.Ins[id].Op == Op.Phi; id = _f.Ins[id].Next)
                 {
                     int arg = _f.Phi(id)[to.Preds.IndexOf(b.Id)];
-                    if (_ra.Of[id] == 0 || _f.Ins[arg].Has(InsFlags.Folded))
+                    if (_ra.Of[id] == 0)
                         continue;
                     var after = state;
                     if (b.Succ.Length > 1)
@@ -202,6 +218,9 @@ namespace Sfah.Direct
                         Apply(after, _ra.Start[to.Order]);
                     }
                     int loc = _ra.At(id, to.From);
+                    Ty have = _f.Ins[arg].Ty, need = _f.Ins[id].Ty;
+                    if (have.Size() != need.Size() || have.IsXmm() != need.IsXmm())
+                        throw new InvalidOperationException($"проверка: Phi #{id} {need} получает #{arg} {have}");
                     if (!after.TryGetValue(loc, out int held) || held != arg)
                         throw new InvalidOperationException($"проверка: Phi #{id} ждёт #{arg} в {loc}, там #{after.GetValueOrDefault(loc)}");
                 }

@@ -313,17 +313,38 @@ description = "Собрать ILC, компилятор NativeAOT, с патча
 run = "dotnet run --file ilc/build.cs --"
 
 [tasks."direct:build"]
-description = "Прямой компилятор .NET в исполняемый файл (Linux x64) в artifacts/direct/bin: -- [dev|fetch|patch]"
+description = "Прямой компилятор .NET в исполняемый файл (Linux x64) в artifacts/direct/bin: -- [dev|fetch|patch|profile]"
 run = "dotnet run --file direct/build.cs --"
 
 [tasks."direct:check"]
 description = "Сверка прямого компилятора с опубликованным NativeAOT на программах и тестах runtime: -- [--all] [--filter текст] [--gcstress] [bisect программа]"
 run = "dotnet run --file direct/tests/check.cs --"
 
+[tasks."direct:trace"]
+description = "Записи SFAH_DIRECT_TRACE всех программ проверки: распределение регистров, сведения для сборщика мусора, описание формата. -- [--all] [--filter текст] [--keep]"
+run = "dotnet run --file direct/tests/check.cs -- trace"
+
 [tasks."direct:bench"]
 description = "Качество машинного кода против обычного NativeAOT: -- [--ilc папка] [--filter имя] [--quick] [--save], -- profile <замер>, -- disasm <Тип.Метод>"
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = "dotnet run --file direct/bench/run.cs --"
+
+[tasks."direct:measure"]
+description = "Время от IL до программы: прямой компилятор против штатной публикации NativeAOT (Linux x64, clang): -- [--runs 7] [--subject имя] [--busy]"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file direct/measure.cs --"
+
+[tasks."direct:edit"]
+description = "Правки при компиляторе в памяти против чистой сборки: -- [--part 1/2] [--lines] [--planted]"
+run = "dotnet run --file direct/tests/edit.cs --"
+
+[tasks."direct:measure-edits"]
+description = "Время сборки после правки в direct/results/edit.tsv: -- [--runs 7] [--subject имя]"
+run = "dotnet run --file direct/measure-edits.cs --"
+
+[tasks."direct:report"]
+description = "docs/direct-aot.md по direct/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file direct/report.cs --"
 
 [tasks."ilc:measure"]
 description = "Куда уходит время публикации с NativeAOT и сколько работы повторяется (Linux x64, clang, lld): -- [--runs 5] [--subject имя] [шаг ...]"

@@ -209,10 +209,20 @@ namespace Sfah.Direct
                     }
                     return false;
                 }
+                case "GetEnumUnderlyingType" when Top().Kind == SlotKind.TypeOf && ((TypeToken)Top().Extra).Type is { IsEnum: true } known && !known.IsCanonicalSubtype(CanonicalFormKind.Any):
+                {
+                    Pop();
+                    int value = _ee.DRuntimeType(known.UnderlyingType) is { } ready ? StringObject(ready) : 0;
+                    if (value == 0)
+                        throw new NotSupportedYet("тип значений перечисления");
+                    Push(new Slot { Val = value, T = type, Cls = type.Type });
+                    return true;
+                }
                 case "get_IsValueType" or "get_IsEnum" or "get_IsPrimitive" or "get_IsByRefLike" when Top().Kind == SlotKind.TypeOf:
                 {
+                    // За общим параметром __Canon всегда ссылочный тип, поэтому ответ известен и в общем коде.
                     TypeDesc of = ((TypeToken)Top().Extra).Type;
-                    if (of.IsCanonicalDefinitionType(CanonicalFormKind.Any))
+                    if (of.IsCanonicalDefinitionType(CanonicalFormKind.Universal))
                         return false;
                     bool yes = name switch
                     {
@@ -387,12 +397,16 @@ namespace Sfah.Direct
                 if (name == "Exchange")
                 {
                     int val = Coerce(PopVal(), Ty.Ref), at = PopVal();
+                    // Сбой внутри помощника среда за NullReferenceException не примет.
+                    NullCheck(at);
                     Push(DirectCall(_ee.DFactory.ExternFunctionSymbol(new Internal.Text.Utf8String("RhpCheckedXchg"u8)), Ty.Ref, at, val), type);
                     return true;
                 }
                 if (name == "CompareExchange")
                 {
                     int old = Coerce(PopVal(), Ty.Ref), val = Coerce(PopVal(), Ty.Ref), at = PopVal();
+                    // Сбой внутри помощника среда за NullReferenceException не примет.
+                    NullCheck(at);
                     Push(DirectCall(_ee.DFactory.ExternFunctionSymbol(new Internal.Text.Utf8String("RhpCheckedLockCmpXchg"u8)), Ty.Ref, at, val, old), type);
                     return true;
                 }

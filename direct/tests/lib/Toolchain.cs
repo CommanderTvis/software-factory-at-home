@@ -90,7 +90,8 @@ internal sealed record Compiler(string Name, string Folder, (string Name, string
         var link = new List<string>();
         foreach (var argument in recipe.Link.Skip(1))
         {
-            if (argument == "-g")
+            // Свой компоновщик пишет программу сам: объектного файла, имени результата и сценария для lld среди его параметров нет, как и в DirectLink.targets.
+            if (argument == "-g" || Links && (argument.StartsWith("-Wl,-T", StringComparison.Ordinal) || argument.StartsWith("-o ", StringComparison.Ordinal) || argument.StartsWith('"') && argument.EndsWith(".o\"", StringComparison.Ordinal)))
                 continue;
             link.Add(argument.StartsWith('"') && argument.EndsWith(".o\"", StringComparison.Ordinal) ? assembled
                 : argument.StartsWith("-o ", StringComparison.Ordinal) ? $"-o \"{executable}\""

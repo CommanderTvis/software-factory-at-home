@@ -10,14 +10,35 @@
       <StronglyTypedFileName>$(IntermediateOutputPath)SharedStrings.Designer.cs</StronglyTypedFileName>
     </EmbeddedResource>
   </ItemGroup>
+  <!-- Серверная фоновая сборка мусора держит по потоку на ядро и отнимает их у компиляции; см. CompilerMemory.cs. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ControlFlowGuard></ControlFlowGuard>
+    <EventSourceSupport>false</EventSourceSupport>
+    <IlcInstructionSet>x86-64-v3</IlcInstructionSet>
+    <IlcPgoOptimize>true</IlcPgoOptimize>
+    <IlcMibcPath>$(MSBuildThisFileDirectory)profile/</IlcMibcPath>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <!-- Наш код живёт в direct/compiler и компилируется внутрь проектов ILC: ему нужны их внутренние типы. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.RyuJit'">
     <Compile Include="$(DirectCode)Jit/**/*.cs" LinkBase="Direct" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.Compiler'">
     <Compile Include="$(DirectCode)Link/**/*.cs" LinkBase="Direct" />
+    <Compile Include="$(DirectCode)Analysis/**/*.cs" LinkBase="Direct" />
+    <Compile Include="$(DirectCode)Resident/Session/**/*.cs" LinkBase="Direct" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.TypeSystem'">
+    <Compile Include="$(DirectCode)TypeSystem/**/*.cs" LinkBase="Direct" />
+    <Compile Include="$(DirectCode)Resident/TypeSystem/**/*.cs" LinkBase="Direct" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler.DependencyAnalysisFramework'">
     <Compile Include="$(DirectCode)Graph/**/*.cs" LinkBase="Direct" />
+    <Compile Include="$(DirectCode)Resident/Graph/**/*.cs" LinkBase="Direct" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler'">
+    <Compile Include="$(DirectCode)Resident/Server/**/*.cs" LinkBase="Direct" />
   </ItemGroup>
 </Project>

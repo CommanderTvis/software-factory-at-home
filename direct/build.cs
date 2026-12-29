@@ -4,6 +4,7 @@
 //   dotnet run --file direct/build.cs -- dev      быстрая сборка для разработки в artifacts/direct/dev
 //   dotnet run --file direct/build.cs -- fetch    только исходники с патчами в artifacts/direct/src
 //   dotnet run --file direct/build.cs -- patch    записать коммиты из artifacts/direct/src в direct/patches
+//   dotnet run --file direct/build.cs -- profile <имя.ilc.rsp> <список библиотек>   профиль самого компилятора на этой программе в direct/build/profile
 #:include lib/Direct.cs
 
 return Host.Script(() =>
@@ -24,7 +25,10 @@ return Host.Script(() =>
         case "patch":
             Direct.WritePatches();
             break;
+        case "profile" when args is [_, var response, var libraries]:
+            Direct.Profile(Path.GetFullPath(response), Path.GetFullPath(libraries));
+            break;
         default:
-            throw new Refusal("нужно: dev, fetch, patch или ничего");
+            throw new Refusal("нужно: dev, fetch, patch, profile <имя.ilc.rsp> <список библиотек> или ничего");
     }
 });

@@ -738,7 +738,13 @@ namespace Sfah.Direct
 
         private void Switch(byte[] c, int arg)
         {
-            int count = BitConverter.ToInt32(c, arg), index = Narrow(PopVal());
+            int count = BitConverter.ToInt32(c, arg), wide = PopVal(), index = Narrow(wide);
+            if (_f.Ins[wide].Ty == Ty.I64 && _f.Ins[wide].Op is not (Op.Sext32 or Op.Zext32))
+            {
+                // Число длиннее 32 разрядов не попадает ни в одну ветвь.
+                int high = Emit(Op.Cmp, Ty.I32, Emit(Op.Shr, Ty.I64, wide, Const(32)), Const(0, Ty.I64), sub: (byte)Cond.Ne);
+                index = Emit(Op.Or, Ty.I32, index, Emit(Op.Neg, Ty.I32, high));
+            }
             if (IsConst(index, out long value))
             {
                 JumpTo(Goto(_work.Zone, value >= 0 && value < count ? _il + BitConverter.ToInt32(c, arg + 4 + 4 * (int)value) : _il));
@@ -920,6 +926,9 @@ namespace Sfah.Direct
         private void LocAlloc()
         {
             int size = PopVal();
+            // В обработчике кадр чужой, расти ему некуда. Стандартный генератор считает такой IL неверным.
+            if (_cur.Handler >= 0)
+                ThrowHelper.ThrowInvalidProgramException();
             if (_sp != _base)
                 throw new NotSupportedYet("localloc при непустом стеке");
             if (_fr.Parent != null)
@@ -985,8 +994,7 @@ namespace Sfah.Direct
             if (address)
             {
                 // Для указателя и внутренней ссылки проверка тоже нужна: ref к полю null должен бросить здесь.
-                if (kind != Ty.I64)
-                    NullCheck(at);
+                NullCheck(at);
                 int id = AddImm(at, offset);
                 if (_f.Ins[id].Op == Op.Add)
                     _f.Ins[id].Flags |= InsFlags.NonNull;
@@ -1030,6 +1038,8 @@ namespace Sfah.Direct
 
         private void StaticField(ref CORINFO_RESOLVED_TOKEN resolved, FieldDesc field, bool address)
         {
+            if (!field.IsStatic)
+                ThrowHelper.ThrowInvalidProgramException();
             InsFlags flags = MemFlags();
             TypeInfo type = TypeInfo.Of(field.FieldType);
             CORINFO_FIELD_INFO info;
@@ -1101,6 +1111,8 @@ namespace Sfah.Direct
 
         private void StoreStatic(ref CORINFO_RESOLVED_TOKEN resolved, FieldDesc field, Slot value)
         {
+            if (!field.IsStatic)
+                ThrowHelper.ThrowInvalidProgramException();
             InsFlags flags = MemFlags();
             CORINFO_FIELD_INFO info;
             _ee.DGetFieldInfo(ref resolved, CORINFO_ACCESS_FLAGS.CORINFO_ACCESS_SET, &info);
@@ -1147,6 +1159,8 @@ namespace Sfah.Direct
                 {
                     int obj = PureCall(_ee.DSymbol(info.fieldLookup.addr), field.HasGCStaticBase || field.IsThreadStatic ? Ty.Ref : Ty.I64);
                     KeepInit(obj, field);
+                    if (!field.IsThreadStatic && field.OwningType is MetadataType { HasStaticConstructor: true } owner && !owner.IsCanonicalSubtype(CanonicalFormKind.Any))
+                        (((CallInfo)_f.Ins[obj].Sym).StaticOf, ((CallInfo)_f.Ins[obj].Sym).StaticGc) = (owner, field.HasGCStaticBase);
                     return StaticOffset(obj, info.offset);
                 }
                 case CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_TLS_MANAGED:
@@ -1178,7 +1192,17 @@ namespace Sfah.Direct
             CORINFO_CONST_LOOKUP lookup = default;
             if (!_ee.DStaticBaseHelper(ref resolved, CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCSTATIC_BASE, _ee.DMethod, ref lookup))
                 throw new NotSupportedYet("инициализация класса в общем коде");
-            ((CallInfo)_f.Ins[PureCall(_ee.DSymbol(lookup.addr), Ty.I64)].Sym).Init = true;
+            InitCall(lookup, field.OwningType);
+        }
+
+        private void InitCall(in CORINFO_CONST_LOOKUP lookup, TypeDesc type)
+        {
+            // Не одним выражением: вызов может переложить Ins в новый массив.
+            int id = PureCall(_ee.DSymbol(lookup.addr), Ty.I64);
+            var call = (CallInfo)_f.Ins[id].Sym;
+            call.Init = true;
+            if (type is MetadataType owner && !owner.IsCanonicalSubtype(CanonicalFormKind.Any))
+                call.StaticOf = owner;
         }
 
         /// <summary>Точная инициализация класса при входе в метод: статический метод или конструктор без beforefieldinit.</summary>
@@ -1195,12 +1219,13 @@ namespace Sfah.Direct
             if (type.IsCanonicalSubtype(CanonicalFormKind.Any))
             {
                 _ee.DStaticBaseHelper(ref token, CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_STATIC_BASE, _ee.DMethod, ref lookup);
-                ((CallInfo)_f.Ins[PureCall(_ee.DSymbol(lookup.addr), Ty.I64, GenericContext())].Sym).Init = true;
+                int id = PureCall(_ee.DSymbol(lookup.addr), Ty.I64, GenericContext());
+                ((CallInfo)_f.Ins[id].Sym).Init = true;
                 return true;
             }
             token.hClass = _ee.DHandle(type);
             _ee.DStaticBaseHelper(ref token, CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCSTATIC_BASE, _ee.DMethod, ref lookup);
-            ((CallInfo)_f.Ins[PureCall(_ee.DSymbol(lookup.addr), Ty.I64)].Sym).Init = true;
+            InitCall(lookup, type);
             return true;
         }
 
@@ -1467,6 +1492,8 @@ namespace Sfah.Direct
                 return;
             if (BoxPattern(type))
                 return;
+            if (type.IsByRefLike)
+                ThrowHelper.ThrowInvalidProgramException();
             Slot value = PopSlot();
             Slot boxed = BoxValue(type, ref resolved, value);
             if (_abort == null)

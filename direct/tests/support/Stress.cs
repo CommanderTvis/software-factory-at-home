@@ -45,7 +45,9 @@ internal static class SfahStress
     {
         try
         {
-            File.WriteAllText(file, $"{GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)} {(full.Compacted ? 1 : 0)}");
+            // Программа может кончиться посреди записи: счёт появляется под своим именем уже целым.
+            File.WriteAllText(file + ".new", $"{GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)} {(full.Compacted ? 1 : 0)}");
+            File.Move(file + ".new", file, overwrite: true);
         }
         catch (Exception)
         {

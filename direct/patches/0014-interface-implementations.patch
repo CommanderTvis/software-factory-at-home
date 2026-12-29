@@ -1,0 +1,113 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.InterfaceImplementations.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.InterfaceImplementations.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..14459de45b68d3d11ece884236535021b5437153
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/CompilerTypeSystemContext.InterfaceImplementations.cs
+@@ -0,0 +1,49 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using System.Collections.Concurrent;
++using System.Collections.Generic;
++
++using Internal.TypeSystem;
++
++namespace ILCompiler
++{
++    /// <summary>
++    /// What implements one slot of an interface: a method of the type or its base, or else the only default implementation. Neither: null.
++    /// </summary>
++    public readonly record struct InterfaceImplementation(MethodDesc Method, MethodDesc Default);
++
++    public partial class CompilerTypeSystemContext
++    {
++        private readonly ConcurrentDictionary<(DefType, int), InterfaceImplementation[]> _interfaceImplementations = new();
++
++        /// <summary>
++        /// Implementations of all virtual slots of the interface with this index, in the order of EnumAllVirtualSlots, on a type definition.
++        /// </summary>
++        public InterfaceImplementation[] GetInterfaceImplementations(DefType definition, int interfaceIndex)
++        {
++            if (_interfaceImplementations.TryGetValue((definition, interfaceIndex), out InterfaceImplementation[] known))
++                return known;
++
++            var all = new List<InterfaceImplementation>();
++            foreach (MethodDesc slot in definition.RuntimeInterfaces[interfaceIndex].EnumAllVirtualSlots())
++            {
++                // Generic virtual methods are tracked by an orthogonal mechanism.
++                if (slot.HasInstantiation)
++                {
++                    all.Add(default);
++                    continue;
++                }
++
++                MethodDesc method = slot.Signature.IsStatic ?
++                    definition.ResolveInterfaceMethodToStaticVirtualMethodOnType(slot) :
++                    definition.ResolveInterfaceMethodToVirtualMethodOnType(slot);
++                MethodDesc provided = null;
++                if (method == null && definition.ResolveInterfaceMethodToDefaultImplementationOnType(slot, out MethodDesc found) == DefaultInterfaceMethodResolution.DefaultImplementation)
++                    provided = found;
++                all.Add(new InterfaceImplementation(method, provided));
++            }
++            return _interfaceImplementations.GetOrAdd((definition, interfaceIndex), all.ToArray());
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+index 7c20cd0f41356ae274e3c38eec3e60146e571b1e..c57fe85c6969d61f0faae4a849bc7f6a5c78252b 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+@@ -446,8 +446,14 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+ 
+                     bool isVariantInterfaceImpl = VariantInterfaceMethodUseNode.IsVariantInterfaceImplementation(factory, _type, interfaceType);
+ 
++                    // The answer is the same for every instantiation, and for the scanner and the compilation.
++                    InterfaceImplementation[] implementations = null;
++                    int slot = -1;
++
+                     foreach (MethodDesc interfaceMethod in interfaceType.EnumAllVirtualSlots())
+                     {
++                        slot++;
++
+                         // Generic virtual methods are tracked by an orthogonal mechanism.
+                         if (interfaceMethod.HasInstantiation)
+                             continue;
+@@ -457,13 +463,8 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+                         if (!isStaticInterfaceMethod && !needsDependenciesForInstanceInterfaceMethodImpls)
+                             continue;
+ 
+-                        MethodDesc interfaceMethodDefinition = interfaceMethod;
+-                        if (interfaceType != definitionInterfaceType)
+-                            interfaceMethodDefinition = factory.TypeSystemContext.GetMethodForInstantiatedType(interfaceMethodDefinition.GetTypicalMethodDefinition(), (InstantiatedType)definitionInterfaceType);
+-
+-                        MethodDesc implMethod = isStaticInterfaceMethod ?
+-                            defTypeDefinition.ResolveInterfaceMethodToStaticVirtualMethodOnType(interfaceMethodDefinition) :
+-                            defTypeDefinition.ResolveInterfaceMethodToVirtualMethodOnType(interfaceMethodDefinition);
++                        implementations ??= factory.TypeSystemContext.GetInterfaceImplementations(defTypeDefinition, interfaceIndex);
++                        MethodDesc implMethod = implementations[slot].Method;
+                         if (implMethod != null)
+                         {
+                             TypeDesc implType = defType;
+@@ -523,8 +524,8 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+                             // Is the implementation provided by a default interface method?
+                             // If so, add a dependency on the entrypoint directly since nobody else is going to do that
+                             // (interface types have an empty vtable, modulo their generic dictionary).
+-                            var resolution = defTypeDefinition.ResolveInterfaceMethodToDefaultImplementationOnType(interfaceMethodDefinition, out implMethod);
+-                            if (resolution == DefaultInterfaceMethodResolution.DefaultImplementation)
++                            implMethod = implementations[slot].Default;
++                            if (implMethod != null)
+                             {
+                                 DefType providingInterfaceDefinitionType = (DefType)implMethod.OwningType;
+                                 implMethod = implMethod.InstantiateSignature(defType.Instantiation, Instantiation.Empty);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+index e26214457ac8c375ee353c53fcb92f3fbf9f4eb8..5f1b9596664142ecc9bcb4c699c3dc9fb4ce5714 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+@@ -415,6 +415,7 @@
+     <Compile Include="Compiler\CompilerTypeSystemContext.Aot.cs" />
+     <Compile Include="Compiler\CompilerTypeSystemContext.BoxedTypes.cs" />
+     <Compile Include="Compiler\CompilerTypeSystemContext.InterfaceThunks.cs" />
++    <Compile Include="Compiler\CompilerTypeSystemContext.InterfaceImplementations.cs" />
+     <Compile Include="Compiler\CompilerTypeSystemContext.Mangling.cs" />
+     <Compile Include="Compiler\CompilerTypeSystemContext.Sorting.cs" />
+     <Compile Include="Compiler\CompilerTypeSystemContext.DelegateInfo.cs" />

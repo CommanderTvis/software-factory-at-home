@@ -43,7 +43,7 @@ namespace Sfah.Direct
         private bool _changedFlow;
 
         // Факты хранятся в той же таблице под несуществующими операциями.
-        private const Op FactValue = Op.Nop, FactNonNull = Op.NullCheck, FactBounds = Op.BoundsCheck;
+        private const Op FactLow = Op.CheckOvf, FactValue = Op.Nop, FactNonNull = Op.NullCheck, FactBounds = Op.BoundsCheck;
 
         private int Resolve(int id)
         {
@@ -72,6 +72,7 @@ namespace Sfah.Direct
             Array.Clear(_heapOut, 0, n);
             Array.Clear(_localOut, 0, n);
             Clobbers();
+            Lengths();
             Walk();
             // Аргументы Phi с обратных рёбер стали известны только теперь.
             foreach (Block b in _flow.Live)
@@ -98,6 +99,7 @@ namespace Sfah.Direct
             if (changed)
                 _flow.Refresh(_f);
             changed |= SamePhis();
+            changed |= JoinLoads();
             RemoveDead();
             return changed;
         }
@@ -215,6 +217,17 @@ namespace Sfah.Direct
             }
         }
 
+        /// <summary>Какая память меняется внутри цикла. Верно до следующего изменения графа.</summary>
+        internal void Prepare()
+        {
+            if (_clobbers.Length < _flow.RpoCount)
+                _clobbers = new byte[_flow.RpoCount * 2];
+            Clobbers();
+        }
+
+        internal byte Dirty(Block head) => _clobbers[head.Rpo];
+        internal bool Private(int addr) => PrivateVar(addr) >= 0;
+
         // Циклы, внутри которых память не меняется.
         private void Clobbers()
         {
@@ -247,7 +260,7 @@ namespace Sfah.Direct
                 case Op.Load:
                     return i.Has(InsFlags.Volatile) ? (byte)1 : (byte)0;
                 case Op.Call:
-                    return ((CallInfo)i.Sym).Pure ? (byte)0 : (byte)1;
+                    return ((CallInfo)i.Sym) is { Pure: true, Init: false } ? (byte)0 : (byte)1;
                 case Op.Xchg: case Op.Xadd: case Op.CmpXchg: case Op.LockAnd: case Op.LockOr: case Op.LockXor: case Op.Fence: case Op.GcPoll: case Op.LocAlloc:
                     return 1;
                 default:
@@ -268,6 +281,8 @@ namespace Sfah.Direct
             _heap = Join(b, _heapOut, 1);
             _local = Join(b, _localOut, 2);
             BranchFacts(b);
+            if (b.IsLoopHead)
+                Counters(b);
             for (int id = b.First; id != 0;)
             {
                 int next = _f.Ins[id].Next;
@@ -325,8 +340,297 @@ namespace Sfah.Direct
             Cond op = c.Cond;
             Put(Op.Cmp, Ty.I32, (byte)op, a, bb, 0, 0, 0, null, yes ? -1 : -2);
             Put(Op.Cmp, Ty.I32, (byte)op.Negate(), a, bb, 0, 0, 0, null, yes ? -2 : -1);
+            Bound(yes ? op : op.Negate(), a, bb);
             if (_f.Ins[bb].Op == Op.Const && _f.Ins[bb].Imm == 0 && (op == Cond.Ne && yes || op == Cond.Eq && !yes))
                 Put(FactNonNull, 0, 0, a, 0, 0, 0, 0, null, -1);
+        }
+
+        // Из сравнения с неотрицательным числом следует нижняя граница.
+        private void Bound(Cond op, int a, int b)
+        {
+            if (_f.Ins[a].Ty != Ty.I32)
+                return;
+            if (op is Cond.Lt or Cond.Le)
+                Upper(a, b);
+            else if (op is Cond.Gt or Cond.Ge)
+                Upper(b, a);
+            if (op is Cond.Gt or Cond.Ge && Low(b) is var low && (low >= 0 || op == Cond.Gt && IsConst(b, out long minus) && minus == -1))
+                AtLeast(a, op == Cond.Gt ? low + 1 : low);
+            else if (op is Cond.Lt or Cond.Le && Low(a) is >= 0 and var from)
+                AtLeast(b, op == Cond.Lt ? from + 1 : from);
+        }
+
+        // Меньше «длина минус сколько-то» — значит, меньше и самой длины.
+        private void Upper(int id, int limit)
+        {
+            (int whole, long less) = Split(limit);
+            if (less < 0 && less > int.MinValue && Low(whole) >= 0)
+                Put(Op.Cmp, Ty.I32, (byte)Cond.Lt, id, whole, 0, 0, 0, null, -1);
+        }
+
+        private void AtLeast(int id, long low)
+        {
+            if (low <= int.MaxValue && Low(id) < low && _f.Ins[id].Op != Op.Const)
+                Put(FactLow, 0, 0, id, 0, 0, 0, 0, null, (int)Math.Min(low, int.MaxValue - 1) + 1);
+        }
+
+        /// <summary>Число не меньше этого. -1, если оно может быть и отрицательным.</summary>
+        private long Low(int id)
+        {
+            ref Ins i = ref _f.Ins[id];
+            if (i.Op == Op.Const)
+                return i.Imm >= 0 ? i.Imm : -1;
+            int known = Get(FactLow, 0, 0, id, 0, 0, 0, 0, null);
+            if (known > 0)
+                return known - 1;
+            return Range(id) is >= 0 and <= int.MaxValue || IsLength(id) || id < _lengths.Length && _lengths[id] ? 0 : -1;
+        }
+
+        private bool[] _lengths = [];
+
+        // Длина, с которой сверяют индекс, отрицательной не бывает: ни у массива, ни у строки, ни у Span.
+        private void Lengths()
+        {
+            if (_lengths.Length < _f.InsCount)
+                _lengths = new bool[_f.InsCount * 2];
+            Array.Clear(_lengths);
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0; id = _f.Ins[id].Next)
+                {
+                    if (_f.Ins[id].Op == Op.BoundsCheck)
+                        _lengths[_f.Ins[id].B] = true;
+                }
+            }
+        }
+
+        // Длина массива или строки.
+        private bool IsLength(int id)
+        {
+            ref Ins i = ref _f.Ins[id];
+            return i.Op == Op.Load && i.Has(InsFlags.Invariant) && i.Mem == Mem.I32 && i.Imm == 8 && i.B == 0 && _f.Ins[i.A].Ty == Ty.Ref;
+        }
+
+        private bool Less(int a, int b) =>
+            Get(Op.Cmp, Ty.I32, (byte)Cond.Lt, a, b, 0, 0, 0, null) == -1 || Get(Op.Cmp, Ty.I32, (byte)Cond.Gt, b, a, 0, 0, 0, null) == -1;
+
+        // Число, прибавленное к значению: x + c.
+        private (int Base, long Add) Split(int id)
+        {
+            ref Ins i = ref _f.Ins[id];
+            return i.Op == Op.Add && i.Ty == Ty.I32 && IsConst(i.B, out long c) ? (i.A, c) : (id, 0);
+        }
+
+        /// <summary>Счётчики цикла: чем ограничены значения, с которыми в него входят и возвращаются.</summary>
+        private void Counters(Block b)
+        {
+            for (int id = b.First; id != 0 && _f.Ins[id].Op == Op.Phi; id = _f.Ins[id].Next)
+            {
+                if (_f.Ins[id].Ty != Ty.I32)
+                    continue;
+                Span<int> args = _f.Phi(id);
+                long step = 0, low = long.MaxValue;
+                int init = 0, limit = 0;
+                bool same = true, single = true;
+                for (int k = 0; k < args.Length && step != long.MinValue; k++)
+                {
+                    int arg = Resolve(args[k]);
+                    (int from, long add) = Split(arg);
+                    if (Resolve(from) == id && add != 0)
+                    {
+                        // Шаги в одну сторону.
+                        step = step != 0 && Math.Sign(step) != Math.Sign(add) ? long.MinValue : Math.Abs(add) > Math.Abs(step) ? add : step;
+                    }
+                    else if (_flow.InLoop(_f.Blocks[b.Preds[k]], b))
+                    {
+                        step = long.MinValue;
+                    }
+                    else
+                    {
+                        single &= init == 0 || init == arg;
+                        init = arg;
+                        low = Math.Min(low, Low(arg));
+                    }
+                    int top = Limit(b, k, arg);
+                    same &= top != 0 && (limit == 0 || limit == top);
+                    limit = top;
+                }
+                if (step == long.MinValue || step == 0 || low == long.MaxValue)
+                    continue;
+                if (step > 0)
+                {
+                    // Перед каждым шагом счётчик меньше границы. Длина массива не доходит до края чисел на 56, а с шагом 1 перейти край нельзя вовсе.
+                    if (!same || !(step == 1 || step <= 56 && IsLength(limit)))
+                        continue;
+                    Put(Op.Cmp, Ty.I32, (byte)Cond.Lt, id, limit, 0, 0, 0, null, -1);
+                    Upper(id, limit);
+                    if (low < 0)
+                        continue;
+                    AtLeast(id, low);
+                    Put(Op.Cmp, Ty.I32, (byte)Cond.LtU, id, limit, 0, 0, 0, null, -1);
+                    Put(Op.Cmp, Ty.I32, (byte)Cond.GeU, id, limit, 0, 0, 0, null, -2);
+                    continue;
+                }
+                // Вниз: счётчик не больше начального значения, если до каждого шага он был неотрицателен.
+                if (!single || !Positive(b, id, args))
+                    continue;
+                AtLeast(id, 0);
+                (int whole, long less) = Split(init);
+                if (less < 0 && less > int.MinValue && Low(whole) >= 0)
+                {
+                    Put(Op.Cmp, Ty.I32, (byte)Cond.Lt, id, whole, 0, 0, 0, null, -1);
+                    Put(Op.Cmp, Ty.I32, (byte)Cond.LtU, id, whole, 0, 0, 0, null, -1);
+                }
+            }
+        }
+
+        // Условие на ребре: ветвление в конце цепочки блоков, у которых один вход.
+        private bool Edge(Block to, int from, out Cond op, out int a, out int b)
+        {
+            (op, a, b) = (default, 0, 0);
+            Block p = _f.Blocks[from];
+            for (int guard = 0; guard < 4; guard++)
+            {
+                ref Ins last = ref _f.Ins[p.Last];
+                if (last.Op == Op.Br && p.Succ[0] != p.Succ[1])
+                {
+                    ref Ins c = ref _f.Ins[Resolve(last.A)];
+                    if (c.Op != Op.Cmp)
+                        return false;
+                    op = p.Succ[0] == to.Id ? c.Cond : c.Cond.Negate();
+                    (a, b) = (Resolve(c.A), Resolve(c.B));
+                    return _f.Ins[a].Ty == Ty.I32;
+                }
+                if (last.Op != Op.Jump || p.Preds.Count != 1 || Flow.IsRoot(p))
+                    return false;
+                to = p;
+                p = _f.Blocks[p.Preds[0]];
+            }
+            return false;
+        }
+
+        // Граница, меньше которой аргумент Phi на этом ребре. Она должна быть вычислена до цикла.
+        private int Limit(Block b, int k, int arg)
+        {
+            if (!Edge(b, b.Preds[k], out Cond op, out int x, out int y))
+                return 0;
+            int limit = op == Cond.Lt && x == arg ? y : op == Cond.Gt && y == arg ? x : 0;
+            // Сравнение константы с длиной записано наоборот или через «не ноль».
+            if (limit == 0 && IsConst(arg, out long value) && value >= 0 && !IsConst(x, out _) && IsConst(y, out long than)
+                && (op == Cond.Gt && than >= value || op == Cond.Ge && than > value || op is Cond.Ne or Cond.GtU && than == 0 && value == 0 && IsLength(x)))
+                limit = x;
+            return limit != 0 && !_flow.InLoop(_f.Blocks[_f.Ins[limit].Block], b) ? limit : 0;
+        }
+
+        private bool Positive(Block b, int id, Span<int> args)
+        {
+            for (int k = 0; k < args.Length; k++)
+            {
+                int arg = Resolve(args[k]);
+                if (Low(arg) >= 0 && !_flow.InLoop(_f.Blocks[b.Preds[k]], b))
+                    continue;
+                if (!Edge(b, b.Preds[k], out Cond op, out int x, out int y) || x != arg || !IsConst(y, out long than) || !(op == Cond.Ge && than >= 0 || op == Cond.Gt && than >= -1))
+                    return false;
+            }
+            return true;
+        }
+
+        // ---------- Чтения на слияниях ----------
+
+        /// <summary>
+        /// Чтение в начале блока, которое на каждом входе уже было сделано, берёт готовое значение через Phi.
+        /// Так устроен любой перевёрнутый цикл: проверка перед ним, проверка внизу и чтение того же поля в теле.
+        /// </summary>
+        private bool JoinLoads()
+        {
+            bool any = false;
+            Span<int> found = stackalloc int[8];
+            foreach (Block b in _flow.Live)
+            {
+                if (b.Preds.Count is < 2 or > 8 || Flow.IsRoot(b) || b.Cold)
+                    continue;
+                int steps = 0;
+                for (int id = b.First; id != 0 && ++steps < 24;)
+                {
+                    int next = _f.Ins[id].Next;
+                    ref Ins l = ref _f.Ins[id];
+                    if (Dirties(l))
+                        break;
+                    if (l.Op != Op.Load || l.Has(InsFlags.Volatile) || !Before(l.A, b) || !Before(l.B, b))
+                    {
+                        id = next;
+                        continue;
+                    }
+                    int count = 0;
+                    foreach (int p in b.Preds)
+                    {
+                        int value = Available(_f.Blocks[p], id);
+                        if (value == 0)
+                            break;
+                        found[count++] = value;
+                    }
+                    if (count == b.Preds.Count)
+                    {
+                        int phi = _f.NewPhi(b, l.Ty, count);
+                        found[..count].CopyTo(_f.Phi(phi));
+                        l = ref _f.Ins[id];
+                        (l.Op, l.A, l.B, l.C, l.Imm, l.Sub, l.Scale, l.Flags) = (Op.Mov, phi, 0, 0, 0, 0, 0, 0);
+                        any = true;
+                    }
+                    id = next;
+                }
+            }
+            return any;
+        }
+
+        private bool Before(int id, Block b) => id == 0 || _f.Ins[id].Block != b.Id || _f.Ins[id].Op is Op.SymAddr or Op.LclAddr;
+
+        private static bool Dirties(in Ins i) =>
+            Operands.HasEffect(i) && !Operands.IsTerminator(i.Op) && i.Op is not (Op.Load or Op.NullCheck or Op.BoundsCheck or Op.CheckOvf or Op.CheckDivZero or Op.Div or Op.DivU or Op.Rem or Op.RemU
+                or Op.AddOvf or Op.SubOvf or Op.MulOvf or Op.AddOvfU or Op.SubOvfU or Op.MulOvfU or Op.KeepAlive) || i.Op == Op.Load && i.Has(InsFlags.Volatile) || i.Op == Op.TlsAddr;
+
+        // Значение, которое чтение дало бы в конце блока p. 0 — его нет или память с тех пор могла измениться.
+        private int Available(Block p, int load)
+        {
+            ref Ins l = ref _f.Ins[load];
+            int steps = 0;
+            for (int hops = 0; hops < 4; hops++)
+            {
+                for (int id = p.Last; id != 0; id = _f.Ins[id].Prev)
+                {
+                    ref Ins i = ref _f.Ins[id];
+                    if (++steps > 40)
+                        return 0;
+                    if (i.Op is Op.Load or Op.Store or Op.StoreRef && SameValue(i.A, l.A) && i.B == l.B && i.Scale == l.Scale)
+                    {
+                        if (i.Imm == l.Imm && i.Sub == l.Sub && !i.Has(InsFlags.Volatile))
+                        {
+                            if (i.Op == Op.Load && i.Ty == l.Ty)
+                                return id;
+                            if (i.Op != Op.Load)
+                                return l.Mem is Mem.I32 or Mem.I64 or Mem.Ref or Mem.F32 or Mem.F64 && _f.Ins[i.C].Ty == l.Ty ? i.C : 0;
+                        }
+                        // Соседнее поле того же объекта чтению не мешает.
+                        if (i.Imm + i.Mem.Size() <= l.Imm || l.Imm + l.Mem.Size() <= i.Imm)
+                            continue;
+                    }
+                    if (Dirties(i))
+                        return 0;
+                }
+                if (p.Preds.Count != 1 || Flow.IsRoot(p))
+                    return 0;
+                p = _f.Blocks[p.Preds[0]];
+            }
+            return 0;
+        }
+
+        private bool SameValue(int a, int b)
+        {
+            if (a == b)
+                return true;
+            ref Ins x = ref _f.Ins[a];
+            ref Ins y = ref _f.Ins[b];
+            return x.Op == y.Op && x.Op is Op.SymAddr or Op.LclAddr && y.Op == x.Op && x.Imm == y.Imm && x.A == y.A && Equals(x.Sym, y.Sym);
         }
 
         // ---------- Таблица ----------
@@ -402,6 +706,9 @@ namespace Sfah.Direct
         private int Number(int id)
         {
             ref Ins i = ref _f.Ins[id];
+            // Адрес объекта числом верен, пока объект закреплён. Второй fixed по тому же объекту берёт его заново: между ними объект мог переехать.
+            if (i.Op == Op.Mov && i.Ty == Ty.I64 && _f.Ins[i.A].Ty.IsGc() && _f.Ins[i.A].Op is not (Op.SymAddr or Op.LclAddr))
+                return id;
             int same = Get(i.Op, i.Ty, i.Sub, i.A, i.B, i.C, i.Imm, 0, i.Sym, i.Scale);
             if (same < 0)
             {
@@ -664,7 +971,15 @@ namespace Sfah.Direct
             Faults(ref i);
             Put(Op.Load, i.Ty, i.Sub, i.A, i.B, 0, i.Imm, version, null, id, i.Scale);
             if (version != 0)
-                _known.Add(new Known { A = i.A, B = i.B, Scale = i.Scale, Imm = i.Imm, Mem = i.Mem, Ty = i.Ty, Value = id });
+                Remember(new Known { A = i.A, B = i.B, Scale = i.Scale, Imm = i.Imm, Mem = i.Mem, Ty = i.Ty, Value = id });
+        }
+
+        // Каждая запись перебирает весь список, поэтому он короткий.
+        private void Remember(in Known n)
+        {
+            if (_known.Count == 32)
+                _known.RemoveAt(0);
+            _known.Add(n);
         }
 
         private int Version(in Ins i) => i.Has(InsFlags.Invariant) ? 0 : PrivateVar(i.A) >= 0 ? _local : _heap;
@@ -686,10 +1001,46 @@ namespace Sfah.Direct
         }
 
         // Длина только что созданного массива.
+        // Длина и символы строки из самой программы известны заранее.
+        private bool Literal(string text, in Ins i, out long value)
+        {
+            value = 0;
+            long offset = i.Imm;
+            if (i.B != 0)
+            {
+                if (!IsConst(i.B, out long index))
+                    return false;
+                offset += index * i.Scale;
+            }
+            if (offset == 8 && i.Mem == Mem.I32)
+            {
+                value = text.Length;
+                return true;
+            }
+            int size = i.Mem.Size();
+            // За последним символом лежит ещё один нулевой.
+            if (i.Mem is not (Mem.U8 or Mem.U16 or Mem.I32 or Mem.I64) || offset < 12 || offset + size > 12 + 2 * (text.Length + 1L))
+                return false;
+            for (int k = size - 1; k >= 0; k--)
+            {
+                int at = (int)(offset - 12) + k;
+                char c = at / 2 < text.Length ? text[at / 2] : '\0';
+                value = value << 8 | (byte)((at & 1) == 0 ? c : c >> 8);
+            }
+            if (size == 4)
+                value = (int)value;
+            return true;
+        }
+
         private bool Folded(int id, out int value)
         {
             value = 0;
             ref Ins i = ref _f.Ins[id];
+            if (_f.Ins[i.A] is { Op: Op.SymAddr, Imm: 0, Sym: ILCompiler.DependencyAnalysis.FrozenStringNode { Data: var text } } && Literal(text, i, out long part))
+            {
+                value = Const(part, i.Ty);
+                return true;
+            }
             if (!i.Has(InsFlags.Invariant) || i.Mem != Mem.I32 || i.Imm != 8 || i.B != 0 || _f.Ins[i.A] is not { Op: Op.Call, Sym: CallInfo { NewArray: true } make })
                 return false;
             int length = make.Args[1].Val;
@@ -727,7 +1078,7 @@ namespace Sfah.Direct
                 if (version != 0)
                 {
                     Put(Op.Load, mem.ToTy(), (byte)mem, i.A, i.B, 0, i.Imm, version, null, value, i.Scale);
-                    _known.Add(new Known { A = i.A, B = i.B, Scale = i.Scale, Imm = i.Imm, Mem = mem, Ty = mem.ToTy(), Value = value });
+                    Remember(new Known { A = i.A, B = i.B, Scale = i.Scale, Imm = i.Imm, Mem = mem, Ty = mem.ToTy(), Value = value });
                 }
             }
         }
@@ -800,17 +1151,22 @@ namespace Sfah.Direct
         private void Call(int id)
         {
             var call = (CallInfo)_f.Ins[id].Sym;
-            if (call.Pure && call.ArgCount <= 1 && call.Kind == CallKind.Direct)
+            if (call.Pure && call.ArgCount <= 2 && call.Kind == CallKind.Direct)
             {
-                int arg = call.ArgCount == 1 ? call.Args[0].Val : 0;
-                int same = Get(Op.Call, call.Ret, 0, arg, 0, 0, 0, 0, call.Target);
+                int arg = call.ArgCount > 0 ? call.Args[0].Val : 0, second = call.ArgCount > 1 ? call.Args[1].Val : 0;
+                int same = Get(Op.Call, call.Ret, 0, arg, second, 0, 0, 0, call.Target);
                 if (same != 0)
                     Replace(id, same);
                 else
-                    Put(Op.Call, call.Ret, 0, arg, 0, 0, 0, 0, call.Target, id);
+                {
+                    // Конструктор класса может поменять любой статик, прочитанный раньше.
+                    if (call.Init)
+                        ClobberAll();
+                    Put(Op.Call, call.Ret, 0, arg, second, 0, 0, 0, call.Target, id);
+                }
                 return;
             }
-            if (!call.Pure)
+            if (!call.Pure || call.Init)
                 ClobberAll();
         }
 
@@ -856,11 +1212,39 @@ namespace Sfah.Direct
                 _f.Remove(id);
                 return;
             }
+            if (Within(index, length))
+            {
+                _f.Remove(id);
+                return;
+            }
+            if (IsLength(length))
+                AtLeast(index, 0);
             Put(FactBounds, 0, 0, index, length, 0, 0, 0, null, -1);
             // После удачной проверки известно и само сравнение.
             Put(Op.Cmp, Ty.I32, (byte)Cond.LtU, index, length, 0, 0, 0, null, -1);
             Put(Op.Cmp, Ty.I32, (byte)Cond.GeU, index, length, 0, 0, 0, null, -2);
         }
+
+        // Индекс из двух проверенных границ, в том числе на шаг в сторону от счётчика.
+        private bool Within(int index, int length)
+        {
+            if (Low(index) >= 0 && Less(index, length))
+                return true;
+            (int from, long add) = Split(index);
+            if (add == 0 || Low(length) < 0)
+                return false;
+            long low = Low(from);
+            if (add < 0)
+                return low >= -add && (Less(from, length) || Get(Op.Cmp, Ty.I32, (byte)Cond.LtU, from, length, 0, 0, 0, null) == -1);
+            if (low < 0)
+                return false;
+            // from < length - add: разность не переполнится, оба числа неотрицательны.
+            int less = Get(Op.Add, Ty.I32, 0, length, ConstOf(-add), 0, 0, 0, null);
+            return less > 0 && Less(from, less);
+        }
+
+        // Уже созданная константа с таким значением; 0 — её нет.
+        private int ConstOf(long value) => Get(Op.Const, Ty.I32, 0, 0, 0, 0, value, 0, null);
 
         /// <summary>Наибольшее значение, если известно, что число неотрицательно и невелико. Иначе -1.</summary>
         private long Range(int id)
@@ -895,6 +1279,8 @@ namespace Sfah.Direct
         }
 
         // ---------- Упрощение ----------
+
+        private bool Reinterpret(int id) => _f.Ins[id].Op == Op.Hw && (HwForm)_f.Ins[id].Sub == HwForm.Cast;
 
         private int Simplify(int id)
         {
@@ -977,10 +1363,54 @@ namespace Sfah.Direct
                     int cond = Condition(a);
                     if (IsConst(cond, out long pick))
                         return pick != 0 ? b : _f.Ins[id].C;
-                    return b == _f.Ins[id].C ? b : id;
+                    int other = _f.Ins[id].C;
+                    if (b == other)
+                        return b;
+                    if (ty == Ty.I32 && cb && vb is 0 or 1 && IsConst(other, out long last) && last == 1 - vb && _f.Ins[cond].Op == Op.Cmp)
+                    {
+                        if (vb == 1)
+                            return cond;
+                        ref Ins c = ref _f.Ins[cond];
+                        return New(Op.Cmp, Ty.I32, c.A, c.B, sub: (byte)c.Cond.Negate());
+                    }
+                    return id;
                 }
                 case Op.AddOvf: case Op.SubOvf: case Op.MulOvf: case Op.AddOvfU: case Op.SubOvfU: case Op.MulOvfU:
                     return Checked(id, ca, va, cb, vb);
+                case Op.Hw:
+                {
+                    // Перестановка перестановки — одна перестановка. Между ними могло быть чтение нулевого элемента как числа.
+                    if ((HwForm)_f.Ins[id].Sub != HwForm.Unary || Hw.Op(_f.Ins[id]) != SseOp.Pshufd || Hw.Imm(_f.Ins[id]) is var outer && outer < 0)
+                        return id;
+                    int inner = a;
+                    if (Reinterpret(inner) && Reinterpret(_f.Ins[inner].A) && _f.Ins[_f.Ins[inner].A].Ty is Ty.F32 or Ty.F64)
+                    {
+                        // Верны только элементы самого числа.
+                        int limit = _f.Ins[_f.Ins[inner].A].Ty == Ty.F32 ? 1 : 2;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            if ((outer >> k * 2 & 3) >= limit)
+                                return id;
+                        }
+                        inner = _f.Ins[_f.Ins[inner].A].A;
+                    }
+                    if (_f.Ins[inner].Ty != Ty.V128)
+                        return id;
+                    if (_f.Ins[inner].Op == Op.Hw && (HwForm)_f.Ins[inner].Sub == HwForm.Unary && Hw.Op(_f.Ins[inner]) == SseOp.Pshufd && Hw.Imm(_f.Ins[inner]) is >= 0 and var first)
+                    {
+                        int both = 0;
+                        for (int k = 0; k < 4; k++)
+                            both |= (first >> (outer >> k * 2 & 3) * 2 & 3) << k * 2;
+                        outer = both;
+                        inner = _f.Ins[inner].A;
+                    }
+                    if (inner == a)
+                        return id;
+                    ref Ins shuffle = ref _f.Ins[id];
+                    shuffle.A = inner;
+                    shuffle.Imm = Hw.Pack(SseOp.Pshufd, outer);
+                    return id;
+                }
                 case Op.Bits:
                     if (_f.Ins[a].Op == Op.Bits && _f.Ins[_f.Ins[a].A].Ty == ty)
                         return _f.Ins[a].A;

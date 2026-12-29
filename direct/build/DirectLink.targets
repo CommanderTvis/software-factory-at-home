@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    dotnet publish, в котором ILC сразу пишет готовую программу: без объектного файла, clang и lld.
+    Подключение одной сборки: dotnet publish -p:AfterMicrosoftNETSdkTargets=<этот файл>
+    Подключение проекта:      <Import Project="<этот файл>" /> в Directory.Build.targets или в самом проекте после SDK.
+    SfahDirect=false возвращает штатную сборку. SfahDirectTools указывает на папку нашего ilc.
+  -->
+  <PropertyGroup>
+    <SfahDirect Condition="'$(SfahDirect)' == '' and '$(PublishAot)' == 'true'">true</SfahDirect>
+  </PropertyGroup>
+
+  <!-- Правила лежат отдельно: MSBuild заменяет цель LinkNative, даже если у замены ложное условие. -->
+  <Import Project="$(MSBuildThisFileDirectory)DirectLink.Rules.targets" Condition="'$(SfahDirect)' == 'true'" />
+</Project>

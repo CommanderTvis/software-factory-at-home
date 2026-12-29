@@ -171,7 +171,17 @@ namespace Sfah.Direct
         private static bool Uses(in Addr a, Reg r) => a.HasBase && a.Base == r || a.HasIndex && a.Index == (byte)r;
 
         /// <summary>d = a op b для операций, где операнды можно менять местами, и для вычитания.</summary>
+        // После арифметики флаги уже показывают, нулевой ли результат: где это верно, в каком регистре и какой ширины.
+        private int _flagsAt = -1, _flagsSize;
+        private Reg _flagsReg;
+
         private void Alu(AluOp op, int id)
+        {
+            Arithmetic(op, id);
+            (_flagsAt, _flagsReg, _flagsSize) = (_a.Position, D(id), S(_f.Ins[id].Ty));
+        }
+
+        private void Arithmetic(AluOp op, int id)
         {
             ref Ins i = ref _f.Ins[id];
             int size = S(i.Ty);
@@ -658,6 +668,8 @@ namespace Sfah.Direct
                 }
                 return;
             }
+            if (i.Cond is Cond.Eq or Cond.Ne && _flagsAt == _a.Position && _flagsSize == S(left.Ty) && _f.Ins[i.B] is { Op: Op.Const, Imm: 0 } && O(i.A) is { Kind: Kind.Reg } same && (Reg)same.Reg == _flagsReg)
+                return;
             Pair(i.A, i.B, S(left.Ty));
         }
 
@@ -903,6 +915,11 @@ namespace Sfah.Direct
                     // Регистры операндов по условию не из тех, что портит вызов.
                     AddressTo(Reg.RDI, to);
                     AddressTo(Reg.RSI, from);
+                    // Исключение внутри самого помощника среда за NullReferenceException не примет.
+                    if (_f.Ins[i.B].Op != Op.LclAddr)
+                        _a.Alu(AluOp.Cmp, 1, new Addr(Reg.RSI, 0), Reg.RAX);
+                    if (_f.Ins[i.A].Op != Op.LclAddr)
+                        _a.Alu(AluOp.Cmp, 1, new Addr(Reg.RDI, 0), Reg.RAX);
                     _a.MovImm(Reg.RDX, size);
                     _a.Call(_ee.DHelper(CorInfoHelpFunc.CORINFO_HELP_BULK_WRITEBARRIER));
                     Returned(id, false, 0);
@@ -1166,7 +1183,12 @@ namespace Sfah.Direct
             ref Ins i = ref _f.Ins[id];
             switch (i.Op)
             {
-                case Op.Nop: case Op.Phi: case Op.Param: case Op.CatchArg: case Op.Undef: case Op.RetHi: case Op.KeepAlive:
+                case Op.Nop: case Op.Phi: case Op.Param: case Op.CatchArg: case Op.Undef: case Op.RetHi:
+                    return;
+                case Op.KeepAlive:
+                    // Сразу за вызовом: ссылка нужна сборщику по адресу возврата, а без единого байта кода участок, где она жива, кончился бы на нём.
+                    if (_full && _lastReturn == _a.Position)
+                        _a.Nop();
                     return;
                 case Op.Const: case Op.ConstF: case Op.ConstV: case Op.SymAddr: case Op.LclAddr:
                     LeafTo(DstLoc(id), id);
@@ -1344,7 +1366,7 @@ namespace Sfah.Direct
                     _falls = false;
                     return;
                 case Op.CatchRet:
-                    _a.Lea(8, Reg.RAX, Addr.Rip(_blocks[_block.Succ[0]], 0));
+                    _a.Lea(8, Reg.RAX, Addr.Rip(_blocks[Target(_block.Succ[0]).Id], 0));
                     Epilog(true);
                     _falls = false;
                     return;

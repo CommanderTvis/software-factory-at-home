@@ -108,7 +108,8 @@ namespace Sfah.Direct
             if (!type.IsStruct)
             {
                 int val = Coerce(slot.Kind == SlotKind.Struct ? StructAsValue(ref slot) : slot.Val, type.Ty);
-                AddValue(call, ref walker, Extend(val, type.Mem), type.Ty);
+                // Старшие биты короткого целого не обещаны: как у RyuJIT, их убирает вызываемый, см. Prologue.
+                AddValue(call, ref walker, val, type.Ty);
                 return;
             }
             if (slot.Kind != SlotKind.Struct)
@@ -127,7 +128,7 @@ namespace Sfah.Direct
             call.Add(StructAddr(slot), Ty.Struct, ArgPlace.StackCopy, walker.OnStack(type.Size), type.Size, type);
         }
 
-        /// <summary>Короткие целые передаются и возвращаются расширенными до 32 бит.</summary>
+        /// <summary>Короткое целое на стеке IL всегда расширено до 32 бит. Возвращённое расширяет вызываемый, аргумент — тоже он.</summary>
         internal int Extend(int val, Mem mem)
         {
             Op op = mem switch { Mem.I8 => Op.Sext8, Mem.U8 => Op.Zext8, Mem.I16 => Op.Sext16, Mem.U16 => Op.Zext16, _ => Op.Nop };
@@ -311,6 +312,8 @@ namespace Sfah.Direct
                 {
                     if (Devirtualize(ref resolved, ref info, method, args, ret, types, out Slot result) || _abort != null)
                         return result;
+                    if (Guess(ref resolved, ref info, method, args, ret, types, out result) || _abort != null)
+                        return result;
                     return VirtualCall(ref info, method, ret, types, args);
                 }
                 default:
@@ -359,6 +362,7 @@ namespace Sfah.Direct
         private Slot Conclude(CallInfo call, MethodDesc method, TypeInfo ret, TypeInfo[] types, Slot[] args, bool hasThis, int inst)
         {
             call.NoReturn = DoesNotReturn(method);
+            call.Pure = IsLibm(method);
             Slot result = EmitCall(call, ret, types, args, hasThis, inst);
             if (call.NoReturn)
             {
@@ -366,6 +370,18 @@ namespace Sfah.Direct
                 DeadEnd();
             }
             return result;
+        }
+
+        /// <summary>Функция математической библиотеки: ответ зависит только от аргументов, как считает и RyuJIT (IsMathIntrinsic).</summary>
+        private static bool IsLibm(MethodDesc method)
+        {
+            if (!method.IsIntrinsic && !method.IsInternalCall || method.OwningType is not MetadataType { Module: var module } type || module != method.Context.SystemModule)
+                return false;
+            if (type.GetName() is not ("Math" or "MathF" or "RuntimeImports"))
+                return false;
+            return method.GetName().ToLowerInvariant() is "acos" or "acosf" or "acosh" or "acoshf" or "asin" or "asinf" or "asinh" or "asinhf" or "atan" or "atanf" or "atanh" or "atanhf"
+                or "atan2" or "atan2f" or "cbrt" or "cbrtf" or "cos" or "cosf" or "cosh" or "coshf" or "exp" or "expf" or "log" or "logf" or "log2" or "log2f" or "log10" or "log10f"
+                or "pow" or "powf" or "sin" or "sinf" or "sinh" or "sinhf" or "tan" or "tanf" or "tanh" or "tanhf";
         }
 
         private int MethodDictionary(ref CORINFO_RESOLVED_TOKEN resolved)
@@ -383,7 +399,9 @@ namespace Sfah.Direct
             if (method.IsPInvoke || method.IsIntrinsic || method.IsAbstract || method.IsInternalCall || method.IsRuntimeImplemented || method.IsNoInlining)
                 return false;
             MethodDesc key = method.GetTypicalMethodDefinition();
-            if (s_noReturn.TryGetValue(key, out bool known))
+            // Тело, которое может измениться, постоянный компилятор обязан читать каждый раз: так он узнаёт, кого правка задела.
+            bool keep = !ILCompiler.Resident.Enabled || key is Internal.TypeSystem.Ecma.EcmaMethod { Module.IsTracked: false };
+            if (keep && s_noReturn.TryGetValue(key, out bool known))
                 return known;
             bool result = false;
             MethodIL il = null;
@@ -405,7 +423,8 @@ namespace Sfah.Direct
                     result = (ILOpcode)op is not (ILOpcode.ret or ILOpcode.jmp);
                 }
             }
-            s_noReturn[key] = result;
+            if (keep)
+                s_noReturn[key] = result;
             return result;
         }
 
@@ -463,9 +482,8 @@ namespace Sfah.Direct
         private Slot DelegateInvoke(TypeInfo ret, TypeInfo[] types, Slot[] args)
         {
             int self = args[0].Val;
-            int target = Load(Mem.I64, self, 24);
-            args[0] = new Slot { Val = Load(Mem.Ref, self, 16, InsFlags.NonFaulting), T = TObject };
-            return EmitCall(new CallInfo { Kind = CallKind.Indirect, TargetVal = target }, ret, types, args, true, 0);
+            args[0] = new Slot { Val = Load(Mem.Ref, self, 16), T = TObject };
+            return EmitCall(new CallInfo { Kind = CallKind.IndirectMem, TargetVal = self, TargetDisp = 24 }, ret, types, args, true, 0);
         }
 
         /// <summary>Вызов по указателю, который может быть «толстым»: бит 2 означает пару из адреса и контекста дженерика.</summary>
@@ -500,7 +518,7 @@ namespace Sfah.Direct
         private bool Devirtualize(ref CORINFO_RESOLVED_TOKEN resolved, ref CORINFO_CALL_INFO info, MethodDesc method, Slot[] args, TypeInfo ret, TypeInfo[] types, out Slot result)
         {
             result = default;
-            if (args[0].Cls is not { } cls || cls.IsCanonicalDefinitionType(CanonicalFormKind.Any) || cls.IsInterface)
+            if (_plain || args[0].Cls is not { } cls || cls.IsCanonicalDefinitionType(CanonicalFormKind.Any) || cls.IsInterface)
                 return false;
             bool exact = args[0].Exact || (_ee.DClassAttribs(cls) & (uint)CorInfoFlag.CORINFO_FLG_FINAL) != 0;
             var devirt = new CORINFO_DEVIRTUALIZATION_INFO { virtualMethod = info.hMethod, objClass = _ee.DHandle(cls), context = info.contextHandle, pResolvedTokenVirtualMethod = null };
@@ -531,6 +549,70 @@ namespace Sfah.Direct
                 return false;
             var call = new CallInfo { Target = _ee.DCompilation.NodeFactory.MethodEntrypointOrTentativeMethod(direct), Method = direct };
             result = Conclude(call, direct, ret, types, args, true, inst);
+            return true;
+        }
+
+        private const int MaxGuess = 3;
+
+        /// <summary>Когда у типа всего несколько классов на всю программу, вместо таблицы методов — сравнения и прямые вызовы. После последнего сравнения других классов не бывает.</summary>
+        private bool Guess(ref CORINFO_RESOLVED_TOKEN resolved, ref CORINFO_CALL_INFO info, MethodDesc method, Slot[] args, TypeInfo ret, TypeInfo[] types, out Slot result)
+        {
+            result = default;
+            if (_plain || _cur.Cold || info.kind == CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN || method.HasInstantiation || (info.methodFlags & (uint)CorInfoFlag.CORINFO_FLG_DELEGATE_INVOKE) != 0)
+                return false;
+            TypeDesc known = args[0].Cls is { IsInterface: false, IsObject: false, IsArray: false } own && !own.IsCanonicalSubtype(CanonicalFormKind.Any) ? own : method.OwningType;
+            if (known.IsCanonicalSubtype(CanonicalFormKind.Any) || _ee.DExactClasses(known, MaxGuess) is not { } classes)
+                return false;
+            foreach (TypeDesc cls in classes)
+            {
+                var devirt = new CORINFO_DEVIRTUALIZATION_INFO { virtualMethod = info.hMethod, objClass = _ee.DHandle(cls), context = info.contextHandle, pResolvedTokenVirtualMethod = null };
+                if (!_ee.DResolveVirtual(&devirt) || _ee.DMethodOf(devirt.devirtualizedMethod) is var target && (target.IsAbstract || target.IsAsyncCall()) || _ee.DMethodTable(cls).RepresentsIndirectionCell)
+                    return false;
+            }
+            int self = Coerce(args[0].Val, Ty.Ref);
+            args[0].Val = self;
+            SaveExposed();
+            for (int i = 0; i < args.Length; i++)
+                args[i].Owned = false;
+            int temp = ret.Ty == Ty.Void ? -1 : NewTemp(ret);
+            Block next = NewBlockLike(_cur);
+            bool alive = false;
+            int table = classes.Length > 1 ? Load(Mem.I64, self, 0, InsFlags.Invariant) : 0;
+            for (int k = 0; k < classes.Length; k++)
+            {
+                Block miss = null;
+                if (k < classes.Length - 1)
+                {
+                    Block hit = NewBlockLike(_cur);
+                    miss = NewBlockLike(_cur);
+                    Branch(Cmp(Cond.Eq, table, Sym(_ee.DMethodTable(classes[k]))), hit, miss);
+                    Enter(hit);
+                }
+                var mine = (Slot[])args.Clone();
+                mine[0].Cls = classes[k];
+                mine[0].Exact = true;
+                var kinds = (TypeInfo[])types.Clone();
+                if (!Devirtualize(ref resolved, ref info, method, mine, ret, kinds, out Slot value))
+                {
+                    if (_abort != null)
+                        return false;
+                    value = VirtualCall(ref info, method, ret, types, (Slot[])args.Clone());
+                }
+                if (_cur != null)
+                {
+                    if (temp >= 0)
+                        StoreTo(temp, ret, value);
+                    JumpTo(next);
+                    alive = true;
+                }
+                if (miss != null)
+                    Enter(miss);
+            }
+            if (!alive)
+                return true;
+            Enter(next);
+            if (temp >= 0)
+                result = ret.IsStruct ? StructSlot(temp, ret, true) : new Slot { Val = LoadVar(temp), T = ret, Cls = ret.Ty == Ty.Ref ? ret.Type : null, Exact = ret.Ty == Ty.Ref && IsExact(ret.Type) };
             return true;
         }
 
@@ -660,9 +742,11 @@ namespace Sfah.Direct
                 DoCall(ref resolved, ref info, declared, method, args, sig);
                 if (_abort != null || _cur == null)
                     return;
-                _f.Vars[var].Escapes = false;
+                // Конструктор мог отдать адрес временной переменной через ссылку в параметрах: тогда значение придётся сохранить до первой чужой записи.
+                bool leaks = MayLeakThis(method.Signature);
+                _f.Vars[var].Escapes = leaks;
                 if (value.IsStruct)
-                    Push(StructSlot(var, value, true));
+                    Push(StructSlot(var, value, !leaks));
                 else
                     Push(LoadVar(var), value);
                 return;
@@ -679,6 +763,16 @@ namespace Sfah.Direct
             if (_abort != null || _cur == null)
                 return;
             Push(new Slot { Val = obj, T = TypeInfo.Of(type), Cls = type, Exact = exact });
+        }
+
+        private static bool MayLeakThis(MethodSignature sig)
+        {
+            for (int i = 0; i < sig.Length; i++)
+            {
+                if (sig[i].IsByRef || sig[i].IsPointer || sig[i].IsByRefLike)
+                    return true;
+            }
+            return false;
         }
 
         private static TypeDesc[] Params(MethodSignature sig)
@@ -698,10 +792,12 @@ namespace Sfah.Direct
             _f.Vars[var].Escapes = true;
             for (int i = count - 1; i >= 0; i--)
                 Store(Mem.I32, AddrOf(var, i * 4), Narrow(PopVal()));
-            CorInfoHelpFunc helper = ((ArrayType)type).Rank == 1 ? CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR_RARE : CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR;
+            bool single = ((ArrayType)type).Rank == 1;
+            CorInfoHelpFunc helper = single ? CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR_RARE : CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR;
             int id = CallHelper(helper, Ty.Ref, handle, Const(count), AddrOf(var));
             _f.Ins[id].Flags |= InsFlags.NonNull;
-            Push(id, TypeInfo.Of(type), type, !type.IsCanonicalSubtype(CanonicalFormKind.Any));
+            // Вместо массива одного измерения среда создаёт обычный: про тип такого значения ничего утверждать нельзя.
+            Push(id, TypeInfo.Of(type), single ? null : type, !single && !type.IsCanonicalSubtype(CanonicalFormKind.Any));
         }
 
         private void NewDelegate(ref CORINFO_RESOLVED_TOKEN resolved, TypeDesc type, Slot[] args)
@@ -795,7 +891,9 @@ namespace Sfah.Direct
             if (hasThis)
             {
                 values[0].A = ParamReg(walker.Gpr(), fr.ArgTypes[0].Ty);
-                _f.Ins[values[0].A].Flags |= InsFlags.NonNull;
+                // Метод структуры вызывают и по нулевому указателю: this там — обычная внутренняя ссылка.
+                if (fr.ArgTypes[0].Ty == Ty.Ref)
+                    _f.Ins[values[0].A].Flags |= InsFlags.NonNull;
                 from = 1;
             }
             TypeInfo ret = fr.Ret;
@@ -859,6 +957,10 @@ namespace Sfah.Direct
                     }
                     a = Load(type.Mem, AddrOf(home), flags: InsFlags.NonFaulting);
                 }
+                else if (!type.IsStruct)
+                {
+                    a = Extend(a, type.Mem);
+                }
                 if (type.IsStruct)
                 {
                     int var = fr.ArgVars[i] = NewTemp(type);
@@ -910,6 +1012,8 @@ namespace Sfah.Direct
             Frame fr = _fr;
             TypeInfo ret = fr.Ret;
             Slot value = ret.Ty == Ty.Void ? default : PopSlot();
+            if (_sp != _base)
+                ThrowHelper.ThrowInvalidProgramException();
             if (fr.Parent != null)
             {
                 if (ret.Ty != Ty.Void)
@@ -987,7 +1091,7 @@ namespace Sfah.Direct
         private bool TryInline(MethodDesc method, CORINFO_CONTEXT_STRUCT* context, Slot[] args, out Slot result)
         {
             result = default;
-            if (DirectOptions.NoInline || _fr.Depth >= MaxDepth || _budget <= 0)
+            if (DirectOptions.NoInline || _plain || _fr.Depth >= MaxDepth || _budget <= 0)
                 return false;
             uint attribs = _ee.DMethodAttribs(method);
             if ((attribs & (uint)(CorInfoFlag.CORINFO_FLG_DONT_INLINE | CorInfoFlag.CORINFO_FLG_SYNCH)) != 0 || method.IsAbstract || method.IsInternalCall)
@@ -1002,10 +1106,13 @@ namespace Sfah.Direct
             }
             if (_ee.DCanInline(method) != CorInfoInline.INLINE_PASS)
                 return false;
+            // Метод, который только бросает, на горячем пути занимал бы место зря.
+            if (DoesNotReturn(method))
+                return false;
             MethodIL il;
             try
             {
-                il = _ee.DInlineBody(method, context, out _);
+                il = _ee.DInlineBody(method, context);
             }
             catch (TypeSystemException)
             {
@@ -1016,7 +1123,7 @@ namespace Sfah.Direct
             int size = il.GetILBytes().Length;
             if (_cur.Cold && size > 16)
                 return false;
-            if (!forced && !Worth(method, size, args))
+            if (!forced && !Worth(method, il, size, args))
                 return false;
             if (forced && size > 1500)
                 return false;
@@ -1026,7 +1133,7 @@ namespace Sfah.Direct
                 if (r.Kind is ILExceptionRegionKind.Catch or ILExceptionRegionKind.Filter)
                     return false;
             }
-            if (il.GetExceptionRegions().Length != 0 && !forced && size > 60)
+            if (il.GetExceptionRegions().Length != 0 && !forced && (size > 60 || _cur.Try >= 0))
                 return false;
             // ret из try невозможен, а вот пустой метод и метод без ret обрабатываются отдельно.
 
@@ -1078,7 +1185,7 @@ namespace Sfah.Direct
         }
 
         // Мелочь встраивается всегда. Дальше — если тело сильно упростится от известных аргументов.
-        private bool Worth(MethodDesc method, int size, Slot[] args)
+        private bool Worth(MethodDesc method, MethodIL il, int size, Slot[] args)
         {
             if (size <= 24)
                 return true;
@@ -1092,9 +1199,23 @@ namespace Sfah.Direct
                 else if (arg.Kind == SlotKind.Struct && arg.T.Size <= 16)
                     limit += 10;
             }
+            // В цикле цена вызова повторяется, а без него счётчики остались бы в регистрах, которые вызов не сохраняет.
+            if (_fr.InCycle(_il))
+                limit += Calls(il) ? 20 : 50;
             if (method.IsConstructor)
                 limit += 20;
             return size <= Math.Min(limit, 100);
+        }
+
+        private static bool Calls(MethodIL il)
+        {
+            byte[] code = il.GetILBytes();
+            for (int at = 0; at < code.Length;)
+            {
+                if ((ILOpcode)IlOp.Next(code, ref at, out _) is ILOpcode.call or ILOpcode.callvirt or ILOpcode.newobj or ILOpcode.calli)
+                    return true;
+            }
+            return false;
         }
 
         // Тип не загрузился в теле вызываемого: бросать должен он сам, а не весь метод вокруг.
@@ -1104,10 +1225,15 @@ namespace Sfah.Direct
             result = default;
             try
             {
-                Frame fr = NewFrame(il, il.OwningMethod, context);
+                Shape shape = ShapeOf(il, il.OwningMethod);
+                if (shape.Loops && !withLoops)
+                    return false;
+                Frame fr = NewFrame(il, shape, context);
                 fr.TailSite = _tailSite;
-                bool loops = Scan(fr);
-                return (!loops || withLoops) && InlineBody(fr, method, context, args, cur, out result);
+                fr.Repeated = _fr.InCycle(_il);
+                bool done = InlineBody(fr, method, context, args, cur, out result);
+                BlockTables.Return(fr.Root);
+                return done;
             }
             catch (Exception no) when (no is NotSupportedYet or InternalCompilerErrorException or TypeSystemException)
             {

@@ -1,0 +1,33 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs b/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
+index d567c5aea0114c699ed842d0eadb15cc72af6dde..5378d4dc613478560eb02168bdc5071ff9380319 100644
+--- a/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
++++ b/src/runtime/src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs
+@@ -935,7 +935,13 @@ private void Get_CORINFO_SIG_INFO(MethodSignature signature, CORINFO_SIG_INFO* s
+ 
+             sig->pSig = null;
+             sig->cbSig = 0; // Not used by the JIT
++#if !READYTORUN
++            // Equal signatures of different methods share a hash code, so a table of all of them is slow to search.
++            // The direct generator takes signatures from the type system.
++            sig->methodSignature = _directActive ? null : ObjectToHandle(signature);
++#else
+             sig->methodSignature = ObjectToHandle(signature);
++#endif
+             sig->scope = scope is not null ? ObjectToHandle(scope) : null; // scope can be null for internal calls and COM methods.
+             sig->token = 0; // Not used by the JIT
+         }
+@@ -1337,6 +1343,14 @@ private bool getMethodInfo(CORINFO_METHOD_STRUCT_* ftn, CORINFO_METHOD_INFO* inf
+ 
+ 
+             MethodIL methodIL = method.IsUnboxingThunk() ? null : _compilation.GetMethodIL(method);
++#if !READYTORUN
++            if (_directActive)
++            {
++                // The direct generator reads the body itself and needs no handles for it.
++                _directBody = methodIL;
++                return methodIL != null;
++            }
++#endif
+             return Get_CORINFO_METHOD_INFO(method, methodIL, info);
+         }
+ 

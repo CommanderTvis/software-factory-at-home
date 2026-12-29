@@ -4,8 +4,10 @@
 //   SFAH_DIRECT_ONLY=текст     только методы, в имени которых есть текст; «xxxxxxxx-yyyyyyyy» — диапазон хешей имён
 //   SFAH_DIRECT_LOG=файл       строка на метод: ours или причина отказа
 //   SFAH_DIRECT_CHECK=1        проверять распределение регистров каждого метода
+//   SFAH_DIRECT_MOVES=1        перекладывать инструкции в новый массив на каждой новой: программа обязана выйти той же байт в байт (в 20 раз медленнее)
 //   SFAH_DIRECT_STRICT=1       внутренняя ошибка роняет сборку
 //   SFAH_DIRECT_DUMP=текст     напечатать представление методов с этим текстом в имени
+//   SFAH_DIRECT_TRACE=папка    записать весь путь метода через генератор, файл JSON на метод; методы выбирает SFAH_DIRECT_DUMP, без него — все
 //   SFAH_DIRECT_STAGES=1       печатать и после каждого шага оптимизатора
 using System;
 using System.Globalization;
@@ -26,7 +28,9 @@ namespace Sfah.Direct
         public static readonly bool Strict = Environment.GetEnvironmentVariable("SFAH_DIRECT_STRICT") is "1";
         public static readonly bool Stages = Environment.GetEnvironmentVariable("SFAH_DIRECT_STAGES") is "1";
         public static readonly bool Check = Environment.GetEnvironmentVariable("SFAH_DIRECT_CHECK") is "1";
-        private static readonly string[] s_dump = Environment.GetEnvironmentVariable("SFAH_DIRECT_DUMP")?.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        /// <summary>Папка для записей; null — их нет.</summary>
+        public static readonly string Trace = Environment.GetEnvironmentVariable("SFAH_DIRECT_TRACE") is { Length: > 0 } folder ? Path.GetFullPath(folder) : null;
+        private static readonly string[] s_dump = Environment.GetEnvironmentVariable("SFAH_DIRECT_DUMP") is { Length: > 0 } texts ? texts.Split(';', StringSplitOptions.RemoveEmptyEntries) : null;
         private static readonly string s_only = Environment.GetEnvironmentVariable("SFAH_DIRECT_ONLY");
         private static readonly uint s_lo, s_hi;
         private static readonly bool s_range;
@@ -70,6 +74,8 @@ namespace Sfah.Direct
 
         /// <summary>Печатать ли метод: тексты перечислены через «;».</summary>
         public static bool Dumps(MethodDesc method) => s_dump != null && Array.Exists(s_dump, method.ToString().Contains);
+
+        public static bool Traces(MethodDesc method) => Trace != null && (s_dump == null || Dumps(method));
 
         public static void Log(MethodDesc method, string refusal)
         {

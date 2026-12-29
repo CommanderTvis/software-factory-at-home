@@ -117,6 +117,16 @@ namespace Sfah.Direct
         // Для распределителя регистров
         public int From, To, Order;
         public ulong[] LiveIn, LiveOut;
+
+        public void Reset()
+        {
+            Preds.Clear();
+            Succ = [];
+            First = Last = Funclet = DomDepth = LoopDepth = From = To = Order = 0;
+            Try = Handler = IDom = Rpo = LoopHead = IlOffset = -1;
+            Reachable = Cold = IsHandlerEntry = IsFilter = ReloadsFrame = IsLoopHead = false;
+            LiveIn = LiveOut = null;
+        }
     }
 
     internal enum EhKind : byte { Catch, Filter, Finally, Fault }
@@ -226,6 +236,16 @@ namespace Sfah.Direct
         public int IlOffset;
         /// <summary>Возвращаемое значение точно не null.</summary>
         public bool RetNonNull;
+        /// <summary>Чьи статики готовит вызов и с какой базой он возвращается: такой вызов разворачивается в проверку на месте.</summary>
+        public MetadataType StaticOf;
+        public bool StaticGc;
+
+        public CallInfo Clone()
+        {
+            var copy = (CallInfo)MemberwiseClone();
+            copy.Args = Args?.AsSpan().ToArray();
+            return copy;
+        }
 
         public void Add(int val, Ty ty, ArgPlace place, int loc, int size = 0, TypeInfo type = null)
         {
@@ -255,6 +275,8 @@ namespace Sfah.Direct
         public Ty Ret0, Ret1;
         /// <summary>Сколько байтов аргументов лежит в кадре вызывающего.</summary>
         public int IncomingStack;
+        /// <summary>Стек вычислений разбора IL: служит всем методам по очереди.</summary>
+        public readonly Slot[] Stack = new Slot[64];
 
         public void Reset()
         {
@@ -275,20 +297,48 @@ namespace Sfah.Direct
 
         public ref Ins this[int id] => ref Ins[id];
 
+        /// <summary>Нужны ли номера строк в стеке исключения. Тогда у каждой инструкции записано смещение в IL самого метода; у встроенного — место его вызова.</summary>
+        public bool Lined;
+        public int[] Lines = [];
+        public int At = -1;
+
+        private static readonly bool s_moves = Environment.GetEnvironmentVariable("SFAH_DIRECT_MOVES") == "1";
+
         public int NewIns(Op op, Ty ty)
         {
             if (InsCount == Ins.Length)
                 Array.Resize(ref Ins, InsCount * 2);
+            else if (s_moves && InsCount < 800)
+            {
+                // Проверка самого генератора: ссылка, пережившая NewIns, указывает теперь в пустоту.
+                Ins[] old = Ins;
+                Ins = (Ins[])old.Clone();
+                Array.Clear(old, 0, InsCount);
+            }
             ref Ins i = ref Ins[InsCount];
             i = default;
             i.Op = op;
             i.Ty = ty;
+            if (Lined)
+            {
+                if (InsCount >= Lines.Length)
+                    Array.Resize(ref Lines, Ins.Length);
+                Lines[InsCount] = At;
+            }
             return InsCount++;
         }
 
+        private readonly List<Block> _pool = [];
+
         public Block NewBlock()
         {
-            var block = new Block { Id = Blocks.Count };
+            // Блоки прошлых методов служат снова: их списки уже нужного размера.
+            Block block;
+            if (Blocks.Count < _pool.Count)
+                (block = _pool[Blocks.Count]).Reset();
+            else
+                _pool.Add(block = new Block());
+            block.Id = Blocks.Count;
             Blocks.Add(block);
             return block;
         }
@@ -354,7 +404,7 @@ namespace Sfah.Direct
                 Append(block, id);
         }
 
-        public void Remove(int id)
+        public void Remove(int id, bool keep = false)
         {
             ref Ins i = ref Ins[id];
             Block block = Blocks[i.Block];
@@ -366,20 +416,27 @@ namespace Sfah.Direct
                 Ins[i.Next].Prev = i.Prev;
             else
                 block.Last = i.Prev;
-            i.Op = Op.Nop;
+            if (!keep)
+                i.Op = Op.Nop;
         }
 
         public Span<int> Phi(int id) => PhiArgs.AsSpan(Ins[id].A, Ins[id].B);
 
+        public int NewPhiArgs(int count)
+        {
+            while (PhiArgCount + count > PhiArgs.Length)
+                Array.Resize(ref PhiArgs, PhiArgs.Length * 2);
+            int at = PhiArgCount;
+            PhiArgs.AsSpan(at, count).Clear();
+            PhiArgCount += count;
+            return at;
+        }
+
         public int NewPhi(Block block, Ty ty, int count)
         {
             int id = NewIns(Op.Phi, ty);
-            while (PhiArgCount + count > PhiArgs.Length)
-                Array.Resize(ref PhiArgs, PhiArgs.Length * 2);
-            Ins[id].A = PhiArgCount;
+            Ins[id].A = NewPhiArgs(count);
             Ins[id].B = count;
-            PhiArgs.AsSpan(PhiArgCount, count).Clear();
-            PhiArgCount += count;
             if (block.First != 0)
                 InsertBefore(block.First, id);
             else
@@ -416,6 +473,9 @@ namespace Sfah.Direct
             Cond.FGt => Cond.FLeU, Cond.FLeU => Cond.FGt, Cond.FGe => Cond.FLtU, Cond.FLtU => Cond.FGe, Cond.FEqU => Cond.FNeO, Cond.FNeO => Cond.FEqU,
             _ => throw new InvalidOperationException(),
         };
+
+        /// <summary>То же сравнение без знака.</summary>
+        public static Cond Unsigned(this Cond c) => c switch { Cond.Lt => Cond.LtU, Cond.Le => Cond.LeU, Cond.Gt => Cond.GtU, Cond.Ge => Cond.GeU, _ => c };
 
         public static Cond Swap(this Cond c) => c switch
         {

@@ -1,0 +1,168 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+index 607b6ee66d78718e86e143612dc2825b7a240c19..230411a3571d634e1e77d55549f2f09c630da9c9 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/GenericCycleDetection/ModuleCycleInfo.cs
+@@ -118,6 +118,46 @@ public GenericCycleDetector(int depthCutoff, int breadthCutoff)
+                 _breadthCutoff = breadthCutoff;
+             }
+ 
++            /// <summary>
++            /// Same limits as <see cref="IsDeepPossiblyCyclicInstantiation(TypeSystemEntity)"/>, but without looking at cycles:
++            /// false means that method would return false.
++            /// </summary>
++            private bool CouldBeDeep(TypeSystemEntity entity)
++            {
++                int instantiations = 0;
++                return entity is MethodDesc method
++                    ? AnyCouldBeDeep(method.Instantiation, ref instantiations, 0) || CouldBeDeep(method.OwningType, ref instantiations, 0)
++                    : CouldBeDeep((TypeDesc)entity, ref instantiations, 0);
++            }
++
++            private bool AnyCouldBeDeep(Instantiation instantiation, ref int instantiations, int depth)
++            {
++                foreach (TypeDesc argument in instantiation)
++                {
++                    if (CouldBeDeep(argument, ref instantiations, depth))
++                        return true;
++                }
++                return false;
++            }
++
++            private bool CouldBeDeep(TypeDesc type, ref int instantiations, int depth)
++            {
++                int arrayNesting = 0;
++                for (; type.IsArray; type = ((ParameterizedType)type).ParameterType)
++                {
++                    if (++arrayNesting > _depthCutoff)
++                        return true;
++                }
++
++                if (!type.HasInstantiation || type.IsTypeDefinition)
++                    return false;
++
++                if (depth + 1 > _depthCutoff || (_breadthCutoff >= 0 && ++instantiations >= _breadthCutoff))
++                    return true;
++
++                return AnyCouldBeDeep(type.Instantiation, ref instantiations, depth + 1);
++            }
++
+             private bool IsDeepPossiblyCyclicInstantiation(TypeSystemEntity entity)
+             {
+                 if (entity is TypeDesc type)
+@@ -215,12 +255,22 @@ public bool IsDeepPossiblyCyclicInstantiation(MethodDesc method)
+                     || IsDeepPossiblyCyclicInstantiation(method.OwningType, ref breadthCounter, seenTypes: null);
+             }
+ 
++            private ModuleCycleInfo GetCycleInfo(EcmaModule module)
++            {
++                if (_hashtable.TryGetValue(module, out ModuleCycleInfo info))
++                    return info;
++
++                // Do not let several threads build the graph of the same module
++                lock (_hashtable)
++                    return _hashtable.GetOrCreateValue(module);
++            }
++
+             private bool FormsCycle(TypeSystemEntity entity, out ModuleCycleInfo cycleInfo)
+             {
+                 EcmaModule ownerModule = (entity as EcmaType)?.Module ?? (entity as EcmaMethod)?.Module;
+                 if (ownerModule != null)
+                 {
+-                    cycleInfo = _hashtable.GetOrCreateValue(ownerModule);
++                    cycleInfo = GetCycleInfo(ownerModule);
+                     return cycleInfo.FormsCycle(entity);
+                 }
+                 else
+@@ -265,6 +315,10 @@ public void DetectCycle(TypeSystemEntity owner, TypeSystemEntity referent)
+                     return;
+                 }
+ 
++                // Building the cycle graph of a module is expensive, and most instantiations are too shallow to matter
++                if (!CouldBeDeep(referent))
++                    return;
++
+                 if (FormsCycle(ownerDefinition, out ModuleCycleInfo cycleInfo))
+                 {
+                     // Just the presence of a cycle is not a problem, but once we start getting too deep,
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/PseudoDescExtensions.cs b/src/runtime/src/coreclr/tools/Common/Compiler/PseudoDescExtensions.cs
+index 99ecae4d6acbf3c667a3712286f1c6843ebf56f7..c5cd5b7b3b153403e7097976b977c2129cde5c22 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/PseudoDescExtensions.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/PseudoDescExtensions.cs
+@@ -15,19 +15,9 @@ public static PropertyPseudoDesc GetPropertyForAccessor(this MethodDesc accessor
+             if (!accessor.IsSpecialName || accessor.GetTypicalMethodDefinition() is not EcmaMethod ecmaAccessor)
+                 return null;
+ 
+-            var type = ecmaAccessor.OwningType;
+-            var reader = type.MetadataReader;
+-            foreach (var propertyHandle in reader.GetTypeDefinition(type.Handle).GetProperties())
+-            {
+-                var accessors = reader.GetPropertyDefinition(propertyHandle).GetAccessors();
+-                if (ecmaAccessor.Handle == accessors.Getter
+-                    || ecmaAccessor.Handle == accessors.Setter)
+-                {
+-                    return new PropertyPseudoDesc(type, propertyHandle);
+-                }
+-            }
+-
+-            return null;
++            return ecmaAccessor.Module.Members.TryGetProperty(ecmaAccessor.Handle, out var property)
++                ? new PropertyPseudoDesc(ecmaAccessor.OwningType, property)
++                : null;
+         }
+ 
+         public static EventPseudoDesc GetEventForAccessor(this MethodDesc accessor)
+@@ -35,20 +25,9 @@ public static EventPseudoDesc GetEventForAccessor(this MethodDesc accessor)
+             if (!accessor.IsSpecialName || accessor.GetTypicalMethodDefinition() is not EcmaMethod ecmaAccessor)
+                 return null;
+ 
+-            var type = ecmaAccessor.OwningType;
+-            var reader = type.MetadataReader;
+-            foreach (var eventHandle in reader.GetTypeDefinition(type.Handle).GetEvents())
+-            {
+-                var accessors = reader.GetEventDefinition(eventHandle).GetAccessors();
+-                if (ecmaAccessor.Handle == accessors.Adder
+-                    || ecmaAccessor.Handle == accessors.Remover
+-                    || ecmaAccessor.Handle == accessors.Raiser)
+-                {
+-                    return new EventPseudoDesc(type, eventHandle);
+-                }
+-            }
+-
+-            return null;
++            return ecmaAccessor.Module.Members.TryGetEvent(ecmaAccessor.Handle, out var @event)
++                ? new EventPseudoDesc(ecmaAccessor.OwningType, @event)
++                : null;
+         }
+     }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/DiagnosticUtilities.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/DiagnosticUtilities.cs
+index cc3cde0f26112fb85c1fd153c3651120063aa27a..96a71fc9c0470c125a00b44d611cdc615592bf9b 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/DiagnosticUtilities.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/DiagnosticUtilities.cs
+@@ -41,20 +41,24 @@ internal static bool TryGetRequiresAttribute(TypeSystemEntity member, string req
+             {
+                 case MethodDesc method:
+                     var ecmaMethod = method.GetTypicalMethodDefinition() as EcmaMethod;
+-                    if (ecmaMethod == null)
++                    if (ecmaMethod == null || !ecmaMethod.Module.Members.MayRequire(ecmaMethod.Handle))
+                         return false;
+                     decoded = ecmaMethod.GetDecodedCustomAttribute("System.Diagnostics.CodeAnalysis", requiresAttributeName);
+                     break;
+                 case MetadataType type:
+                     var ecmaType = type.GetTypeDefinition() as EcmaType;
+-                    if (ecmaType == null)
++                    if (ecmaType == null || !ecmaType.Module.Members.MayRequire(ecmaType.Handle))
+                         return false;
+                     decoded = ecmaType.GetDecodedCustomAttribute("System.Diagnostics.CodeAnalysis", requiresAttributeName);
+                     break;
+                 case PropertyPseudoDesc property:
++                    if (!property.OwningType.Module.Members.MayRequire(property.Handle))
++                        return false;
+                     decoded = property.GetDecodedCustomAttribute("System.Diagnostics.CodeAnalysis", requiresAttributeName);
+                     break;
+                 case EventPseudoDesc @event:
++                    if (!@event.OwningType.Module.Members.MayRequire(@event.Handle))
++                        return false;
+                     decoded = @event.GetDecodedCustomAttribute("System.Diagnostics.CodeAnalysis", requiresAttributeName);
+                     break;
+                 default:

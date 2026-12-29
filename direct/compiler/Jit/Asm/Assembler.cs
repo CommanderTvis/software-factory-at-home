@@ -300,12 +300,41 @@ namespace Sfah.Direct
         private void Need()
         {
             Emitted++;
+            if (_pos > _limit)
+                NeedSlow();
+        }
+
+        // Последнее место, где длинная инструкция ещё помещается. При записи начал предел отрицательный, и сюда идёт каждая.
+        private int _limit = 4096 - MaxInstruction;
+        private List<int> _starts;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void NeedSlow()
+        {
+            _starts?.Add(_pos);
             if (_buf.Length - _pos < MaxInstruction)
                 Grow();
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void Grow() => Array.Resize(ref _buf, _buf.Length * 2);
+        private void Grow()
+        {
+            Array.Resize(ref _buf, _buf.Length * 2);
+            _limit = _starts != null ? -1 : _buf.Length - MaxInstruction;
+        }
+
+        /// <summary>Начала инструкций до Finish; null — не записывать. Ставится до первой инструкции метода.</summary>
+        public List<int> Starts
+        {
+            get => _starts;
+            set
+            {
+                _starts = value;
+                _limit = value != null ? -1 : _buf.Length - MaxInstruction;
+            }
+        }
+
+        /// <summary>Окончательное место того, что до Finish лежало в pos.</summary>
+        public int Final(int pos) => pos - ShiftAt(pos);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void B(int b) => Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buf), _pos++) = (byte)b;
@@ -842,6 +871,7 @@ namespace Sfah.Direct
         {
             while (_buf.Length - _pos < count + MaxInstruction)
                 Grow();
+            _starts?.Add(_pos);
             WriteNops(_buf.AsSpan(_pos, count));
             _pos += count;
         }
@@ -879,6 +909,7 @@ namespace Sfah.Direct
             B(0x66); B(0x48); B(0x8D); B(0x3D);
             AddReloc(_pos, RelocKind.TlsGd, variable);
             D(-4); // поправку этого вида ILC сам не вносит: bfd её не смотрит, а lld прибавляет
+            _starts?.Add(_pos);
             B(0x66); B(0x66); B(0x48); B(0xE8);
             AddReloc(_pos, RelocKind.Rel32, tlsGetAddr);
             D(0);

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Программа проверяет стыки, которые собирает компоновщик: её собирают штатно и напрямую и сравнивают (direct/tests/link.cs). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+    <StackTraceLineNumberSupport>true</StackTraceLineNumberSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <DirectPInvoke Include="native" />
+    <NativeLibrary Include="$(NativeTestLibrary)" />
+    <LinkerArg Include="-lstdc++" />
+  </ItemGroup>
+</Project>

@@ -14,6 +14,8 @@ namespace Sfah.Direct
         private byte[] _state = [];
         private int[] _dense = [];
         private readonly List<int> _promoted = [];
+        // Раскладка на части, если она не та, что у типа.
+        private readonly Dictionary<int, Leaf[]> _layout = [];
 
         // Состояния переменной при разборе.
         private const byte Direct = 0, Split = 1, Memory = 2;
@@ -65,10 +67,11 @@ namespace Sfah.Direct
             Exposure();
             int before = _f.VarCount;
             bool any = false;
+            Wide();
             for (int v = 0; v < before; v++)
             {
                 ref Var var = ref _f.Vars[v];
-                bool fit = !var.Pinned && !var.Done && var.Type?.Leaves is { Length: > 0 and <= MaxSplit };
+                bool fit = !var.Pinned && !var.Done && Parts(v) is { Length: > 0 and <= MaxSplit };
                 _state[v] = fit ? Split : Memory;
             }
             foreach (Block b in _flow.Live)
@@ -81,7 +84,7 @@ namespace Sfah.Direct
                 if (_state[v] != Split || !_f.Vars[v].Seen)
                     continue;
                 any = true;
-                Leaf[] leaves = _f.Vars[v].Type.Leaves;
+                Leaf[] leaves = Parts(v);
                 int first = _f.VarCount;
                 foreach (Leaf leaf in leaves)
                 {
@@ -177,11 +180,15 @@ namespace Sfah.Direct
                     Expose(i.C);
                     return;
                 case Op.CopyBlk:
-                    BlockSide(i.A, (TypeInfo)i.Sym, false);
-                    BlockSide(i.B, (TypeInfo)i.Sym, true);
+                {
+                    var type = (TypeInfo)i.Sym;
+                    Leaf[] parts = Parts(type, i.A, i.B);
+                    BlockSide(i.A, type, parts, false);
+                    BlockSide(i.B, type, parts, true);
                     return;
+                }
                 case Op.ZeroBlk:
-                    BlockSide(i.A, (TypeInfo)i.Sym, false);
+                    BlockSide(i.A, (TypeInfo)i.Sym, Parts((TypeInfo)i.Sym, i.A, 0), false);
                     return;
                 case Op.Call:
                     var call = (CallInfo)i.Sym;
@@ -190,7 +197,7 @@ namespace Sfah.Direct
                     foreach (ref CallArg arg in call.Args.AsSpan(0, call.ArgCount))
                     {
                         if (arg.Place == ArgPlace.StackCopy)
-                            BlockSide(arg.Val, arg.Type, true);
+                            BlockSide(arg.Val, arg.Type, Parts(arg.Type, arg.Val, 0), true);
                         else
                             Expose(arg.Val);
                     }
@@ -206,6 +213,170 @@ namespace Sfah.Direct
             }
         }
 
+        // ---------- Шестнадцать байт одним регистром ----------
+
+        private Leaf[] Parts(int v) => _layout.TryGetValue(v, out Leaf[] own) ? own : _f.Vars[v].Type?.Leaves;
+
+        /// <summary>Какими частями копировать структуру: так, как разложена переменная хотя бы с одной стороны.</summary>
+        private Leaf[] Parts(TypeInfo type, int dst, int src)
+        {
+            if (_layout.Count == 0)
+                return type.Leaves;
+            foreach (int side in (ReadOnlySpan<int>)[dst, src])
+            {
+                if (!IsLocal(side, out int v, out long at) || !_layout.TryGetValue(v, out Leaf[] own))
+                    continue;
+                if (at == 0 && type.Size == _f.Vars[v].Type.Size)
+                    return own;
+                var parts = new List<Leaf>();
+                foreach (Leaf leaf in own)
+                {
+                    if (leaf.Offset >= at && leaf.Offset + leaf.Mem.Size() <= at + type.Size)
+                        parts.Add(new Leaf { Offset = (int)(leaf.Offset - at), Mem = leaf.Mem });
+                    else if (leaf.Offset < at + type.Size && leaf.Offset + leaf.Mem.Size() > at)
+                        return type.Leaves;
+                }
+                return [.. parts];
+            }
+            return type.Leaves;
+        }
+
+        private static bool Lane(Mem whole, long at, Mem mem) =>
+            whole == Mem.V128 && mem is Mem.F32 or Mem.F64 or Mem.I32 or Mem.I64 && at >= 0 && at % mem.Size() == 0 && at + mem.Size() <= 16;
+
+        /// <summary>Структура, к которой обращаются по 16 байт, раскладывается не на поля, а на такие куски. Копия наследует раскладку того, с чем она связана.</summary>
+        private void Wide()
+        {
+            _layout.Clear();
+            Dictionary<int, HashSet<int>> wide = null;
+            foreach (Block b in _flow.Live)
+            {
+                for (int id = b.First; id != 0; id = _f.Ins[id].Next)
+                {
+                    ref Ins i = ref _f.Ins[id];
+                    if (i.Op is Op.Load or Op.Store && i.Mem == Mem.V128 && i.B == 0 && IsLocal(i.A, out int v, out long at) && Mergeable(v, at + i.Imm))
+                        Mark(ref wide, v, (int)(at + i.Imm));
+                }
+            }
+            if (wide == null)
+                return;
+            for (int round = 0, changed = 1; changed != 0 && round < 8; round++)
+            {
+                changed = 0;
+                foreach (Block b in _flow.Live)
+                {
+                    for (int id = b.First; id != 0; id = _f.Ins[id].Next)
+                    {
+                        ref Ins i = ref _f.Ins[id];
+                        if (i.Op != Op.CopyBlk || !IsLocal(i.A, out int dst, out long to) || !IsLocal(i.B, out int src, out long from))
+                            continue;
+                        int size = ((TypeInfo)i.Sym).Size;
+                        changed += Spread(ref wide, src, from, dst, to, size) + Spread(ref wide, dst, to, src, from, size);
+                    }
+                }
+            }
+            foreach ((int v, HashSet<int> chunks) in wide)
+            {
+                int[] starts = [.. chunks];
+                Array.Sort(starts);
+                var leaves = new List<Leaf>();
+                int next = 0;
+                bool good = true;
+                foreach (Leaf leaf in _f.Vars[v].Type.Leaves)
+                {
+                    while (next < starts.Length && leaf.Offset >= starts[next] + 16)
+                        next++;
+                    if (next < starts.Length && leaf.Offset >= starts[next])
+                    {
+                        if (leaf.Offset == starts[next])
+                            leaves.Add(new Leaf { Offset = starts[next], Mem = Mem.V128 });
+                    }
+                    else
+                    {
+                        leaves.Add(leaf);
+                    }
+                }
+                for (int k = 1; k < starts.Length; k++)
+                    good &= starts[k] >= starts[k - 1] + 16;
+                if (good)
+                    _layout[v] = [.. leaves];
+            }
+        }
+
+        private static void Mark(ref Dictionary<int, HashSet<int>> wide, int v, int at)
+        {
+            wide ??= [];
+            if (!wide.TryGetValue(v, out HashSet<int> chunks))
+                wide[v] = chunks = [];
+            chunks.Add(at);
+        }
+
+        private int Spread(ref Dictionary<int, HashSet<int>> wide, int from, long fromAt, int to, long toAt, int size)
+        {
+            if (from == to || !wide.TryGetValue(from, out HashSet<int> chunks))
+                return 0;
+            int count = 0;
+            foreach (int chunk in chunks)
+            {
+                long at = chunk - fromAt + toAt;
+                if (chunk < fromAt || chunk + 16 > fromAt + size || !Mergeable(to, at) || wide.TryGetValue(to, out HashSet<int> own) && own.Contains((int)at))
+                    continue;
+                Mark(ref wide, to, (int)at);
+                count++;
+            }
+            return count;
+        }
+
+        // Кусок состоит из целых полей без ссылок и без дыр в начале.
+        private bool Mergeable(int v, long at)
+        {
+            if (_f.Vars[v].Pinned || _f.Vars[v].Done || _f.Vars[v].Type is not { Ty: Ty.Struct, Leaves: { } leaves })
+                return false;
+            bool start = false;
+            int covered = 0;
+            foreach (Leaf leaf in leaves)
+            {
+                int size = leaf.Mem.Size();
+                if (leaf.Offset + size <= at || leaf.Offset >= at + 16)
+                    continue;
+                if (leaf.Offset < at || leaf.Offset + size > at + 16 || leaf.Mem is Mem.Ref or Mem.ByRef)
+                    return false;
+                start |= leaf.Offset == at;
+                covered += size;
+            }
+            return start && covered == 16;
+        }
+
+        private int Hardware(int at, HwForm form, SseOp op, Ty ty, int a, int b = 0, int imm = -1) =>
+            Add(at, Op.Hw, ty, a, b, imm: Hw.Pack(op, imm), sub: (byte)form);
+
+        private int Extract(int at, int vector, int offset, Mem mem)
+        {
+            int index = offset / mem.Size();
+            if (mem is Mem.F32 or Mem.F64)
+            {
+                if (index != 0)
+                    vector = Hardware(at, HwForm.Unary, SseOp.Pshufd, Ty.V128, vector, imm: mem == Mem.F64 ? 0xEE : index);
+                return Hardware(at, HwForm.Cast, 0, mem.ToTy(), vector);
+            }
+            bool wide = mem == Mem.I64;
+            return index == 0
+                ? Hardware(at, HwForm.ToGpr, wide ? SseOp.Movd64Mr : SseOp.Movd32Mr, mem.ToTy(), vector)
+                : Hardware(at, HwForm.ToGpr, wide ? SseOp.Pextrq : SseOp.Pextrd, mem.ToTy(), vector, imm: index);
+        }
+
+        private int Insert(int at, int vector, int offset, Mem mem, int value)
+        {
+            int index = offset / mem.Size();
+            switch (mem)
+            {
+                case Mem.F32: return Hardware(at, HwForm.Binary, SseOp.Insertps, Ty.V128, vector, Hardware(at, HwForm.Cast, 0, Ty.V128, value), index << 4);
+                case Mem.F64:
+                    return Hardware(at, HwForm.Binary, index == 0 ? SseOp.MovsdMerge : SseOp.Punpcklqdq, Ty.V128, vector, Hardware(at, HwForm.Cast, 0, Ty.V128, value));
+                default: return Hardware(at, HwForm.Insert, mem == Mem.I64 ? SseOp.Pinsrq : SseOp.Pinsrd, Ty.V128, vector, value, index);
+            }
+        }
+
         private void Expose(int id)
         {
             if (!IsLocal(id, out int v, out _))
@@ -217,7 +388,7 @@ namespace Sfah.Direct
         private void Access(int v, long offset, Mem mem, bool load)
         {
             _f.Vars[v].Seen = true;
-            if (_state[v] == Split && !Fits(_f.Vars[v].Type.Leaves, offset, mem, load))
+            if (_state[v] == Split && !Fits(Parts(v), offset, mem, load))
                 _state[v] = Memory;
         }
 
@@ -230,6 +401,8 @@ namespace Sfah.Direct
                 int leafSize = leaf.Mem.Size();
                 if (leaf.Offset + leafSize <= offset || leaf.Offset >= offset + size)
                     continue;
+                if (Lane(leaf.Mem, offset - leaf.Offset, mem))
+                    return true;
                 if (leaf.Offset < offset || leaf.Offset + leafSize > offset + size)
                     return false;
                 if (leafSize == size)
@@ -242,7 +415,7 @@ namespace Sfah.Direct
             return covered != 0 || load;
         }
 
-        private void BlockSide(int addr, TypeInfo type, bool load)
+        private void BlockSide(int addr, TypeInfo type, Leaf[] parts, bool load)
         {
             if (!IsLocal(addr, out int v, out long at))
             {
@@ -251,27 +424,27 @@ namespace Sfah.Direct
             _f.Vars[v].Seen = true;
             if (_state[v] != Split)
                 return;
-            if (type.Leaves == null || type.Leaves.Length > MaxSplit * 2)
+            if (parts == null || parts.Length > MaxSplit * 2)
             {
                 _state[v] = Memory;
                 return;
             }
             // Каждое поле переменной внутри копируемого участка должно попасть под какое-то поле копии.
-            foreach (Leaf leaf in type.Leaves)
+            foreach (Leaf leaf in parts)
             {
-                if (!Fits(_f.Vars[v].Type.Leaves, at + leaf.Offset, leaf.Mem, load))
+                if (!Fits(Parts(v), at + leaf.Offset, leaf.Mem, load))
                 {
                     _state[v] = Memory;
                     return;
                 }
             }
-            foreach (Leaf own in _f.Vars[v].Type.Leaves)
+            foreach (Leaf own in Parts(v))
             {
                 long rel = own.Offset - at;
                 if (rel < 0 || rel >= type.Size)
                     continue;
                 bool found = false;
-                foreach (Leaf leaf in type.Leaves)
+                foreach (Leaf leaf in parts)
                     found |= rel >= leaf.Offset && rel < leaf.Offset + leaf.Mem.Size();
                 if (!found)
                 {
@@ -395,11 +568,12 @@ namespace Sfah.Direct
             if (!dstSplit && !srcSplit)
                 return;
             var type = (TypeInfo)i.Sym;
-            Span<int> values = stackalloc int[type.Leaves.Length];
+            Leaf[] parts = Parts(type, i.A, i.B);
+            Span<int> values = stackalloc int[parts.Length];
             InsFlags read = i.Flags & (InsFlags.NonFaulting | InsFlags.Volatile);
             for (int k = 0; k < values.Length; k++)
             {
-                Leaf leaf = type.Leaves[k];
+                Leaf leaf = parts[k];
                 values[k] = srcSplit
                     ? ReadPart(id, sv, sat + leaf.Offset, leaf.Mem)
                     : Add(id, Op.Load, leaf.Mem.ToTy(), i.B, imm: leaf.Offset, sub: (byte)leaf.Mem, flags: k == 0 ? read : read | (leaf.Offset < 2048 ? InsFlags.NonFaulting : 0));
@@ -407,7 +581,7 @@ namespace Sfah.Direct
             bool stack = i.Has(InsFlags.Stack) || IsLocal(i.A, out _, out _);
             for (int k = 0; k < values.Length; k++)
             {
-                Leaf leaf = type.Leaves[k];
+                Leaf leaf = parts[k];
                 if (dstSplit)
                 {
                     WritePart(id, dv, dat + leaf.Offset, leaf.Mem, values[k]);
@@ -432,7 +606,7 @@ namespace Sfah.Direct
                 if (arg.Place != ArgPlace.StackCopy || !IsLocal(arg.Val, out int v, out long at) || _state[v] != Split)
                     continue;
                 bool first = true;
-                foreach (Leaf leaf in arg.Type.Leaves)
+                foreach (Leaf leaf in Parts(arg.Type, arg.Val, 0))
                 {
                     int value = ReadPart(id, v, at + leaf.Offset, leaf.Mem);
                     var part = new CallArg { Val = value, Ty = leaf.Mem.ToTy(), Mem = leaf.Mem, Place = ArgPlace.Stack, Loc = arg.Loc + leaf.Offset };
@@ -464,6 +638,8 @@ namespace Sfah.Direct
                 int value = Add(at, Op.LdVar, var.Ty, field, sub: (byte)var.Mem);
                 if (leafSize == size)
                     return Convert(at, value, var.Mem, mem);
+                if (var.Mem == Mem.V128)
+                    return Extract(at, value, (int)(offset - var.ParentOffset), mem);
                 // Собираем слово из соседних полей.
                 int shift = (int)(var.ParentOffset - offset) * 8;
                 if (var.Ty == Ty.F32)
@@ -518,7 +694,11 @@ namespace Sfah.Direct
                 if (var.ParentOffset + leafSize <= offset || var.ParentOffset >= offset + size)
                     continue;
                 int part = value;
-                if (leafSize == size)
+                if (var.Mem == Mem.V128 && size < 16)
+                {
+                    part = Insert(at, Add(at, Op.LdVar, var.Ty, field, sub: (byte)var.Mem), (int)(offset - var.ParentOffset), mem, value);
+                }
+                else if (leafSize == size)
                 {
                     part = Convert(at, value, mem, var.Mem);
                 }

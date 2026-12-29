@@ -6,6 +6,7 @@
 //   mise run direct:check -- --gcstress            то же при непрерывной сборке мусора с уплотнением
 //   mise run direct:check -- bisect программа [номер теста]   найти метод, который ломает программу
 //   mise run direct:check -- planted               проверка самой проверки: испорченный IL должен быть замечен
+//   mise run direct:trace                          вместо сравнения собрать каждую программу с записями SFAH_DIRECT_TRACE и проверить их; отбор тот же
 //   mise run direct:check -- limits                проверка предела процессов, под которым идёт каждый запуск
 //   mise run direct:check -- learn                 какие тесты сам эталон проходит через раз
 //   mise run direct:check -- skipped               какие проекты runtime не вошли и почему
@@ -17,6 +18,8 @@
 #:include lib/Bisect.cs
 #:include lib/Planted.cs
 #:include lib/Limits.cs
+#:include trace/Traced.cs
+#:include trace/Format.cs
 #:include ../../scripts/lib/Options.cs
 
 using System.Collections.Concurrent;
@@ -24,10 +27,10 @@ using System.Diagnostics;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run direct:check -- [bisect|planted|limits|learn|skipped] [--all] [--filter текст] [--ilc папка] [--mode direct|ryujit] [--link clang|direct] [--gcstress] [--jobs N] [--keep] [--save]",
-        ["--ilc", "--filter", "--jobs", "--mode", "--link", "--set"], ["--gcstress", "--save", "--all", "--keep"]);
+    var options = new Options(args, "mise run direct:check -- [bisect|planted|limits|learn|skipped|trace] [--all] [--filter текст] [--fuzz 100-300] [--ilc папка] [--mode direct|mixed|ryujit] [--link clang|direct] [--gcstress] [--jobs N] [--keep] [--save]",
+        ["--ilc", "--filter", "--jobs", "--mode", "--link", "--set", "--fuzz"], ["--gcstress", "--save", "--all", "--keep"]);
     var command = options.Rest.FirstOrDefault();
-    if (command is not (null or "bisect" or "planted" or "learn" or "limits" or "skipped"))
+    if (command is not (null or "bisect" or "planted" or "learn" or "limits" or "skipped" or "trace"))
         throw new Refusal($"неизвестная команда {command}");
     var suite = Suite.Load();
     if (command == "skipped")
@@ -47,8 +50,12 @@ return Host.Script(() =>
     var exact = Programs.Names.Concat(suite.Programs.Select(p => p.Name)).ToHashSet();
     bool Wanted(string name, bool isQuick, IEnumerable<string> tests) =>
         command == "bisect" ? name == named : filter is not null ? filter.Any(f => exact.Contains(f) ? name == f : name.Contains(f) || tests.Any(t => t.Contains(f))) : options.Has("--all") || command == "learn" || isQuick;
+    // --fuzz 100-300: только случайные программы с этими номерами, чтобы искать дальше обычного набора.
+    var seeds = options["--fuzz"]?.Split('-') is [var low, var high] ? Enumerable.Range(int.Parse(low), int.Parse(high) - int.Parse(low) + 1) : null;
+    if (seeds is not null)
+        filter = [];
     var units = Programs.Load((name, isQuick) => Wanted(name, isQuick, [])).Select(o => new Unit(o.Name, o.Program, o.Recipe, o))
-        .Concat(Enumerable.Range(1, Fuzz.Count).Where(i => Wanted($"fuzz-{i:00}", i == 1, [])).Select(Fuzz.Load).Select(o => new Unit(o.Name, o.Program, o.Recipe, o)))
+        .Concat((seeds ?? Enumerable.Range(1, Fuzz.Count).Where(i => Wanted($"fuzz-{i:00}", i == 1, []))).Select(Fuzz.Load).Select(o => new Unit(o.Name, o.Program, o.Recipe, o)))
         .Concat(suite.Programs.Where(p => Wanted(p.Name, quick.Contains(p.Name), p.Tests)).Select(Suited)).ToArray();
     if (units.Length == 0)
         throw new Refusal("нет такой программы");
@@ -74,9 +81,9 @@ return Host.Script(() =>
     }
     var mode = options["--mode"] ?? "direct";
     var link = options["--link"] ?? "clang";
-    if (mode is not ("direct" or "ryujit") || link is not ("clang" or "direct"))
-        throw new Refusal("--mode бывает direct и ryujit, --link — clang и direct");
-    var compiler = new Compiler("ours", folder, [.. mode == "direct" ? [("SFAH_DIRECT_JIT", "1")] : Array.Empty<(string, string?)>(), .. options.All("--set").Select(s => s.Split('=', 2)).Select(s => (s[0], (string?)s[1]))], link == "direct");
+    if (mode is not ("direct" or "mixed" or "ryujit") || link is not ("clang" or "direct"))
+        throw new Refusal("--mode бывает direct, mixed и ryujit, --link — clang и direct");
+    var compiler = new Compiler("ours", folder, [.. mode == "ryujit" ? Array.Empty<(string, string?)>() : [("SFAH_DIRECT_JIT", "1"), .. mode == "mixed" ? [("SFAH_DIRECT_ONLY", "80000000-ffffffff")] : Array.Empty<(string, string?)>()], .. options.All("--set").Select(s => s.Split('=', 2)).Select(s => (s[0], (string?)s[1]))], link == "direct");
 
     if (command == "bisect")
     {
@@ -86,6 +93,11 @@ return Host.Script(() =>
     if (command == "planted")
     {
         Planted.Check(units, compiler);
+        return;
+    }
+    if (command == "trace")
+    {
+        Traced.Check(units, compiler, options.Has("--keep"));
         return;
     }
 
@@ -121,36 +133,36 @@ return Host.Script(() =>
         lock (reports)
         {
             var state = report.Outcome switch { Outcome.Refused => "отказ: " + report.Text, Outcome.Failed => "НЕ СОБРАНА", _ => report.Good ? "совпало" : "РАСХОДИТСЯ" };
-            Console.WriteLine($"{report.Name,-28} {state}: тестов {report.Tests}, совпало {report.Same}{Some(", стек короче или длиннее из-за встраивания", report.Frames)}{Some(", РАЗНЫЕ", report.Different)}{Some(", НЕУСТОЙЧИВЫЕ", report.Unstable)}{Some(", исключены", report.Excluded)}; ilc {report.IlcSeconds:0.0} с против {report.StockSeconds:0.0}");
+            Console.WriteLine($"{report.Name,-28} {state}: тестов {report.Tests}, совпало {report.Same}{Some(", стек короче или длиннее из-за встраивания", report.Frames)}{Some(", сам эталон не повторяется", report.Varies)}{Some(", РАЗНЫЕ", report.Different)}{Some(", НЕУСТОЙЧИВЫЕ", report.Unstable)}{Some(", исключены", report.Excluded)}; ilc {report.IlcSeconds:0.0} с против {report.StockSeconds:0.0}");
             if (report.Outcome == Outcome.Failed)
                 Console.WriteLine("    " + report.Text.Trim().Replace("\n", "\n    "));
-            foreach (var failure in report.Failures.Take(5))
+            foreach (var failure in report.Failures.Take(20))
                 Console.WriteLine(failure);
-            if (report.Failures.Count > 5)
-                Console.WriteLine($"    и ещё {report.Failures.Count - 5}");
+            if (report.Failures.Count > 20)
+                Console.WriteLine($"    и ещё {report.Failures.Count - 20}");
         }
     });
 
     var ordered = reports.OrderBy(r => r.Name, StringComparer.Ordinal).ToArray();
     Console.WriteLine();
     Console.WriteLine($"программ {ordered.Length}: совпали {ordered.Count(r => r.Good)}, расходятся {ordered.Count(r => r.Outcome == Outcome.Built && !r.Good)}, не собраны {ordered.Count(r => r.Outcome == Outcome.Failed)}, отказов {ordered.Count(r => r.Outcome == Outcome.Refused)}; {watch.Elapsed.TotalSeconds:0} с");
-    Console.WriteLine($"тестов {ordered.Sum(r => r.Tests)}: совпало {ordered.Sum(r => r.Same + r.Frames)}, из них с другим набором кадров в стеке {ordered.Sum(r => r.Frames)}; разные {ordered.Sum(r => r.Different)}, неустойчивые {ordered.Sum(r => r.Unstable)}, исключены {ordered.Sum(r => r.Excluded)}; сам эталон не проходит {ordered.Sum(r => r.StockFails)}");
+    Console.WriteLine($"тестов {ordered.Sum(r => r.Tests)}: совпало {ordered.Sum(r => r.Same + r.Frames)}, из них с другим набором кадров в стеке {ordered.Sum(r => r.Frames)}; эталон не повторяет сам себя, сверен только код завершения {ordered.Sum(r => r.Varies)}; разные {ordered.Sum(r => r.Different)}, неустойчивые {ordered.Sum(r => r.Unstable)}, исключены {ordered.Sum(r => r.Excluded)}; сам эталон не проходит {ordered.Sum(r => r.StockFails)}");
     if (!unbuilt.IsEmpty)
         Console.WriteLine($"ПРОПУЩЕНЫ, их не собирает сам эталон: программ {unbuilt.Count}, тестов {unbuilt.Sum(u => u.Count)}: {string.Join(", ", unbuilt.Select(u => u.Name).Order(StringComparer.Ordinal))}");
     if (ordered.Sum(r => r.Ours + r.Fallback) is > 0 and var methods)
     {
         Console.WriteLine($"методов {methods}: нашим генератором {ordered.Sum(r => r.Ours)} ({100.0 * ordered.Sum(r => r.Ours) / methods:0.0}%), RyuJIT {ordered.Sum(r => r.Fallback)}");
-        foreach (var reason in ordered.SelectMany(r => r.Reasons).GroupBy(r => r.Key).OrderByDescending(g => g.Sum(r => r.Value)).Take(15))
-            Console.WriteLine($"  {reason.Sum(r => r.Value),8} {reason.Key}");
+        foreach (var reason in ordered.SelectMany(r => r.Reasons.Select(one => (r.Name, one.Key, one.Value))).GroupBy(r => r.Key).OrderByDescending(g => g.Sum(r => r.Value)).Take(15))
+            Console.WriteLine($"  {reason.Sum(r => r.Value),8} {reason.Key} ({reason.MaxBy(r => r.Value).Name})");
     }
     if (stress is not null)
-        Console.WriteLine($"сборок мусора: поколение 0 — {stress.Gen0}, 1 — {stress.Gen1}, 2 — {stress.Gen2}; процессов {stress.Processes}, последняя полная уплотняла кучу в {stress.Compacting}");
+        Console.WriteLine($"сборок мусора: поколение 0 — {stress.Gen0}, 1 — {stress.Gen1}, 2 — {stress.Gen2}; процессов {stress.Processes}, последняя полная уплотняла кучу в {stress.Compacting}; без счёта сборок {stress.Unknown}");
     if (options.Has("--save"))
     {
-        var name = $"check{(stress is null ? "" : "-gcstress")}{(mode == "ryujit" ? "-ryujit" : "")}";
+        var name = $"check{(stress is null ? "" : "-gcstress")}{(mode == "direct" ? "" : "-" + mode)}";
         var data = Host.At($"direct/results/{name}.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(data)!);
-        File.WriteAllLines(data, ["program\ttests\tsame\tframes\tdifferent\tunstable\texcluded\tstock_fails\toutcome\tours\tfallback", .. ordered.Select(r => string.Join('\t', r.Name, r.Tests, r.Same, r.Frames, r.Different, r.Unstable, r.Excluded, r.StockFails, r.Outcome.ToString().ToLowerInvariant(), r.Ours, r.Fallback)), .. unbuilt.OrderBy(u => u.Name, StringComparer.Ordinal).Select(u => string.Join('\t', u.Name, u.Count, 0, 0, 0, 0, 0, 0, "stock_failed", 0, 0))]);
+        File.WriteAllLines(data, ["program\ttests\tsame\tframes\tvaries\tdifferent\tunstable\texcluded\tstock_fails\toutcome\tours\tfallback", .. ordered.Select(r => string.Join('\t', r.Name, r.Tests, r.Same, r.Frames, r.Varies, r.Different, r.Unstable, r.Excluded, r.StockFails, r.Outcome.ToString().ToLowerInvariant(), r.Ours, r.Fallback)), .. unbuilt.OrderBy(u => u.Name, StringComparer.Ordinal).Select(u => string.Join('\t', u.Name, u.Count, 0, 0, 0, 0, 0, 0, 0, "stock_failed", 0, 0))]);
         Provenance.Write([data], $"mise run direct:check -- {string.Join(' ', args.Where(a => a != "--save"))} --save".Replace("--  ", "-- "), [("dotnet", $"https://github.com/dotnet/dotnet@{Store.Commit}")], [("sdk", Direct.Sdk), ("ilc", Direct.Version), ("mode", mode), ("link", link)], [.. Direct.Code, "direct/tests"]);
     }
     if (ordered.Length == 0)

@@ -89,17 +89,62 @@ internal static class Direct
             return;
         if (!Directory.Exists(Stock))
             throw new Refusal($"нет опубликованного компилятора {Stock}: опубликуйте любую программу с PublishAot под linux-x64");
-        var name = dev ? "direct-dev" : "direct";
-        Host.Run("dotnet",
-        [
-            dev ? "build" : "publish", "-m:3", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:SfahDisabled=true", "-noAutoResponse", "-v", "q", "-clp:ErrorsOnly", "-c", "Release",
-            "-r", "linux-x64", Path.Combine(Source, "src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompiler.csproj"),
-            $"-p:DirectoryBuildPropsPath={Host.At("direct/build/Direct.props")}", $"-p:DirectoryBuildTargetsPath={Host.At("direct/build/Direct.targets")}",
-            "-p:ImportDirectoryPackagesProps=false", "-p:DotNetBuildSourceOnly=true", $"-p:PublishAot={(dev ? "false" : "true")}",
-            $"-p:IlcObj={Host.At($"artifacts/obj/{name}/")}", $"-p:OutputPath={(dev ? Dev : Host.At($"artifacts/obj/{name}/bin"))}/", $"-p:PublishDir={Tools}/",
-        ]);
+        Compile(dev, dev ? "direct-dev" : "direct", dev ? Dev : Host.At("artifacts/obj/direct/bin"), Host.At("direct/compiler"));
         Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
         File.WriteAllText(stamp, state);
+    }
+
+    /// <summary>Собирает под JIT компилятор с нашим кодом из другой папки: так в него вносят намеренные ошибки.</summary>
+    public static string BuildVariant(string code, string name)
+    {
+        Fetch();
+        var output = Host.At($"artifacts/direct/{name}/bin");
+        Compile(dev: true, $"direct-{name}", output, code);
+        return output;
+    }
+
+    private static void Compile(bool dev, string name, string output, string code) => Host.Run("dotnet",
+    [
+        dev ? "build" : "publish", "-m:3", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:SfahDisabled=true", "-noAutoResponse", "-v", "q", "-clp:ErrorsOnly", "-c", "Release",
+        "-r", "linux-x64", Path.Combine(Source, "src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompiler.csproj"),
+        $"-p:DirectoryBuildPropsPath={Host.At("direct/build/Direct.props")}", $"-p:DirectoryBuildTargetsPath={Host.At("direct/build/Direct.targets")}",
+        "-p:ImportDirectoryPackagesProps=false", "-p:DotNetBuildSourceOnly=true", $"-p:PublishAot={(dev ? "false" : "true")}", $"-p:DirectCode={code}/",
+        $"-p:IlcObj={Host.At($"artifacts/obj/{name}/")}", $"-p:OutputPath={output}/", $"-p:PublishDir={Tools}/",
+    ]);
+
+    /// <summary>
+    /// Где компилятор проводит время, для сборки его самого: какие ветви горячие и что звать напрямую. Программу компилирует сборка под JIT со счётчиками,
+    /// dotnet-pgo из тех же исходников переводит запись в direct/build/profile/ilc.mibc. Поведение программы от профиля не зависит, только скорость компилятора.
+    /// </summary>
+    public static void Profile(string response, string libraries)
+    {
+        Build(dev: true);
+        string root = Host.At("artifacts/direct/profile"), trace = Path.Combine(root, "ilc.nettrace"), tool = Path.Combine(root, "tool");
+        Host.Delete(root);
+        Directory.CreateDirectory(root);
+        Host.Run("dotnet",
+        [
+            "build", "-m:3", "-nodeReuse:false", "-p:UseSharedCompilation=false", "-p:SfahDisabled=true", "-noAutoResponse", "-v", "q", "-clp:ErrorsOnly", "-c", "Release",
+            Path.Combine(Source, "src/runtime/src/coreclr/tools/dotnet-pgo/dotnet-pgo.csproj"),
+            $"-p:DirectoryBuildPropsPath={Host.At("direct/build/Direct.props")}", $"-p:DirectoryBuildTargetsPath={Host.At("direct/build/Direct.targets")}",
+            "-p:ImportDirectoryPackagesProps=false", "-p:DotNetBuildSourceOnly=true", "-p:TraceEventVersion=3.1.28", "-p:NetCoreAppMinimum=net11.0", "-p:NetCoreAppCurrent=net11.0", $"-p:RuntimeBinDir={root}/", $"-p:IlcObj={Host.At("artifacts/obj/direct-profile/")}", $"-p:OutDir={tool}/",
+        ]);
+        var mine = Path.Combine(root, "ilc.rsp");
+        File.WriteAllLines(mine, File.ReadLines(response).Select(line => line.StartsWith("-o:", StringComparison.Ordinal) ? "-o:" + Path.Combine(root, "program") : line));
+        // Пути в файле ответов считаются от папки проекта: он лежит в obj/Release/net11.0/linux-x64/native.
+        var project = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(response)!, "../../../../.."));
+        Host.Run("dotnet", [Path.Combine(Dev, "ilc.dll"), "@" + mine],
+        [
+            ("SFAH_DIRECT_JIT", "1"), ("SFAH_DIRECT_LINK", libraries), ("SFAH_DIRECT_LINK_CACHE", "off"), ("ILC_DIRECT_GRAPH", "1"), ("ILC_DIRECT_GC", "1"),
+            ("DOTNET_ReadyToRun", "0"), ("DOTNET_TieredCompilation", "1"), ("DOTNET_TC_QuickJitForLoops", "1"), ("DOTNET_TieredPGO", "1"), ("DOTNET_TC_CallCounting", "0"), ("DOTNET_TieredPGO_InstrumentOnlyHotCode", "0"),
+            ("DOTNET_EnableEventPipe", "1"), ("DOTNET_EventPipeOutputPath", trace), ("DOTNET_EventPipeCircularMB", "2048"), ("DOTNET_EventPipeConfig", "Microsoft-Windows-DotNETRuntime:0x1F000080018:5"),
+        ], project);
+        var made = Path.Combine(root, "ilc.mibc");
+        Host.Run("dotnet", [Path.Combine(tool, "dotnet-pgo.dll"), "create-mibc", "-t", trace, "-o", made]);
+        if (new FileInfo(made).Length < 100_000)
+            throw new Refusal($"{made} почти пуст: счётчики не записались");
+        File.Copy(made, Host.At("direct/build/profile/ilc.mibc"), overwrite: true);
+        Console.WriteLine($"готово: direct/build/profile/ilc.mibc, {new FileInfo(made).Length} байт");
     }
 
     private static IEnumerable<string> Sources() =>

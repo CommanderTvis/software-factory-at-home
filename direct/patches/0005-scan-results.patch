@@ -1,0 +1,109 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+index 758e9841e348924e0352c30f0dea6dec2487b5a0..3480113d2e10375cc2b1dc5034271b53709b8dc0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs
+@@ -4,6 +4,7 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Collections.Immutable;
++using System.Linq;
+ using System.Threading.Tasks;
+ 
+ using ILCompiler.DependencyAnalysis;
+@@ -232,9 +233,31 @@ public ScannerFailedException(string message)
+ 
+     public class ILScanResults : CompilationResults
+     {
++        // Every provider walks all marked nodes, and none depends on another. With the parallel graph they are built at the same time.
++        private readonly Task<VTableSliceProvider> _vtables;
++        private readonly Task<DictionaryLayoutProvider> _dictionaries;
++        private readonly Task<DevirtualizationManager> _devirtualization;
++        private readonly Task<IInliningPolicy> _inlining;
++        private readonly Task<MethodImportationErrorProvider> _importationErrors;
++        private readonly Task<TypePreinit.TypePreinitializationPolicy> _preinitialization;
++        private readonly Task<InlinedThreadStatics> _threadStatics;
++        private readonly Task<ReadOnlyFieldPolicy> _readOnlyFields;
++        private readonly Task<string[]> _characteristics;
++
+         internal ILScanResults(DependencyAnalyzerBase<NodeFactory> graph, NodeFactory factory)
+             : base(graph, factory)
+         {
++            if (!ParallelGraph.Enabled)
++                return;
++            _vtables = Task.Run<VTableSliceProvider>(() => new ScannedVTableProvider(MarkedNodes));
++            _dictionaries = Task.Run<DictionaryLayoutProvider>(() => new ScannedDictionaryLayoutProvider(_factory, MarkedNodes));
++            _devirtualization = Task.Run<DevirtualizationManager>(() => new ScannedDevirtualizationManager(_factory, MarkedNodes));
++            _inlining = Task.Run<IInliningPolicy>(() => new ScannedInliningPolicy(_factory.CompilationModuleGroup, MarkedNodes));
++            _importationErrors = Task.Run<MethodImportationErrorProvider>(() => new ScannedMethodImportationErrorProvider(MarkedNodes));
++            _preinitialization = Task.Run<TypePreinit.TypePreinitializationPolicy>(() => new ScannedPreinitializationPolicy(_factory.PreinitializationManager, MarkedNodes));
++            _threadStatics = Task.Run<InlinedThreadStatics>(() => new ScannedInlinedThreadStatics(_factory, MarkedNodes));
++            _readOnlyFields = Task.Run<ReadOnlyFieldPolicy>(() => new ScannedReadOnlyPolicy(MarkedNodes));
++            _characteristics = Task.Run(() => MarkedNodes.OfType<AnalysisCharacteristicNode>().Select(node => node.Characteristic).ToArray());
+         }
+ 
+         public AnalysisBasedInteropStubManager GetInteropStubManager(InteropStateManager stateManager, PInvokeILEmitterConfiguration pinvokePolicy)
+@@ -246,42 +269,42 @@ public AnalysisBasedInteropStubManager GetInteropStubManager(InteropStateManager
+ 
+         public VTableSliceProvider GetVTableLayoutInfo()
+         {
+-            return new ScannedVTableProvider(MarkedNodes);
++            return _vtables?.GetAwaiter().GetResult() ?? new ScannedVTableProvider(MarkedNodes);
+         }
+ 
+         public DictionaryLayoutProvider GetDictionaryLayoutInfo()
+         {
+-            return new ScannedDictionaryLayoutProvider(_factory, MarkedNodes);
++            return _dictionaries?.GetAwaiter().GetResult() ?? new ScannedDictionaryLayoutProvider(_factory, MarkedNodes);
+         }
+ 
+         public DevirtualizationManager GetDevirtualizationManager()
+         {
+-            return new ScannedDevirtualizationManager(_factory, MarkedNodes);
++            return _devirtualization?.GetAwaiter().GetResult() ?? new ScannedDevirtualizationManager(_factory, MarkedNodes);
+         }
+ 
+         public IInliningPolicy GetInliningPolicy()
+         {
+-            return new ScannedInliningPolicy(_factory.CompilationModuleGroup, MarkedNodes);
++            return _inlining?.GetAwaiter().GetResult() ?? new ScannedInliningPolicy(_factory.CompilationModuleGroup, MarkedNodes);
+         }
+ 
+         public MethodImportationErrorProvider GetMethodImportationErrorProvider()
+         {
+-            return new ScannedMethodImportationErrorProvider(MarkedNodes);
++            return _importationErrors?.GetAwaiter().GetResult() ?? new ScannedMethodImportationErrorProvider(MarkedNodes);
+         }
+ 
+         public TypePreinit.TypePreinitializationPolicy GetPreinitializationPolicy()
+         {
+-            return new ScannedPreinitializationPolicy(_factory.PreinitializationManager, MarkedNodes);
++            return _preinitialization?.GetAwaiter().GetResult() ?? new ScannedPreinitializationPolicy(_factory.PreinitializationManager, MarkedNodes);
+         }
+ 
+         public InlinedThreadStatics GetInlinedThreadStatics()
+         {
+-            return new ScannedInlinedThreadStatics(_factory, MarkedNodes);
++            return _threadStatics?.GetAwaiter().GetResult() ?? new ScannedInlinedThreadStatics(_factory, MarkedNodes);
+         }
+ 
+         public ReadOnlyFieldPolicy GetReadOnlyFieldPolicy()
+         {
+-            return new ScannedReadOnlyPolicy(MarkedNodes);
++            return _readOnlyFields?.GetAwaiter().GetResult() ?? new ScannedReadOnlyPolicy(MarkedNodes);
+         }
+ 
+         public TypeMapManager GetTypeMapManager()
+@@ -291,6 +314,13 @@ public TypeMapManager GetTypeMapManager()
+ 
+         public IEnumerable<string> GetAnalysisCharacteristics()
+         {
++            if (_characteristics != null)
++            {
++                foreach (string characteristic in _characteristics.GetAwaiter().GetResult())
++                    yield return characteristic;
++                yield break;
++            }
++
+             foreach (DependencyNodeCore<NodeFactory> n in MarkedNodes)
+             {
+                 if (n is AnalysisCharacteristicNode acn)

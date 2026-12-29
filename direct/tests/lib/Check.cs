@@ -20,7 +20,7 @@ internal sealed record Unit(string Name, TestProgram Program, Recipe Recipe, Own
 /// <summary>Итог программы. Failures — готовые к печати строки.</summary>
 internal sealed record Report(string Name, int Tests)
 {
-    public int Same, Frames, Different, Unstable, Excluded, StockFails, Ours, Fallback;
+    public int Same, Frames, Varies, Different, Unstable, Excluded, StockFails, Ours, Fallback;
     public Outcome Outcome = Outcome.Built;
     public string Text = "";
     public double StockSeconds, IlcSeconds, LinkSeconds, RunSeconds;
@@ -90,6 +90,9 @@ internal sealed class Checker(Compiler compiler, Stress? stress, bool keep)
             return report;
         }
         var skip = Skip(unit, stress is not null);
+        // Чего не успел сам эталон, того и сравнивать не с чем.
+        if (unit.Own is null)
+            skip.UnionWith(Enumerable.Range(0, unit.Count).Where(i => stock[i]?.End.StartsWith("timeout", StringComparison.Ordinal) == true));
         var work = Work(unit.Name + ".ours");
         var watch = Stopwatch.StartNew();
         var ours = Execute(unit, output, work, skip, stress);
@@ -97,7 +100,37 @@ internal sealed class Checker(Compiler compiler, Stress? stress, bool keep)
         var stockFolders = Folders(stockFolder, Work(unit.Name + ".stock"));
         var ourFolders = Folders(output, work);
         report.Excluded = skip.Count;
-        Result?[]? again = null;
+        Result?[]? again = null, stockAgain = null;
+        // Эталон сравнивается сам с собой: сначала вся программа ещё раз, потом один этот тест несколько раз.
+        bool Wavers(int test)
+        {
+            stockAgain ??= Execute(unit, stockFolder, Work(unit.Name + ".stock"), skip, null);
+            if (stock[test] is { } before && stockAgain[test] is { } after && before.End == after.End && Compare.Of(before, stockFolders, after, stockFolders) != Verdict.Same)
+                return true;
+            Result? first = null;
+            for (var k = 0; k < 4; k++)
+            {
+                if (Execute(unit, stockFolder, Work(unit.Name + ".stock"), skip, null, test)[test] is not { } next)
+                    return false;
+                first ??= next;
+                if (next.End != first.End)
+                    return false;
+                if (Compare.Of(first, stockFolders, next, stockFolders) != Verdict.Same)
+                    return true;
+            }
+            return false;
+        }
+        // Поток финализаторов и в одиночку успевает напечатать не всегда, поэтому попыток несколько; совпасть должно всё.
+        bool Alone(int test)
+        {
+            for (var k = 0; k < 5; k++)
+            {
+                if (Execute(unit, stockFolder, Work(unit.Name + ".stock"), skip, null, test)[test] is { } lone && Execute(unit, output, work, skip, stress, test)[test] is { } own
+                    && Compare.Of(lone, stockFolders, own, ourFolders) == Verdict.Same)
+                    return true;
+            }
+            return false;
+        }
         Result?[]? whole = null;
         for (var i = 0; i < unit.Count; i++)
         {
@@ -138,6 +171,19 @@ internal sealed class Checker(Compiler compiler, Stress? stress, bool keep)
                 report.Same++;
                 continue;
             }
+            // Повторяет ли свой вывод сам эталон. Если нет (время, размер кучи, порядок потоков), сравнить можно только то, чем программа кончила.
+            if (expected.End == actual.End && Wavers(i))
+            {
+                report.Varies++;
+                continue;
+            }
+            // Решает запуск в одиночку, если в общем процессе мешают соседи: куча прошлых тестов отнимает время, и эталон укладывается в тот же срок впритык,
+            // а поток финализаторов печатает когда придётся и попадает в чужой вывод. Там должно совпасть всё.
+            if ((actual.End == "timeout" || Compare.Of(Quiet(expected), stockFolders, Quiet(actual), ourFolders) == Verdict.Same) && Alone(i))
+            {
+                report.Same++;
+                continue;
+            }
             // Повторяется ли отличие. Если нет, тест зависит от времени или порядка потоков, и это тоже находка, а не успех.
             again ??= Execute(unit, output, work, skip, stress);
             var repeated = again[i] is not { } second || Compare.Of(expected, stockFolders, second, ourFolders) != Verdict.Same;
@@ -150,6 +196,13 @@ internal sealed class Checker(Compiler compiler, Stress? stress, bool keep)
         if (report.Good && !keep)
             Host.Delete(output);
         return report;
+    }
+
+    /// <summary>Итог без строк, которые печатают финализаторы.</summary>
+    private static Result Quiet(Result result)
+    {
+        static string Rest(string text) => string.Join('\n', text.Split('\n').Where(line => !line.Contains("finaliz", StringComparison.OrdinalIgnoreCase)));
+        return result with { Output = Rest(result.Output), Errors = Rest(result.Errors), End = Rest(result.End).TrimEnd('\n') };
     }
 
     public static string Command(Unit unit, int test, string folder) =>

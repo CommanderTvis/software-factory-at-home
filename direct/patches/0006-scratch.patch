@@ -1,0 +1,115 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectDataBuilder.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectDataBuilder.cs
+index 91e57b3b29cca3d6e4fd4574484a2191304edf85..58daca5875d495ce8fa1ba73c2342e0837cfdf45 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectDataBuilder.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectDataBuilder.cs
+@@ -19,6 +19,13 @@ public struct ObjectDataBuilder
+     {
+         public ObjectDataBuilder(NodeFactory factory, bool relocsOnly) : this(factory.Target, relocsOnly)
+         {
++            if (relocsOnly && ILCompiler.DependencyAnalysisFramework.ParallelGraph.Enabled)
++            {
++                (byte[] bytes, Relocation[] relocs) = Scratch.RentBuffers();
++                _data = new ArrayBuilder<byte>(bytes);
++                _relocs = new ArrayBuilder<Relocation>(relocs);
++                _scratch = true;
++            }
+         }
+ 
+         public ObjectDataBuilder(TargetDetails target, bool relocsOnly)
+@@ -35,6 +42,7 @@ public ObjectDataBuilder(TargetDetails target, bool relocsOnly)
+         }
+ 
+         private TargetDetails _target;
++        private bool _scratch;
+         private ArrayBuilder<Relocation> _relocs;
+         private ArrayBuilder<byte> _data;
+         public int Alignment { get; private set; }
+@@ -335,6 +343,15 @@ public ObjectNode.ObjectData ToObjectData()
+             Debug.Assert(_numReservations == 0);
+ #endif
+ 
++            if (_scratch)
++            {
++                // Only the relocations were asked for. There is no data: whoever reads it must fail instead of getting wrong bytes.
++                Relocation[] relocs = _relocs.AsSpan().ToArray();
++                Scratch.ReturnBuffers(_data.Buffer, _relocs.Buffer);
++                this = default;
++                return new ObjectNode.ObjectData(null, relocs, 1, Array.Empty<ISymbolDefinitionNode>());
++            }
++
+             ObjectNode.ObjectData returnData = new ObjectNode.ObjectData(_data.ToArray(),
+                                                                          _relocs.ToArray(),
+                                                                          Alignment,
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectNode.cs
+index 151fa1e8f587bf71d307c629c5e0047aef46dcda..201a094e9f0649c970bb7ef153dec517b030653b 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/ObjectNode.cs
+@@ -53,6 +53,21 @@ public virtual bool ShouldSkipEmittingObjectNode(NodeFactory factory)
+         public override bool HasDynamicDependencies => false;
+         public override bool InterestingForDynamicDependencyAnalysis => false;
+ 
++        public sealed override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory, List<DependencyNodeCore<NodeFactory>> direct)
++        {
++            if (factory.Target.IsWasm)
++                return GetStaticDependencies(factory);
++
++            DependencyList dependencies = ComputeNonRelocationBasedDependencies(factory);
++            Relocation[] relocs = GetData(factory, true).Relocs;
++            if (relocs != null)
++            {
++                foreach (Relocation reloc in relocs)
++                    direct.Add((DependencyNodeCore<NodeFactory>)reloc.Target);
++            }
++            return dependencies;
++        }
++
+         public sealed override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+         {
+             DependencyList dependencies = ComputeNonRelocationBasedDependencies(factory);
+diff --git a/src/runtime/src/coreclr/tools/Common/System/Collections/Generic/ArrayBuilder.cs b/src/runtime/src/coreclr/tools/Common/System/Collections/Generic/ArrayBuilder.cs
+index c947e2c762ff640be23b38d88b12c41cede745a3..49d4daeeb0554eac7641e17ac5d65c48b7bc65b8 100644
+--- a/src/runtime/src/coreclr/tools/Common/System/Collections/Generic/ArrayBuilder.cs
++++ b/src/runtime/src/coreclr/tools/Common/System/Collections/Generic/ArrayBuilder.cs
+@@ -20,6 +20,15 @@ public ArrayBuilder(int capacity)
+             _items = new T[capacity];
+         }
+ 
++        /// <summary>Builds in the given array. Its old contents are not cleared, so ZeroExtend leaves garbage.</summary>
++        public ArrayBuilder(T[] buffer)
++        {
++            _items = buffer;
++        }
++
++        /// <summary>The array the items are in, possibly longer than the number of items.</summary>
++        public readonly T[] Buffer => _items;
++
+         public T[] ToArray()
+         {
+             if (_items == null)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs
+index c9a3cd14f19770233c00f2ef3488cdf6cedf3d08..872f3947da859a7a7a62cf5cb16b556b0ee14857 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs
+@@ -35,6 +35,9 @@ internal sealed class ReflectionMethodBodyScanner : MethodBodyScanner
+         private MessageOrigin _origin;
+ 
+         public static bool RequiresReflectionMethodBodyScannerForCallSite(FlowAnnotations flowAnnotations, MethodDesc method)
++            => flowAnnotations.RequiresDataflowAtCallSite(method);
++
++        internal static bool ComputeRequiresReflectionMethodBodyScannerForCallSite(FlowAnnotations flowAnnotations, MethodDesc method)
+         {
+             return Intrinsics.GetIntrinsicIdForMethod(method) > IntrinsicId.RequiresReflectionBodyScanner_Sentinel ||
+                 flowAnnotations.RequiresDataflowAnalysisDueToSignature(method) ||
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+index a7f94acac09dc5514ef30fdd67cbe968f9c1ab91..7c20cd0f41356ae274e3c38eec3e60146e571b1e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+@@ -314,7 +314,7 @@ public override bool HasConditionalStaticDependencies
+ 
+         public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory factory)
+         {
+-            List<CombinedDependencyListEntry> result = new List<CombinedDependencyListEntry>();
++            List<CombinedDependencyListEntry> result = Scratch.Conditional();
+ 
+             if (IsReflectionVisible)
+             {

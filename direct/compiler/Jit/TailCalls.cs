@@ -20,7 +20,8 @@ namespace Sfah.Direct
             bool allowed = !root.IsNoInlining && !(root is EcmaMethod em && em.Module.EntryPoint == root);
             bool possible = _f.Eh.Count == 0 && !_f.HasLocAlloc && !_f.HasPInvoke && _f.ReverseFrame < 0;
             for (int v = 0; v < _f.VarCount && possible; v++)
-                possible = !(_f.Vars[v].Exposed);
+                // С кадром исчезло бы и закрепление, а вызванному могли передать указатель на закреплённое. RyuJIT отказывается так же.
+                possible = !_f.Vars[v].Exposed && !_f.Vars[v].Pinned;
             foreach (Block b in _flow.Live)
             {
                 for (int id = b.Last; id != 0; id = _f.Ins[id].Prev)

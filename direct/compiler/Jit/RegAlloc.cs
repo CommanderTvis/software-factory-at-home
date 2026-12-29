@@ -24,6 +24,7 @@ namespace Sfah.Direct
         // xmm15 и r11 оставлены выпуску кода.
         public const uint AllXmm = 0x7FFFu << 16;
         public const int FirstSlot = 32, None = -1;
+        private const int MaxLiveWords = 4 << 20;
         private const int Infinity = int.MaxValue / 2;
 
         private struct Range
@@ -81,6 +82,8 @@ namespace Sfah.Direct
         public int MoveCount;
         /// <summary>Интервалы, чьё место в кадре заполняется один раз при определении.</summary>
         public bool[] StoreAtDef = [];
+        /// <summary>Номер инструкции, после которой эта запись стоит.</summary>
+        public int[] StoreIndex = [];
 
         public void Run()
         {
@@ -204,6 +207,9 @@ namespace Sfah.Direct
                 }
             }
             _words = _globals + 63 >> 6;
+            // Таблицы растут как квадрат длины метода. Таких методов единицы, и память на них не тратится.
+            if ((long)_words * Order.Length > MaxLiveWords)
+                throw new NotSupportedYet("слишком большой метод");
             int size = _words * Order.Length;
             if (_in.Length < size)
             {
@@ -651,11 +657,41 @@ namespace Sfah.Direct
                         Drop(_inactive, k);
                     }
                 }
-                if (Intervals[cur].MustStack || !TryFree(cur, pos) && !Blocked(cur, pos))
+                if (Intervals[cur].MustStack || Wasted(cur, pos) || !TryFree(cur, pos) && !Blocked(cur, pos))
                     Spill(cur, pos);
                 else
                     _active.Add(cur);
             }
+        }
+
+        // Остаток значения вернулся бы в регистр, а вызов испортил бы его раньше первого чтения: до чтения значению место в кадре.
+        private bool Wasted(int cur, int pos)
+        {
+            ref Interval me = ref Intervals[cur];
+            if (me.Parent == cur || (pos & 3) != 0)
+                return false;
+            int use = NextUse(cur, pos, 0);
+            if (use <= pos + 1)
+                return false;
+            uint allowed = me.Xmm ? AllXmm : AllGpr, left = allowed;
+            foreach (int it in _active)
+                left &= ~(1u << Intervals[it].Loc);
+            if (left == 0)
+                return false;
+            Array.Fill(_free, Infinity);
+            Clobbered(cur, _free, allowed);
+            foreach (int it in _inactive)
+            {
+                int reg = Intervals[it].Loc;
+                if (Intervals[it].Xmm == me.Xmm && (left >> reg & 1) != 0)
+                    _free[reg] = Math.Min(_free[reg], Meet(it, cur));
+            }
+            for (; left != 0; left &= left - 1)
+            {
+                if (_free[BitOperations.TrailingZeroCount(left)] > use)
+                    return false;
+            }
+            return true;
         }
 
         private static void Drop(List<int> list, int at)
@@ -717,6 +753,8 @@ namespace Sfah.Direct
                         break;
                     }
                 }
+                if (Steal(cur, pos, Math.Max(most, pos + 1)))
+                    return true;
                 if (best < 0 || most <= pos + 1)
                     return false;
                 if (most < end)
@@ -729,6 +767,67 @@ namespace Sfah.Direct
             Intervals[cur].Loc = best;
             if ((CalleeGpr >> best & 1) != 0 && best < 16)
                 UsedCallee |= 1u << best;
+            return true;
+        }
+
+        // Сколько раз остаток интервала начиная с pos пришлось бы читать из кадра.
+        private double Cost(int interval, int pos)
+        {
+            double cost = 0;
+            int left = 64;
+            for (int u = Intervals[interval].FirstUse; u != 0 && left > 0; u = _uses[u].Next)
+            {
+                if (_uses[u].Pos < pos)
+                    continue;
+                cost += Weight(BlockOf(_uses[u].Pos));
+                left--;
+            }
+            return cost;
+        }
+
+        /// <summary>
+        /// Свободный регистр есть только до limit, а дальше значение читают в цикле. Если какой-то регистр до самого конца занят
+        /// тем, что читают намного реже, в кадр уходит прежний хозяин.
+        /// </summary>
+        private bool Steal(int cur, int pos, int limit)
+        {
+            ref Interval me = ref Intervals[cur];
+            if (limit >= me.End)
+                return false;
+            double mine = Cost(cur, limit);
+            if (mine < 8)
+                return false;
+            uint allowed = me.Xmm ? AllXmm : AllGpr, held = 0;
+            var until = _next;
+            Array.Fill(until, Infinity);
+            Clobbered(cur, until, allowed);
+            foreach (int it in _inactive)
+            {
+                if (Intervals[it].Xmm == me.Xmm && Meet(it, cur) != Infinity)
+                    until[Intervals[it].Loc] = 0;
+            }
+            double least = mine / 2;
+            int victim = 0;
+            foreach (int it in _active)
+            {
+                int reg = Intervals[it].Loc;
+                if (Intervals[it].Xmm != me.Xmm || until[reg] < me.End || (held >> reg & 1) != 0)
+                    continue;
+                held |= 1u << reg;
+                if (Intervals[it].Start >= (pos & ~3) || NextUse(it, pos & ~3, 0) <= pos + 1)
+                    continue;
+                double cost = Cost(it, pos);
+                if (cost < least)
+                {
+                    least = cost;
+                    victim = it;
+                }
+            }
+            if (victim == 0)
+                return false;
+            me.Loc = Intervals[victim].Loc;
+            _active.Remove(victim);
+            Evict(victim, pos);
             return true;
         }
 
@@ -799,8 +898,8 @@ namespace Sfah.Direct
             if ((limit & 3) == 1)
             {
                 int at = limit;
-                int block = Best(from + 1, limit - 1);
-                if (block > from && Loop(block) < Loop(limit))
+                int block = Best(from + 1, limit - 1, out int depth);
+                if (block > from && depth < Loop(limit))
                     at = block;
                 if (at <= from)
                     return false;
@@ -844,28 +943,36 @@ namespace Sfah.Direct
             return b.Cold ? -1 : b.LoopDepth;
         }
 
-        /// <summary>Лучшее место разреза в (from, limit]: граница блока с наименьшей вложенностью циклов, иначе как можно позже. Кратно четырём.</summary>
-        private int Best(int from, int limit)
+        private int Best(int from, int limit) => Best(from, limit, out _);
+
+        /// <summary>
+        /// Лучшее место разреза в (from, limit]: граница блоков с наименьшей вложенностью циклов, иначе как можно позже. Кратно четырём.
+        /// На границе перемещение ложится на ребро, поэтому вход в цикл стоит столько же, сколько блок перед ним.
+        /// </summary>
+        private int Best(int from, int limit, out int depth)
         {
+            depth = int.MaxValue;
             int last = limit & ~3;
             if (last < from)
                 return -1;
             Block end = BlockOf(last), start = BlockOf(from);
+            depth = Depth(end);
             if (end == start)
                 return last;
-            int best = last, depth = end.Cold ? -1 : end.LoopDepth;
+            int best = last;
             for (int k = end.Order; k > start.Order; k--)
             {
-                Block b = Order[k];
-                int d = b.Cold ? -1 : b.LoopDepth;
+                int d = Math.Min(Depth(Order[k]), Depth(Order[k - 1]));
                 if (d < depth || (d == depth && best == last && k == end.Order))
                 {
                     depth = d;
-                    best = b.From;
+                    best = Order[k].From;
                 }
             }
             return best;
         }
+
+        private static int Depth(Block b) => b.Cold ? -1 : b.LoopDepth;
 
         /// <summary>Отрезает от интервала всё начиная с pos.</summary>
         private int Split(int cur, int pos)
@@ -1011,6 +1118,9 @@ namespace Sfah.Direct
             int last = Intervals[it].Start;
             for (int u = Intervals[it].FirstUse; u != 0 && _uses[u].Pos < at; u = _uses[u].Next)
                 last = Math.Max(last, _uses[u].Pos + 1);
+            int early = Best(last + 1, at, out int depth);
+            if (early > last && early < at && depth < Loop(at))
+                at = early;
             int child = Split(it, at);
             if (Intervals[child].First == 0)
                 return;
@@ -1020,18 +1130,16 @@ namespace Sfah.Direct
                 Queue(child);
                 return;
             }
-            Intervals[child].MustStack = true;
-            SpillNow(child);
+            SpillNow(child, pos);
         }
 
         private void Spill(int cur, int pos)
         {
-            Intervals[cur].MustStack = false;
-            SpillNow(cur);
+            SpillNow(cur, pos);
         }
 
         // Место в кадре до следующего чтения; перед ним — попытка вернуться в регистр.
-        private void SpillNow(int cur)
+        private void SpillNow(int cur, int pos)
         {
             int start = Intervals[cur].Start;
             Intervals[cur].Loc = Slot(cur);
@@ -1053,7 +1161,7 @@ namespace Sfah.Direct
                     throw new NotSupportedYet("регистр нужен сразу");
                 return;
             }
-            int place = Best(start + 1, at);
+            int place = Best(Math.Max(start, pos) + 1, at);
             // Возвращать в регистр надо не раньше, чем в том же блоке, если блок не глубже.
             if (place <= start)
                 place = at;
@@ -1133,6 +1241,7 @@ namespace Sfah.Direct
             if (StoreAtDef.Length < IntervalCount)
             {
                 StoreAtDef = new bool[IntervalCount * 2];
+                StoreIndex = new int[IntervalCount * 2];
                 _stores = new double[IntervalCount * 2];
             }
             Array.Clear(StoreAtDef, 0, IntervalCount);
@@ -1220,6 +1329,7 @@ namespace Sfah.Direct
                 if (loc >= FirstSlot)
                     continue;
                 StoreAtDef[k] = true;
+                StoreIndex[k] = def >> 2;
                 int slot = _f.Ins[value].Ty == Ty.Void ? None : FindSlot(k);
                 AddMove(After, def >> 2, value, loc, slot, 0);
             }
@@ -1233,6 +1343,18 @@ namespace Sfah.Direct
             {
                 Prune(Start, n);
             }
+        }
+
+        /// <summary>Кусок получает значение перестановкой перед инструкцией, посреди которой он начался.</summary>
+        public bool Copied(int k)
+        {
+            ref Interval i = ref Intervals[k];
+            if ((i.Start & 3) == 0 || i.Parent == k)
+                return false;
+            int from = i.Parent;
+            while (Intervals[from].Child != k)
+                from = Intervals[from].Child;
+            return Intervals[from].First != 0 && Intervals[from].End == i.Start;
         }
 
         public int HomeSlot(int parent) => FindSlot(parent);

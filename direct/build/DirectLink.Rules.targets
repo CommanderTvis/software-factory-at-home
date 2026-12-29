@@ -1,0 +1,45 @@
+<Project>
+  <!-- Правила прямой сборки. Подключается только через DirectLink.targets. -->
+  <PropertyGroup>
+    <SfahDirectTools Condition="'$(SfahDirectTools)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/direct/bin'))</SfahDirectTools>
+    <IlcToolsPath>$(SfahDirectTools)</IlcToolsPath>
+    <!-- Своё расширение: рядом может лежать объектный файл штатной сборки. -->
+    <IlcOutputFileExt>.direct</IlcOutputFileExt>
+    <SfahDirectOutput>$(NativeIntermediateOutputPath)$(TargetName)$(IlcOutputFileExt)</SfahDirectOutput>
+    <SfahDirectArguments>$(NativeIntermediateOutputPath)$(TargetName).direct.args</SfahDirectArguments>
+    <!-- Свой генератор кода, граф на всех ядрах и работа без сборок мусора, пока хватает свободной памяти. -->
+    <_IlcEnvironmentVariables>SFAH_DIRECT_JIT=1;ILC_DIRECT_GRAPH=1;ILC_DIRECT_GC=1;SFAH_DIRECT_LINK=$(SfahDirectArguments);$(_IlcEnvironmentVariables)</_IlcEnvironmentVariables>
+    <!-- Штатные правила ищут clang и objcopy, даже если компоновка идёт мимо них. -->
+    <CppCompilerAndLinker>true</CppCompilerAndLinker>
+    <CppLinker>true</CppLinker>
+    <ObjCopyName>true</ObjCopyName>
+    <LinkerFlavor />
+    <!-- DWARF мы не записываем, поэтому ILC незачем его готовить, а publish искать файл .dbg. Но номера строк в стеке исключения ILC берёт из тех же сведений. -->
+    <NativeDebugSymbols Condition="'$(StackTraceLineNumberSupport)' != 'true'">false</NativeDebugSymbols>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+
+  <Target Name="SfahDirectPrepare" BeforeTargets="IlcCompile">
+    <Error Condition="'$(RuntimeIdentifier)' != 'linux-x64'" Text="Прямая сборка умеет только linux-x64, а не $(RuntimeIdentifier). Штатная сборка: -p:SfahDirect=false" />
+    <Error Condition="'$(NativeLib)' != ''" Text="Прямая сборка не умеет NativeLib=$(NativeLib). Штатная сборка: -p:SfahDirect=false" />
+    <Error Condition="'$(CustomNativeMain)' == 'true' or '$(IlcMultiModule)' == 'true' or '$(StaticExecutable)' == 'true' or '$(PositionIndependentExecutable)' == 'false'"
+           Text="Прямая сборка не умеет CustomNativeMain, IlcMultiModule, StaticExecutable и PositionIndependentExecutable=false. Штатная сборка: -p:SfahDirect=false" />
+    <Error Condition="!Exists('$(IlcToolsPath)/ilc')" Text="Нет прямого компилятора $(IlcToolsPath)/ilc: соберите его через mise run direct:build" />
+    <ItemGroup>
+      <_SfahLinkArgument Include="@(LinkerArg)" />
+      <_SfahLinkArgument Include="@(CustomLinkerArg)" />
+      <_SfahLinkArgument Include="-Wl,-u,DotNetRuntimeContractDescriptor" Condition="'$(DebuggerSupport)' != 'false'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(SfahDirectArguments)" Lines="@(_SfahLinkArgument)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!-- Штатный IlcCompile не знает, что результат теперь зависит и от библиотек. -->
+  <Target Name="SfahDirectInvalidate" AfterTargets="SfahDirectPrepare"
+          Inputs="$(SfahDirectArguments);@(NativeLibrary);$(IlcToolsPath)/ilc" Outputs="$(SfahDirectOutput)">
+    <Delete Files="$(SfahDirectOutput)" />
+  </Target>
+
+  <Target Name="LinkNative" DependsOnTargets="$(LinkNativeDependsOn)">
+    <Copy SourceFiles="$(SfahDirectOutput)" DestinationFiles="$(NativeBinary)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

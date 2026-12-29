@@ -16,14 +16,18 @@ internal sealed record Case(string Name, string[] Arguments, string Input, strin
 /// <summary>Собирает ли отдельный поток мусор во время работы. Counts — сколько вышло сборок поколений 0, 1, 2 и уплотняла ли последняя полная.</summary>
 internal sealed class Stress
 {
-    public long Gen0, Gen1, Gen2, Compacting, Processes;
+    public long Gen0, Gen1, Gen2, Compacting, Processes, Unknown;
 
     public static readonly (string, string?)[] Environment = [("DOTNET_GCgen0size", "10000"), ("DOTNET_GCConserveMemory", "9"), ("DOTNET_gcConcurrent", "0")];
 
     public void Add(string file)
     {
         if (!File.Exists(file) || File.ReadAllText(file).Split(' ') is not { Length: 4 } parts)
+        {
+            // Процесс кончился раньше первой сборки, упал или стресс в нём не включился: молча это не засчитывается.
+            Interlocked.Increment(ref Unknown);
             return;
+        }
         lock (this)
         {
             Gen0 += long.Parse(parts[0]);
@@ -40,6 +44,9 @@ internal static class Run
 {
     /// <summary>Тест без новой метки дольше этого считается зависшим.</summary>
     private static readonly TimeSpan s_silence = TimeSpan.FromSeconds(60);
+
+    /// <summary>Тест, который всё это время что-то печатает, иначе занял бы сверку навсегда.</summary>
+    private static readonly TimeSpan s_longest = TimeSpan.FromSeconds(120);
 
     private const char Mark = '\u0001';
 
@@ -113,7 +120,7 @@ internal static class Run
             using var process = Process.Start(Start(cage, executable, work, [], environment))!;
             process.StandardInput.Close();
             var watch = Stopwatch.StartNew();
-            var last = TimeSpan.Zero;
+            TimeSpan last = TimeSpan.Zero, begun = TimeSpan.Zero;
             var parts = new Dictionary<int, (StringBuilder Text, TimeSpan Begin)>();
             var ends = new Dictionary<int, (string Text, TimeSpan At)>();
             var current = -1;
@@ -125,6 +132,7 @@ internal static class Run
                 if (kind == 'T')
                 {
                     current = number;
+                    begun = last;
                     parts[number] = (new StringBuilder(text), last);
                 }
                 else if (kind == 'E')
@@ -148,9 +156,10 @@ internal static class Run
                     errorParts[errorCurrent].Append(text);
             }));
             var silence = stress is null ? s_silence : s_silence * 5;
+            var longest = stress is null ? s_longest : s_longest * 5;
             var hung = false;
             while (!process.WaitForExit(200))
-                if (watch.Elapsed - last > silence)
+                if (watch.Elapsed - last > silence || watch.Elapsed - begun > longest)
                 {
                     process.Kill(entireProcessTree: true);
                     hung = true;

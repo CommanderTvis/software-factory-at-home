@@ -15,6 +15,9 @@ namespace Sfah.Direct
         private readonly Flow _flow;
         private readonly Locals _locals;
         private readonly Optimizer _optimizer;
+        private readonly Loops _loops;
+        private readonly Branches _branches;
+        private readonly Quiet _quiet;
         private readonly Lowering _lowering;
         private readonly RegAlloc _regs;
         private readonly Emitter _emitter;
@@ -25,6 +28,9 @@ namespace Sfah.Direct
             _flow = new Flow(_f);
             _locals = new Locals(_f, _flow);
             _optimizer = new Optimizer(_f, _flow);
+            _loops = new Loops(_f, _flow);
+            _branches = new Branches(_f, _flow);
+            _quiet = new Quiet(_f, _flow);
             _lowering = new Lowering(_f, _flow);
             _regs = new RegAlloc(_f, _flow);
             _emitter = new Emitter(_ee, _f, _flow, _regs);
@@ -34,10 +40,20 @@ namespace Sfah.Direct
         public string Compile(MethodIL il)
         {
             _f.Reset();
-            bool dump = _dump = DirectOptions.Dumps(_ee.DMethod);
+            bool dump = _dump = DirectOptions.Trace == null && DirectOptions.Dumps(_ee.DMethod);
+            Trace trace = _trace = DirectOptions.Traces(_ee.DMethod) ? new Trace(_ee, _f, _flow, il) : null;
             try
             {
+                (_f.Lined, _f.At) = (_ee.DLined, 0);
                 new Importer(_ee, _f).ImportRoot(il);
+                // Дальше инструкции только переделываются: новая относится к той же строке, что и соседняя.
+                _f.At = -1;
+                if (trace != null)
+                {
+                    // До первого обхода предшественники ещё не посчитаны; дальше их считает обход, порядок тот же.
+                    _flow.Compute();
+                    trace.Stage("import", _flow.Live.ToArray());
+                }
                 Optimize();
                 _flow.Refresh(_f);
                 if (dump)
@@ -46,12 +62,15 @@ namespace Sfah.Direct
                     Dumper.Print(Console.Out, _f, _flow.Live.ToArray());
                 }
                 _lowering.Run();
+                trace?.Stage("lowering", _flow.Live.ToArray());
                 _regs.Run();
+                trace?.Allocation(_regs);
                 if (dump)
                     Dumper.Print(Console.Out, _f, _regs.Order, _regs);
                 if (DirectOptions.Check)
                     new Verifier(_f, _flow, _regs).Run();
-                _emitter.Run();
+                _emitter.Run(trace);
+                trace?.Save(DirectOptions.Trace);
                 return null;
             }
             catch (Exception bug) when (bug is not NotSupportedYet && Named(bug))
@@ -76,14 +95,16 @@ namespace Sfah.Direct
         // Имя метода при поломке самого генератора. Исключение идёт дальше.
         private bool Named(Exception bug)
         {
-            Console.Error.WriteLine($"прямой генератор: {bug.GetType().Name} в {_ee.DMethod}");
+            Console.Error.WriteLine($"прямой генератор: {bug.GetType().Name} в {_ee.DMethod}{bug.StackTrace?.Split('\n')[0]}");
             return false;
         }
 
         private bool _dump;
+        private Trace _trace;
 
-        private void Check(string after)
+        private void Check(string after, string stage)
         {
+            _trace?.Stage(stage, _flow.Live.ToArray());
             if (_dump && DirectOptions.Stages)
             {
                 Console.WriteLine("-- " + after);
@@ -96,18 +117,35 @@ namespace Sfah.Direct
         private void Optimize()
         {
             _flow.Compute();
+            if (_quiet.Run())
+            {
+                _flow.Compute();
+                _quiet.Forget();
+            }
+            _loops.Shape();
+            _trace?.Stage("shape", _flow.Live.ToArray());
             _locals.PromotePlain();
             _locals.ForgetVars();
-            Check("переменные");
+            Check("переменные", "vars");
             _optimizer.Run();
-            Check("упрощение");
+            Check("упрощение", "simplify");
             _locals.PromoteFields();
             _locals.ForgetVars();
-            Check("переменные");
+            Check("переменные", "fields");
             for (int round = 0, more = 1; round < 3 && more != 0; round++)
             {
                 more = _optimizer.Run() ? 1 : 0;
-                Check("упрощение " + round);
+                Check("упрощение " + round, "simplify" + round);
+                if (round == 0 && _loops.Hoist(_optimizer))
+                {
+                    more = 1;
+                    Check("циклы", "loops");
+                }
+                if (round < 2 && _branches.Run())
+                {
+                    more = 1;
+                    Check("ветвления", "branches" + round);
+                }
             }
             _optimizer.RemoveDead();
             if (new TailCalls(_f, _flow).Run(_ee.DMethod))
@@ -115,7 +153,14 @@ namespace Sfah.Direct
                 _flow.Refresh(_f);
                 _optimizer.RemoveDead();
             }
-            Check("чистка");
+            if (_loops.OpenStatics(_ee.DStaticReady))
+            {
+                _flow.Refresh(_f);
+                _optimizer.RemoveDead();
+            }
+            if (_loops.Merge())
+                _flow.Refresh(_f);
+            Check("чистка", "cleanup");
         }
     }
 }

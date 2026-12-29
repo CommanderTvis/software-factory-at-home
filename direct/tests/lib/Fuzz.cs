@@ -6,7 +6,7 @@ using System.Text;
 internal static class Fuzz
 {
     /// <summary>Сколько программ в полной проверке. В быстрой одна.</summary>
-    public const int Count = 12;
+    public const int Count = 24;
 
     private const int Methods = 120;
 
@@ -55,10 +55,13 @@ internal static class Fuzz
                 }
                 internal struct S { public int A; public double B; public long C; public S(int a, double b, long c) { A = a; B = b; C = c; } }
                 internal struct P { public float A; public short B; public P(float a, short b) { A = a; B = b; } }
-                internal sealed class Box { public int I; public long L; public double D; public S S; public string T = ""; }
+                internal sealed class Box { public int I; public long L; public double D; public S S; public string T = ""; public byte B = 200; public sbyte Y = -7; public short H = -300; public ushort U = 40000; public float F = 2.5f; public uint N = 3000000000; }
                 internal static unsafe class F
                 {
                     static ulong s_sum; static int s_int = 7; static long s_long = -9; static double s_double = 1.25;
+                    static readonly byte[] s_bytes = [0, 1, 127, 128, 129, 200, 254, 255]; static readonly sbyte[] s_signed = [0, 1, 127, -128, -127, -1, 64, -64];
+                    static readonly short[] s_shorts = [0, 1, 127, 128, 255, -1, short.MinValue, short.MaxValue]; static readonly ushort[] s_words = [0, 1, 127, 128, 255, 256, 32768, 65535];
+                    static readonly float[] s_floats = [0f, -0f, 1.5f, -2.25f, float.NaN, float.MaxValue, 1e-3f, 100f]; static byte s_byte = 128; static short s_short = -1;
                     static readonly int[] s_array = [1, -2, 3, int.MaxValue, int.MinValue, 0, 17, 255];
                     // Чего не должен сосчитать ещё Roslyn: деление на ноль и переполнение в постоянных — ошибки компиляции.
                     static T O<T>(T x) => x;
@@ -74,12 +77,12 @@ internal static class Fuzz
                     public static void Trace(P x) { Trace(x.A); Trace(x.B); }
                     public static void Try(string name, Action run)
                     {
-                        s_sum = 14695981039346656037; s_int = 7; s_long = -9; s_double = 1.25;
+                        s_sum = 14695981039346656037; s_int = 7; s_long = -9; s_double = 1.25; s_byte = 128; s_short = -1;
                         try { run(); }
                         catch (ArithmeticException e) { Console.Write(e.GetType().Name + " "); }
                         catch (IndexOutOfRangeException e) { Console.Write(e.GetType().Name + " "); }
                         catch (NullReferenceException e) { Console.Write(e.GetType().Name + " "); }
-                        Console.WriteLine($"{name} {s_sum:x} {s_int} {s_long} {BitConverter.DoubleToUInt64Bits(double.IsNaN(s_double) ? 0 : s_double):x}");
+                        Console.WriteLine($"{name} {s_sum:x} {s_int} {s_long} {s_byte} {s_short} {BitConverter.DoubleToUInt64Bits(double.IsNaN(s_double) ? 0 : s_double):x}");
                     }
                 {{_text}}
                 }
@@ -94,9 +97,13 @@ internal static class Fuzz
             _loops = _names = 0;
             if (_random.Next(2) == 0)
                 _text.Append("    [MethodImpl(MethodImplOptions.NoInlining)]\n");
-            _text.Append($"    public static {result} M{index}({string.Join(", ", _locals.Select(l => $"{l.Type} {l.Name}"))})\n    {{ unchecked {{\n        Box box = new Box(); int[] array = [3, 1, 4, 1, 5, 9, 2, 6];\n");
+            _text.Append($"    public static {result} M{index}({string.Join(", ", _locals.Select(l => $"{l.Type} {l.Name}"))})\n    {{ unchecked {{\n        Box box = new Box(); int[] array = [3, 1, 4, 1, 5, 9, 2, 6]; byte[] bytes = [9, 0, 128, 255, 127, 3, 200, 1]; Span<short> shorts = [5, -5, 300, -300, 0, 32767, -32768, 1];\n");
             foreach (var type in s_types.Where(_ => _random.Next(2) == 0).Append("int"))
                 Declare(type, "        ");
+            // Изредка одного типа больше, чем регистров.
+            if (_random.Next(8) == 0 && Pick<string>(["double", "float", "int", "long"]) is var many)
+                for (var i = _random.Next(6, 20); i > 0; i--)
+                    Declare(many, "        ");
             for (var i = _random.Next(3, 9); i > 0; i--)
                 Statement(3, "        ");
             foreach (var (name, _) in _locals.ToArray())
@@ -125,8 +132,19 @@ internal static class Fuzz
 
         private void Statement(int depth, string indent)
         {
-            switch (_random.Next(depth > 0 ? 15 : 8))
+            switch (_random.Next(depth > 0 ? 18 : 10) - 2)
             {
+                case -2:
+                    var small = Pick<(string Type, string Name)>([("byte", "s_byte"), ("byte", "box.B"), ("sbyte", "box.Y"), ("short", "box.H"), ("short", "s_short"), ("ushort", "box.U"), ("byte", $"bytes[{Index()}]"), ("short", $"shorts[{Index()}]"), ("float", "box.F"), ("uint", "box.N")]);
+                    _text.Append($"{indent}{small.Name} {Pick<string>(["=", "+=", "-="])} {Expression(small.Type, 2)};\n");
+                    break;
+                case -1 when _locals.Where(l => l.Name[0] != 'i').GroupBy(l => l.Type).Where(g => g.Count() > 1).ToArray() is { Length: > 0 } groups:
+                    // Обмен по кругу: перестановка мест на переходах.
+                    var ring = Pick(groups).ToArray();
+                    _text.Append($"{indent}({string.Join(", ", ring.Select(l => l.Name))}) = ({string.Join(", ", ring.Skip(1).Append(ring[0]).Select(l => l.Name))});\n");
+                    break;
+                case -1:
+                    break;
                 case 0:
                     Declare(Pick(s_types), indent);
                     break;
@@ -199,6 +217,29 @@ internal static class Fuzz
             _ => $"new P({Constant("float")}, {Constant("short")})",
         };
 
+        /// <summary>Короткое значение, лежащее в памяти: в поле, массиве, по ссылке.</summary>
+        private string Stored(string type) => type switch
+        {
+            "byte" => Pick<string>(["s_byte", "box.B", $"bytes[{Index()}]", $"s_bytes[{Index()}]", $"Unsafe.Add(ref s_bytes[0], ({Expression("int", 0)}) & 7)"]),
+            "sbyte" => Pick<string>(["box.Y", $"s_signed[{Index()}]"]),
+            "short" => Pick<string>(["s_short", "box.H", $"shorts[{Index()}]", $"s_shorts[{Index()}]"]),
+            _ => Pick<string>(["box.U", $"s_words[{Index()}]"]),
+        };
+
+        /// <summary>Постоянная у границы типа или у границы более короткого.</summary>
+        private string Edge(string type) => type switch
+        {
+            "byte" => Pick<string>(["0", "1", "127", "128", "129", "255"]),
+            "sbyte" => Pick<string>(["0", "-1", "127", "-128"]),
+            "short" => Pick<string>(["0", "-1", "127", "128", "255", "-129", "32767", "-32768"]),
+            "ushort" => Pick<string>(["0", "1", "127", "255", "256", "32767", "32768", "65535"]),
+            "int" => Pick<string>(["0", "-1", "1", "127", "128", "-128", "-129", "65535", "int.MaxValue", "int.MinValue"]),
+            "uint" => Pick<string>(["0u", "1u", "127u", "128u", "0x7FFFFFFFu", "0x80000000u", "uint.MaxValue"]),
+            "long" => Pick<string>(["0L", "-1L", "127L", "128L", "0x7FFFFFFFL", "0x80000000L", "0xFFFFFFFFL", "-0x80000000L", "-0x80000001L", "long.MinValue"]),
+            "ulong" => Pick<string>(["0UL", "1UL", "0x7FFFFFFFUL", "0x80000000UL", "0xFFFFFFFFUL", "0x8000000000000000UL"]),
+            _ => Constant(type),
+        };
+
         private string Expression(string type, int depth)
         {
             if (_locals.Where(l => l.Type == type).ToArray() is { Length: > 0 } same && _random.Next(depth + 1) == 0)
@@ -232,7 +273,7 @@ internal static class Fuzz
                         _ => $"({Sub(type)} {Pick<string>(["+", "-", "*", "&", "|", "^"])} {Sub(type)})",
                     };
                 case "short" or "ushort" or "sbyte" or "byte":
-                    return Small();
+                    return _random.Next(3) == 0 ? Small() : Stored(type);
                 case "float" or "double":
                     return _random.Next(9) switch
                     {
@@ -240,14 +281,17 @@ internal static class Fuzz
                         1 when type == "double" => Pick<string>(["s_double", "box.D", "box.S.B", $"{Sub("S")}.B"]),
                         1 => $"{Sub("P")}.A",
                         2 => $"(({type})({Sub(Pick<string>(["int", "uint", "long", "ulong", "short"]))}))",
+                        5 when type == "float" => Pick<string>(["box.F", $"s_floats[{Index()}]"]),
                         3 when type == "double" => $"Math.{Pick<string>(["Sqrt", "Abs", "Floor", "Ceiling", "Truncate"])}({Sub(type)})",
                         4 => $"(-({Sub(type)}))",
                         _ => $"({Sub(type)} {Pick<string>(["+", "-", "*", "/"])} {Sub(type)})",
                     };
                 case "bool":
-                    var compared = Pick<string>(["int", "uint", "long", "ulong", "double", "float", "byte"]);
-                    return _random.Next(6) switch
+                    var compared = Pick<string>(["int", "uint", "long", "ulong", "double", "float", "byte", "sbyte", "short", "ushort"]);
+                    return _random.Next(9) switch
                     {
+                        2 or 3 => $"({Sub(compared)} {Pick<string>(["<", ">", "<=", ">=", "==", "!="])} {Edge(compared)})",
+                        4 when compared is "byte" or "sbyte" or "short" or "ushort" => $"({Stored(compared)} {Pick<string>(["<", ">", "<=", ">=", "==", "!="])} {Edge(compared)})",
                         0 => $"(!{Sub("bool")})",
                         1 => $"({Sub("bool")} {Pick<string>(["&&", "||", "^", "&"])} {Sub("bool")})",
                         _ => $"({Sub(compared)} {Pick<string>(["<", ">", "<=", ">=", "==", "!="])} {Sub(compared)})",

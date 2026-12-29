@@ -21,6 +21,18 @@ Collect();
 Console.WriteLine($"{table.TryGetValue(key, out var attached)} {attached} {table.Count()}");
 GC.KeepAlive(key);
 
+// Между двумя fixed объект переезжает, и адрес из первого во втором уже чужой.
+for (int round = 0; round < 3; round++)
+{
+    Console.Write(PinInCaller(round + 1));
+    Console.Write(' ');
+    Console.Write(TwoPins(round + 1));
+    Console.Write(' ');
+    Console.Write(KeptThroughCall(round));
+    Console.Write(' ');
+}
+Console.WriteLine();
+
 var handle = GCHandle.Alloc(new byte[] { 1, 2, 3 }, GCHandleType.Pinned);
 unsafe
 {
@@ -90,6 +102,96 @@ static void Collect()
         GC.Collect();
         GC.WaitForPendingFinalizers();
     }
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static unsafe int TwoPins(int value)
+{
+    object? garbage = new byte[4000];
+    var items = new int[8];
+    items[1] = value;
+    int sum;
+    fixed (int* p = items)
+        sum = Read(p + 1, value);
+    Slide(ref garbage);
+    fixed (int* p = items)
+        sum += 10 * Read(p + 1, value);
+    return sum;
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static unsafe int Read(int* p, int value)
+{
+    Collect();
+    return *p == value ? value : -1000;
+}
+
+// Последний вызов внутри fixed не может стать прыжком: с кадром пропало бы закрепление.
+[MethodImpl(MethodImplOptions.NoInlining)]
+static unsafe int PinInCaller(int value)
+{
+    byte[]? garbage = new byte[4000];
+    var items = new int[8];
+    items[1] = value;
+    int size = garbage.Length;
+    garbage = null;
+    // Через указатель: из метода с NoInlining прыжков нет, а без него он встроился бы.
+    delegate*<int[], int, int, int> pinned = &ReadPinned;
+    int read = pinned(items, value, size);
+    GC.KeepAlive(items);
+    return read;
+}
+
+static unsafe int ReadPinned(int[] items, int value, int size)
+{
+    fixed (int* p = &items[1])
+        return ReadLate(p, value, size);
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static unsafe int ReadLate(int* p, int value, int size)
+{
+    object? garbage = null;
+    for (int i = 0; i < 3; i++)
+        Slide(ref garbage);
+    return *p == value ? value : -size;
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Slide(ref object? garbage)
+{
+    garbage = null;
+    GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    // Прежнее место занимают другие данные.
+    var filler = new int[64][];
+    for (int i = 0; i < filler.Length; i++)
+    {
+        filler[i] = new int[64];
+        filler[i].AsSpan().Fill(-7);
+    }
+    GC.KeepAlive(filler);
+}
+
+// Цикл без вызовов делает остановку возможной везде; объект нужен до конца последнего вызова.
+[MethodImpl(MethodImplOptions.NoInlining)]
+static bool KeptThroughCall(int count)
+{
+    int sum = 0;
+    for (int i = 0; i < count; i++)
+        sum += i;
+    var weak = new WeakReference(null);
+    var held = new byte[sum + 1];
+    weak.Target = held;
+    Check(weak);
+    GC.KeepAlive(held);
+    return Alive.Value;
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Check(WeakReference weak)
+{
+    Collect();
+    Alive.Value = weak.IsAlive;
 }
 
 [MethodImpl(MethodImplOptions.NoInlining)]
@@ -187,4 +289,9 @@ internal sealed class Finalized(string name)
     }
 
     public static string CriticalOrder() => Count.ToString();
+}
+
+internal static class Alive
+{
+    public static bool Value;
 }
