@@ -692,6 +692,24 @@ fn reviewed_analyzers_repeat_only_the_edited_file() {
     });
 }
 
+/// Собран ли воркер в машинном коде. Без него проверкам ниже нечего проверять, а задача CI, которая его собирает, следит, что он есть.
+fn has_native_worker() -> bool {
+    let workers = repository().join("artifacts/dist/libexec/sfah/workers");
+    let found = SDKS.iter().all(|(sdk, _)| {
+        let folder = workers.join(format!("roslyn-{sdk}"));
+        folder
+            .join(format!(
+                "sfah-worker-native{}",
+                std::env::consts::EXE_SUFFIX
+            ))
+            .is_file()
+    });
+    if !found {
+        eprintln!("воркера в машинном коде нет, проверка пропущена");
+    }
+    found
+}
+
 /// Строка `sfah status` о машинном коде: сколько компиляций ушло среде выполнения и почему.
 #[cfg(target_os = "linux")]
 fn native_line(bench: &Bench) -> String {
@@ -704,9 +722,11 @@ fn native_line(bench: &Bench) -> String {
         .to_owned()
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn only_foreign_analyzers_need_the_runtime() {
+    if !has_native_worker() {
+        return;
+    }
     Bench::each(|bench| {
         let root = &bench.root;
         // Анализаторы самого SDK скомпилированы вместе с воркером, и нарушение находят они.
@@ -744,9 +764,11 @@ fn only_foreign_analyzers_need_the_runtime() {
     });
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_failure_in_native_code_is_repeated_with_the_runtime() {
+    if !has_native_worker() {
+        return;
+    }
     Bench::each(|bench| {
         let root = &bench.root;
         let check = bench

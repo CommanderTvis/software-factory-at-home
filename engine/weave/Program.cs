@@ -6,7 +6,7 @@ using Mono.Cecil;
 // Готовит MSBuild и задачи самого SDK к компиляции NativeAOT:
 //   weave <папка SDK> <папка движка с IL> <Sfah.Native.dll> <папка результата>
 // Код остаётся стоковым. Меняются только вызовы, на которые программе в машинном коде нечего ответить: вместо среды выполнения отвечает Sfah.Native.
-var (sdk, engine, hooks, target) = (Path.GetFullPath(args[0]) + "/", Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), Path.GetFullPath(args[3]));
+var (sdk, engine, hooks, target) = (Path.GetFullPath(args[0]) + Path.DirectorySeparatorChar, Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), Path.GetFullPath(args[3]));
 var major = Path.GetFileName(Path.TrimEndingDirectorySeparator(sdk)).Split('.')[0];
 var framework = $"net{major}.0";
 string[] seeds =
@@ -39,7 +39,7 @@ var queue = new Queue<string>();
 foreach (var seed in seeds)
 {
     if (File.Exists(sdk + seed))
-        Add(sdk + seed);
+        Add(Path.GetFullPath(sdk + seed));
     else
         Console.WriteLine($"в SDK нет {seed}");
 }
@@ -117,7 +117,8 @@ while (queue.TryDequeue(out var file))
     if (!isOurs)
     {
         known.AppendLine($"        [\"{Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))}\"] = \"{names[file]}\",");
-        paths.AppendLine($"        [\"{names[file]}\"] = \"{Path.GetRelativePath(sdk, file)}\",");
+        // Обратная черта Windows в строке C# начала бы управляющую последовательность.
+        paths.AppendLine($"        [\"{names[file]}\"] = \"{Path.GetRelativePath(sdk, file).Replace('\\', '/')}\",");
     }
     assembly.Name.Name = names[file];
     var result = Path.Combine(output, names[file] + ".dll");

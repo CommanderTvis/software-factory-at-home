@@ -15,7 +15,7 @@ public static class Compiled
     /// <summary>По SHA-256 файла: имя сборки внутри программы.</summary>
     private static Dictionary<string, string> s_names = [];
 
-    /// <summary>По имени сборки внутри программы: путь от папки SDK.</summary>
+    /// <summary>По имени сборки внутри программы: путь от папки SDK, с прямыми чертами.</summary>
     private static Dictionary<string, string> s_paths = [];
 
     private static string s_sdk = "";
@@ -29,7 +29,7 @@ public static class Compiled
 
     public static string Location(Assembly assembly) =>
         assembly.Location is { Length: > 0 } location ? location
-        : assembly.GetName().Name is { } name && s_paths.TryGetValue(name, out var path) ? s_sdk + path
+        : assembly.GetName().Name is { } name && s_paths.TryGetValue(name, out var path) ? s_sdk + path.Replace('/', Path.DirectorySeparatorChar)
         : assembly == typeof(object).Assembly || assembly.GetName().Name is { } known && File.Exists(RuntimeDirectory() + known + ".dll") ? RuntimeDirectory() + assembly.GetName().Name + ".dll"
         : "";
 

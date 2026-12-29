@@ -607,7 +607,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
         if (lines is [var process, var began, var traces])
         {
-            Finish(int.Parse(process), "sfah-engine.dll");
+            Finish(int.Parse(process), "sfah-engine.dll", "/MSBuild\0--sdk\0");
             // Программы из задач переживают того, кто их запустил, и продолжают писать. Свои узнаются по папке записей в окружении.
             for (var isQuiet = false; !isQuiet && Directory.Exists(traces);)
             {
@@ -636,13 +636,14 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     }
 
     /// <summary>Завершает процесс прерванной сборки, если под этим номером всё ещё он.</summary>
-    /// <param name="mark">Что должно стоять в его команде или окружении.</param>
-    private static bool Finish(int id, string mark)
+    /// <param name="marks">Что из этого должно стоять в его команде или окружении.</param>
+    private static bool Finish(int id, params string[] marks)
     {
         try
         {
             using var process = Process.GetProcessById(id);
-            if (!Processes.Describe(id).Contains(mark, StringComparison.Ordinal))
+            var description = Processes.Describe(id);
+            if (!marks.Any(mark => description.Contains(mark, StringComparison.Ordinal)))
                 return false;
             process.Kill(entireProcessTree: true);
             process.WaitForExit();

@@ -3,7 +3,7 @@
 Described from the code. The contract is `BLUEPRINT.md`.
 ## Who is who
 
-On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C# or Kotlin. A worker is a process with the Roslyn of the SDK that `dotnet` selected in this folder: on Linux x64 a native program, elsewhere a .NET process (see "Native code"). All worktrees with that SDK end up in one worker.
+On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C# or Kotlin. A worker is a process with the Roslyn of the SDK that `dotnet` selected in this folder: a native program, on Intel Macs a .NET process (see "Native code"). All worktrees with that SDK end up in one worker.
 
 The worker gets the `csc` arguments from MSBuild (a design-time build) and stores them as the plan of the solution. When project files or the set of files in a worktree change, the plan is updated only for the affected projects; the next section covers this. Assembly attributes are stored in the plan without the commit hash and without foreign paths, and the check does not touch the file in `obj`. Assemblies that an MSBuild target put into `obj` and added to the references are stored in the shared cache: a new worktree does not have them yet. Projects are checked in dependency order: instead of a built DLL, a dependent project gets a reference assembly computed on the spot. That is why `sfah check` needs no build.
 
@@ -101,7 +101,7 @@ An answer with an analyzer error is not written to disk. The dependents of a fai
 
 ## Native code
 
-On Linux x64 the C# worker and the build engine are NativeAOT executables, one pair per SDK version. They start without the .NET runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
+On Linux and Windows (x64 and arm64) and on macOS arm64 the C# worker and the build engine are NativeAOT executables, one pair per SDK version. They start without the .NET runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
 
 `sfah-worker-native` contains the patched Roslyn, the worker, and the analyzers and generators of the SDK. `engine/<SDK>/MSBuild` contains MSBuild, the engine host, and the tasks and SDK resolvers of the SDK. Native code cannot load IL, so `engine/weave` rewrites the places where MSBuild loads assemblies and has the known ones compiled in. The same executable is the engine and the task node that MSBuild starts for itself.
 
@@ -113,9 +113,9 @@ Code that is not compiled in still needs the runtime, and it gets one in another
 
 Each of these is counted, and `sfah status` prints the number and the reason under "native code" and "build engine". The files for the runtime are therefore still shipped.
 
-Before the first use `sfah` runs the native worker once with `--probe` and remembers the answer in `cache/native`. On a system where it does not start, for example with an older glibc or with musl, both programs for the runtime are used instead. `SFAH_NATIVE=0` asks for them explicitly. macOS, Windows and Linux arm64 do not have native programs yet.
+Before the first use `sfah` runs the native worker once with `--probe` and remembers the answer in `cache/native`. On a system where it does not start, for example with an older glibc or with musl, both programs for the runtime are used instead. `SFAH_NATIVE=0` asks for them explicitly. Intel Macs do not have native programs.
 
-A native program can be linked only on its own system. The `native` job in CI builds the two programs on Ubuntu 22.04, and the release adds them to the archive of that platform.
+A native program can be linked only on its own system. In CI the job `native` builds the two programs on Ubuntu 22.04 (x64 and arm64), `native-macos` on macOS 15 and `native-windows` on Windows Server 2025 and Windows 11 arm64. Each job also checks them. The release adds them to the archives. A failed Windows job does not stop the release: that archive then has the worker for the .NET runtime only.
 
 ## Red result
 

@@ -32,6 +32,9 @@ jobs:
     continue-on-error: ${{ inputs.label == 'nightly' && matrix.os == 'macos-15' }}
     # Сквозные проверки на настоящих SDK идут около 40 минут, на arm дольше.
     timeout-minutes: 90
+    # Машинный код для macOS проверяет native-macos, для Linux arm64 — native, а здесь остаётся воркер на среде выполнения.
+    env:
+      SFAH_NATIVE_BUILD: ${{ matrix.os != 'ubuntu-24.04' && '0' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
@@ -65,6 +68,9 @@ jobs:
     # В ночной сборке эта задача краснеет, но релиз не задерживает.
     continue-on-error: ${{ inputs.label == 'nightly' && startsWith(matrix.os, 'windows') }}
     timeout-minutes: 45
+    # Машинный код для Windows собирает и проверяет native-windows.
+    env:
+      SFAH_NATIVE_BUILD: ${{ startsWith(matrix.os, 'windows') && '0' || '' }}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -85,6 +91,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ inputs.label == 'nightly' }}
     timeout-minutes: 45
+    # Машинный код для Windows собирает и проверяет native-windows.
+    env:
+      SFAH_NATIVE_BUILD: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
@@ -95,23 +104,142 @@ jobs:
 
   # Воркер и движок C# в машинном коде собираются на своей системе. Старая Ubuntu — ради старой glibc: на ней программы и будут запускаться.
   native:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    # На arm64 после сборки идут ещё сквозные проверки.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-        with:
-          install_args: dotnet
       - run: mise exec dotnet -- dotnet run --file scripts/build.cs -- native
+      - name: Программы запускаются
+        run: |
+          set -euo pipefail
+          for worker in artifacts/native-files/linux-*/roslyn-*; do
+            sdk=${worker##*/roslyn-}
+            sdks=$(mise exec dotnet -- dotnet --list-sdks | sed -n "s/^$sdk \[\(.*\)\]$/\1/p")
+            for program in "$worker/sfah-worker-native" "$worker/engine/$sdk/MSBuild"; do
+              ls -l "$program"
+              file "$program"
+              ldd "$program"
+            done
+            time "$worker/sfah-worker-native" --probe
+            # Движок без команд на входе находит свой MSBuild и завершается.
+            time "$worker/engine/$sdk/MSBuild" --sdk "$sdks/$sdk" < /dev/null
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native
+          name: native-${{ matrix.os }}
+          path: artifacts/native-files
+          if-no-files-found: error
+      - run: mise run build
+      # Без этих файлов проверки машинного кода пропускаются, а остальные проверяют прежний воркер.
+      - run: test "$(find artifacts/dist -name sfah-worker-native -o -path '*/engine/*' -name MSBuild | wc -l)" -eq 4
+      - run: mise run release:smoke -- artifacts/dist
+      # На x64 машинный код проверяет ещё и задача test, а на arm64 он нигде больше не запускается до выпуска.
+      - run: mise exec -- cargo test --release --test analyzers --test cli --test daemon --test run_tests --test e2e -- --test-threads=1
+        if: matrix.os == 'ubuntu-22.04-arm'
+      - name: Что было на машине
+        if: failure()
+        run: |
+          uname -a
+          ldd --version
+          clang --version || true
+          gcc --version || true
+          free -h
+          df -h .
+          mise exec dotnet -- dotnet --info
+          find artifacts/native artifacts/native-engine artifacts/native-files -type f -exec ls -l {} + || true
+
+  # Windows. Отдельно от native: выпуск этой задачи не ждёт успеха, без её файлов архивы для Windows получаются с воркером на среде выполнения.
+  # Поэтому файлы отдаются последним шагом: в выпуск идут только прошедшие проверки.
+  native-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    # В ночной сборке эта задача краснеет, но релиз не задерживает.
+    continue-on-error: ${{ inputs.label == 'nightly' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: mise exec dotnet -- dotnet run --file scripts/build.cs -- native
+      - name: Программы запускаются
+        shell: bash
+        run: |
+          set -euo pipefail
+          for worker in artifacts/native-files/win-*/roslyn-*; do
+            sdk=${worker##*/roslyn-}
+            sdks=$(mise exec dotnet -- dotnet --list-sdks | tr -d '\r' | sed -n "s/^$sdk \[\(.*\)\]$/\1/p")
+            ls -l "$worker/sfah-worker-native.exe" "$worker/engine/$sdk/MSBuild.exe"
+            time "$worker/sfah-worker-native.exe" --probe
+            # Движок без команд на входе находит свой MSBuild и завершается.
+            time "$worker/engine/$sdk/MSBuild.exe" --sdk "$sdks/$sdk" < /dev/null
+          done
+      - run: mise run build
+      # Без этих файлов проверки прошли бы на воркере со средой выполнения.
+      - run: test "$(find artifacts/dist -name sfah-worker-native.exe -o -path '*/engine/*' -name MSBuild.exe | wc -l)" -eq 4
+        shell: bash
+      - run: mise run release:smoke -- artifacts/dist
+      - run: mise exec -- cargo test --release --bins --test daemon -- --test-threads=1
+      - name: Что было на машине
+        if: failure()
+        shell: bash
+        run: |
+          "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -prerelease -products '*' -property installationPath -property installationVersion || true
+          mise exec dotnet -- dotnet --info
+          df -h .
+          find artifacts/native artifacts/native-engine artifacts/native-files -type f -exec ls -l {} + || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.os }}
           path: artifacts/native-files
           if-no-files-found: error
 
+  # То же для macOS, и сразу проверки: на этой системе программы больше нигде не запускаются до выпуска.
+  native-macos:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      # На машине 7 ГБ памяти. ILC хватает кучи в 4 ГБ, а без предела он берёт больше и уходит в подкачку.
+      - run: mise exec dotnet -- dotnet run --file scripts/build.cs -- native
+        env:
+          DOTNET_GCHeapHardLimit: '0x100000000'
+      - name: Программы подписаны и запускаются
+        run: |
+          set -euo pipefail
+          for worker in artifacts/native-files/osx-arm64/roslyn-*; do
+            sdk=${worker##*/roslyn-}
+            for program in "$worker/sfah-worker-native" "$worker/engine/$sdk/MSBuild"; do
+              ls -l "$program"
+              codesign --verify --verbose "$program"
+              otool -L "$program"
+            done
+            time "$worker/sfah-worker-native" --probe
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-macos
+          path: artifacts/native-files
+          if-no-files-found: error
+      - run: mise run build
+      # Без этих файлов проверки машинного кода пропускаются, а остальные проверяют прежний воркер.
+      - run: test "$(find artifacts/dist -name sfah-worker-native -o -path '*/engine/*' -name MSBuild | wc -l)" -eq 4
+      - run: mise run release:smoke -- artifacts/dist
+      - run: mise exec -- cargo test --release --test analyzers --test cli --test daemon --test run_tests --test e2e -- --test-threads=1
+
   # На macOS одна задача собирает все пять архивов.
   release:
-    needs: native
+    needs: [native, native-macos, native-windows]
+    # Неудача native-windows выпуск не отменяет: задача красная, а архивы для Windows выходят без машинного кода.
+    if: ${{ !cancelled() && needs.native.result == 'success' && needs.native-macos.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -119,7 +247,8 @@ jobs:
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: native
+          pattern: native*
+          merge-multiple: true
           path: native
       # Гарантии ещё не подтверждены (perf/README.md), а без этого ключа release отказывается собирать.
       - run: mise run release -- --unguaranteed --native native ${LABEL:+--label "$LABEL"}
@@ -134,6 +263,8 @@ jobs:
   # Готовый архив на своей платформе: то, что получит пользователь.
   smoke:
     needs: release
+    # Без этого GitHub пропустил бы проверку, когда выше по цепочке что-то не удалось, хотя выпуск собран.
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:

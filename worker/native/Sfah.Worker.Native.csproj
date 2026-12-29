@@ -22,6 +22,8 @@
     <OptimizationPreference>Speed</OptimizationPreference>
     <!-- Стек исключения попадает в ответ демону и в журнал. -->
     <StackTraceSupport>true</StackTraceSupport>
+    <!-- Отладочных данных никто не поставляет, а без них ILC хватает 4 ГБ вместо 6. -->
+    <NativeDebugSymbols>false</NativeDebugSymbols>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
     <EventSourceSupport>false</EventSourceSupport>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>

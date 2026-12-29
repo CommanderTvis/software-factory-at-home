@@ -231,7 +231,7 @@ internal sealed class Smoke(string package, string sample, string work, string h
         File.Delete(log);
         // Здесь демон стартует из самой сборки, и канал у него её.
         Expect(0, "Build succeeded", Probe.Run("dotnet", ["build", "-m:1", "-nodeReuse:false"], first, [("DOTNET_CLI_UI_LANGUAGE", "en")], seconds: 300));
-        var isNative = File.Exists(Path.Combine(package, "libexec", "sfah", "workers", $"roslyn-{sdk}", "sfah-worker-native"));
+        var isNative = File.Exists(Path.Combine(package, "libexec", "sfah", "workers", $"roslyn-{sdk}", "sfah-worker-native" + Host.Exe));
         Expect(0, isNative ? "\n  native code" : $"roslyn-{sdk}", Sfah(first, "status"));
         // Если подмена не справится, проект молча соберёт стоковый csc. Поэтому считаем ответы демона.
         var compiled = File.Exists(log) ? Regex.Count(Read(log), " compile .*: код 0, ") : 0;

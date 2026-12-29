@@ -5,6 +5,8 @@
 #:include MavenHook.cs
 #:include Precompile.cs
 
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
 internal static class Build
@@ -43,7 +45,7 @@ internal static class Build
                 break;
             case "native":
                 if (!CanCompileNative())
-                    throw new Refusal("машинный код собирается только на Linux, нужен clang или gcc");
+                    throw new Refusal("машинный код собирается на Linux с clang или gcc, на Windows с инструментами C++ из Visual Studio и на macOS arm64 с инструментами Xcode");
                 foreach (var sdk in sdks)
                 {
                     Worker(sdk, release: false);
@@ -119,23 +121,49 @@ internal static class Build
         return target;
     }
 
-    private const string NativeName = "sfah-worker-native";
+    private static readonly string NativeName = "sfah-worker-native" + Host.Exe;
 
     /// <summary>Воркер и движок в машинном коде: путь в папке воркера и готовый файл.</summary>
     private static Dictionary<string, string> NativeFiles(Sdk sdk) => new()
     {
-        [NativeName] = Path.Combine(Native(sdk), NativeName), [$"engine/{sdk.Version}/MSBuild"] = Path.Combine(NativeEngine(sdk), "MSBuild"),
+        [NativeName] = Path.Combine(Native(sdk), NativeName), [$"engine/{sdk.Version}/MSBuild{Host.Exe}"] = Path.Combine(NativeEngine(sdk), "MSBuild" + Host.Exe),
     };
 
-    /// <summary>Пока только Linux: на других системах воркер работает на среде выполнения. <c>SFAH_NATIVE_BUILD=0</c> пропускает шаг, на него уходит несколько минут.</summary>
+    /// <summary>
+    /// Linux, Windows и macOS на Apple silicon, на Intel Mac воркер работает на среде выполнения. <c>SFAH_NATIVE_BUILD=0</c> пропускает шаг, на него уходит
+    /// несколько минут.
+    /// </summary>
     private static bool CanCompileNative()
     {
-        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("SFAH_NATIVE_BUILD") == "0")
+        if (Environment.GetEnvironmentVariable("SFAH_NATIVE_BUILD") == "0")
             return false;
-        if (Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder, "clang")) || File.Exists(Path.Combine(folder, "gcc"))))
+        // clang на macOS есть всегда, но без инструментов Xcode он только предлагает их поставить.
+        if (OperatingSystem.IsMacOS() ? RuntimeInformation.OSArchitecture == Architecture.Arm64 && Probe("xcode-select", "-p") is not null
+            : OperatingSystem.IsWindows() ? HasMsvc()
+            : OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder, "clang")) || File.Exists(Path.Combine(folder, "gcc"))))
             return true;
-        Console.WriteLine("нет ни clang, ни gcc: воркер остаётся на среде выполнения .NET");
+        Console.WriteLine(OperatingSystem.IsWindows()
+            ? $"нет компоновщика (инструменты C++ из Visual Studio для {RuntimeInformation.OSArchitecture}): воркер остаётся на среде выполнения .NET"
+            : "нет компоновщика (gcc, clang или инструменты Xcode для Apple silicon): воркер остаётся на среде выполнения .NET");
         return false;
+
+        // Компоновщик ILC находит сам, через vswhere и с этим же компонентом (Microsoft.NETCore.Native.Windows.targets).
+        static bool HasMsvc()
+        {
+            var vswhere = Path.Combine(Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? "", "Microsoft Visual Studio", "Installer", "vswhere.exe");
+            var tools = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "ARM64" : "x86.x64";
+            return File.Exists(vswhere)
+                && Probe(vswhere, "-latest", "-prerelease", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools." + tools, "-property", "installationPath") is { Length: > 0 };
+        }
+
+        // Вывод программы или null, если она не удалась.
+        static string? Probe(string program, params string[] arguments)
+        {
+            using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var output = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            return process.ExitCode == 0 ? output : null;
+        }
     }
 
     /// <summary>
@@ -189,7 +217,7 @@ internal static class Build
                 $"-p:WorkerFramework={sdk.Framework}", $"-p:WovenDir={Host.Slashes(woven)}", $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-engine-{sdk.Version}")}/", "-o", output,
             ]);
             Directory.CreateDirectory(target);
-            File.Move(Path.Combine(output, "MSBuild.Native"), Path.Combine(target, "MSBuild"));
+            File.Move(Path.Combine(output, "MSBuild.Native" + Host.Exe), Path.Combine(target, "MSBuild" + Host.Exe));
         });
         return target;
     }
