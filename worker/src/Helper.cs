@@ -36,7 +36,8 @@ internal sealed record Assisted
 /// Воркер со средой выполнения рядом с воркером в машинном коде. Он компилирует только проекты, которым нужен чужой IL, и запускается с первым из них.
 /// Кэш на диске у них общий, поэтому готовый ответ помощника не требует.
 /// </summary>
-internal sealed class Helper(string cacheDirectory, string dotnet, string[] arguments) : IDisposable
+/// <param name="sockets">Папка сокета самого воркера: демон выбрал её так, чтобы путь уместился в адрес сокета. Пусто: папка временных файлов.</param>
+internal sealed class Helper(string cacheDirectory, string dotnet, string sockets, string[] arguments) : IDisposable
 {
     private static readonly TimeSpan s_idle = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan s_start = TimeSpan.FromSeconds(60);
@@ -180,10 +181,9 @@ internal sealed class Helper(string cacheDirectory, string dotnet, string[] argu
 
     private Running Start()
     {
-        // Имя канала на Unix — путь к сокету, и у него есть предел длины. Папку, где он соблюдён, демон уже выбрал для сокета самого воркера.
-        var own = Environment.GetCommandLineArgs() is var words && Array.IndexOf(words, "--pipe") is >= 0 and var at ? words.ElementAtOrDefault(at + 1) : null;
+        // Имя канала на Unix — путь к сокету, и длиннее 107 байт он быть не может. Имя короче, чем у сокета воркера, поэтому умещается там же, где он.
         var name = "h" + Guid.NewGuid().ToString("N")[..12];
-        var pipe = OperatingSystem.IsWindows() ? "sfah-" + name : Path.Combine(Path.GetDirectoryName(own) ?? Path.GetTempPath(), name + ".sock");
+        var pipe = OperatingSystem.IsWindows() ? "sfah-helper-" + name : Path.Combine(sockets.Length > 0 ? sockets : Path.GetTempPath(), name + ".sock");
         var start = new ProcessStartInfo(dotnet) { RedirectStandardInput = true };
         foreach (var argument in (string[])["exec", Path.Combine(NativeCode.Home, "sfah-worker-roslyn.dll"), .. arguments])
             start.ArgumentList.Add(argument);

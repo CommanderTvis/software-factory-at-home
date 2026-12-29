@@ -80,11 +80,11 @@ internal sealed class Trace
                 if (isFirst)
                 {
                     program = path;
-                    isCompiler = path == compiler;
                     // protoc пишет в исходник имя .proto относительно его корня. Полный путь, если он там есть, виден как текст.
                     isPlain = path.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is "protoc" or "grpc_csharp_plugin";
                 }
                 asksTime |= record.SequenceEqual("tclock"u8);
+                isCompiler |= record[0] == 't' && path.StartsWith("as ", StringComparison.Ordinal) && path.AsSpan(3).SequenceEqual(compiler);
                 process?.Take((char)record[0], path, prefix, isFirst);
                 // Входы подмены csc известны из команды, а отозвалась ли она, знать нужно.
                 if (isCompiler && record[0] != 'l')

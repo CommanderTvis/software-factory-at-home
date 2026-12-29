@@ -57,7 +57,7 @@ namespace Sfah.Worker
         {
             var host = new CompilerHost(
                 roslyn, option("--cache"), option("--dotnet"), option("--sdk"),
-                int.Parse(option("--cores")), int.Parse(option("--parallel")), long.Parse(option("--memory")));
+                int.Parse(option("--cores")), int.Parse(option("--parallel")), long.Parse(option("--memory")), OperatingSystem.IsWindows() ? "" : Path.GetDirectoryName(option("--pipe")) ?? "");
             var sdk = Path.GetFullPath(Path.Combine(roslyn, "..", ".."));
             var directory = Path.Combine(option("--cache"), "engine", option("--sdk"));
             var hosts = new Hosts(option("--dotnet"), sdk, directory);

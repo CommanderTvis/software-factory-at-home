@@ -58,14 +58,14 @@ internal sealed class CompilerHost
     private long _trimmed = long.MinValue / 2;
     private long _mismatches;
 
-    public CompilerHost(string roslyn, string cacheDirectory, string dotnet, string sdkVersion, int cores, int parallelism, long memoryLimit)
+    public CompilerHost(string roslyn, string cacheDirectory, string dotnet, string sdkVersion, int cores, int parallelism, long memoryLimit, string sockets = "")
     {
         _slots = new Slots(cores, parallelism, HasMemory);
         _budget = memoryLimit;
         if (NativeCode.Known is not null)
         {
             string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
-            _helper = new Helper(cacheDirectory, dotnet, ["--roslyn", roslyn, "--sdk", sdkVersion, "--dotnet", dotnet, "--cache", cacheDirectory, "--memory", Number(memoryLimit), "--parallel", Number(parallelism)]) { Cores = cores };
+            _helper = new Helper(cacheDirectory, dotnet, sockets, ["--roslyn", roslyn, "--sdk", sdkVersion, "--dotnet", dotnet, "--cache", cacheDirectory, "--memory", Number(memoryLimit), "--parallel", Number(parallelism)]) { Cores = cores };
         }
         // Жёсткий потолок кучи равен всему бюджету (его задаёт демон), поэтому вытеснение начинается заметно раньше.
         _memoryLimit = memoryLimit / 3 * 2;

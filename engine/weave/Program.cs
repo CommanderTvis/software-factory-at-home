@@ -156,6 +156,14 @@ var owners = Directory.GetFiles(runtime, "System*.dll").Select(file =>
         return null;
     }
 }).OfType<ModuleDefinition>().ToArray();
+// Тип параметра атрибута сборки, который проект не назвал, WriteCodeFragment узнаёт из конструкторов самого атрибута, а ищет его в System.Private.CoreLib.
+var attributes = owners.Single(module => module.Assembly.Name.Name == "System.Private.CoreLib").Types.Where(IsAttribute).ToArray();
+visible =
+[
+    .. visible.Union(attributes.Select(type => type.FullName))
+        .Union(attributes.SelectMany(type => type.Methods).Where(method => method.IsPublic && (method.IsConstructor || method.IsSetter)).SelectMany(method => method.Parameters)
+            .Select(parameter => parameter.ParameterType).Where(type => type.Namespace.StartsWith("System", StringComparison.Ordinal) && !type.IsGenericInstance && !type.IsArray).Select(type => type.FullName)),
+];
 var roots = new XElement("linker", names.Values.Select(name => new XElement("assembly", new XAttribute("fullname", name), new XAttribute("preserve", "all"))),
     visible.Select(type => (type, owner: owners.FirstOrDefault(module => module.GetType(type) is not null))).GroupBy(pair => pair.owner?.Assembly.Name.Name ?? throw new InvalidOperationException($"нет типа {pair.type}"))
         .Select(group => new XElement("assembly", new XAttribute("fullname", group.Key), group.Select(pair => new XElement("type", new XAttribute("fullname", pair.type), new XAttribute("preserve", "all"))))));
@@ -207,6 +215,16 @@ string? Resolve(string folder, string name)
         if (File.Exists(candidate) && !File.Exists(Path.Combine(runtime, name + ".dll")))
             return candidate;
     return null;
+}
+
+static bool IsAttribute(TypeDefinition type)
+{
+    if (!type.IsPublic || type.IsAbstract || type.HasGenericParameters)
+        return false;
+    for (var above = type.BaseType; above is not null; above = (above as TypeDefinition)?.BaseType)
+        if (above.FullName == "System.Attribute")
+            return true;
+    return false;
 }
 
 static string Key(MethodReference method) => $"{method.DeclaringType.FullName}::{method.Name}({string.Join(",", method.Parameters.Select(parameter => parameter.ParameterType.FullName))})";

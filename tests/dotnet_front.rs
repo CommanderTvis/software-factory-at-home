@@ -20,13 +20,14 @@ use tempfile::TempDir;
 
 struct Bench {
     temp: TempDir,
+    home: &'static str,
 }
 
 impl Drop for Bench {
     fn drop(&mut self) {
         let _ = Command::new(common::dist_program())
             .arg("stop")
-            .env("SFAH_HOME", self.temp.path().join("sfah"))
+            .env("SFAH_HOME", self.home())
             .output();
     }
 }
@@ -43,12 +44,16 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 impl Bench {
+    fn home(&self) -> PathBuf {
+        self.temp.path().join(self.home)
+    }
+
     fn new() -> Self {
         let temp = tempfile::Builder::new()
             .prefix("sfah front")
             .tempdir()
             .unwrap();
-        let bench = Self { temp };
+        let bench = Self { temp, home: "sfah" };
         let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/sample");
         let status = Command::new("cp")
             .arg("-r")
@@ -113,7 +118,7 @@ impl Bench {
             .args(args)
             .current_dir(cwd)
             .env("PATH", path)
-            .env("SFAH_HOME", self.temp.path().join("sfah"))
+            .env("SFAH_HOME", self.home())
             .env("SFAH_BUILD_LOG", self.log())
             .env("SFAH_BUILD", "on")
             .env("SFAH_TRACE", self.temp.path().join("stages.tsv"))
@@ -833,6 +838,156 @@ fn an_edit_that_keeps_length_and_time_is_compiled() {
     }
 }
 
+/// Проект со своим генератором компилирует помощник со средой выполнения, и адрес его сокета обязан уместиться в 107 байт. Однажды он не умещался,
+/// каждую такую компиляцию молча делал стоковый csc, а сборка не запоминалась.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_long_home_compiles_a_project_with_its_own_generator() {
+    let mut bench = Bench::new();
+    bench.home = "a home whose path is much too long for the address of a unix socket, and then some more of it/sfah";
+    fs::create_dir_all(bench.home()).unwrap();
+    fs::create_dir_all(bench.root().join("Generator")).unwrap();
+    bench.write(
+        "Generator/Generator.csproj",
+        r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
+  <ItemGroup><Reference Include="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" /></ItemGroup></Project>"#,
+    );
+    bench.write(
+        "Generator/Generator.cs",
+        "using Microsoft.CodeAnalysis; [Generator] public class Names : IIncrementalGenerator { public void Initialize(IncrementalGeneratorInitializationContext context) => context.RegisterPostInitializationOutput(c => c.AddSource(\"Made.g.cs\", \"class Made { }\")); }",
+    );
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"<ItemGroup><ProjectReference Include="../Generator/Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" /></ItemGroup></Project>"#,
+        ),
+    );
+    bench.write(
+        "Core/UsesMade.cs",
+        "class UsesMade { Made made = new(); public override string ToString() => made.ToString()!; }",
+    );
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Core/Core.csproj"]);
+    assert_eq!(code, 0, "{text}");
+    let log = fs::read_to_string(bench.home().join("logs/daemon.log")).unwrap();
+    assert!(!log.contains("ошибка"), "{log}");
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Core/Core.csproj"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("nothing changed"), "{}", bench.last());
+}
+
+/// Когда демон не отвечает, компилирует стоковый csc без слежки. Его входы известны из команды, и сборку это забывать не заставляет.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_build_that_fell_back_to_the_stock_compiler_is_remembered() {
+    let bench = Bench::new();
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    let run = bench.home().join("run");
+    let daemon = fs::read_dir(&run)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.extension() == Some("sock".as_ref())
+                && path.file_name().unwrap().to_string_lossy().starts_with('d')
+        })
+        .unwrap();
+    let greeter = fs::read_to_string(bench.root().join("Core/Greeter.cs")).unwrap();
+    bench.write(
+        "Core/Greeter.cs",
+        &format!("{greeter}\nclass Added {{ }}\n"),
+    );
+    // Отметка живёт недолго, а новый файл проекта заставляет выполнить цели.
+    bench.write("Directory.Build.props", "<Project />");
+    let log = || fs::read_to_string(bench.home().join("logs/daemon.log")).unwrap();
+    let compiled = log().matches("] compile ").count();
+    fs::write(daemon.with_extension("failed"), "planted").unwrap();
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("ran the targets"), "{}", bench.last());
+    assert_eq!(log().matches("] compile ").count(), compiled);
+    bench.same(&["build"]);
+    assert!(bench.last().contains("nothing changed"), "{}", bench.last());
+    // И после такой сборки правка видна.
+    bench.write(
+        "Core/Greeter.cs",
+        &format!("{greeter}\nclass Another {{ }}\n"),
+    );
+    bench.same(&["build"]);
+}
+
+/// Проекты вычисляются в папке, из которой вызвали сборку: от неё зависит, станет ли обратная черта в аргументе функции прямой.
+/// Из корня и из папки проекта одно и то же условие даёт разные ответы, и повторять один вместо другого нельзя.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_condition_with_a_backslash_depends_on_the_folder_of_the_call() {
+    let bench = Bench::new();
+    bench.write(
+        "Directory.Build.targets",
+        r#"<Project><PropertyGroup>
+  <DefineConstants Condition="$(MSBuildProjectFullPath.StartsWith('$(MSBuildThisFileDirectory)Core\'))">$(DefineConstants);SLASH</DefineConstants>
+</PropertyGroup></Project>"#,
+    );
+    bench.write(
+        "Core/Slash.cs",
+        "#if SLASH\n#warning a slash\n#else\n#warning a backslash\n#endif\n",
+    );
+    // Иначе строки о пакетах были бы разными: восстанавливает их только первая из двух сборок.
+    let (code, text) = bench.run(false, &bench.root(), &["restore"]);
+    assert_eq!(code, 0, "{text}");
+    for (folder, project, expected) in [
+        (bench.root(), "Core/Core.csproj", "a slash"),
+        (bench.root().join("Core"), "Core.csproj", "a backslash"),
+        (bench.root(), "Core/Core.csproj", "a slash"),
+    ] {
+        let arguments = ["build", project, "--no-incremental"];
+        let (code, stock) = bench.run(false, &folder, &arguments);
+        assert_eq!(code, 0, "{stock}");
+        assert!(stock.contains(expected), "{stock}");
+        let (code, ours) = bench.run(true, &folder, &arguments);
+        assert_eq!(code, 0, "{ours}");
+        assert_eq!(lines(&ours), lines(&stock));
+    }
+}
+
+/// Тип параметра, который проект не назвал, MSBuild узнаёт отражением из конструкторов атрибута, поэтому в машинном коде они должны остаться.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn an_assembly_attribute_takes_the_types_of_its_constructor() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"<ItemGroup>
+  <AssemblyAttribute Include="System.Runtime.InteropServices.ComVisibleAttribute"><_Parameter1>false</_Parameter1></AssemblyAttribute>
+  <AssemblyAttribute Include="System.CLSCompliantAttribute"><_Parameter1>false</_Parameter1></AssemblyAttribute>
+</ItemGroup></Project>"#,
+        ),
+    );
+    let made = |ours| {
+        let (code, text) = bench.run(
+            ours,
+            &bench.root(),
+            &["build", "Core/Core.csproj", "--no-incremental"],
+        );
+        assert_eq!(code, 0, "{text}");
+        let folder = bench.root().join("Core/obj/Debug");
+        let framework = fs::read_dir(&folder)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        fs::read_to_string(framework.join("Core.AssemblyInfo.cs")).unwrap()
+    };
+    let stock = made(false);
+    assert!(stock.contains("ComVisibleAttribute(false)"), "{stock}");
+    assert_eq!(made(true), stock);
+}
+
 /// Команда, которую стоковая сборка выполняет каждый раз. По записи её ответ не повторяется, если он мог бы измениться: проверка без файлов,
 /// время, переменная сеанса. Среде выполнения верят после двух одинаковых запусков.
 #[test]
@@ -1020,7 +1175,7 @@ fn has_file(folder: &Path, name: &str) -> bool {
 fn engine_line(bench: &Bench) -> String {
     let status = Command::new(common::dist_program())
         .arg("status")
-        .env("SFAH_HOME", bench.temp.path().join("sfah"))
+        .env("SFAH_HOME", bench.home())
         .output()
         .unwrap();
     String::from_utf8_lossy(&status.stdout)
@@ -1107,7 +1262,7 @@ fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
     start
         .args(["build"])
         .current_dir(bench.root())
-        .env("SFAH_HOME", bench.temp.path().join("sfah"))
+        .env("SFAH_HOME", bench.home())
         .env("SFAH_NATIVE_FAULT", "1");
     let output = start.output().unwrap();
     assert!(output.status.success(), "{output:?}");

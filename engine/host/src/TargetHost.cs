@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.Build.BackEnd;
+using Microsoft.Build.BackEnd.SdkResolution;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Framework;
@@ -41,6 +43,7 @@ internal sealed class TargetHost(string sdk) : IDisposable
         var projects = _projects ??= new ProjectCollection(null, null, null, ToolsetDefinitionLocations.Default, order.Cores, onlyLogCriticalEvents: false, loadProjectsReadOnly: true);
         ((IBuildComponentHost)_manager).RegisterFactory(BuildComponentType.TargetBuilder, _ => new EngineTargetBuilder(order.Compiler, order.CompileAll, sdk, outputs));
         ((IBuildComponentHost)_manager).RegisterFactory(BuildComponentType.TaskBuilder, _ => new EngineTaskBuilder(sdk));
+        Factories(_manager).AddFactory(BuildComponentType.SdkResolverService, Resolvers, BuildComponentFactoryCollection.CreationPattern.CreateAlways);
         var parameters = new BuildParameters(projects)
         {
             MaxNodeCount = _isParallel ? order.Cores : 1, MultiThreaded = _isParallel && order.Cores > 1, EnableNodeReuse = true, Loggers = loggers,
@@ -87,6 +90,26 @@ internal sealed class TargetHost(string sdk) : IDisposable
                 log.Add($"{target} : error : {failure.Message}");
             return result.OverallResult == BuildResultCode.Success;
         }
+    }
+
+    private IBuildComponent? _resolvers;
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_componentFactories")]
+    private static extern ref BuildComponentFactoryCollection Factories(BuildManager manager);
+
+    /// <summary>
+    /// Стоковая сборка вычисляет проекты в папке, из которой её вызвали: от неё зависит, станет ли `папка\` путём Unix. В потоках одного процесса MSBuild
+    /// вместо этого берёт папку проекта. Эту службу он просит прямо перед вычислением, в том же потоке, а перед целями сам ставит папку проекта.
+    /// </summary>
+    private IBuildComponent Resolvers(BuildComponentType type)
+    {
+        // У потока, который проектов не собирает, своей папки нет, и заводить её незачем.
+        if (Microsoft.Build.Framework.FileUtilities.CurrentThreadWorkingDirectory is { Length: > 0 })
+            Microsoft.Build.Framework.FileUtilities.CurrentThreadWorkingDirectory = BuildParameters.StartupDirectory;
+        if (_resolvers is { } known)
+            return known;
+        var made = MainNodeSdkResolverService.CreateComponent(type);
+        return Interlocked.CompareExchange(ref _resolvers, made, null) ?? made;
     }
 
     /// <summary>Папка, из которой вызвали dotnet build: она видна проектам как MSBuildStartupDirectory.</summary>
