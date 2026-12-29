@@ -100,7 +100,7 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
             if (Places.HasMark(text))
                 throw new NotMovableException("в созданном файле стоит метка места");
             // Разрезанные строки сначала собираются целиком: иначе путь в них не найти.
-            var portable = MovedText.Mentions(text, place) ? Digest(place.ToPortable(Engine.CodeFragment.Values(text) is null ? text : Engine.CodeFragment.Replace(text, place.ToPortable)!)) : hash;
+            var portable = MovedText.Mentions(text, place) ? Digest(place.AddMarks(Engine.CodeFragment.Values(text) is null ? text : Engine.CodeFragment.Replace(text, place.ToPortable)!)) : hash;
             _texts[path] = (hash, place, portable);
             return portable;
         }

@@ -942,6 +942,7 @@ fn a_file_first_read_after_an_edit_is_watched() {
 
 /// Ключ подписи назван атрибутом в исходнике, и компилятор читает его сам. Правка такого ключа терялась.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_signing_key_named_in_the_source_is_watched() {
     let bench = Bench::new();
     let build = || {

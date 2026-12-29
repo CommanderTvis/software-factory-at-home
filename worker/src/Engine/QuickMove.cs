@@ -109,7 +109,7 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
     {
         // Порядок имён относительно соседних папок тоже другой.
         var other = place with { Root = "/~" + string.Concat(place.Root.Reverse().Where(c => c != '/')) + "/elsewhere" };
-        string Describe(SyntaxTree tree) => $"{other.ToPortable(place.ToPortable(tree.FilePath))}\n{tree.Encoding?.WebName}\n{other.ToPortable(place.ToPortable(tree.GetText().ToString()))}";
+        string Describe(SyntaxTree tree) => $"{other.AddMarks(place.ToPortable(tree.FilePath))}\n{tree.Encoding?.WebName}\n{other.AddMarks(place.ToPortable(tree.GetText().ToString()))}";
         string NameOf(ISourceGenerator generator) => generator.GetGeneratorType().Assembly.GetName().Name ?? "";
         try
         {

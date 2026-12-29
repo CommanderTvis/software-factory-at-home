@@ -27,6 +27,12 @@ internal sealed record Places(string Root, string Output, string Commit, string 
     {
         if (HasMark(text))
             throw new NotMovableException("в тексте стоит метка места");
+        return AddMarks(text);
+    }
+
+    /// <summary>Замены без проверки: для текста, в котором метки уже поставил <see cref="ToPortable"/>.</summary>
+    public string AddMarks(string text)
+    {
         if (Output.Length > 0)
             text = text.Replace(Output, OutputMark, StringComparison.Ordinal);
         text = text.Replace(Root, RootMark, StringComparison.Ordinal);
