@@ -36,6 +36,6 @@ jj jj-vcs/jj 7e13e66433699e2d6eef4f7e4952263b9b8905d9 linux
 typst typst/typst 172df910adba27499c471d187b2b4461ea109828 linux
 actix-web actix/actix-web 4c006288a2a93aaf7f48d11b87219e5100519ad0 linux
 tracing tokio-rs/tracing 758ae5b245b713b6797b51358f572da8912f5d28 linux
-bincode bincode-org/bincode 5565ee164515ccc5161b66c7f573b905336ba1ef linux
+postcard jamesmunns/postcard 0b0a0401f5a65be3f200756b261500590930a184 linux
 toml toml-rs/toml 8868c40c12de70362a292f840c0577971b2b55ee linux,macos
 mdbook rust-lang/mdBook fa459cce6a11308d9e8e522ea98e7e194dc8ce65 linux

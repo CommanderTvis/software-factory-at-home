@@ -243,7 +243,7 @@ internal sealed class Trial
             // Тест может сам напечатать что-то в ту же строку, поэтому важны только начало и конец.
             else if (Regex.Match(line, @"^test (.+?) \.\.\. .*?(ok|FAILED|ignored)") is { Success: true } test)
             {
-                var key = test.Groups[1].Value.Replace(directory, "$ROOT");
+                var key = Messages.Unnamed(test.Groups[1].Value.Replace(directory, "$ROOT"));
                 // Одинаковые имена бывают в разных программах.
                 tests[key] = tests.GetValueOrDefault(key) + test.Groups[2].Value + " ";
             }

@@ -24,7 +24,8 @@ internal sealed record Change(string File, string? From, string? To)
 /// <param name="Arguments">Дополнительные параметры cargo.</param>
 /// <param name="Flags">RUSTFLAGS.</param>
 /// <param name="Variable">Имя и значение переменной окружения через знак равенства.</param>
-internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false, bool FreshOnly = false, string[]? Arguments = null, string? Flags = null, string? Program = null, string? Variable = null)
+/// <param name="Observed">Чтение никто не объявил, его видит только наблюдатель. Без него (macOS) правка не проверяется.</param>
+internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false, bool FreshOnly = false, string[]? Arguments = null, string? Flags = null, string? Program = null, string? Variable = null, bool Observed = false)
 {
     private const string Base = "base/src/lib.rs", Shapes = "base/src/shapes.rs", Middle = "middle/src/lib.rs", Inner = "middle/src/inner.rs";
 
@@ -72,10 +73,10 @@ internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false,
         new("module renamed", [new(Inner, "", null), new("middle/src/outer.rs", null, "pub fn hidden() -> u32 {\n    5\n}\n"), new(Middle, "mod inner;", "mod outer;"), new(Middle, "inner::hidden()", "outer::hidden()")]),
         new("file from include_str", [new("middle/note.txt", "a note", "another note")]),
         new("file read by a procedural macro", [new("macros/functions.txt", "alpha\nbeta", "alpha\nbetas")], FreshOnly: true),
-        new("file of another package read by a procedural macro", [new("place/word.txt", "red", "blue")], FreshOnly: true),
-        new("variable read by a procedural macro", [], FreshOnly: true, Variable: "MACRO_SUFFIX=other"),
-        new("file that build.rs did not declare", [new("place/limit.txt", "ten", "twenty")], FreshOnly: true),
-        new("variable that build.rs did not declare", [], FreshOnly: true, Variable: "TABLE_SUFFIX=other"),
+        new("file of another package read by a procedural macro", [new("place/word.txt", "red", "blue")], FreshOnly: true, Observed: true),
+        new("variable read by a procedural macro", [], FreshOnly: true, Observed: true, Variable: "MACRO_SUFFIX=other"),
+        new("file that build.rs did not declare", [new("place/limit.txt", "ten", "twenty")], FreshOnly: true, Observed: true),
+        new("variable that build.rs did not declare", [], FreshOnly: true, Observed: true, Variable: "TABLE_SUFFIX=other"),
         new("procedural macro", [new("derive/src/lib.rs", "name.len()", "name.len() + 1")]),
         new("procedural macro stops compiling its users", [new("derive/src/lib.rs", "pub fn {name}() -> u32", "pub fn {name}() -> u8"), new("derive/src/lib.rs", "name.len()", "name.len() + 300")]),
         // Программа без place: всё, что она берёт из других крейтов, в разных папках одинаково.

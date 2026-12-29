@@ -135,6 +135,7 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
     {
         var wrong = 0;
         var cuts = 0;
+        var blind = 0;
         void Compare(string what, Answer expected, Answer actual)
         {
             if (expected.Code == actual.Code && expected.Messages == actual.Messages && expected.Printed == actual.Printed)
@@ -149,6 +150,12 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
             var file = Path.Combine(root, $"wrong-{wrong}.txt");
             File.WriteAllText(file, $"{what}\n\n=== сток ===\n{expected.Printed}{expected.Messages}\n{expected.Raw}\n=== прототип ===\n{actual.Printed}{actual.Messages}\n{actual.Raw}");
             Console.WriteLine($"\t{file}");
+            // Файл остаётся на той машине, а в CI от неё есть только этот вывод.
+            foreach (var (mark, one, other) in new[] { ("сток", expected, actual), ("прототип", actual, expected) })
+                foreach (var line in (one.Printed + one.Messages).Split('\n').Except((other.Printed + other.Messages).Split('\n')).Take(12))
+                    Console.WriteLine($"\tтолько {mark}: {line}");
+            if (expected.Code != actual.Code)
+                Console.WriteLine($"\t{string.Join("\n\t", (actual.Code != 0 ? actual : expected).Raw.TrimEnd().Split('\n').TakeLast(20))}");
         }
 
         // Всё, что собиралось в этой папке, должно вернуться без единой компиляции, если сборка удалась.
@@ -177,6 +184,11 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
             // Для внесённой ошибки достаточно одного неверного ответа.
             if (quiet && wrong > 0)
                 return wrong;
+            if (scenario.Observed && !OperatingSystem.IsLinux())
+            {
+                blind++;
+                continue;
+            }
             var expected = Stock(scenario);
             Worktree(fresh);
             Apply(scenario, fresh);
@@ -220,7 +232,7 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
             foreach (var directory in new[] { main, edited, fresh, stock, Path.Combine(root, "store") })
                 Directories.Delete(directory);
         if (!quiet)
-            Console.WriteLine($"{command}: правок {scenarios.Length}, неверных ответов {wrong}, крейтов без повторной проверки {cuts}");
+            Console.WriteLine($"{command}: правок {scenarios.Length - blind}, неверных ответов {wrong}, крейтов без повторной проверки {cuts}{(blind > 0 ? $"; не проверено без наблюдателя: {blind}" : "")}");
         return wrong;
     }
 
