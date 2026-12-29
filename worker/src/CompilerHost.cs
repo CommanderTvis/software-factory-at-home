@@ -257,8 +257,9 @@ internal sealed class CompilerHost
     /// <param name="emitted">Сборка: файлы уже на месте, но ответа анализаторов ещё нет. Не вызывается, если ждать нечего.</param>
     public Response Compile(Request request, CancellationToken cancellationToken, Action<string>? publish = null, Action? emitted = null)
     {
+        using var alone = _turns.Begin();
         if (_helper is null)
-            return CompileHere(request, cancellationToken, publish, emitted);
+            return CompileHere(request, alone, cancellationToken, publish, emitted);
         // Весть о записанных файлах приходит один раз, кто бы их ни записал.
         var isWritten = 0;
         Action? written = emitted is null ? null : () =>
@@ -268,7 +269,7 @@ internal sealed class CompilerHost
         };
         try
         {
-            return CompileHere(request, cancellationToken, publish, written);
+            return CompileHere(request, alone, cancellationToken, publish, written);
         }
         catch (ForeignCodeException e)
         {
@@ -280,7 +281,9 @@ internal sealed class CompilerHost
     /// <inheritdoc cref="Helper.TakeLost"/>
     public string[] TakeLost() => _helper?.TakeLost() ?? [];
 
-    private Response CompileHere(Request request, CancellationToken cancellationToken, Action<string>? publish, Action? emitted)
+    private readonly OutputTurns _turns = new();
+
+    private Response CompileHere(Request request, OutputTurns.Turn alone, CancellationToken cancellationToken, Action<string>? publish, Action? emitted)
     {
         using var pause = _later.Begin();
         var watch = Stopwatch.StartNew();
@@ -288,6 +291,7 @@ internal sealed class CompilerHost
         string[] args = [.. ProjectPlans.WithoutShadowed(ExpandResponseFiles(request.Args, request.Cwd), request.Root, request.Cwd)];
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
         var outputs = request.Check ? [] : FilesOf(parsed);
+        alone.Take(outputs ?? [], cancellationToken);
         var trace = StageTrace.Start(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName ?? ""));
         var hasWaited = false;
         while (true)
