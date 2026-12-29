@@ -21,5 +21,9 @@ pub fn named(input: TokenStream) -> TokenStream {
 pub fn functions(_: TokenStream) -> TokenStream {
     let folder = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let names = std::fs::read_to_string(format!("{folder}/functions.txt")).unwrap();
-    names.lines().map(|name| format!("pub fn {name}() -> u32 {{ {} }}\n", name.len())).collect::<String>().parse().unwrap()
+    let functions: String = names.lines().map(|name| format!("pub fn {name}() -> u32 {{ {} }}\n", name.len())).collect();
+    // Файл другого пакета и переменная: о них не знает никто.
+    let word = std::fs::read_to_string(format!("{folder}/../place/word.txt")).unwrap();
+    let suffix = std::env::var("MACRO_SUFFIX").unwrap_or("none".into());
+    format!("{functions}pub const WORD: &str = \"{} {suffix}\";\n", word.trim()).parse().unwrap()
 }

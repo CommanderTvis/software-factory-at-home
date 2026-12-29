@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 internal static class Comparison
 {
     public static readonly string[] Setups = ["stock", "prototype", "mbx-worktrees", "corgi"];
-    public static readonly string[] Code = ["rust/compare.cs", "rust/lib/Setups.cs", "rust/lib/Subjects.cs", "rust/lib/Box.cs", "rust/lib/Mbx.cs", "rust/lib/Corgi.cs", "rust/subjects.json", "rust/driver", "rust/patches", "rust/build.cs"];
+    public static readonly string[] Code = ["rust/compare.cs", "rust/lib/Setups.cs", "rust/lib/Subjects.cs", "rust/lib/Box.cs", "rust/lib/Mbx.cs", "rust/lib/Corgi.cs", "rust/corgi-settings", "rust/subjects.json", "rust/driver", "rust/patches", "rust/build.cs"];
 
     private static readonly (string Step, string What)[] Steps =
     [
@@ -27,7 +27,7 @@ internal static class Comparison
             var lines = File.ReadAllLines(file).Select(line => line.Split('\t')).ToArray();
             var rows = lines.Skip(1).Select(row => lines[0].Zip(row).ToDictionary(pair => pair.First, pair => pair.Second)).ToArray();
             text.AppendLine($"## {Path.GetFileName(file).Split("compare.")[1].Replace(".tsv", "")}").AppendLine();
-            text.AppendLine($"{session["machine"]!["cores"]} cores, {session["machine"]!["memory_gb"]} GB, {session["rustc"]}. Seconds, then peak memory in GB. A first build runs once, an edit three times: the median.").AppendLine();
+            text.AppendLine($"{session["machine"]!["cores"]} cores, {session["machine"]!["memory_gb"]} GB, {session["rustc"]}. Seconds, then peak memory in GB. One run per case: differences of a few seconds say nothing.").AppendLine();
             text.AppendLine($"| step | {string.Join(" | ", Setups)} |").AppendLine($"|---|{string.Concat(Setups.Select(_ => "---:|"))}");
             foreach (var (step, what) in Steps)
                 text.AppendLine($"| {what} | {string.Join(" | ", Setups.Select(setup => Cell([.. rows.Where(row => row["setup"] == setup && row["step"] == step)])))} |");

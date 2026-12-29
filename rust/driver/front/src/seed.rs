@@ -8,7 +8,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::record::{self, Record};
-use crate::{limit, log, off, own_rustc, store};
+use crate::{limit, log, observe, off, own_rustc, store};
 
 /// Метка в target: его собирала эта программа. Внутри версия rustc.
 const MARK: &str = "sfah.root";
@@ -31,6 +31,11 @@ pub fn run(args: &[String]) -> ExitCode {
         log(format_args!("cargo\tкак есть: {reason}"));
     }
     let status = command.status();
+    if let Ok((root, _, profiles)) = &prepared
+        && let Err(error) = observed(root, profiles)
+    {
+        log(format_args!("cargo\tзаписи о build.rs не сделаны: {error}"));
+    }
     if let (Ok(status), Ok((root, version, profiles))) = (&status, &prepared)
         && status.success()
     {
@@ -102,6 +107,12 @@ fn prepare(cargo: &std::ffi::OsStr, args: &[String], command: &mut Command) -> R
         command.env(NIGHTLY, "1");
     }
     command.env("RUSTC_WORKSPACE_WRAPPER", std::env::current_exe().map_err(|e| e.to_string())?);
+    if observe::is_on() {
+        let sysroot = output(Command::new("rustc").args(["--print", "sysroot"]).current_dir(&root))?;
+        // SAFETY: других потоков ещё нет. Значение нужно и здесь, и вызовам rustc.
+        unsafe { std::env::set_var("SFAH_RUST_SYSROOT", sysroot.trim_end()) };
+        observe::scripts(command);
+    }
     let profiles = profiles(own);
     if !target.join(&profiles[0]).exists() && !off("seed") {
         let started = Instant::now();
@@ -233,6 +244,29 @@ fn locks(profile: &Path) -> Vec<File> {
     [".cargo-build-lock", ".cargo-lock"].iter().filter_map(|name| lock(&profile.join(name))).collect()
 }
 
+/// Единицы cargo: папки build/<пакет>/<хеш> профиля.
+fn units(profile: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut units = Vec::new();
+    for package in fs::read_dir(profile.join("build"))? {
+        for unit in fs::read_dir(package?.path())? {
+            units.push(unit?.path());
+        }
+    }
+    Ok(units)
+}
+
+/// Подводит итог слежки за build.rs этой сборки. Удачна она или нет, неважно: сами они отработали.
+fn observed(root: &Path, profiles: &[PathBuf]) -> io::Result<()> {
+    let place = root.to_str().ok_or(io::Error::other("путь не в UTF-8"))?;
+    let scene = observe::Scene::new(place);
+    for profile in profiles.iter().map(|profile| root.join("target").join(profile)).filter(|profile| profile.join("build").is_dir()) {
+        // Иначе соседний cargo мог бы как раз запустить build.rs, и запись вышла бы неполной.
+        let _locks = locks(&profile);
+        parallel(&units(&profile)?, |unit| observe::finish_script(unit, &scene))?;
+    }
+    Ok(())
+}
+
 /// Обновляет копию target после удачной сборки: переносится только изменившееся.
 fn save(root: &Path, version: &str, profiles: &[PathBuf]) -> io::Result<()> {
     let Some(copy) = store::snapshot(root) else { return Ok(()) };
@@ -250,12 +284,7 @@ fn save(root: &Path, version: &str, profiles: &[PathBuf]) -> io::Result<()> {
     for profile in profiles.iter().filter(|profile| target.join(profile).join("build").is_dir()) {
         let (from, to) = (target.join(profile), copy.join(profile));
         let _locks = locks(&from);
-        let mut pairs = Vec::new();
-        for package in fs::read_dir(from.join("build"))? {
-            for unit in fs::read_dir(package?.path())? {
-                pairs.push(unit?.path());
-            }
-        }
+        let mut pairs = units(&from)?;
         let place = root.to_str().ok_or(io::Error::other("путь не в UTF-8"))?;
         parallel(&pairs, |unit| {
             // Сразу после запуска: позже исходники уже могут быть другими.
@@ -380,12 +409,7 @@ impl Judge<'_> {
         let source = self.source;
         fs::create_dir_all(copy)?;
         // Готовые программы рядом с этими папками cargo выложит сам.
-        let mut units = Vec::new();
-        for package in fs::read_dir(source.join("build"))? {
-            for unit in fs::read_dir(package?.path())? {
-                units.push(unit?.path());
-            }
-        }
+        let units = units(source)?;
         let states: Vec<PathBuf> = fs::read_dir(source.join("incremental")).into_iter().flatten().map(|entry| Ok(entry?.path())).collect::<io::Result<_>>()?;
         let to = |path: &Path| copy.join(path.strip_prefix(source).unwrap());
         parallel(&units, |unit| {
@@ -435,8 +459,13 @@ impl Judge<'_> {
                 }
             }
         }
-        for unit in units.iter().filter(|unit| own.contains(unit.parent().unwrap()) && unit.join("run").exists()) {
-            if self.script_same(unit) { self.mark(&to(unit).join("run"), "stdout")? } else { forget(&to(unit))? }
+        for unit in units.iter().filter(|unit| unit.join("run").exists()) {
+            if let Some(what) = observe::script_differs(unit, self.place, self.old != self.place) {
+                log(format_args!("cargo\tbuild.rs заново: {}: {what}", unit.strip_prefix(&built).unwrap_or(unit).display()));
+                forget(&to(unit))?;
+            } else if own.contains(unit.parent().unwrap()) {
+                if self.script_same(unit) { self.mark(&to(unit).join("run"), "stdout")? } else { forget(&to(unit))? }
+            }
         }
         Ok(())
     }
@@ -453,6 +482,7 @@ impl Judge<'_> {
                 record::hash_file(&file).is_ok_and(|now| now == *old)
             })
             && !record.package.is_empty()
+            && observe::differs(record.observed.iter().map(String::as_str), self.place, elsewhere).is_none()
             && record::package(&record::there(&record.manifest, self.place), record.macros).is_ok_and(|now| now == record.package)
     }
 

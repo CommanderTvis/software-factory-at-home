@@ -32,16 +32,45 @@ internal static class Corgi
         _ => null,
     };
 
-    /// <summary>Правки, без которых проект не собирается, и тот же компилятор, что у остальных: Corgi берёт версию из rust-toolchain.toml.</summary>
-    public static void Adapt(string worktree, Toolchain toolchain)
+    /// <summary>
+    /// Изменения ruff, общие для всех способов, чтобы все собирали одно и то же. jemalloc в песочнице Corgi не собирается: на его место
+    /// встаёт крейт, берущий память у системы. ruff_dev записывает в программу путь проекта, такой результат Corgi не принимает.
+    /// </summary>
+    public static void Common(Subject subject, int worktree, Toolchain toolchain)
     {
-        File.WriteAllText(Path.Combine(worktree, "rust-toolchain.toml"), $"[toolchain]\nchannel = \"{Host.Output(toolchain.Rustc, "--version").Split(' ')[1]}\"\n");
+        var root = subject.At(worktree);
+        var manifest = Path.Combine(root, "Cargo.toml");
+        var text = File.ReadAllText(manifest);
+        var without = text.Replace("tikv-jemallocator = { version = \"0.6.0\", ", "tikv-jemallocator = { path = \"system-allocator\", ");
+        if (without == text)
+        {
+            if (File.Exists(Settings(subject)))
+                throw new Refusal($"{manifest}: строка tikv-jemallocator не найдена");
+            return;
+        }
+        File.WriteAllText(manifest, without.Replace("members = [\"crates/*\"]\n", "members = [\"crates/*\"]\nexclude = [\"crates/ruff_dev\"]\n"));
+        Directories.Copy(Host.At("rust/corgi-settings/system-allocator"), Path.Combine(root, "system-allocator"));
+        // Остальные способы идут с --locked, поэтому Cargo.lock переписывается заранее.
+        Host.Output(toolchain.Cargo, "metadata", "--offline", "--format-version", "1", "--manifest-path", manifest);
+    }
+
+    private static string Settings(Subject subject) => Host.At($"rust/corgi-settings/{subject.Name}.toml");
+
+    /// <summary>
+    /// Правки, без которых проект не собирается Corgi, и тот же компилятор, что у остальных: Corgi берёт версию из rust-toolchain.toml.
+    /// </summary>
+    public static void Adapt(Subject subject, int worktree, Toolchain toolchain)
+    {
+        var root = subject.At(worktree);
+        File.WriteAllText(Path.Combine(root, "rust-toolchain.toml"), $"[toolchain]\nchannel = \"{Host.Output(toolchain.Rustc, "--version").Split(' ')[1]}\"\n");
         // «[lints] check-cfg configuration is not supported yet».
-        var manifest = Path.Combine(worktree, "Cargo.toml");
+        var manifest = Path.Combine(root, "Cargo.toml");
         var text = File.ReadAllText(manifest);
         var without = System.Text.RegularExpressions.Regex.Replace(text, @"^unexpected_cfgs = \{.*?\] \}\n", "", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Singleline);
         if (without != text)
             File.WriteAllText(manifest, without);
+        if (File.Exists(Settings(subject)))
+            File.Copy(Settings(subject), Path.Combine(root, "corgi.toml"), true);
     }
 
     /// <summary>

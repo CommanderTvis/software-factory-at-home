@@ -11,6 +11,7 @@
 #:property PublishAot=false
 #:include lib/Subjects.cs
 #:include lib/Mutations.cs
+#:include lib/Messages.cs
 #:include ../scripts/lib/Options.cs
 
 using System.Diagnostics;
@@ -125,6 +126,13 @@ internal sealed class Trial
     /// <summary>Тест, который и у стока отвечает то так, то этак, ничего не доказывает и из сравнения уходит.</summary>
     private int Tests()
     {
+        // cargo test на первой ошибке останавливается, и какие сообщения успели появиться, решает случай. Поэтому сначала сборка всех тестов,
+        // а если правка их сломала, тесты идут на исходном коммите.
+        var programs = Cargo(stock, false, "build", "--tests");
+        Compare("build of all tests", programs, Cargo(edited, true, "build", "--tests"));
+        if (programs.Code != 0)
+            foreach (var worktree in new[] { stock, edited })
+                Host.Run("git", ["-C", worktree, "checkout", "-q", "--", "."]);
         var expected = Cargo(stock, false, "test", "--no-fail-fast");
         var actual = Cargo(edited, true, "test", "--no-fail-fast");
         if (!expected.Same(actual))
@@ -231,7 +239,7 @@ internal sealed class Trial
         var tests = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in output.Split('\n'))
             if (line.StartsWith("{\"reason\":\"compiler-message\"", StringComparison.Ordinal))
-                messages.Add(JsonDocument.Parse(line).RootElement.GetProperty("message").GetProperty("rendered").GetString()!.Replace(directory, "$ROOT"));
+                messages.Add(Messages.Unnamed(JsonDocument.Parse(line).RootElement.GetProperty("message").GetProperty("rendered").GetString()!.Replace(directory, "$ROOT")));
             // Тест может сам напечатать что-то в ту же строку, поэтому важны только начало и конец.
             else if (Regex.Match(line, @"^test (.+?) \.\.\. .*?(ok|FAILED|ignored)") is { Success: true } test)
             {

@@ -84,7 +84,7 @@ internal sealed class Setups(Toolchain toolchain)
             environment[name] = value;
         if (setup.Shared)
             environment["CARGO_TARGET_DIR"] = Path.Combine(first, "target");
-        return new(setup.Prototype ? Prototype : setup.Store == Store.Mbx ? Mbx.Program : setup.Store == Store.Forge ? Forge("bin/forge") : toolchain.Cargo, [command, "--locked", "--offline"], worktree, environment);
+        return new(setup.Prototype ? Prototype : setup.Store == Store.Corgi ? Corgi.Program : setup.Store == Store.Mbx ? Mbx.Program : setup.Store == Store.Forge ? Forge("bin/forge") : toolchain.Cargo, [command, "--locked", "--offline"], worktree, environment);
     }
 
     /// <summary>Готовит новый worktree и запускает в нём cargo.</summary>

@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use crate::record::{self, Record};
 use crate::seed::{NIGHTLY, SHARED};
-use crate::{log, store};
+use crate::{log, observe, store};
 
 /// Папка запуска не попадает ни в результат, ни в инкрементальное состояние. Флаг нестабильный; RUSTC_BOOTSTRAP в таком виде
 /// разрешает только его, а #![feature] остаётся запрещён, как у стабильного компилятора.
@@ -177,6 +177,11 @@ impl<'a> Call<'a> {
         self.args.iter().any(|arg| arg.ends_with(std::env::consts::DLL_SUFFIX))
     }
 
+    /// Папка единицы cargo: в ней out, метки cargo и наши записи.
+    fn unit(&self) -> &Path {
+        self.out.parent().unwrap_or(&self.out)
+    }
+
     fn rmeta(&self) -> PathBuf {
         self.out.join(format!("lib{}.rmeta", self.stem))
     }
@@ -197,6 +202,7 @@ impl<'a> Call<'a> {
 
     /// Возвращает сообщению полный путь папки результата, как его написал бы rustc с обычными параметрами.
     fn restore(&self, line: String) -> String {
+        let line = unmapped(&line, &self.place);
         let Some(out) = self.nearby() else { return line };
         let mut text = String::with_capacity(line.len() + 2 * self.place.len());
         let mut done = 0;
@@ -335,6 +341,9 @@ fn reuse(call: &Call, now: &Record, mut old: Record, from: &Path) -> Result<Stri
     }
     if let Some((name, _)) = old.variables.iter().find(|(name, value)| variable(name) != *value) {
         return Err(format!("другая переменная {name}"));
+    }
+    if let Some(what) = observe::differs(old.observed.iter().map(String::as_str), &call.place, old.place != call.place) {
+        return Err(format!("макрос прочёл другое: {what}"));
     }
     let known = record::outputs(from).ok_or("прошлый результат изменён или неполон")?;
     let mut changed = Vec::new();
@@ -593,6 +602,26 @@ impl Lines {
     }
 }
 
+/// REMAP укорачивает до точки и пути файлов, которые названы полностью, например созданных build.rs. Место в сообщении такой путь
+/// узнаёт по словам перед ним: точка из самого исходника, как в include_str!("./note.txt"), остаётся как есть.
+fn unmapped(line: &str, place: &str) -> String {
+    let mut text = String::with_capacity(line.len() + place.len());
+    let mut done = 0;
+    for at in memchr::memmem::find_iter(line.as_bytes(), b"./") {
+        let mut before = &line[..at];
+        // Цвет: \u001b[0m внутри JSON.
+        while let Some(start) = before.strip_suffix('m').and_then(|rest| rest.trim_end_matches(|c: char| c.is_ascii_digit() || c == ';').strip_suffix("\\u001b[")) {
+            before = start;
+        }
+        if ["--> ", "::: ", r#""file_name":""#, "couldn't read `"].iter().any(|word| before.ends_with(word)) {
+            text += &line[done..at];
+            text += place;
+            done = at + 1;
+        }
+    }
+    text + &line[done..]
+}
+
 fn line_is_metadata(line: Option<&String>) -> bool {
     line.is_some_and(|line| line.contains(r#""emit":"metadata""#))
 }
@@ -600,6 +629,9 @@ fn line_is_metadata(line: Option<&String>) -> bool {
 fn attempt(call: &Call, incremental: bool, interface: &Path) -> (i32, Lines) {
     let mut lines = Lines::default();
     let mut command = call.command(incremental);
+    if call.macros() {
+        observe::compiler(&mut command, call.unit());
+    }
     let child = command.env("SFAH_INTERFACE", interface).stdin(Stdio::null()).stderr(Stdio::piped()).spawn();
     let mut child = match child {
         Ok(child) => child,
@@ -664,6 +696,10 @@ fn fill(call: &Call, now: &mut Record, lines: &Lines, started: SystemTime, inter
             now.files.insert(path, record::hash_file(&file).map_err(fail)?);
         }
     }
+    if call.macros() && observe::is_on() {
+        let declared = |path: &str| now.files.contains_key(&record::here(path, &call.place));
+        now.observed = observe::finish_compiler(call.unit(), &call.place, &declared)?;
+    }
     if now.files.is_empty() || call.package().as_ref() != Some(&now.package) {
         return Err("файлы пакета изменились".into());
     }
@@ -718,4 +754,17 @@ fn unhex(text: &str) -> Option<[u8; 16]> {
         *byte = u8::from_str_radix(text.get(2 * i..2 * i + 2)?, 16).ok()?;
     }
     Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unmapped;
+
+    #[test]
+    fn only_places_in_messages_get_the_whole_path() {
+        assert_eq!(unmapped(r#"{"file_name":"./target/a.rs"}"#, "/w"), r#"{"file_name":"/w/target/a.rs"}"#);
+        assert_eq!(unmapped(r"\u001b[1m\u001b[94m--> \u001b[0m./target/a.rs:1", "/w"), r"\u001b[1m\u001b[94m--> \u001b[0m/w/target/a.rs:1");
+        let source = r#"--> a/src/lib.rs:1\n1 | include_str!(\"./note.txt\")"#;
+        assert_eq!(unmapped(source, "/w"), source);
+    }
 }

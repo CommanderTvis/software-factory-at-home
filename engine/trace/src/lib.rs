@@ -3,7 +3,7 @@
 //! сказано в её файле.
 //!
 //! У каждого процесса свой файл. Запись: буква и путь, в конце нулевой байт. Буквы: `r` прочитан, `w` записан, `s` спросили, есть ли он,
-//! `d` перечислен, `u` удалён, `x` запущен, `n` сеть, `g` программе нужны только коммиты и метки, `!` программа, за которой проследить нельзя,
+//! `d` перечислен, `u` удалён, `x` запущен, `e` спросили переменную окружения (только с feature rust), `n` сеть, `g` программе нужны только коммиты и метки, `!` программа, за которой проследить нельзя,
 //! `t` сведения о самом процессе: `node` — узел MSBuild, `as имя, с которым запущен`, `parent номер`, `script текст` — команда задачи Exec, `clock` — спрашивал время.
 //! Памяти из кучи здесь просить нельзя: malloc бывает у программы свой, и jemalloc ещё до готовности сам вызывает readlink. Такой вызов вошёл
 //! бы в него второй раз и ждал бы вечно. Поэтому строки собираются на стеке.
@@ -18,6 +18,8 @@
 use std::ffi::{CStr, c_char, c_int};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 
+#[cfg(all(feature = "rust", target_os = "linux"))]
+mod rust;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 mod system;
@@ -285,6 +287,12 @@ fn log() -> c_int {
         return -2;
     }
     let directory = unsafe { libc::getenv(c"SFAH_TRACE_DIR".as_ptr()) };
+    #[cfg(all(feature = "rust", target_os = "linux"))]
+    let directory = if directory.is_null() {
+        rust::build_script()
+    } else {
+        directory
+    };
     let opened = if directory.is_null() {
         -2
     } else {

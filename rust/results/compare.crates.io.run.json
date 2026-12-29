@@ -1,0 +1,133 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-29T12:35Z",
+      "command": "mise run rust:compare -- --subject crates.io --setup stock --resume",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/corgi-settings": "a049ab38b30cdcc94ddeee78d09892ad7240bbfb",
+        "rust/subjects.json": "43950ef78c0aa8b6e3bcd0efe21e10ff42a08116",
+        "rust/driver": "fa8b8c4b62dc1c369eb158e40e49b20c41c310aa",
+        "rust/patches": "4008f2761ee5f2a7f66cd0085689245c7006e469",
+        "rust/build.cs": "c5d3f4e0b50930c077e8f8e70025256e95155acc"
+      },
+      "sources": {
+        "crates.io": "https://github.com/rust-lang/crates.io@3965bae7eec33dd062565b90869f30498bb57602",
+        "corgi": "https://github.com/zed-industries/corgi@d4c55274ee4ff809b04f86db11e0e75c0a754b70"
+      },
+      "program": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Comparison.cs": "6812167007779305c4461171ac6b730ff4d9b94e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Series.cs": "d830df2c99803a99e9261b42ab9849ef8f6a0173",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "memory_limit_gb": "14"
+    },
+    {
+      "date": "2026-12-29T13:56Z",
+      "command": "mise run rust:compare -- --subject crates.io --setup prototype --resume",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/corgi-settings": "a049ab38b30cdcc94ddeee78d09892ad7240bbfb",
+        "rust/subjects.json": "43950ef78c0aa8b6e3bcd0efe21e10ff42a08116",
+        "rust/driver": "fa8b8c4b62dc1c369eb158e40e49b20c41c310aa",
+        "rust/patches": "4008f2761ee5f2a7f66cd0085689245c7006e469",
+        "rust/build.cs": "c5d3f4e0b50930c077e8f8e70025256e95155acc"
+      },
+      "sources": {
+        "crates.io": "https://github.com/rust-lang/crates.io@3965bae7eec33dd062565b90869f30498bb57602",
+        "corgi": "https://github.com/zed-industries/corgi@d4c55274ee4ff809b04f86db11e0e75c0a754b70"
+      },
+      "program": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Comparison.cs": "6812167007779305c4461171ac6b730ff4d9b94e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Series.cs": "d830df2c99803a99e9261b42ab9849ef8f6a0173",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "memory_limit_gb": "14"
+    },
+    {
+      "date": "2026-12-29T14:09Z",
+      "command": "mise run rust:compare -- --subject crates.io --setup mbx-worktrees --resume",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/corgi-settings": "a049ab38b30cdcc94ddeee78d09892ad7240bbfb",
+        "rust/subjects.json": "43950ef78c0aa8b6e3bcd0efe21e10ff42a08116",
+        "rust/driver": "fa8b8c4b62dc1c369eb158e40e49b20c41c310aa",
+        "rust/patches": "4008f2761ee5f2a7f66cd0085689245c7006e469",
+        "rust/build.cs": "c5d3f4e0b50930c077e8f8e70025256e95155acc"
+      },
+      "sources": {
+        "crates.io": "https://github.com/rust-lang/crates.io@3965bae7eec33dd062565b90869f30498bb57602",
+        "corgi": "https://github.com/zed-industries/corgi@d4c55274ee4ff809b04f86db11e0e75c0a754b70"
+      },
+      "program": {
+        "rust/compare.cs": "86e0d2b2bf95fca8c20ba23b1d61eb8dacb0ee1d",
+        "rust/lib/Box.cs": "622ae5f888aabd37e8fbfef56176a11c44e70199",
+        "rust/lib/Comparison.cs": "6812167007779305c4461171ac6b730ff4d9b94e",
+        "rust/lib/Corgi.cs": "430f8b9934870779072b7ab8d3d26c5b610ee8c1",
+        "rust/lib/Mbx.cs": "b8e5974b88df2e560ba66454344208246c7f043e",
+        "rust/lib/Series.cs": "d830df2c99803a99e9261b42ab9849ef8f6a0173",
+        "rust/lib/Setups.cs": "012500cdd1689e014d2101f98c0b736bfd5d8cf0",
+        "rust/lib/Subjects.cs": "18d02ff38d2ba3eb2f937d9268ee51360968fcae",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "compare.crates.io.tsv": "b2187bc39ea644ad0a9b0a5e5ac0739fd64f43b64b12153b6fb6a258529d2fe9"
+  }
+}

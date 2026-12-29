@@ -7,6 +7,7 @@
 //! Правило одно: любое сомнение означает обычную компиляцию.
 mod compile;
 mod limit;
+mod observe;
 mod record;
 mod seed;
 mod store;
@@ -47,7 +48,13 @@ fn own_rustc() -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
-/// SFAH_RUST_OFF выключает части прототипа: driver — свой rustc и с ним ранний останов, seed — перенос target, store — хранилище. Нужна замеру и проверке.
+/// Папка этой программы: в ней лежит и наш rustc.
+fn own_folder() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
+}
+
+/// SFAH_RUST_OFF выключает части прототипа: driver — свой rustc и с ним ранний останов, seed — перенос target, store — хранилище,
+/// observe — слежку за build.rs и макросами. Нужна замеру и проверке.
 fn off(part: &str) -> bool {
     std::env::var("SFAH_RUST_OFF").is_ok_and(|parts| parts.split(',').any(|p| p == part))
 }

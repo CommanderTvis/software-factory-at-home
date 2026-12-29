@@ -1,11 +1,14 @@
 #!/usr/bin/env dotnet
 // Corgi рядом со стоком, прототипом и mbx: новый worktree, правка, правка и один тест, два worktree сразу. Linux x64 с cgroup, root.
 //
-//   mise run rust:compare                                           оба проекта, около двух часов
+//   mise run rust:compare                                           оба проекта, около часа
 //   mise run rust:compare -- --subject ruff --out /tmp/try          проба без паспорта
 //   mise run rust:compare -- --report                               rust/corgi.md по данным, с --check только сверка
-//   --setup corgi                                                   часть способов, тоже только с --out
 //   --resume                                                        продолжить оборванный замер
+//   --setup corgi --resume                                          по одному способу: каждый заход дописывает данные и паспорт
+//
+// Перед каждым способом нужно 25 ГБ свободного диска: хранилище Corgi для ruff занимает их почти целиком.
+// Corgi на Ubuntu нужен ещё пакет системы zstd. ruff для всех способов изменён: без jemalloc и без ruff_dev (rust/lib/Corgi.cs).
 #:property PublishAot=false
 #:include lib/Setups.cs
 #:include lib/Series.cs
@@ -15,6 +18,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+
+const int NeededGb = 25;
 
 return Host.Script(() =>
 {
@@ -31,34 +36,44 @@ return Host.Script(() =>
         return;
     }
     var trial = options["--out"] is not null;
-    if (!trial && options.All("--setup").Length > 0)
-        throw new Refusal("с --setup нужна --out: неполные данные не заменяют полные");
+    if (!trial && options.All("--setup").Length > 0 && !options.Has("--resume"))
+        throw new Refusal("с --setup нужны --resume или --out: неполные данные не заменяют полные");
     var target = Directory.CreateDirectory(options["--out"] ?? Host.At("rust/results")).FullName;
     var all = Subject.All();
     var subjects = options.All("--subject") is { Length: > 0 } some ? some.Select(name => all[name]).ToArray() : [.. all.Values];
+    var setups = options.All("--setup") is { Length: > 0 } only ? only : Comparison.Setups;
     var toolchain = Toolchain.Find();
-    Mbx.Install();
-    Corgi.Install(toolchain);
+    if (setups.Contains("mbx-worktrees"))
+        Mbx.Install();
+    if (setups.Contains("corgi"))
+        Corgi.Install(toolchain);
     foreach (var subject in subjects)
         subject.Prepare(toolchain);
     using var box = new Box();
     foreach (var subject in subjects)
     {
         var file = Path.Combine(target, $"compare.{subject.Name}.tsv");
-        var series = new Series(file, "setup\tstep\tn\tseconds\tcpu_s\tmemory_mb\tcodes\tdisk_mb", options.Has("--resume"), trial ? null : append => Provenance.Write([file], $"mise run rust:compare -- --subject {subject.Name}", [(subject.Name, $"{subject.Url}@{subject.Commit}"), ("corgi", $"{Corgi.Url}@{Corgi.Commit}")],
+        var command = $"mise run rust:compare -- --subject {subject.Name}{string.Concat(options.All("--setup").Select(name => $" --setup {name}"))}{(options.Has("--resume") ? " --resume" : "")}";
+        var series = new Series(file, "setup\tstep\tn\tseconds\tcpu_s\tmemory_mb\tcodes\tdisk_mb", options.Has("--resume"), trial ? null : append => Provenance.Write([file], command, [(subject.Name, $"{subject.Url}@{subject.Commit}"), ("corgi", $"{Corgi.Url}@{Corgi.Commit}")],
             [("rustc", Host.Output(toolchain.Rustc, "--version").Trim()), ("cargo", Host.Output(toolchain.Cargo, "--version").Trim()), ("memory_limit_gb", $"{Box.LimitGb}")], Comparison.Code, append));
-        foreach (var name in Comparison.Setups.Where(name => options.All("--setup") is var only && (only.Length == 0 || only.Contains(name)) && !series.Has(("setup", name))))
+        foreach (var name in Comparison.Setups.Where(name => setups.Contains(name) && !series.Has(("setup", name))))
         {
+            // Ничего от прежнего способа и проекта на диске не остаётся, и без запаса замер не начинается: полный диск портит его молча.
+            foreach (var worktree in all.Values.SelectMany(other => new[] { other.At(1), other.At(2) }))
+                Directories.Delete(Path.Combine(worktree, "target"));
+            Setups.ClearStore();
+            if (new DriveInfo(Subject.Work).AvailableFreeSpace is var free && free < NeededGb * (1L << 30))
+                throw new Refusal($"свободно {free >> 30} ГБ, а для замера нужно {NeededGb}");
             new Pass(box, toolchain, subject, new Setups(toolchain).Get(name), series).Measure();
             series.Commit();
         }
     }
 });
 
-/// <summary>Один способ на одном проекте. Правки повторяются: они дёшевы, а первая сборка — нет.</summary>
+/// <summary>Один способ на одном проекте, каждый случай по одному разу: на повторы не хватило времени.</summary>
 internal sealed class Pass(Box box, Toolchain toolchain, Subject subject, Setup setup, Series series)
 {
-    private const int Edits = 3;
+    private const int Edits = 1;
     private readonly Setups setups = new(toolchain);
     private readonly bool corgi = setup.Store == Store.Corgi;
     private int number;
@@ -105,8 +120,9 @@ internal sealed class Pass(Box box, Toolchain toolchain, Subject subject, Setup 
     private void Ready(int worktree)
     {
         Subject.Reset(subject.At(worktree));
+        Corgi.Common(subject, worktree, toolchain);
         if (corgi)
-            Corgi.Adapt(subject.At(worktree), toolchain);
+            Corgi.Adapt(subject, worktree, toolchain);
     }
 
     private void Warm()
@@ -134,6 +150,8 @@ internal sealed class Pass(Box box, Toolchain toolchain, Subject subject, Setup 
     private void Step(string step, int n, Command[] commands)
     {
         var result = box.Run(commands);
+        // Полный вывод последнего шага: в отказе виден только конец.
+        File.WriteAllText(Path.Combine(Subject.Work, "compare.log"), string.Join('\n', result.Output));
         if (result.Codes.Any(code => code != 0))
             throw new Refusal($"{subject.Name} {setup.Name} {step}: код {string.Join(',', result.Codes)}\n{string.Join('\n', result.Output.Select(text => text.Length > 6000 ? text[^6000..] : text))}");
         if (step.Contains("test", StringComparison.Ordinal) && !Regex.IsMatch(result.Output[0], @"1 passed|1 tests? in"))

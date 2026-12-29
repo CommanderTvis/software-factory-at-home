@@ -607,7 +607,7 @@ description = "Замерить cargo check и build во втором worktree 
 run = "dotnet run --file rust/measure.cs --"
 
 [tasks."rust:compare"]
-description = "Corgi рядом со стоком, прототипом и mbx (Linux с cgroup, root, около двух часов); -- --report пишет rust/corgi.md"
+description = "Corgi рядом со стоком, прототипом и mbx (Linux с cgroup, root, около часа); -- --report пишет rust/corgi.md"
 run = "dotnet run --file rust/compare.cs --"
 
 [tasks."rust:build"]

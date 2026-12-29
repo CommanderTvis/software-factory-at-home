@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 /// Меняется вместе со смыслом полей: старые записи тогда не читаются.
-const VERSION: &str = "2";
+const VERSION: &str = "3";
 /// Чем в записи заменена папка workspace.
 pub const HERE: &str = "\u{1}";
 /// Где в заголовке rmeta лежит хеш крейта: сигнатура, положение корня, положение нехешируемой части.
@@ -50,6 +50,8 @@ pub struct Record {
     /// Папка пакета, и учтено ли содержимое её файлов: оно важно, если крейт раскрывает процедурные макросы.
     pub manifest: String,
     pub macros: bool,
+    /// Что прочли макросы, не сказав компилятору: см. observe.rs.
+    pub observed: Vec<String>,
 }
 
 impl Record {
@@ -84,6 +86,7 @@ impl Record {
         lines.extend(self.sources.iter().map(|h| vec!["source".into(), h.clone()]));
         lines.extend(self.places.iter().map(|(p, n, h)| vec!["place in".into(), p.clone(), n.to_string(), h.clone()]));
         lines.extend(self.expansions.iter().map(|p| vec!["expansion".into(), p.clone()]));
+        lines.extend(self.observed.iter().map(|line| std::iter::once("observed").chain(line.split('\t')).map(String::from).collect()));
         if lines.iter().flatten().any(|field| field.contains(['\t', '\n'])) {
             return Err(std::io::Error::other("в записи табуляция или перевод строки"));
         }
@@ -122,6 +125,7 @@ impl Record {
                 ["source", hash] => record.sources.push(hash.into()),
                 ["place in", path, number, hash] => record.places.push((path.into(), number.parse().ok()?, hash.into())),
                 ["expansion", path] => record.expansions.push(path.into()),
+                ["observed", kind, name, state] => record.observed.push([kind, name, state].join("\t")),
                 ["package", value] => record.package = value.into(),
                 ["manifest", value] => record.manifest = value.into(),
                 ["macros", value] => record.macros = value != "false",

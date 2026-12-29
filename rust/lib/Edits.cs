@@ -23,7 +23,8 @@ internal sealed record Change(string File, string? From, string? To)
 /// <param name="FreshOnly">Сток в той же папке такую правку не замечает, поэтому она проверяется только в новом worktree.</param>
 /// <param name="Arguments">Дополнительные параметры cargo.</param>
 /// <param name="Flags">RUSTFLAGS.</param>
-internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false, bool FreshOnly = false, string[]? Arguments = null, string? Flags = null, string? Program = null)
+/// <param name="Variable">Имя и значение переменной окружения через знак равенства.</param>
+internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false, bool FreshOnly = false, string[]? Arguments = null, string? Flags = null, string? Program = null, string? Variable = null)
 {
     private const string Base = "base/src/lib.rs", Shapes = "base/src/shapes.rs", Middle = "middle/src/lib.rs", Inner = "middle/src/inner.rs";
 
@@ -71,6 +72,10 @@ internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false,
         new("module renamed", [new(Inner, "", null), new("middle/src/outer.rs", null, "pub fn hidden() -> u32 {\n    5\n}\n"), new(Middle, "mod inner;", "mod outer;"), new(Middle, "inner::hidden()", "outer::hidden()")]),
         new("file from include_str", [new("middle/note.txt", "a note", "another note")]),
         new("file read by a procedural macro", [new("macros/functions.txt", "alpha\nbeta", "alpha\nbetas")], FreshOnly: true),
+        new("file of another package read by a procedural macro", [new("place/word.txt", "red", "blue")], FreshOnly: true),
+        new("variable read by a procedural macro", [], FreshOnly: true, Variable: "MACRO_SUFFIX=other"),
+        new("file that build.rs did not declare", [new("place/limit.txt", "ten", "twenty")], FreshOnly: true),
+        new("variable that build.rs did not declare", [], FreshOnly: true, Variable: "TABLE_SUFFIX=other"),
         new("procedural macro", [new("derive/src/lib.rs", "name.len()", "name.len() + 1")]),
         new("procedural macro stops compiling its users", [new("derive/src/lib.rs", "pub fn {name}() -> u32", "pub fn {name}() -> u8"), new("derive/src/lib.rs", "name.len()", "name.len() + 300")]),
         // Программа без place: всё, что она берёт из других крейтов, в разных папках одинаково.
@@ -89,7 +94,8 @@ internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false,
 }
 
 /// <summary>Ошибки, нарочно внесённые в прототип: проверка обязана найти каждую.</summary>
-internal sealed record Bug(string Name, string File, string From, string To)
+/// <param name="Off">Часть прототипа, которая сама закрыла бы эту ошибку: без неё проверка смотрит именно на испорченное место.</param>
+internal sealed record Bug(string Name, string File, string From, string To, string? Off = null)
 {
     private const string Front = "driver/front/src/", Encoder = ".rustc/current/rustc_metadata/src/rmeta/encoder.rs";
 
@@ -103,8 +109,11 @@ internal sealed record Bug(string Name, string File, string From, string To)
         new("another result of a dependency is ignored in a build", Front + "compile.rs", ".find(|one| !old.crates.contains(one) || !now.crates.contains(one))", ".find(|one| one.0.is_empty())"),
         new("stored result is taken for other sources", Front + "compile.rs", "if !old.files_same(&call.place) {", "if old.files.is_empty() {"),
         new("old warnings are repeated after a change", Front + "compile.rs", "if !old.clean && (", "if !old.clean && call.name.is_empty() && ("),
-        new("files the compiler did not mention are ignored", Front + "record.rs", "Ok(hex(&all.finalize()))", "Ok(\"same\".into())"),
+        new("files the compiler did not mention are ignored", Front + "record.rs", "Ok(hex(&all.finalize()))", "Ok(\"same\".into())", Off: "observe"),
         new("macros from a changed crate are ignored", Front + "compile.rs", "if !places_same(&file, path, &old.places, &old.expansions) {", "if !places_same(&file, path, &old.places, &old.expansions) && path.is_empty() {"),
+        new("undeclared files are ignored", Front + "observe.rs", "_ => state(kind, name, place) == was,", "_ => true,"),
+        new("undeclared variables are ignored", Front + "observe.rs", "\"variable\" => value(std::env::var(name).ok(), place) == was,", "\"variable\" => true,"),
+        new("undeclared inputs of a macro are ignored when a target is copied", Front + "seed.rs", "observe::differs(record.observed", "observe::differs(record.observed[..0]"),
         new("positions seen by a const fn are not in the interface", Encoder, "self.exact_spans = may_observe_position(tcx, body);", "self.exact_spans = false;"),
         new("types held by a future are not in the interface", Encoder, "    let mut layout = layout.clone();\n", "    let mut layout = layout.clone();\n    layout.field_tys.truncate(0);\n"),
     ];

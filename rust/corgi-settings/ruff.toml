@@ -1,0 +1,7 @@
+# Дописывается в corgi.toml рабочей копии ruff: файлы кроме .rs, которые читает сборка.
+[extra-inputs]
+ruff_unicode_names2 = ["data/**"]
+ty_vendored = ["vendor/**", "ty_extensions/**"]
+ruff_annotate_snippets = ["examples/**"]
+ty_python_semantic = ["resources/**"]
+ruff_benchmark = ["resources/**"]

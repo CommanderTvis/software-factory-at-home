@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-// Собирает прототип в artifacts/rust: sfah-rust и rustc с хешем интерфейса.
+// Собирает прототип в artifacts/rust: sfah-rust, rustc с хешем интерфейса и библиотеку, которая следит за build.rs и макросами.
 //
 //   mise run rust:build
 //
@@ -34,5 +34,7 @@ return Host.Script(() =>
 
     var bin = Host.At("artifacts/rust/bin");
     Prototype.Build(toolchain, Host.At("rust/driver"), Host.At("artifacts/rust/target"), bin, "--locked");
+    if (OperatingSystem.IsLinux())
+        Prototype.Tracer(toolchain, Host.At("engine/trace"), Host.At("artifacts/rust/trace"), bin);
     Console.WriteLine($"готово: {bin}/sfah-rust");
 });

@@ -8,6 +8,7 @@
 #:property PublishAot=false
 #:include lib/Prototype.cs
 #:include lib/Edits.cs
+#:include lib/Messages.cs
 #:include ../scripts/lib/Options.cs
 
 using System.Diagnostics;
@@ -25,13 +26,14 @@ return Host.Script(() =>
     string[] commands = options.All("--command") is { Length: > 0 } some ? some : ["check", "build"];
 
     // Свои папки у каждой команды, поэтому обе идут сразу.
-    int Sweep(string bin, string name, bool quiet)
+    int Sweep(string bin, string name, bool quiet, string? off = null)
     {
         var failures = commands.AsParallel().Select(command =>
         {
             var world = options["--subject"] is { } subject
                 ? World.Real(toolchain, bin, Subject.All()[subject], Path.Combine(work, $"{subject}-{command}"), command)
                 : World.Fixture(toolchain, bin, Path.Combine(work, $"{name}-{command}"), command);
+            world.Off = off;
             return world.Sweep(quiet ? null : options["--only"], quiet);
         }).ToArray();
         return failures.Sum();
@@ -47,7 +49,7 @@ return Host.Script(() =>
     foreach (var bug in Bug.All.Where(b => options["--only"] is not { } only || b.Name.Contains(only, StringComparison.Ordinal)))
     {
         var bin = Plant(toolchain, bug, Path.Combine(work, "planted"));
-        if (Sweep(bin, "planted-fixture", quiet: true) is var found && found == 0)
+        if (Sweep(bin, "planted-fixture", quiet: true, bug.Off) is var found && found == 0)
             throw new Refusal($"сверка не заметила ошибку: {bug.Name}");
         Console.WriteLine($"найдена ошибка «{bug.Name}»");
     }
@@ -70,6 +72,8 @@ static string Plant(Toolchain toolchain, Bug bug, string directory)
         }
     var bin = Path.Combine(directory, "bin");
     Prototype.Build(toolchain, Path.Combine(directory, "driver"), Path.Combine(directory, "target"), bin, "-q", "--offline");
+    if (OperatingSystem.IsLinux())
+        File.Copy(Host.At("artifacts/rust/bin/libsfah_trace.so"), Path.Combine(bin, "libsfah_trace.so"), overwrite: true);
     return bin;
 }
 
@@ -86,6 +90,8 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
     private readonly string log = Path.Combine(root, "log");
     /// <summary>У настоящего проекта внешние зависимости стока сохраняются: заново собираются только крейты workspace.</summary>
     private string[]? members;
+    /// <summary>SFAH_RUST_OFF.</summary>
+    public string? Off { get; set; }
 
     public static World Fixture(Toolchain toolchain, string bin, string root, string command)
     {
@@ -275,8 +281,12 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
         };
         if (Environment.GetEnvironmentVariable("CARGO_HOME") is { Length: > 0 } cargoHome)
             environment["CARGO_HOME"] = cargoHome;
+        if (Off is not null)
+            environment["SFAH_RUST_OFF"] = Off;
         if (scenario.Flags is not null)
             environment["RUSTFLAGS"] = scenario.Flags;
+        if (scenario.Variable?.Split('=') is [var variable, var set])
+            environment[variable] = set;
         if (log is not null)
             environment["SFAH_RUST_LOG"] = log;
         // --keep-going: иначе от порядка крейтов зависело бы, какие сообщения успели появиться до остановки.
@@ -287,7 +297,7 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
         if (command == "build" && code == 0 && program is not null)
             foreach (var name in new[] { program, scenario.Program }.OfType<string>())
                 printed += Execute(Path.Combine(directory, "target", scenario.Arguments?.Contains("--release") == true ? "release" : "debug", name), [], directory, environment).Output;
-        string Same(string text) => text.Replace(directory, "$ROOT");
+        string Same(string text) => Messages.Unnamed(text.Replace(directory, "$ROOT"));
         return new(code, Same(string.Concat(messages)), Same(printed), errors);
     }
 
