@@ -48,6 +48,10 @@ internal static partial class Trees
     [GeneratedRegex(@"(?<=\.__(Wrapper|signature)_\w+_)\d+$")]
     private static partial Regex Wrapper();
 
+    /// <summary>Новый Guid в именах: его придумывают генераторы, например у YamlDotNet, и каждая стоковая сборка даёт другой.</summary>
+    [GeneratedRegex(@"(?<![0-9a-fA-F])[0-9a-f]{32}(?![0-9a-fA-F])")]
+    private static partial Regex Unique();
+
     public static bool IsOutput(string relative) => relative.Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains("bin") || parts.Contains("obj") || parts.Contains("plugins") || parts.Contains("Plugins"));
 
     public static Dictionary<string, string> Read(string root)
@@ -124,7 +128,7 @@ internal static partial class Trees
         var names = reader.TypeDefinitions.Select(handle => reader.GetTypeDefinition(handle))
             // CsWinRT оставляет один класс из одинаковых, и какой именно, решает порядок хешей в процессе.
             .Where(type => !reader.GetString(type.Namespace).EndsWith("VtableClasses", StringComparison.Ordinal)).SelectMany(type => type.GetMethods().Select(method => reader.GetString(reader.GetMethodDefinition(method).Name))
-            .Concat(type.GetFields().Select(field => reader.GetString(reader.GetFieldDefinition(field).Name))).Select(member => Wrapper().Replace(reader.GetString(type.Name) + "." + member, "")))
+            .Concat(type.GetFields().Select(field => reader.GetString(reader.GetFieldDefinition(field).Name))).Select(member => Unique().Replace(Wrapper().Replace(reader.GetString(type.Name) + "." + member, ""), "*")))
             .Concat(reader.AssemblyReferences.Select(handle => reader.GetAssemblyReference(handle)).Select(reference => $"{reader.GetString(reference.Name)} {reference.Version}"));
         // Имена с угловой скобкой придумывает компилятор, и в них стоят номера.
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', names.Where(name => !name.Contains('<')).Order(StringComparer.Ordinal)))));

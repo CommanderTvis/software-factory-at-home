@@ -11,10 +11,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
 
 /// Меняется вместе со смыслом ключа или сохранённого графа.
-const FORMAT: &str = "2";
+const FORMAT: &str = "3";
 const THREADS: usize = 4;
 /// Файл крупнее этого не бывает строкой, которую читает `ReadAllText` в условии проекта.
 const READABLE: u64 = 64 * 1024;
+/// А крупнее этого не бывает импортируемым файлом MSBuild.
+const IMPORTED: u64 = 1024 * 1024;
 
 /// Версия, записанная в проекте числом, а не выражением: только такую можно заменить в готовом графе.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +65,8 @@ fn is_project_file(name: &str) -> bool {
     }
     matches!(
         extension.as_str(),
-        "tasks" | "sln" | "slnx" | "slnf" | "projitems" | "rsp"
+        // `App.csproj.user` и профиль публикации SDK импортирует сам.
+        "tasks" | "sln" | "slnx" | "slnf" | "projitems" | "rsp" | "user" | "pubxml"
     ) || ["global.json", "nuget.config", "packages.config"]
         .iter()
         .any(|it| eq_ignore_case(name, it))
@@ -222,6 +225,87 @@ fn probes(text: &str, found: &mut HashSet<String>) {
             found.insert(last.to_ascii_lowercase());
         }
     }
+}
+
+/// Текст без комментариев XML.
+fn uncommented(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, tail)) = rest.split_once("<!--") {
+        kept.push_str(before);
+        rest = tail.split_once("-->").map_or("", |(_, it)| it);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+/// Имена файлов из путей `Import` и из значений свойств: такой файл MSBuild может прочесть с любым расширением.
+/// Имя с точкой в начале — конец имени, начало которого вычисляется.
+fn mentioned(text: &str, found: &mut HashSet<String>) {
+    let text = uncommented(text);
+    let mut add = |value: &str| {
+        let is_word = |it: char| it.is_alphanumeric() || matches!(it, '_' | '-' | '.');
+        for word in value.split(|it| !is_word(it)) {
+            let end = word.rsplit_once('.').map_or("", |(_, it)| it);
+            // Версии не имена: в расширении есть буква.
+            if end.contains(char::is_alphabetic) {
+                found.insert(word.to_ascii_lowercase());
+            }
+        }
+    };
+    let mut from = 0;
+    while let Some(at) = text[from..].find('<').map(|at| at + from) {
+        let Some(end) = closing(&text[at..]).map(|end| at + end) else {
+            break;
+        };
+        let tag = &text[at..end];
+        if tag.starts_with("<Import")
+            && let Some((_, path)) = attribute(tag, "Project")
+        {
+            add(path);
+        }
+        let next = text[end..].find('<').map_or(text.len(), |it| it + end);
+        add(&text[end..next]);
+        from = end;
+    }
+}
+
+/// Файлы вне дерева, которые проект импортирует по прямо записанному пути.
+fn climbing(text: &str, folder: &Path, root: &Path) -> Vec<PathBuf> {
+    let text = uncommented(text);
+    let mut found = Vec::new();
+    for (at, open) in text.match_indices("<Import") {
+        let rest = &text[at + open.len()..];
+        let tag = &rest[..closing(rest).unwrap_or(0)];
+        let Some((_, path)) = attribute(tag, "Project") else {
+            continue;
+        };
+        const HERE: &str = "$(MSBuildThisFileDirectory)";
+        let path = match path.get(..HERE.len()) {
+            Some(start) if eq_ignore_case(start, HERE) => &path[HERE.len()..],
+            _ => path,
+        };
+        if path.contains(['$', '*', '?', '%']) || attribute(tag, "Sdk").is_some() {
+            continue;
+        }
+        let mut full = folder.to_path_buf();
+        for part in path.split(['/', '\\']) {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    full.pop();
+                }
+                part => full.push(part),
+            }
+        }
+        if path.starts_with('/') {
+            full = PathBuf::from(path);
+        }
+        if !full.starts_with(root) {
+            found.push(full);
+        }
+    }
+    found
 }
 
 /// Одна ссылка на пакет в тексте проекта.
@@ -502,9 +586,11 @@ fn environment(names: &HashSet<String>) -> BTreeMap<String, String> {
 }
 
 impl Inputs {
-    /// `home` — папка кеша, `properties` — свойства командной строки.
+    /// `home` — папка кеша, `properties` — свойства командной строки, `cwd` — откуда вызвали: относительно этой папки
+    /// MSBuild раскрывает часть путей, и от неё зависит, где он заменит `\\` на `/`.
     pub fn collect(
         entry: &Path,
+        cwd: &Path,
         properties: &[String],
         sdk: &Sdk,
         home: &Path,
@@ -524,6 +610,8 @@ impl Inputs {
         let texts = load(&projects)?;
         let mut used = sdk_names(sdk, home)?;
         let mut probed = HashSet::new();
+        let mut named = HashSet::new();
+        let mut imported = BTreeSet::new();
         let mut volatile = None;
         let mut reads_files = false;
         let mut sees_git = false;
@@ -539,6 +627,7 @@ impl Inputs {
         };
         both(FORMAT);
         both(&entry.strip_prefix(&root).unwrap_or(entry).to_string_lossy());
+        both(&cwd.to_string_lossy().replace(&mark, "\u{1}"));
         properties.iter().for_each(|it| both(it));
         installed(sdk).iter().for_each(|it| both(it));
         for (file, bytes) in projects.iter().zip(&texts) {
@@ -547,6 +636,9 @@ impl Inputs {
             let text = String::from_utf8_lossy(bytes);
             names(&text, &mut used);
             probes(&text, &mut probed);
+            mentioned(&text, &mut named);
+            let path = root.join(&file.path);
+            imported.extend(climbing(&text, path.parent().unwrap_or(&root), &root));
             has_own_sources |= super::ahead::is_own(&text);
             if eq_ignore_case(name(&file.path), "nuget.config") {
                 configs.push(root.join(&file.path));
@@ -637,6 +729,40 @@ impl Inputs {
                 both(&bytes);
             }
         }
+        // Проект может импортировать файл с любым именем, а не только `*.props` и `*.targets`.
+        let is_named = |name: &str| {
+            let name = name.to_ascii_lowercase();
+            let ends = name.match_indices('.').map(|(at, _)| &name[at..]);
+            name != ".git"
+                && (named.contains(&name) || ends.into_iter().any(|it| named.contains(it)))
+        };
+        let others = others.iter().copied();
+        let known: Vec<&Found> = others
+            .filter(|it| !it.is_folder && is_named(name(&it.path)))
+            .collect();
+        for file in &known {
+            both(file.path.as_bytes());
+        }
+        let is_text = |it: &&Found| {
+            let size = std::fs::metadata(root.join(&it.path)).map(|it| it.len());
+            !is_code(name(&it.path)) && size.is_ok_and(|it| it <= IMPORTED)
+        };
+        let known: Vec<&Found> = known.into_iter().filter(is_text).collect();
+        for (file, bytes) in known.iter().zip(load(&known)?) {
+            both(file.path.as_bytes());
+            both(&bytes);
+        }
+        for path in imported {
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            if String::from_utf8_lossy(&bytes).contains("<Import") {
+                let path = path.display();
+                volatile = Some(format!(
+                    "{path}: outside the repository, imports other files"
+                ));
+            }
+            both(path.to_string_lossy().as_bytes());
+            both(&bytes);
+        }
         for path in outside(&root) {
             both(path.to_string_lossy().as_bytes());
             let bytes = std::fs::read(&path).unwrap_or_default();
@@ -710,6 +836,86 @@ mod tests {
             .collect();
         odd.sort_unstable();
         assert_eq!(odd, ["C", "D", "E"]);
+    }
+
+    #[test]
+    fn any_file_a_project_can_import_is_named() {
+        let text = r#"<!-- <Import Project="old.xml"/> --><Import Project="eng\\common.msbuild" />
+            <Version>1.2.3</Version><Shared Condition="'$(A)' == 'no.txt'">$(Root)/versions.xml</Shared>
+            <None Include="Readme.txt" /><Import Project="$(Name).include" />"#;
+        let mut found = HashSet::new();
+        mentioned(text, &mut found);
+        let expected = ["common.msbuild", "versions.xml", ".include"].map(str::to_string);
+        assert_eq!(found, HashSet::from(expected));
+    }
+
+    /// Дерево с одним проектом. Ключ обязан меняться от всего, что меняет вычисление.
+    struct Tree {
+        folder: tempfile::TempDir,
+    }
+
+    impl Tree {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let tree = Self { folder };
+            tree.write("up/tree/.git", "gitdir: elsewhere");
+            tree.write("up/tree/A/A.csproj", "<Project><Import Project=\"..\\eng\\a.xml\" /><Import Project=\"../../shared.props\" /><X Condition=\"Exists('local.flag')\">$(SFAH_TEST_TREE)</X></Project>");
+            tree.write("up/tree/eng/a.xml", "<Project />");
+            tree
+        }
+
+        fn write(&self, path: &str, text: &str) {
+            let path = self.folder.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+
+        fn inputs(&self, cwd: &str) -> Inputs {
+            let root = self.folder.path();
+            let sdk = Sdk {
+                version: "11.0.100".to_string(),
+                dotnet: root.join("dotnet/dotnet"),
+            };
+            let at = root.join("up/tree");
+            let entry = at.join("A/A.csproj");
+            Inputs::collect(&entry, &at.join(cwd), &[], &sdk, &root.join("home")).unwrap()
+        }
+    }
+
+    #[test]
+    fn everything_that_changes_the_evaluation_changes_the_key() {
+        let tree = Tree::new();
+        let first = tree.inputs("").key;
+        assert_eq!(tree.inputs("").key, first);
+        assert_ne!(tree.inputs("A").key, first, "папка вызова");
+        let mut seen = HashSet::from([first]);
+        for (path, text) in [("up/tree/A/Program.cs", ""), ("up/tree/A/notes.txt", "")] {
+            tree.write(path, text);
+            assert!(seen.contains(&tree.inputs("").key), "{path}");
+        }
+        for (path, text) in [
+            ("up/tree/eng/a.xml", "<Project><!-- другой --></Project>"),
+            ("up/shared.props", "<Project />"),
+            ("up/Directory.Build.props", "<Project />"),
+            ("up/tree/Directory.Build.props", "<Project />"),
+            ("up/tree/A/A.csproj.user", "<Project />"),
+            ("up/tree/A/local.flag", ""),
+            ("up/tree/B/B.csproj", "<Project />"),
+        ] {
+            tree.write(path, text);
+            assert!(seen.insert(tree.inputs("").key), "{path}");
+        }
+        // SAFETY: имя читает только этот тест.
+        unsafe { std::env::set_var("SFAH_TEST_TREE", "1") };
+        let changed = tree.inputs("").key;
+        unsafe { std::env::remove_var("SFAH_TEST_TREE") };
+        assert!(seen.insert(changed), "переменная окружения");
+        assert!(tree.inputs("").volatile.is_none());
+        tree.write(
+            "up/shared.props",
+            "<Project><Import Project=\"x\"/></Project>",
+        );
+        assert!(tree.inputs("").volatile.is_some());
     }
 
     #[test]

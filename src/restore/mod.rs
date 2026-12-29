@@ -322,7 +322,8 @@ pub fn restore(request: &Request) -> Result<Report, String> {
             sdk.version
         ));
     }
-    let inputs = inputs::Inputs::collect(request.entry, request.properties, &sdk, &home)?;
+    let inputs =
+        inputs::Inputs::collect(request.entry, request.cwd, request.properties, &sdk, &home)?;
     times.add("inputs", &mut start);
     let state = state::State::at(&home, request.entry, request.properties);
     if !request.is_forced

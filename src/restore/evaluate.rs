@@ -77,6 +77,14 @@ impl Stored {
         self.needs.lines().all(|path| Path::new(path).is_dir())
     }
 
+    /// Проект вне дерева: его файлов в ключе нет, и запоминать такой граф нельзя.
+    fn outside(&self) -> Result<Option<String>, String> {
+        let graph = Value::parse(&self.spec)?;
+        let projects = graph.get("projects").map(Value::entries);
+        let mut names = projects.into_iter().flatten().map(|(name, _)| &**name);
+        Ok(names.find(|it| !it.starts_with(MARK)).map(str::to_string))
+    }
+
     fn placed(self, root: &str, source: Source) -> Evaluated {
         Evaluated {
             spec: self.spec.replace(MARK, &escaped(root)),
@@ -260,6 +268,10 @@ impl Evaluator<'_> {
             return Ok(known);
         }
         let stored = self.run(inputs, &root)?;
+        if let Some(project) = stored.outside()? {
+            eprintln!("sfah: the project graph is not cached: {project} is outside the repository");
+            return Ok(stored.placed(&root, Source::Evaluated));
+        }
         stored.write(&path)?;
         self.remember(inputs, &shape)?;
         self.trim();
@@ -357,6 +369,8 @@ impl Evaluator<'_> {
             .arg(format!("-p:MSBuildRestoreSessionId={}", inputs.key))
             // Не свойством командной строки: оно пересилило бы проекты, которые целей NuGet не подключают.
             .env("NuGetRestoreTargets", &targets)
+            // Процесс живёт секунды: сбор профиля для повторной компиляции в нём не окупается и занимает треть времени.
+            .env("DOTNET_TieredPGO", "0")
             .current_dir(self.cwd)
             .stdin(Stdio::null())
             .stderr(Stdio::inherit());
