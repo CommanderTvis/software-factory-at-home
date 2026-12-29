@@ -113,6 +113,7 @@ internal static class Page
             "IL to executable" is the ILC step and the link step of the publish. The rest of a publish is MSBuild and the C# compiler, which this work does not touch. Stock files keep their debug data in a separate `.dbg` file; the direct compiler writes none.
 
             """));
+        Phases(text);
         Edits(text);
         text.Append(Text($"""
 
@@ -143,11 +144,44 @@ internal static class Page
 
             ## How to repeat
 
-            `mise run direct:measure` repeats the build times, `mise run direct:measure-edits` the edits, `mise run direct:bench -- --save --label direct` the speed of the code and `mise run direct:check -- --all --save` the comparison. `mise run direct:report -- --check` checks this page against the data. Linux x64 and clang are needed, clang only for stock. How the compiler works and how to use it is in [direct/README.md](../direct/README.md).
+            `mise run direct:measure` repeats the build times, `mise run direct:measure-edits` the edits, `mise run direct:measure-phases` the phases, `mise run direct:bench -- --save --label direct` the speed of the code and `mise run direct:check -- --all --save` the comparison. `mise run direct:report -- --check` checks this page against the data. Linux x64 and clang are needed, clang only for stock. How the compiler works and how to use it is in [direct/README.md](../direct/README.md).
 
             """));
         return text.ToString();
     }
+
+    // Где кончается время одной сборки. Без данных документ об этом молчит.
+    private static void Phases(StringBuilder text)
+    {
+        if (!Table.Exists("phases") || !Table.Exists("profile"))
+            return;
+        Table phases = new("phases"), profile = new("profile");
+        text.Append(Text($"""
+
+            ## Where the time goes
+
+            One run of the compiler, phase after phase. Each cell is the time on the clock and the number of cores that were busy.
+
+            | Program | Runs | Start | Scan of the whole program | Between | Compile | Order of the output | Link | Finish | Total |
+            |---|---|---|---|---|---|---|---|---|---|
+
+            """));
+        List<string> notes = [];
+        foreach (var (name, title) in Subjects.Where(s => phases.Where(("subject", s.Name)).Length > 0))
+        {
+            var runs = phases.Where(("subject", name)).GroupBy(row => row["run"]).ToArray();
+            double Phase(string phase, string column) => phases.Median(row => Table.Number(row, column), ("subject", name), ("phase", phase));
+            double Total(string column) => runs.Select(run => run.Sum(row => Table.Number(row, column))).Order().ElementAt(runs.Length / 2);
+            string Cell(double wall, double cpu) => Text($"{Short(wall)}, {cpu / Math.Max(wall, 1e-9):0.0}");
+            string[] cells = [.. ((string[])["start", "scan", "prepare", "compile", "order", "link", "finish"]).Select(phase => Cell(Phase(phase, "wall_s"), Phase(phase, "cpu_s"))), Cell(Total("wall_s"), Total("cpu_s"))];
+            text.Append($"| {title} | {runs.Length} | {string.Join(" | ", cells)} |\n");
+            var functions = profile.Where(("subject", name), ("kind", "function"));
+            notes.Add(Text($"{title}: {Seconds(Total("cpu_s"))} of processor time, so {Seconds(Total("cpu_s") / 4)} on 4 cores that never wait. By part: {string.Join(", ", profile.Where(("subject", name), ("kind", "part")).Select(row => $"{row["name"]} {Percent(Table.Number(row, "share"))}"))}. The hottest single function, `{functions[0]["name"]}`, takes {Percent(Table.Number(functions[0], "share"))}, the first {functions.Length} together {Percent(functions.Sum(row => Table.Number(row, "share")))}."));
+        }
+        text.Append($"\n{string.Join("\n\n", notes)}\n");
+    }
+
+    private static string Short(double s) => s.ToString("0.00", CultureInfo.InvariantCulture) + " s";
 
     // Постоянный процесс: правка против полной сборки тем же компилятором.
     private static void Edits(StringBuilder text)

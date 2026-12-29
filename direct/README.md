@@ -25,6 +25,8 @@ What the direct link cannot do is refused with the reason: shared and static lib
 
 `SFAH_DIRECT_SYMBOLS=1` adds function names for perf and gdb, `SFAH_DIRECT_TIMES=1` prints the time of each step, `SFAH_DIRECT_LINK_CACHE` is the folder of the prepared native part, or `off`.
 
+`mise run direct:measure-phases` shows where a build spends its time: every phase with the cores it kept busy, and a perf profile by part of the compiler. `-- --busy --runs 1` prints it without storing anything.
+
 `dotnet run --file direct/tests/link.cs` builds one program with both compilers and compares output, errors and exit codes. It also checks that the result does not depend on the number of threads or the state of the cache, and that refusals leave no file.
 
 ### Known difference: line numbers in stack traces

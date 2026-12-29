@@ -334,6 +334,11 @@ description = "Время от IL до программы: прямой комп
 env = { MSBUILDDISABLENODEREUSE = "1" }
 run = "dotnet run --file direct/measure.cs --"
 
+[tasks."direct:measure-phases"]
+description = "На что прямой компилятор тратит время: фазы, занятые ядра, профиль perf в direct/results: -- [--runs 7] [--subject имя] [--busy]"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file direct/measure-phases.cs --"
+
 [tasks."direct:edit"]
 description = "Правки при компиляторе в памяти против чистой сборки: -- [--part 1/2] [--lines] [--planted]"
 run = "dotnet run --file direct/tests/edit.cs --"

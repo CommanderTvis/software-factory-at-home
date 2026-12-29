@@ -1,0 +1,83 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+index e2c002c09d4a14098f95438751649317d690fe2c..07b3047a6f51c13a4644235ee9b93897284934a3 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.DependencyAnalysisFramework/PhaseTimes.cs
+@@ -18,7 +18,12 @@ private sealed class Cell { public long Ticks, Count; }
+         public static string Stage = "scan";
+ 
+         /// <summary>Постоянный компилятор: новая сборка в том же процессе.</summary>
+-        public static void Reset() => s_cells.Clear();
++        public static void Reset()
++        {
++            s_cells.Clear();
++            s_wall = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
++            s_cpu = Cpu().TotalSeconds;
++        }
+ 
+         public static long Start() => Enabled || s_nodes != null ? Stopwatch.GetTimestamp() : 0;
+ 
+@@ -43,6 +48,20 @@ public static void StopCpu(string name, TimeSpan start)
+                 Add(name, (long)((Cpu() - start).TotalSeconds * Stopwatch.Frequency), 1);
+         }
+ 
++        // Конец прошлой фазы: часы и процессорное время всех потоков от начала процесса.
++        private static double s_wall, s_cpu;
++
++        /// <summary>Кончилась одна из фаз, на которые делится вся работа процесса: в ней прошло всё, что после конца предыдущей.</summary>
++        public static void Phase(string name)
++        {
++            if (!Enabled)
++                return;
++            double wall = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds, cpu = Cpu().TotalSeconds;
++            Add("phase." + name, (long)((wall - s_wall) * Stopwatch.Frequency), 1);
++            Add("phase." + name + ".cpu", (long)((cpu - s_cpu) * Stopwatch.Frequency), 1);
++            (s_wall, s_cpu) = (wall, cpu);
++        }
++
+         private static void Add(string name, long ticks, long count)
+         {
+             Cell cell = s_cells.GetOrAdd(name, _ => new Cell());
+@@ -72,6 +91,7 @@ public static void Write()
+             Nodes?.Dispose();
+             if (!Enabled)
+                 return;
++            Phase("finish");
+             Add("peak.mb", 0, PeakMegabytes());
+             Add("gc.gen0", 0, GC.CollectionCount(0));
+             Add("gc.gen1", 0, GC.CollectionCount(1));
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index 3c15138f0bcec2ec5d6b8c1774b5acefc40f0ef3..241b72e60d5ac92dfb3088f70058b61fa00b72b8 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -139,9 +139,11 @@ public override void WriteOutput(string outputFile, ObjectDumper dumper)
+                 options |= ObjectWritingOptions.ControlFlowGuard;
+ 
+             long start = PhaseTimes.Start();
++            PhaseTimes.Phase("order");
+             if (DirectLink.DirectLink.TryEmit(outputFile, nodes, NodeFactory, options, dumper, _logger))
+             {
+                 PhaseTimes.Stop("link", start);
++                PhaseTimes.Phase("link");
+                 return;
+             }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index 52b7f3ebfb25c8b2b37a0eee10fff71915b1531a..6c5bc3f0205148348c731c168413436312c5bcda 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -505,6 +505,7 @@ public int Run()
+             DirectLink.DirectLink.Start(Get(_command.ExportsFile));
+ 
+             int parallelism = Get(_command.Parallelism);
++            PhaseTimes.Phase("start");
+             long scanStart = PhaseTimes.Start();
+             if (useScanner)
+             {
+@@ -513,6 +514,7 @@ public int Run()
+                 RunScanner();
+             }
+             PhaseTimes.Stop("scan", scanStart);
++            PhaseTimes.Phase("scan");
+             PhaseTimes.Stage = "compile";
+ 
+             [MethodImpl(MethodImplOptions.NoInlining)]

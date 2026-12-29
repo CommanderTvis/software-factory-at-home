@@ -153,6 +153,9 @@ namespace ILCompiler.DependencyAnalysisFramework
             if (!_final.IsDefault)
                 return;
 
+            bool compiling = PhaseTimes.Stage == "compile";
+            if (compiling)
+                PhaseTimes.Phase("prepare");
             long start = PhaseTimes.Start();
             TimeSpan cpu = PhaseTimes.Cpu();
             long contentions = Monitor.LockContentionCount;
@@ -205,6 +208,8 @@ namespace ILCompiler.DependencyAnalysisFramework
             }
             ParallelGraph.EndMarking();
             _failure?.Throw();
+            if (compiling)
+                PhaseTimes.Phase("compile");
             PhaseTimes.Stop(PhaseTimes.Stage + ".mark", start);
             PhaseTimes.StopCpu(PhaseTimes.Stage + ".mark.cpu", cpu);
             PhaseTimes.Count(PhaseTimes.Stage + ".contentions", Monitor.LockContentionCount - contentions);
