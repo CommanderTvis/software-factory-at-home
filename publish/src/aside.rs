@@ -63,7 +63,8 @@ impl Aside {
         for path in files {
             let name = path.strip_prefix(&self.folder).map_err(io::Error::other)?;
             let is_stale = || {
-                ours.get(name.to_string_lossy().as_ref())
+                // Имена в `ours` всегда через прямую черту, а на Windows путь приходит с обратной.
+                ours.get(&name.to_string_lossy().replace('\\', "/"))
                     .is_some_and(|hash| hash_file(&path).is_ok_and(|found| hex(&found) == *hash))
             };
             if fs::symlink_metadata(self.output.join(name)).is_err() && !is_stale() {

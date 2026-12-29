@@ -204,6 +204,7 @@ pub fn endpoint(home: &Path, name: &str) -> io::Result<String> {
 
 /// Начало адреса, к которому процесс сам допишет свой номер и `.sock`. Место для самого длинного номера учтено заранее:
 /// иначе сокет не открывался, и движок Gradle молча не включался.
+#[cfg_attr(windows, allow(dead_code))]
 pub fn endpoint_of_process(home: &Path, name: &str) -> io::Result<String> {
     let number = u32::MAX.to_string();
     let endpoint = endpoint(home, &format!("{name}{number}"))?;
