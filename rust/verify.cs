@@ -210,6 +210,13 @@ internal sealed class World(Toolchain toolchain, string bin, string root, string
             Compare($"{scenario.Name}, та же папка", expected, Prototype(edited, scenario, log));
             Compare($"{scenario.Name}, новый worktree", expected, beside.Result);
             var steps = File.Exists(log) ? File.ReadAllLines(log) : [];
+            // Повтор прячет сбой: ответ верный, но время ушло, а рядом могла идти вторая компиляция того же крейта.
+            if (steps.Where(line => line.Contains("\tвнутренняя ошибка rustc, повтор")).ToArray() is { Length: > 0 } crashes)
+            {
+                wrong++;
+                if (!quiet)
+                    Console.WriteLine($"СБОЙ RUSTC\t{command}, {scenario.Name}\n\t{string.Join("\n\t", crashes)}");
+            }
             if (scenario.Cut && command == "check" && !steps.Any(line => line is "middle\tпропущен" or "middle\tвзят из хранилища") && !quiet)
             {
                 wrong++;

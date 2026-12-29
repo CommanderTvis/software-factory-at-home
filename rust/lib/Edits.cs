@@ -78,6 +78,7 @@ internal sealed record Scenario(string Name, Change[] Changes, bool Cut = false,
         new("file that build.rs did not declare", [new("place/limit.txt", "ten", "twenty")], FreshOnly: true, Observed: true),
         new("variable that build.rs did not declare", [], FreshOnly: true, Observed: true, Variable: "TABLE_SUFFIX=other"),
         new("procedural macro", [new("derive/src/lib.rs", "name.len()", "name.len() + 1")]),
+        new("procedural macro described with a macro of another crate", [new("derive/src/lib.rs", "/// `const NAME: &str` with the name of the type.\n", "#[doc = concat!(\"The name\", \" of the type.\")]\n")]),
         new("procedural macro stops compiling its users", [new("derive/src/lib.rs", "pub fn {name}() -> u32", "pub fn {name}() -> u8"), new("derive/src/lib.rs", "name.len()", "name.len() + 300")]),
         // Программа без place: всё, что она берёт из других крейтов, в разных папках одинаково.
         new("macro writes the folder of a program", [new("derive/src/lib.rs", "/// One function for each", "#[proc_macro]\npub fn folder(_: TokenStream) -> TokenStream {\n    format!(\"{:?}\", std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()).parse().unwrap()\n}\n\n/// One function for each"),
@@ -115,6 +116,7 @@ internal sealed record Bug(string Name, string File, string From, string To, str
         new("undeclared files are ignored", Front + "observe.rs", "_ => state(kind, name, place) == was,", "_ => true,"),
         new("undeclared variables are ignored", Front + "observe.rs", "\"variable\" => value(std::env::var(name).ok(), place) == was,", "\"variable\" => true,"),
         new("undeclared inputs of a macro are ignored when a target is copied", Front + "seed.rs", "observe::differs(record.observed", "observe::differs(record.observed[..0]"),
+        new("the interface of a macro crate is asked for", Front + "compile.rs", ".filter(|_| check && !provider)", ".filter(|_| check && (!provider || !args.is_empty()))"),
         new("positions seen by a const fn are not in the interface", Encoder, "self.exact_spans = may_observe_position(tcx, body);", "self.exact_spans = false;"),
         new("types held by a future are not in the interface", Encoder, "    let mut layout = layout.clone();\n", "    let mut layout = layout.clone();\n    layout.field_tys.truncate(0);\n"),
     ];

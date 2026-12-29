@@ -73,6 +73,9 @@ impl<'a> Call<'a> {
         let emit = value(args, "--emit")?;
         let check = !emit.split(',').any(|kind| kind == "link") && emit.contains("metadata") && emit.contains("dep-info");
         let kinds = args.iter().enumerate().filter_map(|(i, arg)| if arg == "--crate-type" { args.get(i + 1).map(String::as_str) } else { arg.strip_prefix("--crate-type=") });
+        // Интерфейс крейта с макросами никому не нужен: его зависимые запускают готовую библиотеку. А rustc на его хеше падает,
+        // если в описании макроса встретился чужой макрос, как в #[doc = concat!(…)].
+        let provider = value(args, "--crate-type") == Some("proc-macro");
         let program = value(args, "--crate-type") == Some("bin") || args.iter().any(|arg| arg == "--test");
         Some(Call {
             links: !check && (program || kinds.flat_map(|kinds| kinds.split(',')).any(|kind| !["lib", "rlib"].contains(&kind))),
@@ -83,7 +86,7 @@ impl<'a> Call<'a> {
             name,
             out: Path::new(&place).join(value(args, "--out-dir")?),
             incremental: codegen(args, "incremental").map(PathBuf::from),
-            fine: std::env::var_os("SFAH_RUST_DRIVER").filter(|_| check).map(PathBuf::from),
+            fine: std::env::var_os("SFAH_RUST_DRIVER").filter(|_| check && !provider).map(PathBuf::from),
             place,
             check,
         })
@@ -495,7 +498,7 @@ fn compile(call: &Call, mut now: Record) -> ExitCode {
         lines.held.retain(|line| line.starts_with('{') && !about_itself(line));
     } else if code == ICE && !lines.sent {
         // Внутренняя ошибка rustc часто живёт в инкрементальном состоянии. Без него ответ даёт обычная компиляция с нуля.
-        log(format_args!("{}\tвнутренняя ошибка rustc, повтор без состояния", call.name));
+        log(format_args!("{}\tвнутренняя ошибка rustc, повтор без состояния: {}", call.name, lines.held.iter().find(|line| !line.starts_with('{') && !line.is_empty() && !line.contains("thread '")).map_or("", String::as_str)));
         forget(call);
         (code, lines) = attempt(call, false, &interface);
     }
@@ -572,12 +575,16 @@ fn produced(call: &Call, lines: &Lines) -> Vec<String> {
     names
 }
 
+/// Удаляет законченные сеансы крейта, с которых мог начать упавший rustc. Папка у проверки и сборки одного крейта бывает общая
+/// (библиотека с макросами), и в незаконченном сеансе сейчас может работать сосед. Свой такой rustc потом уберёт сам.
 fn forget(call: &Call) {
     let Some(state) = &call.incremental else { return };
     let start = format!("{}-", call.name);
-    for entry in fs::read_dir(state).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with(&start) {
-            let _ = fs::remove_dir_all(entry.path());
+    let folders = fs::read_dir(state).into_iter().flatten().flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with(&start));
+    for session in folders.filter_map(|folder| fs::read_dir(folder.path()).ok()).flatten().flatten() {
+        let name = session.file_name();
+        if !name.to_string_lossy().ends_with("-working") && !name.to_string_lossy().ends_with(".lock") {
+            let _ = fs::remove_dir_all(session.path());
         }
     }
 }
