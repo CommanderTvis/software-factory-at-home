@@ -38,6 +38,7 @@ public final class GradleFeature extends RecordedClasses {
         leaveOutFileSystems(access.getApplicationClassLoader());
         // После AppClassPathStartupHook системный загрузчик уже создан: регистрируем в его ServicesCatalog модули JDK (jdk.compiler и др.).
         RuntimeSupport.getRuntimeSupport().addStartupHook(new ServicesHook());
+        RuntimeSupport.getRuntimeSupport().addStartupHook(new Profile());
         // Этот загрузчик JVM создаёт по имени.
         RuntimeReflection.register(LauncherClassLoader.class);
         RuntimeReflection.register(LauncherClassLoader.class.getDeclaredConstructors());

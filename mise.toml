@@ -509,6 +509,10 @@ run = "dotnet run --file gradle/native/measure.cs --"
 description = "Полное попадание в кэш, предел 5 с: тот же worktree, удалённые результаты, другой worktree (часы): -- --project service"
 run = "dotnet run --file gradle/native/hits.cs --"
 
+[tasks."gradle:native:profile"]
+description = "Куда уходит время сборки в образе: интерпретатор, JIT, код образа, другие процессы, по jar (Linux, root, perf): -- --project java"
+run = ["cargo build --release", "dotnet run --file gradle/native/profile.cs --"]
+
 [tasks."gradle:native:split"]
 description = "Чьё время в холодной сборке: Gradle и компиляторы или код плагинов и скриптов, по профилю: -- --project service --setup image"
 run = "dotnet run --file gradle/native/split.cs --"

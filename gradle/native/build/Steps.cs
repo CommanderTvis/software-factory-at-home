@@ -199,8 +199,8 @@ internal static partial class Build
             // Старые версии компилятора Kotlin несут настройки JLine, а файлов, на которые те ссылаются, в перепакованном jar нет.
             "--exclude-config", @".*kotlin-compiler-embeddable.*\.jar", "META-INF/native-image/.*",
             .. symbols ? ["-H:-DeleteLocalSymbols", "-H:+PreserveFramePointer", "--enable-monitoring=heapdump"] : Array.Empty<string>(),
-            "--features=GradleFeature", "--initialize-at-build-time=HomeHook,ServicesHook",
-            .. Opens.Select(o => $"--add-opens={o}=ALL-UNNAMED"), "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+            "--features=GradleFeature", "--initialize-at-build-time=HomeHook,ServicesHook,Profile",
+            .. Opens.Select(o => $"--add-opens={o}=ALL-UNNAMED"), "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
         ]);
     }
 
@@ -405,13 +405,16 @@ internal static partial class Build
 
     private static readonly string[] Internals =
     [
-        "java.base/jdk.internal.module",
+        "java.base/jdk.internal.module", "java.base/jdk.internal.access", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.core.metaspace",
         "org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk.buildtimeinit", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging",
         "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.jdk", "org.graalvm.nativeimage.pointsto/com.oracle.graal.pointsto", "org.graalvm.nativeimage.pointsto/com.oracle.graal.pointsto.meta",
         "org.graalvm.nativeimage.base/com.oracle.svm.common.meta",
         "org.graalvm.nativeimage.builder/com.oracle.svm.core.hub", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.core.hub",
         "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.metadata", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.hosted", "org.graalvm.espresso.shared.svm/com.oracle.svm.espresso.classfile.descriptors",
         "jdk.internal.vm.ci/jdk.vm.ci.meta",
+        // Profile.java
+        "org.graalvm.nativeimage.builder/com.oracle.svm.core.code", "org.graalvm.nativeimage.builder/com.oracle.svm.core.heap", "org.graalvm.nativeimage.builder/com.oracle.svm.core.interpreter", "org.graalvm.nativeimage.builder/com.oracle.svm.core.stack", "org.graalvm.nativeimage.builder/com.oracle.svm.core.thread", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.ristretto", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.ristretto.meta",
+        "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.core.heap", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.core.thread", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.log", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.option",
     ];
 
     /// <summary>Компилирует java/feature: то, что сборщик образа выполняет сам и чем заменяет методы JDK.</summary>
@@ -423,7 +426,7 @@ internal static partial class Build
         Host.Run(Path.Combine(Graal, "bin", "javac"), ["-nowarn", "-Xlint:none", "-proc:none", "--module-path", Path.Combine(Graal, "lib", "svm", "builder"), "--add-modules", "ALL-MODULE-PATH",
             .. Internals.SelectMany(i => new[] { "--add-exports", i + "=ALL-UNNAMED" }),
             // Классы сборщика образа сами выражены через эти типы, а JDK открывает их только компилятору.
-            .. new[] { "jdk.vm.ci.meta", "jdk.vm.ci.meta.annotation" }.SelectMany(p => new[] { "--add-exports", $"jdk.internal.vm.ci/{p}=org.graalvm.nativeimage.builder,org.graalvm.nativeimage.pointsto,org.graalvm.nativeimage.base,org.graalvm.nativeimage.guest.staging" }),
+            .. new[] { "jdk.vm.ci.meta", "jdk.vm.ci.meta.annotation" }.SelectMany(p => new[] { "--add-exports", $"jdk.internal.vm.ci/{p}=org.graalvm.nativeimage.builder,org.graalvm.nativeimage.pointsto,org.graalvm.nativeimage.base,org.graalvm.nativeimage.guest.staging,org.graalvm.nativeimage.shared,org.graalvm.nativeimage.jvmci.shared,org.graalvm.nativeimage.jvmci.guest.staging,org.graalvm.espresso.shared.svm,jdk.graal.compiler" }),
             "-cp", string.Join(':', ClassPath(Home)), "-d", feature, .. Directory.EnumerateFiles(Host.At("gradle/native/java/feature"), "*.java")], Clean);
         return feature;
     }

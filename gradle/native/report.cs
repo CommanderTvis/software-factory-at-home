@@ -34,6 +34,8 @@ internal sealed class Data
     public List<Dictionary<string, string>> Hits { get; } = [];
     public List<Dictionary<string, string>> Owned { get; } = [];
     public List<Dictionary<string, string>> Checked { get; } = [];
+    public List<Dictionary<string, string>> Profiled { get; } = [];
+    public HashSet<string> ProfiledMachines { get; } = new(StringComparer.Ordinal);
     public List<Dictionary<string, string>> Sizes { get; } = [];
     public List<Dictionary<string, string>> Soak { get; } = [];
     public HashSet<string> HitsMachines { get; } = new(StringComparer.Ordinal);
@@ -62,10 +64,10 @@ internal sealed class Data
             if (name.StartsWith("probe.", StringComparison.Ordinal))
                 continue;
             var prefix = name.Split('.')[0];
-            if ((prefix switch { "hits" => Hits, "split" => Owned, "verify" => Checked, "sizes" => Sizes, "soak" => Soak, _ => null }) is { } list)
+            if ((prefix switch { "hits" => Hits, "split" => Owned, "verify" => Checked, "sizes" => Sizes, "soak" => Soak, "profile" => Profiled, _ => null }) is { } list)
             {
                 list.AddRange(rows);
-                (prefix switch { "hits" => HitsMachines, "split" => OwnedMachines, "soak" => SoakMachines, _ => null })?.Add(machine);
+                (prefix switch { "hits" => HitsMachines, "split" => OwnedMachines, "soak" => SoakMachines, "profile" => ProfiledMachines, _ => null })?.Add(machine);
                 // Каждую программу собирают отдельным запуском, и машины у них бывают разные.
                 if (prefix == "sizes")
                     SizesMachines.UnionWith(passport["sessions"]!.AsArray().Select(s => SessionMachine(s!)));
@@ -198,6 +200,8 @@ internal static class Page
             Image(data, text, All);
         if (data.Owned.Count > 0)
             Owned(data, text);
+        if (data.Profiled.Count > 0)
+            Profiled(data, text);
         if (data.Soak.Count > 0)
             Soak(data, text);
         if (data.Checked.Count > 0)
@@ -286,6 +290,52 @@ internal static class Page
                 var best = caches.Where(x => data.HasCompare(project.Name, x, c.Case)).OrderBy(x => data.OfCompare(project.Name, x, c.Case, c.Column)).FirstOrDefault() ?? "none";
                 return new[] { c.Title, Cell("stock", c.Case, c.Column), Cell(best, c.Case, c.Column), Cell("image", c.Case, c.Column), data.HasCompare(project.Name, "stock", c.Case) ? Text.Percent(data.OfCompare(project.Name, "image", c.Case, c.Column) / data.OfCompare(project.Name, "stock", c.Case, c.Column)) : "–" };
             }));
+        }
+    }
+
+    /// <summary>Куда уходит процессор образа (profile.cs): вопрос, стоит ли переводить чужой байт-код в машинный заранее.</summary>
+    private static void Profiled(Data data, StringBuilder text)
+    {
+        Holds(data.ProfiledMachines.Count == 1, "данные profile собраны на одной машине");
+        text.Append("## Bytecode from outside the image\n\n");
+        var builds = data.Profiled.GroupBy(r => (Project: r["project"], Build: r["build"])).OrderBy(g => Array.IndexOf(["dgs", "service", "java"], g.Key.Project)).ThenBy(g => g.Key.Build == "edit").ToArray();
+        static double Value(IEnumerable<Dictionary<string, string>> build, Func<Dictionary<string, string>, bool> rows, string column) =>
+            Data.Median(build.GroupBy(r => r["round"]).Select(round => round.Where(rows).Sum(r => r[column] == "" ? 0 : Data.Number(r[column]))));
+        static string Number(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+        (string Title, Func<string, bool> Is)[] parts =
+        [
+            ("1. Plugins and scripts, interpreted", n => n == "interpreted code"), ("2. The JIT compiler", n => n == "JIT compiler"), ("3. Plugins and scripts, after the JIT", n => n == "code from the JIT"),
+            ("4. Ahead-of-time code", n => n.StartsWith("ahead-of-time code", StringComparison.Ordinal)),
+            .. new[] { "Gradle, JDK and libraries", "loading classes", "garbage collector", "Linux kernel", "native libraries" }.Select(sub => ($"– {sub}", (Func<string, bool>)(n => n == $"ahead-of-time code: {sub}"))),
+            ("5. The Kotlin compiler", n => n == "Kotlin compiler"), ("– client, workers and other processes", n => n is "client" or "Gradle worker" or "other process"),
+            ("The profiler itself", n => n == "the profiler"), ("Nothing runs", n => n == "waiting"),
+        ];
+        var rounds = data.Profiled.Select(r => r["round"]).Distinct().Count();
+        text.Append($"CPU seconds and wall seconds of the first build after a start and of one changed line after a restart of the daemon, both through `sfah gradle` with an empty cache of the engine. Medians of {rounds} runs, {data.ProfiledMachines.Single()}. The wall time of every 10 ms is shared among what ran in it.\n\n");
+        string Title((string Project, string Build) key) => $"{key.Project}, {(key.Build == "first" ? "first build" : "edit")}";
+        Text.Table(text, ["CPU / wall, seconds", .. builds.Select(b => Title(b.Key))], [.. parts.Select(part => new[] { part.Title }.Concat(builds.Select(b =>
+            $"{Number(Value(b, r => r["row"] == "part" && part.Is(r["name"]), "cpu_s"))} / {Number(Value(b, r => r["row"] == "part" && part.Is(r["name"]), "wall_s"))}")).ToArray()),
+            new[] { "Whole build, with the profiler" }.Concat(builds.Select(b => $"{Number(Value(b, r => r["name"] == "profiled", "cpu_s"))} / {Number(Value(b, r => r["name"] == "profiled", "wall_s"))}")).ToArray(),
+            new[] { "Whole build, without it" }.Concat(builds.Select(b => $"{Number(Value(b, r => r["name"] == "plain", "cpu_s"))} / {Number(Value(b, r => r["name"] == "plain", "wall_s"))}")).ToArray()]);
+        bool Jar(Dictionary<string, string> row) => row["row"] == "jar";
+        text.Append("What was loaded from outside the image, and what of it ran:\n\n");
+        Text.Table(text, ["", .. builds.Select(b => Title(b.Key))],
+        [
+            new[] { "Methods that ran" }.Concat(builds.Select(b => Value(b, Jar, "run_methods").ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
+            new[] { "Their bytecode, MB" }.Concat(builds.Select(b => (Value(b, Jar, "run_kb") / 1000).ToString("0.00", CultureInfo.InvariantCulture))).ToArray(),
+            new[] { "Methods loaded" }.Concat(builds.Select(b => Value(b, Jar, "loaded_methods").ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
+            new[] { "Their bytecode, MB" }.Concat(builds.Select(b => (Value(b, Jar, "loaded_kb") / 1000).ToString("0.00", CultureInfo.InvariantCulture))).ToArray(),
+        ]);
+        foreach (var build in builds)
+        {
+            text.Append($"The ten most expensive jars, {Title(build.Key)}, CPU seconds:\n\n");
+            var top = build.Where(Jar).Select(r => r["name"]).Distinct().Select(name => (Name: name, Cpu: Value(build, r => Jar(r) && r["name"] == name, "cpu_s"))).OrderByDescending(j => j.Cpu).ThenBy(j => j.Name, StringComparer.Ordinal).Take(10);
+            Text.Table(text, ["", "Together", "Interpreted", "JIT", "After the JIT", "Methods that ran", "KB"], [.. top.Select(j =>
+            {
+                double Of(string column) => Value(build, r => Jar(r) && r["name"] == j.Name, column);
+                return new[] { j.Name, Of("cpu_s").ToString("0.00", CultureInfo.InvariantCulture), Of("interpreted_s").ToString("0.00", CultureInfo.InvariantCulture), Of("jit_s").ToString("0.00", CultureInfo.InvariantCulture),
+                    Of("compiled_s").ToString("0.00", CultureInfo.InvariantCulture), Of("run_methods").ToString("N0", CultureInfo.InvariantCulture), Of("run_kb").ToString("N0", CultureInfo.InvariantCulture) };
+            })]);
         }
     }
 

@@ -21,6 +21,7 @@ They need Linux x64, 16 GB of memory and about 60 GB of disk (cgroup v1/v2 is us
 | `mise run gradle:native:soak` | Runs 50+ builds with edits and periodic reconfigurations in a single daemon process |
 | `mise run gradle:native:verify` | Compares every build step with stock Gradle on the projects of `verify.json` |
 | `mise run gradle:native:measure`, `:hits`, `:split` | Measures builds, full cache hits, and whose time it is |
+| `mise run gradle:native:profile` | CPU and wall time of the image: bytecode from outside it that is interpreted, its JIT, the code from the JIT, ahead-of-time code and other processes, by jar. Needs an image built with `--symbols`, root and perf; the image samples itself when `SFAH_NATIVE_PROFILE` names a folder |
 | `mise run gradle:native:report` | Writes the document again; with `-- --check` only compares it with the data |
 
 ## How it works
