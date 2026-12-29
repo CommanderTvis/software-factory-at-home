@@ -316,7 +316,9 @@ internal sealed class Method
         }
         if (ins.Op == "RetHi")
         {
+            // Её результат кладёт сам вызов, она ничего не читает.
             ins.High = ins.Operands[0];
+            ins.Operands.Clear();
         }
         if (i.TryGetProperty("phi", out JsonElement phi))
             ins.Phi = [.. phi.EnumerateArray().Select(pair => (pair[0].GetInt32(), pair[1].GetInt32()))];

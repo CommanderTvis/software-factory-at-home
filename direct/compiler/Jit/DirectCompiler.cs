@@ -45,8 +45,7 @@ namespace Sfah.Direct
             Trace trace = _trace = DirectOptions.Traces(_ee.DMethod) ? new Trace(_ee, _f, _flow, il) : null;
             try
             {
-                (_f.Lined, _f.At) = (_ee.DLined, 0);
-                new Importer(_ee, _f).ImportRoot(il);
+                Import(il);
                 // Дальше инструкции только переделываются: новая относится к той же строке, что и соседняя.
                 _f.At = -1;
                 if (trace != null)
@@ -93,6 +92,26 @@ namespace Sfah.Direct
             }
         }
 
+        private void Import(MethodIL il)
+        {
+            var joints = new Dictionary<(int, int), Joint>();
+            for (int turn = 0; ; turn++)
+            {
+                (_f.Lined, _f.At) = (_ee.DLined, 0);
+                try
+                {
+                    new Importer(_ee, _f, joints).ImportRoot(il);
+                    return;
+                }
+                catch (NotSupportedYet no) when (no.Again && turn < 32)
+                {
+                    // Каждое чтение узнаёт о стеке что-то новое. Столько общих мест, чтобы дойти до предела, у настоящего метода не бывает.
+                    _f.Reset();
+                    _ee.DForget();
+                }
+            }
+        }
+
         // Имя метода при поломке самого генератора. Исключение идёт дальше.
         private bool Named(Exception bug)
         {
@@ -133,7 +152,8 @@ namespace Sfah.Direct
             _locals.PromoteFields();
             _locals.ForgetVars();
             Check("переменные", "fields");
-            for (int round = 0, more = 1; round < 3 && more != 0; round++)
+            int more = 1;
+            for (int round = 0; round < 3 && more != 0; round++)
             {
                 more = _optimizer.Run() ? 1 : 0;
                 Check("упрощение " + round, "simplify" + round);
@@ -148,7 +168,9 @@ namespace Sfah.Direct
                     Check("ветвления", "branches" + round);
                 }
             }
-            _optimizer.RemoveDead();
+            // Последний круг ничего не изменил: лишнее он уже убрал сам.
+            if (more != 0)
+                _optimizer.RemoveDead();
             if (new TailCalls(_f, _flow).Run(_ee.DMethod))
             {
                 _flow.Refresh(_f);

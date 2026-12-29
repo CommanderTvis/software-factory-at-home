@@ -27,8 +27,6 @@ namespace ILCompiler
             // С таким остатком памяти надёжнее обычный режим.
             if (Environment.GetEnvironmentVariable("ILC_DIRECT_GC") == "1" && megabytes < WorthMegabytes)
                 return;
-            if (megabytes >= MinimumMegabytes && OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("ILC_DIRECT_TEXT") != "0")
-                CodePages.Enlarge();
             for (; megabytes >= MinimumMegabytes; megabytes = megabytes * 9 / 10)
             {
                 try

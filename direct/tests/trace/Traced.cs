@@ -15,6 +15,8 @@ internal static class Traced
             string work = Path.Combine(root, unit.Name), traces = Path.Combine(work, "traces");
             if (new DriveInfo(Host.Root).AvailableFreeSpace < 8L << 30)
                 throw new Refusal("на диске меньше 8 ГБ: записи большой программы могут не поместиться");
+            // Записи прошлого прогона с --keep не должны попасть в этот.
+            Host.Delete(work);
             var tracing = compiler with { Environment = [.. compiler.Environment, ("SFAH_DIRECT_TRACE", traces)] };
             var built = tracing.Build(unit.Program, unit.Recipe, Path.Combine(work, "out"));
             Host.Delete(Path.Combine(work, "out"));

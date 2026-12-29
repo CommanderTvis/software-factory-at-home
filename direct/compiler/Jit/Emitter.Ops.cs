@@ -1091,6 +1091,12 @@ namespace Sfah.Direct
             if (call.TargetVal != 0)
                 Pend(call.TargetVal, (int)Reg.RAX);
             Shuffle();
+            // Перед прыжком готовые аргументы переезжают на место наших: из них уже всё прочитано.
+            for (int at = 0; call.Jump && at < call.StackSize; at += 8)
+            {
+                _a.Mov(8, Scratch, new Addr(Reg.RSP, at));
+                _a.Mov(8, new Addr(Reg.RBP, 16 + at), Scratch);
+            }
             if (leafCell)
                 LeafTo((int)Reg.R11, call.CellVal);
             else if (call.CellVal != 0)
@@ -1113,22 +1119,30 @@ namespace Sfah.Direct
                 case CallKind.IndirectMem: _a.Call(new Addr(Reg.RAX, call.TargetDisp)); break;
                 default: throw new NotSupportedYet("хвостовой вызов");
             }
-            int high = 0;
-            if (call.RetHi != Ty.Void)
+            int high = 0, cont = 0;
+            if (call.RetHi != Ty.Void || call.Async)
             {
-                for (int at = i.Next; at != 0 && high == 0; at = _f.Ins[at].Next)
+                for (int at = i.Next; at != 0; at = _f.Ins[at].Next)
                 {
-                    if (_f.Ins[at].Op == Op.RetHi && _f.Ins[at].A == id)
+                    if (_f.Ins[at].Op != Op.RetHi || _f.Ins[at].A != id)
+                        continue;
+                    if (_f.Ins[at].Imm != 0)
+                        cont = at;
+                    else
                         high = at;
                 }
             }
-            int lowTo = i.Ty == Ty.Void || call.NoReturn ? RegAlloc.None : DstLoc(id), highTo = high == 0 ? RegAlloc.None : _ra.At(high, _pos + 2);
+            int lowTo = i.Ty == Ty.Void || call.NoReturn ? RegAlloc.None : DstLoc(id), highTo = high == 0 ? RegAlloc.None : _ra.At(high, _pos + 2), contTo = cont == 0 ? RegAlloc.None : _ra.At(cont, _pos + 2);
             byte result = 0;
             if (lowTo != RegAlloc.None && i.Ty.IsGc())
                 result |= i.Ty == Ty.Ref ? (byte)1 : (byte)2;
             if (highTo != RegAlloc.None && call.RetHi.IsGc())
                 result |= (byte)((call.RetHi == Ty.Ref ? 1 : 2) << (HighReg(call) == (int)Reg.RAX ? 0 : 2));
+            if (contTo != RegAlloc.None)
+                result |= 16;
             Returned(id, call.NoGc, result);
+            if (call.AsyncState != 0)
+                (_resume[call.AsyncState - 1], _resumed[call.AsyncState - 1]) = (_marks[_ra.Index[id]].R, true);
             if (call.NoReturn)
             {
                 _a.Int3();
@@ -1139,6 +1153,8 @@ namespace Sfah.Direct
                 _pending.Add(new Move { From = i.Ty.IsXmm() ? 16 : (int)Reg.RAX, To = lowTo, Ty = i.Ty });
             if (highTo != RegAlloc.None)
                 _pending.Add(new Move { From = HighReg(call), To = highTo, Ty = call.RetHi });
+            if (contTo != RegAlloc.None)
+                _pending.Add(new Move { From = (int)Reg.RCX, To = contTo, Ty = Ty.Ref });
             Shuffle();
         }
 
@@ -1352,7 +1368,11 @@ namespace Sfah.Direct
                         Pend(i.A, _f.Ins[i.A].Ty.IsXmm() ? 16 : (int)Reg.RAX);
                     if (i.B != 0)
                         Pend(i.B, HighReg(_f));
+                    if (i.C != 0)
+                        Pend(i.C, (int)Reg.RCX);
                     Shuffle();
+                    if (_f.Async && i.C == 0)
+                        _a.Zero(Reg.RCX);
                     Epilog(false);
                     _falls = false;
                     return;

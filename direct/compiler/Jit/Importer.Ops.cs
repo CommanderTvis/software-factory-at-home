@@ -103,11 +103,11 @@ namespace Sfah.Direct
 
                 case ILOpcode.dup: Dup(); break;
                 case ILOpcode.pop: Pop(); break;
-                case ILOpcode.jmp: throw new NotSupportedYet("jmp");
+                case ILOpcode.jmp: JumpAway(I4(c)); break;
 
-                case ILOpcode.call: AtTail(); Call(I4(c), false); _tailSite = _tailPrefix = false; break;
-                case ILOpcode.callvirt: AtTail(); Call(I4(c), true); _tailSite = _tailPrefix = false; break;
-                case ILOpcode.calli: AtTail(); CallIndirect(I4(c)); _tailSite = _tailPrefix = false; break;
+                case ILOpcode.call: if (AtTail()) Call(I4(c), false); _tailSite = _tailPrefix = false; break;
+                case ILOpcode.callvirt: if (AtTail()) Call(I4(c), true); _tailSite = _tailPrefix = false; break;
+                case ILOpcode.calli: if (AtTail()) CallIndirect(I4(c)); _tailSite = _tailPrefix = false; break;
                 case ILOpcode.newobj: NewObj(I4(c)); break;
                 case ILOpcode.ret: Return(); break;
 
@@ -309,6 +309,9 @@ namespace Sfah.Direct
                 case ILOpcode.ldvirtftn: LdVirtFtn(I4(c)); break;
                 case ILOpcode.sizeof_: PushVal(Const(TypeInfo.Of(ResolveType(I4(c))).Size)); break;
                 case ILOpcode.localloc: LocAlloc(); break;
+                case ILOpcode.mkrefany: MakeRefAny(I4(c)); break;
+                case ILOpcode.refanytype: RefAnyType(); break;
+                case ILOpcode.refanyval: RefAnyValue(I4(c)); break;
                 case ILOpcode.ckfinite: CheckFinite(); break;
 
                 case ILOpcode.constrained:
@@ -926,11 +929,11 @@ namespace Sfah.Direct
         private void LocAlloc()
         {
             int size = PopVal();
-            // В обработчике кадр чужой, расти ему некуда. Стандартный генератор считает такой IL неверным.
+            // В обработчике кадр чужой, расти ему некуда, а под непустым стеком у некоторых генераторов лежали бы временные значения. Стандартный генератор считает такой IL неверным.
             if (_cur.Handler >= 0)
                 ThrowHelper.ThrowInvalidProgramException();
             if (_sp != _base)
-                throw new NotSupportedYet("localloc при непустом стеке");
+                ThrowHelper.ThrowInvalidProgramException();
             if (_fr.Parent != null)
             {
                 // Встроенный в цикл localloc рос бы на каждом шаге.

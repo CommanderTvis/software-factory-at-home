@@ -2,6 +2,7 @@
 //   SFAH_DIRECT_JIT=1          собирать методы нашим генератором, остальные отдавать RyuJIT
 //   SFAH_DIRECT_NOFALLBACK=1   неподдержанный метод — ошибка сборки
 //   SFAH_DIRECT_ONLY=текст     только методы, в имени которых есть текст; «xxxxxxxx-yyyyyyyy» — диапазон хешей имён
+//                              «@async» — только методы с соглашением async, «@sync» — только остальные
 //   SFAH_DIRECT_LOG=файл       строка на метод: ours или причина отказа
 //   SFAH_DIRECT_CHECK=1        проверять распределение регистров каждого метода
 //   SFAH_DIRECT_MOVES=1        перекладывать инструкции в новый массив на каждой новой: программа обязана выйти той же байт в байт (в 20 раз медленнее)
@@ -15,6 +16,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
 
+using ILCompiler;
 using Internal.TypeSystem;
 
 namespace Sfah.Direct
@@ -65,6 +67,9 @@ namespace Sfah.Direct
         {
             if (s_only == null)
                 return true;
+            // Только методы с соглашением async или только остальные.
+            if (s_only is "@async" or "@sync")
+                return method.IsAsyncCall() == (s_only == "@async");
             string name = method.ToString();
             if (!s_range)
                 return name.Contains(s_only, StringComparison.Ordinal);

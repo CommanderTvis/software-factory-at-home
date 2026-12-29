@@ -47,6 +47,9 @@ namespace Sfah.Direct
         }
 
         private Mark[] _marks = [];
+        // Адреса возврата вызовов, на которых async-метод приостанавливается: по ним трассировка стека находит метод.
+        private Label[] _resume = [];
+        private bool[] _resumed = [];
 
         private struct Region
         {
@@ -91,6 +94,8 @@ namespace Sfah.Direct
             _dataAlign = 8;
             _dataNode = null;
             _lastReturn = -1;
+            _resume = new Label[_f.AsyncStates];
+            _resumed = new bool[_f.AsyncStates];
             int n = _ra.InsTotal;
             if (_marks.Length < n + 1)
                 _marks = new Mark[n * 2 + 16];
@@ -184,7 +189,7 @@ namespace Sfah.Direct
                     }
                     else if (i.Op == Op.Call)
                     {
-                        calls |= !((CallInfo)i.Sym).Jump;
+                        calls |= !((CallInfo)i.Sym).Jump || ((CallInfo)i.Sym).StackSize != 0;
                         _outgoing = Math.Max(_outgoing, ((CallInfo)i.Sym).StackSize);
                     }
                     else if (i.Op is Op.TlsAddr or Op.GcPoll or Op.StoreRef or Op.CopyBlk or Op.BoundsCheck or Op.CheckOvf or Op.AddOvf or Op.SubOvf or Op.MulOvf or Op.AddOvfU or Op.SubOvfU or Op.MulOvfU)
@@ -833,6 +838,13 @@ namespace Sfah.Direct
             }
             if (_dataNode != null)
                 _ee.DReadOnlyData(_data.AsSpan(0, _dataSize).ToArray(), _dataAlign);
+            if (_f.AsyncStates != 0)
+            {
+                var resume = new int[_f.AsyncStates];
+                for (int k = 0; k < resume.Length; k++)
+                    resume[k] = _resumed[k] ? _a.OffsetOf(_resume[k]) : 0;
+                _ee.DResumeInfo(resume);
+            }
             if (_trace != null)
                 TraceData();
             var frames = new FrameInfo[_bodies.Count];
@@ -1060,6 +1072,8 @@ namespace Sfah.Direct
                     live.Add((s, _gc.Register(Reg.RAX, (r & 2) != 0 ? GcSlotFlags.Interior : 0)));
                 if ((r & 12) != 0)
                     live.Add((s, _gc.Register(Reg.RDX, (r & 8) != 0 ? GcSlotFlags.Interior : 0)));
+                if ((r & 16) != 0)
+                    live.Add((s, _gc.Register(Reg.RCX, 0)));
             }
             int words = Math.Max(1, _gc.SlotCount + 63 >> 6);
             int total = _sites.Count + _throwReturns.Count;
@@ -1132,6 +1146,8 @@ namespace Sfah.Direct
                     Live(from, to, _gc.Register(Reg.RAX, (r & 2) != 0 ? GcSlotFlags.Interior : 0));
                 if ((r & 12) != 0)
                     Live(from, to, _gc.Register(Reg.RDX, (r & 8) != 0 ? GcSlotFlags.Interior : 0));
+                if ((r & 16) != 0)
+                    Live(from, to, _gc.Register(Reg.RCX, 0));
             }
             // Куски разных значений в одном месте бывают внахлёст, а конец одного не должен закрыть другой: сначала объединение.
             on.Sort((x, y) => x.Slot != y.Slot ? x.Slot - y.Slot : x.From - y.From);

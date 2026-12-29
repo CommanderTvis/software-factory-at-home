@@ -41,6 +41,15 @@ namespace Internal.JitInterface
             DirectOptions.Log(MethodBeingCompiled, refusal);
             if (refusal == null)
                 return true;
+            DForget();
+            if (DirectOptions.NoFallback)
+                throw new CodeGenerationFailedException(MethodBeingCompiled, new NotSupportedException("direct: " + refusal));
+            return false;
+        }
+
+        /// <summary>Убирает всё, что незаконченная сборка метода успела оставить.</summary>
+        internal void DForget()
+        {
             _codeRelocs = default;
             _roDataRelocs = default;
             _rwDataRelocs = default;
@@ -54,9 +63,6 @@ namespace Internal.JitInterface
             _debugLocInfos = null;
             _debugVarInfos = null;
             _lastException = null;
-            if (DirectOptions.NoFallback)
-                throw new CodeGenerationFailedException(MethodBeingCompiled, new NotSupportedException("direct: " + refusal));
-            return false;
         }
 
         internal CORINFO_MODULE_STRUCT_* DScope(MethodIL il) => ObjectToHandle((MethodILScope)il);
@@ -114,6 +120,12 @@ namespace Internal.JitInterface
         {
             CORINFO_CONST_LOOKUP lookup = default;
             getHelperFtn(id, &lookup, null);
+            return DSymbol(lookup.addr);
+        }
+        internal ISymbolNode DEntry(MethodDesc method)
+        {
+            CORINFO_CONST_LOOKUP lookup = default;
+            getFunctionEntryPoint(ObjectToHandle(method), ref lookup, CORINFO_ACCESS_FLAGS.CORINFO_ACCESS_ANY);
             return DSymbol(lookup.addr);
         }
         internal uint DVTableOffset(MethodDesc method)

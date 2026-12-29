@@ -88,6 +88,9 @@ namespace Sfah.Direct
             ref Ins l = ref _f.Ins[call.TargetVal];
             if (l.Op != Op.Load || l.Mem != Mem.I64 || l.Uses != 1 || l.B != 0 || l.Has(InsFlags.Volatile) || l.Block != _f.Ins[id].Block || Leaf(l.A) || l.Imm != (int)l.Imm)
                 return;
+            // Прыжок читает адрес, когда кадра уже нет.
+            if (call.Jump && _f.Ins[l.A].Op == Op.LclAddr)
+                return;
             bool safe = l.Has(InsFlags.NonFaulting);
             int steps = 0;
             for (int k = l.Next; k != id; k = _f.Ins[k].Next)
@@ -642,6 +645,9 @@ namespace Sfah.Direct
             ref Ins i = ref _f.Ins[id];
             switch (i.Op)
             {
+                case Op.RetHi:
+                    // Берёт не значение вызова, а соседний регистр.
+                    return;
                 case Op.Load:
                     Address(i, 0);
                     return;

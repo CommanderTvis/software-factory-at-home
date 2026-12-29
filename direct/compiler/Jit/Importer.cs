@@ -122,6 +122,9 @@ namespace Sfah.Direct
         public Dictionary<(int, int), BlockWork> Clones;
     }
 
+    /// <summary>Место стека на входе в блок: тип, общий для всех входов (Void — любой), и можно ли верить классу первого.</summary>
+    internal readonly record struct Joint(Ty Ty, bool NoClass);
+
     /// <summary>
     /// Таблицы Zone.BlockAt: ячейка на байт IL, почти все пустые. Своя таблица у каждого встроенного метода занимала шестую часть памяти генератора,
     /// поэтому они служат снова. После ошибки разбора таблица не возвращается, и вместо неё появится новая.
@@ -183,11 +186,31 @@ namespace Sfah.Direct
 
         public Func F => _f;
 
-        public Importer(CorInfoImpl ee, Func f)
+        public Importer(CorInfoImpl ee, Func f, Dictionary<(int Il, int Slot), Joint> joints)
         {
             _ee = ee;
             _f = f;
             _stack = f.Stack;
+            _joints = joints;
+        }
+
+        // Что прошлые чтения этого метода узнали о местах стека, общих для нескольких блоков.
+        private readonly Dictionary<(int Il, int Slot), Joint> _joints;
+
+        /// <summary>
+        /// Тип места на входе в блок оказался шире, чем решил первый вход, а записи или чтения по старому типу уже выпущены.
+        /// RyuJIT в этом случае читает такие блоки заново (impReimportSpillClique), мы — весь метод. Встроенный метод остаётся вызовом.
+        /// </summary>
+        private NotSupportedYet Widen(int il, int slot, Ty ty, string reason)
+        {
+            if (_fr.Parent != null)
+                return new NotSupportedYet(reason);
+            _joints.TryGetValue((il, slot), out Joint known);
+            Joint next = ty == Ty.Void ? known with { NoClass = true } : known with { Ty = ty };
+            if (next == known)
+                return new NotSupportedYet(reason);
+            _joints[(il, slot)] = next;
+            return new NotSupportedYet(reason) { Again = true };
         }
 
         // ---------- Выпуск инструкций ----------
@@ -802,6 +825,17 @@ namespace Sfah.Direct
                         // Константа null и адрес своей переменной сами не выбирают тип места.
                         if (from.T.Ty is Ty.Ref or Ty.ByRef && ty == Ty.I64)
                             ty = from.T.Ty;
+                        if (_fr.Parent == null && _joints.TryGetValue((il, i), out Joint known))
+                        {
+                            if (known.Ty != Ty.Void && known.Ty != ty)
+                            {
+                                ty = known.Ty;
+                                to.T = TOf(ty);
+                                to.Cls = null;
+                            }
+                            if (known.NoClass)
+                                to.Cls = null;
+                        }
                         to.Val = _f.NewVar(ty, ty == from.T.Ty ? from.T : null);
                         _f.Vars[to.Val].Mem = TypeInfo.MemOf(ty);
                         to.Exact = false;
@@ -833,7 +867,7 @@ namespace Sfah.Direct
                 if (var.Ty == Ty.I64 && have is Ty.Ref or Ty.ByRef && var.Ty == Ty.I64)
                 {
                     if (work.Done)
-                        throw new NotSupportedYet("число и ссылка в одном месте стека");
+                        throw Widen(il, i, have, "число и ссылка в одном месте стека");
                     var.Ty = have;
                     var.Mem = TypeInfo.MemOf(have);
                     to.T = from.T;
@@ -841,24 +875,25 @@ namespace Sfah.Direct
                 else if (var.Ty == Ty.Ref && have == Ty.ByRef)
                 {
                     if (work.Done)
-                        throw new NotSupportedYet("ссылка на объект и внутренняя ссылка в одном месте стека");
+                        throw Widen(il, i, have, "ссылка на объект и внутренняя ссылка в одном месте стека");
                     var.Ty = Ty.ByRef;
                     var.Mem = Mem.ByRef;
                     to.T = from.T;
                 }
-                else if (var.Ty == Ty.I32 && have == Ty.I64)
+                else if (var.Ty == Ty.I32 && have.Is64())
                 {
-                    if (work.Done)
-                        throw new NotSupportedYet("int и native int в одном месте стека");
-                    var.Ty = Ty.I64;
-                    var.Mem = Mem.I64;
-                    to.T = from.T;
+                    // Прежние входы записали сюда 32 бита: их надо расширить, а не только сменить тип места.
+                    throw Widen(il, i, have, "int и native int в одном месте стека");
+                }
+                else if (var.Ty == Ty.F32 && have == Ty.F64)
+                {
+                    throw Widen(il, i, have, "float и double в одном месте стека");
                 }
                 if (to.Cls != from.Cls && to.Cls != null)
                 {
                     TypeDesc merged = Merge(to.Cls, from);
                     if (work.Done && merged != to.Cls)
-                        throw new NotSupportedYet("класс значения на стеке меняется в цикле");
+                        throw Widen(il, i, Ty.Void, "класс значения на стеке меняется в цикле");
                     to.Cls = merged;
                 }
                 StoreVar(to.Val, Coerce(from.Val, _f.Vars[to.Val].Ty));
@@ -952,6 +987,7 @@ namespace Sfah.Direct
                     case ILOpcode.stloc: fr.LocalStores[BitConverter.ToUInt16(code, operand)]++; break;
                     case >= ILOpcode.br_s and <= ILOpcode.blt_un_s: case ILOpcode.leave_s: loops |= Mark(fr, at + (sbyte)code[operand], start, op == (int)ILOpcode.leave_s); break;
                     case >= ILOpcode.br and <= ILOpcode.blt_un: case ILOpcode.leave: loops |= Mark(fr, at + BitConverter.ToInt32(code, operand), start, op == (int)ILOpcode.leave); break;
+                    case ILOpcode.tail: CheckTail(code, at); break;
                     case ILOpcode.switch_:
                         for (int i = operand + 4; i < at; i += 4)
                             loops |= Mark(fr, at + BitConverter.ToInt32(code, i), start);
@@ -959,6 +995,15 @@ namespace Sfah.Direct
                 }
             }
             return loops;
+        }
+
+        // За tail. обязаны идти вызов и сразу ret, даже там, куда управление не доходит: так решает и RyuJIT.
+        private static void CheckTail(byte[] code, int at)
+        {
+            int op = 0;
+            while (at < code.Length && (op = IlOp.Next(code, ref at, out _)) is (int)ILOpcode.constrained or (int)ILOpcode.volatile_ or (int)ILOpcode.unaligned or (int)ILOpcode.readonly_ or (int)ILOpcode.tail) { }
+            if ((ILOpcode)op is not (ILOpcode.call or ILOpcode.callvirt or ILOpcode.calli) || at >= code.Length || code[at] != (byte)ILOpcode.ret)
+                ThrowHelper.ThrowInvalidProgramException();
         }
 
         private static bool Mark(Shape fr, int target, int from, bool leave = false)
@@ -1121,11 +1166,11 @@ namespace Sfah.Direct
         public void ImportRoot(MethodIL il)
         {
             MethodDesc method = _ee.DMethod;
+            PrepareAsync(method);
             _plain = method.IsNoOptimization;
-            if (method.IsAsyncCall())
-                throw new NotSupportedYet("async");
-            if (method.IsSynchronized)
-                throw new NotSupportedYet("synchronized");
+            // Продолжение после приостановки могло бы отпустить монитор в чужом потоке.
+            if (_async && method.IsSynchronized)
+                throw new NotSupportedYet("synchronized и async сразу");
             _budget = 4000;
             _nextContext = 0;
             Frame fr = NewFrame(il, ShapeOf(il, method), CorInfoImpl.DRootContext);
@@ -1135,10 +1180,16 @@ namespace Sfah.Direct
             Prologue(fr);
             if (method.IsUnmanagedCallersOnly)
                 EnterFromNative();
+            if (_async)
+                EnterAsync(fr);
             ZeroLocals(fr);
+            // Монитор раньше статического конструктора: так выходит и у RyuJIT, и конструктор может это увидеть.
+            if (method.IsSynchronized)
+                EnterLock(fr, method);
             InitClass(method, CorInfoImpl.DRootContext);
             JumpTo(Goto(fr.Root, 0));
             Drain(fr);
+            FinishAsync(fr);
             BlockTables.Return(fr.Root);
         }
 

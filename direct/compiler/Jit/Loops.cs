@@ -16,10 +16,11 @@ namespace Sfah.Direct
         /// <summary>До SSA: пустые блоки обходятся стороной, цепочки сливаются, у циклов появляется вход, а проверка уходит вниз.</summary>
         public void Shape()
         {
-            Skip();
-            _flow.Compute();
-            Merge();
-            _flow.Compute();
+            // Граф пересчитывается, только если проход его тронул.
+            if (Skip())
+                _flow.Compute();
+            if (Merge())
+                _flow.Compute();
             Chill();
             if (Invert())
                 _flow.Compute();
@@ -27,8 +28,9 @@ namespace Sfah.Direct
 
         private bool Empty(Block b) => b.First == b.Last && b.First != 0 && _f.Ins[b.First].Op == Op.Jump;
 
-        private void Skip()
+        private bool Skip()
         {
+            bool any = false;
             foreach (Block b in _flow.Live)
             {
                 if (Flow.IsRoot(b) || !Empty(b))
@@ -43,6 +45,7 @@ namespace Sfah.Direct
                         continue;
                     Redirect(from, b.Id, to.Id);
                     to.Preds.Add(p);
+                    any = true;
                     if (_f.Ins[from.Last].Op == Op.Br && from.Succ[0] == from.Succ[1])
                     {
                         ref Ins br = ref _f.Ins[from.Last];
@@ -52,6 +55,7 @@ namespace Sfah.Direct
                     }
                 }
             }
+            return any;
         }
 
         private static void Redirect(Block from, int old, int now)

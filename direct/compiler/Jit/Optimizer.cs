@@ -304,8 +304,8 @@ namespace Sfah.Direct
                 int v = versions[_f.Blocks[p].Rpo];
                 if (v == 0)
                 {
-                    // Ещё не пройденный вход: это обратное ребро цикла без записей.
-                    if (b.IsLoopHead)
+                    // Ещё не пройденный вход: обратное ребро цикла без записей. Чужое ребро сюда ведёт из async-метода: он продолжается и посреди цикла.
+                    if (b.IsLoopHead && _flow.InLoop(_f.Blocks[p], b))
                         continue;
                     return ++_versions;
                 }

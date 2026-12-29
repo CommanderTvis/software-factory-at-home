@@ -447,7 +447,7 @@ namespace Sfah.Direct
                 case Op.RetHi:
                 {
                     var call = (CallInfo)_f.Ins[i.A].Sym;
-                    me.HintReg = Emitter.HighReg(call);
+                    me.HintReg = i.Imm != 0 ? (int)Reg.RCX : Emitter.HighReg(call);
                     break;
                 }
                 case Op.TlsAddr: case Op.Div: case Op.DivU: case Op.MulOvfU: case Op.CmpXchg: me.HintReg = (int)Reg.RAX; break;
@@ -515,6 +515,7 @@ namespace Sfah.Direct
                         HintFixed(i.A, _f.Ins[i.A].Ty.IsXmm() ? 16 : (int)Reg.RAX);
                     if (i.B != 0)
                         HintFixed(i.B, Emitter.HighReg(_f));
+                    HintFixed(i.C, (int)Reg.RCX);
                     return;
                 case Op.StoreRef:
                     HintFixed(i.C, (int)Reg.RSI);
@@ -1073,9 +1074,11 @@ namespace Sfah.Direct
             }
             if (far <= any && must > pos + 2 && must != pos || far <= pos + 1)
             {
-                if (must <= pos + 1)
+                if (must > pos + 1)
+                    return false;
+                best = Newcomer(cur, pos, fixedAt);
+                if (best < 0)
                     throw new NotSupportedYet("не хватает регистров");
-                return false;
             }
             if (fixedAt[best] < me.End)
             {
@@ -1105,6 +1108,31 @@ namespace Sfah.Direct
             return true;
         }
 
+        /// <summary>
+        /// Все регистры заняты кусками, которые начались на входе в этот же блок, и результат первой инструкции положить некуда.
+        /// Такой кусок можно целиком отправить в кадр, если сама инструкция его не читает: пересылки на входе ещё не расставлены.
+        /// </summary>
+        private int Newcomer(int cur, int pos, int[] fixedAt)
+        {
+            int start = pos & ~3, best = -1, far = pos + 1;
+            if (start == pos)
+                return -1;
+            foreach (int it in _active)
+            {
+                int reg = Intervals[it].Loc, next = NextUse(it, start, 0);
+                if (Intervals[it].Xmm != Intervals[cur].Xmm || Intervals[it].Start != start || next <= far || fixedAt[reg] < Intervals[cur].End)
+                    continue;
+                bool shared = false;
+                foreach (int other in _inactive)
+                    shared |= Intervals[other].Loc == reg && Meet(other, cur) != Infinity;
+                if (shared)
+                    continue;
+                far = next;
+                best = reg;
+            }
+            return best;
+        }
+
         // Остаток вытесненного: в кадр до ближайшего использования, дальше заново.
         private void Evict(int it, int pos)
         {
@@ -1112,6 +1140,11 @@ namespace Sfah.Direct
             // Инструкция в середине: читать она ещё должна из регистра, если читает.
             if ((pos & 3) != 0 && NextUse(it, at, 0) == at)
                 at = pos & ~3 | 1;
+            if (at == Intervals[it].Start && NextUse(it, at, 0) > pos + 1)
+            {
+                SpillNow(it, pos);
+                return;
+            }
             if (at <= Intervals[it].Start)
                 throw new NotSupportedYet("не хватает регистров для одной инструкции");
             // Лучше вытеснить раньше, если это вынесет запись из цикла.

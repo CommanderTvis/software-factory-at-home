@@ -78,6 +78,8 @@ namespace Sfah.Direct
         private readonly Func _f = f;
         private readonly List<int> _post = [];
         private readonly List<(Block Block, int Next)> _stack = [];
+        private readonly List<int> _roots = [];
+        private readonly Stack<int> _work = new();
         private bool[] _seen = [];
 
         /// <summary>Блоки в обратном порядке завершения обхода: каждый стоит после своего доминатора.</summary>
@@ -120,7 +122,9 @@ namespace Sfah.Direct
             foreach (Block b in _f.Blocks)
                 b.Reachable = false;
             // Корни известны не сразу: обработчик нужен, только если достижим его try.
-            var roots = new List<int> { 0 };
+            List<int> roots = _roots;
+            roots.Clear();
+            roots.Add(0);
             Mark(0, roots);
             for (int i = roots.Count - 1; i >= 0; i--)
                 Visit(_f.Blocks[roots[i]], depths);
@@ -137,7 +141,7 @@ namespace Sfah.Direct
 
         private void Mark(int root, List<int> roots)
         {
-            var work = new Stack<int>();
+            Stack<int> work = _work;
             work.Push(root);
             _f.Blocks[root].Reachable = true;
             int lastTry = -1;
@@ -226,8 +230,9 @@ namespace Sfah.Direct
                 Rpo[i].IDom = -2;
                 Rpo[i].DomDepth = 0;
             }
-            bool changed = true;
-            while (changed)
+            // Без обратных рёбер все предшественники уже посчитаны, и второй обход ничего не меняет.
+            bool changed = true, back = false;
+            for (int pass = 0; changed && (pass == 0 || back); pass++)
             {
                 changed = false;
                 for (int i = 0; i < RpoCount; i++)
@@ -239,7 +244,10 @@ namespace Sfah.Direct
                         foreach (int p in b.Preds)
                         {
                             if (_f.Blocks[p].IDom == -2)
+                            {
+                                back = true;
                                 continue;
+                            }
                             dom = dom == -2 ? p : Meet(dom, p);
                             if (dom == -1)
                                 break;
@@ -285,7 +293,7 @@ namespace Sfah.Direct
                 Rpo[i].LoopHead = -1;
             }
             // Изнутри наружу: заголовки внутренних циклов стоят в обходе позже.
-            var work = new Stack<int>();
+            Stack<int> work = _work;
             for (int i = RpoCount - 1; i >= 0; i--)
             {
                 Block head = Rpo[i];

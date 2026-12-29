@@ -40,12 +40,13 @@ namespace Sfah.Direct
             return false;
         }
 
+        // Длина тела ничего не значит: Avx2.GatherVector128 перебирает допустимые множители в switch и на каждый зовёт себя.
         private bool IsSelfRecursive(MethodDesc method)
         {
             if (method.IsAbstract || method.IsInternalCall || method.IsPInvoke || method.IsUnboxingThunk())
                 return false;
             MethodIL il = _ee.DCompilation.GetMethodIL(method);
-            if (il == null || il.GetILBytes().Length > 64)
+            if (il == null)
                 return false;
             byte[] code = il.GetILBytes();
             int at = 0;
@@ -138,6 +139,7 @@ namespace Sfah.Direct
                     return false;
                 case "Internal.Runtime" when type == "MethodTable" && name == "Of": return RawHandle(ref resolved);
                 case "System.Runtime.CompilerServices" when type == "RuntimeHelpers": return Helpers(name, method, ref resolved);
+                case "System.Runtime.CompilerServices" when type == "AsyncHelpers": return AsyncIntrinsic(name);
                 case "System.Runtime.CompilerServices" when type == "Unsafe": return false;
                 case "System.Threading" when type == "Thread" && name == "FastPollGC":
                     Emit(Op.GcPoll, Ty.Void);
@@ -309,6 +311,18 @@ namespace Sfah.Direct
                 _nextContext = PopVal();
                 return true;
             }
+            if (name == "SetNextCallAsyncContinuation")
+            {
+                if (_fr.Parent != null)
+                    throw new NotSupportedYet("SetNextCallAsyncContinuation во встроенном методе");
+                _nextCont = PopVal();
+                return true;
+            }
+            if (name == "IsRuntimeAsync")
+            {
+                PushVal(Const(_async && _fr.Parent == null ? 1 : 0));
+                return true;
+            }
             switch (name)
             {
                 case "IsReferenceOrContainsReferences":
@@ -336,14 +350,19 @@ namespace Sfah.Direct
                 {
                     if (Top().Extra is not FieldDesc field || Top().Val != 0)
                         return false;
+                    // Настоящий метод в NativeAOT только бросает исключение, а раскрывает ли вызов RyuJIT, зависит от вида IL перед ним.
+                    // Раскрываем сразу за созданием массива с известной длиной; остальное решает он сам.
                     Pop();
                     Slot array = PopSlot();
-                    if (array.Cls is not ArrayType { ElementType: { } element } || _f.Ins[array.Val].Sym is not CallInfo { Method: null, ArgCount: 2 } make || !IsConst(Unwrap(make.Args[1].Val), out long length))
+                    int dup = _opStart - 6;
+                    bool fresh = dup >= 5 && _fr.Code[dup] == (byte)ILOpcode.dup && _fr.Code[dup - 5] is (byte)ILOpcode.newarr or (byte)ILOpcode.newobj;
+                    if (!fresh || array.Cls is not ArrayType { ElementType: { } element } || _f.Ins[array.Val].Sym is not CallInfo make || Elements(make) is not (> 0 and var length))
                         throw new NotSupportedYet("InitializeArray неизвестного массива");
-                    long size = length * TypeInfo.Of(element).Size;
-                    if (size == 0)
-                        return true;
-                    _ee.DArrayInitData(field, checked((uint)size), out ISymbolNode data);
+                    TypeInfo each = TypeInfo.Of(element);
+                    long size = length * each.Size;
+                    ISymbolNode data = null;
+                    if (!each.IsStruct && !each.HasGc && size <= int.MaxValue)
+                        _ee.DArrayInitData(field, (uint)size, out data);
                     if (data == null)
                         throw new NotSupportedYet("InitializeArray без данных");
                     int skip = array.Cls.IsSzArray ? 16 : 16 + 8 * ((ArrayType)array.Cls).Rank;
@@ -370,6 +389,14 @@ namespace Sfah.Direct
                 }
             }
             return false;
+        }
+
+        // Сколько элементов в массиве, который создаёт этот вызов, -1 — неизвестно.
+        private long Elements(CallInfo make)
+        {
+            if (make.Helper == CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR)
+                return make.Elements;
+            return make.NewArray && IsConst(Unwrap(make.Args[1].Val), out long length) ? length : -1;
         }
 
         private int Unwrap(int id)

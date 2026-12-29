@@ -18,7 +18,8 @@ namespace Sfah.Direct
             bool changed = false;
             // Из точки входа и из NoInlining не прыгают: их ждут увидеть в стеке.
             bool allowed = !root.IsNoInlining && !(root is EcmaMethod em && em.Module.EntryPoint == root);
-            bool possible = _f.Eh.Count == 0 && !_f.HasLocAlloc && !_f.HasPInvoke && _f.ReverseFrame < 0;
+            // Async-метод обязан сам вернуть rcx: ноль или своё продолжение. После прыжка там был бы мусор вызванного.
+            bool possible = !_f.Async && _f.Eh.Count == 0 && !_f.HasLocAlloc && !_f.HasPInvoke && _f.ReverseFrame < 0;
             for (int v = 0; v < _f.VarCount && possible; v++)
                 // С кадром исчезло бы и закрепление, а вызванному могли передать указатель на закреплённое. RyuJIT отказывается так же.
                 possible = !_f.Vars[v].Exposed && !_f.Vars[v].Pinned;
@@ -29,25 +30,39 @@ namespace Sfah.Direct
                     if (_f.Ins[id].Op != Op.Call)
                         continue;
                     var call = (CallInfo)_f.Ins[id].Sym;
-                    if (!call.TailSite && !call.TailPrefix)
-                        continue;
-                    if (possible && (allowed || call.TailPrefix) && Fits(call) && Returns(b, id))
+                    if (call.MustJump)
                     {
+                        // Вызванный оставил бы в rcx мусор, а вызвавший прочёл бы его как продолжение.
+                        if (_f.Async)
+                            throw new NotSupportedYet("прыжок из async");
+                        // Адреса своих переменных после прыжка — забота того, кто написал tail. или jmp.
+                        // С localloc RyuJIT зовёт по tail. обычным образом, но только если localloc не стал переменной.
+                        if (_f.HasLocAlloc && call.TailSite)
+                            throw new NotSupportedYet("tail. рядом с localloc");
+                        // RyuJIT прыгает и отсюда, но закрепление исчезает вместе с кадром. Наш код так не делает никогда.
+                        for (int v = 0; v < _f.VarCount; v++)
+                        {
+                            if (_f.Vars[v].Pinned)
+                                throw new NotSupportedYet("прыжок рядом с закреплённой переменной");
+                        }
+                        if (b.Funclet != 0)
+                            throw new NotSupportedYet("прыжок из обработчика");
                         Cut(b, id);
                         changed = true;
                     }
-                    else if (call.TailPrefix)
+                    else if (call.TailSite && possible && allowed && Fits(call) && Returns(b, id))
                     {
-                        // Глубокая рекурсия без прыжка переполнила бы стек.
-                        throw new NotSupportedYet("tail. без прыжка");
+                        Cut(b, id);
+                        changed = true;
                     }
                 }
             }
             return changed;
         }
 
-        private static bool Fits(CallInfo call) =>
-            call.StackSize == 0 && !call.NoReturn && !call.Unmanaged && !call.KillAll && !call.NoGc && call.Kind != CallKind.Tail && !(call.Method?.RequireSecObject ?? false);
+        // Аргументы в стеке ложатся на место наших собственных.
+        private bool Fits(CallInfo call) =>
+            call.StackSize <= _f.IncomingStack && !call.NoReturn && !call.Unmanaged && !call.KillAll && !call.NoGc && call.Kind != CallKind.Tail && !(call.Method?.RequireSecObject ?? false);
 
         // После вызова до самого ret нет ничего, кроме пустых переходов и переноса результата.
         private bool Returns(Block b, int id)

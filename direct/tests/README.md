@@ -37,7 +37,7 @@ If only the set of stack frames differs, because the compilers inline different 
 | Variable | Meaning |
 |---|---|
 | `SFAH_DIRECT_JIT=1` | use the direct code generator |
-| `SFAH_DIRECT_ONLY=<lo>-<hi>` | only methods whose name hash is in this inclusive hexadecimal range; `00000001-00000000` means none |
+| `SFAH_DIRECT_ONLY=<lo>-<hi>` | only methods whose name hash is in this inclusive hexadecimal range; `00000001-00000000` means none; `@async` means only methods with the async calling convention, `@sync` only the others |
 | `SFAH_DIRECT_LOG=<file>` | one line per method: hash, `ours` or `fallback`, reason, name, separated by tabs |
 | `SFAH_DIRECT_LINK=<file>` | with `--link direct`: the link arguments of the stock publish; the compiler writes the executable to `-o` |
 

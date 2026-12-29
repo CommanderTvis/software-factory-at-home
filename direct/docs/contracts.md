@@ -295,6 +295,18 @@ What kind of await it is: the IL pattern `call X; [ldc.i4.0/1; call ConfigureAwa
 
 The first version can leave out: reuse of continuations, tail awaits, merging of equal suspension points, inlining of async methods, reportAsyncDebugInfo.
 
+### What the direct generator does
+
+`Importer.Async.cs` makes the transformation while it reads IL, before SSA; the later steps only know that a call can return a continuation in rcx (`RetHi` with Imm = 1) and that `Ret` can carry one. `CorInfoImpl.Async.cs` asks ILC for the types, helpers and the ResumeInfo table. The code follows the protocol above, with these differences from RyuJIT:
+
+- Every suspension allocates a new continuation; the old object is not reused.
+- The layout of the data area is chosen for each suspension point, not once for the method.
+- An async method never jumps to its last call (`TailCalls.cs`): it has to return its own rcx. A tail await calls, then returns the callee's continuation.
+- Async methods are not inlined, and no async debug information is reported.
+- Byref locals and structs with byrefs are not saved, as in RyuJIT: they read as zero after resumption.
+
+Refused, so RyuJIT compiles them: an await or `ret` inside a handler, a pinned local that lives across an await, a synchronized async method, and a data area whose offsets do not fit into Flags.
+
 ### A minimal set of checks
 
 Call with synchronous completion; suspension in a loop, in try/catch/finally with an exception, in a generic shared method, with a struct result with GC fields, with live vectors; ConfigureAwait(false); a custom SynchronizationContext; AsyncLocal changes across an await; GC stress in between.

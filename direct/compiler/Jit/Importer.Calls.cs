@@ -145,10 +145,18 @@ namespace Sfah.Direct
             return Emit(op, Ty.I32, val);
         }
 
-        private void AtTail()
+        private bool AtTail()
         {
-            _tailPrefix = _tail;
+            if (_tail && _fr.Parent != null)
+            {
+                // Встраивание с настоящим хвостовым вызовом внутри потеряло бы прыжок. RyuJIT такое тоже не встраивает.
+                Abort("tail. во встроенном методе");
+                return false;
+            }
+            // Из synchronized и из точки входа для неуправляемого кода не прыгают: им есть что сделать после вызова. ECMA велит считать, что tail. там не написан.
+            _tailPrefix = _tail &= _lockVar < 0 && _f.ReverseFrame < 0;
             _tailSite = _tail || (_il < _fr.Code.Length && _fr.Code[_il] == (byte)ILOpcode.ret && (_fr.Parent == null || _fr.TailSite));
+            return true;
         }
 
         private int Finish(CallInfo call, ref ArgWalker walker)
@@ -172,24 +180,35 @@ namespace Sfah.Direct
             }
             int buffer = -1;
             bool viaBuffer = ret.Ty.IsVector() || (ret.IsStruct && !ret.InRegs);
-            if (viaBuffer)
+            call.MustJump = _tailPrefix && WouldJump(call, ret, types, hasThis, viaBuffer, inst != 0);
+            if (viaBuffer && call.MustJump)
+            {
+                // Возврата сюда не будет: результат пишет сразу тот, кому передали управление. Своя переменная остаётся пустой.
+                buffer = NewTemp(ret);
+                AddValue(call, ref walker, LoadVar(_f.RetBuffer), Ty.I64);
+            }
+            else if (viaBuffer)
             {
                 buffer = NewTemp(ret);
                 _f.Vars[buffer].Escapes = true;
                 AddValue(call, ref walker, AddrOf(buffer), Ty.I64);
+                call.BufferVar = buffer;
             }
             if (inst != 0)
                 AddValue(call, ref walker, inst, Ty.I64);
+            AddContinuation(call, ref walker);
             for (int i = from; i < args.Length; i++)
                 AddArg(call, ref walker, types[i], args[i]);
             if (call.Unmanaged)
                 call.XmmCount = walker.Xmms;
             call.IlOffset = _opStart;
-            (call.TailSite, call.TailPrefix) = (_tailSite, _tailPrefix);
+            call.TailSite = _tailSite && (!_tailPrefix || call.MustJump);
+            // Прыжок ничем не заменить: ни прошлым ответом, ни пропуском.
+            call.Pure &= !call.MustJump;
             if (viaBuffer || ret.Ty == Ty.Void)
             {
                 call.Ret = Ty.Void;
-                Finish(call, ref walker);
+                TakeContinuation(call, Finish(call, ref walker));
                 return viaBuffer ? ret.IsStruct ? StructSlot(buffer, ret, true) : new Slot { Val = LoadVar(buffer), T = ret } : default;
             }
             if (!ret.IsStruct)
@@ -197,6 +216,7 @@ namespace Sfah.Direct
                 call.Ret = ret.Ty;
                 call.Small = ret.Mem;
                 int id = Finish(call, ref walker);
+                TakeContinuation(call, id);
                 if (call.Unmanaged && ret.Mem is Mem.I8 or Mem.U8 or Mem.I16 or Mem.U16 && call.Unmanaged)
                 {
                     call.Small = Mem.None;
@@ -213,11 +233,105 @@ namespace Sfah.Direct
             int lo = Finish(call, ref walker), hi = 0;
             if (ret.EightBytes > 1)
                 hi = Emit(Op.RetHi, call.RetHi, lo);
+            TakeContinuation(call, lo);
             int var = NewTemp(ret);
             Store(ret.Reg0, AddrOf(var), lo, 0, InsFlags.NonFaulting);
             if (hi != 0)
                 Store(ret.Reg1, AddrOf(var, ret.Off1), hi, 0, InsFlags.NonFaulting);
             return StructSlot(var, ret, true);
+        }
+
+        /// <summary>Прыгнул бы RyuJIT по tail. (fgCanFastTailCall): аргументы помещаются на место наших, а результат возвращается так же. Иначе это обычный вызов.</summary>
+        private bool WouldJump(CallInfo call, TypeInfo ret, TypeInfo[] types, bool hasThis, bool viaBuffer, bool inst)
+        {
+            if (call.Unmanaged || viaBuffer && _f.RetBuffer < 0)
+                return false;
+            if (call.Method is { IsIntrinsic: true })
+                throw new NotSupportedYet("tail. перед встроенным методом");
+            var walker = new ArgWalker();
+            if (hasThis)
+                walker.Gpr();
+            if (viaBuffer)
+                walker.Gpr();
+            if (inst)
+                walker.Gpr();
+            for (int i = hasThis ? 1 : 0; i < types.Length; i++)
+            {
+                TypeInfo type = types[i];
+                if (type.IsStruct && walker.Fits(type))
+                {
+                    _ = type.Reg0.ToTy().IsXmm() ? walker.Xmm() : walker.Gpr();
+                    if (type.EightBytes > 1)
+                        _ = type.Reg1.ToTy().IsXmm() ? walker.Xmm() : walker.Gpr();
+                    continue;
+                }
+                if (type.IsStruct || type.Ty.IsVector() || (type.Ty.IsFloat() ? walker.Xmm() : walker.Gpr()) < 0)
+                    walker.OnStack(type.IsStruct || type.Ty.IsVector() ? type.Size : 8);
+            }
+            return walker.Stack <= _f.IncomingStack && SameReturn(_fr.Ret, ret);
+        }
+
+        // Те же правила, что в impTailCallRetTypeCompatible.
+        private static bool SameReturn(TypeInfo mine, TypeInfo theirs)
+        {
+            if (mine.Ty == Ty.Void)
+                return true;
+            if (theirs.Ty == Ty.Void)
+                return false;
+            if (mine.IsStruct || theirs.IsStruct)
+                return mine.Type == theirs.Type && mine.Type != null ? true : throw new NotSupportedYet("tail. с другой структурой в ответе");
+            return mine.Ty == theirs.Ty && !(mine.Ty is Ty.I32 && mine.Mem.Size() != theirs.Mem.Size());
+        }
+
+        /// <summary>jmp: управление переходит к другому методу с теми же аргументами, какие они сейчас.</summary>
+        private void JumpAway(int token)
+        {
+            if (_fr.Parent != null)
+            {
+                Abort("jmp");
+                return;
+            }
+            if (_sp != _base || _cur.Try >= 0 || _cur.Handler >= 0 || _f.ReverseFrame >= 0)
+                ThrowHelper.ThrowInvalidProgramException();
+            // У async-варианта метода другой тип ответа, чем в его IL.
+            if (_async)
+                throw new NotSupportedYet("jmp в async");
+            CORINFO_RESOLVED_TOKEN resolved = Resolve(token, CorInfoTokenKind.CORINFO_TOKENKIND_Method);
+            MethodDesc target = _ee.DMethodOf(resolved.hMethod);
+            MethodSignature mine = _fr.Method.Signature, theirs = target.Signature;
+            if (mine.Length != theirs.Length || mine.IsStatic != theirs.IsStatic || TypeInfo.Of(theirs.ReturnType) is var ret && (ret.Ty != _fr.Ret.Ty || ret.Mem != _fr.Ret.Mem))
+                throw new NotSupportedYet("jmp с другой сигнатурой");
+            // Где стандартный генератор считает такую программу негодной, а где нет, решает он сам.
+            if (target.HasInstantiation || _fr.Method.HasInstantiation || target.RequiresInstArg() || _ctxVar >= 0 || target.IsPInvoke || target.IsAbstract || target.IsAsyncCall())
+                throw new NotSupportedYet("jmp в общий код или к неуправляемому методу");
+            TypeInfo[] types = _fr.ArgTypes;
+            for (int i = mine.IsStatic ? 0 : 1; i < types.Length; i++)
+            {
+                // Аргументы не перекладываются: места у обоих методов обязаны совпасть.
+                TypeInfo other = TypeInfo.Of(theirs[i - (mine.IsStatic ? 0 : 1)]);
+                if (other != types[i] && (other.IsStruct || types[i].IsStruct || other.Ty.IsXmm() != types[i].Ty.IsXmm() || other.Ty.IsVector()))
+                    throw new NotSupportedYet("jmp с другими аргументами");
+            }
+            var args = new Slot[types.Length];
+            for (int i = 0; i < args.Length; i++)
+            {
+                LdArg(i);
+                args[i] = Pop();
+            }
+            var call = new CallInfo { Target = _ee.DEntry(target), Method = target, IlOffset = _opStart, MustJump = true, Ret = Ty.Void };
+            var walker = new ArgWalker();
+            int from = 0;
+            if (!mine.IsStatic)
+            {
+                AddArg(call, ref walker, types[0], args[0]);
+                from = 1;
+            }
+            if (_f.RetBuffer >= 0)
+                AddValue(call, ref walker, LoadVar(_f.RetBuffer), Ty.I64);
+            for (int i = from; i < args.Length; i++)
+                AddArg(call, ref walker, types[i], args[i]);
+            Finish(call, ref walker);
+            DeadEnd();
         }
 
         private Slot[] PopArgs(int count)
@@ -236,7 +350,14 @@ namespace Sfah.Direct
             _readonly = false;
             TypeDesc constrained = _constrained;
             _constrained = null;
-            CORINFO_RESOLVED_TOKEN resolved = Resolve(token, CorInfoTokenKind.CORINFO_TOKENKIND_Method);
+            // Ожидание Task, которую метод вернул бы, заменяется вызовом его async-варианта.
+            bool await = MatchAwait(out AwaitPattern pattern);
+            CORINFO_RESOLVED_TOKEN resolved = await ? Resolve(token, CorInfoTokenKind.CORINFO_TOKENKIND_Await) : default;
+            if (resolved.hMethod == null)
+            {
+                await = false;
+                resolved = Resolve(token, CorInfoTokenKind.CORINFO_TOKENKIND_Method);
+            }
             CORINFO_RESOLVED_TOKEN constraint = _constrainedResolved;
             MethodDesc declared = _ee.DMethodOf(resolved.hMethod);
             var flags = CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_ALLOWINSTPARAM | CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_SECURITYCHECKS;
@@ -245,15 +366,16 @@ namespace Sfah.Direct
             CORINFO_CALL_INFO info;
             _ee.DGetCallInfo(ref resolved, constrained != null ? &constraint : null, flags, &info);
             MethodDesc method = _ee.DMethodOf(info.hMethod);
-            if (method.IsAsyncCall())
-                throw new NotSupportedYet("вызов async");
+            bool async = method.IsAsyncCall();
+            if (await && !async)
+                throw new NotSupportedYet("нет async-варианта");
 
             MethodSignature sig = declared.Signature;
             bool hasThis = !sig.IsStatic;
             int count = sig.Length + (hasThis ? 1 : 0);
             if (_sp - _base < count)
                 throw new NotSupportedYet("плохой стек IL");
-            if (TryIntrinsic(method, declared, ref resolved, ref info, constrained, count))
+            if (!await && TryIntrinsic(method, declared, ref resolved, ref info, constrained, count))
                 return;
             if (_abort != null)
                 return;
@@ -273,6 +395,11 @@ namespace Sfah.Direct
                 }
                 if (args[0].Kind == SlotKind.Struct)
                     throw new NotSupportedYet("структура вместо this");
+            }
+            if (async)
+            {
+                AsyncCall(ref resolved, ref info, declared, method, args, sig, await, pattern);
+                return;
             }
             Slot result = DoCall(ref resolved, ref info, declared, method, args, sig);
             if (_abort == null && _cur != null && !sig.ReturnType.IsVoid)
@@ -361,7 +488,7 @@ namespace Sfah.Direct
 
         private Slot Conclude(CallInfo call, MethodDesc method, TypeInfo ret, TypeInfo[] types, Slot[] args, bool hasThis, int inst)
         {
-            call.NoReturn = DoesNotReturn(method);
+            call.NoReturn = _callCont < 0 && DoesNotReturn(method);
             call.Pure = IsLibm(method);
             Slot result = EmitCall(call, ret, types, args, hasThis, inst);
             if (call.NoReturn)
@@ -387,7 +514,9 @@ namespace Sfah.Direct
         private int MethodDictionary(ref CORINFO_RESOLVED_TOKEN resolved)
         {
             CORINFO_RESOLVED_TOKEN token = resolved;
-            token.tokenType = CorInfoTokenKind.CORINFO_TOKENKIND_Method;
+            // У async-варианта свой словарь с другой раскладкой: вид токена терять нельзя.
+            if (token.tokenType != CorInfoTokenKind.CORINFO_TOKENKIND_Await)
+                token.tokenType = CorInfoTokenKind.CORINFO_TOKENKIND_Method;
             return TokenValue(ref token);
         }
 
@@ -790,11 +919,20 @@ namespace Sfah.Direct
                 return;
             int var = _f.NewVar(Ty.Struct, FrameBuffer(Math.Max(8, count * 4 + 7 & ~7)));
             _f.Vars[var].Escapes = true;
+            int rank = ((ArrayType)type).Rank;
+            long elements = 1;
             for (int i = count - 1; i >= 0; i--)
-                Store(Mem.I32, AddrOf(var, i * 4), Narrow(PopVal()));
-            bool single = ((ArrayType)type).Rank == 1;
+            {
+                int size = Narrow(PopVal());
+                Store(Mem.I32, AddrOf(var, i * 4), size);
+                // Нижние границы, если они заданы, стоят перед длинами.
+                if (count == rank || (i & 1) != 0)
+                    elements = elements >= 0 && IsConst(size, out long length) && length is >= 0 and <= 1 << 28 && elements * length <= 1 << 28 ? elements * length : -1;
+            }
+            bool single = rank == 1;
             CorInfoHelpFunc helper = single ? CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR_RARE : CorInfoHelpFunc.CORINFO_HELP_NEW_MDARR;
             int id = CallHelper(helper, Ty.Ref, handle, Const(count), AddrOf(var));
+            ((CallInfo)_f.Ins[id].Sym).Elements = elements;
             _f.Ins[id].Flags |= InsFlags.NonNull;
             // Вместо массива одного измерения среда создаёт обычный: про тип такого значения ничего утверждать нельзя.
             Push(id, TypeInfo.Of(type), single ? null : type, !single && !type.IsCanonicalSubtype(CanonicalFormKind.Any));
@@ -918,6 +1056,8 @@ namespace Sfah.Direct
                 _ctxVar = _f.NewVar(Ty.I64, null);
                 StoreVar(_ctxVar, ParamReg(walker.Gpr(), Ty.I64));
             }
+            if (_async)
+                _contParam = ParamReg(walker.Gpr(), Ty.Ref);
             for (int i = from; i < values.Length; i++)
             {
                 TypeInfo type = fr.ArgTypes[i];
@@ -978,7 +1118,7 @@ namespace Sfah.Direct
                 }
                 TypeDesc cls = type.Ty == Ty.Ref ? type.Type : null;
                 fr.Args[i] = new Slot { Val = a, T = type, Cls = cls, Exact = IsExactOwner(cls) };
-                if (fr.ArgStored[i] || fr.ArgAddr[i] || fr.HasEh)
+                if (fr.ArgStored[i] || fr.ArgAddr[i] || fr.HasEh || _async)
                 {
                     int var = fr.ArgVars[i] = NewTemp(type);
                     _f.Vars[var].Escapes = fr.ArgAddr[i];
@@ -1009,6 +1149,8 @@ namespace Sfah.Direct
 
         private void Return()
         {
+            if (AsyncReturn())
+                return;
             Frame fr = _fr;
             TypeInfo ret = fr.Ret;
             Slot value = ret.Ty == Ty.Void ? default : PopSlot();
@@ -1047,6 +1189,7 @@ namespace Sfah.Direct
                 throw new NotSupportedYet("ret из обработчика");
             if (ret.Ty == Ty.Void)
             {
+                ReleaseLock();
                 LeaveToNative();
                 End(Op.Ret);
             }
@@ -1058,6 +1201,7 @@ namespace Sfah.Direct
                     Emit(Op.CopyBlk, Ty.Void, buffer, StructAddr(value), imm: ret.Size, sym: ret, flags: InsFlags.NonFaulting | InsFlags.Stack);
                 else
                     Store(ret.Mem, buffer, value.Val, 0, InsFlags.NonFaulting);
+                ReleaseLock();
                 LeaveToNative();
                 End(Op.Ret, a: buffer);
             }
@@ -1071,12 +1215,14 @@ namespace Sfah.Direct
                 }
                 int lo = Load(ret.Reg0, AddrOf(value.Val, value.Off), flags: InsFlags.NonFaulting);
                 int hi = ret.EightBytes > 1 ? Load(ret.Reg1, AddrOf(value.Val, value.Off + ret.Off1), flags: InsFlags.NonFaulting) : 0;
+                ReleaseLock();
                 LeaveToNative();
                 End(Op.Ret, a: lo, b: hi);
             }
             else
             {
                 int val = value.Kind == SlotKind.Struct ? StructAsValue(ref value) : value.Val;
+                ReleaseLock();
                 LeaveToNative();
                 End(Op.Ret, a: Extend(Coerce(val, ret.Ty), ret.Mem));
             }
@@ -1091,7 +1237,8 @@ namespace Sfah.Direct
         private bool TryInline(MethodDesc method, CORINFO_CONTEXT_STRUCT* context, Slot[] args, out Slot result)
         {
             result = default;
-            if (DirectOptions.NoInline || _plain || _fr.Depth >= MaxDepth || _budget <= 0)
+            // Обещанный tail. прыжок RyuJIT не меняет на встраивание, и это видно по стекам исключений.
+            if (DirectOptions.NoInline || _plain || _tailPrefix || _callCont >= 0 || _fr.Depth >= MaxDepth || _budget <= 0)
                 return false;
             uint attribs = _ee.DMethodAttribs(method);
             if ((attribs & (uint)(CorInfoFlag.CORINFO_FLG_DONT_INLINE | CorInfoFlag.CORINFO_FLG_SYNCH)) != 0 || method.IsAbstract || method.IsInternalCall)
@@ -1160,6 +1307,7 @@ namespace Sfah.Direct
             // Откат.
             _abort = null;
             _nextContext = 0;
+            _callCont = -1;
             _budget = budget;
             _cur = cur;
             cur.Cold = cold;

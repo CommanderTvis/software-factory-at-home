@@ -67,7 +67,7 @@ internal sealed class GcMethod
     {
         public int Id, Def = -1, High, Ret = -1, RetHi = -1, Var = -1;
         public string Op = "", Ty = "";
-        public bool Folded, NoGc, Jump;
+        public bool Folded, NoGc, Jump, Cont;
         public List<int> Operands = [];
         public List<(int Value, int Loc)> Uses = [];
         public int[] Kill = [];
@@ -122,7 +122,7 @@ internal sealed class GcMethod
                         ins.Operands.Add(value.GetInt32());
                 }
                 if (ins.Op == "RetHi")
-                    ins.High = ins.Operands[0];
+                    (ins.High, ins.Cont) = (ins.Operands[0], Int(i, "imm", 0) == 1);
                 if (i.TryGetProperty("phi", out JsonElement phi))
                     ins.Operands.AddRange(phi.EnumerateArray().Select(pair => pair[1].GetInt32()));
                 if (i.TryGetProperty("call", out JsonElement call))
@@ -162,18 +162,48 @@ internal sealed class GcMethod
         // Целое, которое станет ссылкой без единой инструкции: обе лежат в одном месте.
         foreach (Ins i in _ins.Values.Where(i => i.Op == "Mov" && _kinds[i.Id] is not Kind.None && _kinds[i.Operands[0]] == Kind.None).ToArray())
             _kinds[i.Operands[0]] = Kind.Free;
-        for (bool more = true; more;)
+        // Разность двух адресов — расстояние, а не адрес: сборка его не портит. Арифметика над указателями не из кучи — тоже не из кучи.
+        // То и другое меняет происхождение зависимых значений, поэтому выводится заново, пока не перестанет меняться.
+        var distances = new HashSet<int>();
+        Ins[] derived = [.. _ins.Values.Where(i => _kinds[i.Id] == Kind.None && i.Ty == "I64" && i.Op is ("Add" or "Sub" or "Mov" or "Lea" or "Phi" or "Select" or "Bits"))];
+        bool Address(int o) => o != 0 && _ins[o].Op is not ("SymAddr" or "LclAddr") && _kinds[o] is not (Kind.None or Kind.Free);
+        for (int found = -1; found != distances.Count + _kinds.Values.Count(k => k == Kind.Free);)
         {
-            more = false;
-            foreach (Ins i in _ins.Values)
+            found = distances.Count + _kinds.Values.Count(k => k == Kind.Free);
+            foreach (Ins i in derived)
+                _kinds[i.Id] = Kind.None;
+            for (bool more = true; more;)
             {
-                if (_kinds[i.Id] == Kind.None && i.Ty == "I64" && i.Op is ("Add" or "Sub" or "Mov" or "Lea" or "Phi" or "Select" or "Bits")
-                    && i.Operands.Any(o => o != 0 && _ins[o].Op is not ("SymAddr" or "LclAddr") && _kinds[o] is not (Kind.None or Kind.Free)))
+                more = false;
+                foreach (Ins i in derived)
                 {
-                    _kinds[i.Id] = Kind.Derived;
-                    more = true;
+                    if (_kinds[i.Id] == Kind.None && !distances.Contains(i.Id) && i.Operands.Any(Address))
+                    {
+                        _kinds[i.Id] = Kind.Derived;
+                        more = true;
+                    }
                 }
             }
+            distances.UnionWith(derived.Where(i => i.Op == "Sub" && i.Operands.Count == 2 && i.Operands.All(Address)).Select(i => i.Id));
+            Outside();
+        }
+    }
+
+    // Внутренняя ссылка, все основания которой не из кучи: кадр, данные программы, null или указатель, сделанный из целого.
+    // Наибольшая неподвижная точка: указатель, шагающий по циклу, ссылается сам на себя.
+    private void Outside()
+    {
+        var candidates = _ins.Values.Where(i => _kinds[i.Id] == Kind.ByRef && i.Op is ("Add" or "Sub" or "Mov" or "Lea" or "Phi" or "Select")).Select(i => i.Id).ToHashSet();
+        bool Harmless(int o) => o == 0 || _ins[o].Op is "Const" or "SymAddr" or "LclAddr" || _kinds[o] == Kind.Free || candidates.Contains(o) || _kinds[o] == Kind.None;
+        for (int before = -1; before != candidates.Count;)
+        {
+            before = candidates.Count;
+            candidates.RemoveWhere(id => !_ins[id].Operands.All(Harmless));
+        }
+        foreach (int id in candidates)
+        {
+            if (_ins[id].Operands.Any(o => o != 0 && _ins[o].Ty is "Ref" or "ByRef" or "I64" && (_kinds[o] == Kind.Free || _ins[o].Op is "LclAddr" or "SymAddr" || candidates.Contains(o))))
+                _kinds[id] = Kind.Free;
         }
     }
 
@@ -211,14 +241,46 @@ internal sealed class GcMethod
         return var >= 0 && _pinned.Contains(var);
     }
 
-    // Ложь — метод закрепляет этот объект, но не сейчас: число из его адреса сборку не переживёт.
-    private bool PinHolds(int value, Dictionary<int, Held> state)
+    // Слияние закреплённой переменной: на одном пути в ней null, на другом объект. Если на пути с null нет чисел из адреса этого объекта,
+    // защищать там нечего, и после слияния объект считается закреплённым. Иначе ответ неизвестен.
+    private Held? Unguarded(Held left, Dictionary<int, Held> leftState, Held right, Dictionary<int, Held> rightState)
+    {
+        bool Null(Held held) => held.Value > 0 && _ins[held.Value].Op == "Const";
+        (Held real, Dictionary<int, Held> other) = Null(left) ? (right, leftState) : (left, rightState);
+        if (Null(left) == Null(right) || real.Value <= 0)
+            return null;
+        HashSet<int> origins = Origins(real.Value);
+        bool exposed = other.Any(e => e.Key > Pin && e.Value.Value > 0 && _kinds[e.Value.Value] == Kind.Derived && Origins(e.Value.Value).Overlaps(origins));
+        return exposed ? null : real;
+    }
+
+    private enum Pinning { Never, Now, Elsewhere }
+
+    // Never — метод этот объект не закрепляет; Now — закреплён здесь; Elsewhere — метод закрепляет его, но не сейчас: число из его адреса сборку не переживёт.
+    private Pinning Pinned(int value, Dictionary<int, Held> state)
     {
         HashSet<int> origins = Origins(value);
         if (!_ins.Values.Any(i => PinStore(i, out _) && Origins(i.Operands[^1]).Overlaps(origins)))
-            return true;
-        return _pinned.Any(var => state.TryGetValue(Pin - var, out Held pin) && (pin.Value < 0 || Origins(pin.Value).Overlaps(origins)));
+            return Pinning.Never;
+        bool unknown = false;
+        foreach (int var in _pinned)
+        {
+            // Нет записи — на каком-то пути сюда (из обработчика) что в переменной, неизвестно.
+            if (!state.TryGetValue(Pin - var, out Held pin))
+            {
+                unknown = true;
+                continue;
+            }
+            if (pin.Value > 0 && Origins(pin.Value).Overlaps(origins))
+                return Pinning.Now;
+            unknown |= pin.Value < 0;
+        }
+        // Разные пути оставили в переменной разное: спорить не о чем, но и доказанным закрепление не считается.
+        return unknown ? Pinning.Never : Pinning.Elsewhere;
     }
+
+    // Копия ссылки бит в бит: назвать её сборщику — то же, что назвать саму ссылку.
+    private bool Copy(int value) => _ins[value] is { Op: "Mov" } mov && (_ins[mov.Operands[0]].Ty is "Ref" or "ByRef" || _kinds[mov.Operands[0]] == Kind.Derived && Copy(mov.Operands[0]));
 
     private void ReadPoints(JsonElement root)
     {
@@ -240,6 +302,7 @@ internal sealed class GcMethod
             _pinned.Add(Int(v, "id", -1));
         foreach (JsonElement p in gc.GetProperty("safePoints").EnumerateArray())
             _points[Int(p, "at", 0)] = Set(Ints(p, "live"));
+        _partial = gc.GetProperty("ranges").GetArrayLength() == 0;
         // Участки: останавливать можно перед любой машинной инструкцией внутри.
         var changes = gc.GetProperty("changes").EnumerateArray().Select((c, k) => (At: Int(c, "at", 0), Slot: Int(c, "slot", 0), Live: Has(c, "live") && c.GetProperty("live").GetBoolean(), Order: k)).OrderBy(c => c.At).ThenBy(c => c.Order).ToArray();
         int[] starts = [.. root.GetProperty("code").GetProperty("ins").EnumerateArray().Select(m => Int(m, "at", 0))];
@@ -317,7 +380,15 @@ internal sealed class GcMethod
                 bool changed = false;
                 foreach ((int loc, Held held) in known.ToArray())
                 {
-                    if (!state.TryGetValue(loc, out Held other) || other.Value != held.Value)
+                    if (loc <= Pin && state.TryGetValue(loc, out Held pin) && pin.Value != held.Value && Unguarded(held, known, pin, state) is { } kept)
+                    {
+                        if (kept != held)
+                        {
+                            known[loc] = kept;
+                            changed = true;
+                        }
+                    }
+                    else if (!state.TryGetValue(loc, out Held other) || other.Value != held.Value)
                     {
                         // Место Phi перезапишет сам вход в блок, но устарел ли его аргумент, забывать нельзя.
                         bool stale = held.Stale || other.Stale;
@@ -399,28 +470,30 @@ internal sealed class GcMethod
             {
                 Machine m = i.Code[at];
                 if (called)
-                    Point(m.At, state, check);
+                    Point(m.At, state, check, returned: true);
                 else if (!first && check && _points.ContainsKey(m.At) && _points[m.At].Count > 0)
                     Errors.Add($"{i.Op} #{i.Id}: остановка возможна посреди инструкции, у {m.At}");
                 first = false;
                 if (called)
                     Step(m.Step, state);
                 called = false;
-                if (IsCall(m) && (i.Op == "Call" || i.Op != "StoreRef" && _points.ContainsKey(m.At + m.Size)) && !After(i, at))
+                // Барьеры записи — не точки остановки: в их адрес возврата может начинаться участок следующей инструкции. Массовый барьер — точка, он портит rax.
+                bool barrier = i.Op == "StoreRef" || i.Op == "CopyBlk" && !i.Kill.Contains(0);
+                if (IsCall(m) && (i.Op == "Call" || !barrier && _points.ContainsKey(m.At + m.Size)) && !After(i, at))
                 {
                     foreach (int register in i.Kill)
                         state.Remove(register);
                     if (i.Ret >= 0)
                         state[i.Ret] = new(i.Id, false);
-                    if (i.RetHi >= 0 && b.Ins.Skip(k + 1).FirstOrDefault(h => h.High == i.Id) is { } high)
-                        state[i.RetHi] = new(high.Id, false);
+                    foreach ((Ins part, int from) in Parts(b, k))
+                        state[from] = new(part.Id, false);
                     called = true;
                     int back = m.At + m.Size;
                     if (check && i.Op == "Call" && !i.NoGc && !i.Jump && !_points.ContainsKey(back) && back < _bytes.Length)
                         Errors.Add($"Call #{i.Id}: возврат к {back} не точка остановки");
                     // Возврат может прийтись на следующую инструкцию: её точка — это и есть он.
                     if (at + 1 >= i.Code.Count || i.Code[at + 1].From == "after")
-                        Point(back, state, check);
+                        Point(back, state, check, returned: true);
                 }
             }
             Finish(b, k, state);
@@ -441,14 +514,28 @@ internal sealed class GcMethod
     {
         Ins i = b.Ins[k];
         bool stale = i.Op == "Call" && i.Ret >= 0 && state.TryGetValue(i.Ret, out Held r) && r.Value == i.Id && r.Stale;
-        Ins? high = i.Op == "Call" ? b.Ins.Skip(k + 1).FirstOrDefault(h => h.High == i.Id) : null;
-        bool staleHigh = high != null && state.TryGetValue(i.RetHi, out Held h) && h.Value == high.Id && h.Stale;
+        (Ins Part, bool Stale)[] parts = [.. Parts(b, k).Select(p => (p.Part, state.TryGetValue(p.From, out Held h) && h.Value == p.Part.Id && h.Stale))];
         foreach (int register in i.Kill)
             state.Remove(register);
         if (i.Def >= 0)
             state[i.Def] = new(i.Id, stale);
-        if (high is { Def: >= 0 })
-            state[high.Def] = new(high.Id, staleHigh);
+        foreach ((Ins part, bool old) in parts)
+        {
+            if (part.Def >= 0)
+                state[part.Def] = new(part.Id, old);
+        }
+    }
+
+    // Продолжение асинхронный метод всегда возвращает в rcx; его называет RetHi с imm 1.
+    private const int Rcx = 1;
+
+    // Остальное, что вернул вызов: вторая половина структуры и продолжение асинхронного метода.
+    private static IEnumerable<(Ins Part, int From)> Parts(Block b, int k)
+    {
+        Ins call = b.Ins[k];
+        if (call.Op != "Call")
+            return [];
+        return b.Ins.Skip(k + 1).Where(h => h.High == call.Id).Select(h => (h, h.Cont ? Rcx : call.RetHi)).Where(p => p.Item2 >= 0);
     }
 
     private static void Step(Move? step, Dictionary<int, Held> state)
@@ -463,9 +550,18 @@ internal sealed class GcMethod
             state.Remove(move.To);
     }
 
-    private void Point(int at, Dictionary<int, Held> state, bool check)
+    // Метод без участков останавливается только в вызове: после возврата то же смещение, граница следующей инструкции, точкой уже не является,
+    // хотя инструкции без кода между ними успели занять регистр результата.
+    private readonly HashSet<int> _returns = [];
+    private bool _partial;
+
+    private void Point(int at, Dictionary<int, Held> state, bool check, bool returned = false)
     {
         if (!_points.TryGetValue(at, out Dictionary<int, bool>? live))
+            return;
+        if (returned)
+            _returns.Add(at);
+        else if (_partial && _returns.Contains(at))
             return;
         _seen.Add(at);
         foreach ((int loc, bool interior) in live)
@@ -474,9 +570,11 @@ internal sealed class GcMethod
                 continue;
             if (!state.TryGetValue(loc, out Held held) || held.Value < 0)
                 Errors.Add($"у {at} названо место {loc}, в котором неизвестно что");
-            else if (_kinds[held.Value] == Kind.Derived)
+            else if (_kinds[held.Value] == Kind.Derived && !interior && !Copy(held.Value))
+                Errors.Add($"у {at} место {loc} названо объектом, в нём целое #{held.Value} из ссылки");
+            else if (_kinds[held.Value] == Kind.Derived && !Copy(held.Value))
                 Doubts.Add($"у {at} названо место {loc}, в нём целое #{held.Value} из ссылки");
-            else if (_kinds[held.Value] == Kind.None)
+            else if (_kinds[held.Value] == Kind.None && !Copy(held.Value))
                 Errors.Add($"у {at} названо место {loc}, в нём #{held.Value} ({_ins[held.Value].Op} {_ins[held.Value].Ty}), не ссылка");
             else if (_kinds[held.Value] == Kind.ByRef && !interior)
                 Errors.Add($"у {at} место {loc} названо объектом, в нём внутренняя ссылка #{held.Value}");
@@ -488,8 +586,12 @@ internal sealed class GcMethod
             if (loc <= Pin || held.Value <= 0 || held.Stale || _kinds[held.Value] is Kind.None or Kind.Free || _ins[held.Value].Op is "SymAddr" or "LclAddr" or "Const")
                 continue;
             bool named = live.ContainsKey(loc) && !(_hide is { } h && h.At == at && h.Loc == loc);
+            Pinning pinning = !named && _pinned.Count > 0 && _kinds[held.Value] == Kind.Derived ? Pinned(held.Value, state) : Pinning.Never;
+            // Закреплённый объект не двигается: число из его адреса остаётся верным.
+            if (pinning == Pinning.Now)
+                continue;
             if (!named)
-                state[loc] = held with { Stale = true, At = at, Loc = loc, Unpinned = _pinned.Count > 0 && _kinds[held.Value] == Kind.Derived && !PinHolds(held.Value, state) };
+                state[loc] = held with { Stale = true, At = at, Loc = loc, Unpinned = pinning == Pinning.Elsewhere };
             else if (check)
                 state[loc] = held with { At = at, Loc = loc };
         }

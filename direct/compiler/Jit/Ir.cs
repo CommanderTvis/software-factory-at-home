@@ -216,9 +216,11 @@ namespace Sfah.Direct
         public bool Pure;
         /// <summary>Запуск конструктора класса: повтор лишний, но первый вызов нужен и без результата.</summary>
         public bool Init;
-        /// <summary>TailSite — сразу за вызовом в IL стоит ret, TailPrefix — перед ним tail., Jump — вызов стал прыжком.</summary>
-        public bool TailSite, TailPrefix, Jump;
+        /// <summary>TailSite — сразу за вызовом в IL стоит ret, MustJump — перед ним tail. или это jmp: без прыжка нельзя. Jump — вызов стал прыжком.</summary>
+        public bool TailSite, MustJump, Jump;
         public bool NoSideEffects, NewArray;
+        /// <summary>Число элементов нового многомерного массива, если все длины — константы, иначе -1.</summary>
+        public long Elements = -1;
         /// <summary>Какие регистры портит. 0 — все несохраняемые.</summary>
         public uint KillGpr, KillXmm;
         public bool CustomKills;
@@ -236,6 +238,11 @@ namespace Sfah.Direct
         public int IlOffset;
         /// <summary>Возвращаемое значение точно не null.</summary>
         public bool RetNonNull;
+        /// <summary>Соглашение async: rcx возвращает продолжение, его берёт RetHi с Imm = 1. AsyncState — номер точки приостановки с единицы.</summary>
+        public bool Async;
+        public int AsyncState;
+        /// <summary>Переменная, которую вызванный целиком заполняет через буфер результата.</summary>
+        public int BufferVar = -1;
         /// <summary>Чьи статики готовит вызов и с какой базой он возвращается: такой вызов разворачивается в проверку на месте.</summary>
         public MetadataType StaticOf;
         public bool StaticGc;
@@ -272,6 +279,9 @@ namespace Sfah.Direct
         public int[] Order = [];
         public bool HasLocAlloc, HasCalls, HasPInvoke;
         public int PInvokeFrame = -1, RetBuffer = -1, ReverseFrame = -1;
+        /// <summary>Метод возвращает в rcx продолжение: операнд C у Ret, без него ноль. AsyncStates — сколько у метода точек приостановки.</summary>
+        public bool Async;
+        public int AsyncStates;
         public Ty Ret0, Ret1;
         /// <summary>Сколько байтов аргументов лежит в кадре вызывающего.</summary>
         public int IncomingStack;
@@ -292,6 +302,8 @@ namespace Sfah.Direct
             PInvokeFrame = RetBuffer = ReverseFrame = -1;
             Ret0 = Ret1 = Ty.Void;
             IncomingStack = 0;
+            Async = false;
+            AsyncStates = 0;
             Order = [];
         }
 
@@ -490,5 +502,9 @@ namespace Sfah.Direct
     }
 
     /// <summary>Метод этим генератором пока не собрать. Причина идёт в журнал, метод собирает RyuJIT или сборка открыто отказывает.</summary>
-    internal sealed class NotSupportedYet(string reason) : Exception(reason);
+    internal sealed class NotSupportedYet(string reason) : Exception(reason)
+    {
+        /// <summary>Чтение IL узнало новое о типах на стеке: со вторым чтением метод соберётся.</summary>
+        public bool Again { get; init; }
+    }
 }
