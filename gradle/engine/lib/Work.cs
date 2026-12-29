@@ -29,10 +29,13 @@ internal static class Pins
     public static string DefaultJdk => (string?)Versions[GradleVersion]?["jdk"] ?? "25";
 
     /// <summary>Что поставить перед командой в паспорте, чтобы повторить её с той же версией.</summary>
-    public static string Command => GradleVersion == Primary ? "" : $"SFAH_GRADLE_VERSION={GradleVersion} ";
+    public static string Command => (GradleVersion == Primary ? "" : $"SFAH_GRADLE_VERSION={GradleVersion} ") + (other is null ? "" : $"SFAH_GRADLE_ENGINE={Path.GetFileName(other)} ");
+
+    /// <summary>Другая установка вместо собранной `mise run gradle:build`, например с образом GraalVM. Задаёт SFAH_GRADLE_ENGINE.</summary>
+    private static readonly string? other = Environment.GetEnvironmentVariable("SFAH_GRADLE_ENGINE") is { Length: > 0 } home ? Path.GetFullPath(home) : null;
 
     /// <summary>Собранный движок этой версии: `mise run gradle:build`.</summary>
-    public static string Engine => EngineFor(GradleVersion);
+    public static string Engine => other ?? EngineFor(GradleVersion);
 
     public static string EngineFor(string version) => Path.Combine(Work, version == Primary ? "engine" : $"engine-{version}");
 

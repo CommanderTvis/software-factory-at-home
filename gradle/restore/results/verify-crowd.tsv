@@ -11,3 +11,7 @@ daemon killed up to 4 times during a build, configurations different from stock	
 daemon killed up to 4 times during a build, wrong files in the store	0	yes
 every file of the store damaged, configurations different from stock	0	yes
 --offline after that, configurations different from stock	0	yes
+sfah gradle with SFAH_MAVEN=on, configurations different from stock	0	yes
+sfah gradle with SFAH_MAVEN=on, requests to the daemon	1030	yes
+sfah gradle without it, configurations different from stock	0	yes
+sfah gradle without it, requests to the daemon	0	yes

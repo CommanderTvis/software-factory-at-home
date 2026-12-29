@@ -15,7 +15,7 @@ internal sealed class Invented(int seed, string lab)
     private static readonly string[] Hosts = ["open.lab", "second.lab", "moved.lab", "closed.lab", "header.lab", "closed.lab?", "broken.lab"];
     private const int Modules = 30;
     /// <summary>Версия, которой сначала нет: Republish кладёт её части модулей.</summary>
-    private const string Late = "3.1";
+    private const string Newer = "3.1";
     private readonly Random random = new(seed);
     private int stamp;
     /// <summary>Что в репозитории закрыто для всей сборки: имена этих групп не должны до него дойти ни из одного проекта.</summary>
@@ -58,7 +58,7 @@ internal sealed class Invented(int seed, string lab)
             Publish("open.lab", module, "4.0-SNAPSHOT");
         for (var module = 0; module < Modules; module++)
             if (Chance(40))
-                Publish("open.lab", module, Late);
+                Publish("open.lab", module, Newer);
         Lists();
     }
 
@@ -282,7 +282,7 @@ internal sealed class Invented(int seed, string lab)
         return $"    maven {{ url = 'https://{host.TrimEnd('?')}/'; {login}; {filter}; {sources} }}\n".Replace("; ;", ";", StringComparison.Ordinal).Replace("; ;", ";", StringComparison.Ordinal);
     }
 
-    private string Version() => random.Next(14) switch { 0 => "1.+", 1 => "[1.0,3.0)", 2 => "latest.release", 3 => "latest.integration", 4 => "+", 5 when Chance(30) => "9.9", 6 when Chance(40) => Late, _ => Pick(Versions) };
+    private string Version() => random.Next(14) switch { 0 => "1.+", 1 => "[1.0,3.0)", 2 => "latest.release", 3 => "latest.integration", 4 => "+", 5 when Chance(30) => "9.9", 6 when Chance(40) => Newer, _ => Pick(Versions) };
 
     private string[]? shared;
 
@@ -338,6 +338,29 @@ internal sealed class Invented(int seed, string lab)
             text.Append(CultureInfo.InvariantCulture, $"        componentSelection {{ all {{ if (it.candidate.version == '{Pick(Versions)}') it.reject('lab') }} }}\n");
         if (Chance(30))
             text.Append("        capabilitiesResolution.all { selectHighestVersion() }\n");
-        return text.Append("    }\n}\n").ToString();
+        text.Append("    }\n}\n");
+        if (Chance(40))
+            text.Append(Delayed(number));
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Зависимости и исключения, которые появляются только при самом разрешении, как у плагинов: кто прочёл конфигурацию раньше Gradle, получит другой граф.
+    /// Так загрузчик молча терял исключения io.spring.dependency-management.
+    /// </summary>
+    private string Delayed(int number)
+    {
+        string Create() => $"dependencies.create(\"{Group(4)}:{Name(4)}:${{late}}\")";
+        return (number % 4) switch
+        {
+            // Значение отложенной зависимости меняет withDependencies.
+            0 => $"\ndef late = '1.0'\nconfigurations.implementation.dependencies.addLater(provider {{ {Create()} }})\nconfigurations.compileClasspath.withDependencies {{ late = '3.0' }}\n",
+            // То же в слушателе beforeResolve самой конфигурации: он зовётся после общих.
+            1 => $"\ndef late = '1.0'\nconfigurations.implementation.dependencies.addLater(provider {{ {Create()} }})\nconfigurations.compileClasspath.incoming.beforeResolve {{ late = '3.0' }}\n",
+            // Исключения считаются по разрешению копии.
+            2 => $"\nconfigurations.runtimeClasspath.withDependencies {{ own ->\n    def copy = configurations.detachedConfiguration(configurations.runtimeClasspath.allDependencies.toArray(new Dependency[0]))\n    copy.incoming.resolutionResult.allComponents {{ if (it.moduleVersion.group == '{Pick(Groups)}') configurations.runtimeClasspath.exclude(group: it.moduleVersion.group, module: it.moduleVersion.name) }}\n}}\n",
+            // Версия по умолчанию решается, когда своих зависимостей так и не появилось.
+            _ => $"\ndef late = '1.0'\nconfigurations {{ tool }}\nconfigurations.tool.defaultDependencies {{ it.addLater(provider {{ {Create()} }}) }}\nconfigurations.tool.incoming.beforeResolve {{ late = '3.0' }}\n",
+        };
     }
 }

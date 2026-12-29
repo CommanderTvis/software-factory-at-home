@@ -60,8 +60,10 @@ impl Launch {
     /// Обновлённой установке нужен свой демон.
     pub fn stamp(&self) -> io::Result<String> {
         let mut stamp = String::new();
-        for jar in ["patched.jar", "patched-plugins.jar", "patched-workers.jar"] {
-            let metadata = fs::metadata(self.home.join("lib/sfah").join(jar))?;
+        let own = ["patched.jar", "patched-plugins.jar", "patched-workers.jar"]
+            .map(|jar| self.home.join("lib/sfah").join(jar));
+        for file in own.into_iter().chain(self.native()) {
+            let metadata = fs::metadata(file)?;
             let modified = metadata
                 .modified()?
                 .duration_since(std::time::UNIX_EPOCH)
@@ -69,6 +71,15 @@ impl Launch {
             stamp += &format!("{} {} ", metadata.len(), modified.as_nanos());
         }
         Ok(stamp)
+    }
+}
+
+impl Launch {
+    /// Gradle, собранный в образ GraalVM: клиент и демон в одном файле. Чего он не умеет, делает та же установка на JVM.
+    fn native(&self) -> Option<PathBuf> {
+        let image = self.home.join("bin/gradle-native");
+        (image.is_file() && variable("SFAH_GRADLE_NATIVE").is_none_or(|v| v != "off"))
+            .then_some(image)
     }
 }
 
@@ -173,11 +184,27 @@ impl<'a> Starter<'a> {
     }
 
     fn spawn(&self, arguments: &[OsString]) -> io::Result<Child> {
+        if let Some(image) = self.launch.native() {
+            // Реестр идёт первым параметром: образ забирает его себе, и сборка о нём не знает.
+            let mut registry = OsString::from("-Dorg.gradle.daemon.registry.base=");
+            registry.push(self.registry);
+            return Command::new(image).arg(registry).args(arguments).spawn();
+        }
+        self.on_jvm("no native image");
         // Скрипт убирает переменную до запуска Java: в сборку она не попадает.
         Command::new(self.launch.home.join("bin/gradle"))
             .env("SFAH_GRADLE_REGISTRY", self.registry)
             .args(arguments)
             .spawn()
+    }
+
+    /// Каждый запуск JVM вместо образа записан с причиной. Другие причины пишет сам образ, `Launcher.onJvm`.
+    fn on_jvm(&self, reason: &str) {
+        let _ = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.registry.join("jvm.log"))
+            .and_then(|mut log| writeln!(log, "{reason}"));
     }
 
     pub fn run(&self, arguments: &[OsString]) -> io::Result<ExitCode> {
@@ -206,6 +233,9 @@ impl<'a> Starter<'a> {
             .join(format!("aot-{}.aot", paths::digest(&arg_refs)));
         let use_aot = aot.is_file();
 
+        if !recipe.args[recipe.java_index].ends_with("/gradle-native") {
+            self.on_jvm("daemon: started again as before");
+        }
         let _ = fs::create_dir_all(&recipe.working_dir);
         let mut command = Command::new(&recipe.args[0]);
         command.args(&recipe.args[1..=recipe.java_index]);
@@ -315,7 +345,15 @@ impl Recipe {
         }
         if self.launcher_jvm {
             let wanted = fs::canonicalize(java.join("bin/java")).ok();
-            let saved = fs::canonicalize(&self.args[self.java_index]).ok();
+            // Демон-образ запускается без java, его JDK назван свойством.
+            let saved = match self
+                .args
+                .iter()
+                .find_map(|a| a.strip_prefix("-Djava.home="))
+            {
+                Some(home) => fs::canonicalize(Path::new(home).join("bin/java")).ok(),
+                None => fs::canonicalize(&self.args[self.java_index]).ok(),
+            };
             if wanted.is_none() || wanted != saved {
                 return false;
             }

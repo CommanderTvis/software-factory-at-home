@@ -115,6 +115,11 @@ internal sealed record HostAnswer
     /// <summary>Незнакомые цели, которые MSBuild пропустил как свежие: что они писали, эта сборка не видела.</summary>
     public string[] Skipped { get; init; } = [];
 
+    /// <summary>
+    /// Объявленные результаты незнакомых целей, которые что-то копируют. Свежую цель MSBuild пропускает, а объявить она могла не всё: только файл-отметку.
+    /// </summary>
+    public string[] Markers { get; init; } = [];
+
     /// <summary>Задачи, которые дорабатывают сборку после компиляции и которые движок умеет повторить сам.</summary>
     public HostStep[] Steps { get; init; } = [];
 

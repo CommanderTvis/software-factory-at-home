@@ -13,7 +13,7 @@ use std::{env, fs};
 use crate::csharp::Sdk;
 use crate::{engine, link, restore};
 
-/// Выключатель: off оставляет сборку стоковой. Для одной сборки удобнее `-p:SfahDisabled=true`, как и в sfah.targets.
+/// Выключатель: off оставляет сборку стоковой, on включает движки на macOS. Для одной сборки удобнее `-p:SfahDisabled=true`, как и в sfah.targets.
 const SWITCH: &str = "SFAH_BUILD";
 /// Файл, куда пишется строка на каждую сборку: движком, через sfah или стоковая и почему. Для проверок и для диагностики: видно, что команда дошла до sfah.
 const LOG: &str = "SFAH_BUILD_LOG";
@@ -24,10 +24,14 @@ const NAME: &str = if cfg!(windows) {
     "dotnet"
 };
 
-/// Движки сборки и восстановления сверены со стоковыми только на Linux, и за файлами сборки следить умеют только там. На других системах
-/// остаются подмена csc и `publish::front`.
-const HAS_ENGINES: bool = cfg!(target_os = "linux");
 const NO_ENGINES: &str = "the engines are verified on Linux only";
+
+/// Движки сборки и восстановления сверены со стоковыми только на Linux. На macOS они есть, но включаются по просьбе: `SFAH_BUILD=on`.
+/// На Windows остаются подмена csc и `publish::front`.
+fn has_engines() -> bool {
+    cfg!(target_os = "linux")
+        || cfg!(target_os = "macos") && env::var(SWITCH).is_ok_and(|value| value == "on")
+}
 
 /// Команды, которые компилируют C# через csc.
 fn is_build(args: &[OsString]) -> bool {
@@ -122,7 +126,7 @@ pub fn restore(args: &[OsString]) -> Option<ExitCode> {
 }
 
 fn restore_here(args: &[OsString], cwd: &Path) -> Result<ExitCode, String> {
-    if !HAS_ENGINES {
+    if !has_engines() {
         return Err(NO_ENGINES.into());
     }
     let start = std::time::Instant::now();
@@ -193,7 +197,7 @@ fn restore_text(report: &restore::Report, is_quiet: bool, seconds: f64) -> Strin
 /// Сборку делает движок, а вывод и код выхода те же, что у `dotnet`. Для `dotnet test` он собирает, а тесты запускает настоящий
 /// `dotnet test --no-build`. Ошибка — почему движок за эту команду не берётся: тогда собирает MSBuild с нашим компилятором.
 fn by_engine(args: &[OsString], real: &Path) -> Result<ExitCode, String> {
-    if !HAS_ENGINES {
+    if !has_engines() {
         return Err(NO_ENGINES.into());
     }
     let text = |error: std::io::Error| error.to_string();

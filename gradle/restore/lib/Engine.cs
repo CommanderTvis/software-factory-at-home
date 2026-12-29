@@ -28,7 +28,7 @@ internal static class Engine
         MavenHook.Assemble(Path.Combine(Dist, "bin", "workers", "maven"));
     }
 
-    /// <summary>Установка патченного Gradle из `mise run gradle:build`. В ней загрузчик включён сам, без `sfah maven on`.</summary>
+    /// <summary>Установка патченного Gradle из `mise run gradle:build`. Загрузчик в ней включает SFAH_MAVEN=on, без `sfah maven on`.</summary>
     public static string Patched(string version)
     {
         var work = Environment.GetEnvironmentVariable("SFAH_GRADLE_WORK") is { Length: > 0 } other ? other : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "sfah-gradle");

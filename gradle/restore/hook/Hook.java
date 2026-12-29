@@ -27,16 +27,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -302,43 +298,32 @@ public final class Hook {
 
     // Имена заранее
 
-    /** Одна конфигурация, которую Gradle сейчас начнёт разрешать. */
-    private record Plan(Object incoming, Object resolver, List<Object> repositories, List<String> dependencies, List<String> constraints) {
+    /** Репозитории конфигурации, которую Gradle сейчас начнёт разрешать. */
+    private record Plan(Object incoming, Object resolver, List<Object> repositories) {
     }
 
     /**
-     * Называет демону зависимости конфигурации раньше, чем Gradle дойдёт до них по одной.
+     * Называет демону репозитории конфигурации и их фильтры, чтобы он шёл по дереву дальше от каждого описания, которое спросил Gradle.
+     *
+     * Сами конфигурации подмена не создаёт, не обходит и не читает: их содержимое видно плагинам, и от раннего чтения
+     * у плагина io.spring.dependency-management молча терялись исключения.
      *
      * Закрытое имя не должно попасть в репозиторий, от которого его закрывает сама сборка. Поэтому имена уходят только тогда,
-     * когда фильтры всех репозиториев уже заданы (заперты или сборка перешла к выполнению задач после настройки всех проектов),
+     * когда фильтры всех репозиториев уже заперты,
      * а куда их можно слать, решают эти же фильтры: демон спрашивает о каждом имени, и отвечает код Gradle.
      */
     private final class Plans {
-        private final Class<?> repository, maven, external, projectDep;
+        private final Class<?> repository, maven;
         private final Field locked, resolver;
-        private final Method descriptor, repositories, filter, asMutableCopy, toContentFilter, execute, url, sources, pom, authentications, module, component;
-        private final Method projectDepProject, projectDepPath, projectDepTarget;
-        private final Method depGroup, depName, depVersion, modAttrs, modArtifacts, artClassifier, artExtension;
-        private final Method conGroup, conName, conVersion;
-        private final Method confCanBeResolved, confCanBeConsumed, confName, confAllDeps, confAllConstraints;
-        private final Method projRoot, projConfs, projFindProject, confsFindByName;
+        private final Method descriptor, repositories, filter, execute, url, sources, pom, authentications, module, component;
         private final Method[] conditions;
-        private final Class<?> details, listener, buildListener, graphListener, internal;
+        private final Class<?> details, listener, internal;
         private final Object open;
         private final Queue<Plan> waiting = new ConcurrentLinkedQueue<>();
-        /** Корневые проекты сборок (основной и включённых): по ним ищутся проектные зависимости. */
-        private final Set<Object> roots = Collections.newSetFromMap(new ConcurrentHashMap<>());
-        /** Конфигурации, уже отданные демону в graphPopulated: beforeResolve их не обходит повторно. */
-        private final Set<Object> plannedConfs = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
-        /** Проекты, чьи экспортируемые зависимости уже отданы в этот набор репозиториев. */
-        private final Map<Integer, Set<Object>> sentProjects = new HashMap<>();
         /** Номер набора репозиториев: одинаковые наборы у разных проектов — один набор. */
         private final Map<List<Object>, Integer> numbers = new HashMap<>();
         /** Фильтры наборов по номеру. */
         private final List<List<Object>> filters = new CopyOnWriteArrayList<>();
-        /** Уже отправленные зависимости и ограничения по номеру набора, чтобы не слать BOM сотни раз. */
-        private final Map<Integer, Set<String>> sentDeps = new HashMap<>();
-        private final Map<Integer, Set<String>> sentConstraints = new HashMap<>();
         private volatile boolean hasFiltered;
         private boolean answering;
 
@@ -346,13 +331,9 @@ public final class Hook {
             String artifacts = "org.gradle.api.internal.artifacts.";
             repository = loader.loadClass(artifacts + "repositories.AbstractArtifactRepository");
             maven = loader.loadClass(artifacts + "repositories.DefaultMavenArtifactRepository");
-            external = loader.loadClass("org.gradle.api.artifacts.ExternalModuleDependency");
-            projectDep = loader.loadClass("org.gradle.api.artifacts.ProjectDependency");
             descriptor = descriptor();
             Class<?> contentDescriptor = loader.loadClass(artifacts + "repositories.DefaultRepositoryContentDescriptor");
             locked = opened(contentDescriptor.getDeclaredField("locked"));
-            asMutableCopy = optionalMethod(contentDescriptor, "asMutableCopy");
-            toContentFilter = optionalMethod(contentDescriptor, "toContentFilter");
             resolver = opened(loader.loadClass(artifacts + "configurations.DefaultConfiguration").getDeclaredField("resolver"));
             repositories = loader.loadClass(artifacts + "ConfigurationResolver").getMethod("getAllRepositories");
             Class<?> filtering = loader.loadClass(artifacts + "repositories.ContentFilteringRepository");
@@ -369,48 +350,8 @@ public final class Hook {
             module = loader.loadClass(artifacts + "DefaultModuleIdentifier").getMethod("newId", String.class, String.class);
             component = loader.loadClass("org.gradle.internal.component.external.model.DefaultModuleComponentIdentifier")
                 .getMethod("newId", loader.loadClass("org.gradle.api.artifacts.ModuleIdentifier"), String.class);
-            projectDepProject = optionalMethod(projectDep, "getDependencyProject");
-            projectDepPath = optionalMethod(projectDep, "getPath");
-            projectDepTarget = optionalMethod(projectDep, "getTargetConfiguration");
-            Class<?> depApi = loader.loadClass("org.gradle.api.artifacts.Dependency");
-            depGroup = depApi.getMethod("getGroup");
-            depName = depApi.getMethod("getName");
-            depVersion = depApi.getMethod("getVersion");
-            Class<?> modApi = loader.loadClass("org.gradle.api.artifacts.ModuleDependency");
-            modAttrs = modApi.getMethod("getAttributes");
-            modArtifacts = modApi.getMethod("getArtifacts");
-            Class<?> artApi = loader.loadClass("org.gradle.api.artifacts.DependencyArtifact");
-            artClassifier = artApi.getMethod("getClassifier");
-            artExtension = artApi.getMethod("getExtension");
-            Class<?> conApi = loader.loadClass("org.gradle.api.artifacts.DependencyConstraint");
-            conGroup = conApi.getMethod("getGroup");
-            conName = conApi.getMethod("getName");
-            conVersion = conApi.getMethod("getVersion");
-            Class<?> confApi = loader.loadClass("org.gradle.api.artifacts.Configuration");
-            confCanBeResolved = confApi.getMethod("isCanBeResolved");
-            confCanBeConsumed = confApi.getMethod("isCanBeConsumed");
-            confName = confApi.getMethod("getName");
-            confAllDeps = confApi.getMethod("getAllDependencies");
-            confAllConstraints = confApi.getMethod("getAllDependencyConstraints");
-            Class<?> projApi = loader.loadClass("org.gradle.api.Project");
-            projRoot = projApi.getMethod("getRootProject");
-            projConfs = projApi.getMethod("getConfigurations");
-            projFindProject = projApi.getMethod("findProject", String.class);
-            confsFindByName = loader.loadClass("org.gradle.api.NamedDomainObjectCollection").getMethod("findByName", String.class);
             listener = loader.loadClass("org.gradle.api.artifacts.DependencyResolutionListener");
-            buildListener = loader.loadClass("org.gradle.BuildListener");
-            graphListener = loader.loadClass("org.gradle.api.execution.TaskExecutionGraphListener");
             internal = loader.loadClass("org.gradle.internal.InternalListener");
-        }
-
-        private static Method optionalMethod(Class<?> type, String name) {
-            try {
-                Method method = type.getMethod(name);
-                method.setAccessible(true);
-                return method;
-            } catch (NoSuchMethodException missing) {
-                return null;
-            }
         }
 
         private static Field opened(Field field) {
@@ -431,12 +372,10 @@ public final class Hook {
 
         void listen(Object listeners) throws ReflectiveOperationException {
             // Внутренним слушателям configuration cache не мешает.
-            Object own = Proxy.newProxyInstance(Hook.class.getClassLoader(), new Class<?>[] {listener, buildListener, graphListener, internal}, (self, method, args) -> {
+            Object own = Proxy.newProxyInstance(Hook.class.getClassLoader(), new Class<?>[] {listener, internal}, (self, method, args) -> {
                 switch (method.getName()) {
                     case "beforeResolve": begin(args[0]); return null;
                     case "afterResolve": waiting.removeIf(it -> it.incoming == args[0]); return null;
-                    case "projectsLoaded": rememberRoot(args[0]); return null;
-                    case "graphPopulated": onGraph(args[0]); return null;
                     case "equals": return self == args[0];
                     case "hashCode": return System.identityHashCode(self);
                     case "toString": return "sfah";
@@ -446,239 +385,21 @@ public final class Hook {
             listeners.getClass().getMethod("addListener", Object.class).invoke(listeners, own);
         }
 
-        private void rememberRoot(Object gradleObj) {
-            try {
-                Object root = publicly(gradleObj, "getRootProject");
-                if (root != null)
-                    roots.add(root);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Искать будем через task.getProject().
-            }
-        }
-
-        /** После настройки всех проектов и построения графа задач фильтры репозиториев уже заданы: отдаём зависимости сразу. */
-        private void onGraph(Object graph) {
-            if (broken != null || asMutableCopy == null || toContentFilter == null)
-                return;
-            try {
-                Set<Object> projects = Collections.newSetFromMap(new IdentityHashMap<>());
-                for (Object task : (Iterable<?>) publicly(graph, "getAllTasks")) {
-                    Object project = publicly(task, "getProject");
-                    if (project != null) {
-                        projects.add(project);
-                        Object root = projRoot.invoke(project);
-                        if (root != null)
-                            roots.add(root);
-                    }
-                }
-                if (projects.isEmpty())
-                    return;
-                Map<Object, List<Object>> keyByResolver = new IdentityHashMap<>();
-                Map<List<Object>, List<Object>> reposByKey = new HashMap<>();
-                Map<List<Object>, Set<Object>> visitedByKey = new HashMap<>();
-                Map<List<Object>, Set<Object>> visitedProjectsByKey = new HashMap<>();
-                Map<List<Object>, Set<String>> depsByKey = new HashMap<>();
-                Map<List<Object>, Set<String>> constraintsByKey = new HashMap<>();
-                for (Object project : projects) {
-                    Object root = projRoot.invoke(project);
-                    Object configurations = projConfs.invoke(project);
-                    for (Object conf : List.copyOf((Collection<?>) configurations)) {
-                        if (!Boolean.TRUE.equals(confCanBeResolved.invoke(conf)))
-                            continue;
-                        Object own = resolver.get(conf);
-                        if (own == null)
-                            continue;
-                        List<Object> key = keyByResolver.get(own);
-                        if (key == null) {
-                            List<Object> all = List.copyOf((List<?>) repositories.invoke(own));
-                            if (all.isEmpty())
-                                continue;
-                            key = repoKey(all);
-                            keyByResolver.put(own, key);
-                            reposByKey.putIfAbsent(key, all);
-                        }
-                        Set<Object> visited = visitedByKey.computeIfAbsent(key, k -> Collections.newSetFromMap(new IdentityHashMap<>()));
-                        Set<Object> visitedProjects = visitedProjectsByKey.computeIfAbsent(key, k -> Collections.newSetFromMap(new IdentityHashMap<>()));
-                        Set<String> dependencies = depsByKey.computeIfAbsent(key, k -> new HashSet<>());
-                        Set<String> constraints = constraintsByKey.computeIfAbsent(key, k -> new HashSet<>());
-                        collectFrom(conf, root, false, dependencies, constraints, visited, visitedProjects);
-                        plannedConfs.add(conf);
-                    }
-                }
-                for (Map.Entry<List<Object>, List<Object>> entry : reposByKey.entrySet()) {
-                    List<Object> key = entry.getKey();
-                    int number = sendPlan(entry.getValue(), unpackDeps(depsByKey.get(key)), unpackConstraints(constraintsByKey.get(key)), false);
-                    if (number >= 0) {
-                        synchronized (this) {
-                            sentProjects.computeIfAbsent(number, k -> Collections.newSetFromMap(new IdentityHashMap<>()))
-                                .addAll(visitedProjectsByKey.getOrDefault(key, Set.of()));
-                        }
-                    }
-                }
-            } catch (ReflectiveOperationException | RuntimeException | IOException ignored) {
-                // На попадании в configuration cache проектов нет, либо демон ещё не отвечает: сработает beforeResolve.
-            }
-        }
-
         private void begin(Object incoming) {
             if (broken != null)
                 return;
             try {
                 Object configuration = configuration(incoming);
-                if (configuration != null && plannedConfs.contains(configuration))
-                    return;
                 Object own = configuration == null ? null : resolver.get(configuration);
                 if (own == null)
                     return;
                 List<Object> all = List.copyOf((List<?>) repositories.invoke(own));
                 if (all.isEmpty())
                     return;
-                Set<String> depSet = new HashSet<>();
-                Set<String> constraintSet = new HashSet<>();
-                Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-                Set<Object> visitedProjects = Collections.newSetFromMap(new IdentityHashMap<>());
-                // Если этот набор репозиториев уже получал проектные платформы, не обходим их повторно.
-                Integer knownNumber;
-                synchronized (this) {
-                    knownNumber = numbers.get(repoKey(all));
-                    if (knownNumber != null && sentProjects.containsKey(knownNumber))
-                        visitedProjects.addAll(sentProjects.get(knownNumber));
-                }
-                for (Object one : (Iterable<?>) publicly(incoming, "getDependencies"))
-                    collectDep(one, null, false, depSet, constraintSet, visited, visitedProjects);
-                for (Object one : (Iterable<?>) publicly(incoming, "getDependencyConstraints"))
-                    addConstraint(one, constraintSet);
-                List<String> dependencies = unpackDeps(depSet);
-                List<String> constraints = unpackConstraints(constraintSet);
-                if (dependencies.isEmpty() && constraints.isEmpty())
-                    return;
-                waiting.add(new Plan(incoming, own, all, dependencies, constraints));
+                waiting.add(new Plan(incoming, own, all));
             } catch (ReflectiveOperationException | RuntimeException error) {
                 // То же самое сейчас прочтёт Gradle, и об ошибке скажет он.
             }
-        }
-
-        private void collectFrom(Object conf, Object root, boolean inPlatform, Set<String> dependencies, Set<String> constraints, Set<Object> visited, Set<Object> visitedProjects) throws ReflectiveOperationException {
-            if (!visited.add(conf))
-                return;
-            for (Object one : (Iterable<?>) confAllDeps.invoke(conf))
-                collectDep(one, root, inPlatform, dependencies, constraints, visited, visitedProjects);
-            for (Object one : (Iterable<?>) confAllConstraints.invoke(conf))
-                addConstraint(one, constraints);
-        }
-
-        private void collectDep(Object one, Object root, boolean inPlatform, Set<String> dependencies, Set<String> constraints, Set<Object> visited, Set<Object> visitedProjects) throws ReflectiveOperationException {
-            if (external.isInstance(one)) {
-                addDependency(one, dependencies);
-            } else if (projectDep.isInstance(one)) {
-                // В чужой подпроект идём только за локальной платформой (BOM): обычные подпроекты и так
-                // обходятся со своими собственными репозиториями, а сборщики вроде dokka не должны тащить их в чужие.
-                if (!inPlatform && !text(modAttrs.invoke(one)).contains("platform"))
-                    return;
-                Object target = resolveProject(one, root);
-                if (target == null)
-                    return;
-                String targetConf = projectDepTarget == null ? null : (String) projectDepTarget.invoke(one);
-                if (targetConf != null) {
-                    Object found = confsFindByName.invoke(projConfs.invoke(target), targetConf);
-                    if (found != null)
-                        collectFrom(found, projRoot.invoke(target), true, dependencies, constraints, visited, visitedProjects);
-                    return;
-                }
-                if (!visitedProjects.add(target))
-                    return;
-                Object targetRoot = projRoot.invoke(target);
-                Object configurations = projConfs.invoke(target);
-                for (Object conf : List.copyOf((Collection<?>) configurations)) {
-                    if (!Boolean.TRUE.equals(confCanBeConsumed.invoke(conf)))
-                        continue;
-                    String name = text(confName.invoke(conf)).toLowerCase(java.util.Locale.ROOT);
-                    if (name.contains("sources") || name.contains("javadoc") || name.contains("dokka") || name.contains("coverage") || name.contains("test"))
-                        continue;
-                    collectFrom(conf, targetRoot, true, dependencies, constraints, visited, visitedProjects);
-                }
-            }
-        }
-
-        private void addConstraint(Object one, Set<String> to) throws ReflectiveOperationException {
-            String v = text(conVersion.invoke(one));
-            if (v.isEmpty())
-                return;
-            String g = text(conGroup.invoke(one));
-            String n = text(conName.invoke(one));
-            to.add(g + '\0' + n + '\0' + v);
-        }
-
-        private void addDependency(Object one, Set<String> to) throws ReflectiveOperationException {
-            String g = text(depGroup.invoke(one));
-            String n = text(depName.invoke(one));
-            String v = text(depVersion.invoke(one));
-            String platform = text(modAttrs.invoke(one)).contains("platform") ? "1" : "0";
-            Collection<?> files = (Collection<?>) modArtifacts.invoke(one);
-            if (files.isEmpty()) {
-                to.add(g + '\0' + n + '\0' + v + '\0' + platform + '\0');
-            }
-            for (Object file : files) {
-                String classifier = text(artClassifier.invoke(file));
-                String suffix = (classifier.isEmpty() ? "." : "-" + classifier + ".") + text(artExtension.invoke(file));
-                to.add(g + '\0' + n + '\0' + v + '\0' + platform + '\0' + suffix);
-            }
-        }
-
-        private static List<String> unpackDeps(Set<String> items) {
-            if (items == null || items.isEmpty())
-                return List.of();
-            List<String> result = new ArrayList<>(items.size() * 5);
-            for (String item : items) {
-                String[] parts = item.split("\0", -1);
-                if (parts.length == 5)
-                    for (String part : parts)
-                        result.add(part);
-            }
-            return result;
-        }
-
-        private static List<String> unpackConstraints(Set<String> items) {
-            if (items == null || items.isEmpty())
-                return List.of();
-            List<String> result = new ArrayList<>(items.size() * 3);
-            for (String item : items) {
-                String[] parts = item.split("\0", -1);
-                if (parts.length == 3)
-                    for (String part : parts)
-                        result.add(part);
-            }
-            return result;
-        }
-
-        private Object resolveProject(Object dep, Object root) throws ReflectiveOperationException {
-            if (projectDepProject != null) {
-                try {
-                    Object proj = projectDepProject.invoke(dep);
-                    if (proj != null)
-                        return proj;
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // В новых версиях Gradle getDependencyProject может отсутствовать или отказывать.
-                }
-            }
-            if (projectDepPath == null)
-                return null;
-            String path = (String) projectDepPath.invoke(dep);
-            if (path == null || path.isEmpty())
-                return null;
-            if (root != null) {
-                Object found = projFindProject.invoke(root, path);
-                if (found != null)
-                    return found;
-            }
-            for (Object candidate : roots) {
-                if (candidate == root)
-                    continue;
-                Object found = projFindProject.invoke(candidate, path);
-                if (found != null)
-                    return found;
-            }
-            return null;
         }
 
         private Object configuration(Object incoming) throws ReflectiveOperationException {
@@ -687,17 +408,6 @@ public final class Hook {
                     if (resolver.getDeclaringClass().isAssignableFrom(field.getType()))
                         return opened(field).get(incoming);
             return null;
-        }
-
-        /** Класс объекта бывает закрытым, а метод у него — из открытого интерфейса. */
-        private static Object publicly(Object target, String name) throws ReflectiveOperationException {
-            Method method = target.getClass().getMethod(name);
-            method.setAccessible(true);
-            return method.invoke(target);
-        }
-
-        private static String text(Object value) {
-            return value == null ? "" : value.toString();
         }
 
         /** Репозиторий плагинов обёрнут: адрес у него внутри, а фильтр действует свой. */
@@ -719,27 +429,6 @@ public final class Hook {
             return rule == null || locked.getBoolean(rule);
         }
 
-        /** Достаёт фильтр репозитория, не запирая незапертое описание. */
-        private Object contentFilter(Object one, boolean mustBeLocked) throws ReflectiveOperationException {
-            if (mustBeLocked || isLocked(one))
-                return filter.invoke(one);
-            Object desc = rule(one);
-            if (desc == null)
-                return open;
-            Object copy = asMutableCopy.invoke(desc);
-            return toContentFilter.invoke(copy);
-        }
-
-        private List<Object> repoKey(List<Object> repos) throws ReflectiveOperationException {
-            List<Object> key = new ArrayList<>();
-            for (Object one : repos) {
-                List<String> fields = describe(one);
-                key.add(fields);
-                key.add(fields.get(0).equals("wall") ? "" : rules(one));
-            }
-            return key;
-        }
-
         /** Отправляет то, чьи фильтры уже заперты. */
         void send() {
             if (waiting.isEmpty() || broken != null)
@@ -751,7 +440,7 @@ public final class Hook {
                         isReady &= isLocked(one);
                     // Кто убрал, тот и отправляет.
                     if (isReady && waiting.remove(plan) && plan.repositories.equals(repositories.invoke(plan.resolver)))
-                        sendPlan(plan.repositories, plan.dependencies, plan.constraints, true);
+                        sendPlan(plan.repositories);
                 } catch (ReflectiveOperationException | RuntimeException error) {
                     waiting.remove(plan);
                 } catch (IOException error) {
@@ -765,7 +454,7 @@ public final class Hook {
                 answer();
         }
 
-        private int sendPlan(List<Object> repos, List<String> rawDependencies, List<String> rawConstraints, boolean mustBeLocked) throws ReflectiveOperationException, IOException {
+        private void sendPlan(List<Object> repos) throws ReflectiveOperationException, IOException {
             List<Object> key = new ArrayList<>();
             List<Object> own = new ArrayList<>();
             List<String> request = new ArrayList<>(List.of("plan", "", Integer.toString(repos.size())));
@@ -774,7 +463,7 @@ public final class Hook {
                 Object rule = null;
                 List<String> fields = describe(one);
                 if (!fields.get(0).equals("wall")) {
-                    Object found = contentFilter(one, mustBeLocked);
+                    Object found = filter.invoke(one);
                     if (found != open) {
                         rule = found;
                         isFiltered = true;
@@ -786,44 +475,14 @@ public final class Hook {
                 request.addAll(fields);
                 request.add(rule == null ? "0" : "1");
             }
-            List<String> dependencies = new ArrayList<>();
-            List<String> constraints = new ArrayList<>();
-            int number;
             synchronized (this) {
-                Integer known = numbers.get(key);
-                if (known == null) {
-                    known = filters.size();
-                    filters.add(own);
-                    numbers.put(key, known);
-                }
-                number = known;
-                Set<String> seenDeps = sentDeps.computeIfAbsent(number, k -> new HashSet<>());
-                for (int i = 0; i + 4 < rawDependencies.size(); i += 5) {
-                    String g = rawDependencies.get(i), n = rawDependencies.get(i + 1), v = rawDependencies.get(i + 2), p = rawDependencies.get(i + 3), f = rawDependencies.get(i + 4);
-                    if (seenDeps.add(g + '\0' + n + '\0' + v + '\0' + p + '\0' + f)) {
-                        dependencies.add(g);
-                        dependencies.add(n);
-                        dependencies.add(v);
-                        dependencies.add(p);
-                        dependencies.add(f);
-                    }
-                }
-                Set<String> seenConstraints = sentConstraints.computeIfAbsent(number, k -> new HashSet<>());
-                for (int i = 0; i + 2 < rawConstraints.size(); i += 3) {
-                    String g = rawConstraints.get(i), n = rawConstraints.get(i + 1), v = rawConstraints.get(i + 2);
-                    if (!v.isEmpty() && seenConstraints.add(g + '\0' + n + '\0' + v)) {
-                        constraints.add(g);
-                        constraints.add(n);
-                        constraints.add(v);
-                    }
-                }
+                // Такой набор демон уже знает.
+                if (numbers.containsKey(key))
+                    return;
+                request.set(1, Integer.toString(filters.size()));
+                numbers.put(key, filters.size());
+                filters.add(own);
             }
-            if (dependencies.isEmpty() && constraints.isEmpty())
-                return number;
-            request.set(1, Integer.toString(number));
-            request.add(Integer.toString(dependencies.size() / 5));
-            request.addAll(dependencies);
-            request.addAll(constraints);
             if (isFiltered) {
                 hasFiltered = true;
                 answer();
@@ -836,7 +495,6 @@ public final class Hook {
                 throw error;
             }
             give(line);
-            return number;
         }
 
         /** Вид репозитория, адрес и вход. За репозиторий, который демон не умеет спросить, имена не идут дальше: вдруг они нашлись бы в нём. */

@@ -1,1 +1,5 @@
-gradle.class.classLoader.loadClass('org.gradle.internal.sfah.Loader').install(gradle)
+// На Java младше 17 классов sfah в Gradle нет: он работает как обычный.
+try {
+    gradle.class.classLoader.loadClass('org.gradle.internal.sfah.Loader').install(gradle)
+} catch (ClassNotFoundException ignored) {
+}

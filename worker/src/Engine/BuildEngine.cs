@@ -18,7 +18,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private readonly string _directory, _version;
     private readonly Kept _kept;
     private readonly int _cores;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _roots = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RootGate> _roots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, BuildRecord> _records = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -27,31 +27,47 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private readonly Dictionary<string, FileUse> _outside = new(StringComparer.Ordinal);
     private int _outsideOf;
 
+    /// <summary>Домашняя папка самой программы: что в ней появляется и исчезает, к сборке не относится. Пусто, если её не узнать.</summary>
+    private readonly string[] _home = [];
+
     public BuildEngine(CompilerHost compiler, Hosts hosts, string directory, string sdk)
     {
         (_compiler, _hosts, _directory) = (compiler, hosts, directory);
         _kept = new Kept(compiler.Results);
         _cores = Environment.ProcessorCount;
+        // Свою домашнюю папку программа помечает файлом с этим именем.
+        for (var folder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(directory)); folder is not null && _home.Length == 0; folder = Path.GetDirectoryName(folder))
+            if (File.Exists(Path.Combine(folder, "sfah-home")))
+                _home = [folder];
         _version = sdk + typeof(BuildEngine).Module.ModuleVersionId.ToString("N");
     }
 
     public BuildAnswer Build(BuildOrder order, CancellationToken cancellationToken)
     {
         // Отмена и сбой в этом месте ничего не портят: записи остаются прежними, а недоделанное видно по диску.
-        var gate = _roots.GetOrAdd(order.Root, _ => new SemaphoreSlim(1, 1));
-        gate.Wait(cancellationToken);
+        var gate = _roots.GetOrAdd(order.Root, _ => new RootGate());
+        gate.Enter(cancellationToken);
+        var isFirst = false;
         try
         {
-            return BuildAlone(order, cancellationToken);
+            return BuildAlone(order, ref isFirst, cancellationToken);
         }
         finally
         {
-            gate.Release();
+            if (isFirst)
+                _first.Release();
+            gate.Exit();
             _compiler.Prepare();
         }
     }
 
-    private BuildAnswer BuildAlone(BuildOrder order, CancellationToken cancellationToken)
+    /// <summary>
+    /// Сборки с нуля всё равно идут по одной. Кто дождался своей очереди, у того за это время мог появиться готовый сосед.
+    /// </summary>
+    private readonly SemaphoreSlim _first = new(1, 1);
+
+    /// <param name="isFirst">Занята очередь сборок с нуля.</param>
+    private BuildAnswer BuildAlone(BuildOrder order, ref bool isFirst, CancellationToken cancellationToken)
     {
         var environment = order.Environment ?? Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(pair => (string)pair.Key, pair => (string?)pair.Value ?? "");
         var properties = ResponseFiles.Read(order.Target, out var refusal);
@@ -89,7 +105,24 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         {
             // Тот же worktree на другом коммите сам себе сосед.
             var here = record is { Commit.Length: > 0 } && GitPlace.Of(order.Root) is { Commit: { Length: > 0 } commit } && commit != record.Commit ? record : null;
-            if ((record is null ? Nearby(path, order.Root, mark, ref reason) : here is null ? null : Neighbour.Take(here, order.Root, mark, _ => null, _ => null, out reason)) is { } neighbour)
+            var nearby = record is null ? Nearby(path, order.Root, mark, ref reason) : null;
+            if (record is null && nearby is null)
+            {
+                isFirst = _first.Wait(0, cancellationToken);
+                if (!isFirst)
+                {
+                    _first.Wait(cancellationToken);
+                    isFirst = true;
+                    reason = null;
+                    nearby = Nearby(path, order.Root, mark, ref reason);
+                    if (nearby is not null)
+                    {
+                        _first.Release();
+                        isFirst = false;
+                    }
+                }
+            }
+            if ((record is null ? nearby : here is null ? null : Neighbour.Take(here, order.Root, mark, _ => null, _ => null, out reason)) is { } neighbour)
             {
                 isTaken = true;
                 var source = here is null ? $"took the outputs of {neighbour.Root}" : "kept the outputs of the previous commit";
@@ -265,24 +298,22 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         if (!Directory.Exists(records))
             return null;
         var known = Left(path);
-        foreach (var file in Directory.EnumerateDirectories(records).Select(folder => Path.Combine(folder, Path.GetFileName(path))).Where(file => file != path && File.Exists(file))
-            .OrderByDescending(File.GetLastWriteTimeUtc).Take(5))
+        var files = Directory.EnumerateDirectories(records).Select(folder => Path.Combine(folder, Path.GetFileName(path))).Where(file => file != path && File.Exists(file))
+            .OrderByDescending(File.GetLastWriteTimeUtc).Take(5).ToList();
+        // Пока там идёт сборка, файлы меняются. Долго ждать нельзя: тот worktree может ждать этого. Поэтому сначала те, где не ждут вовсе.
+        foreach (var patience in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(5) })
         {
-            if ((_records.GetValueOrDefault(file) ?? BuildRecord.Load(file)) is not { } record || !Directory.Exists(record.Root))
-                continue;
-            // Пока там идёт сборка, файлы меняются. Долго ждать нельзя: тот worktree может ждать этого.
-            var gate = _roots.GetOrAdd(record.Root, _ => new SemaphoreSlim(1, 1));
-            if (!gate.Wait(TimeSpan.FromSeconds(5)))
-                continue;
-            try
+            foreach (var file in files.ToArray())
             {
-                if (Neighbour.Take(_records.GetValueOrDefault(file) ?? record, root, mark, known, _kept.Find, out var problem) is { } neighbour)
+                Neighbour? neighbour = null;
+                string? problem = null;
+                if ((_records.GetValueOrDefault(file) ?? BuildRecord.Load(file)) is { } record && Directory.Exists(record.Root) && !_roots.GetOrAdd(record.Root, _ => new RootGate())
+                    .TryRead(patience, () => neighbour = Neighbour.Take(_records.GetValueOrDefault(file) ?? record, root, mark, known, _kept.Find, out problem)))
+                    continue;
+                if (neighbour is not null)
                     return neighbour;
+                files.Remove(file);
                 reason ??= problem is null ? null : $"the first build here ({problem})";
-            }
-            finally
-            {
-                gate.Release();
             }
         }
         return null;
@@ -405,7 +436,13 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private BuildRecord? Describe(HostProcess process, string traces, HostAnswer answer, BuiltProject[] projects, BuildOrder order, long began, BuildRecord? earlier, out string? problem)
     {
         var (hosts, nodes, old, files) = process.Traces(traces);
-        var trace = Trace.Read(files, hosts, nodes, old, [.. _roots.Keys], order.Root, [_directory], order.Compiler);
+        var trace = Trace.Read(files, hosts, nodes, old, [.. _roots.Keys], order.Root, [_directory, .. _home], order.Compiler, [.. answer.Isolated.Select(task => task[1])]);
+        // Библиотеку слежки система могла и не загрузить: чужая libc или запрет на подмену. Тогда записей просто нет.
+        if (!files.Any(file => hosts.Contains(file) && !nodes.Contains(file)) || !trace.IsHostSeen)
+        {
+            problem = "the library that traces files did not load";
+            return null;
+        }
         if (trace.Opaque.Count > 0)
         {
             problem = $"it is not known what this program reads: {string.Join(", ", trace.Opaque.Take(3))}";
@@ -413,8 +450,11 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
         string[] leftovers = [.. (earlier?.Facts.Paths ?? []).Where(path => (earlier!.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(order.Root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !trace.Files.ContainsKey(path) && !IsBookkeeping(path, trace) && !earlier.Undeclared.Contains(path, StringComparer.Ordinal) && File.Exists(path))];
+        // Сборка задачи — вход, даже если лежит во временной папке.
+        foreach (var assembly in answer.Isolated.Select(task => task[1]).Where(File.Exists))
+            trace.Add(assembly, FileUse.Host);
         // Задачу могла выполнить и чужая фабрика прямо в главном процессе: тогда узел её сборку не открывал.
-        bool IsSeparate(string[] task) => trace.Files.TryGetValue(task[1], out var use) && (use & FileUse.Node) != 0;
+        bool IsSeparate(string[] task) => trace.Separate.Contains(task[1]);
         string Named(string[] task) => $"the task {task[0]} of {task[1]}";
         string[] isolated = [.. answer.Isolated.Where(IsSeparate).Select(Named)], uncertain = [.. answer.Uncertain, .. answer.Isolated.Where(task => !IsSeparate(task)).Select(Named)];
         Merge(process, trace, order.Root);
@@ -470,6 +510,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             // Свежую сборку цель пропускает, и задача в этой сборке не называется.
             Steps = [.. answer.Steps.UnionBy((earlier?.Steps ?? []).Where(step => answer.Readers.GetValueOrDefault(step.Target)?.StartsWith(HostStep.Mark) == true), step => step.Target)],
             Imports = new(answer.Imports, StringComparer.Ordinal), Projects = projects, Messages = answer.Lasting, Said = answer.Said, Leftovers = leftovers, Undeclared = earlier?.Undeclared ?? [],
+            Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])],
         };
     }
 
@@ -510,6 +551,9 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
                 File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
             }
         }
+        foreach (var path in GeneratedFiles.Among([.. record.Markers.Where(File.Exists)], root))
+            File.Delete(path);
+        broken.RemoveAll(path => !File.Exists(path));
         var generated = GeneratedFiles.Among(broken, root).ToHashSet(StringComparer.Ordinal);
         foreach (var path in broken)
         {
@@ -566,7 +610,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
                     if (int.TryParse(Path.GetFileName(file).Split('-')[0], out var id) && Finish(id, traces))
                         isQuiet = false;
             }
-            var trace = Trace.Read(Directory.Exists(traces) ? Directory.GetFiles(traces) : [], new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), [], root, [], "");
+            var trace = Trace.Read(Directory.Exists(traces) ? Directory.GetFiles(traces) : [], new HashSet<string>(), new HashSet<string>(), new HashSet<string>(), [], root, [], "", []);
             var since = long.Parse(began);
             string[] written = [.. trace.WrittenFolders.Where(folder => folder.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Directory.Exists(folder))
                 .SelectMany(Directory.EnumerateFiles).Where(file => FileState.Of(file) is { } state && state.Changed >= since && IsOurs(file))];
@@ -592,7 +636,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         try
         {
             using var process = Process.GetProcessById(id);
-            if (!File.ReadAllText($"/proc/{id}/cmdline").Contains(mark, StringComparison.Ordinal) && !File.ReadAllText($"/proc/{id}/environ").Contains(mark, StringComparison.Ordinal))
+            if (!Processes.Describe(id).Contains(mark, StringComparison.Ordinal))
                 return false;
             process.Kill(entireProcessTree: true);
             process.WaitForExit();

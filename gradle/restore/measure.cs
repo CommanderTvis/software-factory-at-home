@@ -49,7 +49,7 @@ return Host.Script(() =>
     Provenance.Write(files, args.Length == 0 ? "mise run gradle:restore:measure" : $"mise run gradle:restore:measure -- {string.Join(' ', args)}", subjects.Select(s => (s.Name, $"{s.Url} {s.Commit}")),
         [("rounds", $"{runs}"), ("runs_in_round", $"1 empty, {Meter.Warm} of the others"), ("network", $"gradle/restore/mirror.cs on the same machine, {mbit} Mbit/s, {Meter.Latency} ms to each answer; a run that needed the internet was discarded"), ("memory_limit_gb", Box.MemoryLimit),
          ("gradle", string.Join(", ", subjects.Select(s => $"{s.Name} {s.Gradle}"))), ("jdk", "Temurin 25")],
-        ["gradle/restore/measure.cs", "gradle/restore/mirror.cs", "gradle/restore/lib", "gradle/restore/gradle", "gradle/restore/subjects.json", "gradle/restore/hook", "src", "Cargo.lock"], append: isPart);
+        ["gradle/restore/measure.cs", "gradle/restore/mirror.cs", "gradle/restore/lib", "gradle/restore/gradle", "gradle/restore/subjects.json", .. Lab.Loader, "src", "Cargo.lock"], append: isPart);
 });
 
 internal sealed class Tables

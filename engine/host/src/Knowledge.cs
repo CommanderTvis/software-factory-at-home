@@ -84,7 +84,11 @@ internal static partial class Knowledge
     public static bool ReadsVersionsOnly(string task) => task is "ResolvePackageFileConflicts" or "GetDependsOnNETStandard";
 
     /// <summary>Те же задачи Source Link, что лежат в SDK, но из пакета: на него ссылаются старые проекты.</summary>
-    public static bool IsCopyOfStock(string file) => file.Contains("/microsoft.build.tasks.git/", StringComparison.OrdinalIgnoreCase) || file.Contains("/microsoft.sourcelink.", StringComparison.OrdinalIgnoreCase);
+    private static bool IsCopyOfStock(string file) => file.Contains("/microsoft.build.tasks.git/", StringComparison.OrdinalIgnoreCase) || file.Contains("/microsoft.sourcelink.", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Лежит ли сборка задачи в самом dotnet.</summary>
+    public static bool IsStock(string sdk, string? file) =>
+        file is not null && (file.StartsWith(Path.GetFullPath(Path.Combine(sdk, "..", "..")) + Path.DirectorySeparatorChar, StringComparison.Ordinal) || IsCopyOfStock(file));
 
     // Хеш пути
 
@@ -104,11 +108,16 @@ internal static partial class Knowledge
         // Эти ищут программу aspire по PATH и в домашней папке. Файлов проекта они не читают.
         if (name is "ResolveAspireCliBundle" or "ResolveAspireCliInvocation" && assembly.Contains("/aspire.hosting.apphost/", StringComparison.OrdinalIgnoreCase))
             return powers with { Reads = false };
+        // Выписывает пути ссылок по спискам и project.assets.json. Сами сборки не открывает и ничего не хеширует, а кодом NuGet пользуется из SDK.
+        if (name == "CollectDeclaredReferencesTask" && IsTrimmer(assembly))
+            return default;
         // Эти читают только свои списки .protodep, а за protoc следят отдельно. Хешируют они папку файла .proto, см. HidesPath.
         if (IsProtobuf(assembly))
             return default;
         return name == "XunitGenerateEntryPoint" || assembly.EndsWith("/Nerdbank.GitVersioning.Tasks.dll", StringComparison.OrdinalIgnoreCase) ? powers with { Hashes = false } : powers;
     }
+
+    private static bool IsTrimmer(string file) => file.Contains("/referencetrimmer/3.5.7/", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsProtobuf(string assembly) => assembly.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && assembly.EndsWith("/Protobuf.MSBuild.dll", StringComparison.Ordinal);
 
@@ -160,7 +169,9 @@ internal static partial class Knowledge
         public void SetMetadata(string metadataName, string metadataValue) { }
     }
 
-    public static bool IsCovered(string target, bool isStock) => isStock && CoveredTargets.Contains(target);
+    public static bool IsCovered(string target, string file, bool isStock) => isStock && CoveredTargets.Contains(target)
+        // Сборки стоят в Inputs, но выписывает она только их пути, см. PowersOf.
+        || target == "CollectDeclaredReferences" && IsTrimmer(file);
 
     [GeneratedRegex(@"%\((?:(?<type>[\w-]+)\.)?(?<name>[\w-]+)\)")]
     private static partial Regex Batch();
@@ -172,11 +183,16 @@ internal static partial class Knowledge
     /// Файлы из Inputs цели для всех её пачек сразу. Метаданные без типа относятся ко всем спискам, которые названы в Inputs и Outputs.
     /// null: перечислить их нельзя.
     /// </summary>
-    public static string[]? Inputs(ProjectInstance project, ProjectTargetInstance target)
+    public static string[]? Inputs(ProjectInstance project, ProjectTargetInstance target) => List(project, target, target.Inputs);
+
+    /// <summary>То же про Outputs.</summary>
+    public static string[]? Outputs(ProjectInstance project, ProjectTargetInstance target) => List(project, target, target.Outputs);
+
+    private static string[]? List(ProjectInstance project, ProjectTargetInstance target, string list)
     {
         // Внутри преобразования @(A->'%(B)') метаданные к пачке не относятся.
         var transforms = new List<string>();
-        var text = Transform().Replace(target.Inputs, match =>
+        var text = Transform().Replace(list, match =>
         {
             transforms.Add(match.Value);
             return $"\u0001{transforms.Count - 1}\u0001";

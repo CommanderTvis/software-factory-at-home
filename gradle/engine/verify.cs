@@ -15,6 +15,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -50,6 +51,9 @@ return Host.Script(() =>
     foreach (var subject in Subject.All().Where(s => options.All("--subject") is not { Length: > 0 } names || names.Contains(s.Name)))
     {
         Pins.Use(subject.Gradle);
+        // gradle:build собирает только основную версию.
+        if (Pins.GradleVersion != Pins.Primary)
+            Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "--version", Pins.GradleVersion]);
         var file = Path.Combine(target, $"verify.{subject.Folder}.tsv");
         using var series = new Series(subject, Pins.Engine);
         List<Step> rows = [];
@@ -135,6 +139,8 @@ internal sealed partial class Series : IDisposable
     /// <summary>Файлы, которых нет и у стока, когда он берёт выходы из своего кэша.</summary>
     private readonly HashSet<string> forgotten = [];
     private int step;
+    /// <summary>Если сверку прервали, её демоны уходят вместе с ней.</summary>
+    private readonly PosixSignalRegistration[] signals;
 
     /// <summary>Главный worktree и два обычных с именами разной длины.</summary>
     private static readonly string[] Places = ["main", "feature", "fix-2"];
@@ -149,10 +155,12 @@ internal sealed partial class Series : IDisposable
         copy = Path.Combine(all, name + ".stock");
         home = Path.Combine(all, name + ".engine-home");
         stockHome = Path.Combine(all, name + ".stock-home");
+        userHome = Path.Combine(all, name + ".user-home");
+        // Прошлую сверку могли убить так, что она ничего не успела: её демоны держат память и помнят прежние папки.
+        End();
         Host.Delete(folder);
         Host.Delete(copy);
         Host.Delete(home);
-        userHome = Path.Combine(all, name + ".user-home");
         Directory.CreateDirectory(folder);
         Clone();
         foreach (var place in Places)
@@ -173,6 +181,14 @@ internal sealed partial class Series : IDisposable
         space = Process.Start(start)!;
         if (space.StandardOutput.ReadLine() != "ready")
             throw new Refusal("нет своего пространства имён для копии стока");
+        signals = [.. new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP }.Select(signal => PosixSignalRegistration.Create(signal, _ =>
+        {
+            // Прерванная сборка успевает завести ещё один демон, пока кончаются прежние.
+            for (var i = 0; i < 3; i++, Thread.Sleep(300))
+                End();
+            space.Kill();
+            Environment.Exit(130);
+        }))];
     }
 
     private string At(string place) => Path.Combine(folder, place);
@@ -662,13 +678,20 @@ internal sealed partial class Series : IDisposable
 
     public void Dispose()
     {
-        foreach (var name in new[] { folder, home, stockHome, userHome })
-            End(name);
+        foreach (var signal in signals)
+            signal.Dispose();
+        End();
         space.Kill();
         space.WaitForExit();
         space.Dispose();
         foreach (var name in new[] { copy, home, stockHome, userHome })
             Host.Delete(name);
+    }
+
+    private void End()
+    {
+        foreach (var name in new[] { folder, home, stockHome, userHome })
+            End(name);
     }
 
     private static long Resident(int pid)
@@ -709,7 +732,7 @@ internal sealed partial class Series : IDisposable
                 try
                 {
                     var command = File.ReadAllText($"{directory}/cmdline");
-                    found = Path.GetFileName(command.Split('\0')[0]) == "java" && (command.Contains(folder, StringComparison.Ordinal) || File.ReadAllText($"{directory}/environ").Contains(folder + "\0", StringComparison.Ordinal));
+                    found = Path.GetFileName(command.Split('\0')[0]) == "java" && (command.Contains(folder + "/", StringComparison.Ordinal) || File.ReadAllText($"{directory}/environ").Contains(folder + "\0", StringComparison.Ordinal));
                 }
                 catch (IOException)
                 {

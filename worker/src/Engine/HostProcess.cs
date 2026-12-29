@@ -34,7 +34,7 @@ internal sealed class HostProcess : IDisposable
         FirstTrace = NewTrace();
         if (Tracer is { } tracer)
         {
-            start.Environment["LD_PRELOAD"] = environment.TryGetValue("LD_PRELOAD", out var other) && other.Length > 0 ? tracer + ":" + other : tracer;
+            start.Environment[Preload] = environment.TryGetValue(Preload, out var other) && other.Length > 0 ? tracer + ":" + other : tracer;
             start.Environment["SFAH_TRACE_DIR"] = FirstTrace;
         }
         _process = Process.Start(start)!;
@@ -47,8 +47,11 @@ internal sealed class HostProcess : IDisposable
     }
 
     /// <summary>Библиотека слежки или null: на этой системе её нет, и всё, что сделано без неё, повторяется каждый раз.</summary>
-    public static string? Tracer { get; } = Path.Combine(Path.GetDirectoryName(typeof(HostProcess).Assembly.Location)!, "libsfah_trace.so") is var path
-        && OperatingSystem.IsLinux() && File.Exists(path) ? path : null;
+    public static string? Tracer { get; } = Path.Combine(Path.GetDirectoryName(typeof(HostProcess).Assembly.Location)!, OperatingSystem.IsMacOS() ? "libsfah_trace.dylib" : "libsfah_trace.so") is var path
+        && !OperatingSystem.IsWindows() && File.Exists(path) ? path : null;
+
+    /// <summary>Переменная, по которой загрузчик системы подключает библиотеку к каждой программе.</summary>
+    private static string Preload => OperatingSystem.IsMacOS() ? "DYLD_INSERT_LIBRARIES" : "LD_PRELOAD";
 
     public string NewTrace()
     {
@@ -92,7 +95,7 @@ internal sealed class HostProcess : IDisposable
         var past = new HashSet<string>(StringComparer.Ordinal);
         foreach (var old in _traces.ToArray())
         {
-            var living = Directory.Exists(old) ? Directory.GetFiles(old).Where(file => ProcessOf(file) != _process.Id && Directory.Exists($"/proc/{ProcessOf(file)}")).ToList() : [];
+            var living = Directory.Exists(old) ? Directory.GetFiles(old).Where(file => ProcessOf(file) != _process.Id && Processes.IsAlive(ProcessOf(file))).ToList() : [];
             files.AddRange(living);
             past.UnionWith(living);
             if (living.Count > 0)

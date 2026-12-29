@@ -1,8 +1,16 @@
 //! Команды `dotnet build` и `dotnet test` через программу под именем dotnet: вывод и код выхода те же, что у настоящего dotnet,
 //! а собирает движок. Нужен `artifacts/dist` (`mise run build`).
-#![cfg(target_os = "linux")] // на других системах нет слежки за файлами, и быстрых путей у движка тоже нет
+//! На macOS движки ещё не проверены, и там эти тесты запускаются отдельно: `cargo test --release --test dotnet_front -- --ignored`.
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
 mod common;
+
+/// Библиотека слежки и переменная, которая её подключает.
+const TRACER: (&str, &str) = if cfg!(target_os = "macos") {
+    ("libsfah_trace.dylib", "DYLD_INSERT_LIBRARIES")
+} else {
+    ("libsfah_trace.so", "LD_PRELOAD")
+};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -107,6 +115,7 @@ impl Bench {
             .env("PATH", path)
             .env("SFAH_HOME", self.temp.path().join("sfah"))
             .env("SFAH_BUILD_LOG", self.log())
+            .env("SFAH_BUILD", "on")
             .env("MSBUILDDISABLENODEREUSE", "1")
             .output()
             .unwrap();
@@ -130,6 +139,7 @@ impl Bench {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn the_engine_answers_like_dotnet() {
     let bench = Bench::new();
     // Первую сборку делают обе стороны с уже восстановленными пакетами: строки о восстановлении иначе разные.
@@ -156,6 +166,7 @@ fn the_engine_answers_like_dotnet() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_test_sees_the_edit_before_it() {
     let bench = Bench::new();
     let (code, text) = bench.run(true, &bench.root(), &["test"]);
@@ -174,6 +185,7 @@ fn a_test_sees_the_edit_before_it() {
 
 /// Что движок не умеет, делает MSBuild, и журнал называет причину.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_unsupported_option_goes_to_msbuild() {
     let bench = Bench::new();
     let (code, text) = bench.run(
@@ -192,6 +204,7 @@ fn an_unsupported_option_goes_to_msbuild() {
 
 /// Путь соседнего worktree, который написал автор, остаётся как есть: и в исходнике, и в файле, который сборка только копирует.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_keeps_the_place_an_author_wrote() {
     let bench = Bench::new();
     let git = |args: &[&str]| {
@@ -247,6 +260,7 @@ fn a_new_worktree_keeps_the_place_an_author_wrote() {
 /// Агент в новом worktree собирает решение, а потом один проект с тестами. Обе сборки берут соседскую работу, хотя сосед после
 /// сборки решения собирал тот же проект и переписал часть файлов, а здесь общие результаты уже лежат.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_builds_the_solution_and_then_one_project() {
     let bench = Bench::new();
     // Пустую папку среди исходников создаёт сама сборка, а git о ней не знает. Путь в длинных строках атрибутов разрезан на части.
@@ -370,8 +384,179 @@ fn a_new_worktree_builds_the_solution_and_then_one_project() {
     }
 }
 
+/// У rustc свой malloc, и ещё до готовности он вызывает readlink. Слежка не должна просить у него память.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_program_with_its_own_malloc_is_traced() {
+    let traces = tempfile::tempdir().unwrap();
+    let workers = common::dist_program()
+        .parent()
+        .unwrap()
+        .join("../libexec/sfah/workers");
+    let tracer = fs::read_dir(workers)
+        .unwrap()
+        .map(|worker| worker.unwrap().path().join(TRACER.0))
+        .find(|library| library.is_file())
+        .unwrap();
+    // На macOS программы timeout нет: зависший там тест остановит время всей проверки.
+    let mut command = if cfg!(target_os = "macos") {
+        Command::new("rustc")
+    } else {
+        Command::new("timeout")
+    };
+    if !cfg!(target_os = "macos") {
+        command.args(["20", "rustc"]);
+    }
+    let output = command
+        .arg("-vV")
+        .env(TRACER.1, tracer)
+        .env("SFAH_TRACE_DIR", traces.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.status);
+    let is_seen = fs::read_dir(traces.path())
+        .unwrap()
+        .any(|file| fs::read(file.unwrap().path()).unwrap().starts_with(b"x"));
+    assert!(is_seen);
+}
+
+/// Незнакомая задача работает в узле MSBuild рядом с задачами SDK. Отвечает она только за то, что читала сама: тогда правка кода остаётся
+/// быстрой, а правка того, что она прочитала, доходит до её результата.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_foreign_task_answers_only_for_what_it_reads() {
+    let bench = Bench::new();
+    let task = common::real(bench.temp.path()).join("task");
+    fs::create_dir(&task).unwrap();
+    fs::write(
+        task.join("Note.csproj"),
+        r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
+  <ItemGroup><Reference Include="$(MSBuildToolsPath)/Microsoft.Build.Framework.dll" /><Reference Include="$(MSBuildToolsPath)/Microsoft.Build.Utilities.Core.dll" /></ItemGroup>
+</Project>"#,
+    )
+    .unwrap();
+    fs::write(
+        task.join("Note.cs"),
+        "public class ReadNote : Microsoft.Build.Utilities.Task { public string Path { get; set; } public string To { get; set; }
+  public override bool Execute() { System.IO.File.WriteAllBytes(To, System.IO.File.ReadAllBytes(Path)); return true; } }",
+    )
+    .unwrap();
+    let (code, text) = bench.run(false, &task, &["build"]);
+    assert_eq!(code, 0, "{text}");
+    let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    let core = "Core/bin/Debug/net11.0/Core.dll";
+    for (read, is_quick) in [("App/note.txt", true), (core, false)] {
+        bench.write("App/note.txt", "note");
+        bench.write(
+            "App/App.csproj",
+            &project.replace(
+                "</Project>",
+                &format!(
+                    r#"  <UsingTask TaskName="ReadNote" AssemblyFile="{}/bin/Debug/net11.0/Note.dll" />
+  <Target Name="Note" AfterTargets="Build"><ReadNote Path="$(MSBuildProjectDirectory)/../{read}" To="$(OutDir)seen.bin" /></Target>
+</Project>"#,
+                    task.display()
+                ),
+            ),
+        );
+        let build = || {
+            let (code, text) = bench.run(true, &bench.root(), &["build"]);
+            assert_eq!(code, 0, "{text}");
+            bench.last()
+        };
+        build();
+        let greeter = fs::read_to_string(bench.root().join("Core/Greeter.cs")).unwrap();
+        bench.write("Core/Greeter.cs", &greeter.replace("hello", "hello again"));
+        let edited = build();
+        assert_eq!(edited.contains("compiled 1"), is_quick, "{read}: {edited}");
+        let seen = || {
+            fs::read(bench.root().join("App/bin/Debug/net11.0/seen.bin")).unwrap()
+                == fs::read(bench.root().join(read)).unwrap()
+        };
+        assert!(seen(), "{read}: {edited}");
+        bench.write("App/note.txt", "another note");
+        build();
+        assert!(seen(), "{read}: {}", bench.last());
+    }
+}
+
+/// Цель объявила результатом только отметку, а сама копирует файлы. После правки проекта она выполняется снова, и скопированное не
+/// принимается за брошенное. Удалённый источник исчезает и из результатов, как при сборке с нуля.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_target_with_a_marker_runs_once() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write("App/one.data", "1");
+    bench.write("App/two.data", "2");
+    bench.write(
+        "App/App.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <Target Name="CopyData" AfterTargets="Build" Inputs="App.csproj" Outputs="$(IntermediateOutputPath)data.copied">
+    <ItemGroup><Data Include="*.data" /></ItemGroup>
+    <Copy SourceFiles="@(Data)" DestinationFolder="$(OutDir)data" SkipUnchangedFiles="true" />
+    <Touch Files="$(IntermediateOutputPath)data.copied" AlwaysCreate="true" />
+  </Target>
+</Project>"#,
+        ),
+    );
+    let build = || {
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        bench.last()
+    };
+    let copied = |name: &str| {
+        let folder = bench.root().join("App/bin/Debug/net11.0/data");
+        folder.join(name).exists()
+    };
+    build();
+    let core = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write("Core/Core.csproj", &format!("{core}<!-- edited -->\n"));
+    let edited = build();
+    assert!(
+        edited.contains("ran the targets") && !edited.contains("from empty folders"),
+        "{edited}"
+    );
+    assert!(copied("one.data") && copied("two.data"));
+    fs::remove_file(bench.root().join("App/two.data")).unwrap();
+    let removed = build();
+    assert!(copied("one.data") && !copied("two.data"), "{removed}");
+}
+
+/// Несколько новых worktree сразу, а готового рядом ещё нет: цели выполняются один раз, остальные дожидаются и берут готовое.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn new_worktrees_at_once_run_the_targets_only_once() {
+    let bench = Bench::new();
+    let places: Vec<_> = (0..4)
+        .map(|number| common::real(bench.temp.path()).join(format!("agent{number}")))
+        .collect();
+    for place in &places {
+        let status = Command::new("git")
+            .args(["worktree", "add", "-q", "--detach"])
+            .arg(place)
+            .current_dir(bench.root())
+            .status();
+        assert!(status.unwrap().success());
+    }
+    std::thread::scope(|scope| {
+        for place in &places {
+            scope.spawn(|| {
+                let (code, text) = bench.run(true, place, &["build"]);
+                assert_eq!(code, 0, "{text}");
+            });
+        }
+    });
+    let log = fs::read_to_string(bench.log()).unwrap();
+    let count = |what: &str| log.lines().filter(|line| line.contains(what)).count();
+    assert_eq!(count("ran the targets"), 1, "{log}");
+    assert_eq!(count("took the outputs of"), 3, "{log}");
+}
+
 /// Восстановление нашим движком: тот же вывод, код выхода и файлы, что у `dotnet restore`.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn restore_answers_like_dotnet() {
     let bench = Bench::new();
     let time = |text: String| {

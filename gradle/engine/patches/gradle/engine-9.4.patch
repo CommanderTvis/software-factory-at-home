@@ -16,7 +16,7 @@ index b9c5351f7bea20c6d8992e35496fc5f1ddfb832e..c28eb75d057165bc23790a14fe19e139
       * No fingerprint, which means no cache entry
       */
 diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
-index dccd18654acd23677d6d0cea06ba388e674a0e8b..3ea1f64c9c694006f543738fddf94724c7137ca9 100644
+index dccd18654acd23677d6d0cea06ba388e674a0e8b..505922c00f4673a7d683f77d38ba25de74ddc4fb 100644
 --- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
 +++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
 @@ -57,8 +57,12 @@ class ConfigurationCacheAwareBuildTreeWorkController(
@@ -33,7 +33,16 @@ index dccd18654acd23677d6d0cea06ba388e674a0e8b..3ea1f64c9c694006f543738fddf94724
  
              if (!result.isSuccessful) {
                  return@withNewWorkGraph TaskRunResult.ofScheduleFailure(result.failure.get())
-@@ -90,6 +94,7 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+@@ -77,6 +81,8 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+                 // We don't want to fold the code below here so the "live" graph can be garbage collected before execution.
+                 null
+             } else {
++                // A configuration made for the proof never runs tasks.
++                org.gradle.internal.sfah.Engine.stopProbe()
+                 maybeDumpHeap("cc-hit")
+                 TaskRunResult.ofExecutionResult(workExecutor.execute(workGraph.graph))
+             }
+@@ -90,6 +96,7 @@ class ConfigurationCacheAwareBuildTreeWorkController(
  
          // Store and reload the graph for the execution.
          cache.finalizeCacheEntry()

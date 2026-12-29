@@ -4,8 +4,8 @@
 //   mise run gradle:restore:verify                          выдуманные сборки: 6 серий по 40 проектов, потом те же с каждой нарочной ошибкой
 //   mise run gradle:restore:verify -- --seeds 20 --no-faults     больше серий без нарочных ошибок
 //   mise run gradle:restore:verify -- --gradle 7.6.3        те же серии на другой версии Gradle
-//   mise run gradle:restore:verify -- --real                открытые проекты из verify-subjects.json; нужна сеть, пока зеркало не наполнено
-//   mise run gradle:restore:verify -- --engine              то же через `sfah gradle`: загрузчик включает сам движок, без `sfah maven on`
+//   mise run gradle:restore:verify -- --real --subject petclinic   один открытый проект из verify-subjects.json; нужное ставит и качает само
+//   mise run gradle:restore:verify -- --engine              то же через `sfah gradle` с SFAH_MAVEN=on, без `sfah maven on`
 //   mise run gradle:restore:verify -- --crowd               много сборок сразу, убитый демон, испорченное хранилище, --offline
 //   mise run gradle:restore:verify -- --save                записать итог с паспортом в gradle/restore/results
 //
@@ -15,6 +15,7 @@
 // Код 0 — расхождений нет, и каждая нарочная ошибка найдена.
 #:property PublishAot=false
 #:include lib/Engine.cs
+#:include lib/Tools.cs
 #:include lib/Invented.cs
 #:include lib/Crowd.cs
 
@@ -22,29 +23,26 @@ using System.Globalization;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run gradle:restore:verify -- [--seeds 6] [--first 1] [--projects 40] [--gradle 9.9.4] [--fault имя]... [--no-faults] [--real] [--crowd] [--engine] [--subject имя]... [--online] [--save]", ["--seeds", "--first", "--projects", "--fault", "--subject", "--gradle"], ["--no-faults", "--real", "--crowd", "--engine", "--online", "--save"]);
-    string[] code = ["gradle/restore/verify.cs", "gradle/restore/verify-subjects.json", "gradle/restore/lib", "gradle/restore/gradle", "gradle/restore/hook", "gradle/restore/mirror.cs", "src", "Cargo.lock", .. options.Has("--engine") ? new[] { "gradle/engine/java", "gradle/engine/patches", "gradle/engine/plugins", "gradle/engine/build.cs" } : []];
+    var options = new Options(args, "mise run gradle:restore:verify -- [--seeds 6] [--first 1] [--projects 40] [--gradle 9.9.4] [--fault имя]... [--no-faults] [--real --subject имя] [--crowd] [--engine] [--online] [--save]", ["--seeds", "--first", "--projects", "--fault", "--subject", "--gradle"], ["--no-faults", "--real", "--crowd", "--engine", "--online", "--save"]);
+    string[] code = ["gradle/restore/verify.cs", "gradle/restore/verify-subjects.json", "gradle/restore/lib", "gradle/restore/gradle", "gradle/restore/mirror.cs", .. Lab.Loader, "src", "Cargo.lock", .. options.Has("--engine") ? new[] { "gradle/engine/java", "gradle/engine/patches", "gradle/engine/plugins", "gradle/engine/compat", "gradle/engine/init", "gradle/engine/build.cs" } : []];
     if (options.Has("--save") && Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]) is { Length: > 0 } changed)
         throw new Refusal($"итог на незакоммиченном коде не повторить:\n{changed}");
     var lab = Path.Combine(Lab.Root, "invented", "repositories");
+    var subject = options.Has("--real") ? Real.Find(options.All("--subject")) : null;
+    if (subject is not null)
+        Tools.Install(folder => folder.StartsWith("jdk/", StringComparison.Ordinal) || folder == $"gradle/gradle-{subject.Gradle}");
     Runner.IsPatched = options.Has("--engine");
     Engine.Build(withFaults: !options.Has("--real") && !options.Has("--crowd"));
-    using var mirror = new Mirror(isOffline: !options.Has("--online"), lab);
-    var (table, bad, file) = options.Has("--real") ? Real.Run(options.All("--subject"))
+    using var mirror = new Mirror(isOffline: !options.Has("--online") && subject is null, lab);
+    var (table, bad, file) = subject is not null ? Real.Run(subject)
         : options.Has("--crowd") && Crowd.Run(mirror) is var (rows, wrong) ? (rows, wrong, "verify-crowd.tsv") : Series(options, lab, mirror);
     if (options.Has("--save") && table.Count > 1)
     {
         var path = Host.At($"gradle/restore/results/{file}");
         // Открытые проекты сверяются часами, поэтому таблицу можно дополнять частями: строка проекта заменяет прежнюю.
-        var isPart = options.Has("--real") && File.Exists(path);
-        if (isPart)
-        {
-            Provenance.Load(path);
-            var known = table.Skip(1).Select(r => r.Split('\t')[0]).ToHashSet();
-            table = [table[0], .. File.ReadAllLines(path).Skip(1).Where(r => !known.Contains(r.Split('\t')[0])).Concat(table.Skip(1)).Order(StringComparer.Ordinal)];
-        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllLines(path, table);
-        Console.WriteLine(Provenance.Write([path], $"mise run gradle:restore:verify -- {string.Join(' ', args)}", [], [("jdk", "Temurin 25"), ("gradle", options["--gradle"] ?? Runner.Version)], code, append: isPart));
+        Console.WriteLine(Provenance.Write([path], $"mise run gradle:restore:verify -- {string.Join(' ', args)}", [], [("jdk", "Temurin 25"), ("gradle", subject?.Gradle ?? options["--gradle"] ?? Runner.Version)], code));
     }
     if (bad > 0)
         throw new Refusal("сверка не прошла");
@@ -158,11 +156,11 @@ internal sealed record Runner(string Tool, string? Fault)
         // даже когда её удалили, поэтому рядом с ним и у стока демон на каждую папку свой.
         var registry = Path.Combine(Lab.Root, "daemons", IsPatched ? Path.GetFileName(home) : "all");
         var answer = Probe.Run(isPatched ? Engine.Program : Path.Combine(Lab.Root, "gradle", $"gradle-{version ?? Version}", "bin", "gradle"),
-            [.. isPatched ? ["gradle"] : new[] { $"-Dorg.gradle.daemon.registry.base={registry}" }, "--console=plain", "-I", Host.At("gradle/restore/gradle/resolve.init.gradle"), "--no-configuration-cache", .. System.Version.Parse(version ?? Version) >= new System.Version(8, 14) ? new[] { "--no-problems-report" } : [],
+            [.. isPatched ? ["gradle"] : new[] { $"-Dorg.gradle.daemon.registry.base={registry}" }, "--console=plain", "--no-scan", "-I", Host.At("gradle/restore/gradle/resolve.init.gradle"), "--no-configuration-cache", .. System.Version.Parse(version ?? Version) >= new System.Version(8, 14) ? new[] { "--no-problems-report" } : [],
                 // Задача записи заходит во все проекты, а изолированные проекты это запрещают.
                 "-Dorg.gradle.isolated-projects=false", "-Dorg.gradle.unsafe.isolated-projects=false", "--continue", "--warning-mode=summary", $"-Dsfah.resolve.out={output}", .. extra ?? [], "sfahResolve"],
             worktree,
-            [("GRADLE_USER_HOME", home), ("JAVA_HOME", Lab.Jdk(Java(version ?? Version))), ("SFAH_HOME", state ?? Engine.State(home)), ("SFAH_FAULT", Fault ?? ""), Lab.TestKit(home), ("_JAVA_OPTIONS", null), ("HTTPS_PROXY", null), ("https_proxy", null), ("SFAH_GRADLE_DIST", isPatched ? Engine.Patched(version ?? Version) : null), .. environment], seconds: 900);
+            [("GRADLE_USER_HOME", home), ("JAVA_HOME", Lab.Jdk(Java(version ?? Version))), ("SFAH_HOME", state ?? Engine.State(home)), ("SFAH_FAULT", Fault ?? ""), Lab.TestKit(home), ("_JAVA_OPTIONS", null), ("HTTPS_PROXY", null), ("https_proxy", null), ("SFAH_GRADLE_DIST", isPatched ? Engine.Patched(version ?? Version) : null), ("SFAH_MAVEN", isPatched ? "on" : null), .. environment], seconds: 900);
         if (answer.Code != 0 && !Directory.Exists(output))
             return new([], $"код {answer.Code}\n{string.Join('\n', answer.Text.Split('\n').SkipWhile(l => !l.StartsWith("* What went wrong", StringComparison.Ordinal)).DefaultIfEmpty(answer.Text).Take(30))}");
         if (!mayFall && answer.Text.Contains("sfah: ", StringComparison.Ordinal))
@@ -218,43 +216,35 @@ internal sealed record Dump(Dictionary<string, string[]> Configurations, string 
     }
 }
 
-/// <summary>Открытые проекты: каждый с пустыми папками у обеих сторон.</summary>
+/// <summary>Один открытый проект с пустыми папками у обеих сторон. Итог у каждого свой, поэтому проекты можно сверять на разных машинах.</summary>
 internal static class Real
 {
-    public static (List<string> Table, int Bad, string File) Run(string[] names)
+    public static Subject Find(string[] names)
     {
         var all = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(Host.At("gradle/restore/verify-subjects.json")), LabJson.Default.SubjectArray)!;
-        var table = new List<string> { "subject\tcommit\tgradle\tconfigurations\tfailed_in_stock\tfiles\tdifferent\tasked\tready\tleft_to_gradle" };
-        var bad = 0;
-        foreach (var subject in all.Where(s => names.Length == 0 || names.Contains(s.Name)))
-        {
-            // Ждущие демоны разных версий Gradle вместе не помещаются в память.
-            Lab.KillDaemons();
-            subject.Fetch();
-            var worktree = subject.Worktree("verify");
-            var stock = new Runner("stock", null).Run(worktree, isNew: true, version: subject.Gradle, home: Lab.Home("real-stock"));
-            if (stock.Count == 0)
-            {
-                // Сверять нечего, и строки в таблице не будет.
-                Console.WriteLine($"{subject.Name}: сток не разрешил ничего\n{stock.Error}");
-                bad++;
-                continue;
-            }
-            Host.Delete(worktree);
-            worktree = subject.Worktree("verify");
-            var home = Lab.Home("real-sfah");
-            var ours = new Runner(Engine.Name, "").Run(worktree, isNew: true, version: subject.Gradle, home: home);
-            var status = Engine.Status(home);
-            var different = stock.Compare(ours);
-            var files = stock.Configurations.Values.SelectMany(l => l).Where(l => l.StartsWith("  file ", StringComparison.Ordinal)).Select(l => l.Split(' ')[^1]).Distinct().Count();
-            var left = string.Join("; ", status["leftToGradle"]!.AsObject().Select(p => $"{p.Key}: {p.Value}"));
-            table.Add($"{subject.Name}\t{subject.Commit}\t{subject.Gradle}\t{stock.Count}\t{stock.Failed}\t{files}\t{different.Count}\t{status["asked"]}\t{status["ready"]}\t{left}");
-            Console.WriteLine(table[^1]);
-            foreach (var line in different.Take(5))
-                Console.WriteLine(line);
-            bad += different.Count > 0 ? 1 : 0;
-            Host.Delete(worktree);
-        }
-        return (table, bad, Runner.IsPatched ? "verify-real-engine.tsv" : "verify-real.tsv");
+        return (names.Length == 1 ? all.FirstOrDefault(s => s.Name == names[0]) : null)
+            ?? throw new Refusal($"--real сверяет один проект за раз, назовите его: --subject {string.Join(" | ", all.Select(s => s.Name))}");
+    }
+
+    public static (List<string> Table, int Bad, string File) Run(Subject subject)
+    {
+        subject.Fetch();
+        var stock = new Runner("stock", null).Run(subject.Worktree("verify"), isNew: true, version: subject.Gradle, home: Lab.Home("real-stock"));
+        if (stock.Count == 0)
+            throw new Refusal($"{subject.Name}: сток не разрешил ничего, сверять нечего\n{stock.Error}");
+        // Ждущие демоны вместе с новым не помещаются в память.
+        Lab.KillDaemons();
+        var home = Lab.Home("real-sfah");
+        var ours = new Runner(Engine.Name, "").Run(subject.Worktree("verify"), isNew: true, version: subject.Gradle, home: home);
+        var status = Engine.Status(home);
+        if ((long)status["asked"]! == 0)
+            throw new Refusal($"{subject.Name}: Gradle ни о чём не спросил демона, сверка ничего не доказывает");
+        var different = stock.Compare(ours);
+        var files = stock.Configurations.Values.SelectMany(l => l).Where(l => l.StartsWith("  file ", StringComparison.Ordinal)).Select(l => l.Split(' ')[^1]).Distinct().Count();
+        var left = string.Join("; ", status["leftToGradle"]!.AsObject().Select(p => $"{p.Key}: {p.Value}"));
+        List<string> table = ["subject\tcommit\tgradle\tconfigurations\tfailed_in_stock\tfiles\tdifferent\tasked\tready\tleft_to_gradle",
+            $"{subject.Name}\t{subject.Commit}\t{subject.Gradle}\t{stock.Count}\t{stock.Failed}\t{files}\t{different.Count}\t{status["asked"]}\t{status["ready"]}\t{left}"];
+        Console.WriteLine(string.Join('\n', table.Concat(different.Take(5))));
+        return (table, different.Count, $"{(Runner.IsPatched ? "real-engine" : "real")}/{subject.Name}.tsv");
     }
 }

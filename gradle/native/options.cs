@@ -13,7 +13,7 @@ return Host.Script(() =>
 {
     var options = new Options(args, "mise run gradle:native:options", [], []);
     _ = options;
-    var gradle = Path.Combine(Build.Image, "bin", "gradle");
+    var gradle = Path.Combine(Build.Image, "bin", "gradle-native");
     if (!File.Exists(gradle))
         throw new Refusal($"образ ещё не собран: {gradle}");
 
@@ -85,7 +85,7 @@ return Host.Script(() =>
     var r1 = RunProbe("daemon-xmx-384m", ["-Dorg.gradle.jvmargs=-Xmx384m -Xss2m -XX:+UseG1GC -XX:MaxMetaspaceSize=512m"], []);
     var maxMb1 = long.Parse(r1["PROBE_MAX_MB"], CultureInfo.InvariantCulture);
     Check("daemon-xmx-384m", maxMb1 is >= 320 and <= 400, $"maxMB={maxMb1}, cmd={r1["PROBE_CMD"]}");
-    Check("daemon-is-native", r1["PROBE_CMD"].EndsWith("/bin/gradle", StringComparison.Ordinal), $"cmd={r1["PROBE_CMD"]}");
+    Check("daemon-is-native", r1["PROBE_CMD"].EndsWith("/bin/gradle-native", StringComparison.Ordinal), $"cmd={r1["PROBE_CMD"]}");
     Check("gc-monitor-substrate", r1["PROBE_GC_STRATEGY"] == "complete scavenger" && r1["PROBE_GC_POOL"] == "old generation space",
         $"strategy={r1["PROBE_GC_STRATEGY"]}, pool={r1["PROBE_GC_POOL"]}");
 
@@ -115,7 +115,7 @@ return Host.Script(() =>
     var r4 = RunProbe("daemon-debug-fallback", ["-Dorg.gradle.jvmargs=-Xmx512m -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:0"], []);
     Check("daemon-debug-fallback", r4["PROBE_CMD"].EndsWith("/bin/java", StringComparison.Ordinal), $"cmd={r4["PROBE_CMD"]}");
 
-    // 5. Откат клиента на gradle-jvm при JAVA_OPTS с -agentlib:jdwp.
+    // 5. Откат клиента на JVM при JAVA_OPTS с -agentlib:jdwp.
     var r5 = RunProbe("client-debug-fallback", ["--no-daemon"],
         [("JAVA_OPTS", "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:0")]);
     Check("client-debug-fallback", r5["PROBE_CMD"].EndsWith("/bin/java", StringComparison.Ordinal), $"cmd={r5["PROBE_CMD"]}");

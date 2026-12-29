@@ -1,0 +1,462 @@
+//! macOS: библиотеку подключает DYLD_INSERT_LIBRARIES, а раздел __interpose говорит загрузчику, какую функцию чем заменить. На вызовы из
+//! самой этой библиотеки замена не действует. Внутри своих функций можно звать только то, что само файлы не открывает: функции системных
+//! библиотек заменены и друг для друга.
+//!
+//! Программы самой системы (/bin/sh, /usr/bin/git) и подписанные без особого разрешения библиотеку не подключают и потомкам её не
+//! передают. Поэтому каждый запуск записывается (`p` новый процесс, `e` тот же процесс стал другой программой, `q` не стал), а каждая
+//! подключённая библиотека отзывается записью `l`. Запуск без отзыва значит, что о той программе ничего не известно.
+
+use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+
+use crate::{
+    HERE, LOG, Path, Text, log, note, note_connect, note_environment, note_exec, note_found,
+    note_move, note_open, note_stream, thread_directory, write,
+};
+
+pub const PRELOAD: &[u8] = b"DYLD_INSERT_LIBRARIES=";
+pub const IGNORED: [&[u8]; 1] = [b"/dev/"];
+
+type Any = *mut c_void;
+
+/// До этого у процесса ещё нет ни окружения, ни команды.
+static READY: AtomicBool = AtomicBool::new(false);
+
+pub fn is_ready() -> bool {
+    READY.load(Ordering::Acquire)
+}
+
+pub fn enter() -> bool {
+    true
+}
+
+pub fn leave() {}
+
+#[used]
+#[unsafe(link_section = "__DATA,__mod_init_func,mod_init_funcs")]
+static START: extern "C" fn() = start;
+
+extern "C" fn start() {
+    READY.store(true, Ordering::Release);
+    let log = log();
+    if log >= 0 {
+        write_number(log, b'l', unsafe { libc::getpid() }, b"");
+    }
+}
+
+fn write_number(log: c_int, kind: u8, process: c_int, program: &[u8]) {
+    let mut text = Text::new();
+    text.number(process as u64, 1).add(b" ").add(program);
+    write(log, kind, &text.0[..text.1]);
+}
+
+pub fn errno() -> *mut c_int {
+    unsafe { libc::__error() }
+}
+
+pub fn open_file(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
+    unsafe { libc::open(path, flags, mode) }
+}
+
+pub fn read_file(fd: c_int, into: &mut [u8]) -> usize {
+    let got = unsafe { libc::read(fd, into.as_mut_ptr().cast(), into.len()) };
+    usize::try_from(got).unwrap_or(0)
+}
+
+pub fn write_file(fd: c_int, bytes: &[u8]) {
+    unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+}
+
+pub fn close_file(fd: c_int) {
+    unsafe { libc::close(fd) };
+}
+
+pub fn replace_file(next: c_int, known: c_int) -> bool {
+    unsafe {
+        libc::dup2(next, known) >= 0 && libc::fcntl(known, libc::F_SETFD, libc::FD_CLOEXEC) >= 0
+    }
+}
+
+pub fn is_executable(path: *const c_char) -> bool {
+    unsafe { libc::access(path, libc::X_OK) == 0 }
+}
+
+/// Команда этого процесса: слова через нулевой байт, сколько вместилось.
+pub fn arguments(into: &mut [u8]) -> usize {
+    let (count, words) = unsafe { (*libc::_NSGetArgc(), *libc::_NSGetArgv()) };
+    if words.is_null() {
+        return 0;
+    }
+    let mut length = 0;
+    for index in 0..usize::try_from(count).unwrap_or(0) {
+        let word = unsafe { *words.add(index) };
+        if word.is_null() {
+            break;
+        }
+        let word = unsafe { CStr::from_ptr(word) }.to_bytes_with_nul();
+        let size = word.len().min(into.len() - length);
+        into[length..length + size].copy_from_slice(&word[..size]);
+        length += size;
+    }
+    length
+}
+
+/// Файл программы.
+pub fn program(into: &mut [u8]) -> usize {
+    let got = unsafe {
+        libc::proc_pidpath(
+            libc::getpid(),
+            into.as_mut_ptr().cast(),
+            into.len().min(4 * libc::PATH_MAX as usize) as u32,
+        )
+    };
+    usize::try_from(got).unwrap_or(0)
+}
+
+pub fn directory(into: &mut [u8]) -> usize {
+    let fd = open_file(c".".as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC, 0);
+    if fd < 0 {
+        return 0;
+    }
+    let length = path_of(fd, into);
+    close_file(fd);
+    length
+}
+
+/// Путь открытого файла или папки.
+pub fn path_of(fd: c_int, into: &mut [u8]) -> usize {
+    if into.len() < libc::PATH_MAX as usize
+        || unsafe { libc::fcntl(fd, libc::F_GETPATH, into.as_mut_ptr()) } < 0
+    {
+        return 0;
+    }
+    into.iter().position(|byte| *byte == 0).unwrap_or(0)
+}
+
+/// Программа системы, сценарий для неё или программа с повышенными правами: библиотеку она не подключит.
+pub fn escapes(fd: c_int, head: &[u8]) -> bool {
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd, &mut stat) } == 0
+        && stat.st_mode & (libc::S_ISUID | libc::S_ISGID) != 0
+    {
+        return true;
+    }
+    if let Some(line) = head.strip_prefix(b"#!") {
+        return is_protected(line.trim_ascii_start());
+    }
+    let mut path = [0u8; 4096];
+    let length = path_of(fd, &mut path);
+    is_protected(&path[..length])
+}
+
+fn is_protected(path: &[u8]) -> bool {
+    [&b"/bin/"[..], b"/sbin/", b"/usr/", b"/System/"]
+        .iter()
+        .any(|folder| path.starts_with(folder))
+        && !path.starts_with(b"/usr/local/")
+}
+
+/// Процесс, который прямо сейчас становится другой программой: execvp внутри вызывает execve, а запуск здесь один.
+static LEAVING: AtomicI32 = AtomicI32::new(0);
+
+fn become_other(program: Path, call: impl FnOnce() -> c_int) -> c_int {
+    let process = unsafe { libc::getpid() };
+    if LOG.load(Ordering::Relaxed) < 0
+        || program.is_null()
+        || LEAVING.swap(process, Ordering::AcqRel) == process
+    {
+        return call();
+    }
+    let name = unsafe { CStr::from_ptr(program) }.to_bytes();
+    write_number(log(), b'e', process, name);
+    let answer = call();
+    // Сюда приходят, только если программа не запустилась.
+    let saved = unsafe { *errno() };
+    LEAVING.store(0, Ordering::Release);
+    write_number(log(), b'q', process, name);
+    unsafe { *errno() = saved };
+    answer
+}
+
+type Spawn = unsafe extern "C" fn(
+    *mut libc::pid_t,
+    Path,
+    *const libc::posix_spawn_file_actions_t,
+    *const libc::posix_spawnattr_t,
+    *const *mut c_char,
+    *const *mut c_char,
+) -> c_int;
+
+fn start_other(
+    next: Spawn,
+    pid: *mut libc::pid_t,
+    program: Path,
+    actions: *const libc::posix_spawn_file_actions_t,
+    attributes: *const libc::posix_spawnattr_t,
+    arguments: *const *mut c_char,
+    environment: *const *mut c_char,
+) -> c_int {
+    const SET_EXEC: i16 = 0x40;
+    let mut flags = 0;
+    if !attributes.is_null() {
+        unsafe { libc::posix_spawnattr_getflags(attributes, &mut flags) };
+    }
+    if flags & SET_EXEC != 0 {
+        return become_other(program, || unsafe {
+            next(pid, program, actions, attributes, arguments, environment)
+        });
+    }
+    let mut started = 0;
+    let answer = unsafe {
+        next(
+            &mut started,
+            program,
+            actions,
+            attributes,
+            arguments,
+            environment,
+        )
+    };
+    if answer == 0 {
+        if !pid.is_null() {
+            unsafe { *pid = started };
+        }
+        if LOG.load(Ordering::Relaxed) >= 0 && !program.is_null() {
+            let saved = unsafe { *errno() };
+            write_number(
+                log(),
+                b'p',
+                started,
+                unsafe { CStr::from_ptr(program) }.to_bytes(),
+            );
+            unsafe { *errno() = saved };
+        }
+    }
+    answer
+}
+
+#[repr(C)]
+struct Replacement(*const c_void, *const c_void);
+
+unsafe impl Sync for Replacement {}
+
+macro_rules! replace {
+    ($($original:path => $name:ident;)*) => {$(
+        const _: () = {
+            #[used]
+            #[unsafe(link_section = "__DATA,__interpose")]
+            static PAIR: Replacement = Replacement($name as *const c_void, $original as *const c_void);
+        };
+    )*};
+}
+
+macro_rules! follow {
+    ($(fn $name:ident = $original:path, ($($arg:ident: $type:ty),*) -> $result:ty $note:block)*) => {$(
+        unsafe extern "C" fn $name($($arg: $type),*) -> $result {
+            $note
+            unsafe { $original($($arg),*) }
+        }
+        replace! { $original => $name; }
+    )*};
+}
+
+/// Чего нет в крейте libc.
+mod other {
+    use super::{Any, Path, c_char, c_int, c_uint};
+
+    unsafe extern "C" {
+        #[link_name = "realpath"]
+        pub fn realpath_old(path: Path, into: *mut c_char) -> *mut c_char;
+        pub fn getattrlist(path: Path, list: Any, into: Any, size: usize, options: c_uint)
+        -> c_int;
+        pub fn getattrlistat(
+            directory: c_int,
+            path: Path,
+            list: Any,
+            into: Any,
+            size: usize,
+            options: u64,
+        ) -> c_int;
+        pub fn setattrlist(path: Path, list: Any, from: Any, size: usize, options: c_uint)
+        -> c_int;
+        pub fn execvP(file: Path, search: Path, arguments: *const *const c_char) -> c_int;
+        #[cfg_attr(target_arch = "x86_64", link_name = "scandir$INODE64")]
+        pub fn scandir(path: Path, list: Any, filter: Any, order: Any) -> c_int;
+        pub fn copyfile(from: Path, to: Path, state: Any, flags: c_uint) -> c_int;
+        pub fn exchangedata(from: Path, to: Path, options: c_uint) -> c_int;
+    }
+}
+
+follow! {
+    fn sfah_creat = libc::creat, (path: Path, mode: libc::mode_t) -> c_int { note(b'w', HERE, path); }
+    fn sfah_fopen = libc::fopen, (path: Path, mode: Path) -> *mut libc::FILE { note_stream(path, mode); }
+    fn sfah_freopen = libc::freopen, (path: Path, mode: Path, stream: *mut libc::FILE) -> *mut libc::FILE { note_stream(path, mode); }
+    fn sfah_stat = libc::stat, (path: Path, into: *mut libc::stat) -> c_int { note(b's', HERE, path); }
+    fn sfah_lstat = libc::lstat, (path: Path, into: *mut libc::stat) -> c_int { note(b's', HERE, path); }
+    fn sfah_fstatat = libc::fstatat, (directory: c_int, path: Path, into: *mut libc::stat, flags: c_int) -> c_int { note(b's', directory, path); }
+    fn sfah_getattrlist = other::getattrlist, (path: Path, list: Any, into: Any, size: usize, options: c_uint) -> c_int { note(b's', HERE, path); }
+    fn sfah_getattrlistat = other::getattrlistat, (directory: c_int, path: Path, list: Any, into: Any, size: usize, options: u64) -> c_int { note(b's', directory, path); }
+    fn sfah_access = libc::access, (path: Path, mode: c_int) -> c_int { note(b's', HERE, path); }
+    fn sfah_faccessat = libc::faccessat, (directory: c_int, path: Path, mode: c_int, flags: c_int) -> c_int { note(b's', directory, path); }
+    fn sfah_readlink = libc::readlink, (path: Path, into: *mut c_char, size: usize) -> isize { note(b's', HERE, path); }
+    fn sfah_readlinkat = libc::readlinkat, (directory: c_int, path: Path, into: *mut c_char, size: usize) -> isize { note(b's', directory, path); }
+    fn sfah_realpath = libc::realpath, (path: Path, into: *mut c_char) -> *mut c_char { note(b's', HERE, path); }
+    fn sfah_realpath_old = other::realpath_old, (path: Path, into: *mut c_char) -> *mut c_char { note(b's', HERE, path); }
+    fn sfah_opendir = libc::opendir, (path: Path) -> *mut libc::DIR { note(b'd', HERE, path); }
+    fn sfah_scandir = other::scandir, (path: Path, list: Any, filter: Any, order: Any) -> c_int { note(b'd', HERE, path); }
+    fn sfah_truncate = libc::truncate, (path: Path, length: libc::off_t) -> c_int { note(b'w', HERE, path); }
+    fn sfah_mkdir = libc::mkdir, (path: Path, mode: libc::mode_t) -> c_int { note(b'w', HERE, path); }
+    fn sfah_mkdirat = libc::mkdirat, (directory: c_int, path: Path, mode: libc::mode_t) -> c_int { note(b'w', directory, path); }
+    fn sfah_chmod = libc::chmod, (path: Path, mode: libc::mode_t) -> c_int { note(b'u', HERE, path); }
+    fn sfah_fchmodat = libc::fchmodat, (directory: c_int, path: Path, mode: libc::mode_t, flags: c_int) -> c_int { note(b'u', directory, path); }
+    fn sfah_setattrlist = other::setattrlist, (path: Path, list: Any, from: Any, size: usize, options: c_uint) -> c_int { note(b'w', HERE, path); }
+    fn sfah_utimensat = libc::utimensat, (directory: c_int, path: Path, times: *const libc::timespec, flags: c_int) -> c_int { note(b'w', directory, path); }
+    fn sfah_utimes = libc::utimes, (path: Path, times: *const libc::timeval) -> c_int { note(b'w', HERE, path); }
+    fn sfah_utime = libc::utime, (path: Path, times: *const libc::utimbuf) -> c_int { note(b'w', HERE, path); }
+    fn sfah_unlink = libc::unlink, (path: Path) -> c_int { note(b'u', HERE, path); }
+    fn sfah_unlinkat = libc::unlinkat, (directory: c_int, path: Path, flags: c_int) -> c_int { note(b'u', directory, path); }
+    fn sfah_rmdir = libc::rmdir, (path: Path) -> c_int { note(b'u', HERE, path); }
+    fn sfah_remove = libc::remove, (path: Path) -> c_int { note(b'u', HERE, path); }
+    fn sfah_rename = libc::rename, (from: Path, to: Path) -> c_int { note_move(HERE, from, HERE, to); }
+    fn sfah_renameat = libc::renameat, (at: c_int, from: Path, into: c_int, to: Path) -> c_int { note_move(at, from, into, to); }
+    fn sfah_renamex = libc::renamex_np, (from: Path, to: Path, flags: c_uint) -> c_int { note_exchange(HERE, from, HERE, to); }
+    fn sfah_renameatx = libc::renameatx_np, (at: c_int, from: Path, into: c_int, to: Path, flags: c_uint) -> c_int { note_exchange(at, from, into, to); }
+    fn sfah_exchangedata = other::exchangedata, (from: Path, to: Path, options: c_uint) -> c_int { note_exchange(HERE, from, HERE, to); }
+    fn sfah_link = libc::link, (from: Path, to: Path) -> c_int { note_copy(HERE, from, HERE, to); }
+    fn sfah_linkat = libc::linkat, (at: c_int, from: Path, into: c_int, to: Path, flags: c_int) -> c_int { note_copy(at, from, into, to); }
+    fn sfah_symlink = libc::symlink, (target: Path, path: Path) -> c_int { note(b'w', HERE, path); }
+    fn sfah_symlinkat = libc::symlinkat, (target: Path, directory: c_int, path: Path) -> c_int { note(b'w', directory, path); }
+    fn sfah_clonefile = libc::clonefile, (from: Path, to: Path, flags: u32) -> c_int { note_copy(HERE, from, HERE, to); }
+    fn sfah_clonefileat = libc::clonefileat, (at: c_int, from: Path, into: c_int, to: Path, flags: u32) -> c_int { note_copy(at, from, into, to); }
+    fn sfah_fclonefileat = libc::fclonefileat, (from: c_int, into: c_int, to: Path, flags: u32) -> c_int { note(b'w', into, to); }
+    fn sfah_copyfile = other::copyfile, (from: Path, to: Path, state: Any, flags: c_uint) -> c_int { note_copy(HERE, from, HERE, to); }
+    fn sfah_connect = libc::connect, (socket: c_int, address: *const libc::sockaddr, length: libc::socklen_t) -> c_int { note_connect(address); }
+    // Обе команду отдают /bin/sh.
+    fn sfah_system = libc::system, (command: Path) -> c_int { note(b'!', HERE, c"/bin/sh".as_ptr()); }
+    fn sfah_popen = libc::popen, (command: Path, mode: Path) -> *mut libc::FILE { note(b'!', HERE, c"/bin/sh".as_ptr()); }
+}
+
+fn note_copy(at: c_int, from: Path, into: c_int, to: Path) {
+    note(b'r', at, from);
+    note(b'w', into, to);
+}
+
+/// Файлы могли и поменяться местами.
+fn note_exchange(at: c_int, from: Path, into: c_int, to: Path) {
+    note(b'w', at, from);
+    note(b'w', into, to);
+}
+
+// Необязательный аргумент на Apple Silicon передаётся через стек, поэтому объявить его обычным нельзя.
+unsafe extern "C" fn sfah_open(path: Path, flags: c_int, mut rest: ...) -> c_int {
+    let mode = if flags & libc::O_CREAT != 0 {
+        unsafe { rest.next_arg::<c_int>() }
+    } else {
+        0
+    };
+    note_open(HERE, path, flags);
+    unsafe { libc::open(path, flags, mode) }
+}
+
+unsafe extern "C" fn sfah_openat(
+    directory: c_int,
+    path: Path,
+    flags: c_int,
+    mut rest: ...
+) -> c_int {
+    let mode = if flags & libc::O_CREAT != 0 {
+        unsafe { rest.next_arg::<c_int>() }
+    } else {
+        0
+    };
+    note_open(directory, path, flags);
+    unsafe { libc::openat(directory, path, flags, mode) }
+}
+
+unsafe extern "C" fn sfah_getcwd(into: *mut c_char, size: usize) -> *mut c_char {
+    if thread_directory(into, size) {
+        return into;
+    }
+    unsafe { libc::getcwd(into, size) }
+}
+
+unsafe extern "C" fn sfah_execve(
+    path: Path,
+    arguments: *const Path,
+    environment: *const Path,
+) -> c_int {
+    note_exec(path);
+    note_environment(path, environment);
+    become_other(path, || unsafe {
+        libc::execve(path, arguments, environment)
+    })
+}
+
+unsafe extern "C" fn sfah_execv(path: Path, arguments: *const Path) -> c_int {
+    note_exec(path);
+    become_other(path, || unsafe { libc::execv(path, arguments) })
+}
+
+unsafe extern "C" fn sfah_execvp(file: Path, arguments: *const Path) -> c_int {
+    note_found(file);
+    become_other(file, || unsafe { libc::execvp(file, arguments) })
+}
+
+/// Ищет не в PATH, а где сказано. Такие запуски редки, и отзовётся ли программа, покажет запись `l`.
+unsafe extern "C" fn sfah_execv_in(file: Path, search: Path, arguments: *const Path) -> c_int {
+    become_other(file, || unsafe { other::execvP(file, search, arguments) })
+}
+
+unsafe extern "C" fn sfah_posix_spawn(
+    pid: *mut libc::pid_t,
+    path: Path,
+    actions: *const libc::posix_spawn_file_actions_t,
+    attributes: *const libc::posix_spawnattr_t,
+    arguments: *const *mut c_char,
+    environment: *const *mut c_char,
+) -> c_int {
+    note_exec(path);
+    note_environment(path, environment.cast());
+    start_other(
+        libc::posix_spawn,
+        pid,
+        path,
+        actions,
+        attributes,
+        arguments,
+        environment,
+    )
+}
+
+unsafe extern "C" fn sfah_posix_spawnp(
+    pid: *mut libc::pid_t,
+    file: Path,
+    actions: *const libc::posix_spawn_file_actions_t,
+    attributes: *const libc::posix_spawnattr_t,
+    arguments: *const *mut c_char,
+    environment: *const *mut c_char,
+) -> c_int {
+    note_found(file);
+    note_environment(file, environment.cast());
+    start_other(
+        libc::posix_spawnp,
+        pid,
+        file,
+        actions,
+        attributes,
+        arguments,
+        environment,
+    )
+}
+
+replace! {
+    libc::open => sfah_open;
+    libc::openat => sfah_openat;
+    libc::getcwd => sfah_getcwd;
+    libc::execve => sfah_execve;
+    libc::execv => sfah_execv;
+    libc::execvp => sfah_execvp;
+    other::execvP => sfah_execv_in;
+    libc::posix_spawn => sfah_posix_spawn;
+    libc::posix_spawnp => sfah_posix_spawnp;
+}

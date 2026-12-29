@@ -5,8 +5,23 @@ namespace Sfah.Engine;
 /// <summary>Слежка этого процесса (<c>engine/trace</c>). Без подключённой библиотеки ничего не делает.</summary>
 internal static unsafe class Tracing
 {
+    private static readonly nint Handle = Loaded();
+
     private static readonly delegate* unmanaged<byte*, int> Rotation =
-        NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "sfah_trace_rotate", out var address) ? (delegate* unmanaged<byte*, int>)address : null;
+        Handle != 0 && NativeLibrary.TryGetExport(Handle, "sfah_trace_rotate", out var address) ? (delegate* unmanaged<byte*, int>)address : null;
+
+    /// <summary>Где искать функции слежки. На macOS библиотеку нужно назвать, но не загрузить самим: загруженная поздно, она видит не всё.</summary>
+    private static nint Loaded()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return NativeLibrary.GetMainProgramHandle();
+        const int Lazy = 1, OnlyIfLoaded = 16;
+        var path = (Environment.GetEnvironmentVariable("DYLD_INSERT_LIBRARIES") ?? "").Split(':')[0];
+        return path.Length > 0 ? dlopen(path, Lazy | OnlyIfLoaded) : 0;
+    }
+
+    [DllImport("libSystem.dylib")]
+    private static extern nint dlopen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
 
     /// <summary>
     /// Относительный путь в функции свойства считается от папки проекта, а не от общей папки процесса. MSBuild 10 учитывает это
@@ -15,7 +30,7 @@ internal static unsafe class Tracing
     /// <returns>false: слежки нет, и собирать проекты одновременно в одном процессе нельзя.</returns>
     public static bool FollowThreads()
     {
-        if (!NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "sfah_trace_directory", out var address))
+        if (Handle == 0 || !NativeLibrary.TryGetExport(Handle, "sfah_trace_directory", out var address))
             return false;
         ((delegate* unmanaged<delegate* unmanaged<byte*, nuint, int>, void>)address)(&WriteDirectory);
         return true;

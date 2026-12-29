@@ -54,7 +54,7 @@ return Host.Script(() =>
     {
         var platform = new Platform(name);
         var archive = Path.Combine(target, Manifests.ArchiveName(label, name));
-        var files = Contents.Of(platform, platform.Compile(), dist, time);
+        var files = Contents.Of(platform, platform.Compile(), platform.Tracer(), dist, time);
         if (platform.Windows)
             Archive.Zip(archive, $"sfah-{label}-{name}", files, time);
         else
@@ -133,6 +133,24 @@ internal sealed class Platform
         return Path.Combine(directory, Target, "release", Windows ? "sfah.exe" : "sfah");
     }
 
+    /// <summary>
+    /// Слежка за файлами сборки для этой платформы, null: там её нет. Её загружают программы самого пользователя, поэтому для Linux она
+    /// собирается с glibc, и с самой старой из тех, на которых работает .NET.
+    /// </summary>
+    public string? Tracer()
+    {
+        if (Name.StartsWith("macos-", StringComparison.Ordinal))
+            return Build.Tracer();
+        if (Windows)
+            return null;
+        var target = Target.Replace("-musl", "-gnu");
+        Run("rustup", ["target", "add", target]);
+        var directory = Host.At("artifacts/release-target/trace");
+        Run("cargo-zigbuild", ["zigbuild", "--release", "--locked", "--manifest-path", Host.At("engine/trace/Cargo.toml"), "--target", target + ".2.27"],
+            [("CARGO_ENCODED_RUSTFLAGS", $"--remap-path-prefix={Host.Root}=/sfah"), ("CARGO_TARGET_DIR", directory)]);
+        return Path.Combine(directory, target, "release", "libsfah_trace.so");
+    }
+
     private static void Run(string program, string[] arguments, (string, string)[]? environment = null)
     {
         Console.WriteLine($"+ {program} {string.Join(' ', arguments)}");
@@ -146,14 +164,14 @@ internal static class Contents
     /// <summary>Сборки Roslyn с нашими изменениями. Воркер грузит их вместо сборок из SDK.</summary>
     private static readonly string[] Patched = ["Microsoft.CodeAnalysis.CSharp.dll", "Microsoft.CodeAnalysis.dll"];
 
-    public static Dictionary<string, byte[]> Of(Platform platform, string binary, string dist, DateTimeOffset time)
+    public static Dictionary<string, byte[]> Of(Platform platform, string binary, string? tracer, string dist, DateTimeOffset time)
     {
         var executable = File.ReadAllBytes(binary);
         if (platform.Windows)
             SetLinkTime(executable, time);
         var files = new Dictionary<string, byte[]> { [$"bin/{Path.GetFileName(binary)}"] = executable };
         var libexec = Path.Combine(dist, "libexec");
-        foreach (var file in Host.Files(libexec).Where(file => Path.GetExtension(file) != ".pdb"))
+        foreach (var file in Host.Files(libexec).Where(file => Path.GetExtension(file) != ".pdb" && !Path.GetFileName(file).StartsWith("libsfah_trace.", StringComparison.Ordinal)))
             files[Host.Slashes(Path.GetRelativePath(dist, file))] = File.ReadAllBytes(file);
         // Машинный код у каждой платформы свой.
         foreach (var worker in Directory.GetDirectories(Path.Combine(libexec, "sfah", "workers"), "roslyn-*"))
@@ -165,6 +183,8 @@ internal static class Contents
         string[] workers = [.. files.Keys.Where(name => name.EndsWith("/sfah-worker-roslyn.dll", StringComparison.Ordinal)).Select(name => name[..name.LastIndexOf('/')])];
         if (workers.Length == 0)
             throw new Refusal($"в {libexec} нет воркеров");
+        foreach (var worker in tracer is null ? [] : workers)
+            files[$"{worker}/{Path.GetFileName(tracer)}"] = File.ReadAllBytes(tracer!);
         string[] modified = [.. workers.SelectMany(worker => Patched.Select(name => $"{worker}/{name}")).Order(StringComparer.Ordinal)];
         if (modified.Where(name => !files.ContainsKey(name)).ToList() is { Count: > 0 } missing)
             throw new Refusal($"нет изменённых сборок Roslyn: {string.Join(", ", missing)}");

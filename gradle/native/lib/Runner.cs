@@ -22,7 +22,7 @@ internal sealed record Setup(string Name, string Jdk, string[] Extra, bool Cache
         new("image", "25", [], Home: () => Path.Combine(Pins.Work, "image", $"gradle-{Pins.GradleVersion}")),
     ];
 
-    public string Gradle => Path.Combine((Home ?? (() => Pins.Gradle))(), "bin", "gradle");
+    public string Gradle => Path.Combine((Home ?? (() => Pins.Gradle))(), "bin", Name == "image" ? "gradle-native" : "gradle");
 }
 
 internal sealed class Runner(Box box, Project project, Setup setup)

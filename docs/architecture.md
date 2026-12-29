@@ -217,6 +217,6 @@ Four kinds of work are not repeated:
 - A Kotlin, KSP, kapt or Java task that has to run starts from the nearest finished state, whichever worktree made it. [gradle/engine/kotlin/README.md](../gradle/engine/kotlin/README.md) says where such a state is refused.
 - A test process that has already loaded the class path waits for the next run. When tests are chosen by a pattern, classes that provably contain none of them are not sent to it.
 
-Gradle resolves and downloads the dependencies itself. An experimental loader downloads them through the common daemon instead: `sfah maven on` connects it to stock Gradle through an init script, `SFAH_MAVEN=on` to `sfah gradle`. It is off because on one tested project it changed what two configurations resolved to.
+Gradle resolves and downloads the dependencies itself. An experimental loader downloads them through the common daemon instead: `sfah maven on` connects it to stock Gradle through an init script, `SFAH_MAVEN=on` to `sfah gradle`. It is off by default: an earlier version changed what two configurations of one project resolved to. That is fixed, but the present version has not been compared with stock Gradle on all projects of the list yet.
 
 `gradle/engine/verify.cs` is the judge: it makes random edits in several worktrees and compares every output, every task result and every message with a clean build by stock Gradle under the same path. The [report](gradle-builds.md) has the results and the times.

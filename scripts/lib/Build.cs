@@ -63,7 +63,7 @@ internal static class Build
     {
         Host.EmptyTrash();
         Host.Run("cargo", ["build", "--release"]);
-        Tracer();
+        var tracer = Tracer();
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
         Kotlin();
@@ -76,11 +76,8 @@ internal static class Build
             foreach (var file in Host.Files(worker))
                 files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{Path.GetRelativePath(worker, file)}"] = file;
         }
-        if (OperatingSystem.IsLinux())
-        {
-            foreach (var worker in sdks.Select(WorkerDirectory))
-                files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = Host.At($"target/trace/release/{TracerName}");
-        }
+        foreach (var worker in tracer is null ? [] : sdks.Select(WorkerDirectory))
+            files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = tracer!;
         foreach (var overlay in GradleOverlays(release))
         {
             foreach (var file in Host.Files(overlay))
@@ -228,13 +225,29 @@ internal static class Build
     private static void Kotlin() =>
         Once("воркер Kotlin", "worker-kotlin", $"{KotlinWorker.State} {Rules}", KotlinDirectory, () => KotlinWorker.Assemble(KotlinDirectory, Host.At("artifacts/obj/kotlin-jars")));
 
-    private const string TracerName = "libsfah_trace.so";
+    /// <summary>Библиотека слежки этой системы. В архивы для других платформ её собирает packaging/release.cs.</summary>
+    public static readonly string TracerName = OperatingSystem.IsMacOS() ? "libsfah_trace.dylib" : "libsfah_trace.so";
 
-    /// <summary>Слежка за файлами, которые трогают задачи сборки. Пока только для Linux: на других системах движок каждый раз выполняет цели.</summary>
-    private static void Tracer()
+    /// <summary>Слежка за файлами, которые трогают задачи сборки. На Windows её нет, и там собирает MSBuild.</summary>
+    /// <returns>Файл библиотеки, null: на этой системе её нет.</returns>
+    public static string? Tracer()
     {
+        var manifest = Host.At("engine/trace/Cargo.toml");
+        if (OperatingSystem.IsMacOS())
+        {
+            // Библиотеку без нужной архитектуры загрузчик не пропускает, а завершает программу. У protoc из Grpc.Tools на Mac только x64.
+            string[] targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
+            Host.Run("rustup", ["target", "add", .. targets]);
+            foreach (var target in targets)
+                Host.Run("cargo", ["build", "--release", "--locked", "--manifest-path", manifest, "--target", target, "--target-dir", Host.At("target/trace")],
+                    [("CARGO_ENCODED_RUSTFLAGS", $"--remap-path-prefix={Host.Root}=/sfah")]);
+            var both = Host.At($"target/trace/{TracerName}");
+            Host.Run("lipo", ["-create", "-output", both, .. targets.Select(target => Host.At($"target/trace/{target}/release/{TracerName}"))]);
+            return both;
+        }
         if (OperatingSystem.IsLinux())
-            Host.Run("cargo", ["build", "--release", "--manifest-path", Host.At("engine/trace/Cargo.toml"), "--target-dir", Host.At("target/trace")]);
+            Host.Run("cargo", ["build", "--release", "--manifest-path", manifest, "--target-dir", Host.At("target/trace")]);
+        return OperatingSystem.IsLinux() ? Host.At($"target/trace/release/{TracerName}") : null;
     }
 
     private static string MavenDirectory => Host.At("artifacts/workers/maven");

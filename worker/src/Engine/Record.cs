@@ -22,7 +22,7 @@ internal sealed class BuildRecord
         return found;
     }
 
-    private const int Format = 9;
+    private const int Format = 10;
 
     public required string Root { get; init; }
 
@@ -75,6 +75,9 @@ internal sealed class BuildRecord
 
     /// <summary>Такие же файлы, которые сборка с пустого места сделала снова.</summary>
     public string[] Undeclared { get; set; } = [];
+
+    /// <summary>Файлы, без которых незнакомые цели выполнятся, а не сочтут себя свежими: скопированное такой целью иначе не отличить от брошенного.</summary>
+    public string[] Markers { get; init; } = [];
 
     /// <summary>Содержимое результатов, которое можно вернуть. Пусто: вернуть нельзя.</summary>
     public KeptFile[] Kept { get; set; } = [];
@@ -148,6 +151,7 @@ internal sealed class BuildRecord
             }
             Strings(Leftovers);
             Strings(Undeclared);
+            Strings(Markers);
             writer.Write(Kept.Length);
             foreach (var file in Kept)
             {
@@ -218,14 +222,14 @@ internal sealed class BuildRecord
             var said = new HostLine[reader.ReadInt32()];
             for (var i = 0; i < said.Length; i++)
                 said[i] = new HostLine(reader.ReadString(), reader.ReadBoolean());
-            var (leftovers, undeclared) = (Strings(), Strings());
+            var (leftovers, undeclared, markers) = (Strings(), Strings(), Strings());
             var kept = new KeptFile[reader.ReadInt32()];
             for (var i = 0; i < kept.Length; i++)
                 kept[i] = new KeptFile(reader.ReadString(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64(), reader.ReadString());
             return reader.ReadInt32() != Format ? null : new BuildRecord
             {
                 Root = place[0], Commit = place[1], Branch = place[2], GitReaders = gitReaders, Facts = facts, Compilations = compilations, Copies = copies, ReferenceCopies = references, Readers = readers.ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal),
-                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Kept = kept,
+                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Markers = markers, Kept = kept,
             };
         }
         catch (Exception e) when (e is IOException or FormatException or OverflowException or ArgumentException or OutOfMemoryException)

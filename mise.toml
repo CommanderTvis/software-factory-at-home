@@ -428,7 +428,7 @@ description = "Пересоздать docs/gradle-restore.md из данных �
 run = "dotnet run --file gradle/restore/report.cs --"
 
 [tasks."gradle:native:build"]
-description = "Собрать Gradle для образа GraalVM: патчи, установка с одним загрузчиком классов (flat), образ; -- save записывает правки в patches"
+description = "Собрать Gradle в образ GraalVM: форк GraalVM, установка движка (install), список классов, образ; -- save записывает правки форка в patches"
 run = "dotnet run --file gradle/native/build.cs --"
 
 [tasks."gradle:native:measure"]

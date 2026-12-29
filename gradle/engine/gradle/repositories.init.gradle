@@ -29,6 +29,11 @@ beforeSettings { settings ->
     fix(settings.dependencyResolutionManagement.repositories)
     fix(settings.buildscript.repositories)
 }
+// Сверка ничего не отдаёт в чужие удалённые кэши и ничего из них не берёт.
+settingsEvaluated { settings ->
+    def remote = settings.buildCache.remote
+    if (remote != null) remote.enabled = false
+}
 beforeProject { project ->
     fix(project.repositories)
     fix(project.buildscript.repositories)

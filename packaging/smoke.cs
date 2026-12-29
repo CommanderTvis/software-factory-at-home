@@ -236,6 +236,8 @@ internal sealed class Smoke(string package, string sample, string work, string h
         var compiled = File.Exists(log) ? Regex.Count(Read(log), " compile .*: код 0, ") : 0;
         if (compiled != 3)
             throw Failure($"демон собрал проектов: {compiled} из 3, остальные собрал стоковый csc");
+        if (OperatingSystem.IsLinux())
+            Front(sdk);
         // Соседний репозиторий не подключён, и подмена в нём не участвует.
         var other = Probe.Worktree(sample, Path.Combine(work, sdk, "other"), sdk);
         Expect(0, "", Sfah(first, "stop"));
@@ -244,6 +246,24 @@ internal sealed class Smoke(string package, string sample, string work, string h
         Expect(0, "no mismatches with stock csc", Sfah(first, "verify"));
         Expect(0, "uses stock csc again", Sfah(first, "unlink"));
         Expect(0, "", Sfah(first, "stop"));
+    }
+
+    /// <summary>Под именем dotnet собирает движок. Вторую сборку он узнаёт, только если за файлами первой следила библиотека из архива.</summary>
+    private void Front(string sdk)
+    {
+        var tree = Probe.Worktree(sample, Path.Combine(work, sdk, "front"), sdk);
+        var folder = Directory.CreateDirectory(Path.Combine(work, sdk, "bin")).FullName;
+        File.CreateSymbolicLink(Path.Combine(folder, "dotnet"), program);
+        var log = Path.Combine(work, sdk, "front.tsv");
+        (string, string?)[] environment = [("PATH", $"{folder}:{Environment.GetEnvironmentVariable("PATH")}"), ("SFAH_BUILD_LOG", log), ("DOTNET_CLI_UI_LANGUAGE", "en")];
+        foreach (var work in new[] { "ran the targets", "nothing changed" })
+        {
+            Expect(0, "Build succeeded", Probe.Run(Path.Combine(folder, "dotnet"), ["build"], tree, environment, seconds: 300));
+            var line = File.ReadLines(log).Last();
+            if (!line.Contains(work, StringComparison.Ordinal) || line.Contains("not remembered", StringComparison.Ordinal))
+                throw Failure($"dotnet build под именем dotnet: ждали «{work}», а в журнале\n{line}");
+        }
+        Expect(0, "", Sfah(tree, "stop"));
     }
 
     /// <summary>Журнал, в который ещё пишет демон.</summary>

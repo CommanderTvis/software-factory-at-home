@@ -108,8 +108,15 @@ internal static class Lab
     /// <summary>Команда Gradle этого проекта с нашей задачей: разрешить и скачать всё, что проект может разрешить.</summary>
     public static Command Gradle(Subject subject, string worktree, string home, string[] extra, string task = "sfahResolve") => new(
         Path.Combine(Root, "gradle", $"gradle-{subject.Gradle}", "bin", "gradle"),
-        ["--console=plain", "-I", Host.At("gradle/restore/gradle/resolve.init.gradle"), subject.Cache ? "--configuration-cache" : "--no-configuration-cache", "--continue", "--warning-mode=summary", .. extra, task],
+        ["--console=plain", "--no-scan", "-I", Host.At("gradle/restore/gradle/resolve.init.gradle"), subject.Cache ? "--configuration-cache" : "--no-configuration-cache", "--continue", "--warning-mode=summary", .. extra, task],
         worktree, [("GRADLE_USER_HOME", home), ("JAVA_HOME", Jdk("25")), ("SFAH_HOME", home + "-sfah"), TestKit(home)]);
+
+    /// <summary>Код загрузчика: сверка доказывает что-то только о том, с которым шла.</summary>
+    public static readonly string[] Loader = ["gradle/restore/hook", "src/maven"];
+
+    /// <summary>Все заходы сверки шли с нынешним загрузчиком.</summary>
+    public static bool IsOfThisLoader(System.Text.Json.Nodes.JsonObject passport) => passport["sessions"]!.AsArray().All(session =>
+        Loader.All(name => (string?)session!["code"]?[name] == Host.Output("git", ["-C", Host.Root, "rev-parse", $"HEAD:{name}"]).Trim()));
 
     /// <summary>Останавливает демоны Gradle и Kotlin из этой лаборатории. Чужих не трогает.</summary>
     public static void KillDaemons()

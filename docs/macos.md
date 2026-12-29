@@ -55,6 +55,14 @@ xattr -dr com.apple.quarantine <unpacked folder>
 
 A build made on the same Mac needs nothing: the linker signs it.
 
+## The build engine
+
+On a Mac `dotnet build` and `dotnet test` run MSBuild with the compiler of Software Factory at Home. The build engine is there too, but it has never run on a Mac, so it starts only when asked: `SFAH_BUILD=on`. The macOS job of CI runs its tests (`tests/dotnet_front.rs`) and reports the result without failing.
+
+The engine may skip a build only when it knows every file the last one read. A library (`engine/trace`) records that. On macOS `DYLD_INSERT_LIBRARIES` loads it into every program. The `dotnet` that Microsoft signs allows this: the signature of the 10.0.0 runtime for Apple Silicon has the entitlements `allow-dyld-environment-variables` and `disable-library-validation`.
+
+Programs of the system itself, such as `/bin/sh` and `/usr/bin/git`, never load such a library, and the programs they start do not either. Every start of a program is therefore recorded, and the library answers from inside it. A build with a start that got no answer is not remembered: the next one runs the targets again. So a project whose targets call `Exec` gets no shortcut on a Mac.
+
 ## Which dotnet
 
 Software Factory at Home takes `dotnet` from `PATH`. Without it, it looks at `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, the Homebrew folders and `~/.dotnet`. There are workers only for SDK 10.0.404 and 11.0.100. Homebrew installs the latest version (11.0.101 on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the checkout of Software Factory at Home installs a supported SDK.

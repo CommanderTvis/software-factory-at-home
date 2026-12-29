@@ -10,7 +10,6 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
     public string? Parameters { get; set; }
     public bool HasErrors { get; private set; }
 
-    private readonly string _dotnet = Path.GetFullPath(Path.Combine(sdk, "..", "..")) + Path.DirectorySeparatorChar;
     private readonly string _root = root + Path.DirectorySeparatorChar;
     private readonly List<string> _messages = [], _lasting = [];
     private readonly List<HostLine> _said = [];
@@ -24,14 +23,15 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
     private readonly Dictionary<string, string> _readers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HostHash> _hashes = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hiding = new(StringComparer.Ordinal), _gitReaders = new(StringComparer.Ordinal), _skipped = new(StringComparer.Ordinal);
-    private readonly HashSet<(int Instance, string Target)> _passed = [];
+    private readonly HashSet<(int Instance, string Target)> _passed = [], _copying = [];
+    private readonly HashSet<string> _markers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HostStep> _steps = new(StringComparer.Ordinal);
     private bool _knowsBranch;
     /// <summary>По сборке: какая из её задач встретилась первой.</summary>
     private readonly Dictionary<string, string> _isolated = new(StringComparer.Ordinal);
     private readonly HashSet<string> _compileInputs = new(StringComparer.Ordinal), _uncertain = new(StringComparer.Ordinal);
 
-    private sealed record Running(string Name, bool IsStock, bool IsIsolated, string Project, string Assembly)
+    private sealed record Running(string Name, bool IsStock, bool IsIsolated, string Project, string Assembly, (int Instance, string Name) Target)
     {
         /// <summary>Движок повторит её сам, поэтому нужны все параметры.</summary>
         public bool IsStep { get; } = !IsStock && Knowledge.IsStep(Name, Assembly);
@@ -63,6 +63,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
             _gitReaders.Clear();
             _skipped.Clear();
             _passed.Clear();
+            _copying.Clear();
             _steps.Clear();
         }
     }
@@ -90,7 +91,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
             {
                 IsSuccess = isBuilt, Messages = [.. _messages], Lasting = [.. _lasting], Said = [.. _said], Compilations = [.. _compilations], CompileInputs = [.. _compileInputs],
                 Copies = Pairs(_pairs), ReferenceCopies = Pairs(_references), Readers = _readers, Uncertain = [.. _uncertain], KnowsBranch = _knowsBranch, Isolated = [.. _isolated.Select(pair => new[] { pair.Value, pair.Key })], Outputs = projects.Outputs,
-                Hashes = [.. _hashes.Values], Hiding = [.. _hiding], Skipped = [.. _skipped], Steps = [.. _steps.Values], GitReaders = [.. _gitReaders],
+                Hashes = [.. _hashes.Values], Hiding = [.. _hiding], Skipped = [.. _skipped], Steps = [.. _steps.Values], Markers = [.. _markers], GitReaders = [.. _gitReaders],
                 Imports = [.. projects.Projects.Values.SelectMany(project => project.ImportPaths.Append(project.FullPath)).Where(path => path.StartsWith(_root, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)],
             };
         }
@@ -119,7 +120,9 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                     AddPair(_pairs, item.EvaluatedInclude, folder + item.GetMetadataValue("TargetPath"), project.FullPath);
                 continue;
             }
-            if (Knowledge.IsCovered(name, IsStock(file)) || !project.Targets.TryGetValue(name, out var target) || string.IsNullOrEmpty(target.Inputs))
+            if (_copying.Contains((instance, name)) && !IsStock(file) && project.Targets.TryGetValue(name, out var copying) && !string.IsNullOrEmpty(copying.Inputs))
+                _markers.UnionWith((Knowledge.Outputs(project, copying) ?? []).Select(output => Full(output, project.FullPath)).OfType<string>());
+            if (Knowledge.IsCovered(name, file, IsStock(file)) || !project.Targets.TryGetValue(name, out var target) || string.IsNullOrEmpty(target.Inputs))
                 continue;
             if (Knowledge.Inputs(project, target) is not { } inputs)
             {
@@ -148,7 +151,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
         }
     }
 
-    private bool IsStock(string? file) => (file ?? "").StartsWith(_dotnet, StringComparison.Ordinal) || Knowledge.IsCopyOfStock(file ?? "");
+    private bool IsStock(string? file) => Knowledge.IsStock(sdk, file);
 
     private void Take(BuildEventArgs e)
     {
@@ -182,7 +185,8 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                     var isStock = IsStock(x.TaskAssemblyLocation);
                     var powers = isStock ? default : Knowledge.PowersOf(x.TaskName, x.TaskAssemblyLocation ?? "");
                     // О том, что читала задача в отдельном процессе, расскажет слежка, а этой читать нечем.
-                    _tasks[(at.ProjectContextId, at.TaskId)] = new Running(x.TaskName, isStock, !isStock && (!powers.Reads || Knowledge.IsIsolated(x.TaskAssemblyLocation ?? "")), _projects.GetValueOrDefault(at.ProjectContextId, ""), isStock ? "" : x.TaskAssemblyLocation ?? "");
+                    _tasks[(at.ProjectContextId, at.TaskId)] = new Running(x.TaskName, isStock, !isStock && (!powers.Reads || Knowledge.IsIsolated(x.TaskAssemblyLocation ?? "")), _projects.GetValueOrDefault(at.ProjectContextId, ""), isStock ? "" : x.TaskAssemblyLocation ?? "",
+                        (at.ProjectInstanceId, _targets.GetValueOrDefault((at.ProjectContextId, at.TargetId), "")));
                     if (isStock)
                         break;
                     var name = $"the task {x.TaskName} of {x.TaskAssemblyLocation}";
@@ -279,6 +283,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
         }
         else if (task.Name == "Copy")
         {
+            _copying.Add(task.Target);
             var (sources, destinations, folder) = (Values("SourceFiles"), Values("DestinationFiles"), Values("DestinationFolder").FirstOrDefault() ?? "");
             for (var i = 0; i < sources.Length; i++)
                 AddPair(_pairs, sources[i], i < destinations.Length ? destinations[i] : Path.Combine(folder, Path.GetFileName(sources[i].Replace('\\', '/'))), task.Project);

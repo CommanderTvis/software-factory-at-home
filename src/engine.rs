@@ -336,6 +336,8 @@ mod tests {
             "build -c",
             "build --filter X",
             "test --unknown",
+            "restore --unknown",
+            "publish",
         ] {
             assert!(read(line).is_err(), "{line}");
         }

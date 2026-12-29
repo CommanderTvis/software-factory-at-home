@@ -19,7 +19,7 @@ using System.Text;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run gradle:test -- [--only traps|snapshots|main-dirty|buildsrc|cli|dropin|discovery|springboot] [--jdk 25]", ["--only", "--jdk"]);
+    var options = new Options(args, "mise run gradle:test -- [--only traps|snapshots|main-dirty|buildsrc|old-java|cli|dropin|discovery|springboot] [--jdk 25]", ["--only", "--jdk"]);
     var only = options["--only"];
     var engine = Pins.Engine;
     if (!File.Exists(Path.Combine(engine, "lib", "sfah", "patched.jar")))
@@ -41,6 +41,7 @@ return Host.Script(() =>
             ("snapshots", harness.TestExpiredSnapshots, true),
             ("main-dirty", harness.TestMainDirtyReuse, true),
             ("buildsrc", harness.TestNewBuildSrc, true),
+            ("old-java", harness.TestOldJava, Pins.GradleVersion.StartsWith("8.", StringComparison.Ordinal)),
             ("dropin", harness.TestDropInAndVersions, true),
             ("discovery", harness.TestDiscovery, true),
             ("springboot", harness.TestSpringBootAssemble, false),
@@ -395,6 +396,25 @@ internal sealed class Harness(string root, string engine, string jdk)
         Say("two", "without Extra");
         Console.WriteLine("  a new buildSrc in another worktree is noticed");
         RunGradle(main, sfahHome, ["--stop"]);
+    }
+
+    /// <summary>Gradle 8 работает и на Java 8, а классы движка собраны для 17: на старой Java, у клиента или у демона, это обычный Gradle.</summary>
+    public void TestOldJava()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "old-java")).FullName;
+        File.WriteAllText(Path.Combine(folder, "settings.gradle"), "rootProject.name = 'old'\n");
+        File.WriteAllText(Path.Combine(folder, "build.gradle"), "tasks.register('say') { doLast { println 'daemon on Java ' + System.getProperty('java.specification.version') } }\n");
+        Host.Run("git", ["init", "-q", folder], IsolatedGit);
+        var sfahHome = Path.Combine(root, "sfah-old-java");
+        var old = Pins.Jdk("11");
+        foreach (var (client, daemon, expected) in new[] { (old, old, "11"), (old, jdk, null), (jdk, old, "11") })
+        {
+            var run = RunGradle(folder, sfahHome, ["--console=plain", "--configuration-cache", $"-Dorg.gradle.java.home={daemon}", "say"], [("JAVA_HOME", client)]);
+            Require(run.Code == 0 && run.Output.Contains("daemon on Java " + expected, StringComparison.Ordinal), $"old-java, client {client}, daemon {daemon}:\n{run.Output}");
+        }
+        Console.WriteLine("  client, daemon or both on Java 11: ok");
+        RunGradle(folder, sfahHome, ["--stop"], [("JAVA_HOME", old)]);
+        RunGradle(folder, sfahHome, ["--stop"]);
     }
 
     /// <summary>

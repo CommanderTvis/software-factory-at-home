@@ -17,7 +17,7 @@ use super::store::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::{Notify, OnceCell, Semaphore, oneshot};
@@ -33,26 +33,7 @@ const VERDICT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(20);
 /// Сколько имён спрашивать за раз.
 const QUESTIONS: usize = 1000;
-/// Сколько ждать, пока волна описаний выявит более новые версии, прежде чем качать сам файл.
-const SETTLE: Duration = Duration::from_millis(250);
-const SETTLE_STEP: Duration = Duration::from_millis(25);
-
 type BomCache = OnceCell<Option<Arc<HashMap<Module, String>>>>;
-
-struct InFlight<'a>(&'a AtomicUsize);
-
-impl<'a> InFlight<'a> {
-    fn new(counter: &'a AtomicUsize) -> Self {
-        counter.fetch_add(1, Ordering::Relaxed);
-        Self(counter)
-    }
-}
-
-impl Drop for InFlight<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
-}
 
 #[derive(Clone, PartialEq)]
 pub struct Root {
@@ -126,7 +107,6 @@ pub struct Walk {
     verdicts: Mutex<HashMap<Asked, Vec<bool>>>,
     poms: Mutex<HashMap<String, Option<Arc<Pom>>>>,
     boms: Mutex<HashMap<(Group, Component), Arc<BomCache>>>,
-    in_flight: AtomicUsize,
     questions: Mutex<VecDeque<Question>>,
     has_questions: Notify,
     descriptions: Semaphore,
@@ -140,7 +120,6 @@ impl Default for Walk {
             verdicts: Mutex::default(),
             poms: Mutex::default(),
             boms: Mutex::default(),
-            in_flight: AtomicUsize::new(0),
             questions: Mutex::default(),
             has_questions: Notify::new(),
             descriptions: Semaphore::new(DESCRIPTIONS),
@@ -161,16 +140,12 @@ struct State {
 struct Context {
     /// Описания, которые спросил сам Gradle: эти компоненты точно есть в графе.
     asked: HashSet<Component>,
-    /// Модули, прямо объявленные в конфигурациях сборки: их файлы качаются заранее.
-    planned: HashSet<Module>,
     /// Разобранные описания и что в них дальше; пусто, пока разбор идёт.
     analyzed: HashMap<Component, Option<(Place, Vec<Next>)>>,
     visited: HashSet<Component>,
     /// Самая новая версия, которая встретилась.
     newest: HashMap<Module, String>,
-    /// Платформы, которые назвала сама сборка.
-    platforms: HashSet<Component>,
-    /// Версии из платформ, которые спросил Gradle или назвала сборка.
+    /// Версии из платформ, которые спросил Gradle.
     managed: HashMap<Module, String>,
     /// Родители и BOM: файлов у них нет, а их версии ничего не говорят о графе.
     helpers: HashSet<Component>,
@@ -319,35 +294,6 @@ impl Context {
         });
         ready.map(|it| it.1).collect()
     }
-
-    /// Забирает файл компонента для опережающей загрузки, только если его версия всё ещё новейшая и не вытеснена платформой.
-    fn take_winning(&mut self, own: &Component, file: &str) -> Option<(String, Root)> {
-        let key = (own.clone(), file.to_string());
-        if !self.artifacts.contains_key(&key) {
-            return None;
-        }
-        let superseded = self
-            .newest
-            .get(&own.module)
-            .is_some_and(|it| is_newer(it, &own.version))
-            || self
-                .managed
-                .get(&own.module)
-                .is_some_and(|it| is_newer(it, &own.version));
-        if superseded {
-            return None;
-        }
-        self.artifacts.remove(&key)
-    }
-
-    /// Какие особые файлы уже ждут загрузки у этого компонента.
-    fn expected_files(&self, own: &Component) -> Vec<String> {
-        self.artifacts
-            .keys()
-            .filter(|(component, _)| component == own)
-            .map(|(_, file)| file.clone())
-            .collect()
-    }
 }
 
 impl Service {
@@ -451,8 +397,8 @@ impl Service {
         });
     }
 
-    /// Сборка назвала репозитории конфигурации и её зависимости.
-    pub fn plan(self: &Arc<Self>, session: &Arc<Session>, fields: &[String]) -> Option<()> {
+    /// Сборка назвала репозитории конфигурации. Имена зависимостей отсюда не приходят: подмена конфигураций не читает.
+    pub fn plan(&self, session: &Session, fields: &[String]) -> Option<()> {
         if !is_enabled() {
             return None;
         }
@@ -479,59 +425,11 @@ impl Service {
             is_filtered |= fields.next()? == "1";
             sources.push(Source { kind, root });
         }
-        let root = sources.first()?.root.clone();
-        let mut platforms = Vec::new();
-        let mut items = Vec::new();
-        for _ in 0..fields.next()?.parse().ok()? {
-            let component = Component::new(fields.next()?, fields.next()?, fields.next()?);
-            let is_platform = fields.next()? == "1";
-            let file = fields.next()?.clone();
-            if is_platform {
-                platforms.push(component);
-            } else {
-                items.push(Next { component, file });
-            }
-        }
-        let context: Group = [number].into();
-        let mut constraints = HashMap::new();
-        while let (Some(group), Some(name), Some(version)) =
-            (fields.next(), fields.next(), fields.next())
-        {
-            let one = Component::new(group, name, version);
-            if !one.version.is_empty() {
-                constraints.insert(one.module, one.version);
-            }
-        }
-        {
-            let mut state = session.walk.state.lock().unwrap();
-            let set = Set {
-                sources,
-                is_filtered,
-            };
-            state.sets.insert(number, set);
-            let known = state.context(&context);
-            known.manage(&constraints);
-            for item in &items {
-                known.planned.insert(item.component.module.clone());
-            }
-            platforms.retain(|it| known.platforms.insert(it.clone()));
-        }
-        let place = Place { context, root };
-        let (service, session) = (self.clone(), session.clone());
-        self.spawn(async move {
-            let _guard = InFlight::new(&session.walk.in_flight);
-            // Версии остальных бывают написаны в платформах: загружаем все платформы параллельно.
-            let platforms = platforms.into_iter().map(Next::from).collect();
-            let handles: Vec<_> = service
-                .visits(&session, &place, platforms, true)
-                .into_iter()
-                .map(tokio::spawn)
-                .collect();
-            for handle in handles {
-                let _ = handle.await;
-            }
-            service.visit(&session, &place, items, true);
-        });
+        let set = Set {
+            sources,
+            is_filtered,
+        };
+        session.walk.state.lock().unwrap().sets.insert(number, set);
         Some(())
     }
 
@@ -744,6 +642,7 @@ impl Service {
         Some((Place { context, root }, entry))
     }
 
+    /// Идёт к каждому описанию, за которым стоит идти.
     fn visit(
         self: &Arc<Self>,
         session: &Arc<Session>,
@@ -751,45 +650,6 @@ impl Service {
         items: Vec<Next>,
         is_sure: bool,
     ) {
-        for work in self.visits(session, place, items, is_sure) {
-            self.spawn(work);
-        }
-    }
-
-    /// Ставит файл компонента в опережающую загрузку после короткого ожидания волны описаний.
-    fn schedule_artifact(
-        self: &Arc<Self>,
-        session: &Arc<Session>,
-        context: Group,
-        own: Component,
-        file: String,
-    ) {
-        let (service, session) = (self.clone(), session.clone());
-        self.spawn(async move {
-            let mut waited = Duration::ZERO;
-            while waited < SETTLE && session.walk.in_flight.load(Ordering::Relaxed) > 0 {
-                tokio::time::sleep(SETTLE_STEP).await;
-                waited += SETTLE_STEP;
-            }
-            let ready = {
-                let mut state = session.walk.state.lock().unwrap();
-                state.context(&context).take_winning(&own, &file)
-            };
-            if let Some((address, root)) = ready {
-                service.guess(&session, address, &root);
-            }
-        });
-    }
-
-    /// По одной работе на каждое описание, за которым стоит идти.
-    fn visits(
-        self: &Arc<Self>,
-        session: &Arc<Session>,
-        place: &Place,
-        items: Vec<Next>,
-        is_sure: bool,
-    ) -> Vec<Task<'static, ()>> {
-        let mut result = Vec::new();
         for Next {
             mut component,
             file,
@@ -815,7 +675,6 @@ impl Service {
             let Some(component) = guessed else { continue };
             let (service, session, place) = (self.clone(), session.clone(), place.clone());
             let work: Task<'static, ()> = Box::pin(async move {
-                let _guard = InFlight::new(&session.walk.in_flight);
                 let settled = service.settle(&session, &place, component).await;
                 let Some((place, component)) = settled else {
                     return;
@@ -828,9 +687,8 @@ impl Service {
                         .await;
                 }
             });
-            result.push(work);
+            self.spawn(work);
         }
-        result
     }
 
     fn published(
@@ -843,8 +701,7 @@ impl Service {
         {
             let mut state = session.walk.state.lock().unwrap();
             let context = state.context(&place.context);
-            let is_platform = context.platforms.contains(&own.declared());
-            if is_platform || context.asked.contains(own) && published.files.is_empty() {
+            if context.asked.contains(own) && published.files.is_empty() {
                 context.manage(&published.managed);
             }
             let jars: Vec<_> = published
@@ -872,26 +729,16 @@ impl Service {
         own: &Component,
         next: Vec<Next>,
     ) {
-        let (is_sure, files) = {
+        let is_sure = {
             let mut state = session.walk.state.lock().unwrap();
             let context = state.context(&place.context);
             let done = Some((place.clone(), next.clone()));
             context.analyzed.insert(own.clone(), done);
             context.locate(own, &place.root);
-            let is_sure = context.asked.contains(own);
-            let files = if !is_sure && context.planned.contains(&own.module) {
-                context.expected_files(own)
-            } else {
-                Vec::new()
-            };
-            (is_sure, files)
+            context.asked.contains(own)
         };
         if is_sure {
             self.walk_artifacts(session, place);
-        } else {
-            for file in files {
-                self.schedule_artifact(session, place.context.clone(), own.clone(), file);
-            }
         }
         self.visit(session, place, next, is_sure);
     }
@@ -957,9 +804,7 @@ impl Service {
                 let context = state.context(&place.context);
                 if !is_pom {
                     context.expect(&own, "", jar, &place.root);
-                } else if context.asked.contains(&own)
-                    || context.platforms.contains(&own.declared())
-                {
+                } else if context.asked.contains(&own) {
                     context.manage(effective.managed());
                 }
             }

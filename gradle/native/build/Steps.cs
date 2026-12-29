@@ -2,79 +2,52 @@
 
 internal static class Build
 {
-    public static string Patched => Path.Combine(Pins.Work, "patched", "gradle");
     private static string Classes => Path.Combine(Pins.Work, "patched", "classes");
-    private static string Patches => Host.At("gradle/native/patches/gradle");
 
-    /// <summary>Установка Gradle с патчами: стоковая плюс lib/native/patched.jar, который стоит в class path первым.</summary>
+    /// <summary>Рабочая папка движка: его установка — основа образа.</summary>
+    private static string EngineWork => Path.Combine(Pins.Work, "engine");
+
+    /// <summary>Установка движка (gradle/engine) плюс lib/native/patched.jar, который стоит в class path первым.</summary>
     public static string Home => Path.Combine(Pins.Work, "dist", $"gradle-{Pins.GradleVersion}");
 
     /// <summary>Все jar установки в порядке поиска: патчи, ядро, модули плагинов. Повторяются в них только package-info.</summary>
     public static string[] ClassPath(string home) =>
     [
-        .. Jars(Path.Combine(home, "lib", "native")), .. Jars(Path.Combine(home, "lib")), .. Jars(Path.Combine(home, "lib", "plugins")),
+        // patched-workers.jar нужен только рабочим процессам, они запускаются на JVM.
+        .. Jars(Path.Combine(home, "lib", "native")), .. Jars(Path.Combine(home, "lib", "sfah")).Where(j => Path.GetFileName(j) != "patched-workers.jar"), .. Jars(Path.Combine(home, "lib")), .. Jars(Path.Combine(home, "lib", "plugins")),
     ];
 
     private static IEnumerable<string> Jars(string folder) => Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.jar").Order(StringComparer.Ordinal) : [];
 
     private static string Java(string program) => Path.Combine(Pins.LabsJdk, "bin", program);
 
-    /// <summary>Исходники закреплённой версии с патчами. Готовая папка не трогается: в ней могут быть незаписанные правки.</summary>
-    private static void Sources()
-    {
-        if (Directory.Exists(Patched))
-            return;
-        Host.Copy(Pins.GradleSources, Patched);
-        string[] who = ["-c", "user.name=sfah", "-c", "user.email=sfah@localhost"];
-        Host.Run("git", ["-C", Patched, "init", "-q"]);
-        Host.Run("git", ["-C", Patched, "add", "-A"]);
-        Host.Run("git", ["-C", Patched, .. who, "commit", "-q", "-m", "base"]);
-        foreach (var patch in Directory.EnumerateFiles(Patches, "*.patch").Order(StringComparer.Ordinal))
-            Host.Run("git", ["-C", Patched, "apply", "--index", patch]);
-    }
-
     public static void Save()
     {
-        Host.Run("git", ["-C", Patched, "add", "-A"]);
-        var diff = Host.Output("git", "-C", Patched, "diff", "--cached", "--no-color", "--full-index");
-        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Patches).FullName, "native.patch"), diff);
-        Console.WriteLine($"{diff.Split('\n').Count(l => l.StartsWith("diff --git", StringComparison.Ordinal))} файлов в patches/gradle/native.patch");
         // В клоне форка патчи лежат незакоммиченными поверх закреплённого коммита.
         Host.Run("git", ["-C", GraalSources, "add", "-A", "substratevm/src"]);
-        diff = Host.Output("git", "-C", GraalSources, "diff", "--cached", "--no-color", "--full-index", (string)Pins.All["graal"]!["commit"]!);
+        var diff = Host.Output("git", "-C", GraalSources, "diff", "--cached", "--no-color", "--full-index", (string)Pins.All["graal"]!["commit"]!);
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Host.At("gradle/native/patches/graal")).FullName, "gradle.patch"), diff);
         Console.WriteLine($"{diff.Split('\n').Count(l => l.StartsWith("diff --git", StringComparison.Ordinal))} файлов в patches/graal/gradle.patch");
     }
 
-    /// <summary>Компилирует только изменённые файлы: остальные классы берутся из закреплённого архива как есть.</summary>
-    public static void Flat()
+    /// <summary>
+    /// Собирает движок и дополняет его классами, которые Gradle меняет при загрузке модулей: у образа такого загрузчика нет.
+    /// Патчи к самому Gradle лежат у движка, второго набора нет.
+    /// </summary>
+    public static void Install()
     {
-        Sources();
+        Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "all"], [("SFAH_GRADLE_WORK", EngineWork), ("SFAH_GRADLE_VERSION", Pins.GradleVersion)]);
+        Host.Delete(Home);
+        Directory.CreateDirectory(Path.GetDirectoryName(Home)!);
+        Host.Copy(Path.Combine(EngineWork, "engine"), Home);
         Host.Delete(Classes);
         Directory.CreateDirectory(Classes);
-        Host.Run("git", ["-C", Patched, "add", "-A"]);
-        var changed = Host.Output("git", "-C", Patched, "diff", "--cached", "--name-only", "--diff-filter=AM").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        if (changed.FirstOrDefault(f => !f.EndsWith(".java", StringComparison.Ordinal)) is { } other)
-            throw new Refusal($"{other}: патчи поддерживаются только к файлам Java");
-        var stock = string.Join(Path.PathSeparator, [.. ClassPath(Pins.Gradle), .. Jars(Path.Combine(Pins.Gradle, "lib", "agents"))]);
-        Host.Run(Java("javac"), ["-nowarn", "-Xlint:none", "-proc:none", "-parameters", "-g", "-cp", stock, "-d", Classes, .. changed.Select(f => Path.Combine(Patched, f)), Host.At("gradle/native/java/prepare/Prepare.java")], Clean);
-        Host.Run(Java("java"), ["-cp", $"{Classes}{Path.PathSeparator}{stock}", "Prepare", Classes], Clean);
+        var jars = string.Join(Path.PathSeparator, [.. ClassPath(Home), .. Jars(Path.Combine(Home, "lib", "agents"))]);
+        Host.Run(Java("javac"), ["-nowarn", "-Xlint:none", "-proc:none", "-cp", jars, "-d", Classes, Host.At("gradle/native/java/prepare/Prepare.java")], Clean);
+        Host.Run(Java("java"), ["-cp", $"{Classes}{Path.PathSeparator}{jars}", "Prepare", Classes], Clean);
         File.Delete(Path.Combine(Classes, "Prepare.class"));
-
-        Host.Delete(Home);
-        Host.Copy(Pins.Gradle, Home);
         var native = Directory.CreateDirectory(Path.Combine(Home, "lib", "native")).FullName;
-        Host.Run(Java("jar"), ["--create", "--no-manifest", "--file", Path.Combine(native, "patched.jar"), "-C", Classes, "."], Clean);
-        // Тот же скрипт запуска, но с одним загрузчиком и без агента.
-        var script = Path.Combine(Home, "bin", "gradle");
-        var text = File.ReadAllText(script);
-        foreach (var (from, to) in new[]
-        {
-            ($"-jar \"$APP_HOME/lib/gradle-gradle-cli-main-{Pins.GradleVersion}.jar\"", $"--enable-native-access=ALL-UNNAMED \"-Dorg.gradle.native.home=$APP_HOME\" -cp \"{string.Join(':', ClassPath(Home).Select(j => "$APP_HOME" + j[Home.Length..]))}\" org.gradle.launcher.GradleMain"),
-            ($"\" \\\"-javaagent:$APP_HOME/lib/agents/gradle-instrumentation-agent-{Pins.GradleVersion}.jar\\\"\"", "''"),
-        })
-            text = text.Split(from).Length == 2 ? text.Replace(from, to) : throw new Refusal($"{script}: не найдено «{from}»");
-        File.WriteAllText(script, text);
+        Host.Run(Java("jar"), ["--create", "--no-manifest", "--date=2000-01-01T00:00:00Z", "--file", Path.Combine(native, "patched.jar"), "-C", Classes, "."], Clean);
         Console.WriteLine(Home);
     }
 
@@ -88,9 +61,12 @@ internal static class Build
     /// <summary>Клон форка. Другое место задаёт SFAH_GRAAL.</summary>
     private static string GraalSources => Environment.GetEnvironmentVariable("SFAH_GRAAL") is { Length: > 0 } sources ? sources : Path.Combine(Pins.Work, "graal", "graal");
 
+    /// <summary>Команда sfah этого репозитория.</summary>
+    private static string Program => Host.At("target/release/sfah") is var program && File.Exists(program) ? program : throw new Refusal("нужна команда sfah: mise run build");
+
     private static string ClassList => Path.Combine(Pins.Work, "image", "classes.txt");
 
-    /// <summary>Установка с образом: bin/gradle — образ, bin/gradle-jvm — обычный Gradle для сборок, которым нужен другой JDK.</summary>
+    /// <summary>Установка с образом: bin/gradle-native — образ, bin/gradle — движок на JVM для сборок, которым нужен другой JDK.</summary>
     public static string Image => Path.Combine(Pins.Work, "image", $"gradle-{Pins.GradleVersion}");
 
     /// <summary>Собирает закреплённый коммит форка с патчами из patches/graal. Меняет только свой клон.</summary>
@@ -122,26 +98,42 @@ internal static class Build
         Directory.CreateDirectory(logs);
         Runner.PrepareHome(Runner.UserHome);
         var home = Path.Combine(Pins.Work, "image", "train-home");
+        // Удаляются только в начале: после остановки демона рядом ещё дописывается его AOT-кэш.
+        var states = Path.Combine(Pins.Work, "image", "train-sfah");
+        Host.Delete(states);
         foreach (var name in new[] { "empty", "library", "java", "service", "boot", "java-modules", "kotlin-modules" })
         {
             var project = Project.All()[name];
-            project.Prepare(1);
+            project.Prepare(2);
             Runner.Ready(project);
             // Домашняя папка каждый раз новая, из прежней только скачанное: иначе скрипты сборки взялись бы из кэша готовыми, и их компиляторов в списке не было бы.
             Host.Delete(home);
             Runner.PrepareHome(home);
             Host.Run("cp", ["-a", "--reflink=auto", Path.Combine(Runner.UserHome, "caches", "modules-2"), Directory.CreateDirectory(Path.Combine(home, "caches")).FullName]);
-            // Зависимости уже скачал замер, задача tasks захотела бы и другие.
-            foreach (var tasks in new[] { ["help"], project.Url is null ? ["tasks"] : ["help", "-q"], project.Tasks, project.Tasks })
+            // Новая и папка sfah: демон, взявший классы из AOT-кэша, не назвал бы их jar.
+            var state = Path.Combine(states, name);
+            // Сборки идут через вход движка в двух worktree: в список попадают и перенос настройки, и повторное использование задач.
+            void Build(int worktree, string[] tasks)
             {
                 string log(string process) => $"-Xlog:class+load:file={logs}/{process}-%p.log";
-                List<string> arguments = ["--offline", "--console=plain", "--no-build-cache", "--configuration-cache", $"-Dorg.gradle.jvmargs=-Xmx2g {log("daemon")}"];
+                List<string> arguments = ["--offline", "--console=plain", "--no-scan", $"-Dorg.gradle.jvmargs=-Xmx2g {log("daemon")}"];
                 if (project.Url is not null)
                     arguments.AddRange(["-I", Host.At("kotlin/gradle/repositories.init.gradle"), "-I", Host.At("gradle/native/repositories.init.gradle")]);
-                Host.Run(Path.Combine(Home, "bin", "gradle"), [.. arguments, .. tasks],
-                    [("GRADLE_USER_HOME", home), ("JAVA_HOME", Pins.LabsJdk), ("JAVA_OPTS", log("client")), ("JAVA_TOOL_OPTIONS", ""), ("_JAVA_OPTIONS", "")], project.At(1));
+                Host.Run(Program, ["gradle", .. arguments, .. tasks],
+                    [("GRADLE_USER_HOME", home), ("SFAH_HOME", state), ("SFAH_GRADLE_DIST", Home), ("JAVA_HOME", Pins.LabsJdk), ("JAVA_OPTS", log("client")), ("JAVA_TOOL_OPTIONS", ""), ("_JAVA_OPTIONS", "")], project.At(worktree));
             }
-            Host.Run(Path.Combine(Home, "bin", "gradle"), ["--stop"], [("GRADLE_USER_HOME", home), ("JAVA_HOME", Pins.LabsJdk), ("JAVA_TOOL_OPTIONS", ""), ("_JAVA_OPTIONS", "")], project.At(1));
+            // Зависимости уже скачал замер, задача tasks захотела бы и другие.
+            Build(1, ["help"]);
+            Build(1, project.Url is null ? ["tasks"] : ["help", "-q"]);
+            Build(1, project.Tasks);
+            Build(2, project.Tasks);
+            if (project.File is not null)
+                project.Edit(2, 1);
+            Build(2, project.Tasks);
+            // Доказательство переносимости настройки идёт в простое.
+            Thread.Sleep(TimeSpan.FromSeconds(20));
+            Build(1, project.Tasks);
+            Host.Run(Program, ["gradle", "--stop"], [("GRADLE_USER_HOME", home), ("SFAH_HOME", state), ("SFAH_GRADLE_DIST", Home), ("JAVA_HOME", Pins.LabsJdk), ("JAVA_TOOL_OPTIONS", ""), ("_JAVA_OPTIONS", "")], project.At(1));
         }
         Host.Delete(home);
         var names = new SortedSet<string>(StringComparer.Ordinal);
@@ -187,7 +179,8 @@ internal static class Build
 
     /// <summary>Собирает образ Gradle.</summary>
     /// <param name="quick">-Ob: быстрая сборка с менее оптимизированным кодом, чтобы искать ошибки, а не мерить.</param>
-    public static void NativeImage(bool quick)
+    /// <param name="symbols">Имена функций и указатели кадров для perf и gdb, снимки кучи.</param>
+    public static void NativeImage(bool quick, bool symbols = false)
     {
         if (!File.Exists(ClassList))
             TrainClasses();
@@ -195,15 +188,12 @@ internal static class Build
         var feature = CompileFeature();
         Host.Delete(Image);
         Host.Copy(Home, Image);
-        var script = Path.Combine(Image, "bin", "gradle-jvm");
-        File.WriteAllText(script, File.ReadAllText(Path.Combine(Pins.Gradle, "bin", "gradle")).Replace("APP_BASE_NAME=${0##*/}", "APP_BASE_NAME=gradle"));
-        File.SetUnixFileMode(script, (UnixFileMode)0b111_101_101);
-        File.Delete(Path.Combine(Image, "bin", "gradle"));
         Directory.CreateSymbolicLink(Path.Combine(Image, "jdk"), Pins.LabsJdk);
         Directory.CreateDirectory(ProgramsFolder);
         Directory.CreateSymbolicLink(Path.Combine(Image, "programs"), ProgramsFolder);
-        Compile(Path.Combine(Image, "bin", "gradle"), "org.gradle.launcher.NativeMain", [.. jars, feature], ClassList, quick,
+        Compile(Path.Combine(Image, "bin", "gradle-native"), "org.gradle.launcher.NativeMain", [.. jars, feature], ClassList, quick,
         [
+            .. symbols ? ["-H:-DeleteLocalSymbols", "-H:+PreserveFramePointer", "--enable-monitoring=heapdump"] : Array.Empty<string>(),
             "--features=GradleFeature", "--initialize-at-build-time=HomeHook,ServicesHook",
             .. Opens.Select(o => $"--add-opens={o}=ALL-UNNAMED"), "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED", "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
         ]);
@@ -296,13 +286,14 @@ internal static class Build
             "-o", output, main,
         ], Clean, folder);
         Console.WriteLine($"{output}: {new FileInfo(output).Length / 1048576} МБ за {clock.Elapsed.TotalSeconds:0} с");
-        WriteSize(output, main, classPath, classes, quick, clock.Elapsed.TotalSeconds);
+        if (!own.Contains("-H:-DeleteLocalSymbols"))
+            WriteSize(output, main, classPath, classes, quick, clock.Elapsed.TotalSeconds);
     }
 
     /// <summary>Размер и время сборки образа в results/sizes.tsv, по строке на программу. На незакоммиченном коде не пишутся: паспорт был бы неверен.</summary>
     private static void WriteSize(string output, string main, string[] classPath, string classes, bool quick, double seconds)
     {
-        string[] code = ["gradle/native/build", "gradle/native/java", "gradle/native/patches", "gradle/native/pins.json"];
+        string[] code = ["gradle/engine", "gradle/native/build", "gradle/native/java", "gradle/native/patches", "gradle/native/pins.json"];
         if (Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]).Length > 0)
             return;
         var file = Host.At("gradle/native/results/sizes.tsv");

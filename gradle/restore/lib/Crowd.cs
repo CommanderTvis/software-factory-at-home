@@ -100,8 +100,8 @@ internal static class Crowd
         var state = Engine.State(home);
         foreach (var (name, isAsked, environment) in new[]
         {
-            ("sfah gradle without sfah maven on", true, Array.Empty<(string, string?)>()),
-            ("sfah gradle with SFAH_MAVEN=off", false, [("SFAH_MAVEN", "off")]),
+            ("sfah gradle with SFAH_MAVEN=on", true, new (string, string?)[] { ("SFAH_MAVEN", "on") }),
+            ("sfah gradle without it", false, [("SFAH_MAVEN", null)]),
         })
         {
             Lab.KillDaemons();

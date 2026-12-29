@@ -3,7 +3,6 @@
 //
 //   mise run gradle:native:verify                                    все проекты verify.json, образ
 //   mise run gradle:native:verify -- --project ktlint --keep         один проект, вывод обеих сборок остаётся в рабочей папке verify/
-//   mise run gradle:native:verify -- --with flat                     вместо образа установка с одним загрузчиком на JVM
 //   mise run gradle:native:verify -- --with stock --fault file       нарочная ошибка (file, task, code, message): сверка обязана её найти
 //
 // Стоковая сборка идёт дважды: что отличается у неё самой, сравнивать нельзя, такие файлы и строки считаются отдельно.
@@ -19,12 +18,12 @@ using System.Text.RegularExpressions;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run gradle:native:verify -- [--project имя]... [--with image|flat|stock] [--fault file|task|code|message] [--keep]", ["--project", "--with", "--fault"], ["--keep"]);
+    var options = new Options(args, "mise run gradle:native:verify -- [--project имя]... [--with image|stock] [--fault file|task|code|message] [--keep]", ["--project", "--with", "--fault"], ["--keep"]);
     var with = options["--with"] ?? "image";
     var fault = options["--fault"];
     var all = Subject.All();
     var chosen = options.All("--project") is { Length: > 0 } names ? names.Select(n => all.SingleOrDefault(s => s.Name == n) ?? throw new Refusal($"нет такого: {n}")).ToArray() : all;
-    var gradle = with switch { "image" => Build.Image, "flat" => Build.Home, "stock" => Pins.Gradle, _ => throw new Refusal($"--with {with}: нужно image, flat или stock") };
+    var gradle = with switch { "image" => Build.Image, "stock" => Pins.Gradle, _ => throw new Refusal($"--with {with}: нужно image или stock") };
     string[] code = ["gradle/native/verify.cs", "gradle/native/verify.json", "gradle/native/build", "gradle/native/java", "gradle/native/patches", "gradle/native/pins.json"];
     var cleanCode = Host.Output("git", ["-C", Host.Root, "status", "--porcelain", "--", .. code]).Length == 0;
     using var box = new Box();
@@ -251,7 +250,7 @@ internal sealed partial class Check(Box box, Subject subject, string other, stri
 
     private Outputs Once(string side, string name, string gradle, string home, string[] arguments, string folder)
     {
-        var command = new Command(Path.Combine(gradle, "bin", "gradle"), ["--offline", "--console=plain", "--no-scan", .. Cache(), "-I", Host.At("kotlin/gradle/repositories.init.gradle"), "-I", Host.At("gradle/native/repositories.init.gradle"), .. arguments], folder,
+        var command = new Command(Path.Combine(gradle, "bin", gradle == Build.Image ? "gradle-native" : "gradle"), ["--offline", "--console=plain", "--no-scan", .. Cache(), "-I", Host.At("kotlin/gradle/repositories.init.gradle"), "-I", Host.At("gradle/native/repositories.init.gradle"), .. arguments], folder,
             [("GRADLE_USER_HOME", home), ("JAVA_HOME", Pins.Jdk("25"))]);
         var result = box.Run(command);
         var log = Path.Combine(Path.GetDirectoryName(at)!, $"{side}.{name}.log");

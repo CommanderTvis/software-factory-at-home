@@ -40,7 +40,7 @@ internal sealed class TargetHost(string sdk) : IDisposable
         // Разобранные файлы SDK и пакетов остаются в памяти между сборками, MSBuild сверяет у них время записи.
         var projects = _projects ??= new ProjectCollection(null, null, null, ToolsetDefinitionLocations.Default, order.Cores, onlyLogCriticalEvents: false, loadProjectsReadOnly: true);
         ((IBuildComponentHost)_manager).RegisterFactory(BuildComponentType.TargetBuilder, _ => new EngineTargetBuilder(order.Compiler, order.CompileAll, sdk, outputs));
-        ((IBuildComponentHost)_manager).RegisterFactory(BuildComponentType.TaskBuilder, static _ => new EngineTaskBuilder());
+        ((IBuildComponentHost)_manager).RegisterFactory(BuildComponentType.TaskBuilder, _ => new EngineTaskBuilder(sdk));
         var parameters = new BuildParameters(projects)
         {
             MaxNodeCount = _isParallel ? order.Cores : 1, MultiThreaded = _isParallel && order.Cores > 1, EnableNodeReuse = true, Loggers = loggers,

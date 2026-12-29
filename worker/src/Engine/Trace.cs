@@ -5,7 +5,11 @@ namespace Sfah.Worker.Engine;
 /// <summary>Сводка записей слежки (<c>engine/trace</c>): какие файлы и папки трогали все процессы одной сборки.</summary>
 internal sealed class Trace
 {
-    private static readonly string Temporary = Path.TrimEndingDirectorySeparator(Path.GetTempPath()) + Path.DirectorySeparatorChar;
+    private static readonly string Temporary = Real(Path.TrimEndingDirectorySeparator(Path.GetTempPath()) + Path.DirectorySeparatorChar);
+
+    /// <summary>На macOS эти папки — ссылки в /private. Текущую папку система называет настоящим именем, а программы пишут и так, и так.</summary>
+    private static string Real(string path) => OperatingSystem.IsMacOS()
+        && (path.StartsWith("/tmp/", StringComparison.Ordinal) || path.StartsWith("/var/", StringComparison.Ordinal) || path.StartsWith("/etc/", StringComparison.Ordinal)) ? "/private" + path : path;
 
     public Dictionary<string, FileUse> Files { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Listed { get; } = new(StringComparer.Ordinal);
@@ -16,30 +20,46 @@ internal sealed class Trace
     /// <summary>Программы, за которыми проследить нельзя: о том, что они читали, ничего не известно.</summary>
     public HashSet<string> Opaque { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Сборки незнакомых задач, которые открыл узел.</summary>
+    public HashSet<string> Separate { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Главный процесс читал файлы. Иначе библиотека подключилась, но вызовов не видит.</summary>
+    public bool IsHostSeen { get; private set; }
+
     private readonly HashSet<string> _written = new(StringComparer.Ordinal);
 
     /// <param name="hosts">Файлы процессов, которые выполняют цели. Остальные — программы из задач.</param>
     /// <param name="nodes">Те из них, где работают только отдельные задачи.</param>
+    /// <param name="foreign">Сборки незнакомых задач этой сборки. Узел, который их не открывал, выполнял только задачи SDK, а о них известно всё.</param>
     /// <param name="old">Записи, начатые в прошлых сборках. О чужих worktree в них речь идёт потому, что те собирал тот же процесс.</param>
     /// <param name="others">Эти чужие worktree.</param>
     /// <param name="ignored">Папки, о которых помнить не нужно: временные и свои.</param>
     /// <param name="compiler">Подмена csc: её входы известны из команды.</param>
-    public static Trace Read(IEnumerable<string> files, IReadOnlySet<string> hosts, IReadOnlySet<string> nodes, IReadOnlySet<string> old, string[] others, string root, string[] ignored, string compiler)
+    public static Trace Read(IEnumerable<string> files, IReadOnlySet<string> hosts, IReadOnlySet<string> nodes, IReadOnlySet<string> old, string[] others, string root, string[] ignored, string compiler, string[] foreign)
     {
         var trace = new Trace();
-        string[] skipped = [Temporary, "/tmp/", .. ignored.Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar)];
-        string[] foreign = [.. others.Where(other => other != root).Select(other => other + Path.DirectorySeparatorChar)];
+        string[] skipped = [Temporary, Real("/tmp/"), .. ignored.Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar)];
+        string[] elsewhere = [.. others.Where(other => other != root).Select(other => other + Path.DirectorySeparatorChar)];
         var prefix = root + Path.DirectorySeparatorChar;
         var isRootTemporary = skipped.Any(folder => root.StartsWith(folder, StringComparison.Ordinal));
+        var starts = new Dictionary<int, (int Count, string Program)>();
         foreach (var file in files)
         {
             ReadOnlySpan<byte> rest = File.ReadAllBytes(file);
+            var place = FileUse.None;
+            if (nodes.Contains(file))
+                foreach (var assembly in foreign)
+                    foreach (var path in Opened(rest, Path.GetFileName(assembly)))
+                    {
+                        place = FileUse.Node;
+                        trace.Separate.Add(path);
+                    }
             var opened = hosts.Contains(file) ? FileUse.Host : FileUse.Tool;
             var started = opened == FileUse.Tool && long.TryParse(Path.GetFileNameWithoutExtension(file).AsSpan(Path.GetFileName(file).IndexOf('-') + 1), out var time) ? time : 0;
             var program = "";
             var (isNetworked, isGitOnly) = (false, false);
             var isOld = old.Contains(file);
-            var isPlain = false;
+            var (isPlain, isCompiler) = (false, false);
             for (var isFirst = true; !rest.IsEmpty; isFirst = false)
             {
                 var end = rest.IndexOf((byte)0);
@@ -53,11 +73,19 @@ internal sealed class Trace
                 if (isFirst)
                 {
                     program = path;
-                    if (path == compiler)
-                        break;
+                    isCompiler = path == compiler;
                     // protoc пишет в исходник имя .proto относительно его корня. Полный путь, если он там есть, виден как текст.
                     isPlain = path.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is "protoc" or "grpc_csharp_plugin";
                 }
+                // Входы подмены csc известны из команды, а отозвалась ли она, знать нужно.
+                if (isCompiler && record[0] != 'l')
+                    continue;
+                if (record[0] is (byte)'p' or (byte)'e' or (byte)'q' or (byte)'l')
+                {
+                    Count(starts, (char)record[0], path);
+                    continue;
+                }
+                trace.IsHostSeen |= record[0] == 'r' && opened == FileUse.Host && !nodes.Contains(file);
                 if (record[0] == 'g')
                 {
                     // Входы этой программы известны, и она не лучше и не хуже задачи.
@@ -66,16 +94,47 @@ internal sealed class Trace
                 }
                 if (isGitOnly && OnlyGit((char)record[0], ref path, prefix) is false)
                     continue;
-                if (isOld && !path.StartsWith(prefix, StringComparison.Ordinal) && foreign.Any(other => path.StartsWith(other, StringComparison.Ordinal)))
+                if (isOld && !path.StartsWith(prefix, StringComparison.Ordinal) && elsewhere.Any(other => path.StartsWith(other, StringComparison.Ordinal)))
                     continue;
                 if (isPlain && record[0] == 'w')
                     record = "u"u8;
-                trace.Take((char)record[0], path, opened, nodes.Contains(file) ? FileUse.Node : FileUse.None, started, root, skipped, isRootTemporary, ref isNetworked);
+                trace.Take((char)record[0], path, opened, place, started, root, skipped, isRootTemporary, ref isNetworked);
             }
             if (isNetworked && opened == FileUse.Tool)
                 trace.Opaque.Add(program + " (network)");
         }
+        // Отзыв программы, которую запустил узел прошлой сборки, мог лечь к записям той сборки.
+        foreach (var file in starts.Count == 0 ? [] : files.Select(file => Path.GetDirectoryName(file)!).Distinct().SelectMany(Directory.GetFiles).Except(files))
+            foreach (var record in Encoding.UTF8.GetString(File.ReadAllBytes(file)).Split('\0').Where(record => record.StartsWith('l')))
+                Count(starts, 'l', record[1..]);
+        foreach (var (count, program) in starts.Values)
+            if (count > 0)
+                trace.Opaque.Add(program);
         return trace;
+    }
+
+    /// <summary>Запуски программ против отзывов библиотеки из них (macOS, <c>engine/trace/src/macos.rs</c>): запись — номер процесса и программа.</summary>
+    private static void Count(Dictionary<int, (int Count, string Program)> starts, char kind, string record)
+    {
+        var space = record.IndexOf(' ');
+        if (space < 0 || !int.TryParse(record.AsSpan(0, space), out var process))
+            return;
+        var (count, program) = starts.GetValueOrDefault(process, (0, ""));
+        starts[process] = kind is 'p' or 'e' ? (count + 1, record[(space + 1)..]) : (count - 1, program);
+    }
+
+    /// <summary>Файлы с таким именем, которые открывал процесс. Сборку он мог загрузить и по другому пути, а загруженная остаётся в нём навсегда.</summary>
+    private static List<string> Opened(ReadOnlySpan<byte> records, string name)
+    {
+        var found = new List<string>();
+        var end = Encoding.UTF8.GetBytes($"/{name}\0");
+        for (int from = 0, at; (at = records[from..].IndexOf(end)) >= 0; from += at + end.Length)
+        {
+            var start = records[..(from + at)].LastIndexOf((byte)0) + 1;
+            if (start < from + at && records[start] == 'r')
+                found.Add(Encoding.UTF8.GetString(records[(start + 1)..(from + at + end.Length - 1)]));
+        }
+        return found;
     }
 
     /// <summary>Важно ли обращение для программы, которой нужны только коммиты и метки.</summary>
@@ -105,9 +164,10 @@ internal sealed class Trace
             isNetworked = true;
             return;
         }
+        raw = Real(raw);
         var path = Path.TrimEndingDirectorySeparator(raw.Contains("/.", StringComparison.Ordinal) || raw.Contains("//", StringComparison.Ordinal) ? Path.GetFullPath(raw) : raw);
         var isInside = path == root || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-        if (!(isInside && isRootTemporary) && skipped.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)))
+        if (!(isInside && isRootTemporary) && skipped.Any(folder => path.StartsWith(folder, StringComparison.Ordinal) || kind == 'd' && path.Length == folder.Length - 1 && folder.StartsWith(path, StringComparison.Ordinal)))
             return;
         switch (kind)
         {

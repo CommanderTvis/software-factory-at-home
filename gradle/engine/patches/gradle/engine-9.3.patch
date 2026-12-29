@@ -16,7 +16,7 @@ index b9c5351f7bea20c6d8992e35496fc5f1ddfb832e..c28eb75d057165bc23790a14fe19e139
       * No fingerprint, which means no cache entry
       */
 diff --git a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
-index cc0f6d9799fa921f9147cde1c71f3f93758a2c7c..0b8f69785868de2b28cca1f42358844121e48da3 100644
+index cc0f6d9799fa921f9147cde1c71f3f93758a2c7c..7d07cc95b28360a80e8fa5e803a504db57a41ac0 100644
 --- a/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
 +++ b/platforms/core-configuration/configuration-cache/src/main/kotlin/org/gradle/internal/cc/impl/ConfigurationCacheAwareBuildTreeWorkController.kt
 @@ -55,7 +55,11 @@ class ConfigurationCacheAwareBuildTreeWorkController(
@@ -32,7 +32,16 @@ index cc0f6d9799fa921f9147cde1c71f3f93758a2c7c..0b8f69785868de2b28cca1f423588441
              // There are four outcomes:
              // 1. CC miss, graph has been successfully stored. We don't try to execute the graph directly but store it first, discard, and then reload.
              // 2. Same as (1) but we also need tooling models. The model builders can be executed after the tasks (if any) in a build action,
-@@ -81,6 +85,7 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+@@ -68,6 +72,8 @@ class ConfigurationCacheAwareBuildTreeWorkController(
+                 // We don't want to fold the code below here so the "live" graph can be garbage collected before execution.
+                 null
+             } else {
++                // A configuration made for the proof never runs tasks.
++                org.gradle.internal.sfah.Engine.stopProbe()
+                 maybeDumpHeap("cc-hit")
+                 workExecutor.execute(result.graph)
+             }
+@@ -81,6 +87,7 @@ class ConfigurationCacheAwareBuildTreeWorkController(
  
          // Store and reload the graph for the execution.
          cache.finalizeCacheEntry()

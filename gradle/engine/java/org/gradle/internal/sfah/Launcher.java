@@ -2,6 +2,7 @@ package org.gradle.internal.sfah;
 
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
+import org.gradle.internal.classloader.SingleClassLoader;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -73,9 +75,18 @@ public final class Launcher {
         }
     }
 
+    /** Записывает, почему вместо образа запущена JVM: каждый такой случай — недоделка образа, и их считают. */
+    public static void onJvm(File registry, String reason) {
+        try {
+            Files.writeString(registry.toPath().resolve("jvm.log"), reason + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            LOGGER.info("sfah: reason for the JVM not saved", e);
+        }
+    }
+
     /** Нужно ли собрать AOT-кэш для сохранённой команды демона. */
     static boolean needsTraining(Path registry) {
-        if (Runtime.version().feature() < 25 || Engine.freeMemoryKb() < MIN_FREE_MEMORY_KB) {
+        if (SingleClassLoader.isNativeImage() || Runtime.version().feature() < 25 || Engine.freeMemoryKb() < MIN_FREE_MEMORY_KB) {
             return false;
         }
         Recipe recipe = readQuietly(registry.resolve("launch.bin"));
@@ -89,7 +100,7 @@ public final class Launcher {
     /** Собирает AOT-кэш для текущей команды запуска демона, если Java >= 25 и кэша ещё нет. */
     static void trainIfNeeded(Path registry, byte[] sampleRequest) {
         Path marker = trainingMarker(registry);
-        if (sampleRequest == null || Runtime.version().feature() < 25 || Engine.freeMemoryKb() < MIN_FREE_MEMORY_KB) {
+        if (sampleRequest == null || SingleClassLoader.isNativeImage() || Runtime.version().feature() < 25 || Engine.freeMemoryKb() < MIN_FREE_MEMORY_KB) {
             deleteQuietly(marker);
             return;
         }

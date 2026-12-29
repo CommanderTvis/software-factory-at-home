@@ -72,7 +72,8 @@ jobs:
       - name: Сверка
         env:
           PROJECT: ${{ matrix.project }}
-        run: mise run engine:proof -- repositories "$PROJECT"
+        # Сборки проектов сами пишут в файлы Actions, если видят их.
+        run: env -u CI -u GITHUB_ACTIONS -u GITHUB_ENV -u GITHUB_OUTPUT -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY mise run engine:proof -- repositories "$PROJECT"
       # Проект, который не собирает и сам dotnet, ничего о движке не говорит.
       - name: Итог
         env:
@@ -116,6 +117,6 @@ jobs:
       - name: Сверка
         env:
           PROJECT: ${{ matrix.project }}
-        run: mise run gradle:verify -- --subject "$PROJECT" --steps 10 --seed 1 --out "$RUNNER_TEMP/verify"
+        run: env -u CI -u GITHUB_ACTIONS -u GITHUB_ENV -u GITHUB_OUTPUT -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY mise run gradle:verify -- --subject "$PROJECT" --steps 10 --seed 1 --out "$RUNNER_TEMP/verify"
       - if: always()
         run: cat "$RUNNER_TEMP"/verify/*.tsv >> "$GITHUB_STEP_SUMMARY" || true

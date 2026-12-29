@@ -1,5 +1,6 @@
 package org.gradle.internal.sfah;
 
+import org.gradle.internal.classloader.SingleClassLoader;
 import org.gradle.internal.classpath.ClassPath;
 import org.gradle.internal.classpath.DefaultClassPath;
 
@@ -40,6 +41,11 @@ public final class Patched {
     }
 
     public static File jar() {
+        // У класса из образа нет jar, и образ знает только папку установки.
+        File home = SingleClassLoader.getGradleHome();
+        if (home != null) {
+            return new File(home, "lib/sfah/patched.jar");
+        }
         try {
             return new File(Patched.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         } catch (URISyntaxException e) {

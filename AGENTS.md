@@ -53,7 +53,7 @@ This is a direction. It is neither built nor measured yet, and one question is o
 - `tests/`: Rust tests, including end-to-end runs on real SDKs. `fuzz/` compares random edits with a full check, `compat/` compares our Roslyn with the stock one.
 - `bench/`, `profiling/`, `reuse/`: measurements and their data.
 - `packaging/`: archives, installer, Homebrew formula, and the dotnet substitution for mise (`mise/`) and Nix (`nix/`) with their clean-HOME checks (`mise run packaging:mise`, `mise run packaging:nix`). The checks use `packaging/sample`.
-- `src/dotnet.rs`: the program under the name `dotnet` serves `build`, `test` and `restore` with the engines on Linux, and with the csc substitute elsewhere or when an engine refuses; the rest goes to `publish/`'s stand-in or the real `dotnet`.
+- `src/dotnet.rs`: the program under the name `dotnet` serves `build`, `test` and `restore` with the engines on Linux (on macOS with `SFAH_BUILD=on`), and with the csc substitute elsewhere or when an engine refuses; the rest goes to `publish/`'s stand-in or the real `dotnet`.
 - `docs/`: start with `docs/architecture.md`, then `docs/reuse.md`. `docs/build-engine.md` and `docs/restore.md` say what the engines do and how fast.
 
 ## Commands

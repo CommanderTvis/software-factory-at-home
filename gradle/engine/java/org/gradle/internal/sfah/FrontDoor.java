@@ -99,7 +99,11 @@ public final class FrontDoor {
         // Свойства, с которыми запустили демон, принадлежат первой сборке. Каждая следующая пришлёт свои.
         for (String argument : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
             if (argument.startsWith("-D")) {
-                properties.remove(argument.substring(2).split("=", 2)[0]);
+                String name = argument.substring(2).split("=", 2)[0];
+                // Образу его JDK назван параметром, а у JVM это свойство своё.
+                if (!name.equals("java.home")) {
+                    properties.remove(name);
+                }
             }
         }
     }
@@ -335,7 +339,7 @@ public final class FrontDoor {
             if (wanted.getRequestedJvmCriteria() instanceof DaemonJvmCriteria.LauncherJvm && !new File(java).equals(context.getJavaHome())) {
                 return "Java is different";
             }
-            return new DaemonCompatibilitySpec(wanted.toRequestContext()).whyUnsatisfied(context);
+            return new DaemonCompatibilitySpec(Criteria.wanted(wanted, services)).whyUnsatisfied(context);
         }
 
         private void build(Parameters parameters, Map<String, String> systemProperties) {

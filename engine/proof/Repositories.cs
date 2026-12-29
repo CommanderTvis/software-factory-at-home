@@ -25,6 +25,7 @@ internal static class Repositories
                 Console.WriteLine($"{source.Name}: уже проверен этим же кодом");
                 continue;
             }
+            Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
             File.Delete(mark);
             source.Fetch();
             var log = Host.At($"artifacts/proof/repositories/{source.Name}.txt");
