@@ -10,6 +10,10 @@ pub mod run;
 pub mod text;
 #[cfg(not(verus_keep_ghost))]
 pub mod hint;
+pub mod float;
+pub mod il_float;
+pub mod x64_float;
+pub mod float_proof;
 pub mod term;
 pub mod divide;
 pub mod facts;
@@ -17,3 +21,4 @@ pub mod sym_il;
 pub mod sym_x64;
 pub mod check;
 pub mod theorem;
+pub mod sanity;

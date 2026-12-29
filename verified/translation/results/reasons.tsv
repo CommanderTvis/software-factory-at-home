@@ -1,0 +1,37 @@
+feature	methods	percent	only_obstacle
+fields	34736	82.9	1231
+inlined call	29600	70.7	124
+direct call	24520	58.5	496
+structs	20272	48.4	51
+allocation	20173	48.2	5
+write barrier	16418	39.2	0
+string literals	15867	37.9	119
+intrinsic or removed call	14619	34.9	20
+throw	14242	34.0	43
+indirect access	14069	33.6	45
+address of a local	13251	31.6	0
+static fields	11267	26.9	39
+arrays	9768	23.3	6
+type tokens	7821	18.7	31
+virtual call	7651	18.3	178
+boxing	7012	16.7	0
+casts	5871	14.0	11
+static base	5677	13.6	0
+indirect call	3619	8.6	2
+exception handlers	3596	8.6	0
+interface call	2999	7.2	15
+constants in memory	2759	6.6	0
+hidden generic argument	2475	5.9	105
+switch	2352	5.6	0
+thread statics	2137	5.1	0
+delegate call	1751	4.2	0
+array covariance	1685	4.0	0
+floats	1541	3.7	9
+function pointers	1463	3.5	0
+native call	1366	3.3	1
+delegate creation	1092	2.6	0
+collector poll	745	1.8	0
+stackalloc	696	1.7	0
+vectors	521	1.2	0
+generic lookup	471	1.1	0
+more than 6 arguments	301	0.7	0

@@ -103,9 +103,13 @@ internal sealed class CompilerHost
 
     public string StoreObject(ReadOnlySpan<byte> content) => _results.StoreObject(content);
 
-    /// <summary>Файлы, которые компилятор вложит в документацию и отладочную информацию по указаниям в самих исходниках.</summary>
-    public string[] IncludedFiles(string[] args, string cwd) =>
-        [.. _included.Get(CSharpCommandLineParser.Default.Parse(ExpandResponseFiles(args, cwd), cwd, sdkDirectory: _roslyn), checkedFiles: null).Files.Select(file => Path.GetFullPath(file.Path, cwd))];
+    /// <summary>Файлы, которые компилятор прочтёт по указаниям в самих входах: вложит в документацию или возьмёт из них уровни диагностик.</summary>
+    public string[] IncludedFiles(string[] args, string cwd)
+    {
+        var parsed = CSharpCommandLineParser.Default.Parse(ExpandResponseFiles(args, cwd), cwd, sdkDirectory: _roslyn);
+        var ruleSets = parsed.RuleSetPath is { } ruleSet ? _included.GetRuleSets(Path.GetFullPath(ruleSet, cwd)) : [];
+        return [.. _included.Get(parsed, checkedFiles: null).Files.Concat(ruleSets).Select(file => Path.GetFullPath(file.Path, cwd))];
+    }
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);
 
@@ -277,7 +281,8 @@ internal sealed class CompilerHost
     {
         using var pause = _later.Begin();
         var watch = Stopwatch.StartNew();
-        var args = ExpandResponseFiles(request.Args, request.Cwd);
+        // Worktree внутри основного репозитория получает от MSBuild и его .editorconfig. С ним в ключе сборку другого worktree не узнать.
+        string[] args = [.. ProjectPlans.WithoutShadowed(ExpandResponseFiles(request.Args, request.Cwd), request.Root, request.Cwd)];
         var parsed = CSharpCommandLineParser.Default.Parse(args, request.Cwd, sdkDirectory: _roslyn, request.LibDir);
         var outputs = request.Check ? [] : FilesOf(parsed);
         var trace = StageTrace.Start(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName ?? ""));
@@ -414,7 +419,10 @@ internal sealed class CompilerHost
         Action<CSharpCompilation, int>? compiled = relocation is not null ? relocation.Describe : request.Check || key?.Local is null ? null
             : (compilation, _) => mentionsRoot = compilation.SyntaxTrees.AsParallel().Any(tree => tree.GetText().ToString().Contains(request.Root, StringComparison.Ordinal));
         if (relocation is not null && _moves.TryMove(relocation.Key.Movable!, relocation.Key.Place!, parsed, outputs!) is { } quickly && !Moved())
+        {
+            trace?.Mark("moved");
             return quickly;
+        }
         if (request.IsReadyOnly)
             return new Response { IsPostponed = true };
         var response = Run(request, args, parsed, inputs, shared: !request.NoCache, trace, out var root, publish is null ? null : reference =>
@@ -711,7 +719,7 @@ internal sealed class CompilerHost
         if (files.IsAmbiguous)
             return null;
         // Без Final сообщения только об анализаторах, до исходников дело не дошло. Путь корня, который автор написал в исходнике, в готовом выводе стал бы путём этого worktree.
-        if (root.Worktree != request.Root && ResultCache.NamesRoot(compiler.Output, root.Worktree) && compiler.Final?.SyntaxTrees.Any(IsAuthored) == true)
+        if (root.Worktree != request.Root && ResultCache.MayNameRoot(compiler.Output, root.Worktree, parsed) && compiler.Final?.SyntaxTrees.Any(IsAuthored) == true)
             return null;
         _roots.Serve(root, inputs, compiler.Repeated);
         return new Response
@@ -726,7 +734,7 @@ internal sealed class CompilerHost
 
         bool IsAuthored(SyntaxTree tree) =>
             inputs.Files.ContainsKey(root.Inputs.Portable(tree.FilePath)) && !ResultCache.IsIntermediate(tree.FilePath, root.Worktree)
-            && tree.GetText(cancellationToken).ToString().Contains(root.Worktree, StringComparison.Ordinal);
+            && ResultCache.IsAuthored(tree.GetText(cancellationToken).ToString(), tree.FilePath, root.Worktree);
     }
 
     private AnalyzerStore.StoredLoader GetLoader(CSharpCommandLineArguments parsed, string cwd) =>

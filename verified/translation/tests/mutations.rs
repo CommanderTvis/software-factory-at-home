@@ -35,7 +35,7 @@ const NAMES: [&str; 8] = ["opposite condition", "other condition", "32 instead o
 
 fn run() {
     let (mut good, mut bad) = (0, [[0u32; 3]; 8]);
-    for line in include_str!("data/direct.pairs").lines().take(130) {
+    for line in include_str!("data/direct.pairs").lines().take(160) {
         let Ok((m, code)) = pair(line) else { continue };
         if judge(&m, &code, 1) != Verdict::Accepted { continue; }
         good += 1;

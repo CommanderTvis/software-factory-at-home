@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Настоящий ResultCache.cs с выдуманным компилятором против ответа с нуля и доказанной модели. Запускает verified/check.cs с ключом against. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Roslyn без патчей, из того же SDK, которым собирают. -->
+    <Bincore>$(NetCoreRoot)/sdk/$(NETCoreSdkVersion)/Roslyn/bincore</Bincore>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../worker/src/ResultCache.cs;../../../worker/src/Caches.cs;../../../worker/src/CheckedFiles.cs;../../../worker/src/IncludedFiles.cs;../../../worker/src/MappedImage.cs" LinkBase="Worker" />
+    <Compile Include="../../../worker/src/Relocation/Places.cs;../../../worker/src/Relocation/PlaceFinder.cs" LinkBase="Worker" />
+    <Compile Include="../../../worker/src/Engine/FileState.cs;../../../worker/src/Engine/CommitName.cs;../../../worker/src/Engine/CodeFragment.cs" LinkBase="Worker" />
+    <Reference Include="$(Bincore)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(Bincore)/Microsoft.CodeAnalysis.CSharp.dll" />
+  </ItemGroup>
+</Project>

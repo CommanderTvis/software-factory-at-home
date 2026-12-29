@@ -148,7 +148,7 @@ namespace Internal.JitInterface
         internal CorInfoInline DCanInline(MethodDesc callee) => canInline(ObjectToHandle(MethodBeingCompiled), ObjectToHandle(callee));
         /// <summary>IL метода для встраивания. null, если тела нет.</summary>
         internal MethodIL DInlineBody(MethodDesc method, CORINFO_CONTEXT_STRUCT* context) =>
-            getMethodInfo(ObjectToHandle(method), null, context) ? _directBody : null;
+            getMethodInfo(ObjectToHandle(method), null, context) ? PairExporter.Body(DMethod, _directBody) : null;
         internal bool DPInvokeStubRequired(MethodDesc method) => pInvokeMarshalingRequired(ObjectToHandle(method), null);
         internal bool DCalliToCall(ref CORINFO_RESOLVED_TOKEN token, bool must) => convertPInvokeCalliToCall(ref token, must);
         internal ISymbolNode DPInvokeTarget(MethodDesc method)

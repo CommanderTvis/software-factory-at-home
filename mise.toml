@@ -585,6 +585,10 @@ run = "dotnet run --file perf/merge.cs --"
 description = "Построить docs/guarantees.md по данным с паспортом, -- --check сверяет, -- --gate проверяет выпуск"
 run = "dotnet run --file perf/report.cs --"
 
+[tasks."verified:share"]
+description = "Доля методов десяти программ, перевод которых в машинный код доказан, и что мешает остальным: -- [--save|--check]"
+run = "dotnet run --file verified/translation/share/share.cs --"
+
 [tasks.verified]
 description = "Проверить доказательства в verified/, внести в доказанный код ошибки и сверить модель с настоящей быстрой правкой"
 run = "dotnet run --file verified/check.cs -- --mutants --against"

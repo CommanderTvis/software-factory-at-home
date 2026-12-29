@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -11,10 +12,10 @@ namespace Sfah.Worker;
 /// Результаты успешных компиляций на диске, по хешу всех объявленных входов и версии компилятора.
 /// Компиляции с ошибками сюда не попадают, поэтому ошибка всегда посчитана заново.
 /// </summary>
-internal sealed class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
+internal sealed partial class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "12";
+    private const string Format = "14";
     public const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -82,8 +83,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             return null;
 
         // Пути попадают в PDB и в саму сборку, поэтому собранный код переносится между worktree, только если
-        // PathMap скрывает корень. Проверка от положения worktree не зависит.
-        var portable = request.Check || parsed.PathMap.Any(pair => IsPrefix(pair.Key, request.Root));
+        // PathMap скрывает корень. Замена папки над ним оставила бы в путях имя самого worktree. Проверка от положения worktree не зависит.
+        var portable = request.Check || request.Root.Length > 0 && parsed.PathMap.Any(pair => pair.Key == request.Root + Path.DirectorySeparatorChar);
         string Portable(string value) => portable && request.Root.Length > 0 ? value.Replace(request.Root, RootMark, StringComparison.Ordinal) : value;
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -124,7 +125,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             // Без PDB место, куда пишется сборка, на её содержимое не влияет.
             var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
             // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
-            Add(isOutput ? "/out:" + Path.GetFileName(arg) : Portable(Common(arg)));
+            var given = isOutput ? "/out:" + Path.GetFileName(arg) : Portable(Common(arg));
+            AddBoth(given, place?.ToPortable(Unquoted(given)) ?? given);
         }
 
         // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
@@ -143,7 +145,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                     continue;
                 }
                 Add(Portable(path));
-                if (IsConfig(path))
+                // Вложенный в PDB файл попадает туда как есть, со своими путями.
+                if (IsConfig(path) && (request.Check || !parsed.EmbeddedFiles.Any(file => file.Path == path)))
                 {
                     var (text, changed) = request.Files?.GetText(path) ?? CheckedFiles.ReadText(path);
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
@@ -152,6 +155,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                     continue;
                 }
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
+                // Без /keyfile ключ подписи называет сам исходник, и в аргументах этого файла нет.
+                if (content.MayNameKey && string.IsNullOrEmpty(parsed.CompilationOptions.CryptoKeyFile))
+                    return null;
                 // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
                 AddBoth(
                     request.Check && IsIntermediate(path, request.Root) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
@@ -160,7 +166,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 if (!request.Check && portable && !namesRoot && !IsIntermediate(path, request.Root) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     namesRoot = hashes.NamesRoot(path, content.Hash, request.Root);
             }
-            foreach (var file in included.Get(parsed, request.Files).Files)
+            // Файл, который появится раньше найденного, компилятор взял бы вместо него.
+            foreach (var path in parsed.MetadataReferences.SelectMany(reference => Candidates(parsed, reference.Reference).TakeWhile(path => !File.Exists(path))))
+                times.AppendData(BitConverter.GetBytes(Engine.FileState.ChangedAround(path)));
+            foreach (var file in included.Get(parsed, request.Files).Files.Concat(parsed.RuleSetPath is { } ruleSet ? included.GetRuleSets(Path.GetFullPath(ruleSet, parsed.BaseDirectory ?? "/")) : []))
             {
                 Add(Portable(file.Path));
                 Add(file.Hash ?? "");
@@ -170,6 +179,9 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             foreach (var resource in request.Check ? [] : parsed.ManifestResources)
             {
                 using var data = resource.DataProvider();
+                // Время берётся раньше содержимого, как и у остальных входов.
+                if (data is FileStream { Name: var path })
+                    times.AppendData(BitConverter.GetBytes(Engine.FileState.Of(path)?.Changed ?? 0));
                 Add(Convert.ToHexString(SHA256.HashData(data)));
             }
         }
@@ -189,6 +201,15 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     }
 
     /// <summary>
+    /// Аргумент без кавычек. Путь с пробелом или не латиницей MSBuild берёт в кавычки, а такой же путь другого worktree — нет.
+    /// Кавычки вокруг разделителей что-то значат и остаются.
+    /// </summary>
+    private static string Unquoted(string arg) => Quoted().Match(arg) is { Success: true } match ? match.Groups[1].Value + match.Groups[2].Value : arg;
+
+    [GeneratedRegex("""^(/[A-Za-z]+:)?"([^",;=|*?]*)"$""")]
+    private static partial Regex Quoted();
+
+    /// <summary>
     /// Записал ли компилятор файлы генераторов на диск. Кэш их не хранит, поэтому такой результат в него не попадает. Лишний файл прошлой
     /// сборки тоже запрещает: чей он, неизвестно.
     /// </summary>
@@ -202,11 +223,12 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     public static bool IsInIntermediate(string path, string root) =>
         path.IndexOf($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? root.Length : 0, StringComparison.Ordinal) >= 0;
 
-    private static bool IsPrefix(string prefix, string root) =>
-        root.Length > 0 && (root + Path.DirectorySeparatorChar).StartsWith(prefix, StringComparison.Ordinal);
-
     public static bool IsConfig(string path) =>
         path.EndsWith("config", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Относительную ссылку Roslyn ищет ещё и в /lib. Абсолютные пути, которые передаёт MSBuild, однозначны.</summary>
+    private static IEnumerable<string> Candidates(CSharpCommandLineArguments parsed, string reference) => Path.IsPathRooted(reference) ? []
+        : parsed.ReferencePaths.Prepend(parsed.BaseDirectory ?? "/").Select(directory => Path.Combine(directory, reference));
 
     private static IEnumerable<string> Inputs(CSharpCommandLineArguments parsed, string? libDir, bool withSources)
     {
@@ -224,11 +246,8 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             yield return Absolute(reference.FilePath);
         foreach (var reference in parsed.MetadataReferences)
         {
-            // Относительную ссылку Roslyn ищет ещё и в /lib. Абсолютные пути, которые передаёт MSBuild, однозначны.
             var path = reference.Reference;
-            yield return Path.IsPathRooted(path) ? path : parsed.ReferencePaths.Prepend(parsed.BaseDirectory ?? "/")
-                .Select(directory => Path.Combine(directory, path)).FirstOrDefault(File.Exists)
-                ?? throw new FileNotFoundException(path);
+            yield return Path.IsPathRooted(path) ? path : Candidates(parsed, path).FirstOrDefault(File.Exists) ?? throw new FileNotFoundException(path);
         }
         foreach (var path in new[]
                  {
@@ -339,16 +358,18 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     }
 
     /// <summary>
-    /// Написал ли автор в исходнике путь этого worktree, который дошёл до сообщения, например в <c>#warning</c>. Такой путь везде один и тот же,
-    /// а в готовом ответе корень заменяется корнем того, кто спросил. Исходники читаются, только если путь стоит не в начале строки.
+    /// Написал ли автор в исходнике путь, который дошёл до сообщения, например в <c>#warning</c> или <c>#line</c>. Такой путь везде один и тот же
+    /// или ведёт мимо worktree, а в готовом ответе корень заменяется корнем того, кто спросил. Исходники читаются, только если путь стоит не
+    /// в начале строки или в начале стоит файл, которого в аргументах нет. То, что записал MSBuild, в ключе уже без корня.
     /// </summary>
     public static bool HasAuthoredRoot(string output, string root, CSharpCommandLineArguments parsed)
     {
-        if (!NamesRoot(output, root))
+        if (!MayNameRoot(output, root, parsed))
             return false;
         try
         {
-            return parsed.SourceFiles.Any(file => File.ReadAllText(file.Path).Contains(root, StringComparison.Ordinal));
+            return parsed.SourceFiles.Where(file => !IsIntermediate(file.Path, root)).Any(file =>
+                IsAuthored(File.ReadAllText(file.Path), file.Path, root));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -359,6 +380,27 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     /// <summary>Стоит ли путь worktree где-нибудь, кроме начала строки, где он называет файл сообщения.</summary>
     public static bool NamesRoot(string output, string root) =>
         root.Length > 0 && output.Split('\n').Any(line => line.LastIndexOf(root, StringComparison.Ordinal) > 0);
+
+    /// <summary>Мог ли в сообщения попасть путь, который назвал автор. Точно это знают только исходники, см. <see cref="IsAuthored"/>.</summary>
+    public static bool MayNameRoot(string output, string root, CSharpCommandLineArguments parsed) => root.Length > 0 && (NamesRoot(output, root) || NamesOther(output, parsed));
+
+    /// <summary>Назван ли в исходнике worktree или то, что лежит за его пределами.</summary>
+    public static bool IsAuthored(string text, string path, string root) => text.Contains(root, StringComparison.Ordinal) || PlaceFinder.LeavesRoot(text, path, root);
+
+    /// <summary>Начинается ли какое-нибудь сообщение с файла, которого нет среди исходников и дополнительных файлов: его назвала директива.</summary>
+    private static bool NamesOther(string output, CSharpCommandLineArguments parsed)
+    {
+        HashSet<string>? known = null;
+        foreach (var line in output.Split('\n'))
+        {
+            if (line.IndexOf('(') is not (> 0 and var end) || !Path.IsPathRooted(line))
+                continue;
+            known ??= parsed.SourceFiles.Select(file => file.Path).Concat(parsed.AdditionalFiles.Select(file => file.Path)).ToHashSet(StringComparer.Ordinal);
+            if (!known.Contains(line[..end]))
+                return true;
+        }
+        return false;
+    }
 
     private string EntryPath(string key) => Path.Combine(directory, "results", key[..2], key + ".json");
 

@@ -28,12 +28,23 @@ fn order_of_operands() {
     wrong("I4,I4||1|I4|02 03 59 2a|89f0 29f8 c3||");
 }
 
-/// short с мусором в старших битах: без movsx ответ неверен.
+/// short с мусором в старших битах: без movsx ответ верен, только если вызывающий расширил аргумент.
 #[test]
 fn short_argument() {
     accepted("I2||1|I4|02 2a|0fbfc7 c3||");
-    wrong("I2||1|I4|02 2a|89f8 c3||");
+    assert_eq!(verdict("I2||1|I4|02 2a|89f8 c3||"), Verdict::Extended);
     wrong("I2||1|I4|02 2a|0fb7c7 c3||");
+}
+
+/// this не разыменован: ссылка — просто число. Рядом с int32 адрес складывается с расширенным знаком.
+#[test]
+fn addresses() {
+    accepted("R,I4||1|I4|03 2a|89f0 c3||");
+    accepted("R||1|I4|02 14 fe01 2a|33c0 4885ff 0f94c0 c3||");
+    wrong("R||1|I4|02 14 fe01 2a|33c0 85ff 0f94c0 c3||");
+    accepted("N,I4||1|N|02 03 58 2a|4863c6 4803c7 c3||");
+    wrong("N,I4||1|N|02 03 58 2a|8bc6 4803c7 c3||");
+    accepted("N,I4||1|N|02 03 d3 58 2a|4863c6 4803c7 c3||");
 }
 
 /// a < b ? 1 : 0 со знаком и без.

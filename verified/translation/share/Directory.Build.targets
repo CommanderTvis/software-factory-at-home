@@ -1,0 +1,4 @@
+<Project>
+  <!-- Программы собирает код проверки прямого компилятора, ему нужен Roslyn из SDK. -->
+  <Import Project="../../../direct/tests/Directory.Build.targets" />
+</Project>

@@ -814,6 +814,7 @@ namespace Sfah.Direct
         {
             byte[] code = _a.Code.ToArray();
             _trace?.Code(code, _a.Starts, _a.Final, _a.Relocs);
+            PairExporter.Write(_ee.DMethod, code, _a.Relocs);
             foreach (ref readonly Reloc r in _a.Relocs)
             {
                 RelocType type = r.Kind switch

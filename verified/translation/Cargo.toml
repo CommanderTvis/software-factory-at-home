@@ -9,3 +9,7 @@ vstd.workspace = true
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "translation"
+path = "src/main.rs"

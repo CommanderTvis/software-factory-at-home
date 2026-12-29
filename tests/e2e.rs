@@ -1393,6 +1393,38 @@ fn second_worktree_keeps_the_path_an_author_wrote() {
     keeps_the_path_an_author_wrote("the-second-worktree");
 }
 
+/// Worktree внутри основного: MSBuild передаёт компилятору и .editorconfig основного, хотя свой его отменил через root = true.
+#[test]
+fn second_worktree_inside_the_first_reuses_the_build() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_worktree("a/.trees/second-worktree", |root| {
+            fs::write(
+                root.join(".editorconfig"),
+                "root = true\n\n[*.cs]\ndotnet_diagnostic.CS0168.severity = warning\n",
+            )
+            .unwrap();
+        });
+        assert!(
+            cached.starts_with("3 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
+/// Путь с пробелом или не латиницей MSBuild передаёт компилятору в кавычках, а путь первого worktree — без них.
+#[test]
+fn second_worktree_with_a_quoted_path_reuses_the_build() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_worktree("é ё/second-worktree", |_| {});
+        assert!(
+            cached.starts_with("3 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
 /// Папка obj над самим worktree не делает его исходники созданными.
 #[test]
 fn second_worktree_under_obj_keeps_the_path_an_author_wrote() {
@@ -1464,6 +1496,24 @@ fn second_worktree_does_not_copy_a_path_that_path_map_missed() {
             !answer.starts_with("0 of 3") && !answer.starts_with("3 of 3"),
             "{answer}"
         );
+    });
+}
+
+/// `PathMap` заменяет папку, в которой лежат оба worktree: имя самого worktree остаётся в PDB, и соседу такая сборка не годится.
+#[test]
+fn second_worktree_does_not_copy_when_path_map_names_the_folder_above() {
+    Bench::each(|bench| {
+        let answer = bench.build_in_second_worktree(|root| {
+            replace(
+                &root.join("Directory.Build.props"),
+                "<Nullable>",
+                &format!(
+                    "<PathMap>{}/=/_/</PathMap><Nullable>",
+                    root.parent().unwrap().display()
+                ),
+            );
+        });
+        assert!(answer.starts_with("0 of 3"), "{answer}");
     });
 }
 

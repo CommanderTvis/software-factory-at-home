@@ -1383,3 +1383,58 @@ fn a_file_above_the_new_worktree_is_seen() {
         bench.last()
     );
 }
+
+/// Проект берёт файл рядом с репозиторием по относительному пути. У worktree в другой папке рядом лежит другое.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_file_beside_the_new_worktree_is_its_own() {
+    let bench = Bench::new();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    bench.write(
+        "Core/Where.cs",
+        "public static class Where\n{\n#if SECOND\n    public static string Value => \"new-place\";\n#else\n    public static string Value => \"old-place\";\n#endif\n}\n",
+    );
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <Import Project="../../common/common.props" Condition="Exists('../../common/common.props')" />
+</Project>"#,
+        ),
+    );
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "beside"]);
+    let temp = common::real(bench.temp.path());
+    fs::create_dir(temp.join("common")).unwrap();
+    fs::write(temp.join("common/common.props"), "<Project />\n").unwrap();
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.has("Core/bin", "Core.dll", "old-place"));
+    let folder = temp.join("other");
+    fs::create_dir_all(folder.join("common")).unwrap();
+    fs::write(folder.join("common/common.props"), "<Project><PropertyGroup><DefineConstants>$(DefineConstants);SECOND</DefineConstants></PropertyGroup></Project>\n").unwrap();
+    let second = folder.join("second");
+    git(&[
+        "worktree",
+        "add",
+        "-q",
+        "--detach",
+        &second.display().to_string(),
+    ]);
+    let (code, text) = bench.run(true, &second, &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.has("../other/second/Core/bin", "Core.dll", "new-place"),
+        "{}",
+        bench.last()
+    );
+}

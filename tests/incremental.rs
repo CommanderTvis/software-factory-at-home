@@ -1170,6 +1170,91 @@ public static class Talk { public static string Tag() => "<include file='absent.
     });
 }
 
+/// Набор правил из командной строки включает другой, и уровни диагностик берутся из обоих. В аргументах назван только первый.
+#[test]
+fn an_included_rule_set_is_an_input() {
+    Bench::each(|bench| {
+        let write = |file: &str, text: &str| fs::write(bench.root.join(file), text).unwrap();
+        write(
+            "Root/main.ruleset",
+            r#"<RuleSet Name="Main" ToolsVersion="15.0"><Include Path="inner.ruleset" Action="Default" /></RuleSet>"#,
+        );
+        write(
+            "Root/inner.ruleset",
+            r#"<RuleSet Name="Inner" ToolsVersion="15.0"><Rules AnalyzerId="Microsoft.CodeAnalysis.CSharp" RuleNamespace="Microsoft.CodeAnalysis.CSharp"><Rule Id="CS0219" Action="Warning" /></Rules></RuleSet>"#,
+        );
+        write(
+            "Root/Unused.cs",
+            "namespace Root; public static class Unused { public static void Run() { int unused = 1; } }\n",
+        );
+        write(
+            "Root/Root.csproj",
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><CodeAnalysisRuleSet>main.ruleset</CodeAnalysisRuleSet></PropertyGroup></Project>"#,
+        );
+        bench.check(true);
+        assert!(bench.check(true).contains("кэш   Root "));
+        let (warning, error) = ("Action=\"Warning\"", "Action=\"Error\"");
+        bench.edit("Root/inner.ruleset", warning, error, &[], &["CS0219"]);
+        bench.edit("Root/inner.ruleset", error, warning, &[], &[]);
+        // Набора, которого нет, компилятор не замечает, а когда он появится, прочтёт.
+        fs::rename(
+            bench.root.join("Root/inner.ruleset"),
+            bench.root.join("Root/later.ruleset"),
+        )
+        .unwrap();
+        bench.check(true);
+        bench.edit("Root/later.ruleset", warning, error, &[], &[]);
+        fs::rename(
+            bench.root.join("Root/later.ruleset"),
+            bench.root.join("Root/inner.ruleset"),
+        )
+        .unwrap();
+        assert!(bench.check(false).contains("CS0219"));
+    });
+}
+
+/// Ключ подписи назван атрибутом в исходнике, и в аргументах компилятора его нет.
+#[test]
+fn a_signing_key_named_in_the_source_is_an_input() {
+    Bench::each(|bench| {
+        let key = bench.root.join("Root/key.snk");
+        fs::write(&key, include_bytes!("signing.snk")).unwrap();
+        fs::write(
+            bench.root.join("Root/Signed.cs"),
+            "[assembly: System.Reflection.AssemblyKeyFile(\"key.snk\")]\n",
+        )
+        .unwrap();
+        bench.check(true);
+        fs::remove_file(&key).unwrap();
+        assert!(bench.check(false).contains("CS7027"));
+    });
+}
+
+/// Автор назвал в `#line` файл полным путём своего worktree. Соседу тот же исходник даёт тот же путь, а не его собственный.
+#[test]
+fn a_path_in_a_line_directive_stays_in_a_checked_answer() {
+    Bench::each(|bench| {
+        fs::write(
+            bench.root.join("Root/Named.cs"),
+            format!(
+                "#line 5 \"{}/Root/Real.cs\"\n#warning named\n",
+                bench.root.display()
+            ),
+        )
+        .unwrap();
+        let second = bench.root.with_file_name("second");
+        copy(&bench.root, &second);
+        bench.check(true);
+        let check = |args: &[&str]| {
+            let output = bench.command(args).current_dir(&second).output().unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let (cached, full) = (check(&["check"]), check(&["check", "--no-cache"]));
+        assert!(full.contains("CS1030"), "{full}");
+        assert_eq!(diagnostics(&cached), diagnostics(&full));
+    });
+}
+
 /// Настоящий `<include>` читает файл, которого нет в аргументах компилятора. Ответ меняется вместе с ним, а корень у проекта есть.
 #[test]
 fn included_documentation_is_an_input() {

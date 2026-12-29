@@ -11,15 +11,16 @@ verus! {
 #[derive(Copy, Clone, PartialEq, Eq, Structural, Debug)]
 pub enum Exn { DivideByZero, Overflow }
 
-/// Тип аргумента, переменной или ответа. bool — это U1, char — U2.
+/// Тип аргумента, переменной или ответа. bool — это U1, char — U2. N — слово размера адреса: native int, указатель, ссылка
+/// на объект, byref. Объекты в этой модели не двигаются, поэтому ссылка — просто число.
 #[derive(Copy, Clone, PartialEq, Eq, Structural, Debug)]
-pub enum Ty { I1, U1, I2, U2, I4, I8 }
+pub enum Ty { I1, U1, I2, U2, I4, I8, N }
 
 /// Во что переводит conv.
 #[derive(Copy, Clone, PartialEq, Eq, Structural, Debug)]
 pub enum Num { I1, U1, I2, U2, I4, U4, I8, U8 }
 
-/// Значение на стеке вычислений: короткие типы на нём становятся int32.
+/// Значение на стеке вычислений: короткие типы на нём становятся int32, а слово размера адреса лежит как int64.
 #[derive(Copy, Clone, PartialEq, Eq, Structural, Debug)]
 pub enum Val { I4(u32), I8(u64) }
 
@@ -62,8 +63,7 @@ pub enum Il {
 pub struct IlDecoded { pub ins: Il, pub next: u64 }
 
 /// Метод: типы и байты IL. zeroed — переменные обнулены при входе (.locals init). ret: None — void.
-/// extended — короткие аргументы расширяет до 32 битов вызывающий: так решает компилятор, создавший код, а не IL.
-pub struct Method { pub args: Vec<Ty>, pub locals: Vec<Ty>, pub zeroed: bool, pub extended: bool, pub ret: Option<Ty>, pub code: Vec<u8> }
+pub struct Method { pub args: Vec<Ty>, pub locals: Vec<Ty>, pub zeroed: bool, pub ret: Option<Ty>, pub code: Vec<u8> }
 
 } // verus!
 
@@ -99,6 +99,7 @@ twin! {
         else if op == 0x10 { il(code, Il::StArg(short), n2) }
         else if op == 0x11 { il(code, Il::LdLoc(short), n2) }
         else if op == 0x13 { il(code, Il::StLoc(short), n2) }
+        else if op == 0x14 { il(code, Il::Const(Val::I8(0)), n1) }
         else if op == 0x15 { il(code, Il::Const(Val::I4(0xffff_ffff)), n1) }
         else if 0x16 <= op && op <= 0x1e { il(code, Il::Const(Val::I4(op.wrapping_sub(0x16) as u32)), n1) }
         else if op == 0x1f { il(code, Il::Const(Val::I4(word32(sext(1, short)))), n2) }
@@ -139,6 +140,11 @@ twin! {
             let k = op.wrapping_sub(0xb3);
             il(code, Il::ConvOv { to: num(k >> 1 | (k & 1) << 2), unsigned: false }, n1)
         }
+        // conv.i, conv.u, conv.ovf.i, conv.ovf.u и их .un: native int в 64-битном процессе — то же, что int64.
+        else if op == 0xd3 { il(code, Il::Conv(Num::I8), n1) }
+        else if op == 0xe0 { il(code, Il::Conv(Num::U8), n1) }
+        else if op == 0xd4 || op == 0xd5 { il(code, Il::ConvOv { to: if op == 0xd4 { Num::I8 } else { Num::U8 }, unsigned: false }, n1) }
+        else if op == 0x8a || op == 0x8b { il(code, Il::ConvOv { to: if op == 0x8a { Num::I8 } else { Num::U8 }, unsigned: true }, n1) }
         else if op == 0xd6 { il(code, Il::Bin(BinOp::AddOvS), n1) }
         else if op == 0xd7 { il(code, Il::Bin(BinOp::AddOvU), n1) }
         else if op == 0xd8 { il(code, Il::Bin(BinOp::MulOvS), n1) }
@@ -162,6 +168,16 @@ twin! {
             }
         }
         else { None }
+    }
+
+    /// Можно ли сложить native int с int32 (III.1.5): int32 расширяется знаком. Для беззнаковых операций и сравнений без знака
+    /// стандарт расширения не называет, а среда для разных инструкций делает разное: такой IL не описан.
+    fn mixes / s_mixes(op: BinOp) -> bool {
+        match op { BinOp::DivU | BinOp::RemU | BinOp::AddOvU | BinOp::SubOvU | BinOp::MulOvU => false, _ => true }
+    }
+
+    fn mixes_rel / s_mixes_rel(rel: Rel) -> bool {
+        match rel { Rel::Eq | Rel::LtS | Rel::GtS | Rel::LeS | Rel::GeS => true, _ => false }
     }
 }
 
@@ -197,7 +213,8 @@ pub open spec fn val(size: u8, w: u64) -> Val { if size == 8 { Val::I8(w) } else
 /// Хранение в аргументе, переменной или ответе типа ty: короткий тип отрезает лишнее и расширяет обратно до int32.
 pub open spec fn narrow(ty: Ty, v: Val) -> Option<Val> {
     match (ty, v) {
-        (Ty::I8, Val::I8(_)) | (Ty::I4, Val::I4(_)) => Some(v),
+        (Ty::I8, Val::I8(_)) | (Ty::N, Val::I8(_)) | (Ty::I4, Val::I4(_)) => Some(v),
+        (Ty::N, Val::I4(x)) => Some(Val::I8(sext(4, x as u64))),
         (Ty::I1, Val::I4(x)) => Some(val(4, sext(1, x as u64))),
         (Ty::U1, Val::I4(x)) => Some(val(4, trunc(1, x as u64))),
         (Ty::I2, Val::I4(x)) => Some(val(4, sext(2, x as u64))),
@@ -292,10 +309,11 @@ impl IlState {
     pub open spec fn push(self, v: Val) -> IlState { IlState { stack: self.stack.push(v), ..self } }
 }
 
-/// Два верхних значения одного типа: размер, первое, второе.
-pub open spec fn pair(s: IlState) -> Option<(u8, u64, u64)> {
+/// Два верхних значения одного типа: размер, первое, второе. С mix int32 рядом со словом размера адреса расширяется знаком.
+pub open spec fn pair(s: IlState, mix: bool) -> Option<(u8, u64, u64)> {
     match (s.top(1), s.top(0)) {
-        (Some(a), Some(b)) => if size_of(a) == size_of(b) { Some((size_of(a), word_of(a), word_of(b))) } else { None },
+        (Some(a), Some(b)) => if size_of(a) == size_of(b) { Some((size_of(a), word_of(a), word_of(b))) }
+            else if mix { Some((8, sext(size_of(a), word_of(a)), sext(size_of(b), word_of(b)))) } else { None },
         _ => None,
     }
 }
@@ -340,15 +358,15 @@ pub open spec fn il_execute(m: Method, u: Unspecified, s: IlState, ins: Il) -> I
             Some(v) => IlStep::Next(if (word_of(v) != 0) == on { s.drop(1).at(to) } else { s.drop(1) }),
             None => IlStep::Stuck,
         },
-        Il::BrCmp { rel, to } => match pair(s) {
+        Il::BrCmp { rel, to } => match pair(s, mixes_rel(rel)) {
             Some((size, a, b)) => IlStep::Next(if rel_holds(rel, size, a, b) { s.drop(2).at(to) } else { s.drop(2) }),
             None => IlStep::Stuck,
         },
-        Il::Cmp(rel) => match pair(s) {
+        Il::Cmp(rel) => match pair(s, mixes_rel(rel)) {
             Some((size, a, b)) => IlStep::Next(s.drop(2).push(Val::I4(if rel_holds(rel, size, a, b) { 1 } else { 0 }))),
             None => IlStep::Stuck,
         },
-        Il::Bin(op) => match pair(s) {
+        Il::Bin(op) => match pair(s, mixes(op)) {
             Some((size, a, b)) => match binary(u, op, size, a, b) {
                 Ok(r) => IlStep::Next(s.drop(2).push(val(size, r))),
                 Err(e) => IlStep::Done(Outcome::Throw(e)),

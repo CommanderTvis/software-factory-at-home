@@ -34,8 +34,8 @@ pub open spec fn mc_run(code: Code, c: Cpu, n: nat) -> Option<End>
 }
 
 /// Bytes of a declared type, and the size of its value on the IL stack.
-pub open spec fn bytes_of(ty: Ty) -> u8 { match ty { Ty::I1 | Ty::U1 => 1, Ty::I2 | Ty::U2 => 2, Ty::I4 => 4, Ty::I8 => 8 } }
-pub open spec fn stack_size(ty: Ty) -> u8 { if ty == Ty::I8 { 8 } else { 4 } }
+pub open spec fn bytes_of(ty: Ty) -> u8 { match ty { Ty::I1 | Ty::U1 => 1, Ty::I2 | Ty::U2 => 2, Ty::I4 => 4, Ty::I8 | Ty::N => 8 } }
+pub open spec fn stack_size(ty: Ty) -> u8 { if ty == Ty::I8 || ty == Ty::N { 8 } else { 4 } }
 
 /// The arguments are values of their declared types.
 pub open spec fn args_ok(m: Method, args: Seq<Val>) -> bool {
@@ -56,17 +56,13 @@ pub open spec fn il_start(m: Method, u: Unspecified, args: Seq<Val>) -> IlState 
 /// The register of integer argument i (System V): rdi, rsi, rdx, rcx, r8, r9.
 pub open spec fn arg_reg(i: int) -> u8 { if i == 0 { 7 } else if i == 1 { 6 } else if i == 2 { 2 } else if i == 3 { 1 } else if i == 4 { 8 } else { 9 } }
 
-/// How many low bytes of its register an argument fills: its declared size, or 4 when the compiler that made the code has
-/// callers extend small arguments to 32 bits. The code of the callers is not checked for that here.
-pub open spec fn passed(m: Method, ty: Ty) -> u8 { if m.extended { stack_size(ty) } else { bytes_of(ty) } }
-
-/// The method is called: arguments are in registers, bits above the passed bytes may be anything, the stack is aligned
-/// and has room for the frame; other registers, flags and the contents of the frame are arbitrary.
+/// The method is called: arguments are in registers, bits above the bytes of their declared types may be anything
+/// (RyuJIT's rule for managed calls), the stack is aligned and has room for the frame; other registers, flags and the contents of the frame are arbitrary.
 pub open spec fn mc_start(m: Method, args: Seq<Val>, c: Cpu) -> bool {
     &&& c.pc == 0 && c.regs.len() == 16 && c.frame.len() == FRAME_WORDS
     &&& c.reg(RSP) == c.top && c.top % 16 == 8 && c.top >= 8 * FRAME_WORDS && c.top + 8 <= 0xffff_ffff_ffff_ffff
     &&& args.len() <= 6
-    &&& forall|i: int| 0 <= i < args.len() ==> trunc(passed(m, m.args@[i]), c.reg(arg_reg(i))) == trunc(passed(m, m.args@[i]), word_of(#[trigger] args[i]))
+    &&& forall|i: int| 0 <= i < args.len() ==> trunc(bytes_of(m.args@[i]), c.reg(arg_reg(i))) == trunc(bytes_of(m.args@[i]), word_of(#[trigger] args[i]))
 }
 
 /// Registers a method must give back unchanged: rbx, rbp, r12 to r15.

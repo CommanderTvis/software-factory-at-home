@@ -48,7 +48,7 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
             var random = new Random((int)((uint)seed * 2654435761));
             var places = BuildSketch.Places(random, Number("--trees", 4));
             output.WriteLine($"seed {seed}, SDK {settings.Sdk}, worktree: {string.Join(", ", places.Select(place => place.Length > 30 ? place[..10] + "…" + place.Length : place))}");
-            // Пути с пробелами и не латиницей MSBuild берёт в кавычки, и с путями без кавычек общего ключа у них нет. Поэтому общая и папка над ними.
+            // Пути с пробелами и не латиницей MSBuild берёт в кавычки: иногда у всех worktree, иногда только у некоторых.
             var parent = random.Next(2) == 0 ? "w" : "w ё";
             var sameCommit = random.Next(2) == 0;
             using var site = new Site(settings, Path.Combine(temporary, "e" + episode), parent, sameCommit, places, repository);
@@ -330,10 +330,12 @@ internal sealed class Builds(IReadOnlyDictionary<string, string> options, string
         /// <summary>Почему воркер отказался переносить сборки. Про исключение остаётся только его первая строка.</summary>
         public string[] Refusals()
         {
-            const string Mark = "результат другого worktree не перенесён: ";
+            // Сначала пробуется перенос без компиляции, потом с ней: отказать могут оба.
+            string[] marks = ["результат другого worktree не перенесён: ", "без компиляции не перенесён: "];
             var logs = Path.Combine(directory, "home/logs");
-            return !Directory.Exists(logs) ? [] : [.. Directory.GetFiles(logs, "roslyn*").SelectMany(System.IO.File.ReadLines).Where(line => line.Contains(Mark, StringComparison.Ordinal))
-                .Select(line => line[(line.IndexOf(Mark, StringComparison.Ordinal) + Mark.Length)..])];
+            return !Directory.Exists(logs) ? [] : [.. Directory.GetFiles(logs, "roslyn*").SelectMany(System.IO.File.ReadLines)
+                .Select(line => (Line: line, Mark: marks.FirstOrDefault(mark => line.Contains(mark, StringComparison.Ordinal)))).Where(pair => pair.Mark is not null)
+                .Select(pair => pair.Line[pair.Line.IndexOf(pair.Mark!, StringComparison.Ordinal)..])];
         }
 
         public void Dispose()

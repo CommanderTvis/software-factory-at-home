@@ -40,6 +40,7 @@ namespace Sfah.Direct
         public string Compile(MethodIL il)
         {
             _f.Reset();
+            PairExporter.Begin(_ee.DMethod, il);
             bool dump = _dump = DirectOptions.Trace == null && DirectOptions.Dumps(_ee.DMethod);
             Trace trace = _trace = DirectOptions.Traces(_ee.DMethod) ? new Trace(_ee, _f, _flow, il) : null;
             try

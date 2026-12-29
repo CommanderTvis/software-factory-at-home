@@ -1,0 +1,28 @@
+# Ошибки в определениях дробных чисел: их должны найти сверки. Имя, тест, файл в src, что заменить (один раз), на что.
+NaN сравним: ucomisd не ставит чётность	float_processor	x64_float.rs	pf: Some(no), zf	pf: Some(false), zf
+нули разных знаков различны	float_processor	float.rs	x == y && (x == 0 || minus	x == y && (minus
+отрицательные числа в обратном порядке	float_processor	float.rs	!minus(size, b) || y < x	!minus(size, b) || x < y
+NaN берётся из второго операнда	float_processor	float.rs	            x | quiet_bit(size)	            if is_nan(size, y) { y | quiet_bit(size) } else { x | quiet_bit(size) }
+сигнальный NaN остаётся сигнальным	float_processor	float.rs	infinity(to) | quiet_bit(to) | kept	infinity(to) | kept
+середина округляется вверх	float_processor	float.rs	(rest == half && q & 1 == 1)	rest == half
+денормализованный ответ на бит короче	float_processor	float.rs	nearest(x, drop.wrapping_add(4097).wrapping_sub(e))	nearest(x, drop.wrapping_add(4098).wrapping_sub(e))
+денормализованный операнд со скрытой единицей	float_processor	float.rs	if field(size, v) == 0 { fraction(size, v) } else	if false { fraction(size, v) } else
+addss обнуляет старшую половину	float_processor	x64_float.rs	Some((s, set_xmm_x(x, dst, put_low(size, old, arithmetic(op, size, old, v)))))	Some((s, set_xmm_x(x, dst, arithmetic(op, size, old, v))))
+вычитание наоборот	float_processor	x64_float.rs	put_low(size, old, arithmetic(op, size, old, v))	put_low(size, old, arithmetic(op, size, v, old))
+divss и mulss перепутаны	float_processor	x64_float.rs	0x59 => Some(FloatOp::Mul), 0x5c => Some(FloatOp::Sub), 0x5e => Some(FloatOp::Div)	0x59 => Some(FloatOp::Div), 0x5c => Some(FloatOp::Sub), 0x5e => Some(FloatOp::Mul)
+cvttsd2si насыщает	float_processor	x64_float.rs	if m < least { m } else { least }	if m < least { m } else { least.wrapping_sub(1) }
+cvttsd2si теряет знак	float_processor	x64_float.rs	trunc(to, 0u64.wrapping_sub(m))	trunc(to, m)
+префиксы float и double перепутаны	float_processor	x64_float.rs	let size = if prefix == 0xf3 { 4u8 } else { 8 };	let size = if prefix == 0xf2 { 4u8 } else { 8 };
+btc сбрасывает бит	float_processor	x64_float.rs	set(size, dst, old ^ lsl(1, bit)), x))\n        },\n    }\n}\n\n} // verus!	set(size, dst, old & !lsl(1, bit)), x))\n        },\n    }\n}\n\n} // verus!
+xorps как andps	float_processor	x64_float.rs	if op == 0x54 { LogicOp::And } else { LogicOp::Xor }	LogicOp::And
+удвоение на два шага показателя	float_processor	float.rs	fn hidden_bit / s_hidden_bit(size: u8) -> u64 { if size == 4 { 0x80_0000 }	fn hidden_bit / s_hidden_bit(size: u8) -> u64 { if size == 4 { 0x100_0000 }
+clt.un на NaN даёт «нет»	float_il	il_float.rs	Rel::LtU => less(size, a, b) || unordered(size, a, b),	Rel::LtU => less(size, a, b),
+bge на NaN даёт «да»	float_il	il_float.rs	Rel::GeS => less(size, b, a) || same(size, a, b),	Rel::GeS => !less(size, a, b),
+перевод в целое не насыщается	float_il	il_float.rs	whole(size, v) > limit { limit } else { whole(size, v) };	false { limit } else { whole(size, v) };
+NaN переводится в наибольшее число	float_il	il_float.rs	if is_nan(size, v) { 0 } else if minus	if false { 0 } else if minus
+conv.r.un со знаком	float_il	il_float.rs	Val::I8(x) => float_exact(size, if unsigned { of_unsigned(size, 8, x) }	Val::I8(x) => float_exact(size, if unsigned { of_signed(size, 8, x) }
+conv.r.un и conv.r4 с двумя округлениями	float_il	il_float.rs	0x76 => if byte(code, n1) == 0x6b {	0x76 => if false {
+float с double складываются как float	float_il	il_float.rs	if float_size(a) == 4 && float_size(b) == 4 { 4 }	if float_size(a) == 4 || float_size(b) == 4 { 4 }
+neg не меняет знак NaN	float_il	il_float.rs	FloatVal::F8(x) => FloatVal::F8(x ^ 0x8000_0000_0000_0000),	FloatVal::F8(x) => FloatVal::F8(if is_nan(8, x) { x } else { x ^ 0x8000_0000_0000_0000 }),
+conv.ovf пропускает бесконечность	float_il	il_float.rs	if huge(size, w) || whole(size, w) > limit { Err	if whole(size, w) > limit { Err
+ckfinite пропускает NaN	float_il	il_float.rs	== top_field(float_size(v)) { Err	== top_field(float_size(v)) && !is_nan(float_size(v), float_bits(v)) { Err

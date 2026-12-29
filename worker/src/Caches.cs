@@ -82,8 +82,9 @@ internal sealed class FileHashes
 
     /// <param name="MayInclude">В тексте есть <c>&lt;include</c>. Элемент ли это документации, решает <see cref="IncludedFiles"/>.</param>
     /// <param name="MayNameFiles">В тексте есть директива <c>#line</c>. Файл, который она называет, компилятор может вложить в PDB.</param>
+    /// <param name="MayNameKey">В тексте есть <c>AssemblyKeyFile</c>. Файл ключа, который называет этот атрибут, компилятор читает сам.</param>
     /// <param name="Changed">Время изменения до чтения, см. <see cref="Engine.FileState"/>.</param>
-    public readonly record struct FileContent(string Hash, bool MayInclude, bool MayNameFiles, long Changed);
+    public readonly record struct FileContent(string Hash, bool MayInclude, bool MayNameFiles, bool MayNameKey, long Changed);
 
     public FileContent Get(string path)
     {
@@ -99,13 +100,17 @@ internal sealed class FileHashes
         var isWide = isCode && bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
         var content = new FileContent(
             Convert.ToHexStringLower(SHA256.HashData(bytes)), isWide || isCode && bytes.AsSpan().IndexOf("<include"u8) >= 0,
-            isWide || isCode && HasLineDirective(bytes), stamp.Changed);
+            isWide || isCode && HasLineDirective(bytes),
+            isWide ? Decode(bytes).Contains("AssemblyKeyFile", StringComparison.Ordinal) : isCode && bytes.AsSpan().IndexOf("AssemblyKeyFile"u8) >= 0, stamp.Changed);
 
         // Файл, записанный только что, может измениться ещё раз с той же меткой времени, такой хеш не запоминается.
         if (bytes.Length == stamp.Length && Engine.FileState.Now - stamp.Changed > 1_000_000_000)
             _known[path] = (stamp, content);
         return content;
     }
+
+    /// <summary>Текст в той кодировке, которую называет метка порядка байтов. Без неё это UTF-8.</summary>
+    private static string Decode(byte[] bytes) => new StreamReader(new MemoryStream(bytes)).ReadToEnd();
 
     private static bool HasLineDirective(ReadOnlySpan<byte> bytes)
     {
@@ -141,11 +146,15 @@ internal sealed class FileHashes
 
     /// <summary>Назвал ли автор в файле папку этого worktree или то, что лежит за её пределами.</summary>
     /// <param name="hash">Хеш самого файла.</param>
+    /// <exception cref="IOException">Файл не читается или уже не тот, чей хеш передан.</exception>
     public bool NamesRoot(string path, string hash, string root)
     {
         if (_naming.TryGetValue((path, root), out var known) && known.Hash == hash)
             return known.Names;
-        var text = File.ReadAllText(path);
+        var bytes = File.ReadAllBytes(path);
+        if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
+            throw new IOException($"{path} изменился во время чтения");
+        var text = Decode(bytes);
         var names = text.Contains(root, StringComparison.Ordinal) || PlaceFinder.LeavesRoot(text, path, root);
         _naming[(path, root)] = (hash, names);
         return names;

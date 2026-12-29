@@ -2,7 +2,7 @@
 // Все доказательства из verified/ и тесты к ним: mise run verified
 //   --only имя      один раздел: reuse, regalloc, translation
 //   --mutants       ещё и внести в доказанный код ошибки из mutants.tsv: проверка обязана отвергнуть каждую
-//   --against       ещё и сверить работающий QuickEdit.cs с доказанной моделью и сборкой с нуля: [--cases 1000] [--steps 12] [--seed 1]
+//   --against       ещё и сверить работающие QuickEdit.cs и ResultCache.cs с доказанной моделью и работой с нуля: [--cases 1000] [--steps 12] [--seed 1]
 // Verus берётся из mise, из PATH или по пути в переменной VERUS.
 #:include ../scripts/lib/Probe.cs
 #:include ../scripts/lib/Options.cs
@@ -131,5 +131,18 @@ return Host.Script(() =>
                 throw new Refusal($"сверка не нашла нарочную ошибку переноса: {name}");
         }
         Console.WriteLine($"нарочные ошибки переноса между worktree найдены: {planted.Length}");
+
+        // Готовые ответы: настоящий ResultCache.cs и модель из answers.rs.
+        program = Host.At("artifacts/verified/answers");
+        Probe.Run("dotnet", ["build", .. Host.Frugal, "-nologo", "-v", "q", "-c", "Release", Path.Combine(home, "reuse/against-answers"), "-o", program]).Require();
+        run = [Path.Combine(program, "against-answers.dll"), "--library", library, "--steps", options["--steps"] ?? "12"];
+        Console.WriteLine(Probe.Run("dotnet", [.. run, "--cases", options["--cases"] ?? "300", "--seed", options["--seed"] ?? "1", "--show"]).Require().TrimEnd());
+        string[] faults = ["times", "second", "additional", "stale", "root"];
+        foreach (var fault in faults)
+        {
+            if (Probe.Run("dotnet", [.. run, "--cases", fault == "root" ? "100" : "30", "--fault", fault]).Code != 1)
+                throw new Refusal($"сверка готовых ответов не нашла нарочную ошибку {fault}");
+        }
+        Console.WriteLine($"нарочные ошибки в порядке ключей найдены: {string.Join(", ", faults)}");
     }
 });

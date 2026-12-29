@@ -1,0 +1,51 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-29T13:32Z",
+      "command": "mise run verified:share -- --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "direct/build": "2a384ba492618a594ec1c27c55ce5b0e6daf4985",
+        "direct/lib": "502eb7528776690cc82c353f8873253680f860d8",
+        "direct/patches": "89ccbcf7f6b3566da13fa75560186eb7bc11fbc5",
+        "direct/compiler": "d9fc14e644e228fab79a0bcc43efb72b523539a6",
+        "direct/tests/programs": "b2164c07359e5144d889dea2c38de2e0be1c9668",
+        "direct/tests/template": "7bbd78f53a3c1073e80850b1bd4dcbd1d59f691e",
+        "verified/translation/src": "b5a2be5dd30041b7747fb4f1b60af2ea1d73f59f"
+      },
+      "sources": {},
+      "program": {
+        "direct/lib/Direct.cs": "12ea5ca8ed20c5c28774845651603bf81b905449",
+        "direct/lib/Proof.cs": "482b1581384db0101974d2925a4e20e5c520b0d9",
+        "direct/tests/lib/Cage.cs": "fda5b6fc25fad300b4be0f11d7bb372fb04218d6",
+        "direct/tests/lib/Compare.cs": "aac875bbba345bab528f08fb03b755d6403bb655",
+        "direct/tests/lib/Compile.cs": "4b0de5db6c58de856af42516dbf9d566ca1815b0",
+        "direct/tests/lib/Programs.cs": "4fcb6c4b7b6463c1a7bbbe9c7f7204023aa17f1d",
+        "direct/tests/lib/Project.cs": "40c46dc7d467f66e2e7afd32ba80293bee6d6a59",
+        "direct/tests/lib/Run.cs": "ab21d4b91d993369a65d381ea96b7d01f7a84c39",
+        "direct/tests/lib/Store.cs": "c75f4878324d2e73de8c356bb98804031f2205f2",
+        "direct/tests/lib/Suite.cs": "2455e1425dd1c9376bb657031a507896ae481969",
+        "direct/tests/lib/Toolchain.cs": "c57437d27a94a00a3a7734400999f0673b712b1e",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a",
+        "verified/translation/share/share.cs": "959d1261bf547381a646008f82bc9c95379e8ba9"
+      },
+      "sdk": "11.0.100",
+      "ilc": "11.0.0",
+      "programs": "hello console collections json numerics strings spans generics crypto opensource"
+    }
+  ],
+  "files": {
+    "share.tsv": "219e8ef03b4befc53068b3a67bf1699630c05eba03694b9a5a08c38cf4be9e15",
+    "reasons.tsv": "9a48b0311873dcda7b484354684edfe7e62ece04d3623efdc7d0c0852fbe0828",
+    "steps.tsv": "d323ce3f7c8f6ae866252855e93689e2fa93358d53e336c8d657725d0074877c",
+    "order.tsv": "e47dff8e9721d20fa8baff1304d5bd888be32cca61408748f1e90a87e0bf728b",
+    "sets.tsv": "7da9f88ddd913b55ba09f6ba7414be4099352408b71a0fc225b887eb16af7b89"
+  }
+}

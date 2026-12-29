@@ -1,3 +1,9 @@
 # Всё, что Verus принимает на веру внутри verified/*/src: файл, код в строке, причина. Проверяет verified/check.cs. Пусто — значит ничего.
 reuse/src/ffi.rs	Ghost::assume_new()	Грань с C#: Verus её не проверяет. Призрачные значения пусты во время работы; условия вызова проверяет сама грань.
 reuse/src/worktree_ffi.rs	Ghost::assume_new()	Грань с C#: Verus её не проверяет. Призрачного диска во время работы нет; условия `settle` выполняет сверка в reuse/against.
+translation/src/float.rs	#[verifier::external_body] pub fn computed(	Код вместо неизвестной функции: операция Rust над float и double. Нужна только исполнителям и тестам, доказательства знают о ней лишь допущения ниже.
+translation/src/float.rs	pub axiom fn commutes(	Сумма и произведение дробных чисел не зависят от порядка операндов. Сверяет с процессором tests/float_processor.rs.
+translation/src/float.rs	pub axiom fn doubles(	Нормальное число, сложенное с собой, растёт на единицу показателя. Проверено там же, для float на всех числах.
+translation/src/float.rs	pub axiom fn subtracts_exactly(	Из числа от 2^63 до 2^64 число 2^63 вычитается точно. Проверено там же, для float на всех числах.
+translation/src/float.rs	pub axiom fn stays_large(	Из числа от 2^64 после вычитания 2^63 остаётся не меньше 2^63. Проверено там же, для float на всех числах.
+reuse/src/answers_ffi.rs	external_body	Грань с C# для сверки (against-answers): ключи и ответ записаны заранее, договор Machine выполняет сама сверка.

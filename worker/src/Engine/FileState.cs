@@ -37,6 +37,19 @@ internal readonly record struct FileState(bool IsDirectory, long Length, long Wr
         return new FileState(info is DirectoryInfo, info is FileInfo file ? file.Length : 0, ticks, ticks, 0);
     }
 
+    /// <summary>
+    /// То же время для файла, которого нет: время ближайшей папки над ним. Файл, который появился и исчез, иначе не оставил бы следа.
+    /// </summary>
+    public static long ChangedAround(string path)
+    {
+        for (var folder = Path.GetDirectoryName(path); folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (Of(folder) is { } state)
+                return state.Changed;
+        }
+        return 0;
+    }
+
     public static long Now => (DateTime.UtcNow.Ticks - DateTime.UnixEpoch.Ticks) * 100;
 
     /// <summary>Часы файловой системы идут шагами: файл, изменённый в том же шаге ещё раз, выглядит прежним.</summary>

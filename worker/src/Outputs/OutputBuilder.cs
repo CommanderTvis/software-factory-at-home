@@ -29,7 +29,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
     {
         if (request.Target.Length == 0 || response.ExitCode != 0 || response.Error is not null)
             return response;
-        string[] args = [.. ProjectPlans.WithoutShadowed(CompilerHost.ExpandResponseFiles(request.Args, request.Cwd), request.Root)];
+        string[] args = [.. ProjectPlans.WithoutShadowed(CompilerHost.ExpandResponseFiles(request.Args, request.Cwd), request.Root, request.Cwd)];
         if (host.OutputsOf(request with { Args = args }) is { } outputs)
             _emitted[outputs[0]] = new Emitted(args, request.Cwd, outputs, [.. outputs.Select(path => hashes.Get(path).Hash)], Diagnostics(response));
         return response;

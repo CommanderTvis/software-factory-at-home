@@ -22,6 +22,9 @@ pub enum Verdict {
     Refused(String),
     /// Прогон нашёл вход, на котором ответы разные.
     Wrong(String),
+    /// Ответ верен, только если вызывающий расширил короткие аргументы до 32 битов, а по правилу RyuJIT он не обязан.
+    /// Это показали прогоны, а не доказательство.
+    Extended,
     /// Доказать не удалось, но и вход с разными ответами не найден.
     Unproven(String),
 }
@@ -32,7 +35,6 @@ pub fn show(t: &Term) -> String {
     match t {
         Term::C(c) => if *c > 0xffff { format!("{c:#x}") } else { c.to_string() },
         Term::V(v) if *v >= ENTRY => format!("entry{}", v - ENTRY),
-        Term::V(v) if *v >= HIGH => format!("high{}", v - HIGH),
         Term::V(v) => format!("v{v}"),
         Term::Sum(k, a, r) => {
             let a = if *k == 1 { show(a) } else { format!("{}*{}", *k as i64, show(a)) };
@@ -84,6 +86,12 @@ fn mc_walk(code: &Code) -> Result<BTreeMap<u64, Decoded>, String> {
 
 // ---------- Прогоны ----------
 
+fn constants(m: &Method) -> Vec<i64> {
+    // Число с нулевой младшей половиной отличает 64-битную проверку от 32-битной.
+    let half = m.args.iter().any(|ty| matches!(ty, Ty::I8 | Ty::N)).then_some(0x1_0000_0000);
+    il_walk(m).map_or(vec![], |il| il.values().filter_map(|d| match d.ins { Il::Const(Val::I4(v)) => Some(v as i32 as i64), Il::Const(Val::I8(v)) => Some(v as i64), _ => None }).chain(half).collect())
+}
+
 #[derive(Clone)]
 struct IlSeen { args: Vec<Val>, locals: Vec<Val>, stack: Vec<Val> }
 
@@ -93,7 +101,8 @@ struct McSeen { regs: Vec<u64>, frame: Vec<Word>, entry: Vec<u64> }
 /// Один вход: где и с чем побывали обе стороны.
 struct Run { il: BTreeMap<u64, Vec<IlSeen>>, mc: BTreeMap<u64, Vec<McSeen>> }
 
-pub struct Random(pub u64);
+/// Второе поле — константы метода: на них и рядом с ними ответы меняются.
+pub struct Random(pub u64, pub Vec<i64>);
 impl Random {
     pub fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -104,6 +113,7 @@ impl Random {
     fn input(&mut self, small: bool) -> i64 {
         const EDGES: [i64; 22] = [0, 1, -1, 2, -2, 3, 5, 7, 10, 31, 32, 63, 64, 127, 128, 255, 256, 0x7fff_ffff, -0x8000_0000, 0xffff_ffff, i64::MAX, i64::MIN];
         match self.next() % 4 {
+            _ if !self.1.is_empty() && self.next() % 3 == 0 => { let k = self.next() as usize % self.1.len(); self.1[k].wrapping_add((self.next() % 3) as i64 - 1) },
             _ if small => (self.next() % 40) as i64 - 4,
             0 => self.next() as i64,
             1 => self.next() as i32 as i64,
@@ -115,7 +125,7 @@ impl Random {
 
 enum Finish { Same, Differs(String), Unknown }
 
-fn trace(m: &Method, code: &Code, il_at: &BTreeSet<u64>, mc_at: &BTreeSet<u64>, random: &mut Random, small: bool) -> (Run, Finish) {
+fn trace(m: &Method, code: &Code, il_at: &BTreeSet<u64>, mc_at: &BTreeSet<u64>, random: &mut Random, small: bool, extended: bool) -> (Run, Finish) {
     let mut run = Run { il: BTreeMap::new(), mc: BTreeMap::new() };
     let inputs: Vec<i64> = m.args.iter().map(|_| random.input(small)).collect();
     let args: Vec<Val> = m.args.iter().zip(&inputs).map(|(ty, v)| narrow_x(*ty, crate::text::value(*ty, *v)).unwrap()).collect();
@@ -128,10 +138,10 @@ fn trace(m: &Method, code: &Code, il_at: &BTreeSet<u64>, mc_at: &BTreeSet<u64>, 
     let Some(outcome) = outcome else { return (run, Finish::Unknown) };
     let mut regs: [u64; 16] = std::array::from_fn(|_| random.next());
     regs[RSP as usize] = TOP_AT;
-    // Биты выше переданного — мусор.
+    // Биты выше объявленного типа — мусор. extended — короткие аргументы расширены до 32 битов.
     for (i, v) in args.iter().enumerate() {
         let r = [7, 6, 2, 1, 8, 9][i];
-        let size = match m.args[i] { Ty::I1 | Ty::U1 | Ty::I2 | Ty::U2 if m.extended => 4, Ty::I1 | Ty::U1 => 1, Ty::I2 | Ty::U2 => 2, Ty::I4 => 4, Ty::I8 => 8 };
+        let size = match m.args[i] { Ty::I1 | Ty::U1 | Ty::I2 | Ty::U2 if extended => 4, Ty::I1 | Ty::U1 => 1, Ty::I2 | Ty::U2 => 2, Ty::I4 => 4, Ty::I8 | Ty::N => 8 };
         regs[r] = put_low(size, regs[r], word_of_x(*v));
     }
     let entry = regs.to_vec();
@@ -389,11 +399,12 @@ pub fn judge(m: &Method, code: &Code, seed: u64) -> Verdict {
         for d in mc.values() { match d.ins { Ins::Jmp { to } => { targets.insert(to); }, Ins::Jcc { to, .. } => { targets.insert(to); targets.insert(d.next); }, _ => {} } }
     }
     let places: BTreeSet<u64> = if heads.is_empty() { BTreeSet::new() } else { mc.keys().copied().collect() };
-    let mut random = Random(seed);
+    let short = m.args.iter().any(|ty| !matches!(ty, Ty::I4 | Ty::I8 | Ty::N));
+    let mut random = Random(seed, constants(m));
     let mut runs = vec![];
     for k in 0..if heads.is_empty() { 60 } else { 120 } {
-        let (run, end) = trace(m, code, &heads, &places, &mut random, k % 3 != 0);
-        match end { Finish::Differs(why) => return Verdict::Wrong(why), Finish::Same => runs.push(run), Finish::Unknown => {} }
+        let (run, end) = trace(m, code, &heads, &places, &mut random, k % 3 != 0, false);
+        match end { Finish::Differs(why) => return if short && answers(m, code, 99, 1000, true) { Verdict::Extended } else { Verdict::Wrong(why) }, Finish::Same => runs.push(run), Finish::Unknown => {} }
     }
     // Места процессора, где он бывает столько же раз, сколько IL в начале цикла.
     let mut options: Vec<Vec<Guess>> = vec![];
@@ -441,8 +452,10 @@ pub fn has_loop(m: &Method) -> bool {
 }
 
 /// Отвечает ли код как IL на count случайных входах. Для тестов: прогоны, а не доказательство.
-pub fn agrees(m: &Method, code: &Code, seed: u64, count: usize) -> bool {
-    let mut random = Random(seed);
+pub fn agrees(m: &Method, code: &Code, seed: u64, count: usize) -> bool { answers(m, code, seed, count, false) }
+
+fn answers(m: &Method, code: &Code, seed: u64, count: usize, extended: bool) -> bool {
+    let mut random = Random(seed, constants(m));
     let none = BTreeSet::new();
-    (0..count).all(|k| !matches!(trace(m, code, &none, &none, &mut random, k % 3 == 0).1, Finish::Differs(_)))
+    (0..count).all(|k| !matches!(trace(m, code, &none, &none, &mut random, k % 3 == 0, extended).1, Finish::Differs(_)))
 }

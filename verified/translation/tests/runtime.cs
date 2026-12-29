@@ -43,6 +43,25 @@ foreach (var wide in (bool[])[false, true])
     foreach (var op in (byte[])[0x67, 0x68, 0x69, 0x6a, 0x6d, 0x6e, 0xd1, 0xd2, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba])
         Single(new Method([ty], [], true, op is 0x6a or 0x6e or 0x85 or 0x89 or 0xb9 or 0xba ? Ty.I8 : Ty.I4, [0x02, op, 0x2a]));
 }
+// native int: все преобразования в него, а рядом с int32 — операции, которые это допускают.
+foreach (var ty in (Ty[])[Ty.I4, Ty.I8, Ty.N])
+{
+    foreach (var op in (byte[])[0xd3, 0xe0, 0xd4, 0xd5, 0x8a, 0x8b])
+        Single(new Method([ty], [], true, Ty.N, [0x02, op, 0x2a]));
+    if (ty != Ty.I8)
+        Single(new Method([ty], [Ty.N], true, Ty.N, [0x02, 0x0a, 0x06, 0x2a]));
+}
+foreach (var types in (Ty[][])[[Ty.N, Ty.N], [Ty.N, Ty.I4], [Ty.I4, Ty.N]])
+{
+    foreach (var op in (byte[])[0x58, 0x59, 0x5a, 0x5b, 0x5d, 0x5f, 0x60, 0x61, 0xd6, 0xd8, 0xda])
+        Pairs(new Method(types, [], true, Ty.N, [0x02, 0x03, op, 0x2a]));
+    foreach (var op in (byte[])[1, 2, 4])
+        Pairs(new Method(types, [], true, Ty.I4, [0x02, 0x03, 0xfe, op, 0x2a]));
+    for (byte op = 0x2e; op <= 0x32; op++)
+        Pairs(new Method(types, [], true, Ty.I4, [0x02, 0x03, op, 2, 0x16, 0x2a, 0x17, 0x2a]));
+}
+Single(new Method([Ty.I4], [], true, Ty.I4, [0x14, 0x2c, 2, 0x16, 0x2a, 0x17, 0x2a]));
+Single(new Method([Ty.I4], [], true, Ty.I4, [0x14, 0x14, 0xfe, 1, 0x2a]));
 foreach (var narrow in (Ty[])[Ty.I1, Ty.U1, Ty.I2, Ty.U2])
 {
     Single(new Method([Ty.I4], [narrow], true, Ty.I4, [0x02, 0x0a, 0x06, 0x2a]));
@@ -71,9 +90,9 @@ long Value(Ty ty) => Cut(ty, random.Next(4) switch
 
 static long Cut(Ty ty, long v) => ty switch { Ty.I1 => (sbyte)v, Ty.U1 => (byte)v, Ty.I2 => (short)v, Ty.U2 => (ushort)v, Ty.I4 => (int)v, _ => v };
 
-static Type Clr(Ty ty) => ty switch { Ty.I1 => typeof(sbyte), Ty.U1 => typeof(byte), Ty.I2 => typeof(short), Ty.U2 => typeof(ushort), Ty.I4 => typeof(int), _ => typeof(long) };
+static Type Clr(Ty ty) => ty switch { Ty.I1 => typeof(sbyte), Ty.U1 => typeof(byte), Ty.I2 => typeof(short), Ty.U2 => typeof(ushort), Ty.I4 => typeof(int), Ty.N => typeof(nint), _ => typeof(long) };
 
-static object Box(Ty ty, long v) => ty switch { Ty.I1 => (object)(sbyte)v, Ty.U1 => (byte)v, Ty.I2 => (short)v, Ty.U2 => (ushort)v, Ty.I4 => (int)v, _ => v };
+static object Box(Ty ty, long v) => ty switch { Ty.I1 => (object)(sbyte)v, Ty.U1 => (byte)v, Ty.I2 => (short)v, Ty.U2 => (ushort)v, Ty.I4 => (int)v, Ty.N => (nint)v, _ => v };
 
 void Run(Method m, long[][] inputs)
 {
@@ -93,7 +112,7 @@ void Run(Method m, long[][] inputs)
         try
         {
             var value = dynamic.Invoke(null, [.. m.Args.Zip(input, Box)])!;
-            answer = Convert.ToInt64(value).ToString();
+            answer = (value is nint address ? address : Convert.ToInt64(value)).ToString();
         }
         catch (System.Reflection.TargetInvocationException e) when (e.InnerException is DivideByZeroException)
         {
@@ -108,7 +127,7 @@ void Run(Method m, long[][] inputs)
     file.WriteLine(line);
 }
 
-internal enum Ty { I1, U1, I2, U2, I4, I8 }
+internal enum Ty { I1, U1, I2, U2, I4, I8, N }
 
 internal sealed record Method(Ty[] Args, Ty[] Locals, bool Zeroed, Ty Ret, byte[] Code);
 
@@ -119,7 +138,7 @@ internal sealed class Generator(Random random, long[] edges)
     private Ty[] _args = [], _locals = [];
     private int _counters;
 
-    private static bool Wide(Ty ty) => ty == Ty.I8;
+    private static bool Wide(Ty ty) => ty is Ty.I8 or Ty.N;
 
     public Method Make()
     {
@@ -298,15 +317,25 @@ internal sealed class Generator(Random random, long[] edges)
             case 6:
             {
                 Expression(random.Next(2) == 0, depth - 1);
-                byte[] to = wide ? [0x6a, 0x6e] : [0x67, 0x68, 0x69, 0x6d, 0xd1, 0xd2];
+                byte[] to = wide ? [0x6a, 0x6e, 0xd3, 0xe0] : [0x67, 0x68, 0x69, 0x6d, 0xd1, 0xd2];
                 _code.Add(to[random.Next(to.Length)]);
                 return;
             }
             case 7 when random.Next(3) == 0:
             {
                 Expression(random.Next(2) == 0, depth - 1);
-                byte[] to = wide ? [0x85, 0x89, 0xb9, 0xba] : [0x82, 0x83, 0x84, 0x86, 0x87, 0x88, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8];
+                byte[] to = wide ? [0x85, 0x89, 0xb9, 0xba, 0xd4, 0xd5, 0x8a, 0x8b] : [0x82, 0x83, 0x84, 0x86, 0x87, 0x88, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8];
                 _code.Add(to[random.Next(to.Length)]);
+                return;
+            }
+            case 9 when wide && random.Next(2) == 0:
+            {
+                // int32 рядом со словом размера адреса
+                var first = random.Next(2) == 0;
+                Expression(first, depth - 1);
+                Expression(!first, depth - 1);
+                byte[] mixed = [0x58, 0x59, 0x5a, 0x5f, 0x60, 0x61, 0xd6];
+                _code.Add(mixed[random.Next(mixed.Length)]);
                 return;
             }
             case 8:

@@ -488,7 +488,8 @@ pub fn val_x(size: u8, w: u64) -> (r: Val) ensures r == val(size, w) { if size =
 
 pub fn narrow_x(ty: Ty, v: Val) -> (r: Option<Val>) ensures r == narrow(ty, v) {
     match (ty, v) {
-        (Ty::I8, Val::I8(_)) | (Ty::I4, Val::I4(_)) => Some(v),
+        (Ty::I8, Val::I8(_)) | (Ty::N, Val::I8(_)) | (Ty::I4, Val::I4(_)) => Some(v),
+        (Ty::N, Val::I4(x)) => Some(Val::I8(sext(4, x as u64))),
         (Ty::I1, Val::I4(x)) => Some(val_x(4, sext(1, x as u64))),
         (Ty::U1, Val::I4(x)) => Some(val_x(4, trunc(1, x as u64))),
         (Ty::I2, Val::I4(x)) => Some(val_x(4, sext(2, x as u64))),
@@ -596,9 +597,10 @@ impl IlX {
         if k < self.stack.len() { Some(self.stack[self.stack.len() - 1 - k]) } else { None }
     }
 
-    fn pair(&self) -> (r: Option<(u8, u64, u64)>) ensures r == pair(self.spec()) {
+    fn pair(&self, mix: bool) -> (r: Option<(u8, u64, u64)>) ensures r == pair(self.spec(), mix) {
         match (self.top(1), self.top(0)) {
-            (Some(a), Some(b)) => if size_of_x(a) == size_of_x(b) { Some((size_of_x(a), word_of_x(a), word_of_x(b))) } else { None },
+            (Some(a), Some(b)) => if size_of_x(a) == size_of_x(b) { Some((size_of_x(a), word_of_x(a), word_of_x(b))) }
+                else if mix { Some((8, sext(size_of_x(a), word_of_x(a)), sext(size_of_x(b), word_of_x(b)))) } else { None },
             _ => None,
         }
     }
@@ -676,15 +678,15 @@ pub fn il_execute_x(m: &Method, s: IlX, ins: Il) -> (r: IlStepX)
             Some(v) => { let t = s.cut(1); IlStepX::Next(if (word_of_x(v) != 0) == on { t.at(to) } else { t }) },
             None => IlStepX::Stuck,
         },
-        Il::BrCmp { rel, to } => match s.pair() {
+        Il::BrCmp { rel, to } => match s.pair(mixes_rel(rel)) {
             Some((size, a, b)) => { let t = s.cut(2); IlStepX::Next(if rel_holds_x(rel, size, a, b) { t.at(to) } else { t }) },
             None => IlStepX::Stuck,
         },
-        Il::Cmp(rel) => match s.pair() {
+        Il::Cmp(rel) => match s.pair(mixes_rel(rel)) {
             Some((size, a, b)) => IlStepX::Next(s.put(2, Val::I4(if rel_holds_x(rel, size, a, b) { 1 } else { 0 }))),
             None => IlStepX::Stuck,
         },
-        Il::Bin(op) => match s.pair() {
+        Il::Bin(op) => match s.pair(mixes(op)) {
             Some((size, a, b)) => match binary_x(op, size, a, b) {
                 Ok(r) => IlStepX::Next(s.put(2, val_x(size, r))),
                 Err(e) => IlStepX::Done(Outcome::Throw(e)),

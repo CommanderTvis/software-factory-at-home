@@ -209,7 +209,7 @@ impl Answers {
         Answers { entries: Vec::new() }
     }
 
-    fn find(&self, question: u64, files: &Vec<(u32, u64)>) -> (found: Option<usize>)
+    pub fn find(&self, question: u64, files: &Vec<(u32, u64)>) -> (found: Option<usize>)
         ensures
             found matches Some(i) ==> i < self.entries.len() && self.entries[i as int].question == question && self.entries[i as int].files@ == files@,
     {

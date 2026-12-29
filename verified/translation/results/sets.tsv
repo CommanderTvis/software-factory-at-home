@@ -1,0 +1,41 @@
+methods	features
+1478	none
+1231	fields
+879	direct call, fields, intrinsic or removed call
+698	fields, indirect call
+665	fields, indirect call, structs
+496	direct call
+427	direct call, fields, inlined call
+418	allocation, fields, inlined call, string literals, throw
+405	allocation, direct call, fields, inlined call, static fields, thread statics, write barrier
+350	fields, inlined call
+342	constants in memory, function pointers, switch
+339	allocation, fields, inlined call, string literals, throw, write barrier
+332	fields, virtual call
+287	direct call, fields
+261	constants in memory, fields, indirect access, intrinsic or removed call, switch
+252	address of a local, direct call, fields, inlined call, structs
+191	allocation, direct call, fields, inlined call, string literals, throw, write barrier
+191	allocation, fields, inlined call, write barrier
+178	constants in memory, fields, indirect access, intrinsic or removed call, structs, switch
+178	virtual call
+173	allocation, direct call, fields, inlined call, write barrier
+163	arrays, delegate call, fields, indirect call, inlined call
+163	arrays, delegate call, fields, indirect call, inlined call, structs
+161	fields, structs
+151	constants in memory, fields, hidden generic argument, indirect access, intrinsic or removed call, structs, switch
+149	address of a local, allocation, direct call, fields, indirect access, inlined call, string literals, structs, throw, type tokens
+145	fields, interface call
+143	direct call, fields, inlined call, structs
+127	allocation, array covariance, boxing, casts, delegate call, fields, indirect call, inlined call, write barrier
+127	direct call, inlined call, intrinsic or removed call, virtual call
+126	constants in memory, fields, hidden generic argument, indirect access, intrinsic or removed call, switch
+124	fields, inlined call, structs
+124	inlined call
+123	allocation, boxing, fields, indirect access, inlined call, static fields, structs, write barrier
+123	allocation, delegate creation, direct call, fields, function pointers, string literals
+119	address of a local, allocation, arrays, direct call, fields, indirect access, inlined call, intrinsic or removed call, static base, static fields, string literals, structs, throw, type tokens, write barrier
+119	string literals
+118	address of a local, boxing, direct call, exception handlers, fields, indirect access, inlined call, intrinsic or removed call, native call, static base, structs
+117	allocation, array covariance, boxing, casts, delegate call, fields, indirect call, inlined call, structs, write barrier
+115	address of a local, allocation, boxing, direct call, exception handlers, fields, indirect access, inlined call, intrinsic or removed call, string literals, structs, throw, type tokens, write barrier

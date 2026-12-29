@@ -596,15 +596,12 @@ fn finish_il(m: &Method, code: &Code, cuts: &Vec<Cut>, facts: &Vec<Fact>, il: &S
 
 fn arg_reg_x(i: usize) -> (r: u8) ensures r == arg_reg(i as int), r < 16 { if i == 0 { 7 } else if i == 1 { 6 } else if i == 2 { 2 } else if i == 3 { 1 } else if i == 4 { 8 } else { 9 } }
 
-/// Старшие половины регистров на входе: в них у расширенных аргументов может лежать что угодно.
-pub const HIGH: u32 = 0xffff_fe00;
-
 /// Значения переменных на входе: только регистры.
-pub open spec fn first_env(start: Cpu) -> Env { |v: u32| if ENTRY <= v < ENTRY + 16 { start.reg((v - ENTRY) as u8) } else if HIGH <= v < HIGH + 16 { lsr(start.reg((v - HIGH) as u8), 32) } else { 0 } }
+pub open spec fn first_env(start: Cpu) -> Env { |v: u32| if ENTRY <= v < ENTRY + 16 { start.reg((v - ENTRY) as u8) } else { 0 } }
 
 proof fn lemma_arg(ty: Ty, v: Val, w: u64)
-    requires narrow(ty, v) == Some(v), trunc(bytes_of(ty), w) == trunc(bytes_of(ty), word_of(v)) || trunc(stack_size(ty), w) == trunc(stack_size(ty), word_of(v)),
-    ensures narrow(ty, val(stack_size(ty), w)) == Some(v), trunc(stack_size(ty), w) == trunc(stack_size(ty), word_of(v)) ==> val(stack_size(ty), w) == v,
+    requires narrow(ty, v) == Some(v), trunc(bytes_of(ty), w) == trunc(bytes_of(ty), word_of(v)),
+    ensures narrow(ty, val(stack_size(ty), w)) == Some(v),
 {
     let x = word_of(v);
     let y = trunc(4, w);
@@ -632,7 +629,7 @@ pub fn first_il(m: &Method) -> (r: Option<SymIl>)
         let i = args.len();
         let ty = m.args[i];
         let r = arg_reg_x(i);
-        let raw = SVal { wide: ty == Ty::I8, t: var(ENTRY + r as u32) };
+        let raw = SVal { wide: ty == Ty::I8 || ty == Ty::N, t: var(ENTRY + r as u32) };
         match sym_narrow(ty, &raw) {
             Some(x) => {
                 proof { assert forall|a: Seq<Val>, start: Cpu| #![trigger mc_start(*m, a, start)] args_ok(*m, a) && mc_start(*m, a, start) implies value(x, first_env(start)) == a[i as int] by {
@@ -653,7 +650,7 @@ pub fn first_il(m: &Method) -> (r: Option<SymIl>)
             forall|i: int, env: Env| #![trigger value(locals@[i], env)] 0 <= i < locals.len() ==> value(locals@[i], env) == first_local(*m, usual(), i),
         decreases m.locals.len() - locals.len(),
     {
-        let x = SVal { wide: m.locals[locals.len()] == Ty::I8, t: con(0) };
+        let x = SVal { wide: m.locals[locals.len()] == Ty::I8 || m.locals[locals.len()] == Ty::N, t: con(0) };
         proof {
             assert(0u64 & 0xff == 0 && 0u64 & 0xffff == 0 && 0u64 & 0xffff_ffff == 0 && 0u64 & 0x80 == 0 && 0u64 & 0x8000 == 0) by (bit_vector);
             assert forall|env: Env| #![trigger value(x, env)] value(x, env) == first_local(*m, usual(), locals@.len() as int) by { assert(eval(*x.t, env) == 0); }
@@ -679,48 +676,12 @@ pub fn first_mc(m: &Method) -> (s: SymCpu)
         invariant regs.len() <= 16, forall|i: int| 0 <= i < regs.len() ==> *(#[trigger] regs@[i]) == Term::V((ENTRY + i) as u32),
         decreases 16 - regs.len(),
     { let v = ENTRY + regs.len() as u32; regs.push(var(v)); }
-    let ghost plain = regs@;
-    let mut i = 0;
-    while i < m.args.len() && i < 6
-        invariant
-            i <= 6, i <= m.args.len(), regs.len() == 16,
-            forall|args: Seq<Val>, start: Cpu, r: int| #![trigger mc_start(*m, args, start), regs@[r]] args_ok(*m, args) && mc_start(*m, args, start) && 0 <= r < 16 ==> eval(*regs@[r], first_env(start)) == start.reg(r as u8),
-        decreases 6 - i,
-    {
-        let ty = m.args[i];
-        let r = arg_reg_x(i);
-        if m.extended && !(ty == Ty::I8 || ty == Ty::I4) {
-            // Младшая половина — значение объявленного типа, старшая неизвестна.
-            let raw = SVal { wide: false, t: var(ENTRY + r as u32) };
-            if let Some(x) = sym_narrow(ty, &raw) {
-                let low = word(&x);
-                let up = mk_scale(0x1_0000_0000, &var(HIGH + r as u32));
-                let t = mk_add(&low, &up);
-                proof { assert forall|args: Seq<Val>, start: Cpu| #![trigger mc_start(*m, args, start)] args_ok(*m, args) && mc_start(*m, args, start) implies eval(*t, first_env(start)) == start.reg(r) by {
-                    let env = first_env(start);
-                    let a = args[i as int];
-                    let w = start.reg(r);
-                    assert(narrow(m.args@[i as int], a) == Some(a));
-                    assert(eval(*raw.t, env) == w);
-                    lemma_arg(ty, a, w);
-                    assert(narrow(ty, value(raw, env)) == Some(value(x, env)));
-                    assert(eval(*low, env) == word_of(value(x, env)));
-                    assert(value(raw, env) == a);
-                    lemma_nested(4, 4, w);
-                    assert(w & 0xffff_ffff == word_of(a));
-                    assert(w == add(w & 0xffff_ffff, mul(0x1_0000_0000, w >> 32))) by (bit_vector);
-                } }
-                regs.set(r as usize, t);
-            }
-        }
-        i += 1;
-    }
     let s = SymCpu { pc: 0, regs, flags: SFlags::Unknown, frame: Vec::new() };
     proof { assert forall|args: Seq<Val>, start: Cpu| #![trigger mc_start(*m, args, start)] args_ok(*m, args) && mc_start(*m, args, start) implies rep(s, first_env(start), start) && good(first_env(start)) && entry(first_env(start), start) by {
         reveal(rep);
         let env = first_env(start);
         assert(env(TOP) == start.reg(RSP));
-        assert forall|r: int| 0 <= r < 16 implies #[trigger] start.regs[r] == eval(*s.regs@[r], env) by { assert(start.reg(r as u8) == start.regs[r]); assert(eval(*regs@[r], env) == start.reg(r as u8)); }
+        assert forall|r: int| 0 <= r < 16 implies #[trigger] start.regs[r] == eval(*s.regs@[r], env) by { assert(start.reg(r as u8) == start.regs[r]); assert(*regs@[r] == Term::V((ENTRY + r) as u32)); }
     } }
     s
 }

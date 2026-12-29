@@ -92,6 +92,11 @@ pub fn sym_narrow(ty: Ty, x: &SVal) -> (r: Option<SVal>)
     let w = word(x);
     match ty {
         Ty::I8 => if x.wide { Some(copy(x)) } else { None },
+        Ty::N => if x.wide { Some(copy(x)) } else {
+            let y = SVal { wide: true, t: mk_sext(4, &w) };
+            proof { assert forall|env: Env| #![trigger value(y, env)] #![trigger value(*x, env)] narrow(ty, value(*x, env)) == Some(value(y, env)) by { assert(eval(*w, env) == word_of(value(*x, env))); } }
+            Some(y)
+        },
         _ if x.wide => None,
         Ty::I4 => Some(copy(x)),
         Ty::I1 => Some(int32(mk_sext(1, &w))),
@@ -208,21 +213,30 @@ impl SymIl {
     }
 
     /// Два верхних значения одного типа.
-    fn pair(&self) -> (r: Option<(u8, T, T)>)
+    fn pair(&self, mix: bool) -> (r: Option<(u8, T, T)>)
         ensures match r {
-            Some((size, a, b)) => (size == 4 || size == 8) && self.stack.len() >= 2 && forall|env: Env| #![trigger self.state(env)] pair(self.state(env)) == Some((size, eval(*a, env), eval(*b, env))),
+            Some((size, a, b)) => (size == 4 || size == 8) && self.stack.len() >= 2 && forall|env: Env| #![trigger self.state(env)] pair(self.state(env), mix) == Some((size, eval(*a, env), eval(*b, env))),
             None => true,
         },
     {
         match (self.top(1), self.top(0)) {
             (Some(x), Some(y)) => if x.wide == y.wide {
                 let (a, b) = (word(&x), word(&y));
-                proof { assert forall|env: Env| #![trigger self.state(env)] pair(self.state(env)) == Some((width(x.wide), eval(*a, env), eval(*b, env))) by {
+                proof { assert forall|env: Env| #![trigger self.state(env)] pair(self.state(env), mix) == Some((width(x.wide), eval(*a, env), eval(*b, env))) by {
                     lemma_val(width(x.wide), eval(*x.t, env));
                     lemma_val(width(y.wide), eval(*y.t, env));
                     assert(eval(*a, env) == word_of(value(x, env)) && eval(*b, env) == word_of(value(y, env)));
                 } }
                 Some((width_x(x.wide), a, b))
+            } else if mix {
+                let (a, b) = (word(&x), word(&y));
+                let (c, d) = (mk_sext(width_x(x.wide), &a), mk_sext(width_x(y.wide), &b));
+                proof { assert forall|env: Env| #![trigger self.state(env)] pair(self.state(env), mix) == Some((8u8, eval(*c, env), eval(*d, env))) by {
+                    lemma_val(width(x.wide), eval(*x.t, env));
+                    lemma_val(width(y.wide), eval(*y.t, env));
+                    assert(eval(*a, env) == word_of(value(x, env)) && eval(*b, env) == word_of(value(y, env)));
+                } }
+                Some((8, c, d))
             } else { None },
             _ => None,
         }
@@ -438,7 +452,7 @@ fn sym_branch(m: &Method, facts: &Vec<Fact>, s: &SymIl, next: u64, ins: Il) -> (
             },
             None => IlSym::Fail,
         },
-        Il::BrCmp { rel, to } => match s.pair() {
+        Il::BrCmp { rel, to } => match s.pair(mixes_rel(rel)) {
             Some((size, a, b)) => {
                 let c = sym_rel(rel, size, &a, &b);
                 match decide(facts, &c) {
@@ -452,7 +466,7 @@ fn sym_branch(m: &Method, facts: &Vec<Fact>, s: &SymIl, next: u64, ins: Il) -> (
             },
             None => IlSym::Fail,
         },
-        Il::Cmp(rel) => match s.pair() {
+        Il::Cmp(rel) => match s.pair(mixes_rel(rel)) {
             Some((size, a, b)) => {
                 let c = sym_rel(rel, size, &a, &b);
                 let x = int32(c);
@@ -471,11 +485,11 @@ fn sym_value(m: &Method, facts: &Vec<Fact>, s: &SymIl, next: u64, ins: Il) -> (r
 {
     match ins {
 
-        Il::Bin(op) => match s.pair() {
+        Il::Bin(op) => match s.pair(mixes(op)) {
             Some((size, a, b)) => {
                 let v = sym_binary(facts, op, size, &a, &b);
                 let r = finish(s, next, 2, size == 8, v);
-                proof { assert forall|env: Env| #![trigger s.state(env)] hold(facts@, env) implies il_agrees(r, env, il_execute(*m, usual(), s.state(env).at(next), ins)) by { let _ = eval(*a, env); assert(pair(s.state(env).at(next)) == pair(s.state(env))); } }
+                proof { assert forall|env: Env| #![trigger s.state(env)] hold(facts@, env) implies il_agrees(r, env, il_execute(*m, usual(), s.state(env).at(next), ins)) by { let _ = eval(*a, env); assert(pair(s.state(env).at(next), mixes(op)) == pair(s.state(env), mixes(op))); } }
                 r
             },
             None => IlSym::Fail,

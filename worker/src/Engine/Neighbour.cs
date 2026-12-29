@@ -121,7 +121,10 @@ internal sealed class Neighbour
                 continue;
             var content = File.ReadAllBytes(here);
             Demand(!_move.IsNamed(content), $"{here} names one of the two worktrees or its commit");
-            var piece = PathTests.Find(Encoding.UTF8.GetString(content), _move.From, _move.To);
+            var text = Encoding.UTF8.GetString(content);
+            var beside = path.StartsWith(_prefix, StringComparison.Ordinal) ? PathTests.FindBeside(text, Path.GetDirectoryName(path[_prefix.Length..])!, _move.From, _move.To) : null;
+            Demand(beside is null, $"{here} names {beside}, which is not the same for the two worktrees");
+            var piece = PathTests.Find(text, _move.From, _move.To);
             Demand(piece is null, $"{here} looks for {piece} in a path, and only one of the two worktrees has it");
         }
         foreach (var hash in _record.Hashes)

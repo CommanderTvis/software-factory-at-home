@@ -1,0 +1,12 @@
+program	methods	accepted	with_loops	wrong	not_proven	rely_on_extended_arguments	outside	left_to_ryujit	accepted_percent
+hello	2258	59	0	0	0	1	2198	2	2.61
+console	2477	77	0	0	0	4	2396	9	3.11
+collections	5550	162	0	0	1	1	5386	7	2.92
+json	8818	347	0	0	0	8	8463	78	3.94
+numerics	2939	68	1	0	0	1	2870	5	2.31
+strings	6598	156	0	0	0	8	6434	5	2.36
+spans	2641	72	0	0	0	1	2568	9	2.73
+generics	3889	154	1	0	0	1	3734	7	3.96
+crypto	17669	685	0	0	0	12	16972	1118	3.88
+opensource	24049	956	1	0	0	18	23075	101	3.98
+distinct	41894	1455	1	0	1	22	40416		3.47

@@ -16,3 +16,5 @@ bge и bgt перепутаны	runtime	il.rs	1 => Rel::GeS, 2 => Rel::GtS,	1 =>
 cgt.un со знаком	runtime	il.rs	Il::Cmp(Rel::GtU)	Il::Cmp(Rel::GtS)
 sbyte без знака	runtime	run.rs	(Ty::I1, Val::I4(x)) => Some(val_x(4, sext(1, x as u64))),	(Ty::I1, Val::I4(x)) => Some(val_x(4, trunc(1, x as u64))),
 conv.ovf в порядке conv.ovf.un	runtime	il.rs	num(k >> 1 | (k & 1) << 2)	num(k)
+int32 рядом с native int без знака	runtime	run.rs	Some((8, sext(size_of_x(a), word_of_x(a)), sext(size_of_x(b), word_of_x(b))))	Some((8, word_of_x(a), word_of_x(b)))
+conv.i без знака из int32	runtime	il.rs	else if op == 0xd3 { il(code, Il::Conv(Num::I8)	else if op == 0xd3 { il(code, Il::Conv(Num::U8)

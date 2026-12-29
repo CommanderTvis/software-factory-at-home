@@ -292,18 +292,24 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         Path.Combine(root, ".editorconfig") is var path && File.Exists(path) && AnalyzerConfig.Parse(File.ReadAllText(path), path).IsRoot;
 
     /// <summary>
-    /// Аргументы без отменённых настроек. Они ни на что не влияют, а план или запись сборки с путём к ним не подошли бы самому репозиторию:
-    /// там это его собственный файл.
+    /// Аргументы без отменённых настроек. Они ни на что не влияют, а план, запись сборки или ключ с путём к ним не подошли бы самому репозиторию:
+    /// там это его собственный файл. Настройка остаётся, если под ней, но вне worktree, лежит вход компиляции: над ним её никто не отменил.
     /// </summary>
-    public static List<string> WithoutShadowed(IEnumerable<string> args, string root)
+    /// <param name="cwd">Папка, от которой считаются относительные пути в аргументах.</param>
+    public static List<string> WithoutShadowed(IEnumerable<string> args, string root, string cwd)
     {
         const string Option = "/analyzerconfig:";
         var result = args.ToList();
-        if (IsShadowed(root))
-        {
-            result.RemoveAll(arg => arg.StartsWith(Option, StringComparison.OrdinalIgnoreCase) && arg[Option.Length..].Trim('"') is var path
-                && Path.GetFileName(path) == ".editorconfig" && Path.IsPathRooted(path) && root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
-        }
+        string? FolderOf(string arg) => arg.StartsWith(Option, StringComparison.OrdinalIgnoreCase) && arg[Option.Length..].Trim('"') is var path
+            && Path.GetFileName(path) == ".editorconfig" && Path.IsPathRooted(path) && Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(path)!) + Path.DirectorySeparatorChar is var folder
+            && root.StartsWith(folder, StringComparison.Ordinal) ? folder : null;
+        if (root.Length == 0 || result.TrueForAll(arg => FolderOf(arg) is null) || !IsShadowed(root))
+            return result;
+        var parsed = CSharpCommandLineParser.Default.Parse(result, cwd, sdkDirectory: null);
+        string[] outside = [.. parsed.SourceFiles.Select(file => file.Path).Concat(parsed.AdditionalFiles.Select(file => file.Path))
+            .Append(Path.Combine(parsed.OutputDirectory, "x")).Append(Path.Combine(parsed.GeneratedFilesOutputDirectory ?? parsed.OutputDirectory, "x"))
+            .Select(path => Path.GetFullPath(path, cwd)).Where(path => !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))];
+        result.RemoveAll(arg => FolderOf(arg) is { } folder && !outside.Any(path => path.StartsWith(folder, StringComparison.Ordinal)));
         return result;
     }
 
@@ -434,10 +440,9 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         var args = values["arg"].Select(parts => string.Join('\t', parts)).ToList();
         if (args.Count == 0)
             return null;
-        args = WithoutShadowed(args, root);
-
         var project = values["project"].First()[0];
         var directory = Path.GetDirectoryName(project)!;
+        args = WithoutShadowed(args, root, directory);
         // Ссылку на проект, который ещё не собран, MSBuild из аргументов убирает. Она возвращается: воркер подставит свою сборку.
         var known = args.Where(IsReference).Select(arg => ReferencePath(arg)).ToHashSet(StringComparer.Ordinal);
         var expected = new List<string>();
