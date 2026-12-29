@@ -10,11 +10,48 @@ using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler
 {
+    /// <summary>Список, который заполняют все потоки разметки сразу, каждый в свою часть. Порядок элементов не определён.</summary>
+    internal sealed class MarkedList<T> : IEnumerable<T>
+    {
+        private readonly List<T>[] _parts = new List<T>[ParallelGraph.Threads + 1];
+
+        public void Add(T item) => (_parts[ParallelGraph.Reporter] ??= new()).Add(item);
+
+        public bool Remove(T item)
+        {
+            foreach (List<T> part in _parts)
+            {
+                if (part != null && part.Remove(item))
+                    return true;
+            }
+            return false;
+        }
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            foreach (List<T> part in _parts)
+            {
+                if (part == null)
+                    continue;
+                foreach (T item in part)
+                    yield return item;
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Множество, которое нужно упорядочить до первого чтения.</summary>
+    internal interface IMarkedSet
+    {
+        void Prepare();
+    }
+
     /// <summary>Размеченные сущности в порядке comparer, без повторов. Читать можно из любых потоков.</summary>
-    internal sealed class MarkedSet<T> : IReadOnlyCollection<T> where T : class
+    internal sealed class MarkedSet<T> : IReadOnlyCollection<T>, IMarkedSet where T : class
     {
         private readonly IComparer<T> _comparer;
-        private readonly List<T> _added = new();
+        private readonly MarkedList<T> _added = new();
         private volatile T[] _sorted;
         private volatile HashSet<T> _lookup;
 
@@ -26,8 +63,11 @@ namespace ILCompiler
         public void Add(T item)
         {
             _added.Add(item);
-            _sorted = null;
-            _lookup = null;
+            // Лишняя запись в общее поле гоняла бы его между ядрами.
+            if (_sorted != null)
+                _sorted = null;
+            if (_lookup != null)
+                _lookup = null;
         }
 
         /// <summary>Узел ушёл из графа: так бывает только в постоянном компиляторе после правки.</summary>
@@ -44,6 +84,9 @@ namespace ILCompiler
             if (Graph is { MarkedNodesReported: false })
                 throw new InvalidOperationException($"MarkedSet<{typeof(T).Name}>");
         }
+
+        /// <summary>Строит порядок заранее, пока другие ядра заняты своим.</summary>
+        public void Prepare() => _ = Sorted;
 
         private T[] Sorted
         {

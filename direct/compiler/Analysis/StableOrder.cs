@@ -21,6 +21,13 @@ namespace ILCompiler
         private static readonly bool s_check = Environment.GetEnvironmentVariable("ILC_DIRECT_CHECK") == "1";
         private static readonly string[] s_eager = ["TypeCast", "CachedInterfaceDispatch", "SyncTable", "WaitSubsystem", "TypeLoaderExports"];
 
+        /// <summary>При проверке (ILC_DIRECT_CHECK=1) задерживает поток там, где второй, если ему не запретить, начал бы ту же работу.</summary>
+        public static void Pause()
+        {
+            if (s_check)
+                System.Threading.Thread.Sleep(100);
+        }
+
         public static readonly IComparer<IMethodNode> EagerConstructors = Comparer<IMethodNode>.Create((x, y) =>
         {
             int order = Rank(x).CompareTo(Rank(y));

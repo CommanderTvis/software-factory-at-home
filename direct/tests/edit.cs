@@ -31,12 +31,15 @@ return Host.Script(() =>
     var tools = options["--ilc"] is { } given ? Path.GetFullPath(given) : Direct.Tools;
     // Начинается и кончается исходным текстом: после всех правок итог обязан вернуться.
     var middle = Edits.All[1..^1].Where(edit => edit.Name.Contains(filter, StringComparison.Ordinal));
+    // У каждой части своя папка: части можно запускать одновременно.
+    var folder = "app";
     if (options["--part"] is { } part)
     {
+        folder += "-" + part.Replace('/', '-');
         var numbers = part.Split('/').Select(int.Parse).ToArray();
         middle = middle.Where((_, i) => i % numbers[1] == numbers[0] - 1);
     }
-    var wrong = Check(tools, [Edits.All[0], .. middle, Edits.All[^1]], "app", options.Has("--lines"));
+    var wrong = Check(tools, [Edits.All[0], .. middle, Edits.All[^1]], folder, options.Has("--lines"));
     if (wrong.Count > 0)
         throw new Refusal($"не совпало с чистой сборкой: {string.Join("; ", wrong)}");
     Console.WriteLine("всё совпало с чистой сборкой");

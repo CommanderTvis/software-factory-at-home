@@ -400,9 +400,9 @@ namespace Sfah.Direct
                 Enter(b.Funclet, b.Try);
                 bool empty = Trivial(b);
                 // Адрес возврата не должен совпасть с целью чужого перехода: там живо другое.
-                // И с началом блока, где сначала идут перестановки: места прошлого блока там уже не названы.
+                // И с началом любого блока, где останавливать можно везде: там названо уже другое, а в пустом — то, что при вызове названо не было.
                 int first = b.From >> 2;
-                if (_lastReturn == _a.Position && (b.Preds.Count > 1 || _full && !empty))
+                if (_lastReturn == _a.Position && (b.Preds.Count > 1 || _full))
                 {
                     _trace?.From(_a.Position, Origin.Pad);
                     _a.Nop();

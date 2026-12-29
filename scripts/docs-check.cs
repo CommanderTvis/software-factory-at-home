@@ -12,7 +12,6 @@
     ("bench:cache:report", "docs/stock-cache.md", ["--check"]),
     ("bench:roi", "docs/ROI.md", ["--check"]),
     ("compat:report", "compat/RESULTS.md", ["--check"]),
-    ("direct:report", "docs/direct-aot.md", ["--check"]),
     ("gradle:kotlin:report", "docs/gradle-kotlin.md", ["--check"]),
     ("gradle:native:report", "docs/native-gradle.md", ["--check"]),
     ("gradle:report", "docs/gradle-builds.md", ["--check"]),

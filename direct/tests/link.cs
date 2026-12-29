@@ -57,6 +57,23 @@ return Host.Script(() =>
         }
     }
 
+    // То же при разметке графа и подготовке таблиц на всех ядрах. ILC_DIRECT_CHECK=1 задерживает поток там, где второй начал бы ту же работу.
+    (string, string?)[] parallel = [("SFAH_DIRECT_JIT", "1"), ("ILC_DIRECT_GRAPH", "1"), ("SFAH_DIRECT_LINK_CACHE", cache)];
+    var single = Compile("ordered", arguments, [.. parallel, ("SFAH_DIRECT_THREADS", "1"), ("ILC_DIRECT_GC", "0")]);
+    Check("параллельная разметка, компоновка в один поток", single.Good, single.Text);
+    for (var i = 0; i < 6; i++)
+    {
+        var (check, collections) = (i % 2, i / 2 % 2);
+        var next = Compile($"parallel{i}", arguments, [.. parallel, ("ILC_DIRECT_CHECK", $"{check}"), ("ILC_DIRECT_GC", $"{collections}")]);
+        Check($"те же байты при параллельной разметке, раз {i + 1}", next.Good && File.ReadAllBytes(next.Path).AsSpan().SequenceEqual(File.ReadAllBytes(single.Path)), next.Text);
+    }
+
+    // Память кончилась посреди сборки: компилятор возвращается к обычной сборке мусора, а не падает.
+    var phases = Path.Combine(work, "poor.phases");
+    File.Delete(phases);
+    var poor = Compile("poor", arguments, [.. parallel, ("ILC_DIRECT_GC", "1000"), ("ILC_DIRECT_RESERVE", "1000000"), ("ILC_PHASES", phases)]);
+    Check("те же байты, если свободной памяти не осталось", poor.Good && File.ReadAllText(phases).Contains("gc.gave.up") && File.ReadAllBytes(poor.Path).AsSpan().SequenceEqual(File.ReadAllBytes(single.Path)), poor.Text);
+
     // Чего не умеем, от того отказываемся: код выхода не ноль, программы нет, причина названа.
     foreach (var (name, line, expected) in new[]
     {

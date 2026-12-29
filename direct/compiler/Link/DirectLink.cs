@@ -31,6 +31,7 @@ namespace ILCompiler.DirectLink
 
         private static readonly string s_file = Environment.GetEnvironmentVariable("SFAH_DIRECT_LINK");
         private static Task<(LinkArguments Arguments, FastHash Fingerprint)> s_arguments;
+        private static Task<LinkArguments> s_parsed;
         private static IEnumerable<string> s_exports;
 
         public static bool Enabled => !string.IsNullOrEmpty(s_file);
@@ -44,8 +45,29 @@ namespace ILCompiler.DirectLink
             // Перечисляется после компиляции: часть корней появляется только тогда.
             s_exports = roots == null ? exports : exports.Concat(roots.OfType<UnmanagedEntryPointsRootProvider>().Where(root => !root.Hidden)
                 .SelectMany(root => root.ExportedMethods).Select(method => method.GetUnmanagedCallersOnlyExportName().ToString()));
-            var arguments = new LinkArguments(File.ReadAllLines(s_file), exportsFile);
-            s_arguments = Task.Run(() => (arguments, arguments.Fingerprint()));
+            // Здесь только ждём разбора: сам он идёт с начала работы компилятора.
+            (s_parsed ??= Task.Run(() => new LinkArguments(File.ReadAllLines(s_file), exportsFile))).GetAwaiter().GetResult();
+        }
+
+        /// <summary>Начинает читать библиотеки, пока компилятор разбирает IL.</summary>
+        public static void Start(string exportsFile)
+        {
+            if (!Enabled)
+                return;
+            s_parsed = Task.Run(() => new LinkArguments(File.ReadAllLines(s_file), exportsFile));
+            Task<LinkArguments> parsed = s_parsed;
+            s_arguments = Task.Run(async () =>
+            {
+                LinkArguments arguments = await parsed;
+                return (arguments, arguments.Fingerprint());
+            });
+        }
+
+        /// <summary>Разметка окончена, порядок узлов ещё строится: одинаковые тела, метаданные и порядок таблиц от него не зависят.</summary>
+        public static void Begin(NodeFactory factory)
+        {
+            if (Enabled && ParallelGraph.Enabled && !Resident.Enabled)
+                ManagedPart.Begin(factory);
         }
 
         /// <summary>false, если компоновка нам не поручена и нужен обычный объектный файл.</summary>

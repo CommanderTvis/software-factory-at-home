@@ -44,7 +44,7 @@ namespace ILCompiler.DirectLink
         private readonly LinkTimer _timer;
         private readonly bool _interned;
         private readonly Entry[] _entries;
-        private readonly int _count;
+        private readonly int _count, _typeCount;
         private readonly int _firstUnordered, _firstLate;
         private int _dehydrated = -1;
         private readonly Dictionary<string, ISymbolNode> _aliases = new(StringComparer.Ordinal);
@@ -67,6 +67,19 @@ namespace ILCompiler.DirectLink
         public int ThreadSize { get; private set; }
         public int ThreadAlignment { get; private set; } = 1;
 
+        private static readonly ConditionalWeakTable<NodeFactory, Task> s_metadata = new();
+
+        /// <summary>Работа, которой не нужен порядок узлов.</summary>
+        public static void Begin(NodeFactory factory)
+        {
+            MetadataManager manager = factory.MetadataManager;
+            if (factory.ObjectInterner != ObjectDataInterner.Null)
+                _ = Task.Run(() => factory.ObjectInterner.EnsureMap(factory)).ContinueWith(static task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            s_metadata.Add(factory, Task.Run(() => manager.GetMetadataBlob(factory)));
+            // Порядок таблиц каждый читатель построит и сам, просто позже: ошибка отсюда повторится у него.
+            _ = Task.Run(() => manager.PrepareTables(factory)).ContinueWith(static task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        }
+
         /// <summary>Отбирает узлы, которые попадут в программу, и имена, которые они ждут от собственной части.</summary>
         public ManagedPart(IReadOnlyCollection<DependencyNode> nodes, NodeFactory factory, int parallelism, IObjectDumper dumper, LinkTimer timer)
         {
@@ -79,11 +92,13 @@ namespace ILCompiler.DirectLink
                 KeptContents.Prepare();
             bool dehydrate = factory.MetadataManager.IsDataDehydrated;
             int phase = 0;
-            if (_interned && nodes.FirstOrDefault(node => node is IMethodBodyNode) is ISymbolNode body)
-                factory.ObjectInterner.GetDeduplicatedSymbol(factory, body); // строит таблицу одинаковых тел: дальше её читают два потока
+            if (_interned)
+                factory.ObjectInterner.EnsureMap(factory);
             timer.Mark("одинаковые тела");
             // Метаданные ILC строит при первом обращении и заполняет поля по одному, поэтому до Build к ним никто не обращается.
-            if (parallelism > 1)
+            if (s_metadata.TryGetValue(factory, out Task begun))
+                _metadata = begun;
+            else if (parallelism > 1)
                 _metadata = Task.Run(() => factory.MetadataManager.GetMetadataBlob(factory));
             // Вопросы к узлам только читают граф, а таблицы ILC рассчитаны на многопоточность: спрашиваем на всех ядрах, собираем по порядку.
             DependencyNode[] all = [.. nodes];
@@ -134,6 +149,8 @@ namespace ILCompiler.DirectLink
                     _dehydrated = _count;
                 ref Entry entry = ref _entries[_count++];
                 entry.Node = node;
+                if (node is EETypeNode)
+                    _typeCount++;
                 entry.Section = kinds[index];
                 if (entry.Section == Kind.Thread)
                 {
@@ -209,8 +226,7 @@ namespace ILCompiler.DirectLink
             {
                 _metadata.GetAwaiter().GetResult();
                 _timer.Mark("метаданные");
-                for (int i = 0; i < _firstUnordered; i++)
-                    Fetch(i);
+                FetchOrdered();
                 Types();
             }
             finally
@@ -228,7 +244,7 @@ namespace ILCompiler.DirectLink
             for (int i = 0; i < _count; i++)
                 symbols += i == _dehydrated ? 1 : _entries[i].Data.DefinedSymbols.Length;
             _map = new NodeMap(symbols + 1024);
-            _types = new NodeMap(_entries.Take(_count).Count(entry => entry.Node is EETypeNode));
+            _types = new NodeMap(_typeCount);
             foreach (ExternSymbolNode external in _externalNodes)
                 _map.Add(external, External | (uint)_externalIndex[external.ToString()]);
             if (_dehydrated >= 0)
@@ -249,6 +265,66 @@ namespace ILCompiler.DirectLink
                     dumper.DumpObjectNode(_factory, _entries[i].Node, _entries[i].Data);
             }
             _timer.Mark("раскладка");
+        }
+
+        /// <summary>
+        /// Узлы, которые обязаны идти по порядку: они дописывают общие таблицы внешних ссылок. Таблиц две, и от порядка зависят только записи
+        /// в одну и ту же, поэтому узлы первой и второй идут одновременно. Первым нужны от вторых места вершин native layout,
+        /// а самим таблицам и секциям ячеек вызова - все остальные.
+        /// </summary>
+        private void FetchOrdered()
+        {
+            if (_parallelism == 1 || Resident.Enabled)
+            {
+                for (int i = 0; i < _firstUnordered; i++)
+                    Fetch(i);
+                return;
+            }
+
+            using var layout = new ManualResetEventSlim();
+            Task second = Task.Run(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < _firstUnordered; i++)
+                    {
+                        if (!IsSecond(_entries[i].Node))
+                            continue;
+                        if (_entries[i].Node is not NativeLayoutInfoNode && !layout.IsSet)
+                            throw new LinkRefusal("узлы native layout пришли не по порядку");
+                        Fetch(i);
+                        if (_entries[i].Node is NativeLayoutInfoNode)
+                            layout.Set();
+                    }
+                }
+                finally
+                {
+                    layout.Set();
+                }
+            });
+            try
+            {
+                for (int i = 0; i < _firstUnordered; i++)
+                {
+                    ObjectNode node = _entries[i].Node;
+                    if (IsSecond(node) || IsLast(node))
+                        continue;
+                    if (node.ClassCode > (int)SortableDependencyNode.ObjectNodeOrder.NativeLayoutInfoNode)
+                        layout.Wait();
+                    Fetch(i);
+                }
+            }
+            finally
+            {
+                second.GetAwaiter().GetResult();
+            }
+            for (int i = 0; i < _firstUnordered; i++)
+                if (IsLast(_entries[i].Node))
+                    Fetch(i);
+
+            static bool IsSecond(ObjectNode node) => node is NativeLayoutInfoNode or ExactMethodInstantiationsNode or GenericTypesHashtableNode
+                or GenericMethodsHashtableNode or StaticsInfoHashtableNode or InterfaceDispatchCellInfoSectionNode or GvmDispatchCellInfoSectionNode;
+            static bool IsLast(ObjectNode node) => node is ExternalReferencesTableNode or DispatchCellSectionNode;
         }
 
         private static ulong Key(int node, int offset) => (ulong)(uint)node << 32 | (uint)offset;

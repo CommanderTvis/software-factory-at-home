@@ -1,0 +1,363 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/CommandLineHelpers.cs b/src/runtime/src/coreclr/tools/Common/CommandLineHelpers.cs
+index 58ff170a7e52527186957e70ecc576547a570b31..738fee0ca9f151c239f2366acbd4762d42c54943 100644
+--- a/src/runtime/src/coreclr/tools/Common/CommandLineHelpers.cs
++++ b/src/runtime/src/coreclr/tools/Common/CommandLineHelpers.cs
+@@ -1,6 +1,7 @@
+ // Licensed to the .NET Foundation under one or more agreements.
+ // The .NET Foundation licenses this file to you under the MIT license.
+ 
++using System;
+ using System.Collections.Generic;
+ using System.CommandLine.Help;
+ using System.CommandLine.Invocation;
+@@ -375,29 +376,15 @@ private static void AppendExpandedPaths(Dictionary<string, string> dictionary, s
+             if (directoryName == "")
+                 directoryName = ".";
+ 
+-            if (Directory.Exists(directoryName))
++            // A plain file name does not need the directory to be read: with hundreds of references that is most of the start.
++            if (OperatingSystem.IsLinux() && !searchPattern.Contains('*') && !searchPattern.Contains('?') && File.Exists(pattern))
++            {
++                Append(pattern);
++            }
++            else if (Directory.Exists(directoryName))
+             {
+                 foreach (string fileName in Directory.EnumerateFiles(directoryName, searchPattern))
+-                {
+-                    string fullFileName = Path.GetFullPath(fileName);
+-
+-                    string simpleName = Path.GetFileNameWithoutExtension(fileName);
+-
+-                    if (dictionary.TryGetValue(simpleName, out string otherFullFileName))
+-                    {
+-                        if (strict)
+-                        {
+-                            throw new CommandLineException("Multiple input files matching same simple name " +
+-                                fullFileName + " " + otherFullFileName);
+-                        }
+-                    }
+-                    else
+-                    {
+-                        dictionary.Add(simpleName, fullFileName);
+-                    }
+-
+-                    empty = false;
+-                }
++                    Append(fileName);
+             }
+ 
+             if (empty)
+@@ -411,6 +398,28 @@ private static void AppendExpandedPaths(Dictionary<string, string> dictionary, s
+                     Console.WriteLine("Warning: No files matching " + pattern);
+                 }
+             }
++
++            void Append(string fileName)
++            {
++                string fullFileName = Path.GetFullPath(fileName);
++
++                string simpleName = Path.GetFileNameWithoutExtension(fileName);
++
++                if (dictionary.TryGetValue(simpleName, out string otherFullFileName))
++                {
++                    if (strict)
++                    {
++                        throw new CommandLineException("Multiple input files matching same simple name " +
++                            fullFileName + " " + otherFullFileName);
++                    }
++                }
++                else
++                {
++                    dictionary.Add(simpleName, fullFileName);
++                }
++
++                empty = false;
++            }
+         }
+ 
+         /// <summary>
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+index 515e4520c15ce7416d6c48b3286c3b1d51333321..14a8bb275c1dc0606124accb94b5ba7a77a85c2a 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectDataInterner.cs
+@@ -32,7 +32,8 @@ public interface IObjectDataDeduplicator
+     public sealed class ObjectDataInterner
+     {
+         private readonly IObjectDataDeduplicator[] _deduplicators;
+-        private Dictionary<ISymbolNode, ISymbolNode> _symbolRemapping;
++        private volatile Dictionary<ISymbolNode, ISymbolNode> _symbolRemapping;
++        private readonly object _building = new object();
+ 
+         public static ObjectDataInterner Null { get; } = new ObjectDataInterner() { _symbolRemapping = new() };
+ 
+@@ -41,13 +42,23 @@ public ObjectDataInterner(params IObjectDataDeduplicator[] deduplicators)
+             _deduplicators = deduplicators;
+         }
+ 
+-        private void EnsureMap(NodeFactory factory)
++        internal void EnsureMap(NodeFactory factory)
+         {
+             Debug.Assert(factory.MarkingComplete);
+ 
+             if (_symbolRemapping != null)
+                 return;
+ 
++            // With the direct link the metadata is written while the map is being built.
++            lock (_building)
++            {
++                if (_symbolRemapping == null)
++                    BuildMap(factory);
++            }
++        }
++
++        private void BuildMap(NodeFactory factory)
++        {
+             Dictionary<ISymbolNode, ISymbolNode> previousSymbolRemapping;
+             Dictionary<ISymbolNode, ISymbolNode> symbolRemapping = null;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
+index 6efcf62a56d6b7750e806d66362102ca71a2f99e..c42732b265a8e027370da072172aae916becb42c 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
+@@ -33,7 +33,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
+                 return new ObjectData(Array.Empty<byte>(), Array.Empty<Relocation>(), 1, Array.Empty<ISymbolDefinitionNode>());
+ 
+             var cells = new List<DispatchCellNode>();
+-            foreach (DispatchCellNode node in new SortedSet<DispatchCellNode>(factory.MetadataManager.GetDispatchCells(), new DispatchCellInfoComparer()))
++            foreach (DispatchCellNode node in factory.MetadataManager.GetDispatchCellsByTarget())
+             {
+                 if (!node.TargetMethod.HasInstantiation)
+                     continue;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellInfoSectionNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellInfoSectionNode.cs
+index 189e0422cdd98d6003efcee44a6065d8aad09402..c36421fbfbefe90ab58b1586a8882fc437b1a09f 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellInfoSectionNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellInfoSectionNode.cs
+@@ -33,7 +33,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
+                 return new ObjectData(Array.Empty<byte>(), Array.Empty<Relocation>(), 1, Array.Empty<ISymbolDefinitionNode>());
+ 
+             var cells = new List<DispatchCellNode>();
+-            foreach (DispatchCellNode node in new SortedSet<DispatchCellNode>(factory.MetadataManager.GetDispatchCells(), new DispatchCellInfoComparer()))
++            foreach (DispatchCellNode node in factory.MetadataManager.GetDispatchCellsByTarget())
+             {
+                 if (node.TargetMethod.HasInstantiation)
+                     continue;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+index 7bcf6d311a9efaf524ba203e32d851b52eb44f85..50ce9e26b3b2258b00a735f2abe58b595491288f 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+@@ -59,22 +59,39 @@ public void AddVertexNodeToNativeLayout(NativeLayoutVertexNode vertexNode)
+                 _vertexNodesToWrite.Add(vertexNode);
+         }
+ 
++        // Direct link: tables that need the vertices are built on several threads, the first one that asks writes them for all.
++        private readonly object _saving = new object();
++        private bool _verticesSorted;
++
++        internal void PrepareVertices(NodeFactory factory)
++        {
++            lock (_saving)
++            {
++                if (StableOrder.Enabled && !_verticesSorted && _vertexNodesToWrite != null)
++                    StableOrder.Sort(_vertexNodesToWrite, factory);
++                _verticesSorted = true;
++            }
++        }
++
+         public void SaveNativeLayoutInfoWriter(NodeFactory factory)
+         {
+-            if (_writerSavedBytes != null)
+-                return;
++            lock (_saving)
++            {
++                if (_writerSavedBytes != null)
++                    return;
+ 
+-            if (StableOrder.Enabled)
+-                StableOrder.Sort(_vertexNodesToWrite, factory);
++                PrepareVertices(factory);
++                StableOrder.Pause();
+ 
+-            foreach (var vertexNode in _vertexNodesToWrite)
+-                vertexNode.WriteVertex(factory);
++                foreach (var vertexNode in _vertexNodesToWrite)
++                    vertexNode.WriteVertex(factory);
+ 
+-            _writerSavedBytes = _writer.Save();
++                _writerSavedBytes = _writer.Save();
+ 
+-            // Zero out the native writer and vertex list so that we AV if someone tries to insert after we're done.
+-            _writer = null;
+-            _vertexNodesToWrite = null;
++                // Zero out the native writer and vertex list so that we AV if someone tries to insert after we're done.
++                _writer = null;
++                _vertexNodesToWrite = null;
++            }
+         }
+ 
+         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+index f864e9df5703379131dd55f1e03824154c47b4e7..2b98584dfc3d4a6c934a56d77e81c4b36fef7ba4 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+@@ -62,7 +62,7 @@ public abstract class MetadataManager : ICompilationRootProvider
+         protected readonly ManifestResourceBlockingPolicy _resourceBlockingPolicy;
+         protected readonly DynamicInvokeThunkGenerationPolicy _dynamicInvokeThunkGenerationPolicy;
+ 
+-        private readonly List<DispatchCellNode> _dispatchCells = new List<DispatchCellNode>();
++        private readonly MarkedList<DispatchCellNode> _dispatchCells = new MarkedList<DispatchCellNode>();
+         private readonly MarkedSet<NonGCStaticsNode> _cctorContextsGenerated = new MarkedSet<NonGCStaticsNode>(CompilerComparer.Instance);
+         private readonly MarkedSet<MetadataType> _typesWithGCStaticsGenerated = new MarkedSet<MetadataType>(CompilerComparer.Instance);
+         private readonly MarkedSet<MetadataType> _typesWithNonGCStaticsGenerated = new MarkedSet<MetadataType>(CompilerComparer.Instance);
+@@ -178,6 +178,27 @@ public void AttachToDependencyGraph(DependencyAnalyzerBase<NodeFactory> graph)
+             _usedInterfaces.Graph = graph;
+         }
+ 
++        /// <summary>Direct link: orders everything the tables of the executable are built from, on all cores, while the metadata is being written.</summary>
++        internal void PrepareTables(NodeFactory factory)
++        {
++            IMarkedSet[] sets =
++            [
++                _typesWithEETypesGenerated, _methodsGenerated, _reflectableMethods, _methodBodiesGenerated, _cctorContextsGenerated, _typesWithGCStaticsGenerated,
++                _typesWithNonGCStaticsGenerated, _typesWithThreadStaticsGenerated, _typesWithConstructedEETypesGenerated, _genericDictionariesGenerated,
++                _frozenObjects, _typeGVMEntries, _typesWithDelegateMarshalling, _typesWithStructMarshalling, _typeTemplates, _typesWithGenericStaticBaseInfo,
++                _genericMethodHashtableEntries, _exactMethodHashtableEntries, _usedInterfaces,
++            ];
++            System.Threading.Tasks.Parallel.For(-2, sets.Length, i =>
++            {
++                if (i == -2)
++                    NativeLayoutInfo?.PrepareVertices(factory);
++                else if (i == -1)
++                    GetDispatchCellsByTarget();
++                else
++                    sets[i].Prepare();
++            });
++        }
++
+         internal static ReadyToRunSectionType BlobIdToReadyToRunSection(ReflectionMapBlob blobId)
+         {
+             var result = (ReadyToRunSectionType)((int)blobId + (int)ReadyToRunSectionType.ReadonlyBlobRegionStart);
+@@ -375,7 +396,8 @@ protected virtual void Graph_NewMarkedNode(DependencyNodeCore<NodeFactory> obj)
+ 
+             if (obj is NativeLayoutTemplateMethodSignatureVertexNode templateMethodEntry)
+             {
+-                _templateMethodEntries.Add(templateMethodEntry);
++                lock (_templateMethodEntries)
++                    _templateMethodEntries.Add(templateMethodEntry);
+             }
+ 
+             if (obj is NativeLayoutTemplateTypeLayoutVertexNode typeTemplate)
+@@ -1113,6 +1135,14 @@ internal IEnumerable<DispatchCellNode> GetDispatchCells()
+             return StableOrder.Enabled ? SortedOnce(ref _sortedDispatchCells, _dispatchCells, CompilerComparer.Instance) : _dispatchCells;
+         }
+ 
++        private SortedSet<DispatchCellNode> _dispatchCellsByTarget;
++
++        internal IEnumerable<DispatchCellNode> GetDispatchCellsByTarget()
++        {
++            lock (_dispatchCells)
++                return _dispatchCellsByTarget ??= new SortedSet<DispatchCellNode>(GetDispatchCells(), new DispatchCellInfoComparer());
++        }
++
+         internal IEnumerable<NonGCStaticsNode> GetCctorContextMapping()
+         {
+             return _cctorContextsGenerated;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+index 227b7c2326c076ccbcd17ee31197754cd43cf7fe..bc9aa2cde696df8d4a1d561bfea3c2ad11d46e96 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+@@ -50,14 +50,14 @@ public sealed class UsageBasedMetadataManager : MetadataManager
+                 (DiagnosticUtilities.RequiresAssemblyFilesAttribute, DiagnosticId.RequiresAssemblyFilesAttributeMismatch)
+             };
+ 
+-        private readonly List<TypeDesc> _typesWithForcedEEType = new List<TypeDesc>();
++        private readonly MarkedList<TypeDesc> _typesWithForcedEEType = new MarkedList<TypeDesc>();
+         private readonly SortedSet<ModuleDesc> _modulesWithMetadata = new SortedSet<ModuleDesc>(CompilerComparer.Instance);
+-        private readonly List<FieldDesc> _fieldsWithMetadata = new List<FieldDesc>();
+-        private readonly List<MethodDesc> _methodsWithMetadata = new List<MethodDesc>();
+-        private readonly List<MetadataType> _typesWithMetadata = new List<MetadataType>();
+-        private readonly List<FieldDesc> _fieldsWithRuntimeMapping = new List<FieldDesc>();
+-        private readonly List<ReflectableCustomAttribute> _customAttributesWithMetadata = new List<ReflectableCustomAttribute>();
+-        private readonly List<ReflectableParameter> _parametersWithMetadata = new List<ReflectableParameter>();
++        private readonly MarkedList<FieldDesc> _fieldsWithMetadata = new MarkedList<FieldDesc>();
++        private readonly MarkedList<MethodDesc> _methodsWithMetadata = new MarkedList<MethodDesc>();
++        private readonly MarkedList<MetadataType> _typesWithMetadata = new MarkedList<MetadataType>();
++        private readonly MarkedList<FieldDesc> _fieldsWithRuntimeMapping = new MarkedList<FieldDesc>();
++        private readonly MarkedList<ReflectableCustomAttribute> _customAttributesWithMetadata = new MarkedList<ReflectableCustomAttribute>();
++        private readonly MarkedList<ReflectableParameter> _parametersWithMetadata = new MarkedList<ReflectableParameter>();
+ 
+         internal IReadOnlyDictionary<string, bool> FeatureSwitches { get; }
+ 
+@@ -122,7 +122,8 @@ protected override void Graph_NewMarkedNode(DependencyNodeCore<NodeFactory> obj)
+             var moduleMetadataNode = obj as ModuleMetadataNode;
+             if (moduleMetadataNode != null)
+             {
+-                _modulesWithMetadata.Add(moduleMetadataNode.Module);
++                lock (_modulesWithMetadata)
++                    _modulesWithMetadata.Add(moduleMetadataNode.Module);
+             }
+ 
+             var fieldMetadataNode = obj as FieldMetadataNode;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
+index cdc4dd3f8b849443a026c6db0ef72a498f7cc223..92d788bf017b26e9d26273e628a2ac337037e0bb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
+@@ -82,22 +82,26 @@ private void Graph_NewMarkedNode(DependencyNodeCore<NodeFactory> obj)
+         {
+             if (obj is IExternalTypeMapNode externalTypeMapNode)
+             {
+-                _externalTypeMaps.Add(externalTypeMapNode);
++                lock (_externalTypeMaps)
++                    _externalTypeMaps.Add(externalTypeMapNode);
+             }
+ 
+             if (obj is IProxyTypeMapNode proxyTypeMapNode)
+             {
+-                _proxyTypeMaps.Add(proxyTypeMapNode);
++                lock (_proxyTypeMaps)
++                    _proxyTypeMaps.Add(proxyTypeMapNode);
+             }
+ 
+             if (obj is ExternalTypeMapRequestNode externalTypeMapRequestNode)
+             {
+-                _requestedExternalTypeMaps.Add(externalTypeMapRequestNode.TypeMapGroup);
++                lock (_requestedExternalTypeMaps)
++                    _requestedExternalTypeMaps.Add(externalTypeMapRequestNode.TypeMapGroup);
+             }
+ 
+             if (obj is ProxyTypeMapRequestNode proxyTypeMapRequestNode)
+             {
+-                _requestedProxyTypeMaps.Add(proxyTypeMapRequestNode.TypeMapGroup);
++                lock (_requestedProxyTypeMaps)
++                    _requestedProxyTypeMaps.Add(proxyTypeMapRequestNode.TypeMapGroup);
+             }
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+index 5ff80f3271dd7a77b6f179bef4d5982e91c9cb5d..3c15138f0bcec2ec5d6b8c1774b5acefc40f0ef3 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/Compiler/RyuJitCompilation.cs
+@@ -99,6 +99,11 @@ public FrozenRuntimeTypeNode NecessaryRuntimeTypeIfPossible(TypeDesc type)
+ 
+         protected override void CompileInternal(string outputFile, ObjectDumper dumper)
+         {
++            _dependencyGraph.MarkedNodesKnown = () =>
++            {
++                NodeFactory.SetMarkingComplete();
++                DirectLink.DirectLink.Begin(NodeFactory);
++            };
+             _dependencyGraph.ComputeMarkedNodes();
+             WriteOutput(outputFile, dumper);
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index 68bd374716bc4b311389d9f2c1583230e57d167c..52b7f3ebfb25c8b2b37a0eee10fff71915b1531a 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -502,6 +502,8 @@ public int Run()
+             List<MethodDesc> scannerCompiledMethods = null;
+ #endif
+ 
++            DirectLink.DirectLink.Start(Get(_command.ExportsFile));
++
+             int parallelism = Get(_command.Parallelism);
+             long scanStart = PhaseTimes.Start();
+             if (useScanner)

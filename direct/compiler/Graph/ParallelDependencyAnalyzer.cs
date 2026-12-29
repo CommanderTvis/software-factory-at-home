@@ -31,6 +31,9 @@ namespace ILCompiler.DependencyAnalysisFramework
         /// <summary>Сейчас узлы размечают несколько потоков.</summary>
         public static bool Marking { get; private set; }
 
+        /// <summary>В чью часть общего списка пишет поток, пока подписчикам показывают размеченные узлы (см. MarkedList).</summary>
+        [ThreadStatic] public static int Reporter;
+
         /// <summary>Разметка окончена, в том числе ошибкой.</summary>
         public static event Action MarkingEnded;
 
@@ -80,6 +83,9 @@ namespace ILCompiler.DependencyAnalysisFramework
 
         /// <summary>Известны ли уже подписчикам NewMarkedNode все размеченные узлы.</summary>
         public virtual bool MarkedNodesReported => true;
+
+        /// <summary>Вызывается, как только подписчики узнали все размеченные узлы: порядок узлов в это время ещё строится.</summary>
+        public Action MarkedNodesKnown;
     }
 
     /// <summary>Порядок, у которого есть дешёвая часть: группа. Элементы без группы идут последними в любом порядке.</summary>
@@ -203,21 +209,48 @@ namespace ILCompiler.DependencyAnalysisFramework
             PhaseTimes.StopCpu(PhaseTimes.Stage + ".mark.cpu", cpu);
             PhaseTimes.Count(PhaseTimes.Stage + ".contentions", Monitor.LockContentionCount - contentions);
 
+            // Постоянный компилятор запоминает порядок узлов и показывает их по нему; иначе порядок никому из подписчиков не нужен.
+            if (Resident.Enabled || _workers.Length == 1)
+            {
+                Sort();
+                if (NewMarkedNode != null)
+                {
+                    foreach (DependencyNodeCore<DependencyContextType> node in _final)
+                        NewMarkedNode(node);
+                }
+                _reported = true;
+                MarkedNodesKnown?.Invoke();
+                return;
+            }
+
+            Task sorting = Task.Run(Sort);
             start = PhaseTimes.Start();
-            _final = Order(out _ordered);
+            Action<DependencyNodeCore<DependencyContextType>> report = NewMarkedNode;
+            if (report != null)
+            {
+                Parallel.For(0, _workers.Length, new ParallelOptions { MaxDegreeOfParallelism = _workers.Length }, i =>
+                {
+                    ParallelGraph.Reporter = i;
+                    foreach (DependencyNodeCore<DependencyContextType> node in _workers[i].Marked)
+                        report(node);
+                    ParallelGraph.Reporter = 0;
+                });
+            }
+            _reported = true;
+            PhaseTimes.Stop(PhaseTimes.Stage + ".report", start);
+            MarkedNodesKnown?.Invoke();
+            sorting.GetAwaiter().GetResult();
+        }
+
+        private void Sort()
+        {
+            long start = PhaseTimes.Start();
+            var nodes = Order(out _ordered);
+            _final = nodes;
             if (Resident.Enabled)
                 FinishRecording();
             PhaseTimes.Stop(PhaseTimes.Stage + ".sort", start);
             PhaseTimes.Count(PhaseTimes.Stage + ".nodes", _final.Length);
-
-            start = PhaseTimes.Start();
-            if (NewMarkedNode != null)
-            {
-                foreach (DependencyNodeCore<DependencyContextType> node in _final)
-                    NewMarkedNode(node);
-            }
-            _reported = true;
-            PhaseTimes.Stop(PhaseTimes.Stage + ".report", start);
         }
 
         private ImmutableArray<DependencyNodeCore<DependencyContextType>> Order(out int ordered)
@@ -242,20 +275,35 @@ namespace ILCompiler.DependencyAnalysisFramework
 
             // Больше половины узлов в файл не пишется, и порядок им не нужен. Остальные почти полностью упорядочивает вид узла,
             // поэтому дорогое сравнение имён нужно только внутри вида.
-            var groups = new SortedDictionary<(int, int, int), List<DependencyNodeCore<DependencyContextType>>>();
-            int last = count;
-            foreach (Worker worker in _workers)
+            var found = new (Dictionary<(int, int, int), List<DependencyNodeCore<DependencyContextType>>> Groups, List<DependencyNodeCore<DependencyContextType>> Others)[_workers.Length];
+            Parallel.For(0, _workers.Length, new ParallelOptions { MaxDegreeOfParallelism = _workers.Length }, i =>
             {
-                foreach (DependencyNodeCore<DependencyContextType> node in worker.Marked)
+                var own = new Dictionary<(int, int, int), List<DependencyNodeCore<DependencyContextType>>>();
+                var rest = new List<DependencyNodeCore<DependencyContextType>>();
+                foreach (DependencyNodeCore<DependencyContextType> node in _workers[i].Marked)
                 {
                     if (!sorter.TryGetGroup(node, out var key))
                     {
-                        nodes[--last] = node;
+                        rest.Add(node);
                         continue;
                     }
-                    if (!groups.TryGetValue(key, out var group))
-                        groups.Add(key, group = new());
-                    group.Add(node);
+                    ref var group = ref CollectionsMarshal.GetValueRefOrAddDefault(own, key, out _);
+                    (group ??= new()).Add(node);
+                }
+                found[i] = (own, rest);
+            });
+            var groups = new SortedDictionary<(int, int, int), List<DependencyNodeCore<DependencyContextType>>>();
+            int last = count;
+            foreach (var (own, rest) in found)
+            {
+                last -= rest.Count;
+                rest.CopyTo(nodes, last);
+                foreach (var (key, part) in own)
+                {
+                    if (groups.TryGetValue(key, out var group))
+                        group.AddRange(part);
+                    else
+                        groups.Add(key, part);
                 }
             }
 

@@ -1,0 +1,102 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+index 3f4734ab9fffb155fe13d63e4a34686d3c0579a8..4671d21bdb84227433e24716e0dfb11676ca20cf 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MethodBodyDeduplicator.cs
+@@ -14,7 +14,6 @@ namespace ILCompiler
+     public sealed class MethodBodyDeduplicator : IObjectDataDeduplicator
+     {
+         private readonly bool _genericsOnly;
+-        private int _previousHashCount;
+         private List<MethodInternKey> _keys;
+ 
+         public MethodBodyDeduplicator(bool genericsOnly)
+@@ -39,7 +38,8 @@ public bool CanFold(MethodDesc method)
+ 
+         public void DeduplicatePass(NodeFactory factory, Dictionary<ISymbolNode, ISymbolNode> previousSymbolRemapping, Dictionary<ISymbolNode, ISymbolNode> symbolRemapping)
+         {
+-            var methodHash = new HashSet<MethodInternKey>(_previousHashCount, new MethodInternComparer(factory, previousSymbolRemapping, _genericsOnly));
++            var comparer = new MethodInternComparer(factory, previousSymbolRemapping, _genericsOnly);
++            var options = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = DirectLink.DirectLink.Enabled ? System.Environment.ProcessorCount : 1 };
+ 
+             // Keys do not depend on the previous pass, so with the direct link they are computed once, on all cores.
+             List<MethodInternKey> keys = _keys;
+@@ -64,28 +64,36 @@ public void DeduplicatePass(NodeFactory factory, Dictionary<ISymbolNode, ISymbol
+                 }
+ 
+                 var computed = new MethodInternKey[bodies.Count];
+-                System.Threading.Tasks.Parallel.For(0, computed.Length,
+-                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = DirectLink.DirectLink.Enabled ? System.Environment.ProcessorCount : 1 },
+-                    i => computed[i] = new MethodInternKey(bodies[i], factory));
++                System.Threading.Tasks.Parallel.For(0, computed.Length, options, i => computed[i] = new MethodInternKey(bodies[i], factory));
+                 keys = new List<MethodInternKey>(computed);
+                 if (DirectLink.DirectLink.Enabled)
+                     _keys = keys;
+             }
+ 
+-            foreach (MethodInternKey key in keys)
++            // Thousands of instantiations differ only in what they refer to. The targets, as this pass sees them, are a part of the hash:
++            // otherwise all of these bodies would be compared with each other.
++            var hashes = new int[keys.Count];
++            System.Threading.Tasks.Parallel.For(0, hashes.Length, options, i => hashes[i] = comparer.HashWithTargets(keys[i]));
++
++            // The most recent of the different bodies with the same hash is compared first.
++            var newest = new Dictionary<int, int>(keys.Count);
++            var older = new int[keys.Count];
++            for (int i = 0; i < hashes.Length; i++)
+             {
+-                IMethodBodyNode body = key.Method;
+-                if (methodHash.TryGetValue(key, out MethodInternKey found))
++                ref int head = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(newest, hashes[i], out bool exists);
++                int found = exists ? head : -1;
++                while (found >= 0 && !comparer.Equals(keys[found], keys[i]))
++                    found = older[found];
++                if (found >= 0)
+                 {
+-                    symbolRemapping.TryAdd(body, found.Method);
++                    symbolRemapping.TryAdd(keys[i].Method, keys[found].Method);
+                 }
+                 else
+                 {
+-                    methodHash.Add(key);
++                    older[i] = exists ? head : -1;
++                    head = i;
+                 }
+             }
+-
+-            _previousHashCount = methodHash.Count;
+         }
+ 
+         private sealed class MethodInternKey
+@@ -117,7 +125,7 @@ public MethodInternKey(IMethodBodyNode node, NodeFactory factory)
+             }
+         }
+ 
+-        private sealed class MethodInternComparer : IEqualityComparer<MethodInternKey>
++        private sealed class MethodInternComparer
+         {
+             private readonly NodeFactory _factory;
+             private readonly Dictionary<ISymbolNode, ISymbolNode> _interner;
+@@ -126,7 +134,22 @@ private sealed class MethodInternComparer : IEqualityComparer<MethodInternKey>
+             public MethodInternComparer(NodeFactory factory, Dictionary<ISymbolNode, ISymbolNode> interner, bool genericsOnly)
+                 => (_factory, _interner, _genericsOnly) = (factory, interner, genericsOnly);
+ 
+-            public int GetHashCode(MethodInternKey key) => key.HashCode;
++            /// <summary>Equal bodies have equal hashes: a target of the remapping is never remapped itself.</summary>
++            public int HashWithTargets(MethodInternKey key)
++            {
++                var hashCode = default(HashCode);
++                hashCode.Add(key.HashCode);
++                foreach (Relocation reloc in ((ObjectNode)key.Method).GetData(_factory, relocsOnly: false).Relocs)
++                {
++                    ISymbolNode target = reloc.Target;
++                    if (target is MethodReadOnlyDataNode rodata)
++                        hashCode.AddBytes(rodata.GetData(_factory, relocsOnly: false).Data);
++                    else
++                        hashCode.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(
++                            _interner != null && _interner.TryGetValue(target, out ISymbolNode interned) ? interned : target));
++                }
++                return hashCode.ToHashCode();
++            }
+ 
+             private static bool AreSame(ReadOnlySpan<byte> o1, ReadOnlySpan<byte> o2) => o1.SequenceEqual(o2);
+ 
