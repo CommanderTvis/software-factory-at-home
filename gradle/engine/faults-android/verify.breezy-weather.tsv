@@ -1,0 +1,7 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	engine_peak_pss_mb	engine_idle_pss_mb	settle_s	stock_s	stock_peak_pss_mb	stock_idle_pss_mb	difference
+breezy-weather	1	feature	first	0	28	0	3	calculated	3571	0	0	0	193.63	4010.35	3867.68	1.50	179.46	4134.63	3941.29	
+breezy-weather	2	feature	nothing-changed	0	1	0	30	calculated	3571	0	0	0	1.81	3863.98	3859.39	0.00	28.44	4687.94	4540.39	
+breezy-weather	3	feature	edit-method	0	5	0	26	calculated	3571	0	0	0	4.75	4035.65	3973.83	0.00	27.24	5351.61	5280.32	
+breezy-weather	4	feature	edit-resource	0	5	0	26	calculated	3571	0	0	0	1.37	4025.43	4020.26	0.00	17.81	5709.45	5560.04	
+breezy-weather	5	fix-2	new-worktree	0	5	22	4	calculated	3571	0	0	0	2.72	4030.79	4025.81	0.00	16.96	5983.29	5889.39	
+breezy-weather	6	main	new-worktree-edit	0	7	20	4	calculated	3570	0	0	0	5.06	4112.63	4038.22	0.00	15.64	6066.07	5925.45	

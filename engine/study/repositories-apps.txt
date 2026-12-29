@@ -1,0 +1,27 @@
+# Имя, репозиторий на GitHub, коммит, решение, SDK.
+# SDK подставляется в global.json: мажорная версия та, что просит репозиторий, а выпуск из установленных.
+ssw-ca SSWConsulting/SSW.CleanArchitecture 293ff0339442ca086b4dbc946c37d26d595da0cd SSW.CleanArchitecture.slnx 11.0.100
+jasontaylor-ca jasontaylordev/CleanArchitecture daf46a6d250f85cf27e0489229f05cd3ccdde891 CleanArchitecture.slnx 10.0.404
+wasabi WalletWasabi/WalletWasabi b7840895ef1e001dacbba9f8adf5b21cbf12b7b7 WalletWasabi.slnx 11.0.100
+gcm git-ecosystem/git-credential-manager bfddd8255306701382e1e232471073aff997d10b git-credential-manager.slnx 10.0.404
+v2rayn 2dust/v2rayN 565b03df92254412a9365bee3c4d6cc8fbd334c6 v2rayN/v2rayN.slnx 10.0.404
+btcpayserver btcpayserver/btcpayserver 53432e94dc67ae2efaf8e7694b2c58a70e41484e btcpayserver.sln 10.0.404
+eshoponweb dotnet-architecture/eShopOnWeb 4da8212117e87d808d4bbc7da6286fd2147ce606 eShopOnWeb.sln 10.0.404
+blazor-clean neozhu/CleanArchitectureWithBlazorServer 38edb2ed099947d2b39a63da6c6e58a70536a4cc CleanArchitecture.Blazor.slnx 11.0.100
+kavita Kareadita/Kavita 7acdd6beb24dac96c775f9f88b48868234e19efe Kavita.sln 10.0.404
+bagetter bagetter/BaGetter 02b6706e404f42da6ef693fa6c15049622e07279 BaGetter.sln 10.0.404
+squidex Squidex/squidex fd79f62e008bf93aa58dee13831b17755d936252 backend/Squidex.slnx 11.0.100
+piranha PiranhaCMS/piranha.core 90f9636b10f9e80b2bfaf7c45daa61d01d012f5a Piranha.sln 10.0.404
+smartstore Smartstore/Smartstore 1c990ab3e73109974d83fb63e4f916eb0363a590 Smartstore.slnx 11.0.100
+radzen-blazor radzenhq/radzen-blazor c19c727ab639dc5169159e3f154f10497bbb4f0a Radzen.sln 11.0.100
+fluentui-blazor microsoft/fluentui-blazor b02267834fe835bb61b2dd9ee8847bb830c42fe0 Microsoft.FluentUI-v5.slnx 11.0.100
+oqtane oqtane/oqtane.framework af3a49d6f5deeae7fb3425b0c48d213ba10ff2b3 Oqtane.slnx 11.0.100
+osu ppy/osu fbbb469a0f91864804a1bd2b1f39a03b020a8add osu.Desktop.slnf 10.0.404
+magiconion Cysharp/MagicOnion 1376fe321cdd54d376301ee169e10da023d27c3a MagicOnion.slnx 10.0.404
+protobuf-grpc protobuf-net/protobuf-net.Grpc 3471179ce47470ed8858c9f5cb69314c5e00dbcc protobuf-net.Grpc.slnx 10.0.404
+fullstackhero fullstackhero/dotnet-starter-kit 7d4ba8fb6d86f9c20b6419e6b48ff47f94a9cdb7 src/FSH.Starter.slnx 10.0.404
+garnet microsoft/garnet 77cc386f3da61f2beb5bf868557ab9916596696d Garnet.slnx 10.0.404
+pixieditor PixiEditor/PixiEditor 14e9caadfa5fb0ee05c4a1d127bbea55372dcbab src/PixiEditor.sln 10.0.404
+kurrentdb kurrent-io/KurrentDB f72aef498731402c8b7a07c8082442f9913cf13d KurrentDB.slnx 10.0.404
+duplicati duplicati/duplicati 4c5b8e22dabb7260117d41d3a8ee5bf0a266ce41 Duplicati.slnx 10.0.404
+orleans dotnet/orleans 5fed23ed36a16202a5f38f476499f9e3effb80de Orleans.slnx 11.0.100

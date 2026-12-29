@@ -1,0 +1,7 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	engine_peak_pss_mb	engine_idle_pss_mb	settle_s	stock_s	stock_peak_pss_mb	stock_idle_pss_mb	difference
+appintro	1	feature	first	0	21	1	5	calculated	441	0	0	0	113.81	2458.81	2325.00	19.05	125.12	2339.70	2226.49	
+appintro	2	feature	nothing-changed	0	0	0	27	reused	441	0	0	0	0.76	2469.03	2469.03	0.00	13.88	2486.57	2359.28	
+appintro	3	feature	edit-method	0	4	0	23	reused	441	0	0	0	2.26	2577.01	2520.96	0.00	11.07	2480.57	2370.14	
+appintro	4	feature	edit-resource	0	4	0	23	reused	441	0	0	0	0.50	2561.91	2561.91	0.00	10.96	2561.64	2480.21	
+appintro	5	fix-2	new-worktree	0	3	19	5	calculated	441	0	0	0	2.11	2568.60	2566.20	0.00	15.49	2683.72	2572.58	
+appintro	6	main	new-worktree-edit	0	5	17	5	calculated	440	0	0	0	3.39	2624.63	2587.35	0.00	10.88	2662.52	2582.12	

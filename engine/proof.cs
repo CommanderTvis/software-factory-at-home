@@ -21,16 +21,17 @@
 #:include proof/Series.cs
 #:include proof/Randomness.cs
 
-//   mise run engine:proof -- repositories [имя ...]   настоящие репозитории; без имён пишет engine/data/coverage.tsv, --resume продолжает прерванный прогон
+//   mise run engine:proof -- repositories [--list файл] [имя ...]   настоящие репозитории; без имён и --list пишет engine/data/coverage.tsv, --resume продолжает прерванный прогон
 //   mise run engine:proof -- evaluation [имя ...]     свойства, элементы и пакеты всех проектов против MSBuild и NuGet
-//   mise run engine:proof -- stock [--runs 4] имя ...  случайна ли сама стоковая сборка: повторные сборки с нуля, пишет engine/data/stock.tsv
+//   mise run engine:proof -- stock [--list файл] [--runs 4] имя ...  случайна ли сама стоковая сборка: повторные сборки с нуля, пишет engine/data/stock.tsv
 return Host.Script(() =>
 {
-    var options = new Options(args, "all [--seeds 10] [--steps 30], edits [--seed 1] [--steps 10] [--each 1] [--hard] [--sdk версия], faults [--sdk версия], repositories [--resume] [имя ...], evaluation [имя ...], stock [--runs 4] имя ...", ["--seed", "--seeds", "--steps", "--each", "--sdk", "--runs"], ["--hard", "--resume"]);
+    var options = new Options(args, "all [--seeds 10] [--steps 30], edits [--seed 1] [--steps 10] [--each 1] [--hard] [--sdk версия], faults [--sdk версия], repositories [--list файл] [--resume] [имя ...], evaluation [имя ...], stock [--list файл] [--runs 4] имя ...", ["--seed", "--seeds", "--steps", "--each", "--sdk", "--runs", "--list"], ["--hard", "--resume"]);
     var sdk = options["--sdk"] ?? Build.Versions()[^1].Version;
     var seed = int.Parse(options["--seed"] ?? "1");
     var steps = int.Parse(options["--steps"] ?? "8");
     var each = int.Parse(options["--each"] ?? "1");
+    var list = options["--list"];
     switch (options.Rest.FirstOrDefault())
     {
         case null:
@@ -45,14 +46,14 @@ return Host.Script(() =>
             break;
         case "repositories":
             // Все имена в любом порядке — тоже полный прогон: так важные репозитории идут первыми.
-            var picked = Source.Pick([.. options.Rest.Skip(1)]);
-            Repositories.Run(picked, picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"));
+            var picked = Source.Pick([.. options.Rest.Skip(1)], list);
+            Repositories.Run(picked, list is null && picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"));
             break;
         case "evaluation":
             Evaluation.Run([.. options.Rest.Skip(1)]);
             break;
         case "stock":
-            Randomness.Run(Source.Pick([.. options.Rest.Skip(1)]), int.Parse(options["--runs"] ?? "4"));
+            Randomness.Run(Source.Pick([.. options.Rest.Skip(1)], list), int.Parse(options["--runs"] ?? "4"));
             break;
         case "faults":
             Series.Faults(sdk);

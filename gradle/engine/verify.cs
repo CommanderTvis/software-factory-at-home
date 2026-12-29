@@ -25,9 +25,10 @@ using System.Text.RegularExpressions;
 
 return Host.Script(() =>
 {
-    var options = new Options([.. args.Where(a => a is not ("--bugs" or "--kotlin"))], "mise run gradle:verify -- [--list файл] [--subject имя]... [--steps 10] [--seed 1] [--out папка] [--bugs] [--bug имя]...", ["--list", "--subject", "--steps", "--seed", "--out", "--bug"]);
+    var options = new Options([.. args.Where(a => a is not ("--bugs" or "--kotlin"))], "mise run gradle:verify -- [--list файл] [--subject имя]... [--steps 10] [--seed 1] [--limit 20] [--out папка] [--bugs] [--bug имя]...", ["--list", "--subject", "--steps", "--seed", "--limit", "--out", "--bug"]);
     int Number(string name, int other) => options[name] is { } text ? int.Parse(text, CultureInfo.InvariantCulture) : other;
     var (steps, seed) = (Number("--steps", 10), Number("--seed", 1));
+    Series.Limit = Number("--limit", Series.Limit);
     var list = options["--list"] ?? "gradle/engine/verify.json";
     var trial = options["--out"] is not null || options["--subject"] is not null && options["--steps"] is not null;
     var target = Directory.CreateDirectory(options["--out"] ?? (trial ? Path.Combine(Pins.Work, "try") : Host.At("gradle/engine/results"))).FullName;
@@ -483,6 +484,9 @@ internal sealed partial class Series : IDisposable
             && p.First.ExternalAttributes == p.Second.ExternalAttributes && (Sum(Read(p.First)) is var sum && sum == Sum(Read(p.Second)) || good.Contains(sum)));
     }
 
+    /// <summary>Сколько минут может идти одна сборка. Меньше ставят, чтобы скорее увидеть, где она стоит.</summary>
+    public static int Limit { get; set; } = 20;
+
     private static Result Build(string program, string[] arguments, string directory, (string Name, string Value)[] environment)
     {
         var start = new ProcessStartInfo("sh", ["-c", "exec \"$0\" \"$@\" 2>&1", program, .. arguments]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardInput = true };
@@ -493,13 +497,51 @@ internal sealed partial class Series : IDisposable
         process.StandardInput.Close();
         // Один поток на оба вывода: иначе порядок строк — дело случая.
         var text = process.StandardOutput.ReadToEndAsync();
-        if (!process.WaitForExit(TimeSpan.FromMinutes(20)))
+        if (!process.WaitForExit(TimeSpan.FromMinutes(Limit)))
         {
+            // Дважды: по одному снимку не видно, стоит сборка или идёт медленно.
+            var log = Path.Combine(Pins.Work, "verify", "differences", "stuck");
+            Stacks(Path.Combine(log, "1"));
+            Thread.Sleep(10_000);
+            Stacks(Path.Combine(log, "2"));
             process.Kill(true);
-            throw new Refusal($"{directory}: сборка не кончилась за 20 минут");
+            if (text.Wait(10_000))
+                Console.WriteLine($"последние строки сборки:\n{string.Join('\n', text.Result.Split('\n')[^Math.Min(20, text.Result.Split('\n').Length)..])}");
+            throw new Refusal($"{directory}: сборка не кончилась за {Limit} минут ({program}); стеки в {log}");
         }
         return Parse(process.ExitCode, clock.Elapsed.TotalSeconds, text.Result);
     }
+
+    /// <summary>Стеки всех JVM и свободное место: целиком в папку, а потоки, которые ведут сборку, и на экран — на чужой машине виден только он.</summary>
+    private static void Stacks(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} свободно на диске {new DriveInfo(Pins.Work).AvailableFreeSpace >> 20} МБ, стеки в {folder}");
+        foreach (var jvm in Process.GetProcessesByName("java"))
+        {
+            var used = "";
+            try
+            {
+                used = $"{jvm.TotalProcessorTime.TotalSeconds:F1}";
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                continue;
+            }
+            var file = Path.Combine(folder, $"{jvm.Id}.txt");
+            using var asked = Process.Start(new ProcessStartInfo("sh", ["-c", "\"$0\" \"$1\" VM.command_line > \"$2\" 2>&1; \"$0\" \"$1\" Thread.print -l >> \"$2\" 2>&1", Path.Combine(Pins.Jdk(Pins.DefaultJdk), "bin", "jcmd"), $"{jvm.Id}", file]))!;
+            if (!asked.WaitForExit(30_000))
+                asked.Kill(true);
+            var text = File.ReadAllText(file);
+            var command = text.Split('\n').FirstOrDefault(l => l.StartsWith("java_command: ", StringComparison.Ordinal)) ?? "не ответила";
+            Console.WriteLine($"JVM {jvm.Id}, {used} с процессора, {command[..Math.Min(command.Length, 160)]}");
+            foreach (var thread in text.Split("\n\n").Select(t => t.TrimStart('\n')).Where(t => Leading.IsMatch(t) && !t.Contains("BlockingQueue.take", StringComparison.Ordinal)))
+                Console.WriteLine(string.Join('\n', thread.Split('\n').Take(30)));
+        }
+    }
+
+    [GeneratedRegex(@"^""(main|Daemon worker|Execution worker|WorkerExecutor|Test worker|included builds|Build operations|build operations|sfah)")]
+    private static partial Regex Leading { get; }
 
     [GeneratedRegex(@"^> Task (:\S+)(?: (UP-TO-DATE|FROM-CACHE|NO-SOURCE|SKIPPED|FAILED))?$")]
     private static partial Regex TaskLine { get; }
@@ -628,6 +670,17 @@ internal sealed partial class Series : IDisposable
             File.WriteAllText(Path.Combine(log, "engine.txt"), ours.Text);
             File.WriteAllText(Path.Combine(log, "stock.txt"), stock.Text);
             File.WriteAllLines(Path.Combine(log, "differences.txt"), differences);
+            // На чужой машине папка с журналами не остаётся: причина упавшей сборки должна быть на экране.
+            foreach (var (side, result) in new[] { ("движок", ours), ("сток", stock) })
+                if (ours.Exit != stock.Exit && result.Exit != 0)
+                    Console.WriteLine($"{subject.Name}, шаг {step}, {side}: код {result.Exit}\n{string.Join('\n', result.Text.Split('\n').TakeLast(150))}");
+            // Упала только сборка движка: та же ещё раз со стеком. Расхождение уже записано и от удачного повтора не исчезнет.
+            if (ours.Exit != 0 && stock.Exit == 0)
+            {
+                var again = Engine(place, [.. tasks, "--stacktrace"], environment);
+                File.WriteAllText(Path.Combine(log, "engine-again.txt"), again.Text);
+                Console.WriteLine($"{subject.Name}, шаг {step}, движок ещё раз: код {again.Exit}\n{string.Join('\n', again.Text.Split('\n').TakeLast(200))}");
+            }
             foreach (var name in other.Keys.Take(5))
                 foreach (var (from, side) in new[] { (At(place), "engine"), (Path.Combine(copy, place), "stock") })
                     if (File.Exists(Path.Combine(from, name)))

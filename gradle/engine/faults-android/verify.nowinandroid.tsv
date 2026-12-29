@@ -1,0 +1,2 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	engine_peak_pss_mb	engine_idle_pss_mb	settle_s	stock_s	stock_peak_pss_mb	stock_idle_pss_mb	difference
+nowinandroid	1	feature	first	0	159	31	27	calculated	2183	0	0	0	257.30	6827.50	6636.70	1.50	273.55	6842.02	6578.72	

@@ -1,0 +1,27 @@
+# Имя, репозиторий на GitHub, коммит, решение, SDK.
+# SDK подставляется в global.json: мажорная версия та, что просит репозиторий, а выпуск из установленных.
+cliwrap Tyrrrz/CliWrap d2e6bddbe50a8f30b02489e6530021a8f422d827 CliWrap.slnx 11.0.100
+flurl tmenier/Flurl 36a3fa2b7e29ba1e44a39edfd0d4ae36284a6c75 Flurl.sln 10.0.404
+commandline commandlineparser/commandline 1e3607b97af6141743edb3c434c06d5b492f6fb3 CommandLine.sln 10.0.404
+anglesharp AngleSharp/AngleSharp ce643eeea40f5b8f51fcecd12e0c2f5ccb20a090 src/AngleSharp.Core.sln 10.0.404
+mapperly riok/mapperly 75b3c8555db112c061e848547ca3c6837b3fb25b Riok.Mapperly.slnx 11.0.100
+castlecore castleproject/Core 963107421f7c11dc37ce0017487a895b6bc01e4c Castle.Core.slnx 10.0.404
+reportgenerator danielpalme/ReportGenerator 3af306e8e4d41a2fde4b29816cfe06d94ce695d9 src/ReportGenerator.slnx 11.0.100
+markdig xoofx/markdig cb5bff386939a02c506417748a911e92a929890f src/markdig.slnx 10.0.404
+mysqlconnector mysql-net/MySqlConnector 8ef1b6d25e6baef583b30e39b427ab07693cfbef MySqlConnector.slnx 11.0.100
+shouldly shouldly/shouldly b6500b3391adf288ff2faab30ead01480c49df13 Shouldly.slnx 11.0.100
+nunit nunit/nunit f50d4ab28ec4236e0891815af27178e8f305fb53 nunit.slnx 11.0.100
+memorypack Cysharp/MemoryPack 239ffa0df2f7ccad63d276457557b49e88acae4b MemoryPack.sln 10.0.404
+mathnet mathnet/mathnet-numerics 84e9432bc1e8a6b2ae7acd32cda4175abeaeaed1 MathNet.Numerics.sln 10.0.404
+fody Fody/Fody 894f66c377f4820975197f2c27170b64b40bbf29 Fody.sln 11.0.100
+csharpier belav/csharpier f228d9aa27133c898af0c834b519d8d8aabc5ba9 CSharpier.slnx 11.0.100
+enumgenerators andrewlock/NetEscapades.EnumGenerators d3995b8fa8854357c902e2d2b4495ed16c5f8546 NetEscapades.EnumGenerators.sln 10.0.404
+stylecop DotNetAnalyzers/StyleCopAnalyzers 473b308fc898fde6a5334d581dcd354ae7dc72c3 StyleCopAnalyzers.slnx 11.0.100
+roslynator JosefPihrt/Roslynator 2e9334e16db2675258a250c141f84ff0ccabd8b6 src/CommandLine.sln 10.0.404
+cake cake-build/cake 5825128f8fa1f97b2849a4caff291f133cd6bf67 src/Cake.slnx 11.0.100
+redis StackExchange/StackExchange.Redis bd75f417ae46941ed3152bf772fcc98a2166dcfd StackExchange.Redis.slnx 11.0.100
+stryker stryker-mutator/stryker-net 75527af3b440904a7edba20eb9d51935c71b1782 src/Stryker.slnx 10.0.404
+coverlet coverlet-coverage/coverlet f1f9c3bcc37b14711213ad1f7a045f12eaf6c741 coverlet.slnx 10.0.404
+protobufnet protobuf-net/protobuf-net cd0ae1f6979b93e00142b5ec6a907504128319ae protobuf-net.slnx 10.0.404
+fluentmigrator fluentmigrator/fluentmigrator 6d22bd29406944641aabcd74f159c796c768f9bb FluentMigrator.slnx 11.0.100
+refit reactiveui/refit 87d9d95a5f42d5c7328f505303b25b3821f66f08 src/Refit.slnx 11.0.100

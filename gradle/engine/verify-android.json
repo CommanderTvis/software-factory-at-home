@@ -1,0 +1,192 @@
+{
+  "appintro": {
+    "url": "https://github.com/AppIntro/AppIntro",
+    "commit": "85054d3308960d2975226038837b3b8993193d75",
+    "gradle": "9.9.4",
+    "jdk": "21",
+    "tasks": [":example:compileDebugKotlin", ":appintro:testDebugUnitTest", "--tests", "*LogHelperTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "appintro/src/main/java/com/github/appintro/internal/LogHelper.kt",
+      "find": "        if (tag.length > length) {",
+      "replace": "        if (tag.length > length && \"\".length != {n}) {"
+    },
+    "editResource": {
+      "file": "appintro/src/main/res/values/strings.xml",
+      "find": "<string name=\"app_intro_skip_button\">SKIP</string>",
+      "replace": "<string name=\"app_intro_skip_button\">SKIP_SFAH</string>"
+    },
+    "note": "Small Android library and example app (2 modules, Kotlin, AGP 9.5.3); :example:assembleDebug fails on Fault 01"
+  },
+  "pokedex-compose": {
+    "url": "https://github.com/skydoves/pokedex-compose",
+    "commit": "c2d2d85a1677f032c2a20dae71a5e6df99cda7cd",
+    "gradle": "9.1.0",
+    "jdk": "21",
+    "tasks": [":core:designsystem:compileDebugKotlin", ":core:network:compileDebugKotlin", ":core:network:testDebugUnitTest", "--tests", "*ApiResponseTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "core/network/src/main/kotlin/com/skydoves/pokedex/compose/core/network/service/PokedexClient.kt",
+      "find": "  suspend fun fetchPokemonInfo(name: String): ApiResponse<PokemonInfo> =\n    pokedexService.fetchPokemonInfo(\n      name = name,\n    )",
+      "replace": "  suspend fun fetchPokemonInfo(name: String): ApiResponse<PokemonInfo> {\n    if (\"\".length == {n}) throw AssertionError()\n    return pokedexService.fetchPokemonInfo(\n      name = name,\n    )\n  }"
+    },
+    "editResource": {
+      "file": "core/designsystem/src/main/res/values/strings.xml",
+      "find": "<string name=\"app_name\">Pokedex Compose</string>",
+      "replace": "<string name=\"app_name\">Pokedex Compose SFAH</string>"
+    },
+    "note": "Small-medium Compose, Hilt, Room, KSP app (15 modules, Kotlin, AGP 9.0.1)"
+  },
+  "aegis": {
+    "url": "https://github.com/beemdevelopment/Aegis",
+    "commit": "d5b5246efee1fa2c0cf2466e3df87a4f8b33a2f8",
+    "gradle": "8.14.5",
+    "jdk": "21",
+    "tasks": [":app:compileDebugJavaWithJavac", ":app:testDebugUnitTest", "--tests", "*HOTPTest"],
+    "configurationCache": false,
+    "editMethod": {
+      "file": "app/src/main/java/com/beemdevelopment/aegis/crypto/otp/HOTP.java",
+      "find": "        byte[] hash = getHash(secret, algo, counter);",
+      "replace": "        if (\"\".length() == {n}) throw new AssertionError();\n        byte[] hash = getHash(secret, algo, counter);"
+    },
+    "editResource": {
+      "file": "app/src/main/res/values/strings.xml",
+      "find": "<string name=\"action_settings\">Settings</string>",
+      "replace": "<string name=\"action_settings\">Settings SFAH</string>"
+    },
+    "note": "Medium Java Android 2FA app (1 module, Java, Gradle 8.14.5)"
+  },
+  "tusky": {
+    "url": "https://github.com/tuskyapp/Tusky",
+    "commit": "43ae0bb4556392393a3d759ce42a93f3a003e83a",
+    "gradle": "8.14",
+    "jdk": "21",
+    "tasks": [":app:compileGreenDebugKotlin", ":app:testGreenDebugUnitTest", "--tests", "*StringUtilsTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "app/src/main/java/com/keylesspalace/tusky/util/StringUtils.kt",
+      "find": "fun String.isLessThan(other: String): Boolean {",
+      "replace": "fun String.isLessThan(other: String): Boolean {\n    if (\"\".length == {n}) throw AssertionError()"
+    },
+    "editResource": {
+      "file": "app/src/main/res/values/strings.xml",
+      "find": "<string name=\"error_generic\">An error occurred.</string>",
+      "replace": "<string name=\"error_generic\">An error occurred SFAH.</string>"
+    },
+    "note": "Medium Kotlin Mastodon client (1 module, Hilt, Room, KSP, AGP 8.10.0, Gradle 8.14)"
+  },
+  "antennapod": {
+    "url": "https://github.com/AntennaPod/AntennaPod",
+    "commit": "5e1757d609fa9ec56661e247cae7d1c472b2f049",
+    "gradle": "9.3.1",
+    "jdk": "21",
+    "tasks": [":ui:i18n:compileDebugJavaWithJavac", ":net:download:service-interface:testDebugUnitTest", "--tests", "*FilenameGeneratorTest"],
+    "configurationCache": false,
+    "editMethod": {
+      "file": "net/download/service-interface/src/main/java/de/danoeh/antennapod/net/download/serviceinterface/FileNameGenerator.java",
+      "find": "        string = StringUtils.stripAccents(string);",
+      "replace": "        if (\"\".length() == {n}) throw new AssertionError();\n        string = StringUtils.stripAccents(string);"
+    },
+    "editResource": {
+      "file": "ui/i18n/src/main/res/values/strings.xml",
+      "find": "<string name=\"general_expand_button\">Expand</string>",
+      "replace": "<string name=\"general_expand_button\">Expand SFAH</string>"
+    },
+    "note": "Medium-large multi-module Java+Kotlin podcast app (37 modules, AGP 9.0.1)"
+  },
+  "breezy-weather": {
+    "url": "https://github.com/breezy-weather/breezy-weather",
+    "commit": "1fa6ac411c8d96887199faf564bc33050dc3ab15",
+    "gradle": "9.9.4",
+    "jdk": "21",
+    "tasks": [":weather-unit:compileDebugKotlin", ":weather-unit:testDebugUnitTest", "--tests", "*TemperatureComputingTest"],
+    "configurationCache": false,
+    "editMethod": {
+      "file": "weather-unit/src/main/kotlin/org/breezyweather/unit/temperature/Temperature.kt",
+      "find": "        fun parse(value: String): Temperature = try {\n            parseTemperature(value)",
+      "replace": "        fun parse(value: String): Temperature = try {\n            if (\"\".length == {n}) throw AssertionError()\n            parseTemperature(value)"
+    },
+    "editResource": {
+      "file": "weather-unit/src/main/res/values/strings.xml",
+      "find": "<string name=\"temperature_dc_display_name_short\" translatable=\"false\">d°C</string>",
+      "replace": "<string name=\"temperature_dc_display_name_short\" translatable=\"false\">d°C_SFAH</string>"
+    },
+    "note": "Large Kotlin Compose/Hilt weather app (6 modules, AGP 9.5.3)"
+  },
+  "newpipe": {
+    "url": "https://github.com/TeamNewPipe/NewPipe",
+    "commit": "06b03fd4f8df8d586a21b30e359d9353399c4333",
+    "gradle": "9.9.1",
+    "jdk": "21",
+    "tasks": [":app:compileDebugKotlin", ":app:testDebugUnitTest", "--tests", "*ListHelperTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "app/src/main/java/org/schabi/newpipe/util/ListHelper.java",
+      "find": "    public static int getResolutionIndex(final Context context,\n                                         final List<VideoStream> videoStreams,\n                                         final String defaultResolution) {\n        return getDefaultResolutionWithDefaultFormat(context, defaultResolution, videoStreams);",
+      "replace": "    public static int getResolutionIndex(final Context context,\n                                         final List<VideoStream> videoStreams,\n                                         final String defaultResolution) {\n        if (\"\".length() == {n}) throw new AssertionError();\n        return getDefaultResolutionWithDefaultFormat(context, defaultResolution, videoStreams);"
+    },
+    "editResource": {
+      "file": "app/src/main/res/values/strings.xml",
+      "find": "<string name=\"install\">Install</string>",
+      "replace": "<string name=\"install\">Install SFAH</string>"
+    },
+    "note": "Large Java+Kotlin media app with Room, KSP, legacy-kapt (3 modules, AGP 9.5.2)"
+  },
+  "streetcomplete": {
+    "url": "https://github.com/StreetComplete/StreetComplete",
+    "commit": "41b0f4ade1ea8eb1e9cfcd3a67d36324efa6790a",
+    "gradle": "9.7.1",
+    "jdk": "25",
+    "tasks": [":app:compileAndroidMain", ":app:testAndroidHostTest", "--tests", "*NumberFormatterTest"],
+    "configurationCache": false,
+    "editMethod": {
+      "file": "app/src/jvmAndroidMain/kotlin/de/westnordost/streetcomplete/util/locale/NumberFormatter.jvmAndroid.kt",
+      "find": "    actual fun format(value: Number): String =\n        format.format(value)",
+      "replace": "    actual fun format(value: Number): String {\n        if (\"\".length == {n}) throw AssertionError()\n        return format.format(value)\n    }"
+    },
+    "editResource": {
+      "file": "app/src/commonMain/composeResources/values/strings.xml",
+      "find": "<string name=\"store_listing_short_description\" tools:ignore=\"UnusedResources\">OpenStreetMap surveyor app</string>",
+      "replace": "<string name=\"store_listing_short_description\" tools:ignore=\"UnusedResources\">OpenStreetMap surveyor app SFAH</string>"
+    },
+    "note": "Large Kotlin Multiplatform Compose Android app (3 modules, AGP 9.5.3)"
+  },
+  "ankidroid": {
+    "url": "https://github.com/ankidroid/Anki-Android",
+    "commit": "123506485baea46992e1a8cdb143fc7dd7942254",
+    "gradle": "9.8.0",
+    "jdk": "21",
+    "tasks": [":feature:browse:compileDebugKotlin", ":feature:browse:testDebugUnitTest", "--tests", "*IdsFilePurposeTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "feature/browse/src/main/java/com/ichi2/anki/browser/IdsFile.kt",
+      "find": "        dest.writeString(path)",
+      "replace": "        if (\"\".length == {n}) throw AssertionError()\n        dest.writeString(path)"
+    },
+    "editResource": {
+      "file": "common/android/src/main/res/values/01-core.xml",
+      "find": "<string name=\"help\" maxLength=\"28\" comment=\"Title of the help menu and button to open it.\">Help</string>",
+      "replace": "<string name=\"help\" maxLength=\"28\" comment=\"Title of the help menu and button to open it.\">Help SFAH</string>"
+    },
+    "note": "Large multi-module Kotlin Android app (13 modules, AGP 9.4.1)"
+  },
+  "nowinandroid": {
+    "url": "https://github.com/android/nowinandroid",
+    "commit": "2982e63cb691ad49cd009aab43dc206fee6699c2",
+    "gradle": "9.7.1",
+    "jdk": "21",
+    "tasks": [":feature:topic:impl:compileDemoDebugKotlin", ":feature:topic:impl:testDemoDebugUnitTest", "--tests", "*TopicViewModelTest"],
+    "configurationCache": true,
+    "editMethod": {
+      "file": "feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/TopicViewModel.kt",
+      "find": "    fun followTopicToggle(followed: Boolean) {",
+      "replace": "    fun followTopicToggle(followed: Boolean) {\n        if (\"\".length == {n}) throw AssertionError()"
+    },
+    "editResource": {
+      "file": "feature/topic/api/src/main/res/values/strings.xml",
+      "find": "<string name=\"feature_topic_api_loading\">Loading topic</string>",
+      "replace": "<string name=\"feature_topic_api_loading\">Loading topic SFAH</string>"
+    },
+    "note": "Large official Google multi-module Compose, Hilt, Room, KSP, Protobuf app (35 modules, AGP 9.3.2)"
+  }
+}

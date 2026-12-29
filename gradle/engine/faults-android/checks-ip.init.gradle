@@ -1,0 +1,18 @@
+// Isolated-Projects-compatible equivalent of gradle/engine/gradle/checks.init.gradle,
+// plus excluding Google-Maven-only groups from plugins.gradle.org so Google-hosted Android/Firebase/GMS plugins
+// resolve from google() instead of hitting Maven Central HTTP 429 via plugin portal redirect.
+def list = new File(gradle.gradleUserHomeDir, 'sfah-checks.txt')
+def googleOnly = ['com.google.firebase', 'com.google.gms', 'com.google.android', 'com.google.testing']
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.all { repo ->
+        if (repo instanceof MavenArtifactRepository && repo.url?.host == 'plugins.gradle.org') {
+            googleOnly.each { g -> repo.content { it.excludeGroupAndSubgroups(g) } }
+        }
+    }
+}
+beforeProject { project ->
+    project.tasks.configureEach { task ->
+        if (task instanceof VerificationTask || task instanceof AbstractExecTask || task instanceof JavaExec)
+            synchronized (list) { list << "${task.identityPath}\n" }
+    }
+}

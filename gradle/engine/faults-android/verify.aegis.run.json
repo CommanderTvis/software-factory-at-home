@@ -1,0 +1,49 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-29T18:45Z",
+      "command": "dotnet run --file gradle/engine/faults-android/verify-android.cs -- --subject aegis",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "gradle/engine/verify-android.json": "bc358b7f29e0c6ac898a2345bb12591229078b28",
+        "gradle/engine/faults-android/verify-android.cs": "10993bf7624748f3ffca7ae4683e3d5c1d168496",
+        "gradle/engine/lib": "27632a3b366da76000cec8e6d1c9e80928606127",
+        "gradle/engine/pins.json": "9610ada4b661d5d00f5addfc93f9167ad2ea8ac7",
+        "gradle/engine/patches": "13aecbc248c95e643e998bf2c2cba15f7d6d94b0",
+        "gradle/engine/java": "3e6ede1cf7055b33911fd995a31d3b59d9f7b92c",
+        "gradle/engine/plugins": "9ad773646f440ffb8a60419a73d04ea613d8492d",
+        "gradle/engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle/engine/compat": "a75aaef8608669f861f1bd03e12a77226f00f3d2",
+        "gradle/engine/init": "4063021c34d523f887cf9b1599ff64ee034cad89",
+        "gradle/engine/build.cs": "b4560c00a699c5d143480acf3c18a1889e218753",
+        "src": "770afb00d763bc291699668a7cfdf3a7364764c9",
+        "gradle/engine/gradle": "5f19db3ba0034a22db394db048097d4350b5d062"
+      },
+      "sources": {
+        "aegis": "https://github.com/beemdevelopment/Aegis@d5b5246efee1fa2c0cf2466e3df87a4f8b33a2f8"
+      },
+      "program": {
+        "gradle/engine/faults-android/verify-android.cs": "10993bf7624748f3ffca7ae4683e3d5c1d168496",
+        "gradle/engine/lib/Box.cs": "382af6cac2fec740e12d661814cf51dc2493acef",
+        "gradle/engine/lib/Runner.cs": "d6b08b2f19e773d33b34e9956b399337f937adae",
+        "gradle/engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle/engine/lib/Work.cs": "01a8ec41a3832c54cedc1c63b122490c1b6577a9",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "gradle": "8.14.5",
+      "jdk": "temurin-21.0.13.1+2.0.LTS",
+      "tasks": ":app:compileDebugJavaWithJavac :app:testDebugUnitTest --tests *HOTPTest",
+      "configuration_cache": "false",
+      "box": "process marks, no cgroup: the limit is checked after the run, not enforced"
+    }
+  ],
+  "files": {
+    "verify.aegis.tsv": "d4ac18c10c9cec435ea882224f27ddc6e82b873d8582dc61bd72c353dd589830"
+  }
+}

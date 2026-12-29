@@ -1,0 +1,7 @@
+subject	step	worktree	action	exit	executed	from_cache	up_to_date	configuration	files	unstable	lost_by_cache	incremental	engine_s	engine_peak_pss_mb	engine_idle_pss_mb	settle_s	stock_s	stock_peak_pss_mb	stock_idle_pss_mb	difference
+pokedex-compose	1	feature	first	0	51	6	10	calculated	476	0	0	0	182.48	4941.79	4801.23	22.53	169.42	4417.36	4319.46	:core:network:bundleLibCompileToJarDebug says [Exception in thread "AWT-EventQueue-0" java.lang.NullPointerException: Cannot invoke "ksp.com.intellij.openapi.application.Application.getService(java.lang.Class)" because the return value of "ksp.com.intellij.openapi.application.ApplicationManager.getA
+pokedex-compose	2	feature	nothing-changed	0	0	0	58	reused	476	0	0	0	1.41	4783.47	4781.75	0.00	15.02	5349.01	5249.42	
+pokedex-compose	3	feature	edit-method	0	7	0	51	reused	476	0	0	0	5.13	4829.47	4829.47	0.00	14.12	5701.03	5591.03	
+pokedex-compose	4	feature	edit-resource	0	4	0	54	reused	476	0	0	0	1.36	4870.16	4867.03	0.00	13.08	5961.08	5865.18	
+pokedex-compose	5	fix-2	new-worktree	0	13	43	11	calculated	476	0	0	0	6.83	4962.99	4937.04	0.00	14.43	6069.25	5976.23	
+pokedex-compose	6	main	new-worktree-edit	0	15	41	11	calculated	475	0	0	0	18.91	5049.83	5018.24	0.00	13.49	6331.03	6253.11	
