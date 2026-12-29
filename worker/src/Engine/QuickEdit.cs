@@ -35,6 +35,8 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
 
     private BuildAnswer RunOrRefuse(List<Difference> differences, CancellationToken cancellationToken)
     {
+        if ((neighbour is null ? record.Checks.Repeated : record.Checks.Moved) is { } check)
+            throw new Refused(check);
         var sources = record.Copies.ToLookup(pair => pair.From, pair => pair.To, StringComparer.Ordinal);
         var origins = record.Copies.ToLookup(pair => pair.To, pair => pair.From, StringComparer.Ordinal);
         var inputs = record.Compilations.SelectMany(one => one.Inputs.Select(input => (input, one))).ToLookup(pair => pair.input, pair => pair.one, StringComparer.Ordinal);

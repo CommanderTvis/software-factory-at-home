@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Sfah.Engine;
 
@@ -129,11 +130,31 @@ internal sealed record HostAnswer
     /// <summary>Задачи, которые дорабатывают сборку после компиляции и которые движок умеет повторить сам.</summary>
     public HostStep[] Steps { get; init; } = [];
 
+    /// <summary>Команды задач Exec и задачи, которые запускают тесты.</summary>
+    public HostCommand[] Commands { get; init; } = [];
+
     /// <summary>Файлы проектов этого worktree: их правка меняет саму сборку.</summary>
     public string[] Imports { get; init; } = [];
 
     public HostOutput[] Outputs { get; init; } = [];
     public HostEvaluation[] Evaluations { get; init; } = [];
+}
+
+/// <param name="Text">Текст команды или имя задачи с тестами.</param>
+/// <param name="IsTest">Задача, которая запускает тесты. Что запускает команда, видно только по слежке.</param>
+/// <param name="IsRepeated">Стоковая сборка выполняет её каждый раз, даже когда ничего не изменилось. Иначе цель с нею свежая, пока на месте <paramref name="Outputs"/>.</param>
+internal sealed partial record HostCommand(string Text, bool IsTest, bool IsRepeated, string[] Outputs)
+{
+    /// <summary>Задачи, которые запускают тесты прямо во время сборки: VSTest и Microsoft.Testing.Platform из SDK и пакетов, xUnit и NUnit из своих.</summary>
+    public static bool RunsTests(string task) => task[(task.LastIndexOf('.') + 1)..] is "VSTestTask" or "VSTestTask2" or "InvokeTestingPlatformTask" or "xunit" or "xunit2" or "NUnit" or "NUnit3" or "MSTest";
+
+    [GeneratedRegex(@"^\s*(""?[\w./~-]+""?\s+(--version|-version|version|-v|-V)|(echo|chmod|mkdir|exit)\b[^;|&`$<>\n]*)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Constant();
+
+    /// <summary>
+    /// Ничего не проверяет, хотя файлов и не пишет: печатает свой же текст, меняет права или спрашивает версию программы, чья смена видна по ней самой.
+    /// </summary>
+    public static bool ChecksNothing(string command) => Constant().IsMatch(command);
 }
 
 /// <param name="IsWarning">Предупреждение, иначе обычное сообщение: его не печатает <c>-v quiet</c>.</param>

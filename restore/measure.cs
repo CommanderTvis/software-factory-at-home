@@ -1,7 +1,8 @@
 #!/usr/bin/env dotnet
-// Сколько занимает restore: штатный и движок, четыре случая. Linux; с cgroup v1 и root память ограничена и считается группой, без них — по дереву процессов. Около часа на все проекты.
+// Сколько занимает restore: штатный и движок, четыре случая. Linux; с cgroup v1 и root память ограничена и считается группой, без них — по дереву процессов. Часа три на все проекты.
 //
 //   mise run restore:measure                                     все проекты и случаи; таблицы restore/results/runs.tsv и phases.tsv с паспортом
+//   mise run restore:measure -- --continue                       после обрыва: проекты, измеренные той же программой, берутся готовыми
 //   mise run restore:measure -- --subject abp --case worktree --runs 1    проба, таблицы не пишутся
 //
 // Случаи: unchanged — ничего не изменилось; worktree — новая копия, все пакеты на машине; changed — одна версия из restore/changes.tsv
@@ -16,7 +17,7 @@ using System.Globalization;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run restore:measure -- [--subject имя]... [--case имя]... [--runs 5] [--sfah программа]", ["--subject", "--case", "--runs", "--sfah"]);
+    var options = new Options(args, "mise run restore:measure -- [--subject имя]... [--case имя]... [--runs 5] [--sfah программа] [--continue]", ["--subject", "--case", "--runs", "--sfah"], ["--continue"]);
     var program = Path.GetFullPath(options["--sfah"] ?? Host.At("target/release/sfah"));
     if (!File.Exists(program))
         throw new Refusal($"нет {program}: cargo build --release");
@@ -24,12 +25,16 @@ return Host.Script(() =>
     var changes = File.ReadLines(Host.At("restore/changes.tsv")).Skip(1).Select(l => l.Split('\t')).ToDictionary(f => f[0], f => new Change(f[1], f[2], f[3], f[4]));
     var subjects = options.All("--subject").Length > 0 ? Subject.Chosen(options) : [.. Subject.All().Where(s => changes.ContainsKey(s.Name))];
     var runs = int.Parse(options["--runs"] ?? "5", CultureInfo.InvariantCulture);
+    string[] code = [.. Lab.Code, "restore/measure.cs", "restore/changes.tsv"];
+    if (!isTrial)
+        Provenance.Require(code);
+    var parts = new Parts(isTrial ? null : string.Join(' ', [Lab.Hash(program), $"{runs}", .. code.Select(name => Host.Output("git", "rev-parse", $"HEAD:{name}").Trim())]), options.Has("--continue"));
     Host.Run("dotnet", ["build", Host.At("restore/trace.cs"), "-v:q", "-nologo", "-o", Meter.Tools]);
     using var mirror = new Mirror();
     using var cage = new Cage();
     var table = new Table();
     foreach (var subject in subjects)
-        new Meter(subject, changes[subject.Name], mirror, cage, program, runs, table).Run(options.All("--case"));
+        parts.Take(subject.Name, table, part => new Meter(subject, changes[subject.Name], mirror, cage, program, runs, part).Run(options.All("--case")));
     if (isTrial)
         return;
     string[] files = [Host.At("restore/results/runs.tsv"), Host.At("restore/results/phases.tsv")];
@@ -37,8 +42,9 @@ return Host.Script(() =>
     File.WriteAllLines(files[1], [Table.PhasesHeader, .. table.Phases]);
     Provenance.Write(files, "mise run restore:measure", subjects.Select(s => (s.Name, $"{s.Url} {s.Commit}")),
         [("runs", $"{runs}"), ("network", $"restore/mirror.cs on the same machine, {Meter.Latency} ms to each answer, speed in the table"), ("memory_limit_gb", cage.MemoryLimit), ("accounting", cage.Accounting),
-         ("sdk", string.Join(", ", subjects.Select(s => $"{s.Name} {s.Sdk}")))],
-        [.. Lab.Code, "restore/measure.cs", "restore/changes.tsv"]);
+         ("sdk", string.Join(", ", subjects.Select(s => $"{s.Name} {s.Sdk}"))), ("measured", string.Join(", ", parts.Dates))],
+        code);
+    parts.Forget();
 });
 
 internal sealed record Change(string File, string Package, string From, string To);
@@ -49,6 +55,44 @@ internal sealed class Table
     public const string PhasesHeader = "subject\tcase\tmbit\tseconds\tevaluation\tresolving\tnetwork\tunpacking\twriting";
     public List<string> Runs { get; } = [];
     public List<string> Phases { get; } = [];
+}
+
+/// <summary>Готовые проекты лежат отдельно, и обрыв в последнем не отнимает остальных. Годятся только измеренные той же программой и тем же кодом.</summary>
+internal sealed class Parts(string? identity, bool isContinued)
+{
+    private static readonly string Folder = Host.At("artifacts/restore-tools/parts");
+    public List<string> Dates { get; } = [];
+
+    public void Take(string name, Table table, Action<Table> measure)
+    {
+        var file = Path.Combine(Folder, name + ".tsv");
+        var part = new Table();
+        string date;
+        if (isContinued && identity is not null && File.Exists(file) && File.ReadAllLines(file) is [var known, var when, var count, .. var rows] && known == identity)
+        {
+            var split = int.Parse(count, CultureInfo.InvariantCulture);
+            part.Runs.AddRange(rows[..split]);
+            part.Phases.AddRange(rows[split..]);
+            date = when;
+            Console.WriteLine($"{name}: измерен {when}");
+        }
+        else
+        {
+            measure(part);
+            date = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
+            if (identity is not null)
+            {
+                Directory.CreateDirectory(Folder);
+                File.WriteAllLines(file + ".new", [identity, date, $"{part.Runs.Count}", .. part.Runs, .. part.Phases]);
+                File.Move(file + ".new", file, overwrite: true);
+            }
+        }
+        table.Runs.AddRange(part.Runs);
+        table.Phases.AddRange(part.Phases);
+        Dates.Add($"{name} {date}");
+    }
+
+    public void Forget() => Directory.Delete(Folder, recursive: true);
 }
 
 internal sealed class Meter(Subject subject, Change change, Mirror mirror, Cage cage, string program, int runs, Table table)

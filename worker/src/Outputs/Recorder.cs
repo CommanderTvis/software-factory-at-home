@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
+using Sfah.Engine;
 
 namespace Sfah.Worker;
 
@@ -178,6 +179,9 @@ internal sealed class Recorder(
                 continue;
             var returns = task.Outputs.Any(pair => pair.Value.Length > 0 && pair.Key != "ExitCode");
             var wrote = paths.Any(path => IsZone(path) && !made.ContainsKey(path) && !origin.ContainsKey(path) && WrittenBy(path, task));
+            // Стоковая сборка повторяет её каждый раз, а запись её молча пропустила бы, и упавшая проверка выглядела бы прошедшей.
+            if (HostCommand.RunsTests(task.Name) || name == "Exec" && !returns && !wrote && !HostCommand.ChecksNothing(task.Command))
+                throw new RefusedException($"target {task.Target} runs a check: {Shorten(task.Command.Length > 0 ? task.Command : task.Name)}");
             if (!isOwn && (returns || wrote))
             {
                 if (name == "Exec" || !task.Assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))

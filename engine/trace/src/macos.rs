@@ -16,6 +16,8 @@ use crate::{
 
 pub const PRELOAD: &[u8] = b"DYLD_INSERT_LIBRARIES=";
 pub const IGNORED: [&[u8]; 1] = [b"/dev/"];
+/// За вопросами о времени здесь не следят, поэтому считается, что его спрашивает каждая программа.
+pub const IS_CLOCK_UNSEEN: bool = true;
 
 type Any = *mut c_void;
 

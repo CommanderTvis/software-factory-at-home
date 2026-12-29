@@ -299,6 +299,82 @@ fn deadline_is_not_a_result_and_the_next_call_picks_the_run_up() {
         .says("Passed:     6");
 }
 
+/// Тесты, которые не запускались, не должны выглядеть прошедшими сейчас: непоказанный ответ говорит, когда он получен, а с другим окружением
+/// его нет вовсе.
+#[test]
+fn unseen_answer_says_when_the_tests_ran() {
+    let bench = Bench::new();
+    let runs = common::real(bench.temp.path()).join("runs");
+    bench.write(
+        "XTests/Slow.cs",
+        &format!(
+            "namespace XTests; public class Slow {{ [Fact] public void Sleeps() {{ System.IO.File.AppendAllText(@\"{}\", \"x\"); System.Threading.Thread.Sleep(5000); }} }}",
+            runs.display()
+        ),
+    );
+    let count = || fs::read_to_string(&runs).unwrap_or_default().len();
+    bench.test(&["XTests"]).expect(0, true);
+    assert_eq!(count(), 1);
+    let leave = || {
+        bench
+            .test(&["XTests", "--deadline", "3"])
+            .expect(RUNNING, false);
+        let jobs = common::real(bench.temp.path()).join("sfah/tests");
+        let began = std::time::Instant::now();
+        while !fs::read_dir(&jobs)
+            .unwrap()
+            .all(|job| job.unwrap().path().join("outcome.json").exists())
+        {
+            assert!(began.elapsed().as_secs() < 60);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    leave();
+    assert_eq!(count(), 2);
+    bench
+        .test(&["XTests"])
+        .expect(0, false)
+        .says("the tests did not run again")
+        .says("Passed:     6");
+    assert_eq!(count(), 2);
+    // Ответ показан: такая же команда — новый запуск.
+    let fresh = bench.test(&["XTests"]);
+    fresh.expect(0, false);
+    assert!(!fresh.text.contains("did not run again"), "{}", fresh.text);
+    assert_eq!(count(), 3);
+    leave();
+    assert_eq!(count(), 4);
+    let output = bench
+        .command(common::dist_program(), &bench.root())
+        .args(["test", "XTests"])
+        .env("DATABASE", "another")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("did not run again"), "{text}");
+    assert_eq!(count(), 5);
+}
+
+/// Проверка внутри сборки не оставляет файлов, и запись сборки её молча пропустила бы.
+#[test]
+fn check_during_the_build_runs_every_time() {
+    let bench = Bench::new();
+    let runs = common::real(bench.temp.path()).join("runs");
+    bench.write(
+        "Core/Core.csproj",
+        &format!(
+            r#"<Project Sdk="Microsoft.NET.Sdk"><Target Name="Check" AfterTargets="Build"><Exec Command="echo x&gt;&gt;&quot;{}&quot;" /></Target></Project>"#,
+            runs.display()
+        ),
+    );
+    for number in 1..3 {
+        bench.test(&["NTests"]).expect(0, true);
+        let text = fs::read_to_string(&runs).unwrap();
+        assert_eq!(text.lines().count(), number);
+    }
+}
+
 #[test]
 fn platform_application_gets_its_launch_profile() {
     let bench = Bench::new();

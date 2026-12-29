@@ -107,6 +107,9 @@ pub struct Started {
     pub pid: u32,
     /// Состояние исходников перед началом. Пустое: сравнивать не с чем, и работу подхватывать нельзя.
     pub stamp: String,
+    /// Окружение, с которым запущены тесты: с другим ответ мог бы быть другим.
+    #[serde(default)]
+    pub environment: String,
 }
 
 /// Файлы одной работы.
@@ -166,6 +169,26 @@ impl Job {
             .and_then(|metadata| metadata.modified())
             .is_ok_and(|time| time.elapsed().is_ok_and(|age| age > ABANDONED))
     }
+}
+
+/// Окружение процесса без того, что меняется от вызова к вызову и до тестов не доходит.
+pub fn environment() -> String {
+    const PASSING: [&str; 8] = [
+        "_",
+        "PWD",
+        "OLDPWD",
+        "SHLVL",
+        "TRACEPARENT",
+        "SFAH_TEST_DEADLINE",
+        "BASH_DEFAULT_TIMEOUT_MS",
+        "BASH_MAX_TIMEOUT_MS",
+    ];
+    let mut pairs: Vec<_> = env::vars_os()
+        .filter(|(name, _)| !PASSING.iter().any(|passing| name == passing))
+        .map(|(name, value)| format!("{}={}", name.to_string_lossy(), value.to_string_lossy()))
+        .collect();
+    pairs.sort_unstable();
+    paths::digest(&[&pairs.join("\0")])
 }
 
 /// Состояние исходников worktree: имена, размеры и время записи всего, что видит git.
@@ -244,32 +267,50 @@ pub fn run(args: &TestArgs, selected: &csharp::Selection) -> io::Result<ExitCode
         &serde_json::to_string(&same)?,
     ]);
     let job = Job(tests.join(key));
-    let resumed = resume(&job, &task.root);
-    if !resumed {
+    if let Some(notice) = resume(&job, &task.root) {
+        println!("{notice}");
+    } else {
         sweep(&tests);
         start(&job, &task)?;
-    } else {
-        println!("sfah: picked up the run that was already going");
     }
     follow(&job, &task, began, deadline)
 }
 
-/// Можно ли продолжить прежнюю работу: она ещё идёт или её ответ не показан, а исходники с её начала те же.
-fn resume(job: &Job, root: &Path) -> bool {
-    let Some(started) = Job::read::<Started>(&job.started()) else {
-        return false;
-    };
+/// Продолжает прежнюю работу: она ещё идёт или её ответ не показан, а исходники и окружение с её начала те же. Возвращает строку о том, когда
+/// шли тесты: прежний ответ не должен выглядеть новым.
+fn resume(job: &Job, root: &Path) -> Option<String> {
+    let started = Job::read::<Started>(&job.started())?;
     // Ответ, который уже показан целиком, второй раз не повторяется: повтор команды — новый запуск тестов.
     let is_shown = job.0.join("answered").exists();
     let is_running = job.is_running();
     let is_useful = !is_shown
         && !started.stamp.is_empty()
-        && (is_running || job.outcome().exists())
+        && started.environment == environment()
         && started.stamp == stamp(root);
-    if !is_useful && is_running {
+    let age = |path: PathBuf| {
+        let time = fs::metadata(path).and_then(|metadata| metadata.modified());
+        time.ok().and_then(|time| time.elapsed().ok())
+    };
+    // Работа могла закончиться после проверки выше: решает её итог, а не замок.
+    if is_useful && let Some(ended) = age(job.outcome()) {
+        // База данных, сеть и часы за это время могли измениться.
+        return (ended < ABANDONED).then(|| {
+            format!(
+                "sfah: the tests did not run again. This is the unseen answer of the run that an earlier command started; it ended {} s ago",
+                ended.as_secs()
+            )
+        });
+    }
+    if is_useful && is_running {
+        return Some(format!(
+            "sfah: picked up the run that an earlier command started {} s ago; it is still going",
+            age(job.started()).unwrap_or_default().as_secs()
+        ));
+    }
+    if is_running {
         stop(job, started.pid);
     }
-    is_useful
+    None
 }
 
 /// Работы, которые давно никому не нужны.
@@ -320,7 +361,7 @@ fn start(job: &Job, task: &Task) -> io::Result<()> {
     // Пока процесс сам не записал о себе больше, его уже можно остановить.
     let started = Started {
         pid: child.id(),
-        stamp: String::new(),
+        ..Started::default()
     };
     if !job.started().exists() {
         Job::write(&job.started(), &serde_json::to_vec(&started)?)?;

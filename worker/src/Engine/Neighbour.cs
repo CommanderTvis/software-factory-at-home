@@ -351,7 +351,7 @@ internal sealed class Neighbour
             Readers = _record.Readers.ToDictionary(pair => _move.Path(pair.Key), pair => pair.Value, StringComparer.Ordinal), Uncertain = [.. _record.Uncertain.Select(_move.Text)], Isolated = [.. _record.Isolated.Select(_move.Text)], KnowsBranch = _record.KnowsBranch,
             Hashes = [.. _record.Hashes.Select(hash => hash.Items.Select(_move.Text).ToArray() is var items ? hash with { Items = items, Value = PlaceHash.Of(hash, items)! } : hash)], Hiding = _record.Hiding,
             Steps = [.. _record.Steps.Select(step => new HostStep(_move.Path(step.Project), step.Task, step.Assembly, _move.Path(step.Target), [.. step.Parameters.Select(parameter => parameter.Select(_move.Path).ToArray())]))],
-            Imports = [.. Paths(_record.Imports)], Messages = [.. _record.Messages.Select(_move.Text)], Said = [.. _record.Said.Select(line => line with { Text = _move.Text(line.Text) })], Leftovers = Paths(_record.Leftovers), Undeclared = Paths(_record.Undeclared), Markers = Paths(_record.Markers),
+            Imports = [.. Paths(_record.Imports)], Messages = [.. _record.Messages.Select(_move.Text)], Said = [.. _record.Said.Select(line => line with { Text = _move.Text(line.Text) })], Leftovers = Paths(_record.Leftovers), Undeclared = Paths(_record.Undeclared), Markers = Paths(_record.Markers), Checks = _record.Checks.Renamed(_move),
             Projects = [.. _record.Projects.Select(one => new BuiltProject(_move.Path(one.Project), one.Framework, _move.Path(one.OutputDirectory), _move.Path(one.Assembly)))],
         };
     }

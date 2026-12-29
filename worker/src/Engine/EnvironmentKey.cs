@@ -24,6 +24,24 @@ internal static class EnvironmentKey
     /// </summary>
     private static readonly string[] Sessions = ["CLAUDE_", "CODEX_", "CURSOR_", "GEMINI_CLI_", "CCR_", "__MISE_", "DIRENV_", "VSCODE_"];
 
+    /// <summary>Переменная не из ключа, которую называет команда или файл программы из worktree. Короткие имена вроде TERM встречаются в любом тексте.</summary>
+    public static string? Mentioned(string script, IEnumerable<string> files)
+    {
+        string[] names = [.. Volatile.Where(name => name.Length > 7 && !name.StartsWith("SFAH_", StringComparison.Ordinal)), .. Sessions];
+        if (Volatile.Concat(Sessions).FirstOrDefault(name => name.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(script, $@"\$\{{?{name}")) is { } used)
+            return used;
+        foreach (var file in files.Where(file => Path.GetExtension(file).ToLowerInvariant() is ".dll" or ".exe" or ".js" or ".mjs" or ".cjs" or ".ts" or ".py" or ".rb" or ".sh" or ".ps1" or ".cs" or ".csx" or "" && !file.Contains("/node_modules/", StringComparison.Ordinal)))
+        {
+            if (new FileInfo(file) is not { Exists: true, Length: < 8 << 20 })
+                continue;
+            var text = File.ReadAllBytes(file).AsSpan();
+            foreach (var name in names)
+                if (text.IndexOf(Encoding.UTF8.GetBytes(name)) >= 0 || text.IndexOf(Encoding.Unicode.GetBytes(name)) >= 0)
+                    return name;
+        }
+        return null;
+    }
+
     private static bool IsVolatile(string name) => Volatile.Contains(name) || Sessions.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
 
     public static string Of(IReadOnlyDictionary<string, string> environment)

@@ -145,6 +145,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
                     Clear(record, order.Root);
                 else
                     Prepare(record, neighbour.Differences, order.Root);
+                foreach (var place in GeneratedFiles.Among([.. record.Checks.Marks.Where(File.Exists)], order.Root))
+                    File.Delete(place);
             }
         }
         if (isTaken)
@@ -160,7 +162,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             _records[path] = record;
             var differences = record.Facts.Compare();
             // Прошлая правка не скомпилировалась или её оборвали, и часть результатов уже новая. Они возвращаются к прежним, и правка начинается с начала.
-            if (differences.Where(difference => (record.Facts.UseOf(difference.Path) & FileUse.Output) != 0).ToList() is { Count: > 0 } spoilt && _kept.Restore(record, null, spoilt) is not null)
+            // Кроме отметок о тестах: их удаляют, чтобы тесты выполнились.
+            if (record.Checks.Moved is null && differences.Where(difference => (record.Facts.UseOf(difference.Path) & FileUse.Output) != 0).ToList() is { Count: > 0 } spoilt && _kept.Restore(record, null, spoilt) is not null)
                 differences = record.Facts.Compare();
             var edit = new QuickEdit(_compiler, record, order, environment, StepsOf(order, environment));
             if (edit.Run(differences, cancellationToken) is { } answer)
@@ -193,12 +196,15 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         if (record is not null)
         {
             differences = Compare(record, git, root);
+            // Ответ таких команд верен только сейчас, и прежний за новый выдавать нельзя.
+            if (record.Checks.Repeated is not null)
+                return null;
             if (differences.Count == 0)
             {
                 _records[path] = record;
                 return Success(order, record, "nothing changed");
             }
-            if (Restore(record, null, differences, out var work))
+            if (record.Checks.Moved is null && Restore(record, null, differences, out var work))
             {
                 Remember(path, record);
                 return Success(order, record, work);
@@ -206,7 +212,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
         foreach (var file in PastOf(path, git?.Commit ?? ""))
         {
-            if (record is not null && !Sources.MayMatch(file + Sources.Suffix, record, differences) || BuildRecord.Load(file) is not { } past)
+            if (record is not null && !Sources.MayMatch(file + Sources.Suffix, record, differences) || BuildRecord.Load(file) is not { } past || past.Checks.Moved is not null)
                 continue;
             if (!Restore(past, record, Compare(past, git, root), out var work))
                 continue;
@@ -510,7 +516,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             // Свежую сборку цель пропускает, и задача в этой сборке не называется.
             Steps = [.. answer.Steps.UnionBy((earlier?.Steps ?? []).Where(step => answer.Readers.GetValueOrDefault(step.Target)?.StartsWith(HostStep.Mark) == true), step => step.Target)],
             Imports = new(answer.Imports, StringComparer.Ordinal), Projects = projects, Messages = answer.Lasting, Said = answer.Said, Leftovers = leftovers, Undeclared = earlier?.Undeclared ?? [],
-            Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])],
+            Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])], Checks = Checks.Of(trace.Commands, answer, facts, earlier, order.Root),
         };
     }
 

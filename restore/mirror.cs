@@ -246,8 +246,8 @@ internal sealed class Mirror(string cache, bool isOffline)
             if (accept.Length > 0)
                 request.Headers.TryAddWithoutValidation("Accept", accept);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            // Сбой сервера не записывается: иначе он остался бы в зеркале навсегда.
-            if ((int)response.StatusCode is >= 500 or 429 or 403 or 407)
+            // Сбой сервера не записывается: иначе он остался бы в зеркале навсегда. 304 на запрос без условий — тоже сбой.
+            if ((int)response.StatusCode is >= 500 or 429 or 403 or 407 or 304)
             {
                 if (attempt == 4 || (int)response.StatusCode is 403 or 407)
                     throw new HttpRequestException($"код {(int)response.StatusCode}");

@@ -11,8 +11,12 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
     public bool HasErrors { get; private set; }
 
     private readonly string _root = root + Path.DirectorySeparatorChar;
-    private readonly List<string> _messages = [], _lasting = [];
-    private readonly List<HostLine> _said = [];
+    private readonly List<string> _messages = [];
+
+    /// <summary>Строки, которые повторит и следующая сборка, и цели, чьи задачи их сказали. Свежую цель стоковая сборка пропустит, и её строк не будет.</summary>
+    private readonly List<(string Text, (int Instance, string Name) Target)> _lasting = [];
+    private readonly List<(HostLine Line, (int Instance, string Name) Target)> _said = [];
+    private readonly List<(string Text, bool IsTest, (int Instance, string Name) Target)> _commands = [];
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _projects = [];
     private readonly Dictionary<(int, int), Running> _tasks = [];
@@ -65,10 +69,11 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
             _passed.Clear();
             _copying.Clear();
             _steps.Clear();
+            _commands.Clear();
         }
     }
 
-    public void Add(string message, bool isLasting = false)
+    public void Add(string message, bool isLasting = false, (int, string) target = default)
     {
         lock (_messages)
         {
@@ -76,7 +81,7 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                 return;
             _messages.Add(message);
             if (isLasting)
-                _lasting.Add(message);
+                _lasting.Add((message, target));
         }
     }
 
@@ -86,15 +91,28 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
         {
             if (isBuilt)
                 Inspect(projects);
+            var fresh = new Dictionary<(int, string), string[]?>();
+            // Что цель объявила результатом, если следующая стоковая сборка сочтёт её свежей. null: выполнит снова.
+            string[]? Fresh((int Instance, string Name) at) => fresh.TryGetValue(at, out var known) ? known : fresh[at] = FreshOutputs(projects, at);
             static string[][] Pairs(HashSet<(string From, string To)> pairs) => [.. pairs.Select(pair => new[] { pair.From, pair.To })];
             return new HostAnswer
             {
-                IsSuccess = isBuilt, Messages = [.. _messages], Lasting = [.. _lasting], Said = [.. _said], Compilations = [.. _compilations], CompileInputs = [.. _compileInputs],
+                IsSuccess = isBuilt, Messages = [.. _messages], Lasting = [.. _lasting.Where(line => Fresh(line.Target) is null).Select(line => line.Text)], Said = [.. _said.Where(line => Fresh(line.Target) is null).Select(line => line.Line)],
+                Commands = [.. _commands.Select(one => new HostCommand(one.Text, one.IsTest, Fresh(one.Target) is null, Fresh(one.Target) ?? []))], Compilations = [.. _compilations], CompileInputs = [.. _compileInputs],
                 Copies = Pairs(_pairs), ReferenceCopies = Pairs(_references), Readers = _readers, Uncertain = [.. _uncertain], KnowsBranch = _knowsBranch, Isolated = [.. _isolated.Select(pair => new[] { pair.Value, pair.Key })], Outputs = projects.Outputs,
                 Hashes = [.. _hashes.Values], Hiding = [.. _hiding], Skipped = [.. _skipped], Steps = [.. _steps.Values], Markers = [.. _markers], GitReaders = [.. _gitReaders],
                 Imports = [.. projects.Projects.Values.SelectMany(project => project.ImportPaths.Append(project.FullPath)).Where(path => path.StartsWith(_root, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)],
             };
         }
+    }
+
+    private string[]? FreshOutputs(ProjectCollector projects, (int Instance, string Name) at)
+    {
+        if (at.Name is null || !projects.Projects.TryGetValue(at.Instance, out var project) || !project.Targets.TryGetValue(at.Name, out var target) || string.IsNullOrEmpty(target.Inputs) || string.IsNullOrEmpty(target.Outputs)
+            || Knowledge.Inputs(project, target) is not { Length: > 0 } || Knowledge.Outputs(project, target) is not { Length: > 0 } outputs)
+            return null;
+        string[] files = [.. outputs.Select(output => Path.GetFullPath(output.Replace('\\', '/'), Path.GetDirectoryName(project.FullPath) ?? "/"))];
+        return files.All(File.Exists) ? files : null;
     }
 
     /// <summary>
@@ -166,10 +184,11 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                     break;
                 case BuildWarningEventArgs x:
                     var warning = Line(x.File, x.LineNumber, x.ColumnNumber, "warning", x.Code, x.Message, x.ProjectFile);
-                    var isLasting = at is null || !_tasks.TryGetValue((at.ProjectContextId, at.TaskId), out var source) || source.Name != "Csc";
-                    Add(warning, isLasting);
+                    var source = at is null ? null : _tasks.GetValueOrDefault((at.ProjectContextId, at.TaskId));
+                    var isLasting = source?.Name != "Csc";
+                    Add(warning, isLasting, source?.Target ?? default);
                     if (isLasting)
-                        _said.Add(new HostLine(warning, IsWarning: true));
+                        _said.Add((new HostLine(warning, IsWarning: true), source?.Target ?? default));
                     break;
                 case ProjectStartedEventArgs x when at is not null:
                     _projects[at.ProjectContextId] = x.ProjectFile ?? "";
@@ -184,6 +203,8 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                 case TaskStartedEventArgs x when at is not null:
                     var isStock = IsStock(x.TaskAssemblyLocation);
                     var powers = isStock ? default : Knowledge.PowersOf(x.TaskName, x.TaskAssemblyLocation ?? "");
+                    if (HostCommand.RunsTests(x.TaskName))
+                        _commands.Add((x.TaskName, true, (at.ProjectInstanceId, _targets.GetValueOrDefault((at.ProjectContextId, at.TargetId), ""))));
                     // О том, что читала задача в отдельном процессе, расскажет слежка, а этой читать нечем.
                     _tasks[(at.ProjectContextId, at.TaskId)] = new Running(x.TaskName, isStock, !isStock && (!powers.Reads || Knowledge.IsIsolated(x.TaskAssemblyLocation ?? "")), _projects.GetValueOrDefault(at.ProjectContextId, ""), isStock ? "" : x.TaskAssemblyLocation ?? "",
                         (at.ProjectInstanceId, _targets.GetValueOrDefault((at.ProjectContextId, at.TargetId), "")));
@@ -204,6 +225,9 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                 case TaskCommandLineEventArgs x when at is not null && x.TaskName == "Csc" && _tasks.TryGetValue((at.ProjectContextId, at.TaskId), out var csc):
                     _compilations.Add(new HostCompilation(csc.Project, Path.GetDirectoryName(csc.Project) ?? "", x.CommandLine ?? ""));
                     break;
+                case TaskCommandLineEventArgs x when at is not null && x.TaskName == "Exec" && _tasks.TryGetValue((at.ProjectContextId, at.TaskId), out var command):
+                    _commands.Add((x.CommandLine ?? "", false, command.Target));
+                    break;
                 case TaskParameterEventArgs { Kind: TaskParameterMessageKind.SkippedTargetInputs } x when at is not null
                     && _targets.GetValueOrDefault((at.ProjectContextId, at.TargetId)) == "CoreCompile":
                     foreach (var item in x.Items)
@@ -217,8 +241,8 @@ internal sealed class BuildLog(string sdk, string root) : ILogger
                     break;
                 // Команды и параметры задач тоже сообщения, но при такой подробности их не печатают.
                 case BuildMessageEventArgs { Importance: MessageImportance.High, Message: { } text } and not (TaskCommandLineEventArgs or TaskParameterEventArgs)
-                    when at is null || !_tasks.TryGetValue((at.ProjectContextId, at.TaskId), out var speaker) || speaker.Name != "Csc":
-                    _said.Add(new HostLine(text, IsWarning: false));
+                    when (at is null ? null : _tasks.GetValueOrDefault((at.ProjectContextId, at.TaskId))) is var speaker && speaker?.Name != "Csc":
+                    _said.Add((new HostLine(text, IsWarning: false), speaker?.Target ?? default));
                     break;
                 case TaskFinishedEventArgs when at is not null && _tasks.Remove((at.ProjectContextId, at.TaskId), out var finished):
                     Finish(finished);

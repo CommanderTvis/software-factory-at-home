@@ -3,7 +3,8 @@
 //! сказано в её файле.
 //!
 //! У каждого процесса свой файл. Запись: буква и путь, в конце нулевой байт. Буквы: `r` прочитан, `w` записан, `s` спросили, есть ли он,
-//! `d` перечислен, `u` удалён, `x` запущен, `n` сеть, `g` программе нужны только коммиты и метки, `!` программа, за которой проследить нельзя.
+//! `d` перечислен, `u` удалён, `x` запущен, `n` сеть, `g` программе нужны только коммиты и метки, `!` программа, за которой проследить нельзя,
+//! `t` сведения о самом процессе: `node` — узел MSBuild, `parent номер`, `script текст` — команда задачи Exec, `clock` — спрашивал время.
 //! Памяти из кучи здесь просить нельзя: malloc бывает у программы свой, и jemalloc ещё до готовности сам вызывает readlink. Такой вызов вошёл
 //! бы в него второй раз и ждал бы вечно. Поэтому строки собираются на стеке.
 //! Одно и то же событие процесс пишет один раз: для вопроса «от чего зависит сборка» порядок и число чтений не важны.
@@ -15,7 +16,7 @@
 )]
 
 use std::ffi::{CStr, c_char, c_int};
-use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
 
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -169,6 +170,47 @@ fn is_node() -> bool {
         .any(|word| word.len() > 10 && word[..10].eq_ignore_ascii_case(b"/nodemode:"))
 }
 
+/// Текст команды, которую задача Exec записала во временный файл `*.exec.cmd`.
+fn script(into: &mut [u8]) -> usize {
+    const END: &[u8] = b".exec.cmd";
+    let mut line = [0u8; 4096];
+    let length = arguments(&mut line);
+    let line = &line[..length];
+    let Some(end) = line.windows(END.len()).position(|part| part == END) else {
+        return 0;
+    };
+    // Слово команды: `. /папка/tmp….exec.cmd`.
+    let start = line[..end].iter().rposition(|byte| *byte == 0);
+    let word = &line[start.map_or(0, |at| at + 1)..end + END.len()];
+    let word = word.strip_prefix(b". ").unwrap_or(word);
+    let mut path = Text::new();
+    path.add(word.strip_prefix(b"\"").unwrap_or(word));
+    let file = open_file(path.pointer(), libc::O_RDONLY | libc::O_CLOEXEC, 0);
+    if file < 0 {
+        return 0;
+    }
+    let length = read_file(file, into);
+    close_file(file);
+    length
+}
+
+/// Процесс спросил, который час. Почти каждый делает это много раз, а записать нужно один.
+fn note_clock() {
+    static IS_NOTED: AtomicBool = AtomicBool::new(false);
+    if IS_NOTED.load(Ordering::Relaxed) || !enter() {
+        return;
+    }
+    // Записи этого процесса ещё не начаты: начинать их отсюда рано, а программа, которой важно время, спросит о нём позже открытия файлов.
+    let saved = unsafe { *errno() };
+    let log = log();
+    if log >= 0 {
+        IS_NOTED.store(true, Ordering::Relaxed);
+        write(log, b't', b"clock");
+    }
+    unsafe { *errno() = saved };
+    leave();
+}
+
 /// Первая запись — сама программа.
 fn introduce(log: c_int) {
     if log < 0 {
@@ -181,6 +223,20 @@ fn introduce(log: c_int) {
     }
     if is_node() {
         write(log, b't', b"node");
+    }
+    let mut parent = Text::new();
+    parent
+        .add(b"parent ")
+        .number(unsafe { libc::getppid() } as u64, 1);
+    write(log, b't', &parent.0[..parent.1]);
+    let mut text = [0u8; 4096];
+    text[..7].copy_from_slice(b"script ");
+    let length = script(&mut text[7..]);
+    if length > 0 {
+        write(log, b't', &text[..7 + length]);
+    }
+    if system::IS_CLOCK_UNSEEN {
+        write(log, b't', b"clock");
     }
     if is_version_from_git() {
         write(log, b'g', b"minver");

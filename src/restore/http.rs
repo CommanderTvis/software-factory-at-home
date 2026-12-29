@@ -347,10 +347,11 @@ impl Client {
                 Err((Some(StatusCode::UNAUTHORIZED), _)) => {
                     return Err(format!("источник {} просит войти", access.name));
                 }
+                // Остальное проходит само: узел nuget.org изредка отвечает 304 на запрос без условий. NuGet тоже повторяет.
                 Err((Some(status), _))
-                    if !(status.is_server_error()
-                        || status == StatusCode::TOO_MANY_REQUESTS
-                        || status == StatusCode::REQUEST_TIMEOUT) =>
+                    if status.is_client_error()
+                        && status != StatusCode::TOO_MANY_REQUESTS
+                        && status != StatusCode::REQUEST_TIMEOUT =>
                 {
                     return Err(format!("{}: {status}", shown(url)));
                 }
@@ -509,6 +510,36 @@ mod tests {
     fn secrets_do_not_reach_messages() {
         let shown = shown("https://user:secret@host/feed/index.json?key=secret");
         assert_eq!(shown, "https://host/feed/index.json");
+    }
+
+    #[test]
+    fn a_passing_failure_is_asked_again() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let answers = std::thread::spawn(move || {
+            let not_modified = "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n";
+            let whole = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok";
+            for answer in [not_modified, whole] {
+                let (mut stream, _) = server.accept().unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    request.push(byte[0]);
+                }
+                stream.write_all(answer.as_bytes()).unwrap();
+            }
+        });
+        let folder = std::env::temp_dir().join(format!("sfah-again-{}", std::process::id()));
+        let client = Client::new(folder.clone()).unwrap();
+        let access = Access::new("feed", "", None);
+        let body = client
+            .handle()
+            .block_on(client.fetch(&url, &access, "identity"));
+        assert_eq!(body.unwrap().unwrap().bytes, b"ok");
+        answers.join().unwrap();
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]

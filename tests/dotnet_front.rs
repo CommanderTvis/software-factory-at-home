@@ -830,6 +830,134 @@ fn an_edit_that_keeps_length_and_time_is_compiled() {
     }
 }
 
+/// Команда, которую стоковая сборка выполняет каждый раз. По записи её ответ не повторяется, если он мог бы измениться: проверка без файлов,
+/// время, переменная сеанса. Среде выполнения верят после двух одинаковых запусков.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_command_whose_answer_may_change_runs_in_every_build() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    let runs = common::real(bench.temp.path()).join("runs");
+    let file = "$(IntermediateOutputPath)answer.txt";
+    for (name, command, repeats) in [
+        ("a check", "true".to_owned(), 3),
+        ("the time", format!("date +%s%N &gt; {file}"), 3),
+        ("a session", format!("echo $CLAUDECODE &gt; {file}"), 3),
+        ("a runtime", format!("dotnet --version &gt; {file}"), 2),
+        ("a constant", format!("cat Greeter.cs &gt; {file}"), 1),
+        // Прочитать библиотеку тестов как ссылку ещё не значит запустить тесты.
+        (
+            "a reader of a test library",
+            format!(
+                "cat $(NuGetPackageRoot)xunit.extensibility.core/*/lib/*/xunit.core.dll &gt; {file}"
+            ),
+            1,
+        ),
+    ] {
+        bench.write(
+            "Core/Core.csproj",
+            &project.replace(
+                "</Project>",
+                &format!(
+                    "  <Target Name=\"Ask\" AfterTargets=\"Build\"><Exec Command=\"echo x &gt;&gt; &quot;{}&quot;; {command}\" /></Target>\n</Project>",
+                    runs.display()
+                ),
+            ),
+        );
+        let _ = fs::remove_file(&runs);
+        for number in 1..=3 {
+            let (code, text) = bench.run(true, &bench.root(), &["build"]);
+            assert_eq!(code, 0, "{text}");
+            assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+            let count = fs::read_to_string(&runs).unwrap().lines().count();
+            assert_eq!(count, repeats.min(number), "{name}: {}", bench.last());
+        }
+    }
+}
+
+/// Тесты, которые запускает сама сборка. Прежний ответ не показывается как новый: повтор сборки молчит, если молчит и стоковая, а в новом
+/// worktree и у цели без объявленных входов тесты идут снова.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn tests_that_a_build_runs_are_never_answered_from_a_record() {
+    let bench = Bench::new();
+    let runs = common::real(bench.temp.path()).join("runs");
+    bench.write(
+        "Tests/Counted.cs",
+        &format!(
+            "public class Counted {{ [Xunit.Fact] public void Runs() => System.IO.File.AppendAllText(\"{}\", \"x\"); }}\n",
+            runs.display()
+        ),
+    );
+    let count = || fs::read_to_string(&runs).unwrap_or_default().len();
+    let project = fs::read_to_string(bench.root().join("Tests/Tests.csproj")).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let test = r#"<Exec Command="dotnet vstest &quot;$(TargetPath)&quot;" />"#;
+    let second = common::real(bench.temp.path()).join("second");
+    for (name, target) in [
+        (
+            "declared",
+            format!(
+                r#"<Target Name="Try" AfterTargets="Build" Inputs="$(TargetPath)" Outputs="$(IntermediateOutputPath)tests.passed">{test}<Touch Files="$(IntermediateOutputPath)tests.passed" AlwaysCreate="true" /></Target>"#
+            ),
+        ),
+        (
+            "always",
+            format!(r#"<Target Name="Try" AfterTargets="Build">{test}</Target>"#),
+        ),
+    ] {
+        bench.write(
+            "Tests/Tests.csproj",
+            &project.replace("</Project>", &format!("{target}\n</Project>")),
+        );
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", name]);
+        // Число запусков и видно ли «Passed» после каждой сборки: первой, повторной, в новом worktree и повторной там.
+        let mut answers = vec![];
+        for front in [false, true] {
+            git(&["clean", "-qfdx"]);
+            git(&[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                &second.display().to_string(),
+            ]);
+            let mut seen = vec![];
+            for place in [bench.root(), bench.root(), second.clone(), second.clone()] {
+                let before = count();
+                let (code, text) = bench.run(front, &place, &["build"]);
+                assert_eq!(code, 0, "{text}");
+                if front {
+                    assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+                }
+                seen.push((
+                    count() - before,
+                    text.contains("Passed!") || text.contains("Test Run Successful"),
+                ));
+            }
+            git(&[
+                "worktree",
+                "remove",
+                "--force",
+                &second.display().to_string(),
+            ]);
+            answers.push(seen);
+        }
+        let log = fs::read_to_string(bench.log()).unwrap();
+        assert_eq!(answers[0], answers[1], "{name}: {log}");
+        assert_eq!(answers[0][0], (1, true), "{name}");
+    }
+}
+
 /// Файл, который появился в проекте, пока шла сборка: она его не видела, а запись о ней называла его уже известным.
 #[test]
 fn a_file_added_during_a_build_is_compiled_by_the_next_one() {

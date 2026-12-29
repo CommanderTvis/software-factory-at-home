@@ -6,13 +6,15 @@ use std::ffi::{CStr, c_char, c_int, c_long, c_uint, c_void};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::{
-    HERE, LOG, Path, Text, note, note_connect, note_environment, note_exec, note_found, note_move,
+    HERE, LOG, Path, Text, note, note_clock, note_connect, note_environment, note_exec, note_found, note_move,
     note_open, note_stream, thread_directory,
 };
 
 pub const PRELOAD: &[u8] = b"LD_PRELOAD=";
 /// Здесь нет файлов, от которых зависит сборка.
 pub const IGNORED: [&[u8]; 3] = [b"/proc/", b"/sys/", b"/dev/"];
+/// Вопросы о времени видны ниже.
+pub const IS_CLOCK_UNSEEN: bool = false;
 
 thread_local! {
     // Собственные обращения к файлам записывать нельзя: получилась бы рекурсия.
@@ -238,6 +240,9 @@ follow! {
     fn execvpe(file: Path, arguments: Any, environment: *const Path) -> c_int { note_found(file); note_environment(file, environment); }
     fn posix_spawn(pid: Any, path: Path, actions: Any, attributes: Any, arguments: Any, environment: *const Path) -> c_int { note_exec(path); note_environment(path, environment); }
     fn posix_spawnp(pid: Any, file: Path, actions: Any, attributes: Any, arguments: Any, environment: *const Path) -> c_int { note_found(file); note_environment(file, environment); }
+    fn clock_gettime(clock: libc::clockid_t, into: Any) -> c_int { if matches!(clock, libc::CLOCK_REALTIME | libc::CLOCK_REALTIME_COARSE) { note_clock(); } }
+    fn gettimeofday(into: Any, zone: Any) -> c_int { note_clock(); }
+    fn time(into: Any) -> libc::time_t { note_clock(); }
     fn connect(socket: c_int, address: *const libc::sockaddr, length: c_uint) -> c_int { note_connect(address); }
 }
 

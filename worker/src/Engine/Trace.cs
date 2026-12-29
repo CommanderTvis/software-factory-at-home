@@ -26,6 +26,9 @@ internal sealed class Trace
     /// <summary>Главный процесс читал файлы. Иначе библиотека подключилась, но вызовов не видит.</summary>
     public bool IsHostSeen { get; private set; }
 
+    /// <summary>Программы, которые запустили задачи, каждая вместе с потомками.</summary>
+    public IReadOnlyCollection<TracedCommand> Commands { get; private set; } = [];
+
     private readonly HashSet<string> _written = new(StringComparer.Ordinal);
 
     /// <param name="hosts">Файлы процессов, которые выполняют цели. Остальные — программы из задач.</param>
@@ -43,6 +46,7 @@ internal sealed class Trace
         var prefix = root + Path.DirectorySeparatorChar;
         var isRootTemporary = skipped.Any(folder => root.StartsWith(folder, StringComparison.Ordinal));
         var starts = new Dictionary<int, (int Count, string Program)>();
+        var processes = new Dictionary<int, Process>();
         foreach (var file in files)
         {
             ReadOnlySpan<byte> rest = File.ReadAllBytes(file);
@@ -60,6 +64,9 @@ internal sealed class Trace
             var (isNetworked, isGitOnly) = (false, false);
             var isOld = old.Contains(file);
             var (isPlain, isCompiler) = (false, false);
+            var process = opened == FileUse.Tool && !old.Contains(file) && int.TryParse(Path.GetFileName(file).AsSpan(0, Math.Max(0, Path.GetFileName(file).IndexOf('-'))), out var id)
+                ? processes.TryGetValue(id, out var seen) ? seen : processes[id] = new Process() : null;
+            var asksTime = false;
             for (var isFirst = true; !rest.IsEmpty; isFirst = false)
             {
                 var end = rest.IndexOf((byte)0);
@@ -77,6 +84,8 @@ internal sealed class Trace
                     // protoc пишет в исходник имя .proto относительно его корня. Полный путь, если он там есть, виден как текст.
                     isPlain = path.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is "protoc" or "grpc_csharp_plugin";
                 }
+                asksTime |= record.SequenceEqual("tclock"u8);
+                process?.Take((char)record[0], path, prefix, isFirst);
                 // Входы подмены csc известны из команды, а отозвалась ли она, знать нужно.
                 if (isCompiler && record[0] != 'l')
                     continue;
@@ -100,9 +109,13 @@ internal sealed class Trace
                     record = "u"u8;
                 trace.Take((char)record[0], path, opened, place, started, root, skipped, isRootTemporary, ref isNetworked);
             }
-            if (isNetworked && opened == FileUse.Tool)
+            process?.End(program, asksTime, isGitOnly || isCompiler, isNetworked);
+            // О командах с сетью решает Checks: их выполняет каждая сборка.
+            if (isNetworked && process is null && opened == FileUse.Tool)
                 trace.Opaque.Add(program + " (network)");
         }
+        trace.Commands = Process.Group(processes);
+        trace.Opaque.UnionWith(trace.Commands.Where(command => command.IsNetworked && command.Script.Length == 0).Select(command => command.Program + " (network)"));
         // Отзыв программы, которую запустил узел прошлой сборки, мог лечь к записям той сборки.
         foreach (var file in starts.Count == 0 ? [] : files.Select(file => Path.GetDirectoryName(file)!).Distinct().SelectMany(Directory.GetFiles).Except(files))
             foreach (var record in Encoding.UTF8.GetString(File.ReadAllBytes(file)).Split('\0').Where(record => record.StartsWith('l')))
@@ -111,6 +124,81 @@ internal sealed class Trace
             if (count > 0)
                 trace.Opaque.Add(program);
         return trace;
+    }
+
+    /// <summary>Записи одного процесса. Программу он мог сменить, тогда файлов у него несколько.</summary>
+    private sealed class Process
+    {
+        private int _parent;
+        private string _script = "", _program = "";
+        private bool _isRuntime, _asksTime, _mayAskTime, _runsTests, _isNetworked, _isGit, _isHistoryOnly = true;
+        private readonly HashSet<string> _read = new(StringComparer.Ordinal), _wrote = new(StringComparer.Ordinal), _runners = new(StringComparer.Ordinal), _homes = new(StringComparer.Ordinal);
+
+        public void Take(char kind, string path, string root, bool isFirst)
+        {
+            if (kind == 't')
+            {
+                if (path.StartsWith("parent ", StringComparison.Ordinal) && _parent == 0)
+                    _ = int.TryParse(path.AsSpan(7), out _parent);
+                else if (path.StartsWith("script ", StringComparison.Ordinal))
+                    _script = path[(path.IndexOf('\n') + 1)..];
+                return;
+            }
+            if (isFirst)
+                _isRuntime = TracedCommand.IsRuntime(path);
+            // Собственный исполняемый файл программы .NET: среду выполнения выдаёт её настройка.
+            _isRuntime |= kind == 'r' && path.EndsWith(".runtimeconfig.json", StringComparison.Ordinal);
+            _runsTests |= kind == 'r' && TracedCommand.IsRunnerScript(path) || kind == 'x' && TracedCommand.IsRunnerLibrary(path);
+            if (kind == 'r' && TracedCommand.IsRunnerLibrary(path))
+                _runners.Add(Path.GetDirectoryName(path)!);
+            if (kind == 'x' || kind == 'r' && path.EndsWith(".runtimeconfig.json", StringComparison.Ordinal))
+                _homes.Add(Path.GetDirectoryName(path)!);
+            if (!path.StartsWith(root, StringComparison.Ordinal) || path.StartsWith(root + ".git/", StringComparison.Ordinal))
+                return;
+            if (kind == 'r')
+                _read.Add(path);
+            else if (kind is 'w' or 'u')
+                _wrote.Add(path);
+        }
+
+        /// <param name="isInnocent">О времени эта программа могла спросить только для себя.</param>
+        public void End(string program, bool asksTime, bool isInnocent, bool isNetworked)
+        {
+            _isNetworked |= isNetworked;
+            _isGit |= isInnocent;
+            _runsTests |= _runners.Overlaps(_homes);
+            _program = _program.Length == 0 ? program : _program;
+            _isHistoryOnly &= isInnocent || Path.GetFileName(program) is "sh" or "dash" or "bash";
+            _asksTime |= asksTime && !isInnocent && !_isRuntime;
+            _mayAskTime |= asksTime && !isInnocent && _isRuntime;
+        }
+
+        public static IReadOnlyCollection<TracedCommand> Group(Dictionary<int, Process> processes)
+        {
+            var groups = new Dictionary<int, TracedCommand>();
+            var withGit = new HashSet<TracedCommand>();
+            foreach (var (id, process) in processes)
+            {
+                var top = id;
+                for (var left = 100; left > 0 && processes.TryGetValue(top, out var one) && processes.ContainsKey(one._parent); left--)
+                    top = one._parent;
+                if (!groups.TryGetValue(top, out var group))
+                    groups[top] = group = new TracedCommand { Script = processes[top]._script, Program = processes[top]._program };
+                group.Read.UnionWith(process._read);
+                group.Written.UnionWith(process._wrote);
+                group.RunsTests |= process._runsTests;
+                group.AsksTime |= process._asksTime;
+                group.MayAskTime |= process._mayAskTime;
+                group.IsNetworked |= process._isNetworked;
+                group.IsHistoryOnly &= process._isHistoryOnly;
+                if (process._isGit)
+                    withGit.Add(group);
+            }
+            // Одна оболочка без git — тоже проверка: `test -f` и `exit 1` она выполняет сама.
+            foreach (var group in groups.Values.Where(group => !withGit.Contains(group)))
+                group.IsHistoryOnly = false;
+            return groups.Values;
+        }
     }
 
     /// <summary>Запуски программ против отзывов библиотеки из них (macOS, <c>engine/trace/src/macos.rs</c>): запись — номер процесса и программа.</summary>

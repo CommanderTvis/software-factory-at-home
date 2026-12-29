@@ -77,6 +77,7 @@ pub fn run(directory: &Path) -> io::Result<()> {
     let started = Started {
         pid: std::process::id(),
         stamp: test::stamp(&task.root),
+        environment: test::environment(),
     };
     Job::write(&job.started(), &serde_json::to_vec(&started)?)?;
     watch(Job(directory.to_path_buf()));
