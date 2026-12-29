@@ -3,9 +3,10 @@ name: software-factory-at-home
 description: >-
   Type-check C# / .NET and Kotlin / Gradle with `sfah check` after every edit
   instead of running `dotnet build` or `./gradlew`, and run the tests of a C#
-  change with `sfah test`. A check never replaces the tests. Use it before you
-  build, type-check or test a C# or Kotlin project, including in a new git
-  worktree, and before you split such work across subagents.
+  change with `sfah test`. Type-check TypeScript with `tsrs` instead of `tsc`.
+  A check never replaces the tests. Use it before you build, type-check or test
+  a C#, Kotlin or TypeScript project, including in a new git worktree, and
+  before you split such work across subagents.
 ---
 
 # Software factory at home
@@ -107,6 +108,28 @@ languages it checks both. The rest of this file about `dotnet`, `sfah link` and
 In a git worktree, do not use `git stash` to compare with the old code: all
 worktrees share one stash, and another agent can take your changes. Make a
 second worktree of `HEAD` instead.
+
+### TypeScript
+
+`sfah` does not check TypeScript and does not need to: use
+[tsrs](https://github.com/oxc-project/tsrs), a port of the TypeScript 7 compiler to Rust
+with the same options and messages. On VS Code it took 7 s and 2.6 GB where `tsc` 7 took
+17 s and 7.4 GB; in small projects both take under a second. That matters most when many
+worktrees are checked at once.
+
+- `tsrs` is in `package.json`: after an edit run it through the project's package manager
+  with the arguments the project gives `tsc`, for example `pnpm exec tsrs --noEmit` or
+  `bunx tsrs --noEmit`.
+- It is not, and the project uses TypeScript 7: check with the project's own `tsc` and
+  suggest `tsrs` to the user once, as a development dependency. Do not add it, or run it
+  from the network, unless they agree.
+- The project uses TypeScript 6 or older: stay with its `tsc`. Version 7 reports other errors.
+- `vue-tsc`, `svelte-check`, `astro check` and the like stay: they check files that `tsrs`
+  does not read.
+- Start one check per edit, no `--watch` and no language server: each keeps hundreds of
+  megabytes per worktree.
+- Before you finish, run the project's own check script once. It decides in CI, and if the
+  two differ, tell the user.
 
 ## When you still need a full build
 
