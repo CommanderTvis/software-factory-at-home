@@ -20,8 +20,8 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <OptimizationPreference>Speed</OptimizationPreference>
     <StackTraceSupport>true</StackTraceSupport>
-    <!-- Отладочных данных никто не поставляет, а без них ILC хватает 4 ГБ вместо 6. -->
-    <NativeDebugSymbols>false</NativeDebugSymbols>
+    <!-- Отладочных данных никто не поставляет, а без них ILC нужно заметно меньше памяти. NativeDebugSymbols его targets при любом другом DebugType включают сами. -->
+    <DebugType>none</DebugType>
     <UseSystemResourceKeys>false</UseSystemResourceKeys>
     <EventSourceSupport>false</EventSourceSupport>
     <!-- Задачи Static Web Assets и NuGet читают и пишут JSON через отражение. -->

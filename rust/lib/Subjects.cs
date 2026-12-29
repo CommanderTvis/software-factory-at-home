@@ -120,7 +120,7 @@ internal static class Directories
         // mbx делает target ссылкой и снимает право записи со своих папок кеша: без root rm их не удалит.
         var isLink = new FileInfo(directory).LinkTarget is not null;
         if (!isLink && Directory.Exists(directory))
-            Host.Run("chmod", ["-R", "u+w", "--", directory]);
+            Host.Run("chmod", ["-R", "--", "u+w", directory]);
         if (Directory.Exists(directory) || isLink)
             Host.Run("rm", ["-rf", "--", directory]);
     }
