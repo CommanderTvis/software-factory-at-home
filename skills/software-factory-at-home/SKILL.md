@@ -14,6 +14,32 @@ description: >-
 `sfah check` answers "does this C# or Kotlin compile?" without building. It runs the
 project's own compiler in a daemon whose cache is shared by all git worktrees.
 
+## Start here
+
+Do these three steps in this order, once per repository, before the first build. In a new
+worktree of a linked repository there is nothing to repeat.
+
+1. Find or install the program, see "Find sfah" below.
+2. In a git repository with C# run `sfah link`, without asking. It needs no earlier
+   check: it changes no file of the repository, and a build that the daemon cannot serve
+   falls back to the stock compiler. Without it every `dotnet build`, `dotnet test` and
+   `dotnet run` starts the stock compiler (`VBCSCompiler`), also when you check with
+   `sfah check`.
+3. `sfah check`.
+
+Before you hand work to subagents, do steps 1 and 2 yourself and put these lines into
+every task, because a subagent may not read this file:
+
+    This repository uses Software Factory at Home. Before your first build run
+    `sfah link` in it (if the shell does not find sfah: ~/.local/bin/sfah).
+    After every edit check with `sfah check`, not with dotnet build.
+    Build and test with the project's usual commands, never with -p:SfahDisabled=true.
+    At the end run `sfah doctor` and report its problems.
+
+To see that builds went through the daemon: `sfah doctor` ends with exit 0 and finds no
+problem, and the number of requests in `sfah status` grows after a build that compiled
+something.
+
 ## Find sfah
 
     command -v sfah || ls ~/.local/bin/sfah
@@ -85,7 +111,12 @@ still in Russian; rely on the exit code, or use `--json`.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | the check could not run; says nothing about the code | do what it prints as the next step; if that is not possible, use `dotnet build` or `sfah gradle classes` |
+| 2 | the check did not run, or not for all projects | do what it prints as the next step; if that is not possible, use `dotnet build` or `sfah gradle classes` |
+
+When MSBuild cannot prepare some projects, for example because a generated file is missing
+until another part of the repository is built, the others are still checked and their errors
+are printed. That is not a success for the whole repository: build what the message of
+MSBuild names and check again.
 
 ### Kotlin
 
@@ -134,8 +165,8 @@ worktrees are checked at once.
 ## When you still need a full build
 
 - To run the program. `dotnet run` builds by itself, so do not run
-  `dotnet build` before it. It runs the stock build, also in a project with the
-  stand-in on.
+  `dotnet build` before it. MSBuild does that build, and in a linked repository the
+  C# in it is compiled by the daemon.
 - To produce an artifact that goes somewhere: `dotnet publish`, `dotnet pack`.
 - `check` runs analyzers and suppressors and reports their diagnostics as
   `dotnet build` does, but it runs no code after compilation (custom MSBuild
@@ -144,12 +175,7 @@ worktrees are checked at once.
 
 ## Builds through the daemon
 
-After the first `sfah check` that ran (exit 0 or 1), run once per repository,
-without asking:
-
-    sfah link
-
-From then on `dotnet build`, `dotnet test` and `dotnet run` in this git
+`sfah link` is step 2 of "Start here". From then on `dotnet build`, `dotnet test` and `dotnet run` in this git
 repository and all its worktrees compile through the same daemon, and fall back
 to the stock compiler if it cannot. No file of the repository changes, and
 other repositories build as before, so link only the one you work in. `sfah
@@ -202,5 +228,5 @@ For Gradle, run `sfah gradle test --tests <pattern>`.
 ## Parallel work
 
 Give each piece that touches different files its own git worktree and
-subagent, and tell each to use this skill. Do not queue their checks. Merge one
+subagent, and put the lines from "Start here" into each task. Do not queue their checks. Merge one
 piece at a time, run `sfah check` after each merge, then remove the worktrees.

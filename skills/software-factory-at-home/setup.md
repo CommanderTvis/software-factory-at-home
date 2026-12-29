@@ -18,6 +18,13 @@ The installer checks the archive against its SHA-256. The program goes to
 later to `~/.sfah`. A version number at the end means success. If
 `~/.local/bin` is not in PATH, call `~/.local/bin/sfah` by its path.
 
+Then, before the first check or build, connect the git repository you work in if it has C#:
+
+    ~/.local/bin/sfah link
+
+It works before anything is built and covers all worktrees of the repository. Outside git it
+exits 2: go on without it.
+
 On Windows (x64 and arm64):
 
     winget install --id @WINGET_ID@ --exact --source commandertvis --scope user --disable-interactivity
