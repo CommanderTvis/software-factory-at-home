@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <NuGetFolder>$([MSBuild]::EnsureTrailingSlash($([MSBuild]::ValueOrDefault("$(NUGET_PACKAGES)", "$(HOME)/.nuget/packages"))))</NuGetFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Remove="@(ProjectReference)" />
+    <Reference Include="$(NuGetFolder)microsoft.netcore.app.runtime.nativeaot.$(IlcTarget)/11.0.0/runtimes/$(IlcTarget)/native/System.Private.CoreLib.dll" Private="false" />
+    <Compile Include="$(CommonPath)System/SR.cs" Link="Common/SR.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TypeLoader.SR.cs" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/Resources/Strings.resx" LogicalName="FxResources.System.Private.TypeLoader.SR.resources" />
+  </ItemGroup>
+</Project>

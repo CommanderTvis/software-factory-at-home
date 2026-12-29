@@ -1,0 +1,12 @@
+Breaks: ADRP counts pages from the instruction, not from its page
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
+@@ -29,7 +29,7 @@
+         /// <summary>ADRP: страница в 4 КБ относительно страницы команды.</summary>
+         public static void Page(Span<byte> place, ulong from, ulong to)
+         {
+-            long pages = (long)((to >> 12) - (from >> 12));
++            long pages = (long)(to - from) >> 12; // Намеренная ошибка: страница считается от самой команды.
+             if (pages is < -(1 << 20) or >= 1 << 20)
+                 throw new NotSupportedByLink($"an address {pages} pages away");
+             MemoryMarshal.Write(place, MemoryMarshal.Read<uint>(place) & 0x9f00001f | (uint)(pages & 3) << 29 | (uint)(pages >> 2 & 0x7ffff) << 5);

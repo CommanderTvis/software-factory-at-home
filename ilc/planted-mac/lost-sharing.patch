@@ -1,0 +1,12 @@
+Breaks: the saved index forgets which parts other files have too
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
+@@ -157,7 +157,7 @@
+             for (int section = 0; section < Kinds.Length; section++)
+             {
+                 for (int i = first[section]; i < first[section + 1]; i++)
+-                    blocks[i] = new Block { Section = section, Start = stored[i].Start, End = stored[i].End, Name = stored[i].Name, Shared = stored[i].Name != 0 };
++                    blocks[i] = new Block { Section = section, Start = stored[i].Start, End = stored[i].End, Name = stored[i].Name, Shared = false }; // Намеренная ошибка: одинаковых частей не бывает.
+             }
+             return true;
+         }

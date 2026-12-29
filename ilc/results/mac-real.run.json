@@ -1,0 +1,21 @@
+{
+  "sessions": [
+    {
+      "command": "mise run ilc:mac-check",
+      "reported": "by the maintainer in a message, typed in by hand; the report file of the tool is not in this repository. Two runs: the first gave everything but the bundle, the second the bundle",
+      "machine": {
+        "cpu": "Apple M4 Pro",
+        "memory_gb": 24,
+        "system": "macOS 26.7.3 Arm64",
+        "linker": "Apple ld-27200"
+      },
+      "code": {},
+      "sources": {},
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "mac-real.tsv": "e1d12d94451dd05f052013461349bf39e1f5d6aa5c1c536131a8041076eb097f"
+  }
+}

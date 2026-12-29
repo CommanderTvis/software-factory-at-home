@@ -1,0 +1,13 @@
+Dependency: own code of the object file
+Edit: body of a method that is not inlined
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -511,7 +511,7 @@
+                 if (input.Frozen || module == null || !File.Exists(index) || AssemblyIndex.Read(index) is not { } old)
+                     return "another version of " + name;
+                 AssemblyIndex now = input.Index.Value;
+-                if (unit.Input == input && old.Contents(unit.Part, unit.Count) != now.Contents(unit.Part, unit.Count))
++                if (unit.Input == null && old.Contents(unit.Part, unit.Count) != now.Contents(unit.Part, unit.Count))
+                     return "own code changed";
+                 // Файл с точкой входа обходит все сборки в поисках инициализаторов.
+                 if (unit.Start && old.References != now.References)

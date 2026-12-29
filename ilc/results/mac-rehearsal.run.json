@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T01:52Z",
+      "command": "mise run ilc:mac-check -- --rehearse --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5705 X64"
+      },
+      "code": {
+        "ilc/build": "bc93c921b95057d3fbb599f0062d61251271bf82",
+        "ilc/lib": "ab35d18c867b1ed3f1c96f75befb41347745e436",
+        "ilc/patches": "4b317b2afece4c10bec1694b0449559ca12e0972",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/objects": "dea5b5c4157e8aad5bcba7d9cbb31dcaff768372",
+        "ilc/mac": "f36f6cca2705f56ee0eb6a203448beef7c823823",
+        "ilc/mac-check.cs": "bb8de46ac0a536994a4dbe0dbfc0aff1c2a2ba25"
+      },
+      "sources": {},
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "mac-rehearsal.tsv": "892e6234ad2c184e5ddd2ca5ff3eafa40653c446254f0dfe3e2a16c8dfe91274"
+  }
+}

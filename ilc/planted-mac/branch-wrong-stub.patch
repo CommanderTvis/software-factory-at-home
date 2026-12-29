@@ -1,0 +1,12 @@
+Breaks: a far branch goes through the stub of another function
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -330,7 +330,7 @@
+                 if (ends[area] + Arm64.VeneerSize > places[area].End)
+                     throw new NotSupportedByLink("no place for far branches");
+                 WriteVeneer(places[area].Kind, ends[area], target);
+-                far[area].Add(target, _regions[(int)places[area].Kind].Address + ends[area]);
++                far[area].Add(target, _regions[(int)places[area].Kind].Address + ends[area] - (far[area].Count > 0 ? (ulong)Arm64.VeneerSize : 0)); // Намеренная ошибка: соседний переход.
+                 ends[area] += Arm64.VeneerSize;
+             }
+             if (far.Sum(area => area.Count) is > 0 and var count)

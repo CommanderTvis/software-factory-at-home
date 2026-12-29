@@ -1,0 +1,32 @@
+<Project>
+  <!-- Часть библиотек среды, которой нужны правки для раздельной сборки. Собирается одна, рядом с CoreLib из опубликованного пакета. -->
+  <PropertyGroup>
+    <IlcRepo>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/ilc/src/src/runtime'))</IlcRepo>
+    <BaseIntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/obj/ilc-typeloader-$(IlcTarget)'))</BaseIntermediateOutputPath>
+    <OutputPath>$(BaseIntermediateOutputPath)out/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <LibrariesProjectRoot>$(IlcRepo)src/libraries/</LibrariesProjectRoot>
+    <CommonPath>$(LibrariesProjectRoot)Common/src/</CommonPath>
+    <CompilerCommonPath>$(IlcRepo)src/coreclr/tools/Common</CompilerCommonPath>
+    <AotCommonPath>$(IlcRepo)src/coreclr/nativeaot/Common/src</AotCommonPath>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>preview</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <DefineConstants>NATIVEAOT;NETCOREAPP;TARGET_64BIT;TARGET_AMD64;TARGET_UNIX;TARGET_LINUX</DefineConstants>
+    <DefineConstants Condition="'$(IlcTarget)' == 'osx-arm64'">NATIVEAOT;NETCOREAPP;TARGET_64BIT;TARGET_ARM64;TARGET_UNIX;TARGET_APPLE;TARGET_OSX</DefineConstants>
+    <RunAnalyzers>false</RunAnalyzers>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <AssemblyVersion>11.0.0.0</AssemblyVersion>
+    <InformationalVersion>11.0.0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(IlcRepo)=/_/</PathMap>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,6 @@
+subject	edit	same	correct	behaves	compiled	fallback	relocations	methods
+hello	nothing	1	1	1	2		5349214	421027
+hello	method body	1	1	1	1		5349215	421027
+hello	new method	1	1	1	1		5349220	421028
+hello	new type	1	1	1	1		5349337	421041
+hello	new framework call	1	1	1	1		5349218	421027

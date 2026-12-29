@@ -359,6 +359,41 @@ run = "dotnet run --file ilc/report.cs --"
 description = "Сверить тёплый ILC с чистой сборкой опубликованным ILC на наборе правок: -- [--subject lab] [--ilc папка] [--planted]"
 run = "dotnet run --file ilc/check.cs --"
 
+[tasks."ilc:objects-check"]
+description = "Сверить раздельную сборку ILC со сборкой с нуля и с выпускной на наборе правок: -- [--subject multi] [--planted] [--save]"
+run = "dotnet run --file ilc/objects-check.cs --"
+
+[tasks."ilc:objects-smoke"]
+description = "Собственные тесты среды .NET в раздельной и в выпускной сборке: -- [--test имя] [--save]"
+run = "dotnet run --file ilc/objects-smoke.cs --"
+
+[tasks."ilc:objects-measure"]
+description = "Время, память и место раздельной сборки для каждого вида правки рядом с выпускной: -- [--runs 3] [--subject имя] [edits|links]"
+env = { MSBUILDDISABLENODEREUSE = "1" }
+run = "dotnet run --file ilc/objects-measure.cs --"
+
+[tasks."ilc:mac-cross"]
+description = "Сверить раздельную сборку для macOS на Linux: с чистой, с объектными файлами и с поведением выпускной под qemu: -- [--subject multi] [--planted] [--save]"
+tools = { zig = "0.17.1" }
+run = "dotnet run --file ilc/mac-cross.cs --"
+
+[tasks."ilc:mac-large"]
+description = "Большая программа, 135 проектов: время правки и сверка с чистой сборкой, на Mac и на Linux: -- [--edit имя] [--measure] [--save]"
+tools = { zig = "0.17.1" }
+run = "dotnet run --file ilc/mac-large.cs --"
+
+[tasks."ilc:mac-report"]
+description = "ilc/mac-report.md по ilc/results/mac-*.tsv, -- --check сверяет готовый с данными"
+run = "dotnet run --file ilc/mac-report.cs --"
+
+[tasks."ilc:mac-check"]
+description = "Проверить раздельную сборку на Mac с Apple silicon и записать отчёт: -- [--keep]. До 4 ГБ памяти, ничего не устанавливает"
+run = "dotnet run --file ilc/mac-check.cs --"
+
+[tasks."ilc:warnings"]
+description = "Предупреждения об обрезке и AOT, как у выпускной сборки, но без кода и компоновки: -- <папка или .csproj> [параметры сборки], --check сверяет их с выпускной сборкой"
+run = "dotnet run --file ilc/warnings.cs --"
+
 [tasks."ilc:warm"]
 description = "Тёплый ILC против опубликованного после правки одного метода, время и память: -- [--runs 5] [--subject имя]"
 run = "dotnet run --file ilc/warm.cs --"

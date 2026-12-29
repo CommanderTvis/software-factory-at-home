@@ -1,0 +1,13 @@
+Dependency: generic types that nest in each other
+Edit: generic type that nests in itself
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -160,7 +160,7 @@
+                 if (before.Names.GetValueOrDefault(name) != after.Names.GetValueOrDefault(name))
+                     return "a new name";
+             }
+-            return reads.Cycles && before.Generics != after.Generics ? "generic code" : null;
++            return reads.Cycles && after == null && before.Generics != after.Generics ? "generic code" : null;
+         }
+ 
+         private static string Compare(int[] rows, Hash128[] names, Hash128[] contents, Dictionary<Hash128, int> newRows, Hash128[] newContents)

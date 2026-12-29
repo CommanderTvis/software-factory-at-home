@@ -1,0 +1,30 @@
+<Project>
+
+  <!--
+    Раздельная сборка NativeAOT для macOS на arm64, см. README.md рядом. Отличия от ../objects/Separate.props: компоновщик выбирает clang,
+    а проверка на Linux подставляет ld64.lld и заглушки библиотек Apple.
+  -->
+  <PropertyGroup>
+    <LinkerFlavor Condition="'$(LinkerFlavor)' == '' and '$(MacStubs)' != ''">lld</LinkerFlavor>
+    <SeparateNoFlavor Condition="'$(LinkerFlavor)' == ''">true</SeparateNoFlavor>
+    <UseLdClassicXCodeLinker Condition="'$(MacStubs)' != ''">false</UseLdClassicXCodeLinker>
+    <SysRoot Condition="'$(MacStubs)' != ''">$(MacStubs)</SysRoot>
+    <DisableUnsupportedError Condition="'$(MacStubs)' != ''">true</DisableUnsupportedError>
+  </PropertyGroup>
+
+  <Import Project="../objects/Separate.props" Condition="'$(MacStock)' != 'true'" />
+
+  <PropertyGroup Condition="'$(SeparateNoFlavor)' == 'true'">
+    <!-- Separate.props поставил mold, а на Mac компоновщик один. -->
+    <LinkerFlavor></LinkerFlavor>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MacStock)' == 'true'">
+    <StripSymbols>false</StripSymbols>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MacStubs)' != ''">
+    <LinkerArg Include="-L$(MacStubs)/usr/lib/swift -Wl,-w -Wl,-fixup_chains" />
+  </ItemGroup>
+
+</Project>

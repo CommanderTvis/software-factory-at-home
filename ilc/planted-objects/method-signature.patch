@@ -1,0 +1,14 @@
+Dependency: signature of a method
+Edit: default value of a parameter
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -162,8 +162,7 @@ public static string Difference(ModuleReads reads, AssemblyIndex before, Assembl
+                 return "type " + type;
+             if (Compare(reads.Layouts, before.TypeNames, before.TypeFields, after.Types, after.TypeFields) is { } layout)
+                 return "fields of type " + layout;
+-            if (Compare(reads.Methods, before.MethodNames, before.MethodSignatures, after.Methods, after.MethodSignatures) is { } method)
+-                return "method " + method;
++            // Намеренная ошибка: подпись метода не сравнивается.
+             if (Compare(reads.Fields, before.FieldNames, before.FieldContents, after.Fields, after.FieldContents) is { } field)
+                 return "field " + field;
+             if (Compare(reads.Bodies, before.MethodNames, before.MethodBodies, after.Methods, after.MethodBodies) is { } body)

@@ -1,0 +1,12 @@
+Breaks: the place for far branches between two parts of the code belongs to the method before it
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -554,7 +554,7 @@
+             });
+             // Нулевое описание: дальше методов нет. То же и там, где лежат далёкие переходы.
+             ulong code = _regions[(int)MachKind.Code].Address + first - _base;
+-            var ends = new Queue<ulong>(Areas(used, cells).Append(used).Select(end => code + end));
++            var ends = new Queue<ulong>(new[] { used }.Select(end => code + end));
+             // Файлы лежат друг за другом, их списки тоже.
+             var all = new List<UnwindEntry>(parts.Sum(part => part.Count) + ends.Count);
+             foreach (UnwindEntry entry in parts.SelectMany(part => part))

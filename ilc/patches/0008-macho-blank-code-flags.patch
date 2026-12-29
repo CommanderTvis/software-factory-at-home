@@ -1,0 +1,35 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+index bafd81396f133bc6f8f889246752c8adb8bb0521..973c14ea80ed85cb093fdb441cb917408d2a2270 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -20,7 +20,7 @@ namespace ILCompiler.Objects
+     internal sealed class MachLink
+     {
+         public const string WholeMark = "/* whole ";
+-        private const int LinkVersion = 5, Kinds = (int)MachKind.Count;
++        private const int LinkVersion = 6, Kinds = (int)MachKind.Count;
+         private const int EntrySize = 16, EmptyArray = 24;
+         /// <summary>Место для раскрутки стека из библиотек на C++: до связывания их размер неизвестен. Не хватило — связываем ещё раз с большим.</summary>
+         private const int NativeUnwind = 1 << 19;
+@@ -919,8 +919,11 @@ private void BuildBase(ulong[] sizes, SortedDictionary<string, int> externals, S
+             }
+             unwind = WriteUnwind(units, frames, unwindPlace, codeEnd, cells, (int)sizes[Kinds + 1]);
+             // Пометка «не выбрасывать» нужна была компоновщику, в программах её не бывает: llvm-objdump не узнаёт с ней секцию нулей.
++            // Пометку команд для __managedcode убирали на время компоновки (см. LinkBlank), здесь возвращаем обратно.
+             for (int i = 0; i < file.SectionCount; i++)
+                 file.Section(i).Flags &= ~0x10000000u;
++            if (file.FindSection("__TEXT"u8, "__managedcode"u8) is >= 0 and int managed)
++                file.Section(managed).Flags |= s_kinds[(int)MachKind.Code].Flags;
+             _image.Sign(all: true);
+ 
+             using (var writer = new BinaryWriter(File.Create(Path.Combine(folder, "places"))))
+@@ -981,7 +984,8 @@ private void LinkBlank(string folder, string linked, List<(string Name, int Kind
+             for (int i = 0; i < Kinds; i++)
+             {
+                 (string segment, string name, uint flags, int alignment, _) = s_kinds[i];
+-                int section = blank.AddSection(segment, name, flags, alignment, _regions[i].End);
++                // Большую секцию с пометкой команд Apple ld ставит между __text и __stubs и не может разбить островами переходов: ветки из __text не достают до __stubs.
++                int section = blank.AddSection(segment, name, i == (int)MachKind.Code ? 0 : flags, alignment, _regions[i].End);
+                 blank.Define(i == (int)MachKind.Data ? Filler : "___ilc_place" + i, section, 0);
+                 foreach ((string known, _, ulong offset) in given.Where(symbol => symbol.Kind == i))
+                     blank.Define(known, section, offset);

@@ -1,0 +1,14 @@
+Dependency: layout of a type
+Edit: field added to a struct
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -160,8 +160,7 @@ public static string Difference(ModuleReads reads, AssemblyIndex before, Assembl
+             // Номера строк задают порядок в объектном файле, поэтому порядок прочитанного обязан сохраниться.
+             if (Compare(reads.Types, before.TypeNames, before.TypeShapes, after.Types, after.TypeShapes) is { } type)
+                 return "type " + type;
+-            if (Compare(reads.Layouts, before.TypeNames, before.TypeFields, after.Types, after.TypeFields) is { } layout)
+-                return "fields of type " + layout;
++            // Намеренная ошибка: раскладка типа не сравнивается.
+             if (Compare(reads.Methods, before.MethodNames, before.MethodSignatures, after.Methods, after.MethodSignatures) is { } method)
+                 return "method " + method;
+             if (Compare(reads.Fields, before.FieldNames, before.FieldContents, after.Fields, after.FieldContents) is { } field)

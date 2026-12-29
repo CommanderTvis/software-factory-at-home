@@ -1,0 +1,15 @@
+bug	breaks	found
+branch-area-in-method	the place for far branches between two parts of the code belongs to the method before it	nothing: unwind
+branch-out-of-range	a branch that does not reach its target is cut short	nothing: unwind
+branch-wrong-stub	a far branch goes through the stub of another function	nothing: relocation
+lost-addend	the added number of an address is dropped	nothing: relocation
+lost-neighbours	pointers of the libraries on the same page fall out of the chain	nothing: missed pointer
+lost-sharing	the saved index forgets which parts other files have too	nothing: relocation
+missed-pointer	a pointer is not in the chain of its page	nothing: relocation
+page-of-address	ADRP counts pages from the instruction, not from its page	nothing: relocation
+scaled-offset	the offset of a load is not divided by the operand size	nothing: relocation
+second-copy	a type of a package gets a second copy in own code	nothing: relocation
+stale-page	a page that changed keeps its old hash	nothing: page hash
+wrong-dwarf	a DWARF frame describes another place	nothing: frame
+wrong-exception-data	a method gets exception data at another place	nothing: exception data
+wrong-frame	a method gets the frame of another method	nothing: unwind

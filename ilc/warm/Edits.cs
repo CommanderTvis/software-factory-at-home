@@ -1,7 +1,30 @@
 // Правки, на которых тёплый компилятор сверяется с чистой сборкой. Подключается через #:include после Ilc.cs.
 
 /// <summary>Правка: в файле текст From меняется на To. Правки накладываются на исходный текст, а не друг на друга.</summary>
-internal sealed record Edit(string Name, string File, string From, string To);
+internal sealed record Edit(string Name, string File, string From, string To)
+{
+    /// <summary>Вторая замена той же правки, по умолчанию в том же файле.</summary>
+    public Edit? Next { get; private init; }
+
+    public Edit And(string from, string to, string? file = null) => this with { Next = new Edit(Name, file ?? File, from, to) };
+
+    /// <summary>Возвращает исходные тексты прошлой правки и вносит эту. Исходные тексты копятся в <paramref name="originals"/>.</summary>
+    public void Apply(string project, Dictionary<string, string> originals)
+    {
+        foreach (var (path, text) in originals)
+            System.IO.File.WriteAllText(path, text);
+        for (var edit = this; edit is not null; edit = edit.Next)
+        {
+            var path = Path.GetFullPath(Path.Combine(project, edit.File));
+            var text = System.IO.File.ReadAllText(path);
+            originals.TryAdd(path, text);
+            if (edit.From.Length > 0 && !text.Contains(edit.From, StringComparison.Ordinal))
+                throw new Refusal($"{path}: нет текста для правки «{Name}»");
+            if (edit.From.Length > 0)
+                System.IO.File.WriteAllText(path, text.Replace(edit.From, edit.To));
+        }
+    }
+}
 
 internal static class Lab
 {

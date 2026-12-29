@@ -18,13 +18,19 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NuGetAudit>false</NuGetAudit>
     <HostLibPrefix>lib</HostLibPrefix>
+    <IlcHost>linux-x64</IlcHost>
+    <IlcHost Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</IlcHost>
     <HostLibSuffix>.so</HostLibSuffix>
-    <TargetArchitecture>x64</TargetArchitecture>
-    <CoreCLRArtifactsPath>$([MSBuild]::EnsureTrailingSlash($([MSBuild]::ValueOrDefault("$(NUGET_PACKAGES)", "$(HOME)/.nuget/packages"))))runtime.linux-x64.microsoft.dotnet.ilcompiler/11.0.0/tools</CoreCLRArtifactsPath>
+    <HostLibSuffix Condition="'$(IlcHost)' == 'osx-arm64'">.dylib</HostLibSuffix>
+    <TargetArchitecture>$(IlcHost.Substring($([MSBuild]::Add($(IlcHost.IndexOf('-')), 1))))</TargetArchitecture>
+    <CoreCLRArtifactsPath>$([MSBuild]::EnsureTrailingSlash($([MSBuild]::ValueOrDefault("$(NUGET_PACKAGES)", "$(HOME)/.nuget/packages"))))runtime.$(IlcHost).microsoft.dotnet.ilcompiler/11.0.0/tools</CoreCLRArtifactsPath>
     <TargetOS>linux</TargetOS>
+    <TargetOS Condition="'$(IlcHost)' == 'osx-arm64'">osx</TargetOS>
     <Version>11.0.0</Version>
     <InformationalVersion>11.0.0-rtm.26529.118+297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
+    <!-- Одна сборка живёт около секунды: фоновая уборка мусора только отнимает ядро, без неё на 7 % быстрее. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 </Project>

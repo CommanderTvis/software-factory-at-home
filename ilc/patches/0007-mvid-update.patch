@@ -1,0 +1,234 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/AssemblyIndex.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/AssemblyIndex.cs
+index 8faf7337c3dcb9ac8d44b952972cb2cfbb4b4ff5..3218d2638eb8d3bc1b7f1c918cf08785abec52e0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/AssemblyIndex.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/AssemblyIndex.cs
+@@ -20,12 +20,14 @@ namespace ILCompiler.Objects
+ {
+     internal sealed class AssemblyIndex
+     {
+-        private const int Version = 3;
++        private const int Version = 4;
+ 
+         /// <summary>Видно из любого объектного файла: имя и версия сборки, её атрибуты, переадресованные типы, указания для ILC.</summary>
+         public Hash128 Module { get; private set; }
+-        /// <summary>Попадает только в объектный файл с описанием сборки: MVID, все атрибуты и ресурсы.</summary>
++        /// <summary>Попадает только в объектный файл с описанием сборки: все атрибуты, точка входа и ресурсы. MVID хранится отдельно.</summary>
+         public Hash128 Description { get; private set; }
++        /// <summary>Идентификатор сборки (MVID): Roslyn меняет его при пересборке даже без правок, поэтому его можно заменить в готовом файле.</summary>
++        public Guid Mvid { get; private set; }
+         /// <summary>Список ссылок. По нему обходят сборки в поисках инициализаторов.</summary>
+         public Hash128 References { get; private set; }
+ 
+@@ -104,6 +106,7 @@ public void Write(string file)
+             {
+                 writer.Write(Version);
+                 WriteArray(writer, new[] { Module, Description, References, Generics });
++                writer.Write(Mvid.ToByteArray());
+                 foreach (Hash128[] array in new[] { TypeNames, TypeShapes, TypeMembers, TypeFields, TypeContents, MethodNames, MethodSignatures, MethodBodies, FieldNames, FieldContents })
+                     WriteArray(writer, array);
+                 WriteArray(writer, TypeOwners);
+@@ -121,6 +124,7 @@ public static AssemblyIndex Read(string file)
+             var index = new AssemblyIndex();
+             Hash128[] single = ReadArray<Hash128>(reader);
+             (index.Module, index.Description, index.References, index.Generics) = (single[0], single[1], single[2], single[3]);
++            index.Mvid = new Guid(reader.ReadBytes(16));
+             index.TypeNames = ReadArray<Hash128>(reader);
+             index.TypeShapes = ReadArray<Hash128>(reader);
+             index.TypeMembers = ReadArray<Hash128>(reader);
+@@ -559,7 +563,7 @@ private void AddModule()
+                 }
+ 
+                 var description = new Hasher();
+-                description.Add(_reader.GetGuid(_reader.GetModuleDefinition().Mvid).ToString());
++                _index.Mvid = _reader.GetGuid(_reader.GetModuleDefinition().Mvid);
+                 AddAttributes(ref description, assembly.GetCustomAttributes());
+                 if (_file.PEHeaders.CorHeader.EntryPointTokenOrRelativeVirtualAddress is int entry and not 0)
+                     description.Add(Name(MetadataTokens.EntityHandle(entry)));
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+index 26848b180144071086a0450a025f12c74380554e..91d5b60521a4c6503e9f84e8655211fb03d3d9bb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -511,10 +511,11 @@ private void FindVersion(Unit unit)
+         {
+             unit.Object = null;
+             unit.Reason = "first time";
++            (string Folder, UnitReads Reads, Dictionary<string, Hash128> Contents, Guid From, Guid To)? mvidOnly = null;
+             foreach (string folder in Versions(unit.Folder))
+             {
+-                string stale = Check(unit, folder, out UnitReads reads);
+-                if (stale == null)
++                string stale = Check(unit, folder, out UnitReads reads, out Dictionary<string, Hash128> contents, out (Guid From, Guid To)? mvid);
++                if (stale == null && mvid == null)
+                 {
+                     unit.Object = Path.Combine(folder, unit.Name + ".o");
+                     unit.Reads = reads;
+@@ -522,19 +523,36 @@ private void FindVersion(Unit unit)
+                     Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);
+                     return;
+                 }
++                if (stale == null && mvid != null)
++                {
++                    mvidOnly ??= (folder, reads, contents, mvid.Value.From, mvid.Value.To);
++                    continue;
++                }
+                 if (unit.Reason == "first time")
+                     unit.Reason = stale;
+             }
++            if (mvidOnly is { } candidate && UpdateMvid(unit, candidate.Folder, candidate.Reads, candidate.Contents, candidate.From, candidate.To) is { } updated)
++            {
++                unit.Object = updated;
++                unit.Reads = candidate.Reads;
++                unit.Reason = null;
++                lock (_log)
++                    _log.Add($"updated mvid {unit.Name}");
++                return;
++            }
++            if (mvidOnly != null && unit.Reason == "first time")
++                unit.Reason = "own mvid changed";
+         }
+ 
+         private static IEnumerable<string> Versions(string folder) =>
+             !Directory.Exists(folder) ? [] : new DirectoryInfo(folder).GetDirectories().Where(version => !version.Name.StartsWith('.')).OrderByDescending(version => version.LastWriteTimeUtc).Select(version => version.FullName);
+ 
+-        /// <summary>Почему готовый объектный файл не годится, или null.</summary>
+-        private string Check(Unit unit, string folder, out UnitReads reads)
++        /// <summary>Почему готовый объектный файл не годится, или null. Если изменился только MVID своей сборки, возвращает его в <paramref name="mvid"/>.</summary>
++        private string Check(Unit unit, string folder, out UnitReads reads, out Dictionary<string, Hash128> contents, out (Guid From, Guid To)? mvid)
+         {
++            mvid = null;
+             using var reader = new BinaryReader(new MemoryStream(File.ReadAllBytes(Path.Combine(folder, "reads"))));
+-            var contents = new Dictionary<string, Hash128>();
++            contents = new Dictionary<string, Hash128>();
+             for (int count = reader.ReadInt32(); count > 0; count--)
+                 contents.Add(reader.ReadString(), new Hash128(reader.ReadUInt64(), reader.ReadUInt64()));
+             reads = UnitReads.Read(reader);
+@@ -564,10 +582,86 @@ private string Check(Unit unit, string folder, out UnitReads reads)
+                     return "parts of " + name;
+                 if (UnitReads.Difference(module, old, now) is { } difference)
+                     return name + ": " + difference;
++                if (unit.Input == input && unit.Part == 0 && old.Mvid != now.Mvid)
++                {
++                    if (!old.TypeNames.AsSpan().SequenceEqual(now.TypeNames)
++                        || !old.MethodNames.AsSpan().SequenceEqual(now.MethodNames)
++                        || !old.FieldNames.AsSpan().SequenceEqual(now.FieldNames))
++                        return "own mvid changed";
++                    mvid = (old.Mvid, now.Mvid);
++                }
+             }
+             return null;
+         }
+ 
++        /// <summary>
++        /// Заменяет 16 байт MVID в готовом объектном файле без повторной компиляции: Roslyn меняет MVID пересобранных проектов,
++        /// даже когда их код не изменился. В NativeFormat перед MVID всегда стоит длина 16 в кодировке WriteUnsigned (байт 0x20).
++        /// Если последовательность не нашлась ровно один раз — возвращается null и файл компилируется заново.
++        /// </summary>
++        private string UpdateMvid(Unit unit, string folder, UnitReads reads, Dictionary<string, Hash128> contents, Guid from, Guid to)
++        {
++            if (from == Guid.Empty)
++                return null;
++            string objectName = unit.Name + ".o";
++            byte[] data;
++            try
++            {
++                data = File.ReadAllBytes(Path.Combine(folder, objectName));
++            }
++            catch (IOException)
++            {
++                return null;
++            }
++            Span<byte> needle = stackalloc byte[17];
++            needle[0] = 0x20;
++            from.TryWriteBytes(needle[1..]);
++            int first = data.AsSpan().IndexOf(needle);
++            if (first < 0 || data.AsSpan(first + 1).IndexOf(needle) >= 0)
++                return null;
++            to.TryWriteBytes(data.AsSpan(first + 1, 16));
++
++            string temporary = Path.Combine(unit.Folder, ".mvid-" + Environment.ProcessId + "-" + Environment.CurrentManagedThreadId);
++            Directory.CreateDirectory(temporary);
++            try
++            {
++                File.WriteAllBytes(Path.Combine(temporary, objectName), data);
++                foreach (string file in Directory.GetFiles(folder))
++                {
++                    string name = Path.GetFileName(file);
++                    if (name == objectName || name is "reads" or "rsp" || name.EndsWith(".index", StringComparison.Ordinal))
++                        continue;
++                    File.Copy(file, Path.Combine(temporary, name), overwrite: true);
++                }
++                // Номера строк в чужих сборках относятся к тем версиям, с которыми файл компилировался, поэтому обновляем только свою.
++                contents[unit.Input.Name] = unit.Input.Content;
++                _ = unit.Input.Index.Value;
++                using (var writer = new BinaryWriter(File.Create(Path.Combine(temporary, "reads"))))
++                {
++                    writer.Write(reads.Modules.Count);
++                    foreach (string name in reads.Modules.Keys)
++                    {
++                        Hash128 hash = contents[name];
++                        writer.Write(name);
++                        writer.Write(hash.A);
++                        writer.Write(hash.B);
++                    }
++                    reads.Write(writer);
++                }
++                foreach (string old in Versions(unit.Folder).Skip(KeptVersions - 1))
++                    Directory.Delete(old, recursive: true);
++                string version = Path.Combine(unit.Folder, DateTime.UtcNow.Ticks.ToString("x") + "-" + Environment.ProcessId + "-" + Environment.CurrentManagedThreadId);
++                Directory.Move(temporary, version);
++                return Path.Combine(version, objectName);
++            }
++            catch (IOException)
++            {
++                if (Directory.Exists(temporary))
++                    Directory.Delete(temporary, recursive: true);
++                return null;
++            }
++        }
++
+         private bool Compile(List<Unit> units)
+         {
+             if (units.Count == 0)
+@@ -661,25 +755,28 @@ private UnitReads Execute(Unit unit, string temporary)
+             UnitReads result;
+             using (var reader = new BinaryReader(new MemoryStream(File.ReadAllBytes(reads))))
+                 result = UnitReads.Read(reader);
+-            using (var writer = new BinaryWriter(File.Create(reads)))
+-            {
+-                writer.Write(result.Modules.Count);
+-                foreach (string name in result.Modules.Keys)
+-                {
+-                    Input input = Open(name);
+-                    writer.Write(name);
+-                    writer.Write(input.Content.A);
+-                    writer.Write(input.Content.B);
+-                    if (!input.Frozen)
+-                        _ = input.Index.Value;
+-                }
+-                result.Write(writer);
+-            }
++            WriteReads(reads, result);
+             if (Environment.GetEnvironmentVariable("ILC_OBJECTS_KEEP") != "1")
+                 File.Delete(response);
+             return result;
+         }
+ 
++        private void WriteReads(string path, UnitReads result)
++        {
++            using var writer = new BinaryWriter(File.Create(path));
++            writer.Write(result.Modules.Count);
++            foreach (string name in result.Modules.Keys)
++            {
++                Input input = Open(name);
++                writer.Write(name);
++                writer.Write(input.Content.A);
++                writer.Write(input.Content.B);
++                if (!input.Frozen)
++                    _ = input.Index.Value;
++            }
++            result.Write(writer);
++        }
++
+         /// <summary>Обобщённые виртуальные методы: собирает то, чего нет ни в <paramref name="known"/>, ни в <paramref name="added"/>.</summary>
+         /// <param name="known">Объектные файлы, между которыми всё нужное уже собрано.</param>
+         private bool FinishGenericVirtualMethods(Unit unit, Unit[] known, Unit[] added, List<string> options, Hash128 layer)

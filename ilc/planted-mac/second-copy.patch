@@ -1,0 +1,12 @@
+Breaks: a type of a package gets a second copy in own code
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
+@@ -290,7 +290,7 @@
+         public void Drop(NameTable known, MachNames names)
+         {
+             foreach (ref Block block in Blocks.AsSpan())
+-                block.Dropped = block.Shared && (names.TryFind(block.Name, out MachUnit owner, out _) && owner != this || known?.TryGetValue(block.Name, out _) == true);
++                block.Dropped = block.Shared && (names.TryFind(block.Name, out MachUnit owner, out _) && owner != this); // Намеренная ошибка: основу не спросили.
+         }
+ 
+         /// <summary>Раскладывает оставшиеся части по местам.</summary>

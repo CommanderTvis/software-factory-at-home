@@ -1,0 +1,13 @@
+Dependency: a name that was not there before
+Edit: static constructor added
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -155,7 +155,7 @@
+                 return "body of method " + body;
+             if (Compare(reads.Members, before.TypeNames, before.TypeMembers, after.Types, after.TypeMembers) is { } members)
+                 return "members of type " + members;
+-            foreach (Hash128 name in reads.Missed)
++            foreach (Hash128 name in Array.Empty<Hash128>()) // Намеренная ошибка: новые имена не ищутся.
+             {
+                 if (before.Names.GetValueOrDefault(name) != after.Names.GetValueOrDefault(name))
+                     return "a new name";

@@ -1,0 +1,12 @@
+Breaks: pointers of the libraries on the same page fall out of the chain
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
+@@ -218,7 +218,7 @@
+                 if (!_pages.TryGetValue((segment, page), out List<long> places))
+                 {
+                     places = Read(segment, page);
+-                    places.RemoveAll(place => _replaced.Any(range => place >= range.Start && place < range.End));
++                    places.RemoveAll(place => _replaced.Any(range => place >= range.Start)); // Намеренная ошибка: и всё после места.
+                     _pages.Add((segment, page), places);
+                 }
+                 return places;

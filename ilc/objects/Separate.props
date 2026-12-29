@@ -1,0 +1,31 @@
+<Project>
+
+  <!--
+    Раздельная сборка NativeAOT для разработки, см. README.md рядом. Подключается свойством CustomAfterDirectoryBuildProps.
+    Пути к исходникам пишутся от корня репозитория: тогда рабочие копии берут из кеша одни и те же объектные файлы.
+    Отладчику корень задают сами: settings set target.source-map /_ <корень>.
+  -->
+  <PropertyGroup>
+    <IlcToolsPath>$(ILC_OBJECTS_TOOLS)</IlcToolsPath>
+    <IlcToolsPath Condition="'$(IlcToolsPath)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../../artifacts/ilc/bin'))</IlcToolsPath>
+    <CppCompilerAndLinker>$(IlcToolsPath)clang-objects</CppCompilerAndLinker>
+    <LinkerFlavor Condition="'$(LinkerFlavor)' == ''">mold</LinkerFlavor>
+    <StripSymbols>false</StripSymbols>
+    <!-- Адреса исходников на сервере в отладке у себя не нужны, а папка рабочей копии внутри них меняла бы сборку. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <!-- Номер коммита в версии сборки менял бы все сборки при каждом коммите, и все они компилировались бы заново. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SeparateObjectsRoot Condition="'$(SeparateObjectsRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</SeparateObjectsRoot>
+    <SeparateObjectsRoot Condition="'$(SeparateObjectsRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</SeparateObjectsRoot>
+    <SeparateObjectsRoot Condition="'$(SeparateObjectsRoot)' == ''">$(MSBuildProjectDirectory)</SeparateObjectsRoot>
+    <PathMap Condition="'$(IlcWarningsOnly)' != 'true'">$(SeparateObjectsRoot)/=/_/</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <IlcArg Include="--separateobjects" Condition="'$(IlcWarningsOnly)' != 'true'" />
+    <IlcArg Include="--sourceroot:$(SeparateObjectsRoot)/" Condition="'$(IlcWarningsOnly)' != 'true'" />
+    <!-- Объектного файла не будет, поэтому и компоновка после этого невозможна: см. ilc/warnings.cs. -->
+    <IlcArg Include="--warningsonly" Condition="'$(IlcWarningsOnly)' == 'true'" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,20 @@
+Breaks: a branch that does not reach its target is cut short
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
+@@ -8,14 +8,14 @@
+     {
+         public const int BranchLimit = 1 << 27, VeneerSize = 12;
+ 
+-        public static bool CanBranch(ulong from, ulong to, long limit = BranchLimit) => (long)(to - from) is var distance && distance >= -limit && distance < limit;
++        public static bool CanBranch(ulong from, ulong to, long limit = BranchLimit) => true; // Намеренная ошибка: дальность не проверяется.
+ 
+         public static void Branch(Span<byte> place, ulong from, ulong to)
+         {
+             long distance = (long)(to - from);
+             if (!CanBranch(from, to) || (distance & 3) != 0)
+                 throw new NotSupportedByLink($"branch over {distance} bytes");
+-            MemoryMarshal.Write(place, MemoryMarshal.Read<uint>(place) & 0xfc000000 | (uint)(distance >> 2) & 0x3ffffff);
++            MemoryMarshal.Write(place, MemoryMarshal.Read<uint>(place) & 0xfc000000 | (uint)((int)(distance >> 2 << 11) >> 11) & 0x3ffffff); // Намеренная ошибка: дальность 4 МБ, чтобы ошибка была видна и в небольшой программе.
+         }
+ 
+         public static ulong BranchTarget(ReadOnlySpan<byte> place, ulong from)

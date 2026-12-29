@@ -1,0 +1,18 @@
+what	console	api
+first_ilc_s	24.0	49.7
+first_link_s	2.1	4.3
+edit_min_ms	265	570
+edit_max_ms	284	570
+base_again_s	0.8	1.6
+pointers	1075331	
+relocations	5349214	
+wrong	0	0
+codesign	valid	valid
+edits_same_as_clean	all	all
+peak_gb		3.0
+compiler_s	37	
+compiler_peak_gb	1.8	
+seal_ms	228	
+seal_again_ms	120	
+starts_with_old_seal	exit 0	
+codesign_with_old_seal	code has no resources but signature indicates they must be present	

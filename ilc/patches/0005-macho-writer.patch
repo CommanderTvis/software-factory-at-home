@@ -1,0 +1,316 @@
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/MachObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/MachObjectWriter.cs
+index 319e4d0a0d81ba502fa71b05a5ec25386db6a510..af5f00caa45e80358bfaa1a330979edc8a3a87c0 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/MachObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/MachObjectWriter.cs
+@@ -496,6 +496,7 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+                         // Combine both sources of the addend before selecting an anchor. Do the
+                         // arithmetic in 64 bits so malformed input fails instead of wrapping.
+                         long inlineAddend = checked((long)BinaryPrimitives.ReadInt32LittleEndian(data) + addend);
++                        BeginAnchors(sectionIndex, section, offset);
+                         long storedAddend = PrepareRelptr32Addend(section, offset, inlineAddend);
+                         BinaryPrimitives.WriteInt32LittleEndian(data, checked((int)storedAddend));
+                     }
+@@ -542,6 +543,8 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+             {
+                 foreach (RelocAnchor anchor in section.RelocAnchors)
+                 {
++                    if (!anchor.SymbolName.IsNull)
++                        continue;
+                     relocAnchorNameBuilder.Clear();
+                     _symbolTable.Add(new MachSymbol
+                     {
+@@ -554,7 +557,7 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+                         // of the relocation cannot split the fixup, and N_NO_DEAD_STRIP preserves
+                         // the newly split tail. Do not use N_ALT_ENTRY: ld-classic still creates an
+                         // atom for it and has additional bugs when processing alternate entries.
+-                        Descriptor = N_NO_DEAD_STRIP,
++                        Descriptor = (ushort)(N_NO_DEAD_STRIP | (UsesAtoms ? N_ALT_ENTRY : 0)),
+                         Type = N_SECT,
+                     });
+                     // Relocation emission uses this recorded index instead of relying on the
+@@ -569,7 +572,15 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+             var sortedDefinedSymbols = new List<MachSymbol>(definedSymbols.Count);
+             foreach ((Utf8String name, SymbolDefinition definition) in definedSymbols)
+             {
++                if (definition.SectionIndex == AbsoluteSectionIndex)
++                {
++                    sortedDefinedSymbols.Add(new MachSymbol { Name = name, Value = (ulong)definition.Value, Type = N_ABS | N_EXT | N_PEXT });
++                    continue;
++                }
++
+                 MachSection section = _sections[definition.SectionIndex];
++                ushort descriptor = N_NO_DEAD_STRIP;
++                DescribeSymbol(name, definition, ref descriptor);
+                 // Sections in our object file should not be altered during native linking as the runtime
+                 // depends on the layout generated during compilation. For this reason we mark all symbols
+                 // with N_NO_DEAD_STRIP to prevent breaking up sections into subsections during linking.
+@@ -578,7 +589,7 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+                     Name = name,
+                     Section = section,
+                     Value = section.VirtualAddress + (ulong)definition.Value,
+-                    Descriptor = N_NO_DEAD_STRIP,
++                    Descriptor = descriptor,
+                     Type = (byte)(N_SECT | N_EXT | (definition.Global ? 0 : N_PEXT)),
+                 });
+             }
+@@ -590,6 +601,15 @@ private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeNa
+                 symbolIndex++;
+             }
+ 
++            foreach (MachSection section in _sections)
++            {
++                foreach (RelocAnchor anchor in section.RelocAnchors)
++                {
++                    if (!anchor.SymbolName.IsNull)
++                        anchor.SymbolIndex = _symbolNameToIndex[anchor.SymbolName];
++                }
++            }
++
+             _dySymbolTable.ExternalSymbolsIndex = _dySymbolTable.LocalSymbolsCount;
+             _dySymbolTable.ExternalSymbolsCount = (uint)definedSymbols.Count;
+ 
+@@ -639,8 +659,13 @@ private protected override void EmitRelocations(int sectionIndex, List<SymbolicR
+ 
+ #if READYTORUN
+         private bool IsEhFrameSection(int sectionIndex) => false;
++        private static bool UsesAtoms => false;
+ #endif
+ 
++        partial void BeginAnchors(int sectionIndex, MachSection section, long offset);
++
++        partial void DescribeSymbol(Utf8String name, SymbolDefinition definition, ref ushort descriptor);
++
+         // Apple ld-prime stores the addend of SUBTRACTOR/UNSIGNED relocations in a
+         // packed signed 20-bit field; values that don't fit go into a side table
+         // that itself has a hard cap ("too many large addends", see issue #119380).
+@@ -935,6 +960,20 @@ private void EmitRelocationsArm64(int sectionIndex, List<SymbolicRelocation> rel
+                             IsPCRelative = false,
+                         });
+                 }
++                else if (symbolicRelocation.Type == IMAGE_REL_BASED_HIGHLOW && UsesAtoms)
++                {
++                    // Место в метаданных другого файла: символ, чьё значение просто число.
++                    sectionRelocations.Add(
++                        new MachRelocation
++                        {
++                            Address = (int)symbolicRelocation.Offset,
++                            SymbolOrSectionIndex = symbolIndex,
++                            Length = 4,
++                            RelocationType = ARM64_RELOC_UNSIGNED,
++                            IsExternal = true,
++                            IsPCRelative = false,
++                        });
++                }
+                 else if (symbolicRelocation.Type == IMAGE_REL_BASED_RELPTR32)
+                 {
+                     uint baseSymbolIndex = GetRelocAnchorSymbolIndex(sectionIndex, symbolicRelocation.Offset);
+@@ -1001,7 +1040,9 @@ private void EmitRelocationsArm64(int sectionIndex, List<SymbolicRelocation> rel
+ 
+         partial void EmitCompactUnwindTable(IDictionary<Utf8String, SymbolDefinition> definedSymbols);
+ 
+-        private protected override Utf8String ExternCName(Utf8String name) => Utf8String.Concat("_"u8, name.AsSpan());
++        private protected override Utf8String ExternCName(Utf8String name) =>
++            // Границы секции даёт компоновщик, их имена пишутся как есть.
++            name.AsSpan().StartsWith("section$"u8) ? name : Utf8String.Concat("_"u8, name.AsSpan());
+ 
+         private static bool IsSectionSymbolName(Utf8String symbolName) => symbolName.AsSpan().StartsWith((byte)'l');
+ 
+@@ -1078,6 +1119,9 @@ private sealed class RelocAnchor
+             // Assigned when EmitSymbolTable materializes the anchor as a Mach-O symbol.
+             public uint SymbolIndex { get; set; }
+ 
++            /// <summary>Символ, который здесь уже есть: первый символ узла.</summary>
++            public Utf8String SymbolName { get; init; }
++
+             public RelocAnchor(long offset)
+             {
+                 Offset = offset;
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+index 4b38e3ba5db1b76b8aca28b22000284938eda5f5..63a820968c6bb9d948c2aa2b2e9947624d247104 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+@@ -141,6 +141,11 @@ private protected bool ShouldShareSymbol(ObjectNode node, ObjectNodeSection sect
+             if (UsesSubsectionsViaSymbols)
+                 return false;
+ 
++            return CanShareSymbol(node, section);
++        }
++
++        private protected bool CanShareSymbol(ObjectNode node, ObjectNodeSection section)
++        {
+             // Foldable sections are always COMDATs
+             if (section == ObjectNodeSection.FoldableReadOnlyDataSection)
+                 return true;
+@@ -306,6 +311,11 @@ private protected virtual void EmitSectionsAndLayout()
+         /// <summary>Тёплый компилятор берёт отсюда содержимое узлов с прошлой записи.</summary>
+         partial void GetKeptContents(ObjectNode node, ref ObjectData contents);
+ 
++        /// <summary>Раздельная сборка для Mach-O: узел начинает свою часть секции, которую можно взять или отбросить отдельно от соседних.</summary>
++        private protected virtual void BeginNode(SectionWriter sectionWriter, ObjectNode node, ObjectNodeSection section, ObjectData contents, Utf8String symbolName) { }
++
++        private protected virtual void EndNode(SectionWriter sectionWriter, ObjectData contents) { }
++
+         /// <summary>Номер секции у символа, чьё значение — просто число.</summary>
+         private protected const int AbsoluteSectionIndex = -1;
+ 
+@@ -421,6 +431,8 @@ public virtual void EmitObject(Stream outputFileStream, IReadOnlyCollection<Depe
+                     sectionWriter.EmitAlignment(nodeContents.Alignment);
+                 }
+ 
++                BeginNode(sectionWriter, node, section, nodeContents, currentSymbolName);
++
+                 bool isMethod = node is IPCodeSymbolNode;
+                 long thumbBit = _nodeFactory.Target.Architecture == TargetArchitecture.ARM && isMethod ? 1 : 0;
+ 
+@@ -529,6 +541,7 @@ public virtual void EmitObject(Stream outputFileStream, IReadOnlyCollection<Depe
+ 
+                 // Note that this has to be done last as not to advance the section writer position.
+                 sectionWriter.EmitData(nodeContents.Data);
++                EndNode(sectionWriter, nodeContents);
+             }
+ 
+             foreach (ISymbolRangeNode range in symbolRangeNodes)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/MachObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/MachObjectWriter.Aot.cs
+index 840405a4350d22bc8d7ead60f894d57201d7791a..8e02bac23694319b886d2ea8f6c2da6ba39c2df7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/MachObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/MachObjectWriter.Aot.cs
+@@ -299,5 +299,101 @@ private protected override bool EmitCompactUnwinding(Utf8String startSymbolName,
+         }
+ 
+         private protected override bool UseFrameNames => true;
++
++        // Раздельная сборка. Группам COMDAT здесь соответствуют слабые определения: каждый узел, который могут дать и другие объектные файлы, начинается
++        // слабым символом, а остальные его символы помечены N_ALT_ENTRY и секцию не делят. Так часть секции от символа до следующего без этой пометки
++        // берётся или отбрасывается целиком. Смещения считаются от начала своей же части, поэтому переставлять части можно свободно.
++
++        private readonly record struct Atom(long Start, long End, Utf8String Name, bool Shared);
++
++        private readonly Dictionary<int, List<Atom>> _atoms = new();
++
++        private bool UsesAtoms => _nodeFactory.SeparateObjects;
++
++        private void BeginAtom(SectionWriter sectionWriter, Utf8String name, bool shared, long size)
++        {
++            if (!_atoms.TryGetValue(sectionWriter.SectionIndex, out List<Atom> atoms))
++                _atoms.Add(sectionWriter.SectionIndex, atoms = new List<Atom>());
++            atoms.Add(new Atom(sectionWriter.Position, sectionWriter.Position + size, name, shared));
++        }
++
++        private protected override void BeginNode(SectionWriter sectionWriter, ObjectNode node, ObjectNodeSection section, ObjectNode.ObjectData contents, Utf8String symbolName)
++        {
++            if (!UsesAtoms)
++                return;
++
++            Utf8String first = default;
++            foreach (ISymbolDefinitionNode symbol in contents.DefinedSymbols)
++            {
++                if (symbol.Offset == 0 && (first.IsNull || symbol == node))
++                    first = GetMangledName(symbol);
++            }
++            if (first.IsNull)
++            {
++                // Перед MethodTable лежит описание ссылок для сборщика мусора, и на само начало узла никто не ссылается.
++                first = Utf8String.Concat("_start$"u8, (symbolName.IsNull ? GetMangledName(contents.DefinedSymbols[0]) : symbolName).AsSpan());
++                sectionWriter.EmitSymbolDefinition(first);
++            }
++            BeginAtom(sectionWriter, first, CanShareSymbol(node, section), contents.Data.Length + (NeedsPadding(contents) ? sizeof(int) : 0));
++        }
++
++        private protected override void EndNode(SectionWriter sectionWriter, ObjectNode.ObjectData contents)
++        {
++            if (UsesAtoms && NeedsPadding(contents))
++                sectionWriter.WriteLittleEndian<int>(0);
++        }
++
++        /// <summary>
++        /// Символ в самом конце узла достался бы следующей части: так стоит начало статических полей класса, у которого есть только признак
++        /// выполненного статического конструктора. У пустого узла там же и первый символ.
++        /// </summary>
++        private static bool NeedsPadding(ObjectNode.ObjectData contents)
++        {
++            foreach (ISymbolDefinitionNode symbol in contents.DefinedSymbols)
++            {
++                if (symbol.Offset >= contents.Data.Length)
++                    return true;
++            }
++            return contents.Data.Length == 0;
++        }
++
++        private protected override void BeginLsda(SectionWriter lsdaSectionWriter, ObjectNode node, Utf8String symbolName)
++        {
++            // Описания остальных частей метода ссылаются на описание главной готовым смещением, поэтому часть секции у них одна.
++            if (UsesAtoms)
++                BeginAtom(lsdaSectionWriter, Utf8String.Concat("_lsda0"u8, symbolName.AsSpan()), CanShareSymbol(node, node.GetSection(_nodeFactory)), int.MaxValue);
++        }
++
++        private Atom? FindAtom(int sectionIndex, long offset)
++        {
++            if (!_atoms.TryGetValue(sectionIndex, out List<Atom> atoms))
++                return null;
++            int low = 0, high = atoms.Count - 1;
++            while (low <= high)
++            {
++                int middle = (low + high) / 2;
++                if (atoms[middle].Start <= offset)
++                    low = middle + 1;
++                else
++                    high = middle - 1;
++            }
++            return high >= 0 && offset < atoms[high].End ? atoms[high] : null;
++        }
++
++        partial void BeginAnchors(int sectionIndex, MachSection section, long offset)
++        {
++            if (UsesAtoms && FindAtom(sectionIndex, offset) is { } atom && (section.RelocAnchors.Count == 0 || section.RelocAnchors[^1].Offset < atom.Start))
++                section.RelocAnchors.Add(new RelocAnchor(atom.Start) { SymbolName = atom.Name });
++        }
++
++        partial void DescribeSymbol(Utf8String name, SymbolDefinition definition, ref ushort descriptor)
++        {
++            if (!UsesAtoms || FindAtom(definition.SectionIndex, definition.Value) is not { } atom)
++                return;
++            if (atom.Shared)
++                descriptor |= N_WEAK_DEF;
++            if (atom.Start != definition.Value || !atom.Name.Equals(name))
++                descriptor |= N_ALT_ENTRY;
++        }
+     }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
+index 79943b47e087b3adcdd8d861c81a0d877e15b863..ba93bf027e7c645a99fd3c7817584c5982899eb7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
+@@ -42,6 +42,8 @@ internal abstract partial class UnixObjectWriter : ObjectWriter
+ 
+         private protected virtual bool UseFrameNames => false;
+ 
++        private protected virtual void BeginLsda(SectionWriter lsdaSectionWriter, ObjectNode node, Utf8String symbolName) { }
++
+         private protected virtual bool EmitCompactUnwinding(Utf8String startSymbolName, ulong length, Utf8String lsdaSymbolName, byte[] blob) => false;
+ 
+         private protected override void CreateEhSections()
+@@ -193,6 +195,9 @@ public void AddLsdaToCache(INodeWithCodeInfo nodeWithCodeInfo, Utf8String[] symb
+                     }
+                 }
+ 
++                if (emittedLsdaSymbols == null)
++                    BeginLsda(lsdaSectionWriter, (ObjectNode)nodeWithCodeInfo, currentSymbolName);
++
+                 long mainLsdaOffset = 0;
+                 Span<byte> i_str = stackalloc byte[16];
+                 for (int i = 0; i < frameInfos.Length; i++)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
+index efd67868bc6b431be9e08c1f4a6aae304d071faf..d5c1b3ba4cda66e9c3f2a4fdbf9e028992b0a220 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
+@@ -75,8 +75,8 @@ public override MethodIL EmitIL()
+             if (RegisterFrozenSection)
+             {
+                 TypeDesc byteType = Context.GetWellKnownType(WellKnownType.Byte);
+-                ILToken start = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, "__start_" + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
+-                ILToken stop = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, "__stop_" + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
++                ILToken start = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, (Context.Target.IsApplePlatform ? "section$start$__DATA$" : "__start_") + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
++                ILToken stop = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, (Context.Target.IsApplePlatform ? "section$end$__DATA$" : "__stop_") + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
+ 
+                 codeStream.Emit(ILOpcode.ldsflda, start);
+                 codeStream.Emit(ILOpcode.conv_i);

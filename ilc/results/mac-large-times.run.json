@@ -1,0 +1,29 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T14:38Z",
+      "command": "mise run ilc:mac-large -- --measure --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "ilc/build": "2bb7e30d28c1b43d8dc841476510f5133e06d9f0",
+        "ilc/lib": "ab35d18c867b1ed3f1c96f75befb41347745e436",
+        "ilc/patches": "f0e1a57ec7afb7681f50039e953689459d3e26f1",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/objects": "a4df26b21d5cf432aba4a01e21ed312c8ffa12fe",
+        "ilc/mac": "f8f96580cead48e81f3dba6879c9daa77243227d",
+        "ilc/mac-large.cs": "c9bd9aab84ad333e0bb24cb642d24923a22706a1"
+      },
+      "sources": {},
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "mac-large-times.tsv": "babde0a5a9049347180dd446c1cc142bcb8a85ee08a991daae8f5ac1dbd686f1"
+  }
+}

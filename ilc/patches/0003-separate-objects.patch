@@ -1,0 +1,2513 @@
+diff --git a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/NativeLayoutInfoLoadContext.cs b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/NativeLayoutInfoLoadContext.cs
+index 376834bbbac3d0a6a8609425690f30c4b8d0e0c3..d8f2c6387984e64bb249b744f8dcc8626eb77801 100644
+--- a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/NativeLayoutInfoLoadContext.cs
++++ b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/NativeLayoutInfoLoadContext.cs
+@@ -186,7 +186,7 @@ internal MethodDesc GetMethod(ref NativeParser parser)
+ 
+             DefType containingType = (DefType)GetType(ref parser);
+             int token = (int)parser.GetUnsigned();
+-            MethodNameAndSignature nameAndSignature = new MethodNameAndSignature(_module.MetadataReader, token.AsHandle().ToMethodHandle(_module.MetadataReader));
++            MethodNameAndSignature nameAndSignature = TypeLoaderEnvironment.GetMethodNameAndSignatureFromToken(containingType.GetTypeDefinition().RuntimeTypeHandle, (uint)token);
+ 
+             bool unboxingStub = (flags & MethodFlags.IsUnboxingStub) != 0;
+             bool asyncVariant = (flags & MethodFlags.IsAsyncVariant) != 0;
+diff --git a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs
+index 4f3555016d4a0b22075be93770ffd6412920a3fe..534303fd5e7b2b49a75d3bd8737c49918953ddb0 100644
+--- a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs
++++ b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs
+@@ -169,7 +169,7 @@ internal override bool MatchParsedEntry(ref NativeParser entryParser, ref Extern
+ 
+                 int token = ((int)HandleType.Method << 25) | (flagsAndToken & ~(GenericMethodsHashtableConstants.IsAsyncVariant | GenericMethodsHashtableConstants.IsReturnDroppingAsyncThunk));
+ 
+-                MethodNameAndSignature nameAndSignature = TypeLoaderEnvironment.GetMethodNameAndSignatureFromToken(moduleHandle, (uint)token);
++                MethodNameAndSignature nameAndSignature = TypeLoaderEnvironment.GetMethodNameAndSignatureFromToken(parsedDeclaringTypeHandle, (uint)token);
+                 if (!_methodToLookup.NameAndSignature.Equals(nameAndSignature))
+                     return false;
+ 
+@@ -453,7 +453,7 @@ private static unsafe bool TryGetStaticGenericMethodComponents(IntPtr methodDict
+ 
+                     int token = ((int)HandleType.Method << 25) | (flagsAndToken & ~(GenericMethodsHashtableConstants.IsAsyncVariant | GenericMethodsHashtableConstants.IsReturnDroppingAsyncThunk));
+ 
+-                    nameAndSignature = new MethodNameAndSignature(module.MetadataReader, token.AsHandle().ToMethodHandle(module.MetadataReader));
++                    nameAndSignature = TypeLoaderEnvironment.GetMethodNameAndSignatureFromToken(declaringType, (uint)token);
+ 
+                     uint arity = entryParser.GetSequenceCount();
+                     genericMethodArgumentHandles = new RuntimeTypeHandle[arity];
+diff --git a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.GVMResolution.cs b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.GVMResolution.cs
+index 8a94c655e09e3b3c92c141df43b3a9453cad2442..59a13b0b0aad4816dfc70058ffe1cc57be9f31ae 100644
+--- a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.GVMResolution.cs
++++ b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.GVMResolution.cs
+@@ -123,8 +123,7 @@ internal static InstantiatedMethod GVMLookupForSlotWorker(DefType targetType, In
+         internal unsafe IntPtr ResolveGenericVirtualMethodTarget(RuntimeTypeHandle targetTypeHandle, RuntimeTypeHandle declaringTypeHandle, MethodHandle methodHandle, bool isAsyncVariant, void* methodInstantiation, bool isMethodInstantiationDataRelative)
+         {
+             TypeSystemContext context = TypeSystemContextFactory.Create();
+-            TypeManagerHandle moduleHandle = RuntimeAugments.GetModuleFromTypeHandle(declaringTypeHandle);
+-            MetadataReader reader = ModuleList.Instance.GetMetadataReaderForModule(moduleHandle);
++            MetadataReader reader = GetMetadataReaderForType(declaringTypeHandle);
+ 
+             MethodNameAndSignature nameAndSignature = new MethodNameAndSignature(reader, methodHandle);
+             RuntimeTypeHandle[] methodInstantiationHandles = GetMethodInstantiationFromList(methodInstantiation, methodHandle.GetMethod(reader).GenericParameters.Count, isMethodInstantiationDataRelative);
+@@ -176,9 +175,18 @@ private static unsafe RuntimeTypeHandle[] GetMethodInstantiationFromList(void* m
+             return result;
+         }
+ 
+-        public static MethodNameAndSignature GetMethodNameAndSignatureFromToken(TypeManagerHandle moduleHandle, uint token)
++        /// <summary>
++        /// Программа может состоять из многих объектных файлов, у каждого свои метаданные. Описание метода лежит там же, где
++        /// определение его типа, а не там, где встретился экземпляр обобщённого типа или запись таблицы.
++        /// </summary>
++        public static MetadataReader GetMetadataReaderForType(RuntimeTypeHandle typeHandle)
+         {
+-            return new MethodNameAndSignature(ModuleList.Instance.GetMetadataReaderForModule(moduleHandle), token.AsHandle().ToMethodHandle(null));
++            return ModuleList.Instance.GetMetadataReaderForModule(RuntimeAugments.GetModuleFromTypeHandle(GetTypeDefinition(typeHandle)));
++        }
++
++        public static MethodNameAndSignature GetMethodNameAndSignatureFromToken(RuntimeTypeHandle declaringTypeHandle, uint token)
++        {
++            return new MethodNameAndSignature(GetMetadataReaderForType(declaringTypeHandle), token.AsHandle().ToMethodHandle(null));
+         }
+ 
+         private static RuntimeTypeHandle GetTypeDefinition(RuntimeTypeHandle typeHandle)
+@@ -211,8 +219,8 @@ private static InstantiatedMethod FindMatchingInterfaceSlot(NativeFormatModuleIn
+ 
+                 if (nameAndSigToken != SpecialGVMInterfaceEntry.Diamond && nameAndSigToken != SpecialGVMInterfaceEntry.Reabstraction)
+                 {
+-                    targetMethodNameAndSignature = GetMethodNameAndSignatureFromToken(module.Handle, nameAndSigToken);
+                     targetTypeHandle = extRefs.GetRuntimeTypeHandleFromIndex(entryParser.GetUnsigned());
++                    targetMethodNameAndSignature = GetMethodNameAndSignatureFromToken(targetTypeHandle, nameAndSigToken);
+                     isDefaultInterfaceMethodImplementation = RuntimeAugments.IsInterface(targetTypeHandle);
+ #if GVM_RESOLUTION_TRACE
+                     Debug.WriteLine("    Searching for GVM implementation on targe type = " + targetTypeHandle.LowLevelToString());
+@@ -393,7 +401,7 @@ private static InstantiatedMethod ResolveInterfaceGenericVirtualMethodSlot(DefTy
+                         continue;
+ 
+                     uint nameAndSigToken = entryParser.GetUnsigned();
+-                    MethodNameAndSignature interfaceMethodNameAndSignature = GetMethodNameAndSignatureFromToken(module.Handle, nameAndSigToken);
++                    MethodNameAndSignature interfaceMethodNameAndSignature = GetMethodNameAndSignatureFromToken(openCallingTypeHandle, nameAndSigToken);
+ 
+                     if (!interfaceMethodNameAndSignature.Equals(slotMethod.NameAndSignature))
+                         continue;
+@@ -525,13 +533,13 @@ private static InstantiatedMethod ResolveGenericVirtualMethodTarget(DefType targ
+                         continue;
+ 
+                     uint parsedCallingNameAndSigToken = entryParser.GetUnsigned();
+-                    MethodNameAndSignature parsedCallingNameAndSignature = GetMethodNameAndSignatureFromToken(module.Handle, parsedCallingNameAndSigToken);
++                    MethodNameAndSignature parsedCallingNameAndSignature = GetMethodNameAndSignatureFromToken(openCallingTypeHandle, parsedCallingNameAndSigToken);
+ 
+                     if (!parsedCallingNameAndSignature.Equals(slotMethod.NameAndSignature))
+                         continue;
+ 
+                     uint parsedTargetMethodNameAndSigToken = entryParser.GetUnsigned();
+-                    MethodNameAndSignature targetMethodNameAndSignature = GetMethodNameAndSignatureFromToken(module.Handle, parsedTargetMethodNameAndSigToken);
++                    MethodNameAndSignature targetMethodNameAndSignature = GetMethodNameAndSignatureFromToken(openTargetTypeHandle, parsedTargetMethodNameAndSigToken);
+ 
+                     Debug.Assert(targetMethodNameAndSignature != null);
+ 
+diff --git a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.LdTokenResultLookup.cs b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.LdTokenResultLookup.cs
+index cac05dac5e76f94599e00f6e31b426d4ed5e38e9..f9c4d17b66e16a6eb64f1e438e423fa8e2f6d3a5 100644
+--- a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.LdTokenResultLookup.cs
++++ b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.LdTokenResultLookup.cs
+@@ -193,7 +193,7 @@ public unsafe bool TryGetRuntimeMethodHandleComponents(RuntimeMethodHandle runti
+         {
+             if (TryGetRuntimeMethodHandleComponents(runtimeMethodHandle, out declaringTypeHandle, out MethodHandle methodHandle, out genericMethodArgs))
+             {
+-                MetadataReader reader = ModuleList.Instance.GetMetadataReaderForModule(RuntimeAugments.GetModuleFromTypeHandle(declaringTypeHandle));
++                MetadataReader reader = GetMetadataReaderForType(declaringTypeHandle);
+                 handle = new QMethodDefinition(reader, methodHandle);
+                 return true;
+             }
+diff --git a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.Metadata.cs b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.Metadata.cs
+index e65b6230d845facb7a1abfaca2c9239dc3c3e5e1..b383b03b072d78c43ecdebd9286616dfe9448d73 100644
+--- a/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.Metadata.cs
++++ b/src/runtime/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.Metadata.cs
+@@ -499,10 +499,27 @@ public struct VirtualResolveDataResult
+             RuntimeTypeHandle methodHandleDeclaringType, QMethodDefinition method, RuntimeTypeHandle[] genericArgs,
+             out VirtualResolveDataResult lookupResult)
+         {
+-            NativeFormatModuleInfo module = ModuleList.Instance.GetModuleInfoForMetadataReader(method.NativeFormatReader);
++            // Запись об экземпляре обобщённого типа лежит в том объектном файле, где он понадобился.
++            foreach (NativeFormatModuleInfo module in ModuleList.EnumerateModules(RuntimeAugments.GetModuleFromTypeHandle(methodHandleDeclaringType)))
++            {
++                if (TryGetVirtualResolveData(module, methodHandleDeclaringType, method, genericArgs, out lookupResult))
++                    return true;
++            }
++
++            lookupResult = default(VirtualResolveDataResult);
++            return false;
++        }
+ 
++        private static bool TryGetVirtualResolveData(
++            NativeFormatModuleInfo module,
++            RuntimeTypeHandle methodHandleDeclaringType,
++            QMethodDefinition method,
++            RuntimeTypeHandle[] genericArgs,
++            out VirtualResolveDataResult lookupResult)
++        {
+             lookupResult = default(VirtualResolveDataResult);
+-            NativeReader invokeMapReader = GetNativeReaderForBlob(module, ReflectionMapBlob.VirtualInvokeMap);
++            if (!TryGetNativeReaderForBlob(module, ReflectionMapBlob.VirtualInvokeMap, out NativeReader invokeMapReader))
++                return false;
+             NativeParser invokeMapParser = new NativeParser(invokeMapReader, 0);
+             NativeHashtable invokeHashtable = new NativeHashtable(invokeMapParser);
+             ExternalReferencesTable externalReferences = default(ExternalReferencesTable);
+@@ -541,7 +558,7 @@ public struct VirtualResolveDataResult
+ 
+                 int token = (int)entryParser.GetUnsigned();
+ 
+-                if (!token.AsHandle().ToMethodHandle(module.MetadataReader).Equals(method.NativeFormatHandle))
++                if (!token.AsHandle().ToMethodHandle(null).Equals(method.NativeFormatHandle))
+                 {
+                     continue;
+                 }
+@@ -805,10 +822,6 @@ private struct InvokeMapEntryDataEnumerator<TLookupMethodInfo, TDictionaryCompon
+                 _dynamicInvokeCookie = 0xffffffff;
+                 _methodInstantiation = null;
+ 
+-                // Metadata handles are not known cross module, and cannot be compared across modules.
+-                if (_moduleHandle != _moduleForMethodHandle)
+-                    return;
+-
+                 Handle entryMethodHandle = (((uint)HandleType.Method << 25) | entryParser.GetUnsigned()).AsHandle();
+                 if (!_methodHandle.Equals(entryMethodHandle))
+                     return;
+@@ -873,7 +886,7 @@ private bool GetDictionaryComponent(out TDictionaryComponentType dictionaryCompo
+                 }
+ 
+                 // Dictionary for generic method (either found statically or constructed dynamically)
+-                return _lookupMethodInfo.GetMethodDictionary(new MethodNameAndSignature(ModuleList.Instance.GetMetadataReaderForModule(_moduleHandle), _methodHandle), out dictionaryComponent);
++                return _lookupMethodInfo.GetMethodDictionary(new MethodNameAndSignature(ModuleList.Instance.GetMetadataReaderForModule(_moduleForMethodHandle), _methodHandle), out dictionaryComponent);
+             }
+ 
+             private bool GetMethodEntryPointComponent(TDictionaryComponentType dictionaryComponent, out IntPtr methodEntrypoint)
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+index eb7186c22989813d17a6a1aca6dc706ac2ecf1f2..1badd96d67de379983e0cc60773495736db3e429 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs
+@@ -37,6 +37,15 @@ public GVMDependenciesNode(MethodDesc method)
+             _method = method;
+         }
+ 
++        public MethodDesc Method => _method;
++
++#if !READYTORUN
++        private bool _otherObjectsSearched;
++
++        /// <summary>При раздельной сборке записи о типе лежат рядом с его описанием.</summary>
++        private static bool HasEntriesHere(NodeFactory factory, TypeDesc definition) => !factory.SeparateObjects || factory.CompilationModuleGroup.ContainsType(definition);
++#endif
++
+         public override bool HasConditionalStaticDependencies => false;
+         public override bool InterestingForDynamicDependencyAnalysis => false;
+         public override bool StaticDependenciesAreComputed => true;
+@@ -51,7 +60,7 @@ public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFacto
+                     yield return new DependencyListEntry(node, "Implementation of the generic virtual method");
+             }
+ #if !READYTORUN
+-            if (!_method.OwningType.IsInterface)
++            if (!_method.OwningType.IsInterface && HasEntriesHere(factory, _method.OwningType.GetTypeDefinition()))
+             {
+                 yield return new DependencyListEntry(factory.TypeGVMEntries(_method.OwningType.GetTypeDefinition()), "Resolution metadata");
+             }
+@@ -85,10 +94,21 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+ 
+             TypeSystemContext context = _method.Context;
+ 
++#if READYTORUN
+             for (int i = firstNode; i < markedNodes.Count; i++)
++#else
++            // Последний шаг раздельной сборки сначала смотрит типы, созданные в других объектных файлах.
++            List<TypeDesc> otherTypes = new List<TypeDesc>();
++            if (factory.GenericVirtualMethods != null && !_otherObjectsSearched)
++                otherTypes.AddRange(factory.GenericVirtualMethods.GetTypes(_method));
++            _otherObjectsSearched = true;
++            for (int i = firstNode - otherTypes.Count; i < markedNodes.Count; i++)
++#endif
+             {
++#if READYTORUN
+                 DependencyNodeCore<NodeFactory> entry = markedNodes[i];
+-#if !READYTORUN
++#else
++                DependencyNodeCore<NodeFactory> entry = i < firstNode ? null : markedNodes[i];
+                 int firstDependency = dynamicDependencies.Count;
+ #endif
+ 
+@@ -98,14 +118,19 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+                 // to make the type check as cheap as possible we check for specific
+                 // *sealed* types instead of doing `entry is EETypeNode` which has
+                 // to walk the whole class hierarchy for the non matching nodes.
+-                if (entry is not ConstructedEETypeNode typeNode)
++                TypeDesc potentialOverrideType;
++                if (i < firstNode)
++                    potentialOverrideType = otherTypes[firstNode - i - 1];
++                else if (entry is ConstructedEETypeNode typeNode)
++                    potentialOverrideType = typeNode.Type;
++                else
+                     continue;
+ #else
+                 if (entry is not InheritedVirtualMethodsNode typeNode)
+                     continue;
+-#endif
+ 
+                 TypeDesc potentialOverrideType = typeNode.Type;
++#endif
+                 if (!potentialOverrideType.IsDefType || potentialOverrideType.IsInterface)
+                     continue;
+ 
+@@ -257,7 +282,8 @@ public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependenci
+                     TypeDesc currentType = potentialOverrideType;
+                     do
+                     {
+-                        dynamicDependencies.Add(new CombinedDependencyListEntry(factory.TypeGVMEntries(currentType.GetTypeDefinition()), null, "Resolution metadata"));
++                        if (HasEntriesHere(factory, currentType.GetTypeDefinition()))
++                            dynamicDependencies.Add(new CombinedDependencyListEntry(factory.TypeGVMEntries(currentType.GetTypeDefinition()), null, "Resolution metadata"));
+                         currentType = currentType.BaseType;
+                     }
+                     while (currentType != null);
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs b/src/runtime/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs
+index 1cae9d6f046431861d322cf6f539a061c659adb2..ba9629a88dc71453b4048bc0d75e8664e2c1b72a 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs
+@@ -34,6 +34,115 @@ public override Utf8String CompilationUnitPrefix
+             set { _compilationUnitPrefix = SanitizeNameWithHash(value); }
+         }
+ 
++        /// <summary>
++        /// Программа собирается из многих объектных файлов. Имя символа обязано зависеть только от того, что он называет:
++        /// обычные имена с номером при совпадении зависят от соседних типов и от списка сборок.
++        /// </summary>
++        private bool SeparateObjects => !_compilationUnitPrefix.IsNull && _compilationUnitPrefix.Length > 0;
++
++        private static void AppendHash(Utf8StringBuilder sb, ReadOnlySpan<byte> fullName)
++            => sb.Append('_').AppendAscii(Convert.ToHexString(SHA256.HashData(fullName).AsSpan(0, 4)));
++
++        /// <summary>Очищенное имя, а если при очистке что-то потеряно или имя похоже на имя с номером, то и хеш исходного.</summary>
++        private static Utf8String GetStandaloneName(ReadOnlySpan<byte> name)
++        {
++            Utf8String sanitized = SanitizeName(new Utf8Span(name));
++            if (sanitized.AsSpan().SequenceEqual(name) && !(char.IsAsciiDigit((char)name[^1]) && name.Contains((byte)'_')))
++                return sanitized;
++            var sb = new Utf8StringBuilder().Append(sanitized);
++            AppendHash(sb, name);
++            return sb.ToUtf8String();
++        }
++
++        private static Utf8String GetStandaloneTypeName(EcmaType type)
++        {
++            var sb = new Utf8StringBuilder().Append(GetStandaloneAssemblyName(((EcmaAssembly)type.Module).GetName().Name)).Append('_');
++            var original = new Utf8StringBuilder();
++            bool ambiguous = false;
++            AppendName(type);
++            if (ambiguous)
++                AppendHash(sb, original.AsSpan());
++            return sb.ToUtf8String();
++
++            void AppendName(MetadataType t)
++            {
++                if (t.ContainingType is MetadataType containingType)
++                {
++                    AppendName(containingType);
++                    sb.Append('.');
++                    original.Append('+');
++                }
++                else if (t.Namespace.Length > 0)
++                {
++                    AppendPart(t.Namespace);
++                    sb.Append('_');
++                    original.Append('.');
++                }
++                AppendPart(t.Name);
++            }
++
++            void AppendPart(Utf8Span part)
++            {
++                sb.Append(SanitizeName(part));
++                original.Append(part);
++                foreach (byte c in part.AsSpan())
++                    ambiguous |= !char.IsAsciiLetterOrDigit((char)c) && c != '.' && c != '`';
++            }
++        }
++
++        private static Utf8String GetStandaloneAssemblyName(string assemblyName)
++        {
++            string name = assemblyName.StartsWith("System.Private.", StringComparison.Ordinal) ? string.Concat("S.P.", assemblyName.AsSpan(15)) : assemblyName;
++            var sb = new Utf8StringBuilder().Append(SanitizeName(new Utf8String(name)));
++            foreach (char c in name)
++            {
++                if (!char.IsAsciiLetterOrDigit(c) && c != '.')
++                {
++                    AppendHash(sb, System.Text.Encoding.UTF8.GetBytes(name));
++                    break;
++                }
++            }
++            return sb.ToUtf8String();
++        }
++
++        /// <summary>Перегрузки различает номер среди одноимённых методов типа. Он берётся прямо из метаданных, другие методы не создаются.</summary>
++        private static Utf8String GetStandaloneMethodName(EcmaMethod method)
++        {
++            var reader = method.MetadataReader;
++            var definition = reader.GetMethodDefinition(method.Handle);
++            ReadOnlySpan<byte> name = method.Name.AsSpan();
++            int ordinal = 0;
++            foreach (System.Reflection.Metadata.MethodDefinitionHandle other in reader.GetTypeDefinition(definition.GetDeclaringType()).GetMethods())
++            {
++                if (other == method.Handle)
++                    break;
++                System.Reflection.Metadata.StringHandle otherName = reader.GetMethodDefinition(other).Name;
++                if (otherName == definition.Name || reader.GetStringBytes(otherName).SequenceEqual(name))
++                    ordinal++;
++            }
++            return WithOrdinal(GetStandaloneName(name), ordinal);
++        }
++
++        private static Utf8String GetStandaloneFieldName(EcmaField field)
++        {
++            var reader = field.MetadataReader;
++            var definition = reader.GetFieldDefinition(field.Handle);
++            ReadOnlySpan<byte> name = field.Name.AsSpan();
++            int ordinal = 0;
++            foreach (System.Reflection.Metadata.FieldDefinitionHandle other in reader.GetTypeDefinition(definition.GetDeclaringType()).GetFields())
++            {
++                if (other == field.Handle)
++                    break;
++                System.Reflection.Metadata.StringHandle otherName = reader.GetFieldDefinition(other).Name;
++                if (otherName == definition.Name || reader.GetStringBytes(otherName).SequenceEqual(name))
++                    ordinal++;
++            }
++            return WithOrdinal(GetStandaloneName(name), ordinal);
++        }
++
++        private static Utf8String WithOrdinal(Utf8String name, int ordinal)
++            => ordinal == 0 ? name : new Utf8StringBuilder().Append(name).Append('_').Append((ordinal - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToUtf8String();
++
+         //
+         // Turn a name into a valid C/C++ identifier
+         //
+@@ -274,6 +383,25 @@ static bool IsSystemPrivateAssemblyName(string assemblyName)
+             }
+         }
+ 
++        private static Utf8String GetWellKnownTypeName(EcmaType type) => type.Category switch
++        {
++            TypeFlags.Boolean => new Utf8String("Bool"),
++            TypeFlags.Byte => new Utf8String("UInt8"),
++            TypeFlags.SByte => new Utf8String("Int8"),
++            TypeFlags.UInt16 => new Utf8String("UInt16"),
++            TypeFlags.Int16 => new Utf8String("Int16"),
++            TypeFlags.UInt32 => new Utf8String("UInt32"),
++            TypeFlags.Int32 => new Utf8String("Int32"),
++            TypeFlags.UInt64 => new Utf8String("UInt64"),
++            TypeFlags.Int64 => new Utf8String("Int64"),
++            TypeFlags.Char => new Utf8String("Char"),
++            TypeFlags.Double => new Utf8String("Double"),
++            TypeFlags.Single => new Utf8String("Single"),
++            TypeFlags.IntPtr => new Utf8String("IntPtr"),
++            TypeFlags.UIntPtr => new Utf8String("UIntPtr"),
++            _ => type.IsObject ? new Utf8String("Object") : type.IsString ? new Utf8String("String") : default,
++        };
++
+         /// <summary>
+         /// If given <param name="type"/> is an <see cref="EcmaType"/> precompute its mangled type name
+         /// along with all the other types from the same module as <param name="type"/>.
+@@ -294,6 +422,16 @@ private Utf8String ComputeMangledTypeName(TypeDesc type)
+                     {
+                         bool isSystemModule = ecmaType.Module == ecmaType.Context.SystemModule;
+ 
++                        if (SeparateObjects)
++                        {
++                            name = isSystemModule && ecmaType.ContainingType == null && ecmaType.Namespace.AsSpan().SequenceEqual("System"u8)
++                                ? GetWellKnownTypeName(ecmaType) : default;
++                            if (name.IsNull)
++                                name = GetStandaloneTypeName(ecmaType);
++                            _mangledTypeNames.Add(type, name);
++                            return name;
++                        }
++
+                         Utf8String prependAssemblyName = GetMangledAssemblyName((EcmaAssembly)ecmaType.Module);
+ 
+                         var deduplicator = new HashSet<Utf8String>();
+@@ -553,6 +691,13 @@ private Utf8String ComputeUnqualifiedMangledMethodName(MethodDesc method)
+                 // they are compiled
+                 lock (this)
+                 {
++                    if (SeparateObjects)
++                    {
++                        if (!_unqualifiedMangledMethodNames.TryGetValue(method, out Utf8String standaloneName))
++                            _unqualifiedMangledMethodNames.Add(method, standaloneName = GetStandaloneMethodName((EcmaMethod)method));
++                        return standaloneName;
++                    }
++
+                     if (!_unqualifiedMangledMethodNames.ContainsKey(method))
+                     {
+                         foreach (var m in method.OwningType.GetMethods())
+@@ -649,6 +794,16 @@ private Utf8String ComputeMangledFieldName(FieldDesc field)
+                 // they are compiled
+                 lock (this)
+                 {
++                    if (SeparateObjects)
++                    {
++                        if (!_mangledFieldNames.TryGetValue(field, out Utf8String standaloneName))
++                        {
++                            standaloneName = new Utf8StringBuilder().Append(prependTypeName).Append("__f_"u8).Append(GetStandaloneFieldName((EcmaField)field)).ToUtf8String();
++                            _mangledFieldNames.Add(field, standaloneName);
++                        }
++                        return standaloneName;
++                    }
++
+                     if (!_mangledFieldNames.ContainsKey(field))
+                     {
+                         Utf8StringBuilder sb = new Utf8StringBuilder();
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfNative.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfNative.cs
+index be3732076ee6171ec1e76c039ccf9f6e4a17acf3..10521fe3650285912adba940a289220a1e467282 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfNative.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfNative.cs
+@@ -67,6 +67,7 @@ internal static class ElfNative
+         // Section header special index numbers
+         public const uint SHN_UNDEF = 0;
+         public const uint SHN_LORESERVE = 65280;
++        public const uint SHN_ABS = 65521;
+         public const uint SHN_XINDEX = 65535;
+ 
+         // Section group type
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs
+index 3e252c360be5ea0f2d72e2ead42126fd682fc7fa..24e408fde15273b056b1d5b4e02909c37f07cc70 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ElfObjectWriter.cs
+@@ -276,6 +276,19 @@ protected internal override void UpdateSectionAlignment(int sectionIndex, int al
+             List<ElfSymbol> sortedSymbols = new(definedSymbols.Count + undefinedSymbols.Count);
+             foreach ((Utf8String name, SymbolDefinition definition) in definedSymbols)
+             {
++                if (definition.SectionIndex == AbsoluteSectionIndex)
++                {
++                    sortedSymbols.Add(new ElfSymbol
++                    {
++                        Name = name,
++                        Value = (ulong)definition.Value,
++                        Absolute = true,
++                        Info = STB_GLOBAL << 4,
++                        Other = STV_HIDDEN,
++                    });
++                    continue;
++                }
++
+                 var section = _sections[definition.SectionIndex];
+                 var type =
+                     (section.SectionHeader.Flags & SHF_TLS) == SHF_TLS ? STT_TLS :
+@@ -1049,6 +1062,7 @@ private sealed class ElfSymbol
+             public ulong Value { get; init; }
+             public ulong Size { get; init; }
+             public ElfSectionDefinition Section { get; init; }
++            public bool Absolute { get; init; }
+             public byte Info { get; init; }
+             public byte Other { get; init; }
+ 
+@@ -1064,7 +1078,7 @@ public void Write<TSize>(Stream stream, ElfStringTable stringTable)
+                 Span<byte> buffer = stackalloc byte[GetSize<TSize>()];
+                 ushort sectionIndex;
+ 
+-                sectionIndex = Section is { SectionIndex: >= SHN_LORESERVE } ?
++                sectionIndex = Absolute ? (ushort)SHN_ABS : Section is { SectionIndex: >= SHN_LORESERVE } ?
+                     (ushort)SHN_XINDEX :
+                     (Section is not null ? (ushort)Section.SectionIndex : (ushort)0u);
+ 
+diff --git a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+index ef7b3805870633c78e5d6354013144e56c55eafa..0cd46b22ea390c9472f1ca3a8b07e2546953f988 100644
+--- a/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Compiler/ObjectWriter/ObjectWriter.cs
+@@ -306,6 +306,12 @@ private protected virtual void EmitSectionsAndLayout()
+         /// <summary>Тёплый компилятор берёт отсюда содержимое узлов с прошлой записи.</summary>
+         partial void GetKeptContents(ObjectNode node, ref ObjectData contents);
+ 
++        /// <summary>Номер секции у символа, чьё значение — просто число.</summary>
++        private protected const int AbsoluteSectionIndex = -1;
++
++        /// <summary>Раздельная сборка: другие объектные файлы ссылаются на метаданные этого через символы.</summary>
++        partial void EmitMetadataOffsets();
++
+         partial void EmitDebugInfo(IReadOnlyCollection<DependencyNode> nodes, Logger logger);
+ 
+         private SortedSet<Utf8String> GetUndefinedSymbols()
+@@ -599,6 +605,7 @@ public virtual void EmitObject(Stream outputFileStream, IReadOnlyCollection<Depe
+                 EmitDebugInfo(nodes, logger);
+             }
+ 
++            EmitMetadataOffsets();
+             EmitSymbolTable(_definedSymbols, GetUndefinedSymbols());
+ 
+             int relocSectionIndex = 0;
+diff --git a/src/runtime/src/coreclr/tools/Common/Internal/NativeFormat/NativeFormatWriter.cs b/src/runtime/src/coreclr/tools/Common/Internal/NativeFormat/NativeFormatWriter.cs
+index f9a98e854847c2293b4b01c4aabfa4d227c95f1e..27b9f6a12255b77d1b3642311e50af980b4787f4 100644
+--- a/src/runtime/src/coreclr/tools/Common/Internal/NativeFormat/NativeFormatWriter.cs
++++ b/src/runtime/src/coreclr/tools/Common/Internal/NativeFormat/NativeFormatWriter.cs
+@@ -109,6 +109,11 @@ private enum SavePhase
+ 
+         private Dictionary<Vertex, Vertex> _unifier = new Dictionary<Vertex, Vertex>();
+ 
++        // Места, куда число впишет компоновщик: смещение четырёх байт и символ, чьё значение к ним прибавится.
++        private readonly List<KeyValuePair<int, object>> _relocations = new List<KeyValuePair<int, object>>();
++
++        public IReadOnlyList<KeyValuePair<int, object>> Relocations => _relocations;
++
+         private NativePrimitiveEncoder _encoder;
+ 
+ #if NATIVEFORMAT_COMPRESSION
+@@ -147,6 +152,15 @@ public Section NewSection()
+         public void WriteFloat(float value) { _encoder.WriteFloat(value); }
+         public void WriteDouble(double value) { _encoder.WriteDouble(value); }
+ 
++        /// <summary>Число неизвестно до компоновки, поэтому кодируется самой длинной формой: признак и четыре байта.</summary>
++        public void WriteRelocatedUnsigned(object symbol, uint addend)
++        {
++            if (IsGrowing())
++                _relocations.Add(new KeyValuePair<int, object>(GetCurrentOffset() + 1, symbol));
++            _encoder.WriteByte(0x0F);
++            _encoder.WriteUInt32(addend);
++        }
++
+         public void WritePad(int size)
+         {
+             while (size > 0)
+@@ -356,6 +370,7 @@ public void Save(Stream stream)
+             {
+                 _iteration++;
+                 _encoder.Clear();
++                _relocations.Clear();
+ 
+                 _offsetAdjustment = 0;
+                 _paddingSize = 0;
+@@ -452,9 +467,15 @@ public Vertex GetExternalTypeSignature(uint externalTypeId)
+             return Unify(sig);
+         }
+ 
+-        public Vertex GetMethodSignature(uint flags, uint fptrReferenceId, Vertex containingType, int token, Vertex[] args)
++        public Vertex GetRelocatedUnsigned(object symbol, uint addend)
++        {
++            RelocatedUnsigned vertex = new RelocatedUnsigned(symbol, addend);
++            return Unify(vertex);
++        }
++
++        public Vertex GetMethodSignature(uint flags, uint fptrReferenceId, Vertex containingType, int token, Vertex[] args, object tokenSymbol = null)
+         {
+-            MethodSignature sig = new MethodSignature(flags, fptrReferenceId, containingType, token, args);
++            MethodSignature sig = new MethodSignature(flags, fptrReferenceId, containingType, token, args, tokenSymbol);
+             return Unify(sig);
+         }
+ 
+@@ -562,6 +583,24 @@ public override bool Equals(object other)
+         }
+     }
+ 
++    internal sealed class RelocatedUnsigned : Vertex
++    {
++        private readonly object _symbol;
++        private readonly uint _addend;
++
++        public RelocatedUnsigned(object symbol, uint addend)
++        {
++            _symbol = symbol;
++            _addend = addend;
++        }
++
++        internal override void Save(NativeWriter writer) => writer.WriteRelocatedUnsigned(_symbol, _addend);
++
++        public override int GetHashCode() => _symbol.GetHashCode() ^ (int)_addend;
++
++        public override bool Equals(object obj) => obj is RelocatedUnsigned other && ReferenceEquals(_symbol, other._symbol) && _addend == other._addend;
++    }
++
+     internal sealed class Tuple : Vertex
+     {
+         private Vertex _item1;
+@@ -909,9 +948,11 @@ class MethodSignature : Vertex
+         private Vertex _containingType;
+         private int _token;
+         private Vertex[] _args;
++        private readonly object _tokenSymbol;
+ 
+-        public MethodSignature(uint flags, uint fptrReferenceId, Vertex containingType, int token, Vertex[] args)
++        public MethodSignature(uint flags, uint fptrReferenceId, Vertex containingType, int token, Vertex[] args, object tokenSymbol)
+         {
++            _tokenSymbol = tokenSymbol;
+             _flags = flags;
+             _fptrReferenceId = fptrReferenceId;
+             _containingType = containingType;
+@@ -930,7 +971,10 @@ internal override void Save(NativeWriter writer)
+             if ((_flags & (uint)MethodFlags.HasFunctionPointer) != 0)
+                 writer.WriteUnsigned(_fptrReferenceId);
+             _containingType.Save(writer);
+-            writer.WriteUnsigned((uint)_token);
++            if (_tokenSymbol != null)
++                writer.WriteRelocatedUnsigned(_tokenSymbol, (uint)_token);
++            else
++                writer.WriteUnsigned((uint)_token);
+             if ((_flags & (uint)MethodFlags.HasInstantiation) != 0)
+             {
+                 writer.WriteUnsigned((uint)_args.Length);
+@@ -961,6 +1005,7 @@ public override bool Equals(object obj)
+                 _flags == other._flags &&
+                 _fptrReferenceId == other._fptrReferenceId &&
+                 _token == other._token &&
++                ReferenceEquals(_tokenSymbol, other._tokenSymbol) &&
+                 Equals(_containingType, other._containingType)))
+             {
+                 return false;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+index e38303e3b4920b71add188cd86468dc4b9d76d8c..7ee73359167ae5b176133befe398ba6746ec75d4 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs
+@@ -671,6 +671,8 @@ internal CompilationResults(DependencyAnalyzerBase<NodeFactory> graph, NodeFacto
+             _factory = factory;
+         }
+ 
++        public void WriteGenericVirtualMethods(string fileName) => GenericVirtualMethodFacts.Save(fileName, MarkedNodes, _factory);
++
+         public void WriteDependencyLog(string fileName)
+         {
+             using (FileStream dgmlOutput = new FileStream(fileName, FileMode.Create))
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfFrozenObjectsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfFrozenObjectsNode.cs
+index 7e1e06f1de48897f82ad6ff2d4cd04c9eae20df7..5e5e4a4623ca92d32c4b9018685b2f8c1d5b698d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfFrozenObjectsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ArrayOfFrozenObjectsNode.cs
+@@ -61,6 +61,9 @@ protected override ObjectData GetDehydratableData(NodeFactory factory, bool relo
+         protected override ObjectNodeSection GetDehydratedSection(NodeFactory factory) => ObjectNodeSection.DataSection;
+         protected override string GetName(NodeFactory factory) => this.GetMangledName(factory.NameMangler);
+ 
++        // В отдельных объектных файлах замороженные объекты лежат в общей секции, см. SharedFrozenObjectNode.
++        public override bool ShouldSkipEmittingObjectNode(NodeFactory factory) => factory.SeparateObjects;
++
+         public override int ClassCode => -1771336339;
+ 
+         public override bool IsShareable => false;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs
+index 7fd15f692c993a08ea4cb5808d7e19cf63165ace..f227b46664273f1dfce40c8608966bbf2a048eb5 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs
+@@ -102,6 +102,9 @@ private static void AddDependenciesDueToCustomAttributes(ref CombinedDependencyL
+             var mdManager = (UsageBasedMetadataManager)factory.MetadataManager;
+             var attributeTypeProvider = new CustomAttributeTypeProvider(module);
+ 
++            // Читают ли атрибуты в других объектных файлах, неизвестно.
++            if (factory.SeparateObjects)
++                condition = null;
+ 
+             foreach (CustomAttributeHandle caHandle in attributeHandles)
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+index da95fde9335dc1ed471cb4116f800cc3e15ca326..a2ebfc0c03965fb6b2e0130d44709f88a9446e06 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs
+@@ -352,7 +352,7 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+             {
+                 result.Add(new CombinedDependencyListEntry(
+                     factory.GenericStaticBaseInfo((MetadataType)_type),
+-                    factory.NativeLayout.TemplateTypeLayout(canonOwningType),
++                    factory.SeparateObjects ? null : factory.NativeLayout.TemplateTypeLayout(canonOwningType),
+                     "Information about static bases for type with template"));
+             }
+ 
+@@ -596,6 +596,19 @@ protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFact
+             if (_type.IsInterface)
+                 dependencies.Add(factory.InterfaceUse(_type.GetTypeDefinition()), "Interface is used");
+ 
++            // Кто вызовет метод через интерфейс, отсюда не видно: в карты интерфейсов входят все.
++            if (factory.SeparateObjects)
++            {
++                foreach (DefType iface in _type.RuntimeInterfaces)
++                {
++                    dependencies.Add(factory.InterfaceUse(iface.GetTypeDefinition()), "Separate objects");
++                    if (!_type.IsCanonicalSubtype(CanonicalFormKind.Any))
++                        dependencies.Add(GetInterfaceTypeNode(factory, iface), "Separate objects");
++                }
++                if (_writableDataNode != null && !_type.IsCanonicalSubtype(CanonicalFormKind.Any))
++                    dependencies.Add(GetFrozenRuntimeTypeNode(factory), "Separate objects");
++            }
++
+             // Array types that don't have generic interface methods can be created out of thin air
+             // at runtime by the type loader. We should never emit non-constructed forms of these MethodTables.
+             // There's similar logic for generic types, but that one is a conditional dependency conditioned
+@@ -1263,7 +1276,7 @@ private sealed class WritableDataNode : ObjectNode, ISymbolDefinitionNode
+ 
+             public WritableDataNode(EETypeNode type) => _type = type;
+             public override ObjectNodeSection GetSection(NodeFactory factory)
+-                => _type.GetFrozenRuntimeTypeNode(factory).Marked
++                => (factory.SeparateObjects ? !_type.Type.IsCanonicalSubtype(CanonicalFormKind.Any) : _type.GetFrozenRuntimeTypeNode(factory).Marked)
+                 ? (factory.Target.IsWindows ? ObjectNodeSection.ReadOnlyDataSection : ObjectNodeSection.DataSection)
+                 : ObjectNodeSection.BssSection;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExactMethodInstantiationsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExactMethodInstantiationsNode.cs
+index dc4e3dbf557b81afb9bbb82089a9b94420703272..ae8f53ac37cbc74642632096c8a03e7a4800f96a 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExactMethodInstantiationsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExactMethodInstantiationsNode.cs
+@@ -78,13 +78,11 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 if (isReturnDroppingAsyncThunk)
+                     flags |= GenericMethodsHashtableConstants.IsReturnDroppingAsyncThunk;
+ 
+-                int token = factory.MetadataManager.GetMetadataHandleForMethod(factory, methodForMetadata);
+-
+-                int flagsAndToken = (token & MetadataManager.MetadataOffsetMask) | flags;
++                Vertex flagsAndToken = factory.MetadataManager.GetMetadataVertex(factory, nativeWriter, methodForMetadata, (uint)flags, MetadataManager.MetadataOffsetMask);
+ 
+                 // Get the vertex for the completed method signature
+ 
+-                Vertex methodSignature = nativeWriter.GetTuple(declaringType, nativeWriter.GetUnsignedConstant((uint)flagsAndToken), arguments);
++                Vertex methodSignature = nativeWriter.GetTuple(declaringType, flagsAndToken, arguments);
+ 
+                 // Make the generic method entry vertex
+ 
+@@ -97,7 +95,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] streamBytes = nativeWriter.Save();
+ 
+-            return new ObjectData(streamBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(nativeWriter, streamBytes, this);
+         }
+ 
+         public static void GetExactMethodInstantiationDependenciesForMethod(ref DependencyList dependencies, NodeFactory factory, MethodDesc method)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExternalTypeMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExternalTypeMapNode.cs
+index 3f2e82302b3bdddb1395e060a89ff50b5919d98a..61fe42c18beaf4a66faac4e2e5dd59c6562b15dc 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExternalTypeMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ExternalTypeMapNode.cs
+@@ -59,7 +59,10 @@ public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFacto
+             foreach (var entry in _mapEntries)
+             {
+                 var (targetType, trimmingTargetType) = entry.Value;
+-                if (trimmingTargetType is null)
++                // Раздельная сборка: какие типы нужны остальной программе, отсюда не видно, поэтому карта полная.
++                if (trimmingTargetType is not null && context.SeparateObjects)
++                    yield return new DependencyListEntry(GetEffectiveTrimTargetType(context, trimmingTargetType), "Separate objects");
++                if (trimmingTargetType is null || context.SeparateObjects)
+                 {
+                     yield return new DependencyListEntry(
+                         context.MetadataTypeSymbol(targetType),
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenObjectNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenObjectNode.cs
+index 2d1bcefd4fd56fad3ba2700d2cdb5e199aa473c1..bb6eff4e41da66e6c07c28358c9a5d2007583178 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenObjectNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenObjectNode.cs
+@@ -12,6 +12,8 @@ namespace ILCompiler.DependencyAnalysis
+ {
+     public abstract class FrozenObjectNode : EmbeddedObjectNode, ISymbolDefinitionNode
+     {
++        private SharedFrozenObjectNode _holder;
++
+         int ISymbolNode.Offset => 0;
+ 
+         int ISymbolDefinitionNode.Offset
+@@ -51,9 +53,15 @@ public sealed override IEnumerable<DependencyListEntry> GetStaticDependencies(No
+ 
+             DependencyList dependencies = null;
+ 
+-            if (relocs != null)
++            if (factory.SeparateObjects)
+             {
+                 dependencies = new DependencyList();
++                dependencies.Add(_holder ??= new SharedFrozenObjectNode(this), "Shared frozen object");
++            }
++
++            if (relocs != null)
++            {
++                dependencies ??= new DependencyList();
+                 foreach (Relocation reloc in relocs)
+                 {
+                     dependencies.Add(reloc.Target, "reloc");
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenRuntimeTypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenRuntimeTypeNode.cs
+index b7cdc5f71b4c18e240f9fdd5938325c5be3adb5c..8afcb1206e623ba468346fdf9986df78cd0a0911 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenRuntimeTypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenRuntimeTypeNode.cs
+@@ -23,7 +23,7 @@ public FrozenRuntimeTypeNode(TypeDesc type, bool withMetadata)
+ 
+         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         {
+-            sb.Append(nameMangler.CompilationUnitPrefix).Append("__RuntimeType_"u8).Append(nameMangler.GetMangledTypeName(_type));
++            sb.Append("__RuntimeType_"u8).Append(nameMangler.GetMangledTypeName(_type));
+         }
+ 
+         protected override int ContentSize => ObjectType.InstanceByteCount.AsInt;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenStringNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenStringNode.cs
+index a115db34764baadc3a9b2217f2095ec31d7e3b6c..97270d945af9dfc251f77773ac11e2a4a2fad3e8 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenStringNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/FrozenStringNode.cs
+@@ -19,7 +19,7 @@ public FrozenStringNode(string data, CompilerTypeSystemContext context)
+ 
+         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         {
+-            sb.Append(nameMangler.CompilationUnitPrefix).Append("__Str_"u8).Append(nameMangler.GetMangledStringName(_data));
++            sb.Append("__Str_"u8).Append(nameMangler.GetMangledStringName(_data));
+         }
+ 
+         protected override int ContentSize => _stringType.Context.Target.PointerSize + sizeof(int) + (_data.Length + 1) * sizeof(char);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GCStaticsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GCStaticsNode.cs
+index 6eae730a964fb37638c37bab236c542d6bb54ea0..56f4f3fed63ea00e319a020c53b71454046f5fb0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GCStaticsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GCStaticsNode.cs
+@@ -78,7 +78,7 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+             return new CombinedDependencyListEntry[]
+             {
+                 new CombinedDependencyListEntry(factory.NecessaryTypeSymbol(_type),
+-                    factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
++                    factory.SeparateObjects ? null : factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
+                     "Keeping track of template-constructable type static bases"),
+             };
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDefinitionEETypeNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDefinitionEETypeNode.cs
+index 53ef725e499951137299f257be9112f2554a0222..9ef352fc6c21becbacd5a04efec43e54c01c9d5e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDefinitionEETypeNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDefinitionEETypeNode.cs
+@@ -21,6 +21,13 @@ public GenericDefinitionEETypeNode(NodeFactory factory, TypeDesc type) : base(fa
+ 
+         public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory factory) => null;
+ 
++        /// <summary>Объект typeof(T&lt;&gt;) могут создать другие объектные файлы, и тип обязан ссылаться на тот же самый.</summary>
++        protected void AddSeparateObjectsDependencies(NodeFactory factory, DependencyList dependencies)
++        {
++            if (factory.SeparateObjects)
++                dependencies.Add(GetFrozenRuntimeTypeNode(factory), "Separate objects");
++        }
++
+         public override ISymbolNode NodeForLinkage(NodeFactory factory)
+         {
+             return factory.NecessaryTypeSymbol(_type);
+@@ -74,7 +81,9 @@ public override bool ShouldSkipEmittingObjectNode(NodeFactory factory)
+ 
+         protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+         {
+-            return new DependencyList();
++            var dependencies = new DependencyList();
++            AddSeparateObjectsDependencies(factory, dependencies);
++            return dependencies;
+         }
+ 
+         public override int ClassCode => -287423988;
+@@ -103,6 +112,7 @@ protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFact
+             var dependencyList = new DependencyList();
+ 
+             dependencyList.Add(factory.NecessaryTypeSymbol(_type), "Reflection invisible type for a visible type");
++            AddSeparateObjectsDependencies(factory, dependencyList);
+ 
+             // Ask the metadata manager if we have any dependencies due to the presence of the EEType.
+             factory.MetadataManager.GetDependenciesDueToEETypePresence(ref dependencyList, factory, _type);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericMethodsHashtableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericMethodsHashtableNode.cs
+index bfe71bfbb7a7f44ed70e683628180a86ca49e600..65ce15a3e002e700b04a51b04fd6cadc371f5bea 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericMethodsHashtableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericMethodsHashtableNode.cs
+@@ -73,10 +73,8 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                     if (isReturnDroppingAsyncThunk)
+                         flags |= GenericMethodsHashtableConstants.IsReturnDroppingAsyncThunk;
+ 
+-                    int token = factory.MetadataManager.GetMetadataHandleForMethod(factory, methodForMetadata);
+-
+-                    int flagsAndToken = (token & MetadataManager.MetadataOffsetMask) | flags;
+-                    fullMethodSignature = nativeWriter.GetTuple(containingType, nativeWriter.GetUnsignedConstant((uint)flagsAndToken), arguments);
++                    Vertex flagsAndToken = factory.MetadataManager.GetMetadataVertex(factory, nativeWriter, methodForMetadata, (uint)flags, MetadataManager.MetadataOffsetMask);
++                    fullMethodSignature = nativeWriter.GetTuple(containingType, flagsAndToken, arguments);
+                 }
+ 
+                 // Method's dictionary pointer
+@@ -90,7 +88,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] streamBytes = nativeWriter.Save();
+ 
+-            return new ObjectData(streamBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(nativeWriter, streamBytes, this);
+         }
+ 
+         public static void GetGenericMethodsHashtableDependenciesForMethod(ref DependencyList dependencies, NodeFactory factory, MethodDesc method)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodImplNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodImplNode.cs
+index cc756532159ac7c890636a7322e79c22f5850428..aa3d51c526df035464423f3aacc79dcacdd6e596 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodImplNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodImplNode.cs
+@@ -38,6 +38,9 @@ public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFacto
+         {
+             DependencyList dependencies = null;
+ 
++            if (factory.GenericVirtualMethods?.IsCompiled(_method) == true)
++                return dependencies;
++
+             factory.MetadataManager.GetDependenciesDueToVirtualMethodReflectability(ref dependencies, factory, _method);
+ 
+             bool validInstantiation =
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodTableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodTableNode.cs
+index 2b4ab88f6580a4881f5b9c83988dc08dddae8ec8..0f2a3bfb9b8261f52ae98a3ff3b0a5ddae73aa15 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodTableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericVirtualMethodTableNode.cs
+@@ -113,11 +113,11 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                     uint targetTypeId = _externalReferences.GetIndex(factory.NecessaryTypeSymbol(implementationType));
+                     vertex = nativeFormatWriter.GetTuple(vertex, nativeFormatWriter.GetUnsignedConstant(targetTypeId));
+ 
+-                    int callingMethodToken = factory.MetadataManager.GetMetadataHandleForMethod(factory, callingMethod);
+-                    vertex = nativeFormatWriter.GetTuple(vertex, nativeFormatWriter.GetUnsignedConstant((uint)callingMethodToken));
++                    Vertex callingMethodToken = factory.MetadataManager.GetMetadataVertex(factory, nativeFormatWriter, callingMethod);
++                    vertex = nativeFormatWriter.GetTuple(vertex, callingMethodToken);
+ 
+-                    int implementationMethodToken = factory.MetadataManager.GetMetadataHandleForMethod(factory, implementationMethod);
+-                    vertex = nativeFormatWriter.GetTuple(vertex, nativeFormatWriter.GetUnsignedConstant((uint)implementationMethodToken));
++                    Vertex implementationMethodToken = factory.MetadataManager.GetMetadataVertex(factory, nativeFormatWriter, implementationMethod);
++                    vertex = nativeFormatWriter.GetTuple(vertex, implementationMethodToken);
+ 
+                     int hashCode = callingMethod.OwningType.GetHashCode();
+                     hashCode = ((hashCode << 13) ^ hashCode) ^ implementationType.GetHashCode();
+@@ -131,7 +131,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] streamBytes = nativeFormatWriter.Save();
+ 
+-            return new ObjectData(streamBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(nativeFormatWriter, streamBytes, this);
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
+index 6efcf62a56d6b7750e806d66362102ca71a2f99e..58b7d660cc40dc8e3b6df84bde8379965c387bc7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GvmDispatchCellInfoSectionNode.cs
+@@ -60,14 +60,14 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
+                 uint owningTypeIndex = _externalReferences.GetIndex(factory.MaximallyConstructableType(targetMethod.OwningType));
+                 uint instantiationIndex = _externalReferences.GetIndex(factory.ConstructedGenericComposition(targetMethod.Instantiation));
+ 
+-                int token = factory.MetadataManager.GetMetadataHandleForMethod(factory, GetMethodForMetadata(targetMethod, out bool isAsyncVariant));
++                Vertex token = factory.MetadataManager.GetMetadataVertex(factory, writer, GetMethodForMetadata(targetMethod, out bool isAsyncVariant), mask: MetadataManager.MetadataOffsetMask);
+ 
+                 Vertex entry = writer.GetTuple(
+                     writer.GetUnsignedConstant(owningTypeIndex),
+                     writer.GetTuple(
+                         writer.GetUnsignedConstant(instantiationIndex),
+                         writer.GetTuple(
+-                            writer.GetUnsignedConstant(checked((uint)(token & MetadataManager.MetadataOffsetMask))),
++                            token,
+                             writer.GetUnsignedConstant(isAsyncVariant ? 1u : 0u))));
+ 
+                 for (int cell = firstCell; cell < nextCell; cell += DispatchCellNode.MaxCellInfoLookupDistance)
+@@ -78,7 +78,8 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly)
+ 
+             entries.ExpandLayout();
+ 
+-            return new ObjectData(writer.Save(), Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            byte[] bytes = writer.Save();
++            return MetadataManager.CreateObjectData(writer, bytes, this);
+         }
+ 
+         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchMapNode.cs
+index 9706010a9ae017319951dd1306f078eabdc6bee6..d21e1912c3f7d7e2e74219395ca2193a23f1c1cb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchMapNode.cs
+@@ -31,11 +31,11 @@ public InterfaceDispatchMapNode(NodeFactory factory, TypeDesc type)
+ 
+         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         {
+-            sb.Append(nameMangler.CompilationUnitPrefix).Append("__InterfaceDispatchMap_"u8).Append(nameMangler.SanitizeName(nameMangler.GetMangledTypeName(_type)));
++            sb.Append("__InterfaceDispatchMap_"u8).Append(nameMangler.SanitizeName(nameMangler.GetMangledTypeName(_type)));
+         }
+ 
+         public int Offset => 0;
+-        public override bool IsShareable => false;
++        public override bool IsShareable => EETypeNode.IsTypeNodeShareable(_type);
+ 
+         public override bool StaticDependenciesAreComputed => true;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceGenericVirtualMethodTableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceGenericVirtualMethodTableNode.cs
+index 1c1049b2d47ce75f8692c7ec01db5ffc4ae74d20..83c8e36091a43fd5b097d6baad6d1e78809023c5 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceGenericVirtualMethodTableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceGenericVirtualMethodTableNode.cs
+@@ -150,10 +150,10 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+                 // Emit the method signature and containing type of the current interface method
+                 uint typeId = _externalReferences.GetIndex(factory.NecessaryTypeSymbol(callingMethod.OwningType));
+-                int callingMethodToken = factory.MetadataManager.GetMetadataHandleForMethod(factory, callingMethod);
++                Vertex callingMethodToken = factory.MetadataManager.GetMetadataVertex(factory, nativeFormatWriter, callingMethod);
+                 Vertex vertex = nativeFormatWriter.GetTuple(
+                     nativeFormatWriter.GetUnsignedConstant(typeId),
+-                    nativeFormatWriter.GetUnsignedConstant((uint)callingMethodToken));
++                    callingMethodToken);
+ 
+                 // Emit the method name / sig and containing type of each GVM target method for the current interface method entry
+                 vertex = nativeFormatWriter.GetTuple(vertex, nativeFormatWriter.GetUnsignedConstant((uint)gvmEntry.Value.Count));
+@@ -161,11 +161,11 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 {
+                     if (impl is MethodDesc implementationMethod)
+                     {
+-                        int implementationMethodToken = factory.MetadataManager.GetMetadataHandleForMethod(factory, implementationMethod);
++                        Vertex implementationMethodToken = factory.MetadataManager.GetMetadataVertex(factory, nativeFormatWriter, implementationMethod);
+                         typeId = _externalReferences.GetIndex(factory.NecessaryTypeSymbol(implementationMethod.OwningType));
+                         vertex = nativeFormatWriter.GetTuple(
+                             vertex,
+-                            nativeFormatWriter.GetUnsignedConstant((uint)implementationMethodToken),
++                            implementationMethodToken,
+                             nativeFormatWriter.GetUnsignedConstant(typeId));
+                     }
+                     else
+@@ -222,7 +222,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] streamBytes = nativeFormatWriter.Save();
+ 
+-            return new ObjectData(streamBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(nativeFormatWriter, streamBytes, this);
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ModuleInitializerListNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ModuleInitializerListNode.cs
+index a9d72a55d787b7f82a2919fc90ef1e81f5bd92dc..5826c04c1f43c0d5ae09376aadd4f83213573b70 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ModuleInitializerListNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ModuleInitializerListNode.cs
+@@ -47,6 +47,14 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 }
+             }
+ 
++            // Раздельная сборка: порядок известен только всей программе, поэтому список один, в файле с точкой входа.
++            if (factory.SeparateObjects)
++            {
++                modulesWithCctor.Clear();
++                if ((factory.CompilationModuleGroup as MultiFileCompilationModuleGroup)?.EntryModule is { } entryModule)
++                    AddReferencedModulesWithCctor(modulesWithCctor, entryModule);
++            }
++
+             // We have a list of modules with a class constructor.
+             // Do a topological sort based on the assembly references of each module.
+             // This is an approximation that tries to deal with module initializers that might have
+@@ -146,6 +154,23 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+         public override int ClassCode => 0x4732738;
+ 
++        private static void AddReferencedModulesWithCctor(List<ModuleDesc> modules, ModuleDesc entryModule)
++        {
++            var graphFactory = new ModuleGraphFactory();
++            var seen = new HashSet<ModuleGraphNode>();
++            var toVisit = new Queue<ModuleGraphNode>();
++            toVisit.Enqueue(graphFactory.GetNode(entryModule));
++            while (toVisit.TryDequeue(out ModuleGraphNode node))
++            {
++                if (!seen.Add(node))
++                    continue;
++                if (node.Module.GetGlobalModuleType()?.GetStaticConstructor() != null)
++                    modules.Add(node.Module);
++                foreach (ModuleGraphNode reference in node.Edges)
++                    toVisit.Enqueue(reference);
++            }
++        }
++
+         private sealed class ModuleGraphNode
+         {
+             private readonly ModuleGraphFactory _factory;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+index 8ea88173bfeee9ccb8ebdecb1c27411b1cfae94b..6d19d64e691c1503edde8815dd4f91d9b7681c18 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutInfoNode.cs
+@@ -19,6 +19,7 @@ public sealed class NativeLayoutInfoNode : ObjectNode, ISymbolDefinitionNode
+ 
+         private NativeWriter _writer;
+         private byte[] _writerSavedBytes;
++        private ObjectData _data;
+ 
+         private Section _signaturesSection;
+         private Section _templatesSection;
+@@ -67,6 +68,7 @@ public void SaveNativeLayoutInfoWriter(NodeFactory factory)
+                 vertexNode.WriteVertex(factory);
+ 
+             _writerSavedBytes = _writer.Save();
++            _data = MetadataManager.CreateObjectData(_writer, _writerSavedBytes, this);
+ 
+             // Zero out the native writer and vertex list so that we AV if someone tries to insert after we're done.
+             _writer = null;
+@@ -81,7 +83,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             SaveNativeLayoutInfoWriter(factory);
+ 
+-            return new ObjectData(_writerSavedBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return _data;
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
+index 0d841e00416d7575b9b32367df3d6330c0331358..ce797be95c0279e324bea102eddf064745b1bebb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NativeLayoutVertexNode.cs
+@@ -206,6 +206,9 @@ public override Vertex WriteVertex(NodeFactory factory)
+                 fptrReferenceId = factory.MetadataManager.NativeLayoutInfo.ExternalReferences.GetIndex(methodEntryPointNode);
+             }
+ 
++            if (factory.MetadataManager.IsMetadataInAnotherObject(factory, methodForToken))
++                return GetNativeWriter(factory).GetMethodSignature((uint)flags, fptrReferenceId, containingType, 0, args, MetadataManager.GetMetadataSymbol(factory, methodForToken));
++
+             int token = factory.MetadataManager.GetMetadataHandleForMethod(factory, methodForToken);
+             return GetNativeWriter(factory).GetMethodSignature((uint)flags, fptrReferenceId, containingType, token, args);
+         }
+@@ -801,6 +804,8 @@ public sealed class NativeLayoutTemplateMethodLayoutVertexNode : NativeLayoutSav
+     {
+         private MethodDesc _method;
+ 
++        public MethodDesc Method => _method;
++
+         protected override string GetName(NodeFactory factory) => "NativeLayoutTemplateMethodLayoutVertexNode" + factory.NameMangler.GetMangledMethodName(_method);
+ 
+         public NativeLayoutTemplateMethodLayoutVertexNode(NodeFactory factory, MethodDesc method)
+@@ -1395,8 +1400,7 @@ public sealed override IEnumerable<DependencyListEntry> GetStaticDependencies(No
+         protected sealed override Vertex WriteSignatureVertex(NativeWriter writer, NodeFactory factory)
+         {
+             Vertex owningType = factory.NativeLayout.TypeSignatureVertex(_field.OwningType).WriteVertex(factory);
+-            Vertex fieldMetadataHandle = writer.GetUnsignedConstant(
+-                (uint)factory.MetadataManager.GetMetadataHandleForField(factory, _field.GetTypicalFieldDefinition()));
++            Vertex fieldMetadataHandle = factory.MetadataManager.GetMetadataVertex(factory, writer, _field.GetTypicalFieldDefinition());
+ 
+             return writer.GetTuple(owningType, fieldMetadataHandle);
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
+index e60f87afae3752d8d6ca621272cda1a58f57baaa..0d5b1df8565c7a3ac4a36f9d894b088a70150ff3 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs
+@@ -707,6 +707,15 @@ private IEETypeNode CreateConstructedTypeNode(TypeDesc type)
+             }
+         }
+ 
++        /// <summary>
++        /// Программа собирается из многих объектных файлов. Ни одно решение не может опираться на то, что есть в остальных:
++        /// содержимое одинаково названных символов обязано совпасть, а то, что нужно чужому коду, выдаётся всегда.
++        /// </summary>
++        public bool SeparateObjects => !_compilationModuleGroup.IsSingleFileCompilation;
++
++        /// <summary>Обобщённые виртуальные методы остальной программы, только на последнем шаге раздельной сборки.</summary>
++        public GenericVirtualMethodFacts GenericVirtualMethods => (_compilationModuleGroup as MultiFileCompilationModuleGroup)?.GenericVirtualMethods;
++
+         protected abstract IMethodNode CreateMethodEntrypointNode(MethodDesc method);
+ 
+         protected abstract IMethodNode CreateUnboxingStubNode(MethodDesc method);
+@@ -1557,6 +1566,9 @@ public FrozenRuntimeTypeNode SerializedMetadataRuntimeTypeObject(TypeDesc type)
+ 
+         public FrozenRuntimeTypeNode SerializedNecessaryRuntimeTypeObject(TypeDesc type)
+         {
++            // Объект типа один на программу, поэтому и вид у него один.
++            if (SeparateObjects)
++                return _frozenMetadataRuntimeTypeNodes.GetOrAdd(type);
+             return _frozenNecessaryRuntimeTypeNodes.GetOrAdd(type);
+         }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NonGCStaticsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NonGCStaticsNode.cs
+index f2499a5859f7a664f6de1dce3d788091045b4434..bc22300a5bf0224c0cddbd05f39c6b667df026a8 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NonGCStaticsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NonGCStaticsNode.cs
+@@ -162,7 +162,7 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+             return new CombinedDependencyListEntry[]
+             {
+                 new CombinedDependencyListEntry(factory.NecessaryTypeSymbol(_type),
+-                    factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
++                    factory.SeparateObjects ? null : factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
+                     "Keeping track of template-constructable type static bases"),
+             };
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ProxyTypeMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ProxyTypeMapNode.cs
+index e82bb502c2cbe60f84a63f4305f436924c1392fb..c2b490ca0886d2f23d52775c01e3fbab591e6604 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ProxyTypeMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ProxyTypeMapNode.cs
+@@ -60,7 +60,18 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+             }
+         }
+ 
+-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context) => Array.Empty<DependencyListEntry>();
++        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context)
++        {
++            // Раздельная сборка: какие типы нужны остальной программе, отсюда не видно, поэтому карта полная.
++            if (!context.SeparateObjects)
++                yield break;
++            foreach (var (key, value) in _mapEntries)
++            {
++                yield return new DependencyListEntry(context.MaximallyConstructableType(key), "Separate objects");
++                yield return new DependencyListEntry(context.MetadataTypeSymbol(value), "Separate objects");
++            }
++        }
++
+         public override IEnumerable<CombinedDependencyListEntry> SearchDynamicDependencies(List<DependencyNodeCore<NodeFactory>> markedNodes, int firstNode, NodeFactory context) => Array.Empty<CombinedDependencyListEntry>();
+         protected override string GetName(NodeFactory context) => $"Proxy type map: {TypeMapGroup}";
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionFieldMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionFieldMapNode.cs
+index edad70d6b045b6361eafdc1baf1ab24487d2d74f..d9a0e52e11e29b4b345b492ef31073b8ba4871e6 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionFieldMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionFieldMapNode.cs
+@@ -91,7 +91,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+                 // Only store the offset portion of the metadata handle to get better integer compression
+                 vertex = writer.GetTuple(vertex,
+-                    writer.GetUnsignedConstant((uint)(fieldMapping.MetadataHandle & MetadataManager.MetadataOffsetMask)));
++                    factory.MetadataManager.GetMetadataVertex(factory, writer, field.GetTypicalFieldDefinition(), mask: MetadataManager.MetadataOffsetMask));
+ 
+                 switch (flags & FieldTableFlags.StorageClass)
+                 {
+@@ -153,7 +153,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] hashTableBytes = writer.Save();
+ 
+-            return new ObjectData(hashTableBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(writer, hashTableBytes, this);
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs
+index 7904d205ba0374141c11449a83de53da3912a937..dac140b95223ef456d1ae5a5867040ca1bdba8a2 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs
+@@ -178,7 +178,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+                 // Only store the offset portion of the metadata handle to get better integer compression
+                 vertex = writer.GetTuple(vertex,
+-                    writer.GetUnsignedConstant((uint)(mappingEntry.MetadataHandle & MetadataManager.MetadataOffsetMask)));
++                    factory.MetadataManager.GetMetadataVertex(factory, writer, method.GetTypicalMethodDefinition(), mask: MetadataManager.MetadataOffsetMask));
+ 
+                 // Go with a necessary type symbol. It will be upgraded to a constructed one if a constructed was emitted.
+                 IEETypeNode owningTypeSymbol = factory.NecessaryTypeSymbol(method.OwningType);
+@@ -217,7 +217,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] hashTableBytes = writer.Save();
+ 
+-            return new ObjectData(hashTableBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(writer, hashTableBytes, this);
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionVirtualInvokeMapNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionVirtualInvokeMapNode.cs
+index 51371d4fa06f5484bd53e1392abf8cb98ef1a187..e6b7439c3deba2f0b4a8ed3929f6b95218419ce0 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionVirtualInvokeMapNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionVirtualInvokeMapNode.cs
+@@ -119,7 +119,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+             Section hashTableSection = writer.NewSection();
+             hashTableSection.Place(typeMapHashTable);
+ 
+-            Dictionary<int, HashSet<TypeDesc>> methodsEmitted = new Dictionary<int, HashSet<TypeDesc>>();
++            var methodsEmitted = new Dictionary<MethodDesc, HashSet<TypeDesc>>();
+ 
+             // Get a list of all methods that have a method body and metadata from the metadata manager.
+             foreach (var mappingEntry in factory.MetadataManager.GetMethodMapping(factory))
+@@ -156,8 +156,8 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 TypeDesc containingTypeKey = method.OwningType.ConvertToCanonForm(CanonicalFormKind.Specific);
+ 
+                 HashSet<TypeDesc> cache;
+-                if (!methodsEmitted.TryGetValue(mappingEntry.MetadataHandle, out cache))
+-                    methodsEmitted[mappingEntry.MetadataHandle] = cache = new HashSet<TypeDesc>();
++                if (!methodsEmitted.TryGetValue(method.GetTypicalMethodDefinition(), out cache))
++                    methodsEmitted[method.GetTypicalMethodDefinition()] = cache = new HashSet<TypeDesc>();
+ 
+                 // Only one record is needed for any instantiation.
+                 if (!cache.Add(containingTypeKey))
+@@ -173,14 +173,14 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+                 int parentHierarchyDistance;
+                 MethodDesc declaringMethodForSlot = GetDeclaringVirtualMethodAndHierarchyDistance(method, out parentHierarchyDistance);
+                 ISymbolNode containingTypeKeyNode = factory.NecessaryTypeSymbol(containingTypeKey);
+-                int token = factory.MetadataManager.GetMetadataHandleForMethod(factory, method.GetTypicalMethodDefinition());
++                Vertex token = factory.MetadataManager.GetMetadataVertex(factory, writer, method.GetTypicalMethodDefinition());
+ 
+                 Vertex vertex;
+                 if (method.HasInstantiation)
+                 {
+                     vertex = writer.GetTuple(
+                         writer.GetUnsignedConstant(_externalReferences.GetIndex(containingTypeKeyNode)),
+-                        writer.GetUnsignedConstant((uint)token),
++                        token,
+                         writer.GetUnsignedConstant(((uint)parentHierarchyDistance << 1) + VirtualInvokeTableEntry.GenericVirtualMethod));
+                 }
+                 else
+@@ -191,7 +191,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+                     vertex = writer.GetTuple(
+                         writer.GetUnsignedConstant(_externalReferences.GetIndex(containingTypeKeyNode)),
+-                        writer.GetUnsignedConstant((uint)token));
++                        token);
+ 
+                     vertex = writer.GetTuple(vertex,
+                         writer.GetUnsignedConstant((uint)parentHierarchyDistance << 1),
+@@ -204,7 +204,7 @@ public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
+ 
+             byte[] hashTableBytes = writer.Save();
+ 
+-            return new ObjectData(hashTableBytes, Array.Empty<Relocation>(), 1, new ISymbolDefinitionNode[] { this });
++            return MetadataManager.CreateObjectData(writer, hashTableBytes, this);
+         }
+ 
+         protected internal override int Phase => (int)ObjectNodePhase.Ordered;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeFieldHandleNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeFieldHandleNode.cs
+index 150d4d6a0e9a3279025e7916036ca23029f58fe2..6bd6648739ec99b5861abc3ed842dae90f9e09ee 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeFieldHandleNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeFieldHandleNode.cs
+@@ -55,7 +55,10 @@ protected override ObjectData GetDehydratableData(NodeFactory factory, bool relo
+             int handle = relocsOnly ? 0 : factory.MetadataManager.GetMetadataHandleForField(factory, _targetField.GetTypicalFieldDefinition());
+ 
+             objData.EmitPointerReloc(factory.MaximallyConstructableType(_targetField.OwningType));
+-            objData.EmitInt(handle);
++            if (factory.MetadataManager.IsMetadataInAnotherObject(factory, _targetField.GetTypicalFieldDefinition()))
++                objData.EmitReloc(MetadataManager.GetMetadataSymbol(factory, _targetField.GetTypicalFieldDefinition()), RelocType.IMAGE_REL_BASED_HIGHLOW);
++            else
++                objData.EmitInt(handle);
+ 
+             return objData.ToObjectData();
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeMethodHandleNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeMethodHandleNode.cs
+index 18462fbdc15e8e32e6ff5ac4250956181286230e..32c65b0fdac3adfd1f7c7b6a9dbdaae12b48673d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeMethodHandleNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/RuntimeMethodHandleNode.cs
+@@ -78,7 +78,10 @@ protected override ObjectData GetDehydratableData(NodeFactory factory, bool relo
+             int handle = relocsOnly ? 0 : factory.MetadataManager.GetMetadataHandleForMethod(factory, _targetMethod.GetTypicalMethodDefinition());
+ 
+             objData.EmitPointerReloc(factory.MaximallyConstructableType(_targetMethod.OwningType));
+-            objData.EmitInt(handle);
++            if (factory.MetadataManager.IsMetadataInAnotherObject(factory, _targetMethod.GetTypicalMethodDefinition()))
++                objData.EmitReloc(MetadataManager.GetMetadataSymbol(factory, _targetMethod.GetTypicalMethodDefinition()), RelocType.IMAGE_REL_BASED_HIGHLOW);
++            else
++                objData.EmitInt(handle);
+ 
+             if (_targetMethod != _targetMethod.GetMethodDefinition())
+             {
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+index 2d994f76ec054c5199519d4899f77b244a2b05f8..6e57cc0678dc81d21a8f9cfdee8d397f19229ded 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SealedVTableNode.cs
+@@ -34,7 +34,7 @@ public SealedVTableNode(TypeDesc type)
+ 
+         public virtual void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
+         {
+-            sb.Append(nameMangler.CompilationUnitPrefix).Append("__SealedVTable_"u8).Append(nameMangler.NodeMangler.MethodTable(_type));
++            sb.Append("__SealedVTable_"u8).Append(nameMangler.NodeMangler.MethodTable(_type));
+         }
+ 
+         int ISymbolNode.Offset => 0;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SharedFrozenObjectNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SharedFrozenObjectNode.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8626a985b36d87d73ac71e7c7f06839c98d7c1e
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/SharedFrozenObjectNode.cs
+@@ -0,0 +1,67 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using System;
++
++using Internal.Runtime;
++using Internal.Text;
++using Internal.TypeSystem;
++
++namespace ILCompiler.DependencyAnalysis
++{
++    /// <summary>
++    /// Замороженный объект (строка, RuntimeType) в отдельной секции COMDAT. При сборке из многих объектных файлов
++    /// компоновщик оставляет от одинаковых объектов один, поэтому сравнение ссылок работает как в цельной программе.
++    /// Границы общей секции даёт компоновщик, а сегмент сборщику мусора отдаёт StartupCodeMain.
++    /// </summary>
++    public sealed class SharedFrozenObjectNode : ObjectNode, ISymbolDefinitionNode
++    {
++        // Имя без точки: только для таких секций компоновщик определяет __start_ и __stop_.
++        public const string SectionName = "__frozenobj";
++
++        private static readonly ObjectNodeSection s_section = new ObjectNodeSection(SectionName, SectionType.Writeable);
++
++        private readonly FrozenObjectNode _object;
++
++        public SharedFrozenObjectNode(FrozenObjectNode frozenObject)
++        {
++            _object = frozenObject;
++            _object.InitializeOffsetFromBeginningOfArray(0);
++        }
++
++        public int Offset => 0;
++
++        public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
++        {
++            sb.Append("__Frozen"u8);
++            _object.AppendMangledName(nameMangler, sb);
++        }
++
++        public override ObjectNodeSection GetSection(NodeFactory factory) => s_section;
++        public override bool IsShareable => true;
++        public override bool StaticDependenciesAreComputed => true;
++        protected override string GetName(NodeFactory factory) => this.GetMangledName(factory.NameMangler);
++
++        public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
++        {
++            var builder = new ObjectDataBuilder(factory, relocsOnly);
++            builder.RequireInitialAlignment(factory.Target.PointerSize);
++            builder.AddSymbol(this);
++            builder.AddSymbol(_object);
++
++            _object.EncodeData(ref builder, factory, relocsOnly);
++
++            // Сборщик мусора идёт по сегменту от объекта к объекту: размер должен быть таким же, каким его посчитает он.
++            int size = Math.Max(builder.CountBytes, EETypeBuilderHelpers.GetMinimumObjectSize(factory.TypeSystemContext));
++            size = AlignmentHelper.AlignUp(size, factory.Target.PointerSize);
++            builder.EmitZeros(size - builder.CountBytes);
++
++            return builder.ToObjectData();
++        }
++
++        public override int ClassCode => 1127463805;
++
++        public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
++            => comparer.Compare(_object, ((SharedFrozenObjectNode)other)._object);
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ThreadStaticsNode.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ThreadStaticsNode.cs
+index a44f88e77c55814fd2e06a0264f7aa59f5c27b1c..234ac852c10162eb66744bc827ad70ee2cb8f0c2 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ThreadStaticsNode.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ThreadStaticsNode.cs
+@@ -114,7 +114,7 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+             return new CombinedDependencyListEntry[]
+             {
+                 new CombinedDependencyListEntry(factory.NecessaryTypeSymbol(_type),
+-                    factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
++                    factory.SeparateObjects ? null : factory.NativeLayout.TemplateTypeLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific)),
+                     "Keeping track of template-constructable type static bases"),
+             };
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/GenericVirtualMethodFacts.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/GenericVirtualMethodFacts.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..859f81025247debad7e16b4d60138dbafa906746
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/GenericVirtualMethodFacts.cs
+@@ -0,0 +1,359 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text;
++
++using ILCompiler.DependencyAnalysis;
++using ILCompiler.DependencyAnalysisFramework;
++
++using Internal.TypeSystem;
++using Internal.TypeSystem.Ecma;
++
++namespace ILCompiler
++{
++    /// <summary>
++    /// Обобщённые виртуальные методы. Какие их экземпляры нужны, видно только всей программе: вызов в одном объектном файле,
++    /// реализация во втором, тип аргумента в третьем. Каждый файл записывает рядом с собой, что вызывает, какие типы создаёт
++    /// и какие экземпляры уже собрал, а последний шаг собирает недостающие.
++    /// </summary>
++    public sealed class GenericVirtualMethodFacts
++    {
++        private readonly HashSet<MethodDesc> _knownCalls = new HashSet<MethodDesc>();
++        private readonly HashSet<MethodDesc> _compiled = new HashSet<MethodDesc>();
++        private readonly HashSet<TypeDesc> _seenTypes = new HashSet<TypeDesc>();
++        private readonly Dictionary<TypeDesc, List<TypeDesc>> _knownTypes = new Dictionary<TypeDesc, List<TypeDesc>>();
++        private readonly Dictionary<TypeDesc, List<TypeDesc>> _newTypes = new Dictionary<TypeDesc, List<TypeDesc>>();
++
++        /// <summary>Вызываемые методы: с ними последний шаг начинает.</summary>
++        public HashSet<MethodDesc> Calls { get; } = new HashSet<MethodDesc>();
++
++        /// <param name="known">Файлы, между которыми всё нужное уже собрано прошлым последним шагом, и его собственный.</param>
++        /// <param name="added">Остальные файлы программы.</param>
++        public GenericVirtualMethodFacts(CompilerTypeSystemContext context, IEnumerable<string> known, IEnumerable<string> added)
++        {
++            var filter = new TypeFilter();
++            foreach (string file in known)
++                Load(file, _knownTypes, isKnown: true);
++            foreach (string file in added)
++                Load(file, _newTypes, isKnown: false);
++
++            void Load(string file, Dictionary<TypeDesc, List<TypeDesc>> types, bool isKnown)
++            {
++                foreach (string line in File.ReadLines(file))
++                {
++                    var reader = new Reader(context, line);
++                    switch (reader.Kind)
++                    {
++                        case 'C':
++                            MethodDesc call = reader.ReadMethod();
++                            if (isKnown)
++                                _knownCalls.Add(call);
++                            Calls.Add(call);
++                            break;
++                        case 'I':
++                            _compiled.Add(reader.ReadMethod());
++                            break;
++                        case 'T':
++                            TypeDesc type = reader.ReadType();
++                            if (!_seenTypes.Add(type))
++                                break;
++                            foreach (TypeDesc owner in filter.GetOwners(type))
++                            {
++                                if (!types.TryGetValue(owner, out List<TypeDesc> list))
++                                    types.Add(owner, list = new List<TypeDesc>());
++                                list.Add(type);
++                            }
++                            break;
++                        default:
++                            throw new InvalidDataException($"{file}: {line}");
++                    }
++                }
++            }
++        }
++
++        /// <summary>Типы других объектных файлов, с которыми вызов <paramref name="call"/> ещё не сопоставлен.</summary>
++        internal IEnumerable<TypeDesc> GetTypes(MethodDesc call)
++        {
++            IEnumerable<TypeDesc> result = _newTypes.GetValueOrDefault(call.OwningType) ?? Enumerable.Empty<TypeDesc>();
++            if (!_knownCalls.Contains(call) && _knownTypes.TryGetValue(call.OwningType, out List<TypeDesc> known))
++                result = result.Concat(known);
++            return result;
++        }
++
++        internal bool IsKnownCall(MethodDesc call) => _knownCalls.Contains(call);
++
++        /// <summary>Экземпляр метода вместе с записью для среды уже есть в другом объектном файле.</summary>
++        internal bool IsCompiled(MethodDesc method) => _compiled.Contains(method);
++
++        public static void Save(string file, IEnumerable<DependencyNodeCore<NodeFactory>> markedNodes, NodeFactory factory)
++        {
++            var filter = new TypeFilter();
++            var lines = new SortedSet<string>(StringComparer.Ordinal);
++            foreach (DependencyNodeCore<NodeFactory> node in markedNodes)
++            {
++                switch (node)
++                {
++                    case GVMDependenciesNode call:
++                        lines.Add(Writer.Write('C', call.Method));
++                        break;
++                    case ExactMethodInstantiationsEntryNode exact:
++                        lines.Add(Writer.Write('I', exact.Method));
++                        break;
++                    case NativeLayoutTemplateMethodLayoutVertexNode { Method: { IsVirtual: true } method }
++                        when factory.MethodEntrypoint(method, method.OwningType.IsValueType && !method.Signature.IsStatic) is DependencyNodeCore<NodeFactory> { Marked: true }:
++                        lines.Add(Writer.Write('I', method));
++                        break;
++                    case ConstructedEETypeNode typeNode when typeNode.Type is DefType { IsInterface: false } type && type.GetTypeDefinition() is EcmaType:
++                        if (filter.GetOwners(type).Any())
++                            lines.Add(Writer.Write('T', type));
++                        break;
++                }
++            }
++            File.WriteAllLines(file, lines);
++        }
++
++        /// <summary>Есть ли у определения типа, кроме интерфейсов, хотя бы один обобщённый виртуальный метод, свой или унаследованный.</summary>
++        internal static bool MayHaveEntries(TypeDesc type) => !type.IsInterface && type is DefType && new TypeFilter().GetOwners(type).Any();
++
++        private sealed class TypeFilter
++        {
++            private readonly Dictionary<TypeDesc, bool> _definitions = new Dictionary<TypeDesc, bool>();
++
++            /// <summary>Предки и интерфейсы типа, где объявлены обобщённые виртуальные методы, в общей для ссылочных типов форме.</summary>
++            public IEnumerable<TypeDesc> GetOwners(TypeDesc type)
++            {
++                var owners = new HashSet<TypeDesc>();
++                for (TypeDesc current = type; current != null; current = current.BaseType)
++                    Add(current);
++                foreach (DefType iface in type.RuntimeInterfaces)
++                    Add(iface);
++                return owners;
++
++                void Add(TypeDesc owner)
++                {
++                    TypeDesc definition = owner.GetTypeDefinition();
++                    if (!_definitions.TryGetValue(definition, out bool declares))
++                    {
++                        foreach (MethodDesc method in definition.GetMethods())
++                            declares |= method.HasInstantiation && method.IsVirtual;
++                        _definitions.Add(definition, declares);
++                    }
++                    if (declares)
++                        owners.Add(owner.ConvertToCanonForm(CanonicalFormKind.Specific));
++                }
++            }
++        }
++
++        // Имена, а не номера из метаданных: номера съезжают, когда соседнюю сборку правят. Части имени разделяет табуляция.
++        private static class Writer
++        {
++            public static string Write(char kind, TypeDesc type)
++            {
++                var sb = new StringBuilder().Append(kind).Append('\t');
++                Append(sb, type);
++                return sb.ToString();
++            }
++
++            public static string Write(char kind, MethodDesc method)
++            {
++                var sb = new StringBuilder().Append(kind).Append('\t');
++                MethodDesc typical = method.GetTypicalMethodDefinition();
++                char variant = 'M';
++                if (typical is ReturnDroppingAsyncThunk thunk)
++                {
++                    variant = 'D';
++                    typical = thunk.AsyncVariantTarget.Target;
++                }
++                else if (typical is AsyncMethodVariant asyncVariant)
++                {
++                    variant = 'A';
++                    typical = asyncVariant.Target;
++                }
++                var definition = (EcmaMethod)typical;
++                int ordinal = 0;
++                foreach (MethodDesc other in definition.OwningType.GetMethods())
++                {
++                    if (other == definition)
++                        break;
++                    if (other.Name.AsSpan().SequenceEqual(definition.Name.AsSpan()))
++                        ordinal++;
++                }
++                sb.Append(variant).Append('\t');
++                Append(sb, method.OwningType);
++                sb.Append(definition.GetName()).Append('\t').Append(ordinal).Append('\t');
++                foreach (TypeDesc argument in method.Instantiation)
++                    Append(sb, argument);
++                return sb.ToString();
++            }
++
++            private static void Append(StringBuilder sb, TypeDesc type)
++            {
++                switch (type)
++                {
++                    case EcmaType definition:
++                        sb.Append("N\t").Append(((EcmaAssembly)definition.Module).GetName().Name).Append('\t');
++                        AppendName(sb, definition);
++                        sb.Append('\t');
++                        break;
++                    case InstantiatedType:
++                        sb.Append("G\t");
++                        Append(sb, type.GetTypeDefinition());
++                        foreach (TypeDesc argument in type.Instantiation)
++                            Append(sb, argument);
++                        break;
++                    case ArrayType { IsSzArray: true } array:
++                        sb.Append("V\t");
++                        Append(sb, array.ElementType);
++                        break;
++                    case ArrayType array:
++                        sb.Append("R\t").Append(array.Rank).Append('\t');
++                        Append(sb, array.ElementType);
++                        break;
++                    case ByRefType byRef:
++                        sb.Append("B\t");
++                        Append(sb, byRef.ParameterType);
++                        break;
++                    case PointerType pointer:
++                        sb.Append("P\t");
++                        Append(sb, pointer.ParameterType);
++                        break;
++                    case FunctionPointerType { Signature: { HasEmbeddedSignatureData: false } signature }:
++                        sb.Append("F\t").Append((int)signature.Flags).Append('\t').Append(signature.Length).Append('\t');
++                        Append(sb, signature.ReturnType);
++                        foreach (TypeDesc parameter in signature)
++                            Append(sb, parameter);
++                        break;
++                    default:
++                        if (type != type.Context.CanonType)
++                            throw new NotSupportedException($"{type}: {type.GetType()}");
++                        sb.Append("C\t");
++                        break;
++                }
++            }
++
++            private static void AppendName(StringBuilder sb, MetadataType type)
++            {
++                if (type.ContainingType is MetadataType containingType)
++                {
++                    AppendName(sb, containingType);
++                    sb.Append('\f');
++                }
++                else
++                {
++                    sb.Append(type.GetNamespace()).Append('\f');
++                }
++                sb.Append(type.GetName());
++            }
++        }
++
++        private ref struct Reader
++        {
++            private readonly CompilerTypeSystemContext _context;
++            private ReadOnlySpan<char> _rest;
++
++            public char Kind { get; }
++
++            public Reader(CompilerTypeSystemContext context, string line)
++            {
++                _context = context;
++                _rest = line;
++                Kind = Next()[0];
++            }
++
++            private ReadOnlySpan<char> Next()
++            {
++                int end = _rest.IndexOf('\t');
++                ReadOnlySpan<char> part = _rest[..end];
++                _rest = _rest[(end + 1)..];
++                return part;
++            }
++
++            public MethodDesc ReadMethod()
++            {
++                char variant = Next()[0];
++                TypeDesc owner = ReadType();
++                byte[] name = Encoding.UTF8.GetBytes(Next().ToString());
++                int ordinal = int.Parse(Next());
++                MethodDesc method = null;
++                foreach (MethodDesc candidate in owner.GetTypeDefinition().GetMethods())
++                {
++                    if (candidate.Name.AsSpan().SequenceEqual(name) && ordinal-- == 0)
++                    {
++                        method = candidate;
++                        break;
++                    }
++                }
++                if (method == null)
++                    throw new InvalidDataException($"нет метода {Encoding.UTF8.GetString(name)} в {owner}");
++                if (variant != 'M')
++                    method = _context.GetAsyncVariantMethod(method);
++                if (variant == 'D')
++                    method = _context.GetReturnDroppingAsyncVariantMethod(method);
++                if (owner is InstantiatedType instantiated)
++                    method = _context.GetMethodForInstantiatedType(method, instantiated);
++                var arguments = new TypeDesc[method.Instantiation.Length];
++                for (int i = 0; i < arguments.Length; i++)
++                    arguments[i] = ReadType();
++                return method.MakeInstantiatedMethod(new Instantiation(arguments));
++            }
++
++            public TypeDesc ReadType()
++            {
++                switch (Next()[0])
++                {
++                    case 'N':
++                        ModuleDesc module = _context.ResolveAssembly(new System.Reflection.Metadata.AssemblyNameInfo(Next().ToString()), throwIfNotFound: true);
++                        string[] names = Next().ToString().Split('\f');
++                        MetadataType type = module.GetType(Encoding.UTF8.GetBytes(names[0]), Encoding.UTF8.GetBytes(names[1]));
++                        foreach (string nested in names.AsSpan(2))
++                            type = type.GetNestedType(Encoding.UTF8.GetBytes(nested));
++                        return type;
++                    case 'G':
++                        var definition = (MetadataType)ReadType();
++                        var arguments = new TypeDesc[definition.Instantiation.Length];
++                        for (int i = 0; i < arguments.Length; i++)
++                            arguments[i] = ReadType();
++                        return definition.MakeInstantiatedType(arguments);
++                    case 'V':
++                        return ReadType().MakeArrayType();
++                    case 'R':
++                        int rank = int.Parse(Next());
++                        return ReadType().MakeArrayType(rank);
++                    case 'B':
++                        return ReadType().MakeByRefType();
++                    case 'P':
++                        return ReadType().MakePointerType();
++                    case 'F':
++                        var flags = (MethodSignatureFlags)int.Parse(Next());
++                        var parameters = new TypeDesc[int.Parse(Next())];
++                        TypeDesc returnType = ReadType();
++                        for (int i = 0; i < parameters.Length; i++)
++                            parameters[i] = ReadType();
++                        return _context.GetFunctionPointerType(new MethodSignature(flags, 0, returnType, parameters));
++                    case 'C':
++                        return _context.CanonType;
++                    default:
++                        throw new InvalidDataException();
++                }
++            }
++        }
++    }
++
++    /// <summary>Корни последнего шага: все вызовы обобщённых виртуальных методов программы.</summary>
++    public sealed class GenericVirtualMethodRootProvider : ICompilationRootProvider
++    {
++        private readonly GenericVirtualMethodFacts _facts;
++
++        public GenericVirtualMethodRootProvider(GenericVirtualMethodFacts facts) => _facts = facts;
++
++        public void AddCompilationRoots(IRootingServiceProvider rootProvider)
++        {
++            foreach (MethodDesc call in _facts.Calls)
++                rootProvider.RootGenericVirtualMethodCall(call, "Program-wide generic virtual method call");
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/IRootingServiceProvider.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/IRootingServiceProvider.cs
+index 8896d68dac3f62caf4a301aed0eca1998ee1d942..10d57a1fbf2ba7e3d137fc113fe078c5a52e43c7 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/IRootingServiceProvider.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/IRootingServiceProvider.cs
+@@ -17,6 +17,10 @@ public interface IRootingServiceProvider
+         void AddReflectionRoot(TypeDesc type, string reason);
+         void AddReflectionRoot(MethodDesc method, string reason);
+         void AddReflectionRoot(FieldDesc field, string reason);
++        void AddDefinitionRoot(MethodDesc method, string reason) => throw new System.NotSupportedException();
++        void AddDefinitionRoot(FieldDesc field, string reason) => throw new System.NotSupportedException();
++        void RootGenericVirtualMethodCall(MethodDesc method, string reason) => throw new System.NotSupportedException();
++        void RootGenericVirtualMethodEntries(TypeDesc type, string reason) => throw new System.NotSupportedException();
+         void RootThreadStaticBaseForType(TypeDesc type, string reason);
+         void RootGCStaticBaseForType(TypeDesc type, string reason);
+         void RootNonGCStaticBaseForType(TypeDesc type, string reason);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MainMethodRootProvider.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MainMethodRootProvider.cs
+index 8152a0f6eae6618d500dd8ef89ad33291fd0bf88..a75c2f522f79af49a06cbc057cd707207f3f2b89 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MainMethodRootProvider.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MainMethodRootProvider.cs
+@@ -26,6 +26,9 @@ public class MainMethodRootProvider : ICompilationRootProvider
+         private readonly IReadOnlyCollection<MethodDesc> _libraryInitializers;
+         private readonly bool _generateLibraryAndModuleInitializers;
+ 
++        /// <summary>Замороженные объекты лежат в общей секции, её границы знает только компоновщик.</summary>
++        public bool RegisterFrozenSection { get; init; }
++
+         public MainMethodRootProvider(EcmaModule module, IReadOnlyCollection<MethodDesc> libraryInitializers, bool generateLibraryAndModuleInitializers, string entryPointName = null)
+         {
+             _module = module;
+@@ -41,7 +44,10 @@ public void AddCompilationRoots(IRootingServiceProvider rootProvider)
+                 throw new Exception("No managed entrypoint defined for executable module");
+ 
+             TypeDesc owningType = _module.GetGlobalModuleType();
+-            var startupCodeMain = new StartupCodeMainMethod(owningType, mainMethod, _libraryInitializers, _generateLibraryAndModuleInitializers);
++            var startupCodeMain = new StartupCodeMainMethod(owningType, mainMethod, _libraryInitializers, _generateLibraryAndModuleInitializers)
++            {
++                RegisterFrozenSection = RegisterFrozenSection,
++            };
+ 
+             rootProvider.AddCompilationRoot(startupCodeMain, $"Startup Code Main Method for {_module.Assembly.GetName().Name}", new Utf8String(_entryPointName));
+         }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+index e3dcaed922718068dd8d17bdf12b6f71a3d513b9..27ace38099384c281bf657500829f132273f9d2a 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MetadataManager.cs
+@@ -6,6 +6,7 @@
+ using System.IO;
+ using System.Text;
+ 
++using Internal.Metadata.NativeFormat;
+ using Internal.TypeSystem;
+ 
+ using ILCompiler.DependencyAnalysis;
+@@ -506,7 +507,7 @@ public IEnumerable<CombinedDependencyListEntry> GetConditionalDependenciesDueToG
+             // don't accidentally create a new dictionary for the same method at runtime.
+             yield return new CombinedDependencyListEntry(
+                 factory.GenericMethodsHashtableEntry(method),
+-                factory.NativeLayout.TemplateMethodEntry(method.GetCanonMethodTarget(CanonicalFormKind.Specific)),
++                factory.SeparateObjects ? null : factory.NativeLayout.TemplateMethodEntry(method.GetCanonMethodTarget(CanonicalFormKind.Specific)),
+                 "Runtime-constructable dictionary");
+         }
+ 
+@@ -781,6 +782,10 @@ void ICompilationRootProvider.AddCompilationRoots(IRootingServiceProvider rootPr
+                 if ((GetMetadataCategory(method) & MetadataCategory.RuntimeMapping) == 0)
+                     continue;
+ 
++                // Вид чужого метода в стеке берётся из своих записей: таблица вызова ссылается на метаданные другого файла.
++                if (factory.SeparateObjects && (GetMetadataCategory(method) & MetadataCategory.Description) == 0)
++                    continue;
++
+                 methodsWithMappings.Add(method);
+             }
+ 
+@@ -876,15 +881,24 @@ record ??= transformed.GetTransformedTypeReference(definition);
+             foreach (var methodMapping in transformed.GetTransformedMethodDefinitions())
+                 methodMetadataMappings[methodMapping.Key] = writer.GetRecordHandle(methodMapping.Value);
+ 
++            // На поле могут сослаться таблицы другого объектного файла, поэтому известны места всех полей.
++            if (factory.SeparateObjects)
++            {
++                foreach (var fieldMapping in transformed.GetTransformedFieldDefinitions())
++                    fieldMetadataMappings[fieldMapping.Key] = writer.GetRecordHandle(fieldMapping.Value);
++            }
++
+             foreach (var method in GetReflectableMethods())
+             {
+                 MethodDesc typicalMethod = method.GetTypicalMethodDefinition();
+ 
+                 if ((GetMetadataCategory(method) & MetadataCategory.Description) == 0)
+                 {
+-                    // If we're in multifile compilation, we could end up with methods that should get runtime mapping here.
+-                    // But multifile reflection is broken, so just don't crash the compiler.
++                    // Метаданные метода лежат в другом объектном файле, таблица сошлётся на них символом.
+                     Debug.Assert(!factory.CompilationModuleGroup.IsSingleFileCompilation);
++                    if ((GetMetadataCategory(method) & MetadataCategory.RuntimeMapping) != 0
++                        && IsMetadataInAnotherObject(factory, typicalMethod) && !IsRootedWhereDefined(method.OwningType, method))
++                        methodMappings.Add(new MetadataMapping<MethodDesc>(method, 0));
+                     continue;
+                 }
+ 
+@@ -916,11 +930,12 @@ record ??= transformed.GetTransformedTypeReference(definition);
+             foreach (var field in GetFieldsWithRuntimeMapping())
+             {
+                 Field record = transformed.GetTransformedFieldDefinition(field.GetTypicalFieldDefinition());
+-                if (record == null)
++                int fieldHandle = 0;
++                if (record != null)
++                    fieldMetadataMappings[field.GetTypicalFieldDefinition()] = fieldHandle = writer.GetRecordHandle(record);
++                else if (!IsMetadataInAnotherObject(factory, field) || IsRootedWhereDefined(field.OwningType, null))
+                     continue;
+ 
+-                fieldMetadataMappings[field.GetTypicalFieldDefinition()] = writer.GetRecordHandle(record);
+-
+                 FieldDesc fieldToAdd = field;
+                 TypeDesc canonOwningType = field.OwningType.ConvertToCanonForm(CanonicalFormKind.Specific);
+                 if (canonOwningType.IsCanonicalSubtype(CanonicalFormKind.Any))
+@@ -934,7 +949,7 @@ record ??= transformed.GetTransformedTypeReference(definition);
+                     fieldToAdd = canonField;
+                 }
+ 
+-                fieldMappings.Add(new MetadataMapping<FieldDesc>(fieldToAdd, writer.GetRecordHandle(record)));
++                fieldMappings.Add(new MetadataMapping<FieldDesc>(fieldToAdd, fieldHandle));
+             }
+ 
+             // Generate stack trace metadata mapping
+@@ -1034,6 +1049,81 @@ public IEnumerable<MetadataMapping<MethodDesc>> GetMethodMapping(NodeFactory fac
+             return _methodMappings;
+         }
+ 
++        /// <summary>Описание метода или поля лежит в метаданных другого объектного файла.</summary>
++        public bool IsMetadataInAnotherObject(NodeFactory factory, TypeSystemEntity member)
++        {
++            (TypeDesc owner, bool blocked) = member switch
++            {
++                MethodDesc method => (method.GetTypicalMethodDefinition().OwningType, method.GetTypicalMethodDefinition() is not Internal.TypeSystem.Ecma.EcmaMethod || IsReflectionBlocked(method.GetTypicalMethodDefinition())),
++                FieldDesc field => (field.GetTypicalFieldDefinition().OwningType, field.GetTypicalFieldDefinition() is not Internal.TypeSystem.Ecma.EcmaField || IsReflectionBlocked(field.GetTypicalFieldDefinition())),
++                _ => throw new ArgumentException(nameof(member)),
++            };
++            return !blocked && factory.SeparateObjects && !factory.CompilationModuleGroup.ContainsType(owner);
++        }
++
++        /// <summary>Общий для всех ссылочных типов код уже есть в таблицах того файла, где объявлен тип, см. ReflectionRootProvider.</summary>
++        private static bool IsRootedWhereDefined(TypeDesc type, MethodDesc method)
++        {
++            return IsRooted(type.GetTypeDefinition().Instantiation, type.Instantiation)
++                && (method == null || IsRooted(method.GetTypicalMethodDefinition().Instantiation, method.Instantiation));
++
++            static bool IsRooted(Instantiation formal, Instantiation actual)
++            {
++                if (formal.Length == 0)
++                    return true;
++                Instantiation rooted = TypeExtensions.GetInstantiationThatMeetsConstraints(formal, allowCanon: true);
++                if (rooted.IsNull)
++                    return false;
++                for (int i = 0; i < rooted.Length; i++)
++                {
++                    if (rooted[i].ConvertToCanonForm(CanonicalFormKind.Specific) != actual[i].ConvertToCanonForm(CanonicalFormKind.Specific))
++                        return false;
++                }
++                return true;
++            }
++        }
++
++        /// <summary>Символ, чьё значение — место описания в метаданных того объектного файла, где объявлен метод или поле.</summary>
++        public static ISymbolNode GetMetadataSymbol(NodeFactory factory, TypeSystemEntity member)
++        {
++            var sb = new Internal.Text.Utf8StringBuilder();
++            sb.Append("__md_"u8);
++            sb.Append(member is MethodDesc method ? factory.NameMangler.GetMangledMethodName(method) : factory.NameMangler.GetMangledFieldName((FieldDesc)member));
++            return factory.ExternVariable(sb.ToUtf8String());
++        }
++
++        public IEnumerable<(ISymbolNode, int)> GetExportedMetadataOffsets(NodeFactory factory)
++        {
++            EnsureMetadataGenerated(factory);
++            foreach (KeyValuePair<MethodDesc, int> method in _methodHandleMap)
++                yield return (GetMetadataSymbol(factory, method.Key), method.Value);
++            foreach (KeyValuePair<FieldDesc, int> field in _fieldHandleMap)
++                yield return (GetMetadataSymbol(factory, field.Key), field.Value);
++        }
++
++        /// <summary>Ссылка на описание метода или поля: своё — числом, из другого объектного файла — через компоновщик.</summary>
++        internal Internal.NativeFormat.Vertex GetMetadataVertex(NodeFactory factory, Internal.NativeFormat.NativeWriter writer, TypeSystemEntity member, uint flags = 0, uint mask = uint.MaxValue)
++        {
++            if (IsMetadataInAnotherObject(factory, member))
++            {
++                // Компоновщик умеет только складывать, поэтому вид записи, на месте которого таблица хранит признаки, вычитается заранее.
++                HandleType kind = member is MethodDesc ? HandleType.Method : HandleType.Field;
++                uint kindBits = mask == MetadataOffsetMask ? (uint)kind << 25 : 0;
++                return writer.GetRelocatedUnsigned(GetMetadataSymbol(factory, member), flags - kindBits);
++            }
++            int handle = member is MethodDesc method ? GetMetadataHandleForMethod(factory, method) : GetMetadataHandleForField(factory, (FieldDesc)member);
++            return writer.GetUnsignedConstant(((uint)handle & mask) | flags);
++        }
++
++        /// <summary>Содержимое таблицы вместе с местами, которые допишет компоновщик.</summary>
++        internal static ObjectNode.ObjectData CreateObjectData(Internal.NativeFormat.NativeWriter writer, byte[] bytes, ISymbolDefinitionNode symbol)
++        {
++            var relocations = new Relocation[writer.Relocations.Count];
++            for (int i = 0; i < relocations.Length; i++)
++                relocations[i] = new Relocation(RelocType.IMAGE_REL_BASED_HIGHLOW, writer.Relocations[i].Key, (ISymbolNode)writer.Relocations[i].Value);
++            return new ObjectNode.ObjectData(bytes, relocations, 1, [symbol]);
++        }
++
+         public int GetMetadataHandleForMethod(NodeFactory factory, MethodDesc method)
+         {
+             if (!CanGenerateMetadata(method))
+@@ -1277,7 +1367,8 @@ public bool IsManifestResourceBlocked(NodeFactory factory, Internal.TypeSystem.E
+                 return true;
+ 
+             // If this is a resource strings resource but we don't actually need it, block it.
+-            if (InlineableStringsResourceNode.IsInlineableStringsResource(module, resourceName)
++            if (!factory.SeparateObjects
++                && InlineableStringsResourceNode.IsInlineableStringsResource(module, resourceName)
+                 && !factory.InlineableStringResource(module).Marked)
+                 return true;
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MultiFileCompilationModuleGroup.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MultiFileCompilationModuleGroup.cs
+index ba5a78c740af372f204677deee8168eb42f1bed0..bd8e4bba80e5eb6b88f8bc334911202c236dea05 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MultiFileCompilationModuleGroup.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/MultiFileCompilationModuleGroup.cs
+@@ -22,6 +22,11 @@ public MultiFileCompilationModuleGroup(CompilerTypeSystemContext context, IEnume
+             _compilationModuleSet.Add(context.GeneratedAssembly);
+         }
+ 
++        /// <summary>Сборка с точкой входа, если этот объектный файл отвечает за запуск программы.</summary>
++        public EcmaModule EntryModule { get; init; }
++
++        public GenericVirtualMethodFacts GenericVirtualMethods { get; init; }
++
+         public sealed override bool ContainsType(TypeDesc type)
+         {
+             EcmaType ecmaType = type as EcmaType;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+index f9c3c053aa57805ad5bd99db056b4c5edbd43a58..437e8c1861ce7dac140ab37780ac867841decbe2 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/ObjectWriter.Aot.cs
+@@ -22,6 +22,15 @@ public abstract partial class ObjectWriter
+         // Debugging
+         private UserDefinedTypeDescriptor _userDefinedTypeDescriptor;
+ 
++        partial void EmitMetadataOffsets()
++        {
++            if (!_nodeFactory.SeparateObjects)
++                return;
++
++            foreach ((ISymbolNode symbol, int offset) in _nodeFactory.MetadataManager.GetExportedMetadataOffsets(_nodeFactory))
++                EmitSymbolDefinition(AbsoluteSectionIndex, GetMangledName(symbol), (uint)offset);
++        }
++
+         private protected abstract void EmitUnwindInfo(
+             SectionWriter sectionWriter,
+             INodeWithCodeInfo nodeWithCodeInfo,
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
+index 85ecb3d0bb70e539a83429fa783c99f5f22881ec..79943b47e087b3adcdd8d861c81a0d877e15b863 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ObjectWriter/UnixObjectWriter.Aot.cs
+@@ -214,7 +214,7 @@ public void AddLsdaToCache(INodeWithCodeInfo nodeWithCodeInfo, Utf8String[] symb
+                         if (newLsdaSymbols != null)
+                             newLsdaSymbols[i] = lsdaSymbolName;
+                         lsdaSectionWriter.EmitSymbolDefinition(lsdaSymbolName);
+-                        EmitLsda(nodeWithCodeInfo, frameInfos, i, _lsdaSectionWriter, ref mainLsdaOffset);
++                        EmitLsda(nodeWithCodeInfo, frameInfos, i, lsdaSectionWriter, ref mainLsdaOffset);
+                     }
+ 
+                     Utf8String framSymbolName = _utf8StringBuilder.Clear().Append("_fram"u8).Append(FormatUtf8Int(i_str, i)).Append(currentSymbolName).ToUtf8String();
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ReflectionRootProvider.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ReflectionRootProvider.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c59b570bd390d3f3fdc8594007cdab427ba2c79c
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ReflectionRootProvider.cs
+@@ -0,0 +1,101 @@
++// Licensed to the .NET Foundation under one or more agreements.
++// The .NET Foundation licenses this file to you under the MIT license.
++
++using Internal.TypeSystem;
++using Internal.TypeSystem.Ecma;
++
++namespace ILCompiler
++{
++    /// <summary>
++    /// Делает видимым для отражения всё, что объявлено в сборке: при раздельной сборке неизвестно, что спросит остальная программа.
++    /// </summary>
++    public sealed class ReflectionRootProvider : ICompilationRootProvider
++    {
++        private const string Reason = "Separate objects";
++
++        private readonly EcmaModule _module;
++
++        public ReflectionRootProvider(EcmaModule module)
++        {
++            _module = module;
++        }
++
++        private static void TryRootDefinition(IRootingServiceProvider rootProvider, TypeSystemEntity member)
++        {
++            try
++            {
++                if (member is MethodDesc method)
++                    rootProvider.AddDefinitionRoot(method, Reason);
++                else
++                    rootProvider.AddDefinitionRoot((FieldDesc)member, Reason);
++            }
++            catch (TypeSystemException)
++            {
++                // Описание ссылается на то, чего нет: пользоваться таким методом или полем всё равно нельзя.
++            }
++        }
++
++        public void AddCompilationRoots(IRootingServiceProvider rootProvider)
++        {
++            foreach (TypeDesc type in _module.GetAllTypes())
++            {
++                try
++                {
++                    rootProvider.AddReflectionRoot(type, Reason);
++                    rootProvider.RootGenericVirtualMethodEntries(type, Reason);
++                }
++                catch (TypeSystemException)
++                {
++                    continue;
++                }
++
++                // Сами описания: на них ссылаются таблицы других объектных файлов, даже если подходящих аргументов здесь не нашлось.
++                foreach (MethodDesc method in type.GetMethods())
++                {
++                    if (type.HasInstantiation || method.HasInstantiation)
++                        TryRootDefinition(rootProvider, method);
++                }
++
++                TypeDesc usableType = type;
++                if (type.HasInstantiation)
++                {
++                    foreach (FieldDesc field in type.GetFields())
++                        TryRootDefinition(rootProvider, field);
++
++                    Instantiation inst = TypeExtensions.GetInstantiationThatMeetsConstraints(type.Instantiation, allowCanon: true);
++                    if (inst.IsNull)
++                        continue;
++                    usableType = ((MetadataType)type).MakeInstantiatedType(inst);
++                    try
++                    {
++                        rootProvider.AddReflectionRoot(usableType, Reason);
++                    }
++                    catch (TypeSystemException)
++                    {
++                        continue;
++                    }
++                }
++
++                foreach (MethodDesc method in usableType.ConvertToCanonForm(CanonicalFormKind.Specific).GetMethods())
++                {
++                    // Точки входа самой среды: некоторых на этой системе нет вовсе.
++                    if (method.IsInternalCall)
++                        continue;
++
++                    if (!method.HasInstantiation)
++                    {
++                        RootingHelpers.TryRootMethod(rootProvider, method, Reason);
++                        continue;
++                    }
++
++                    Instantiation inst = TypeExtensions.GetInstantiationThatMeetsConstraints(method.Instantiation, allowCanon: true);
++                    if (!inst.IsNull)
++                        RootingHelpers.TryRootMethod(rootProvider, method.MakeInstantiatedMethod(inst), Reason);
++                }
++
++                foreach (FieldDesc field in usableType.GetFields())
++                    RootingHelpers.TryRootField(rootProvider, field, Reason);
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
+index 64dcaa5534583810e802aad7a5338453272b5c8a..acef2c7e42f7785ef81f831e5a4d03087e51bac1 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingServiceProvider.cs
+@@ -77,6 +77,30 @@ public void AddReflectionRoot(FieldDesc field, string reason)
+             }
+         }
+ 
++        /// <summary>Только описание, как оно объявлено: проверять загрузку типов с незаданными аргументами нельзя.</summary>
++        public void AddDefinitionRoot(MethodDesc method, string reason)
++        {
++            Debug.Assert(method.IsTypicalMethodDefinition);
++            if (!_factory.MetadataManager.IsReflectionBlocked(method) && method.Signature != null)
++                _rootAdder(_factory.ReflectedMethod(method), reason);
++        }
++
++        public void AddDefinitionRoot(FieldDesc field, string reason)
++        {
++            Debug.Assert(field.IsTypicalFieldDefinition);
++            if (!_factory.MetadataManager.IsReflectionBlocked(field) && field.FieldType != null)
++                _rootAdder(_factory.ReflectedField(field), reason);
++        }
++
++        public void RootGenericVirtualMethodCall(MethodDesc method, string reason) => _rootAdder(_factory.GVMDependencies(method), reason);
++
++        /// <summary>По этим записям среда находит реализацию обобщённого виртуального метода. Они всегда рядом с описанием типа.</summary>
++        public void RootGenericVirtualMethodEntries(TypeDesc type, string reason)
++        {
++            if (GenericVirtualMethodFacts.MayHaveEntries(type))
++                _rootAdder(_factory.TypeGVMEntries(type), reason);
++        }
++
+         public void AddCompilationRoot(object o, string reason)
+         {
+             Debug.Assert(o is IDependencyNode<NodeFactory>);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+index 371b27a2bb9728d055b01ac7f05ef33834ad868d..3351b1379af47c0135d12237d398530d5266a3ac 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs
+@@ -501,7 +501,7 @@ public override void GetConditionalDependenciesDueToEETypePresence(ref CombinedD
+                     dependencies ??= new CombinedDependencyList();
+                     dependencies.Add(new DependencyNodeCore<NodeFactory>.CombinedDependencyListEntry(
+                         factory.ReflectedField(field),
+-                        factory.ReflectedField(field.GetTypicalFieldDefinition()),
++                        factory.SeparateObjects ? null : factory.ReflectedField(field.GetTypicalFieldDefinition()),
+                         "Fields have same reflectability"));
+                 }
+ 
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
+index cdc4dd3f8b849443a026c6db0ef72a498f7cc223..eee4c05282ac08f30374e8211aa67af1899e4efa 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedTypeMapManager.cs
+@@ -31,8 +31,8 @@ public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDep
+                 List<CombinedDependencyListEntry> entries = [];
+                 foreach ((TypeDesc typeMapGroup, TypeMapMetadata.Map typeMap) in typeMapState.Maps)
+                 {
+-                    entries.Add(new CombinedDependencyListEntry(GetExternalTypeMapNode(typeMapGroup, typeMap), context.ExternalTypeMapRequest(typeMapGroup), "ExternalTypeMap"));
+-                    entries.Add(new CombinedDependencyListEntry(GetProxyTypeMapNode(typeMapGroup, typeMap), context.ProxyTypeMapRequest(typeMapGroup), "ProxyTypeMap"));
++                    entries.Add(new CombinedDependencyListEntry(GetExternalTypeMapNode(typeMapGroup, typeMap), context.SeparateObjects ? null : context.ExternalTypeMapRequest(typeMapGroup), "ExternalTypeMap"));
++                    entries.Add(new CombinedDependencyListEntry(GetProxyTypeMapNode(typeMapGroup, typeMap), context.SeparateObjects ? null : context.ProxyTypeMapRequest(typeMapGroup), "ProxyTypeMap"));
+                 }
+ 
+                 return entries;
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
+index e0d597cb0d62e2a97437fb029ac3d908ceb31905..efd67868bc6b431be9e08c1f4a6aae304d071faf 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs
+@@ -22,6 +22,8 @@ public sealed partial class StartupCodeMainMethod : ILStubMethod
+         private IReadOnlyCollection<MethodDesc> _libraryInitializers;
+         private bool _generateLibraryAndModuleInitializers;
+ 
++        public bool RegisterFrozenSection { get; init; }
++
+         public StartupCodeMainMethod(TypeDesc owningType, MethodDesc mainMethod, IReadOnlyCollection<MethodDesc> libraryInitializers, bool generateLibraryAndModuleInitializers)
+         {
+             _owningType = owningType;
+@@ -70,6 +72,19 @@ public override MethodIL EmitIL()
+             if (Context.Target.IsWindows)
+                 codeStream.MarkDebuggerStepThroughPoint();
+ 
++            if (RegisterFrozenSection)
++            {
++                TypeDesc byteType = Context.GetWellKnownType(WellKnownType.Byte);
++                ILToken start = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, "__start_" + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
++                ILToken stop = emitter.NewToken(new ILCompiler.ExternSymbolMappedField(byteType, "__stop_" + ILCompiler.DependencyAnalysis.SharedFrozenObjectNode.SectionName));
++
++                codeStream.Emit(ILOpcode.ldsflda, start);
++                codeStream.Emit(ILOpcode.conv_i);
++                codeStream.Emit(ILOpcode.ldsflda, stop);
++                codeStream.Emit(ILOpcode.conv_i);
++                codeStream.Emit(ILOpcode.call, emitter.NewToken(new RegisterFrozenSectionMethod(_owningType)));
++            }
++
+             // Allow the class library to run explicitly ordered class constructors first thing in start-up.
+             if (_generateLibraryAndModuleInitializers && _libraryInitializers != null)
+             {
+@@ -301,5 +316,51 @@ public override MethodIL EmitIL()
+             public override bool HasCustomAttribute(string attributeNamespace, string attributeName)
+                 => attributeNamespace == "System.Diagnostics" && attributeName == "StackTraceHiddenAttribute";
+         }
++    
++        /// <summary>
++        /// Длина секции — разность двух адресов, известная только компоновщику. JIT считает разность адресов в одном методе
++        /// константой и подставляет числа, которые к программе не относятся, поэтому вычитание вынесено в отдельный метод.
++        /// </summary>
++        private sealed class RegisterFrozenSectionMethod : ILStubMethod
++        {
++            private readonly TypeDesc _owningType;
++
++            public RegisterFrozenSectionMethod(TypeDesc owningType) => _owningType = owningType;
++
++            public override TypeSystemContext Context => _owningType.Context;
++            public override TypeDesc OwningType => _owningType;
++            public override Utf8Span Name => "RegisterFrozenSection"u8;
++            public override string DiagnosticName => "RegisterFrozenSection";
++            public override bool IsNoInlining => true;
++
++            public override MethodSignature Signature
++            {
++                get
++                {
++                    TypeDesc intPtr = Context.GetWellKnownType(WellKnownType.IntPtr);
++                    return new MethodSignature(MethodSignatureFlags.Static, 0, Context.GetWellKnownType(WellKnownType.Void), [intPtr, intPtr]);
++                }
++            }
++
++            public override MethodIL EmitIL()
++            {
++                ILEmitter emitter = new ILEmitter();
++                ILCodeStream codeStream = emitter.NewCodeStream();
++                codeStream.EmitLdArg(0);
++                codeStream.EmitLdArg(1);
++                codeStream.EmitLdArg(0);
++                codeStream.Emit(ILOpcode.sub);
++                codeStream.Emit(ILOpcode.call, emitter.NewToken(
++                    Context.SystemModule.GetKnownType("System"u8, "GC"u8).GetKnownMethod("_RegisterFrozenSegment"u8, null)));
++                codeStream.Emit(ILOpcode.pop);
++                codeStream.Emit(ILOpcode.ret);
++                return emitter.Link(this);
++            }
++
++            protected override int ClassCode => 1360473218;
++
++            protected override int CompareToImpl(MethodDesc other, TypeSystemComparer comparer)
++                => comparer.Compare(_owningType, ((RegisterFrozenSectionMethod)other)._owningType);
++        }
+     }
+ }
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+index 2f7a3247b5c125fb5cb73e7bb93682eadb214cf7..5f5f5e03e1768214dee0c038504d7ff4c880e973 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/ILCompiler.Compiler.csproj
+@@ -586,6 +586,7 @@
+     <Compile Include="Compiler\DependencyAnalysis\ExternEETypeSymbolNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\FatFunctionPointerNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\FrozenStringNode.cs" />
++    <Compile Include="Compiler\DependencyAnalysis\SharedFrozenObjectNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\GenericCompositionNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\GenericDefinitionEETypeNode.cs" />
+     <Compile Include="Compiler\DependencyAnalysis\HelperEntrypoint.cs" />
+@@ -698,6 +699,8 @@
+     <Compile Include="Compiler\JitHelper.cs" />
+     <Compile Include="Compiler\LazyGenericsPolicy.cs" />
+     <Compile Include="Compiler\LibraryRootProvider.cs" />
++    <Compile Include="Compiler\GenericVirtualMethodFacts.cs" />
++    <Compile Include="Compiler\ReflectionRootProvider.cs" />
+     <Compile Include="Compiler\MainMethodRootProvider.cs" />
+     <Compile Include="Compiler\MetadataManager.cs" />
+     <Compile Include="Compiler\InteropStubManager.cs" />
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.MetadataTransform/ILCompiler/Metadata/MetadataTransformResult.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.MetadataTransform/ILCompiler/Metadata/MetadataTransformResult.cs
+index 04e95b91beab919a5e2879b7d1fe25e7b418b20e..a91b08e15dd0571f135f0f050b41c470d61b7f21 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.MetadataTransform/ILCompiler/Metadata/MetadataTransformResult.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.MetadataTransform/ILCompiler/Metadata/MetadataTransformResult.cs
+@@ -97,6 +97,13 @@ public Method GetTransformedMethodDefinition(Cts.MethodDesc method)
+             return rec as Method;
+         }
+ 
++        public IEnumerable<KeyValuePair<Cts.FieldDesc, Field>> GetTransformedFieldDefinitions()
++        {
++            foreach (KeyValuePair<Cts.FieldDesc, MetadataRecord> entry in _transform._fields.Entries)
++                if (entry.Value is Field f)
++                    yield return new KeyValuePair<Cts.FieldDesc, Field>(entry.Key, f);
++        }
++
+         public IEnumerable<KeyValuePair<Cts.MethodDesc, Method>> GetTransformedMethodDefinitions()
+         {
+             foreach (KeyValuePair<Cts.MethodDesc, MetadataRecord> entry in _transform._methods.Entries)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs
+index 14f0f9b6c1e33a58e6215ba7230fc345bc277efd..111a340bae101bcd49adeb36bb40d45cb9e1785d 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs
+@@ -1614,6 +1614,12 @@ private void getCallInfo(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_RESO
+                         ReadyToRunHelperId.DispatchCell,
+                         HandleToObject(callerHandle),
+                         ref pResult->codePointerOrStubLookup);
++
++                    // Для вызова обобщённого виртуального метода JIT не проверяет этот отказ и падает на пустом узле.
++                    // Исключение прерывает только встраивание: JIT ловит его и оставляет обычный вызов.
++                    if (pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind == CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED)
++                        throw new NotSupportedException();
++
+                     Debug.Assert(pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup);
+                 }
+                 else
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
+index 875bbeaf73b9e74a1513627c2e37b7380d927b9b..f0210c7785c007cb136635340d5bcae558b2c8bb 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/ILCompilerRootCommand.cs
+@@ -15,7 +15,7 @@ namespace ILCompiler
+     internal sealed class ILCompilerRootCommand : RootCommand
+     {
+         public Argument<Dictionary<string, string>> InputFilePaths { get; } =
+-            new("input-file-path") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, true), Description = "Input file(s)", Arity = ArgumentArity.OneOrMore };
++            new("input-file-path") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, true), Description = "Input file(s)", Arity = ArgumentArity.ZeroOrMore };
+         public Option<Dictionary<string, string>> ReferenceFiles { get; } =
+             new("--reference", "-r") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, false), DefaultValueFactory = result => Helpers.BuildPathDictionary(result.Tokens, false), Description = "Reference file(s) for compilation" };
+         public Option<string> OutputFilePath { get; } =
+@@ -68,6 +68,10 @@ internal sealed class ILCompilerRootCommand : RootCommand
+             new("--win32resourcemodule") { Description = "Name of the module from which to copy Win32 resources (Windows target only)" };
+         public Option<bool> MultiFile { get; } =
+             new("--multifile") { Description = "Compile only input files (do not compile referenced assemblies)" };
++        public Option<string[]> GenericVirtualMethods { get; } =
++            new("--gvm") { DefaultValueFactory = _ => Array.Empty<string>(), Description = "Last step of a separate build: .gvm files of all objects to complete" };
++        public Option<string[]> KnownGenericVirtualMethods { get; } =
++            new("--gvmknown") { DefaultValueFactory = _ => Array.Empty<string>(), Description = "Last step of a separate build: .gvm files of objects already completed together" };
+         public Option<bool> WaitForDebugger { get; } =
+             new("--waitfordebugger") { Description = "Pause to give opportunity to attach debugger" };
+         public Option<bool> Resilient { get; } =
+@@ -218,6 +222,8 @@ public ILCompilerRootCommand(string[] args) : base(".NET Native IL Compiler")
+             Options.Add(SystemModuleName);
+             Options.Add(Win32ResourceModuleName);
+             Options.Add(MultiFile);
++            Options.Add(GenericVirtualMethods);
++            Options.Add(KnownGenericVirtualMethods);
+             Options.Add(WaitForDebugger);
+             Options.Add(Resilient);
+             Options.Add(CodegenOptions);
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+index 544b39fd5d62769cd8024815e7a10a28fdfbba8c..c64d871787c00f7304a65b414d72ec46227ad444 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Program.cs
+@@ -128,7 +128,7 @@ public int Run()
+                     genericCycleDepthCutoff: Get(_command.MaxGenericCycleDepth),
+                     genericCycleBreadthCutoff: Get(_command.MaxGenericCycleBreadth));
+ 
+-            typeSystemContext.InputFilePaths = _command.Result.GetValue(_command.InputFilePaths);
++            typeSystemContext.InputFilePaths = _command.Result.GetValue(_command.InputFilePaths) ?? new Dictionary<string, string>();
+             typeSystemContext.ReferenceFilePaths = Get(_command.ReferenceFiles);
+             if (!typeSystemContext.InputFilePaths.ContainsKey(systemModuleName)
+                 && !typeSystemContext.ReferenceFilePaths.ContainsKey(systemModuleName))
+@@ -149,7 +149,7 @@ public int Run()
+                 WarmSession.Track(typeSystemContext);
+             }
+ 
+-            if (typeSystemContext.InputFilePaths.Count == 0)
++            if (typeSystemContext.InputFilePaths.Count == 0 && Get(_command.GenericVirtualMethods).Length == 0)
+                 throw new CommandLineException("No input files specified");
+ 
+             ilProvider = new HardwareIntrinsicILProvider(
+@@ -222,15 +222,20 @@ public int Run()
+                     {
+                         EcmaModule module = typeSystemContext.GetModuleFromPath(inputFile.Value);
+ 
+-                        if (entrypointModule == null)
+-                        {
+-                            // This is a multifile production build - we need to root all methods
+-                            compilationRoots.Add(new LibraryRootProvider(module));
+-                        }
++                        // This is a multifile production build - we need to root all methods
++                        compilationRoots.Add(new LibraryRootProvider(module));
++                        compilationRoots.Add(new ReflectionRootProvider(module));
+                         inputModules.Add(module);
+                     }
+ 
+-                    compilationGroup = new MultiFileSharedCompilationModuleGroup(typeSystemContext, inputModules);
++                    GenericVirtualMethodFacts otherObjects = null;
++                    if (Get(_command.GenericVirtualMethods) is { Length: > 0 } facts)
++                    {
++                        otherObjects = new GenericVirtualMethodFacts(typeSystemContext, Get(_command.KnownGenericVirtualMethods), facts);
++                        compilationRoots.Add(new GenericVirtualMethodRootProvider(otherObjects));
++                    }
++
++                    compilationGroup = new MultiFileSharedCompilationModuleGroup(typeSystemContext, inputModules) { EntryModule = entrypointModule, GenericVirtualMethods = otherObjects };
+                 }
+                 else
+                 {
+@@ -276,7 +281,7 @@ public int Run()
+                 }
+                 else if (entrypointModule != null)
+                 {
+-                    compilationRoots.Add(new MainMethodRootProvider(entrypointModule, CreateInitializerList(typeSystemContext), generateLibraryAndModuleInitializers: !SplitExeInitialization));
++                    compilationRoots.Add(new MainMethodRootProvider(entrypointModule, CreateInitializerList(typeSystemContext), generateLibraryAndModuleInitializers: !SplitExeInitialization) { RegisterFrozenSection = multiFile });
+                     compilationRoots.Add(new RuntimeConfigurationRootProvider(settingsBlobName, runtimeOptions));
+                     compilationRoots.Add(new RuntimeConfigurationRootProvider(knobsBlobName, runtimeKnobs));
+                     compilationRoots.Add(new ExpectedIsaFeaturesRootProvider(instructionSetSupport));
+@@ -286,7 +291,9 @@ public int Run()
+                     }
+                 }
+ 
+-                compilationRoots.Add(new ManagedDataDescriptorProvider());
++                // Описание для отладчика одно на программу, все его типы объявлены в CoreLib.
++                if (!multiFile || typeSystemContext.InputFilePaths.ContainsKey(systemModuleName))
++                    compilationRoots.Add(new ManagedDataDescriptorProvider());
+ 
+                 string win32resourcesModule = Get(_command.Win32ResourceModuleName);
+                 if (typeSystemContext.Target.IsWindows && !string.IsNullOrEmpty(win32resourcesModule))
+@@ -452,7 +459,7 @@ public int Run()
+                     metadataGenerationOptions |= UsageBasedMetadataGenerationOptions.CompleteTypesOnly;
+                 if (Get(_command.ScanReflection))
+                     metadataGenerationOptions |= UsageBasedMetadataGenerationOptions.ReflectionILScanning;
+-                if (reflectionData == "all")
++                if (reflectionData == "all" || multiFile)
+                     metadataGenerationOptions |= UsageBasedMetadataGenerationOptions.CreateReflectableArtifacts;
+                 if (Get(_command.RootDefaultAssemblies))
+                     metadataGenerationOptions |= UsageBasedMetadataGenerationOptions.RootDefaultAssemblies;
+@@ -672,6 +679,8 @@ void RunScanner()
+             long compileStart = PhaseTimes.Start();
+             CompilationResults compilationResults = compilation.Compile(tempOutputFilePath, ObjectDumper.Compose(dumpers));
+             PhaseTimes.Stop("compile+write", compileStart);
++            if (multiFile)
++                compilationResults.WriteGenericVirtualMethods(outputFilePath + ".gvm");
+             string exportsFile = Get(_command.ExportsFile);
+             if (exportsFile != null)
+             {

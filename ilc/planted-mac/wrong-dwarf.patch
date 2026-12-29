@@ -1,0 +1,12 @@
+Breaks: a DWARF frame describes another place
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -624,7 +624,7 @@
+                                 int field = plus.Address - record;
+                                 long shift = (long)(unit.File.Symbols[(int)minus.Symbol].Value - (unitStart + (ulong)plus.Address));
+                                 long inline = plus.Length == 8 ? MemoryMarshal.Read<long>(copy[field..]) : MemoryMarshal.Read<int>(copy[field..]);
+-                                long value = (long)(unit.Addresses[plus.Symbol] - (section + (ulong)(start + end + field))) + inline - shift;
++                                long value = (long)(unit.Addresses[plus.Symbol] - (section + (ulong)(start + end + field))) + inline; // Намеренная ошибка: смещение поля не учтено.
+                                 if (plus.Length == 8)
+                                     MemoryMarshal.Write(copy[field..], value);
+                                 else

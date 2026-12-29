@@ -1,0 +1,12 @@
+Breaks: the offset of a load is not divided by the operand size
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
+@@ -48,7 +48,7 @@
+             }
+             if ((offset & (1u << scale) - 1) != 0)
+                 throw new NotSupportedByLink($"an address {to:x} is not aligned for its instruction");
+-            MemoryMarshal.Write(place, code & 0xffc003ff | offset >> scale << 10);
++            MemoryMarshal.Write(place, code & 0xffc003ff | offset << 10);
+         }
+ 
+         /// <summary>Переход дальше 128 МБ: adrp x16, add x16, br x16. Регистр x16 отдан под это соглашением о вызовах.</summary>

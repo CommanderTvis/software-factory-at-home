@@ -14,7 +14,7 @@ Nothing of the .NET runtime is stored here. The build downloads the pinned commi
 | `mise run ilc:check` | Compares both compilers after a series of edits, `-- --planted` checks that the comparison finds planted bugs |
 | `mise run ilc:report` | Builds the document, `-- --check` compares it with the data |
 
-Everything needs Linux x64 with clang and lld. The measured programs are described in [subjects/README.md](subjects/README.md).
+Everything needs Linux x64 with clang and lld. Only the [separate mode for macOS](mac/README.md) also runs on a Mac with Apple silicon; its results are in [mac-report.md](mac-report.md). The measured programs are described in [subjects/README.md](subjects/README.md).
 
 To use the compiler in a project, publish with `-p:IlcToolsPath=<repository>/artifacts/ilc/bin/`.
 

@@ -1,0 +1,14 @@
+Dependency: body of a method of another object file
+Edit: body of a generic method
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -166,8 +166,7 @@ public static string Difference(ModuleReads reads, AssemblyIndex before, Assembl
+                 return "method " + method;
+             if (Compare(reads.Fields, before.FieldNames, before.FieldContents, after.Fields, after.FieldContents) is { } field)
+                 return "field " + field;
+-            if (Compare(reads.Bodies, before.MethodNames, before.MethodBodies, after.Methods, after.MethodBodies) is { } body)
+-                return "body of method " + body;
++            // Намеренная ошибка: чужое тело не сравнивается.
+             if (Compare(reads.Members, before.TypeNames, before.TypeMembers, after.Types, after.TypeMembers) is { } members)
+                 return "members of type " + members;
+             foreach (Hash128 name in reads.Missed)

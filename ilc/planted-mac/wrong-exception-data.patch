@@ -1,0 +1,12 @@
+Breaks: a method gets exception data at another place
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnwind.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnwind.cs
+@@ -144,7 +144,7 @@
+                     if (entry.Lsda == 0)
+                         continue;
+                     BinaryPrimitives.WriteUInt32LittleEndian(table[lsda..], entry.Function);
+-                    BinaryPrimitives.WriteUInt32LittleEndian(table[(lsda + 4)..], entry.Lsda);
++                    BinaryPrimitives.WriteUInt32LittleEndian(table[(lsda + 4)..], entry.Lsda + 4); // Намеренная ошибка: не то место.
+                     lsda += 8;
+                 }
+             }

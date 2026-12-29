@@ -1,0 +1,12 @@
+Breaks: the added number of an address is dropped
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -466,7 +466,7 @@
+                                 Arm64.Page(target, place, Target(unit, relocation.Symbol, known, Variable) + (ulong)addend);
+                                 break;
+                             case MachRelocation.PageOffset12:
+-                                Arm64.PageOffset(target, Target(unit, relocation.Symbol, known, Variable) + (ulong)addend);
++                                Arm64.PageOffset(target, Target(unit, relocation.Symbol, known, Variable));
+                                 break;
+                             case MachRelocation.Unsigned when subtracted != uint.MaxValue && relocation.Length == 4:
+                                 long difference = (long)(Target(unit, relocation.Symbol, known, Variable) - Target(unit, subtracted, known, Variable));

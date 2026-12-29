@@ -1,0 +1,13 @@
+Dependency: references between assemblies
+Edit: new assembly reference in the lowest assembly
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -506,7 +506,7 @@ private string Check(Unit unit, string folder, out UnitReads reads)
+                 if (unit.Input == input && old.Contents(unit.Part, unit.Count) != now.Contents(unit.Part, unit.Count))
+                     return "own code changed";
+                 // Файл с точкой входа обходит все сборки в поисках инициализаторов.
+-                if (unit.Start && old.References != now.References)
++                if (unit.Name == null && old.References != now.References)
+                     return "references of " + name;
+                 if (module.Parts != Parts(input))
+                     return "parts of " + name;

@@ -1,0 +1,9 @@
+subject	edit	same	correct	behaves	compiled	fallback	relocations	methods
+api	nothing	1	1	1	2		10911634	594445
+api	method body	1	1	1	1		10911634	594445
+api	new method	1	1	1	1		10911635	594446
+api	new type	1	1	1	1		10911662	594449
+api	new lambda	1	1	1	2		10912725	594446
+api	new endpoint	1	1	1	1		10912192	594484
+api	new framework call	1	1	1	1		10911647	594445
+api	new property of a serialized type	1	1	1	1		10911726	594451

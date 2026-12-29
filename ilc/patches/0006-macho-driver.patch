@@ -1,0 +1,2862 @@
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Objects/NameTable.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Objects/NameTable.cs
+index 2f329eca57e23590c694f0b9c9daf29fdacfc1c2..dd506f378056c923614ac7a84349650f598cc425 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Objects/NameTable.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Objects/NameTable.cs
+@@ -37,9 +37,10 @@ public static ulong Hash(ReadOnlySpan<byte> name)
+ 
+         public bool Contains(ReadOnlySpan<byte> name) => TryGetValue(name, out _);
+ 
+-        public bool TryGetValue(ReadOnlySpan<byte> name, out ulong value)
++        public bool TryGetValue(ReadOnlySpan<byte> name, out ulong value) => TryGetValue(Hash(name), out value);
++
++        public bool TryGetValue(ulong hash, out ulong value)
+         {
+-            ulong hash = Hash(name);
+             for (ulong i = hash & _mask; ; i = (i + 1) & _mask)
+             {
+                 ulong entry = _entries[i * 2];
+@@ -71,9 +72,10 @@ public Builder(int count)
+             }
+ 
+             /// <summary>Одно имя с двумя адресами остаётся с первым.</summary>
+-            public void Add(ReadOnlySpan<byte> name, ulong value)
++            public void Add(ReadOnlySpan<byte> name, ulong value) => Add(Hash(name), value);
++
++            public void Add(ulong hash, ulong value)
+             {
+-                ulong hash = Hash(name);
+                 for (ulong i = hash & _mask; ; i = (i + 1) & _mask)
+                 {
+                     if (_entries[i * 2] == hash)
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f9b218b4354cc7a50312e1cb5d09e660235e2c2
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/Arm64.cs
+@@ -0,0 +1,64 @@
++using System;
++using System.Runtime.InteropServices;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>Подстановка адресов в команды arm64. Не помещается — исключение: молча обрезанный адрес увёл бы программу в чужое место.</summary>
++    internal static class Arm64
++    {
++        public const int BranchLimit = 1 << 27, VeneerSize = 12;
++
++        public static bool CanBranch(ulong from, ulong to, long limit = BranchLimit) => (long)(to - from) is var distance && distance >= -limit && distance < limit;
++
++        public static void Branch(Span<byte> place, ulong from, ulong to)
++        {
++            long distance = (long)(to - from);
++            if (!CanBranch(from, to) || (distance & 3) != 0)
++                throw new NotSupportedByLink($"branch over {distance} bytes");
++            MemoryMarshal.Write(place, MemoryMarshal.Read<uint>(place) & 0xfc000000 | (uint)(distance >> 2) & 0x3ffffff);
++        }
++
++        public static ulong BranchTarget(ReadOnlySpan<byte> place, ulong from)
++        {
++            uint code = MemoryMarshal.Read<uint>(place);
++            if ((code & 0x7c000000) != 0x14000000)
++                throw new NotSupportedByLink("a branch became another instruction");
++            return from + (ulong)((long)((int)(code << 6) >> 6) * 4);
++        }
++
++        /// <summary>ADRP: страница в 4 КБ относительно страницы команды.</summary>
++        public static void Page(Span<byte> place, ulong from, ulong to)
++        {
++            long pages = (long)((to >> 12) - (from >> 12));
++            if (pages is < -(1 << 20) or >= 1 << 20)
++                throw new NotSupportedByLink($"an address {pages} pages away");
++            MemoryMarshal.Write(place, MemoryMarshal.Read<uint>(place) & 0x9f00001f | (uint)(pages & 3) << 29 | (uint)(pages >> 2 & 0x7ffff) << 5);
++        }
++
++        /// <summary>Смещение внутри страницы: байты у ADD, единицы размером с операнд у чтения и записи.</summary>
++        public static void PageOffset(Span<byte> place, ulong to)
++        {
++            uint code = MemoryMarshal.Read<uint>(place), offset = (uint)to & 0xfff;
++            int scale = 0;
++            if ((code & 0x3b000000) == 0x39000000)
++            {
++                scale = (int)(code >> 30);
++                if (scale == 0 && (code & 0x04800000) == 0x04800000)
++                    scale = 4;
++            }
++            if ((offset & (1u << scale) - 1) != 0)
++                throw new NotSupportedByLink($"an address {to:x} is not aligned for its instruction");
++            MemoryMarshal.Write(place, code & 0xffc003ff | offset >> scale << 10);
++        }
++
++        /// <summary>Переход дальше 128 МБ: adrp x16, add x16, br x16. Регистр x16 отдан под это соглашением о вызовах.</summary>
++        public static void Veneer(Span<byte> place, ulong from, ulong to)
++        {
++            MemoryMarshal.Write(place, 0x90000010u);
++            MemoryMarshal.Write(place[4..], 0x91000210u);
++            MemoryMarshal.Write(place[8..], 0xd61f0200u);
++            Page(place, from, to);
++            PageOffset(place[4..], to);
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachBlank.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachBlank.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..20415982f8180b320f494a087853ba1184abfb7a
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachBlank.cs
+@@ -0,0 +1,135 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Runtime.InteropServices;
++using System.Text;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>
++    /// Пишет объектный файл из пустых мест. Компоновщик видит только его и библиотеки среды на C++: коду .NET он даёт адреса, а раскладывает
++    /// этот код драйвер. Ничего, кроме самых обычных секций, символов и ссылок, здесь нет.
++    /// </summary>
++    internal sealed class MachBlank
++    {
++        private sealed class Section
++        {
++            public MachSection Header;
++            public byte[] Data;
++            public List<MachRelocation> Relocations = new List<MachRelocation>();
++        }
++
++        private readonly List<Section> _sections = new List<Section>();
++        private readonly List<(string Name, int Section, ulong Offset)> _defined = new List<(string, int, ulong)>();
++        private readonly List<string> _undefined = new List<string>();
++        private readonly List<(Section Section, int Address, string Name, int Type)> _references = new List<(Section, int, string, int)>();
++
++        public int AddSection(string segment, string name, uint flags, int log2Alignment, ulong size)
++        {
++            // Без S_ATTR_NO_DEAD_STRIP компоновщик выбросил бы место, на которое никто не ссылается.
++            var header = new MachSection { Segment = MachName.Of(segment), Name = MachName.Of(name), Flags = flags | 0x10000000, Alignment = (uint)log2Alignment, Size = size };
++            _sections.Add(new Section { Header = header, Data = header.IsZeroFill ? [] : new byte[checked((int)size)] });
++            return _sections.Count - 1;
++        }
++
++        public Span<byte> Data(int section) => _sections[section].Data;
++
++        public void Define(string name, int section, ulong offset) => _defined.Add((name, section, offset));
++
++        public void AddUndefined(string name) => _undefined.Add(name);
++
++        public void Refer(int section, int offset, string name, int type) => _references.Add((_sections[section], offset, name, type));
++
++        public void Write(string path, uint minimumVersion)
++        {
++            var strings = new List<byte> { 0 };
++            var indexes = new Dictionary<string, uint>();
++            var symbols = new List<MachSymbol>();
++            uint Name(string name)
++            {
++                uint start = (uint)strings.Count;
++                strings.AddRange(Encoding.UTF8.GetBytes(name));
++                strings.Add(0);
++                return start;
++            }
++
++            const int Header = 32, SymbolsSize = 24, DynamicSize = 80, VersionSize = 24;
++            int commands = Marshal.SizeOf<MachSegment>() + _sections.Count * Marshal.SizeOf<MachSection>() + SymbolsSize + DynamicSize + VersionSize;
++            ulong address = 0;
++            long offset = Header + commands, fileStart = offset;
++            foreach (Section section in _sections)
++            {
++                ulong alignment = 1UL << (int)section.Header.Alignment;
++                address = (address + alignment - 1) & ~(alignment - 1);
++                section.Header.Address = address;
++                address += section.Header.Size;
++                if (section.Header.IsZeroFill)
++                    continue;
++                offset = (offset + 15) & ~15;
++                section.Header.Offset = checked((uint)offset);
++                offset += section.Data.Length;
++            }
++            long fileEnd = offset;
++            foreach ((string name, int section, ulong place) in _defined)
++            {
++                indexes.Add(name, (uint)symbols.Count);
++                symbols.Add(new MachSymbol { Name = Name(name), Type = 0x1f, Section = (byte)(section + 1), Descriptor = MachSymbol.NoDeadStrip, Value = _sections[section].Header.Address + place });
++            }
++            foreach (string name in _undefined)
++            {
++                indexes.Add(name, (uint)symbols.Count);
++                symbols.Add(new MachSymbol { Name = Name(name), Type = 1 });
++            }
++            foreach ((Section section, int place, string name, int type) in _references)
++                section.Relocations.Add(MachRelocation.Create(place, indexes[name], type, type == MachRelocation.Unsigned ? 3 : 2, type == MachRelocation.Branch26));
++            offset = (offset + 7) & ~7;
++            foreach (Section section in _sections)
++            {
++                section.Header.RelocationOffset = section.Relocations.Count == 0 ? 0 : checked((uint)offset);
++                section.Header.RelocationCount = (uint)section.Relocations.Count;
++                offset += section.Relocations.Count * 8;
++            }
++            long symbolsStart = offset, stringsStart = offset + symbols.Count * 16;
++
++            using FileStream file = File.Create(path);
++            void Put<T>(params ReadOnlySpan<T> values) where T : unmanaged => file.Write(MemoryMarshal.AsBytes(values));
++            Put<uint>(0xfeedfacf, 0x0100000c, 0u, 1u, 4u, (uint)commands, 0u, 0u);
++            Put(new MachSegment
++            {
++                Command = MachFile.SegmentCommand, CommandSize = (uint)(Marshal.SizeOf<MachSegment>() + _sections.Count * Marshal.SizeOf<MachSection>()),
++                Size = address, Offset = (ulong)fileStart, FileSize = (ulong)(fileEnd - fileStart), MaximumProtection = 7, Protection = 7, Sections = (uint)_sections.Count,
++            });
++            foreach (Section section in _sections)
++                Put(section.Header);
++            Put<uint>(MachFile.SymbolsCommand, (uint)SymbolsSize, (uint)symbolsStart, (uint)symbols.Count, (uint)stringsStart, (uint)strings.Count);
++            Put<uint>(0xb, (uint)DynamicSize, 0u, 0u, 0u, (uint)_defined.Count, (uint)_defined.Count, (uint)_undefined.Count);
++            file.Write(new byte[DynamicSize - 32]);
++            Put<uint>(0x32, (uint)VersionSize, 1u, minimumVersion, minimumVersion, 0u);
++            foreach (Section section in _sections)
++            {
++                if (section.Header.IsZeroFill)
++                    continue;
++                // Пустое место в файле не записывается, а пропускается: на диске оно ничего не занимает.
++                file.Position = section.Header.Offset;
++                for (int start = 0; start < section.Data.Length; start += 1 << 16)
++                {
++                    ReadOnlySpan<byte> part = section.Data.AsSpan(start, Math.Min(1 << 16, section.Data.Length - start));
++                    if (part.ContainsAnyExcept((byte)0))
++                        file.Write(part);
++                    else
++                        file.Position += part.Length;
++                }
++            }
++            foreach (Section section in _sections)
++            {
++                if (section.Relocations.Count == 0)
++                    continue;
++                file.Position = section.Header.RelocationOffset;
++                Put<MachRelocation>(CollectionsMarshal.AsSpan(section.Relocations));
++            }
++            file.Position = symbolsStart;
++            Put<MachSymbol>(CollectionsMarshal.AsSpan(symbols));
++            file.Write(CollectionsMarshal.AsSpan(strings));
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachFile.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachFile.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf3420c50fac94223053c8668d44193d6a81914e
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachFile.cs
+@@ -0,0 +1,263 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.IO.MemoryMappedFiles;
++using System.Runtime.CompilerServices;
++using System.Runtime.InteropServices;
++using System.Text;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>Отказ раскладывать самим: такую программу компилятор и компоновщик собирают целиком.</summary>
++    internal sealed class NotSupportedByLink(string message) : Exception(message);
++
++    [InlineArray(16)]
++    internal struct MachName
++    {
++        private byte _first;
++
++        public static ReadOnlySpan<byte> Text(in MachName name)
++        {
++            ReadOnlySpan<byte> all = name;
++            int end = all.IndexOf((byte)0);
++            return end < 0 ? all : all[..end];
++        }
++
++        public static MachName Of(string text)
++        {
++            var name = new MachName();
++            Encoding.ASCII.GetBytes(text).CopyTo((Span<byte>)name);
++            return name;
++        }
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    internal struct MachSection
++    {
++        public MachName Name, Segment;
++        public ulong Address, Size;
++        public uint Offset, Alignment, RelocationOffset, RelocationCount, Flags, Reserved1, Reserved2, Reserved3;
++
++        public readonly bool IsZeroFill => (Flags & 0xff) is 1 or 12 or 18;
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    internal struct MachSegment
++    {
++        public uint Command, CommandSize;
++        public MachName Name;
++        public ulong Address, Size, Offset, FileSize;
++        public uint MaximumProtection, Protection, Sections, Flags;
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    internal struct MachSymbol
++    {
++        public uint Name;
++        public byte Type, Section;
++        public ushort Descriptor;
++        public ulong Value;
++
++        public const ushort NoDeadStrip = 0x20, WeakDefinition = 0x80, AlternateEntry = 0x200;
++
++        public readonly bool IsExternal => (Type & 1) != 0;
++        public readonly bool IsPrivate => (Type & 0x10) != 0;
++        public readonly bool IsUndefined => (Type & 0xe) == 0;
++        public readonly bool IsAbsolute => (Type & 0xe) == 2;
++        public readonly bool IsStab => (Type & 0xe0) != 0;
++    }
++
++    [StructLayout(LayoutKind.Sequential)]
++    internal struct MachRelocation
++    {
++        public const int Unsigned = 0, Subtractor = 1, Branch26 = 2, Page21 = 3, PageOffset12 = 4, Addend = 10;
++
++        public int Address;
++        public uint Info;
++
++        public readonly uint Symbol => Info & 0xffffff;
++        public readonly int Length => 1 << (int)(Info >> 25 & 3);
++        public readonly bool IsExternal => (Info >> 27 & 1) != 0;
++        public readonly int Type => (int)(Info >> 28);
++
++        public static MachRelocation Create(int address, uint symbol, int type, int log2Length, bool relative) =>
++            new MachRelocation { Address = address, Info = symbol | (relative ? 1u << 24 : 0) | (uint)log2Length << 25 | 1u << 27 | (uint)type << 28 };
++    }
++
++    /// <summary>
++    /// Файл Mach-O для arm64, отображённый в память: объектный или исполняемый. Менять можно только отображение, сам файл остаётся прежним:
++    /// так программа собирается из основы, а память и время уходят только на изменённые страницы.
++    /// </summary>
++    internal sealed unsafe class MachFile : IDisposable
++    {
++        public const uint SegmentCommand = 0x19, SymbolsCommand = 2, UuidCommand = 0x1b, SignatureCommand = 0x1d, FixupsCommand = 0x80000034;
++
++        private readonly MemoryMappedFile _file;
++        private readonly MemoryMappedViewAccessor _view;
++        private readonly byte* _start;
++        private readonly List<int> _segments = new List<int>();
++        private readonly (int Segment, int Index)[] _sections;
++        private readonly int _symbols = -1;
++
++        public string Path { get; }
++        public int Length { get; }
++
++        public MachFile(string path)
++        {
++            Path = path;
++            Length = checked((int)new FileInfo(path).Length);
++            if (Length < 32)
++                throw new InvalidDataException($"{path} is not a Mach-O file");
++            _file = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
++            _view = _file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.CopyOnWrite);
++            byte* start = null;
++            _view.SafeMemoryMappedViewHandle.AcquirePointer(ref start);
++            _start = start;
++            if (*(uint*)_start != 0xfeedfacf || *(uint*)(_start + 4) != 0x0100000c)
++                throw new InvalidDataException($"{path} is not an arm64 Mach-O file");
++            var sections = new List<(int, int)>();
++            foreach ((uint command, int offset) in Commands())
++            {
++                if (command == SegmentCommand)
++                {
++                    for (int i = 0; i < At<MachSegment>(offset).Sections; i++)
++                        sections.Add((_segments.Count, i));
++                    _segments.Add(offset);
++                }
++                else if (command == SymbolsCommand)
++                {
++                    _symbols = offset;
++                }
++            }
++            _sections = sections.ToArray();
++        }
++
++        public static bool Is(string path)
++        {
++            Span<byte> start = stackalloc byte[4];
++            using FileStream file = File.OpenRead(path);
++            return file.ReadAtLeast(start, 4, throwOnEndOfStream: false) == 4 && MemoryMarshal.Read<uint>(start) == 0xfeedfacf;
++        }
++
++        public Span<byte> Bytes => new Span<byte>(_start, Length);
++
++        public ref T At<T>(int offset) where T : unmanaged => ref *(T*)(_start + offset);
++
++        public List<(uint Command, int Offset)> Commands()
++        {
++            var commands = new List<(uint, int)>();
++            int offset = 32;
++            for (int left = At<int>(16); left > 0; left--)
++            {
++                commands.Add((At<uint>(offset), offset));
++                offset += At<int>(offset + 4);
++            }
++            return commands;
++        }
++
++        /// <summary>Где лежит команда загрузки, или −1.</summary>
++        public int Find(uint command)
++        {
++            foreach ((uint next, int offset) in Commands())
++            {
++                if (next == command)
++                    return offset;
++            }
++            return -1;
++        }
++
++        public int SegmentCount => _segments.Count;
++
++        public ref MachSegment Segment(int index) => ref At<MachSegment>(_segments[index]);
++
++        public int SectionCount => _sections.Length;
++
++        public ref MachSection Section(int index) =>
++            ref At<MachSection>(_segments[_sections[index].Segment] + sizeof(MachSegment) + _sections[index].Index * sizeof(MachSection));
++
++        public int FindSection(ReadOnlySpan<byte> segment, ReadOnlySpan<byte> name)
++        {
++            for (int i = 0; i < SectionCount; i++)
++            {
++                if (MachName.Text(Section(i).Name).SequenceEqual(name) && MachName.Text(Section(i).Segment).SequenceEqual(segment))
++                    return i;
++            }
++            return -1;
++        }
++
++        public Span<byte> Data(int section) => Section(section).IsZeroFill ? default : Bytes.Slice((int)Section(section).Offset, checked((int)Section(section).Size));
++
++        public ReadOnlySpan<MachRelocation> Relocations(int section) =>
++            new ReadOnlySpan<MachRelocation>(_start + Section(section).RelocationOffset, (int)Section(section).RelocationCount);
++
++        public ReadOnlySpan<MachSymbol> Symbols => _symbols < 0 ? default : new ReadOnlySpan<MachSymbol>(_start + At<uint>(_symbols + 8), At<int>(_symbols + 12));
++
++        public ReadOnlySpan<byte> SymbolName(in MachSymbol symbol) =>
++            MemoryMarshal.CreateReadOnlySpanFromNullTerminated(_start + At<uint>(_symbols + 16) + symbol.Name);
++
++        /// <summary>Адрес начала программы: от него считаются смещения в таблицах раскрутки стека и в исправлениях адресов.</summary>
++        public ulong ImageBase
++        {
++            get
++            {
++                for (int i = 0; i < SegmentCount; i++)
++                {
++                    if (Segment(i).Offset == 0 && Segment(i).FileSize != 0)
++                        return Segment(i).Address;
++                }
++                throw new InvalidDataException($"{Path} has no __TEXT");
++            }
++        }
++
++        public void Dispose()
++        {
++            _view.SafeMemoryMappedViewHandle.ReleasePointer();
++            _view.Dispose();
++            _file.Dispose();
++        }
++    }
++
++    /// <summary>Библиотека .a или одиночный объектный файл: нужны только имена, которых в них не хватает.</summary>
++    internal static class MachArchive
++    {
++        public static List<string> UndefinedNames(string path)
++        {
++            byte[] bytes = File.ReadAllBytes(path);
++            var names = new List<string>();
++            if (!bytes.AsSpan().StartsWith("!<arch>\n"u8))
++            {
++                Read(bytes, names);
++                return names;
++            }
++            for (int offset = 8; offset + 60 <= bytes.Length;)
++            {
++                ReadOnlySpan<byte> header = bytes.AsSpan(offset, 60);
++                int size = int.Parse(Encoding.ASCII.GetString(header.Slice(48, 10)).Trim()), start = offset + 60;
++                // Длинное имя в архивах macOS лежит перед содержимым.
++                int name = header.StartsWith("#1/"u8) ? int.Parse(Encoding.ASCII.GetString(header.Slice(3, 13)).Trim()) : 0;
++                Read(bytes.AsSpan(start + name, size - name), names);
++                offset = start + size + (size & 1);
++            }
++            return names;
++        }
++
++        private static void Read(ReadOnlySpan<byte> file, List<string> names)
++        {
++            if (file.Length < 32 || MemoryMarshal.Read<uint>(file) != 0xfeedfacf)
++                return;
++            for (int left = MemoryMarshal.Read<int>(file[16..]), command = 32; left > 0; left--, command += MemoryMarshal.Read<int>(file[(command + 4)..]))
++            {
++                if (MemoryMarshal.Read<uint>(file[command..]) != MachFile.SymbolsCommand)
++                    continue;
++                int symbols = MemoryMarshal.Read<int>(file[(command + 8)..]), count = MemoryMarshal.Read<int>(file[(command + 12)..]), strings = MemoryMarshal.Read<int>(file[(command + 16)..]);
++                foreach (ref readonly MachSymbol symbol in MemoryMarshal.Cast<byte, MachSymbol>(file.Slice(symbols, count * 16)))
++                {
++                    if (!symbol.IsUndefined || symbol.IsStab)
++                        continue;
++                    ReadOnlySpan<byte> name = file[(strings + (int)symbol.Name)..];
++                    names.Add(Encoding.UTF8.GetString(name[..name.IndexOf((byte)0)]));
++                }
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3c6a74795d9af25da6f63e4712f578734c3d370
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
+@@ -0,0 +1,294 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Runtime.InteropServices;
++using System.Security.Cryptography;
++using System.Threading.Tasks;
++using Microsoft.Win32.SafeHandles;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>
++    /// Программа, в которую дописывают свой код. Помнит изменённые страницы: только их и надо записать в копию основы и подписать заново.
++    /// </summary>
++    internal sealed class MachImage : IDisposable
++    {
++        private const int PageBits = 12;
++
++        private readonly bool[] _changed;
++        private readonly Fixups _fixups;
++
++        public MachFile File { get; }
++
++        public MachImage(string path)
++        {
++            File = new MachFile(path);
++            _changed = new bool[(File.Length >> PageBits) + 1];
++            _fixups = new Fixups(this);
++        }
++
++        public Fixups Pointers => _fixups;
++
++        /// <summary>Кусок файла для записи. Разные потоки могут менять соседние места: признак страницы у них общий, но ставится только в одну сторону.</summary>
++        public Span<byte> Change(long offset, int size)
++        {
++            for (long page = offset >> PageBits; page <= (offset + Math.Max(size, 1) - 1) >> PageBits; page++)
++                _changed[page] = true;
++            return File.Bytes.Slice(checked((int)offset), size);
++        }
++
++        /// <summary>Записывает изменённые страницы в копию того же файла.</summary>
++        public void Save(SafeFileHandle target)
++        {
++            for (int first = 0; first < _changed.Length; first++)
++            {
++                if (!_changed[first])
++                    continue;
++                int last = first;
++                while (last + 1 < _changed.Length && _changed[last + 1])
++                    last++;
++                int start = first << PageBits, end = Math.Min(File.Length, (last + 1) << PageBits);
++                if (end > start)
++                    RandomAccess.Write(target, File.Bytes[start..end], start);
++                first = last;
++            }
++        }
++
++        /// <summary>
++        /// Обновляет подпись, которую поставил компоновщик (ad-hoc). Она хранит SHA-256 каждой страницы файла до самой подписи, ядро сверяет
++        /// страницу при первом обращении и при несовпадении завершает программу. Поэтому заново считаются ровно изменённые страницы.
++        /// </summary>
++        /// <param name="all">Пересчитать все страницы, а не только изменённые.</param>
++        /// <returns>Сколько страниц подписано.</returns>
++        public int Sign(bool all)
++        {
++            (int directory, int hashes, int count, int limit, int pageBits) = FindSignature(File);
++            var pages = new List<int>();
++            for (int page = 0; page < count; page++)
++            {
++                int first = page << pageBits >> PageBits, last = Math.Min(limit, (page + 1) << pageBits) - 1 >> PageBits;
++                if (all || _changed.AsSpan(first, last - first + 1).Contains(true))
++                    pages.Add(page);
++            }
++            Parallel.For(0, (pages.Count + 63) / 64, group =>
++            {
++                for (int i = group * 64; i < Math.Min(pages.Count, (group + 1) * 64); i++)
++                {
++                    int start = pages[i] << pageBits, end = Math.Min(limit, start + (1 << pageBits));
++                    SHA256.HashData(File.Bytes[start..end], Change(hashes + pages[i] * 32, 32));
++                }
++            });
++            return pages.Count;
++        }
++
++        /// <summary>Заново подписывает одну страницу: после <see cref="Sign"/> в ней поменяли несколько байтов.</summary>
++        public void SignPage(int offset)
++        {
++            (_, int hashes, _, int limit, int pageBits) = FindSignature(File);
++            int page = offset >> pageBits, start = page << pageBits;
++            SHA256.HashData(File.Bytes[start..Math.Min(limit, start + (1 << pageBits))], Change(hashes + page * 32, 32));
++        }
++
++        /// <summary>Описание кода в подписи: где оно, где хеши страниц, сколько их, до какого места подписан файл и размер страницы.</summary>
++        public static (int Directory, int Hashes, int Count, int Limit, int PageBits) FindSignature(MachFile file)
++        {
++            int command = file.Find(MachFile.SignatureCommand);
++            if (command < 0)
++                throw new NotSupportedByLink("the linker did not sign the program");
++            int start = file.At<int>(command + 8);
++            uint Big(int offset) => System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(file.At<uint>(offset));
++            if (Big(start) != 0xfade0cc0)
++                throw new NotSupportedByLink("unknown format of the signature");
++            for (int i = 0; i < Big(start + 8); i++)
++            {
++                int directory = start + (int)Big(start + 16 + i * 8);
++                if (Big(start + 12 + i * 8) != 0)
++                    continue;
++                if (Big(directory) != 0xfade0c02 || file.At<byte>(directory + 36) != 32 || file.At<byte>(directory + 37) != 2)
++                    break;
++                int count = (int)Big(directory + 28), limit = (int)Big(directory + 32), bits = file.At<byte>(directory + 39);
++                if (limit != start || bits < PageBits || count != (limit + (1 << bits) - 1) >> bits)
++                    break;
++                return (directory, directory + (int)Big(directory + 16), count, limit, bits);
++            }
++            throw new NotSupportedByLink("unknown format of the code directory");
++        }
++
++        public void Dispose() => File.Dispose();
++
++        /// <summary>
++        /// Адреса внутри программы. Её место в памяти каждый раз другое, поэтому dyld при загрузке поправляет каждый указатель. Указатели одной
++        /// страницы в 16 КБ связаны в цепочку: в самом указателе лежит расстояние до следующего, а в таблице — место первого.
++        /// </summary>
++        internal sealed class Fixups
++        {
++            private const ushort None = 0xffff, Several = 0x8000;
++            private const ulong NextMask = 0xfffUL << 51, Bind = 1UL << 63, TargetMask = (1UL << 36) - 1;
++
++            private readonly MachImage _image;
++            /// <summary>Для каждого сегмента: место в файле, номера страниц и где лежат начала цепочек.</summary>
++            private readonly List<(long Offset, long Size, int Starts, int Count, int PageSize, bool Relative)> _segments = new List<(long, long, int, int, int, bool)>();
++            private readonly ulong _base;
++
++            public Fixups(MachImage image)
++            {
++                _image = image;
++                MachFile file = image.File;
++                _base = file.ImageBase;
++                int command = file.Find(MachFile.FixupsCommand);
++                if (command < 0)
++                    throw new NotSupportedByLink("the program has no chained fixups");
++                int start = file.At<int>(command + 8), images = start + file.At<int>(start + 4);
++                if (file.At<int>(start) != 0)
++                    throw new NotSupportedByLink("unknown version of chained fixups");
++                for (int i = 0; i < file.At<int>(images); i++)
++                {
++                    int offset = file.At<int>(images + 4 + i * 4);
++                    if (offset == 0)
++                        continue;
++                    int segment = images + offset;
++                    ushort format = file.At<ushort>(segment + 6);
++                    if (format is not (2 or 6))
++                        throw new NotSupportedByLink("chained pointers of format " + format);
++                    _segments.Add(((long)file.Segment(i).Offset, (long)file.Segment(i).FileSize, segment + 22, file.At<ushort>(segment + 20), file.At<ushort>(segment + 4), format == 6));
++                }
++            }
++
++            private int SegmentOf(long offset)
++            {
++                int segment = _segments.FindIndex(s => offset >= s.Offset && offset < s.Offset + s.Size);
++                return segment >= 0 ? segment : throw new NotSupportedByLink("a pointer in a segment without fixups");
++            }
++
++            /// <summary>Указатель на <paramref name="address"/>, пока без места следующего.</summary>
++            public ulong Encode(long offset, ulong address) => (_segments[SegmentOf(offset)].Relative ? address - _base : address) & TargetMask;
++
++            /// <summary>Адрес, на который указывает место <paramref name="offset"/>, или null, если его даёт другая библиотека.</summary>
++            public ulong? Decode(long offset)
++            {
++                ulong value = _image.File.At<ulong>((int)offset);
++                if ((value & Bind) != 0)
++                    return null;
++                return (value & TargetMask) + (_segments[SegmentOf(offset)].Relative ? _base : 0);
++            }
++
++            public static ulong WithoutNext(ulong value) => value & ~NextMask;
++
++            /// <summary>Все указатели страницы по порядку.</summary>
++            private List<long> Read(int segment, int page)
++            {
++                var found = new List<long>();
++                (long offset, _, int starts, int count, int pageSize, _) = _segments[segment];
++                if (page >= count)
++                    throw new NotSupportedByLink("no fixups for a page of the program");
++                ushort first = _image.File.At<ushort>(starts + page * 2);
++                if (first == None)
++                    return found;
++                if ((first & Several) != 0)
++                    throw new NotSupportedByLink("several chains in one page");
++                for (long place = offset + (long)page * pageSize + first; ;)
++                {
++                    found.Add(place);
++                    long next = (long)((_image.File.At<ulong>((int)place) & NextMask) >> 51) * 4;
++                    if (next == 0)
++                        return found;
++                    place += next;
++                }
++            }
++
++            public IEnumerable<long> All()
++            {
++                for (int segment = 0; segment < _segments.Count; segment++)
++                {
++                    for (int page = 0; page < _segments[segment].Count; page++)
++                    {
++                        foreach (long place in Read(segment, page))
++                            yield return place;
++                    }
++                }
++            }
++
++            /// <summary>Указатели, которые останутся на страницах, где что-то меняется.</summary>
++            private readonly Dictionary<(int Segment, int Page), List<long>> _pages = new Dictionary<(int, int), List<long>>();
++            private (long Start, long End)[] _replaced = [];
++
++            private List<long> Page(int segment, int page)
++            {
++                if (!_pages.TryGetValue((segment, page), out List<long> places))
++                {
++                    places = Read(segment, page);
++                    places.RemoveAll(place => _replaced.Any(range => place >= range.Start && place < range.End));
++                    _pages.Add((segment, page), places);
++                }
++                return places;
++            }
++
++            /// <summary>
++            /// Убирает из цепочек указатели, лежащие в <paramref name="replaced"/>. Зовётся до записи нового содержимого: место следующего указателя
++            /// хранится в самом указателе, и по затёртой цепочке до соседних с этим местом уже не дойти.
++            /// </summary>
++            public void Remove(params (long Start, long End)[] replaced)
++            {
++                _replaced = replaced;
++                foreach ((long start, long end) in replaced.Where(range => range.End > range.Start))
++                {
++                    int segment = SegmentOf(start);
++                    (long offset, _, _, int count, int pageSize, _) = _segments[segment];
++                    for (long page = (start - offset) / pageSize; page <= Math.Min(count - 1, (end - 1 - offset) / pageSize); page++)
++                        Page(segment, (int)page);
++                }
++            }
++
++            /// <summary>Заново связывает указатели затронутых страниц: прежние и новые. Значения новых уже записаны.</summary>
++            public void Link(IReadOnlyList<List<long>> added)
++            {
++                // Файлы лежат подряд, и общими у соседних бывают только крайние страницы: каждый разбирается отдельно, потом списки складываются.
++                var parts = new List<((int Segment, int Page) Key, List<long> Places)>[added.Count];
++                Parallel.For(0, parts.Length, i => parts[i] = ByPage(added[i]));
++                foreach (((int Segment, int Page) key, List<long> places) in parts.SelectMany(part => part))
++                    Page(key.Segment, key.Page).AddRange(places);
++                Parallel.ForEach(_pages, page => Write(page.Key.Segment, page.Key.Page, page.Value));
++            }
++
++            private List<((int, int), List<long>)> ByPage(List<long> places)
++            {
++                var found = new Dictionary<(int, int), List<long>>();
++                int segment = -1, page = -1;
++                List<long> current = null;
++                foreach (long place in places)
++                {
++                    if (segment < 0 || place < _segments[segment].Offset || place >= _segments[segment].Offset + _segments[segment].Size)
++                        (segment, page) = (SegmentOf(place), -1);
++                    int here = (int)((place - _segments[segment].Offset) / _segments[segment].PageSize);
++                    if (here != page)
++                    {
++                        page = here;
++                        ref List<long> list = ref CollectionsMarshal.GetValueRefOrAddDefault(found, (segment, page), out _);
++                        current = list ??= new List<long>();
++                    }
++                    current.Add(place);
++                }
++                return found.Select(entry => (entry.Key, entry.Value)).ToList();
++            }
++
++            private void Write(int segment, int page, List<long> places)
++            {
++                (long offset, _, int starts, _, int pageSize, _) = _segments[segment];
++                places.Sort();
++                long start = offset + (long)page * pageSize;
++                ushort first = places.Count == 0 ? None : checked((ushort)(places[0] - start));
++                MemoryMarshal.Write(_image.Change(starts + page * 2, 2), first);
++                for (int i = 0; i < places.Count; i++)
++                {
++                    long next = i + 1 < places.Count ? places[i + 1] - places[i] : 0;
++                    // Ноль означает конец цепочки, а указатель не может заходить на следующий.
++                    if ((next & 3) != 0 || i + 1 < places.Count && next < 8 || places[i] + 8 > start + pageSize)
++                        throw new NotSupportedByLink("pointers overlap or are not aligned");
++                    Span<byte> pointer = _image.Change(places[i], 8);
++                    MemoryMarshal.Write(pointer, WithoutNext(MemoryMarshal.Read<ulong>(pointer)) | (ulong)(next / 4) << 51);
++                }
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bafd81396f133bc6f8f889246752c8adb8bb0521
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachLink.cs
+@@ -0,0 +1,1103 @@
++// Компоновка раздельной сборки для macOS на arm64. Порядок тот же, что в ObjectsLink: основа из всего, что меняется только с пакетами, хранится в кеше,
++// а правка копирует её и дописывает свой код. Отличие в том, кто кладёт код пакетов. Здесь настоящий компоновщик видит только библиотеки среды на C++
++// и файл из пустых мест (MachBlank), а весь код .NET раскладывает драйвер: на Mac программу грузит dyld со своими таблицами указателей и раскрутки стека
++// и сверяет подпись каждой страницы, и всё это при правке пришлось бы переписывать в любом случае.
++// Что так не получается, собирается целиком, как без раздельной сборки. Причина попадает в журнал.
++using System;
++using System.Collections.Concurrent;
++using System.Collections.Generic;
++using System.Diagnostics;
++using System.IO;
++using System.Linq;
++using System.Numerics;
++using System.Runtime.InteropServices;
++using System.Text;
++using System.Threading.Tasks;
++using Microsoft.Win32.SafeHandles;
++
++namespace ILCompiler.Objects
++{
++    internal sealed class MachLink
++    {
++        public const string WholeMark = "/* whole ";
++        private const int LinkVersion = 5, Kinds = (int)MachKind.Count;
++        private const int EntrySize = 16, EmptyArray = 24;
++        /// <summary>Место для раскрутки стека из библиотек на C++: до связывания их размер неизвестен. Не хватило — связываем ещё раз с большим.</summary>
++        private const int NativeUnwind = 1 << 19;
++        /// <summary>Сколько кода может быть у библиотек среды, с запасом: по этому решается, нужно ли место для далёких переходов.</summary>
++        private const ulong Libraries = 16 << 20;
++        // Приставки к именам в таблице основы: одна и та же функция среды доступна переходом, а переменная — адресом или через dyld.
++        private const string Jump = "\u0001", Variable = "\u0002", Import = "\u0003";
++        private const string FrozenStart = "section$start$__DATA$__frozenobj", FrozenEnd = "section$end$__DATA$__frozenobj";
++
++        // Места в программе. Наименьший размер — для своего кода. Переходы между кодом и библиотеками среды стоят раньше кода: переход достаёт
++        // на 128 МБ, а библиотеки — в самом начале программы.
++        private static readonly (string Segment, string Name, uint Flags, int Alignment, int Least)[] s_kinds =
++        [
++            ("__TEXT", "__ilc_stubs", 0x80000400, 6, 1 << 14), ("__TEXT", "__unbox", 0x80000400, 6, 1 << 14), ("__TEXT", "__managedcode", 0x80000400, 6, 1 << 18),
++            ("__TEXT", "__ilc_lsda", 0, 6, 1 << 16), ("__TEXT", "__ilc_const", 0, 6, 1 << 18), ("__DATA", "__ilc_data", 0, 6, 1 << 18),
++            ("__DATA", "__frozenobj", 0, 6, 1 << 16), ("__DATA", "__modules", 0, 3, 1 << 8), ("__DATA", "__ilc_bss", 1, 6, 1 << 14),
++        ];
++        private const string UnwindName = "__ilc_unwind", FramesName = "__ilc_eh_frame", ExternName = "__ilc_extern";
++
++        /// <summary>Дальность перехода. Меньшая нужна проверке: программы больше 128 МБ у неё нет.</summary>
++        private static readonly long s_branchLimit = long.TryParse(Environment.GetEnvironmentVariable("ILC_OBJECTS_BRANCH_LIMIT"), out long limit) ? limit : Arm64.BranchLimit;
++
++        /// <summary>
++        /// Код длиннее дальности перехода делится на куски, и за каждым есть место для переходов, которым цель слишком далека. Кусок с двумя
++        /// такими местами по краям заведомо короче дальности. Место в восьмую часть куска: 350 тысяч переходов на 48 МБ.
++        /// </summary>
++        private static readonly ulong s_cell = (ulong)(s_branchLimit * 3 / 8) & ~63UL, s_area = (s_cell / 8) & ~63UL;
++
++        /// <summary>Где начать часть, если в своём куске она не помещается целиком, или 0.</summary>
++        public static ulong NextCell(ulong offset, ulong size)
++        {
++            ulong cell = offset / (s_cell + s_area);
++            return offset + size > cell * (s_cell + s_area) + s_cell ? (cell + 1) * (s_cell + s_area) : 0;
++        }
++
++        /// <summary>Начала мест для далёких переходов между кусками, если код занял <paramref name="used"/> байтов.</summary>
++        private static IEnumerable<ulong> Areas(ulong used, bool cells)
++        {
++            for (ulong area = s_cell; cells && area < used; area += s_cell + s_area)
++                yield return area;
++        }
++
++        /// <summary>Место с запасом: от правки к правке оно не должно меняться, иначе основу придётся строить заново. У больших шаг мельче, чтобы не раздувать программу.</summary>
++        private static ulong Step(ulong size)
++        {
++            ulong whole = BitOperations.RoundUpToPowerOf2(size), step = whole <= 1 << 20 ? whole : Math.Max(whole / 8, 1 << 20);
++            return (size + step - 1) / step * step;
++        }
++
++        private struct Region
++        {
++            /// <summary>Место целиком, его начало в файле и смещения, где начинается и кончается своё.</summary>
++            public ulong Address, Offset, Own, End;
++        }
++
++        private readonly List<string> _log = new List<string>();
++        private readonly Stopwatch _time = Stopwatch.StartNew();
++        private readonly string _cache = ObjectsBuild.CacheFolder;
++        private readonly List<string> _own = new List<string>(), _frozen = new List<string>();
++        private string[] _args;
++        private string _output, _layer, _whole;
++
++        private Region[] _regions = new Region[Kinds];
++        private MachImage _image;
++        private ulong _base;
++
++        public static bool Accepts(string[] args)
++        {
++            string script = args.Length > 0 && args[0].EndsWith(".o", StringComparison.Ordinal) && File.Exists(args[0]) ? args[0] : null;
++            return script != null && ObjectsLink.IsScript(script) && File.ReadLines(script).FirstOrDefault(line => line.StartsWith('"')) is { } first && MachFile.Is(first.Trim('"'));
++        }
++
++        public static int Run(string[] args)
++        {
++            var self = new MachLink();
++            int code = self.Link(args);
++            ObjectsBuild.WriteLog(self._log, self._time, "link");
++            return code;
++        }
++
++        private int Link(string[] args)
++        {
++            foreach (string line in File.ReadLines(args[0]))
++            {
++                if (line.StartsWith(ObjectsLink.LayerMark, StringComparison.Ordinal))
++                    _layer = line.Split(' ')[2];
++                else if (line.StartsWith(WholeMark, StringComparison.Ordinal))
++                    _whole = line[WholeMark.Length..^3];
++                else if (line.StartsWith('"'))
++                    (_layer == null ? _own : _frozen).Add(line.Trim('"'));
++            }
++            int o = Array.IndexOf(args, "-o");
++            _output = args[o + 1];
++            _args = [.. args[1..o], .. args[(o + 2)..]];
++            try
++            {
++                Append();
++                return 0;
++            }
++            catch (Exception e) when ((e is AggregateException all ? all.InnerException : e) is NotSupportedByLink)
++            {
++                _log.Add("full link: " + (e is AggregateException ? e.InnerException : e).Message);
++                return BuildWhole();
++            }
++            finally
++            {
++                _image?.Dispose();
++            }
++        }
++
++        /// <summary>Обычная сборка: один объектный файл на программу, тот же, что у опубликованного компилятора.</summary>
++        private int BuildWhole()
++        {
++            string program = _output + ".whole.o";
++            var info = new ProcessStartInfo(Environment.ProcessPath);
++            info.ArgumentList.Add("@" + _whole);
++            info.ArgumentList.Add("-o:" + program);
++            info.Environment[ObjectsBuild.Variable] = "0";
++            using (Process process = Process.Start(info))
++            {
++                process.WaitForExit();
++                if (process.ExitCode != 0)
++                    return process.ExitCode;
++            }
++            int code = ObjectsLink.Clang([program, "-o", _output, .. _args]);
++            File.Delete(program);
++            _log.Add($"built whole {_time.ElapsedMilliseconds} ms");
++            return code;
++        }
++
++        // Свой код.
++
++        private void Append()
++        {
++            var own = new MachUnit[_own.Count];
++            Parallel.For(0, own.Length, i => own[i] = new MachUnit(_own[i], index: true));
++            _log.Add($"read {_time.ElapsedMilliseconds} ms");
++
++            // Размеры зависят только от своих файлов, а не от прошлых сборок: иначе у чистой сборки получился бы другой файл.
++            var sizes = new ulong[Kinds + 2];
++            MachUnit.AddSizes(own, sizes);
++            foreach (MachUnit unit in own)
++            {
++                sizes[Kinds] += unit.Frames < 0 ? 0 : unit.File.Section(unit.Frames).Size;
++                sizes[Kinds + 1] += unit.Unwind < 0 ? 0 : unit.File.Section(unit.Unwind).Size / 32;
++            }
++            bool cells = sizes[(int)MachKind.Code] > s_cell;
++            if (cells)
++                sizes[(int)MachKind.Code] += (sizes[(int)MachKind.Code] / s_cell + 1) * s_area;
++            // Далёкие переходы из заглушек: у каждой не больше одного.
++            sizes[(int)MachKind.Stubs] += (sizes[(int)MachKind.Stubs] + sizes[(int)MachKind.Unbox]) * 3 / 4;
++            for (int i = 0; i < sizes.Length; i++)
++                sizes[i] = Step(Math.Max(sizes[i] + sizes[i] / (i is (int)MachKind.Code or (int)MachKind.Stubs ? 4u : 16u) + 64, i < Kinds ? (ulong)s_kinds[i].Least : i == Kinds ? 1u << 14 : 1u << 11));
++
++            using var names = new MachNames(own);
++            string natives = NativeNames();
++            (SortedDictionary<string, int> externals, SortedSet<string> entries) = Outside(own, names, natives);
++            string folder = Base(sizes, externals, entries, natives);
++            if (Environment.GetEnvironmentVariable(ObjectsBuild.Variable) is "check" or "all")
++            {
++                Parallel.ForEach(own, unit => unit.VerifyIndex());
++                VerifyBase(sizes, externals, entries, natives, folder);
++            }
++            _log.Add($"base {_time.ElapsedMilliseconds} ms");
++
++            using var known = new NameTable(Path.Combine(folder, "addresses"));
++            _image = new MachImage(Path.Combine(folder, "image"));
++            _base = _image.File.ImageBase;
++            MachUnwind unwind;
++            Region frames, unwindPlace;
++            var entryPlaces = new List<(string Name, ulong Offset)>();
++            using (var reader = new BinaryReader(new MemoryStream(File.ReadAllBytes(Path.Combine(folder, "places")))))
++            {
++                _regions = Enumerable.Range(0, Kinds).Select(_ => ReadRegion(reader)).ToArray();
++                frames = ReadRegion(reader);
++                unwindPlace = ReadRegion(reader);
++                unwind = MachUnwind.Read(reader);
++                for (int count = reader.ReadInt32(); count > 0; count--)
++                    entryPlaces.Add((reader.ReadString(), reader.ReadUInt64()));
++            }
++
++            var used = new ulong[Kinds];
++            Parallel.ForEach(own, unit => unit.Drop(known, names));
++            ulong[] bases = _regions.Select(region => region.Address + region.Own).ToArray();
++            foreach (MachUnit unit in own)
++                unit.Place(bases, used, cells);
++            for (int i = 0; i < Kinds; i++)
++            {
++                if (_regions[i].Own + used[i] + (i == (int)MachKind.Frozen ? EmptyArray : 0u) > _regions[i].End)
++                    throw new InvalidOperationException(s_kinds[i].Name + " is larger than its place");
++            }
++            _image.Pointers.Remove(OwnPlaces(fromStart: false));
++            Fill(own, known, names, Free(MachKind.Stubs, _regions[(int)MachKind.Stubs].End), Free(MachKind.Code, _regions[(int)MachKind.Code].End), _regions[(int)MachKind.Code].Own, cells);
++
++            (ulong, ulong) Free(MachKind kind, ulong end) => (_regions[(int)kind].Own + used[(int)kind], end);
++
++            foreach ((string name, ulong offset) in entryPlaces)
++            {
++                if (!names.TryGetAddress(NameTable.Hash(Encoding.UTF8.GetBytes(name)), out ulong address))
++                    throw new NotSupportedByLink("no entry point " + name);
++                WriteVeneer(MachKind.Stubs, offset, address);
++            }
++            var pointers = own.Select(unit => unit.Pointers).ToList();
++            pointers.Add(CloseFrozen(used[(int)MachKind.Frozen], known));
++            _image.Pointers.Link(pointers);
++
++            Span<byte> frameData = _image.Change((long)(frames.Offset + frames.Own), checked((int)(frames.End - frames.Own)));
++            List<UnwindEntry> unwinding = Unwind(own, frameData, frames.Address, (int)frames.Own, _regions[(int)MachKind.Code].Own, used[(int)MachKind.Code], cells);
++            unwind.WriteOwn(ChangeOwnUnwind(unwind, unwindPlace, unwinding.Count), unwinding);
++            _log.Add($"placed {_time.ElapsedMilliseconds} ms");
++            if (Environment.GetEnvironmentVariable("ILC_OBJECTS_MAP") is { Length: > 0 } map)
++                WriteMap(map, known, names);
++
++            int signed = _image.Sign(all: false);
++            Identify();
++            _log.Add($"signed {signed} pages {_time.ElapsedMilliseconds} ms");
++            string temporary = _output + "." + Environment.ProcessId;
++            // На APFS это мгновенная копия: место на диске занимают только изменённые страницы.
++            File.Copy(Path.Combine(folder, "image"), temporary);
++            using (SafeFileHandle file = File.OpenHandle(temporary, FileMode.Open, FileAccess.Write))
++                _image.Save(file);
++            // Прошлая программа может ещё работать, а ядро помнит подпись её файла: файл не меняем, а подменяем.
++            File.Move(temporary, _output, overwrite: true);
++            foreach (MachUnit unit in own)
++                unit.Dispose();
++            _log.Add($"written {_time.ElapsedMilliseconds} ms");
++        }
++
++        /// <summary>Имена всех методов и данных с адресами. В саму программу они не попадают, без них в отчёте о сбое видны только числа.</summary>
++        private void WriteMap(string path, NameTable known, MachNames names)
++        {
++            // Имён миллионы: каждое пишется сразу, а помнится только хеш. Поэтому список идёт по файлам, а не по адресам.
++            var written = new HashSet<ulong>();
++            using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
++            foreach (string source in _own.Concat(_frozen))
++            {
++                using var file = new MachFile(source);
++                foreach (ref readonly MachSymbol symbol in file.Symbols)
++                {
++                    if (!symbol.IsExternal || symbol.IsUndefined || symbol.IsAbsolute)
++                        continue;
++                    ReadOnlySpan<byte> name = file.SymbolName(symbol);
++                    ulong hash = NameTable.Hash(name);
++                    if (!written.Add(hash) || !names.TryGetAddress(hash, out ulong address) && !known.TryGetValue(hash, out address))
++                        continue;
++                    output.Write(Encoding.ASCII.GetBytes($"{address:x} "));
++                    output.Write(name);
++                    output.WriteByte((byte)'\n');
++                }
++            }
++        }
++
++        /// <summary>Места, где бывают указатели: только для своего кода или целиком.</summary>
++        private (long, long)[] OwnPlaces(bool fromStart) => new[] { MachKind.Data, MachKind.Frozen, MachKind.Modules }.Select(kind => _regions[(int)kind])
++            .Select(region => ((long)(region.Offset + (fromStart ? 0 : region.Own)), (long)(region.Offset + region.End))).ToArray();
++
++        /// <summary>Отмечает изменёнными только строки указателя, список данных исключений и занятые страницы таблицы, а возвращает её целиком.</summary>
++        private Span<byte> ChangeOwnUnwind(MachUnwind unwind, Region place, int count)
++        {
++            _image.Change((long)place.Offset + unwind.IndexStart, unwind.IndexSlots * 12);
++            _image.Change((long)place.Offset + unwind.LsdaStart, count * 8);
++            _image.Change((long)place.Offset + unwind.PagesStart, Math.Min(unwind.PagesEnd - unwind.PagesStart, (MachUnwind.Pages(count) + 1) * 4096));
++            return _image.File.Bytes.Slice((int)place.Offset, (int)(place.End));
++        }
++
++        /// <summary>Номер программы. Отладчики и отчёты о сбоях различают сборки по нему, поэтому он берётся из подписи: она знает каждую страницу.</summary>
++        private void Identify()
++        {
++            int command = _image.File.Find(MachFile.UuidCommand);
++            if (command < 0)
++                return;
++            (_, int hashes, int count, _, _) = MachImage.FindSignature(_image.File);
++            var hasher = new Hasher();
++            hasher.Add(_image.File.Bytes.Slice(hashes, count * 32));
++            Hash128 all = hasher.Result();
++            Span<byte> uuid = _image.Change(command + 8, 16);
++            MemoryMarshal.Write(uuid, all.A);
++            MemoryMarshal.Write(uuid[8..], all.B);
++            // Версия и вариант, по которым узнают UUID из хеша.
++            uuid[6] = (byte)(uuid[6] & 0x0f | 0x50);
++            uuid[8] = (byte)(uuid[8] & 0x3f | 0x80);
++            _image.SignPage(command + 8);
++            _image.SignPage(command + 23);
++        }
++
++        // Общее для пакетов и своего кода.
++
++        /// <param name="stubs">Свободное место для далёких переходов из заглушек, от начала их секции.</param>
++        /// <param name="code">То же для переходов из методов: рядом с ними, иначе не достать и до самих переходов.</param>
++        /// <param name="first">Где в своей секции начинаются эти методы.</param>
++        /// <param name="cells">Код поделён на куски, см. <see cref="s_cell"/>.</param>
++        private void Fill(MachUnit[] units, NameTable known, MachNames names, (ulong Start, ulong End) stubs, (ulong Start, ulong End) code, ulong first, bool cells)
++        {
++            Parallel.ForEach(units, unit => Resolve(unit, known, names));
++
++            // Далёкие переходы: общие для всех файлов, по порядку, чтобы программа не зависела от того, какой поток успел раньше.
++            Parallel.ForEach(units, unit => FindFar(unit, known, first, cells));
++            var places = new List<(MachKind Kind, ulong Start, ulong End)> { (MachKind.Stubs, stubs.Start, stubs.End) };
++            places.AddRange(Areas(code.Start - first, cells).Select(area => (MachKind.Code, first + area, first + area + s_area)));
++            places.Add((MachKind.Code, code.Start, code.End));
++            Dictionary<ulong, ulong>[] far = places.Select(_ => new Dictionary<ulong, ulong>()).ToArray();
++            ulong[] ends = places.Select(place => (place.Start + 3) & ~3UL).ToArray();
++            foreach ((int area, ulong target) in units.SelectMany(unit => unit.Far))
++            {
++                if (far[area].ContainsKey(target))
++                    continue;
++                if (ends[area] + Arm64.VeneerSize > places[area].End)
++                    throw new NotSupportedByLink("no place for far branches");
++                WriteVeneer(places[area].Kind, ends[area], target);
++                far[area].Add(target, _regions[(int)places[area].Kind].Address + ends[area]);
++                ends[area] += Arm64.VeneerSize;
++            }
++            if (far.Sum(area => area.Count) is > 0 and var count)
++                _log.Add($"{count} far branches");
++            Parallel.ForEach(units, unit => Relocate(unit, known, far, first, cells));
++        }
++
++        private void WriteVeneer(MachKind kind, ulong offset, ulong target) =>
++            Arm64.Veneer(_image.Change((long)(_regions[(int)kind].Offset + offset), Arm64.VeneerSize), _regions[(int)kind].Address + offset, target);
++
++        private const ulong Unknown = MachUnit.Unknown;
++
++        private void Resolve(MachUnit unit, NameTable known, MachNames names)
++        {
++            ReadOnlySpan<MachSymbol> symbols = unit.File.Symbols;
++            unit.Addresses = new ulong[symbols.Length];
++            ref Region frozen = ref _regions[(int)MachKind.Frozen];
++            ulong start = NameTable.Hash(Encoding.UTF8.GetBytes(FrozenStart)), end = NameTable.Hash(Encoding.UTF8.GetBytes(FrozenEnd));
++            for (int i = 0; i < symbols.Length; i++)
++            {
++                if ((unit.Addresses[i] = unit.AddressOf(i)) != Unknown || unit.Names[i] == 0)
++                    continue;
++                if (unit.Names[i] == start)
++                    unit.Addresses[i] = frozen.Address;
++                else if (unit.Names[i] == end)
++                    unit.Addresses[i] = frozen.Address + frozen.End;
++                else if (!names.TryGetAddress(unit.Names[i], out unit.Addresses[i]) && !known.TryGetValue(unit.Names[i], out unit.Addresses[i]))
++                    unit.Addresses[i] = Unknown;
++            }
++        }
++
++        private static bool Lookup(MachUnit unit, uint symbol, NameTable known, string prefix, out ulong value) =>
++            known.TryGetValue([.. Encoding.UTF8.GetBytes(prefix), .. unit.File.SymbolName(unit.File.Symbols[(int)symbol])], out value);
++
++        private static ulong Target(MachUnit unit, uint symbol, NameTable known, string prefix) =>
++            unit.Addresses[symbol] is var address && address != Unknown || Lookup(unit, symbol, known, prefix, out address) ? address
++                : throw new NotSupportedByLink("no symbol " + Encoding.UTF8.GetString(unit.File.SymbolName(unit.File.Symbols[(int)symbol])));
++
++        /// <summary>Чьё место для далёких переходов ближе к этой команде: 0 — у заглушек, дальше по кускам кода.</summary>
++        private int Area(int kind, ulong place, ulong first, bool cells) => kind != (int)MachKind.Code ? 0
++            : cells ? 1 + (int)((place - _regions[kind].Address - first) / (s_cell + s_area)) : 1;
++
++        private void FindFar(MachUnit unit, NameTable known, ulong first, bool cells)
++        {
++            // Пока весь код помещается в дальность перехода, искать нечего.
++            if (new[] { MachKind.Code, MachKind.Stubs, MachKind.Unbox }.Max(kind => _regions[(int)kind].Address + _regions[(int)kind].End) - _base < (ulong)s_branchLimit)
++                return;
++            var seen = new HashSet<(int, ulong)>();
++            for (int section = 0; section < unit.Kinds.Length; section++)
++            {
++                // В данных переходов нет.
++                if (unit.Kinds[section] is not ((int)MachKind.Code or (int)MachKind.Stubs or (int)MachKind.Unbox))
++                    continue;
++                ulong start = unit.File.Section(section).Address;
++                long addend = 0;
++                int current = -1;
++                foreach (MachRelocation relocation in unit.File.Relocations(section))
++                {
++                    if (relocation.Type == MachRelocation.Addend)
++                    {
++                        addend = (int)(relocation.Symbol << 8) >> 8;
++                        continue;
++                    }
++                    if (relocation.Type == MachRelocation.Branch26)
++                    {
++                        ulong here = start + (ulong)relocation.Address;
++                        if (current < 0 || here < unit.Blocks[current].Start || here >= unit.Blocks[current].End)
++                            current = unit.FindBlock(section, here);
++                        ref MachUnit.Block block = ref unit.Blocks[current];
++                        if (!block.Dropped)
++                        {
++                            ulong target = Target(unit, relocation.Symbol, known, Jump) + (ulong)addend, from = block.Place + here - block.Start;
++                            if (!Arm64.CanBranch(from, target, s_branchLimit) && (Area(unit.Kinds[section], from, first, cells), target) is var far && seen.Add(far))
++                                unit.Far.Add(far);
++                        }
++                    }
++                    addend = 0;
++                }
++            }
++        }
++
++        private void Relocate(MachUnit unit, NameTable known, Dictionary<ulong, ulong>[] far, ulong first, bool cells)
++        {
++            MachFile file = unit.File;
++            for (int section = 0; section < unit.Kinds.Length; section++)
++            {
++                int kind = unit.Kinds[section];
++                if (kind < 0 || file.Section(section).IsZeroFill)
++                    continue;
++                ulong start = file.Section(section).Address;
++                Region region = _regions[kind];
++                ReadOnlySpan<byte> data = file.Data(section);
++                for (int i = unit.First[section]; i < unit.First[section + 1]; i++)
++                {
++                    ref MachUnit.Block block = ref unit.Blocks[i];
++                    if (!block.Dropped && block.End > block.Start)
++                        data[(int)(block.Start - start)..(int)(block.End - start)].CopyTo(_image.Change((long)(region.Offset + block.Place - region.Address), (int)(block.End - block.Start)));
++                }
++
++                long addend = 0;
++                uint subtracted = uint.MaxValue;
++                int current = -1;
++                foreach (MachRelocation relocation in file.Relocations(section))
++                {
++                    if (relocation.Type == MachRelocation.Addend)
++                    {
++                        addend = (int)(relocation.Symbol << 8) >> 8;
++                        continue;
++                    }
++                    if (!relocation.IsExternal)
++                        throw new NotSupportedByLink("relocation without a symbol");
++                    if (relocation.Type == MachRelocation.Subtractor)
++                    {
++                        subtracted = relocation.Symbol;
++                        continue;
++                    }
++                    ulong here = start + (ulong)relocation.Address;
++                    if (current < 0 || here < unit.Blocks[current].Start || here >= unit.Blocks[current].End)
++                        current = unit.FindBlock(section, here);
++                    ref MachUnit.Block block = ref unit.Blocks[current];
++                    if (!block.Dropped)
++                    {
++                        ulong place = block.Place + here - block.Start;
++                        // Копия уже отмечена изменённой вместе со всей частью.
++                        Span<byte> target = Bytes(region.Offset + place - region.Address, relocation.Length);
++                        switch (relocation.Type)
++                        {
++                            case MachRelocation.Branch26:
++                                ulong to = Target(unit, relocation.Symbol, known, Jump) + (ulong)addend;
++                                Arm64.Branch(target, place, Arm64.CanBranch(place, to, s_branchLimit) ? to : far[Area(kind, place, first, cells)][to]);
++                                break;
++                            case MachRelocation.Page21:
++                                Arm64.Page(target, place, Target(unit, relocation.Symbol, known, Variable) + (ulong)addend);
++                                break;
++                            case MachRelocation.PageOffset12:
++                                Arm64.PageOffset(target, Target(unit, relocation.Symbol, known, Variable) + (ulong)addend);
++                                break;
++                            case MachRelocation.Unsigned when subtracted != uint.MaxValue && relocation.Length == 4:
++                                long difference = (long)(Target(unit, relocation.Symbol, known, Variable) - Target(unit, subtracted, known, Variable));
++                                MemoryMarshal.Write(target, CheckedInt(difference + MemoryMarshal.Read<int>(target)));
++                                break;
++                            case MachRelocation.Unsigned when subtracted == uint.MaxValue && relocation.Length == 4:
++                                // Место в метаданных — просто число, адресом программы оно быть не может.
++                                long number = (long)Target(unit, relocation.Symbol, known, Variable) + MemoryMarshal.Read<int>(target);
++                                MemoryMarshal.Write(target, number is >= 0 and <= uint.MaxValue ? (uint)number : throw new NotSupportedByLink("an address in 32 bits"));
++                                break;
++                            case MachRelocation.Unsigned when subtracted == uint.MaxValue && relocation.Length == 8:
++                                WritePointer(unit, relocation.Symbol, known, target, (long)(region.Offset + place - region.Address));
++                                break;
++                            default:
++                                throw new NotSupportedByLink($"relocation {relocation.Type} of {relocation.Length} bytes");
++                        }
++                    }
++                    addend = 0;
++                    subtracted = uint.MaxValue;
++                }
++            }
++
++            Span<byte> Bytes(ulong offset, int length) => _image.File.Bytes.Slice((int)offset, length);
++        }
++
++        private static int CheckedInt(long value) => value is >= int.MinValue and <= int.MaxValue ? (int)value : throw new NotSupportedByLink("a distance over 2 GB");
++
++        private void WritePointer(MachUnit unit, uint symbol, NameTable known, Span<byte> target, long offset)
++        {
++            long addend = MemoryMarshal.Read<long>(target);
++            ulong value;
++            if (unit.Addresses[symbol] == Unknown && Lookup(unit, symbol, known, Import, out ulong import))
++                value = addend == 0 ? import : throw new NotSupportedByLink("an offset from an imported symbol");
++            else
++                value = _image.Pointers.Encode(offset, Target(unit, symbol, known, Variable) + (ulong)addend);
++            MemoryMarshal.Write(target, value);
++            unit.Pointers.Add(offset);
++        }
++
++        /// <summary>Сборщик мусора обходит готовые объекты подряд, поэтому остаток места — тоже объект.</summary>
++        private List<long> CloseFrozen(ulong used, NameTable known)
++        {
++            if (!known.TryGetValue("__ZTV14__Array<UInt8>"u8, out ulong type))
++                throw new NotSupportedByLink("no type of byte[]");
++            ref Region region = ref _regions[(int)MachKind.Frozen];
++            ulong start = (region.Own + used + 7) & ~7UL;
++            long offset = (long)(region.Offset + start);
++            Span<byte> content = _image.Change(offset, EmptyArray);
++            content.Clear();
++            MemoryMarshal.Write(content[8..], _image.Pointers.Encode(offset + 8, type));
++            MemoryMarshal.Write(content[16..], region.End - start - EmptyArray);
++            return [offset + 8];
++        }
++
++        /// <summary>Описания кадров по порядку адресов. Те, которым нужен DWARF, заодно пишутся в <paramref name="frames"/>.</summary>
++        /// <param name="section">Адрес секции, внутри которой лежит <paramref name="frames"/>, и смещение в ней.</param>
++        private List<UnwindEntry> Unwind(MachUnit[] units, Span<byte> frames, ulong section, int start, ulong first, ulong used, bool cells)
++        {
++            var descriptions = new Dictionary<ulong, uint>();
++            PutFrames(units, frames, section, start, descriptions);
++            var parts = new List<UnwindEntry>[units.Length];
++            Parallel.For(0, units.Length, number =>
++            {
++                MachUnit unit = units[number];
++                List<UnwindEntry> entries = parts[number] = new List<UnwindEntry>();
++                if (unit.Unwind < 0)
++                    return;
++                ReadOnlySpan<byte> data = unit.File.Data(unit.Unwind);
++                for (int i = 0; i < data.Length; i += 32)
++                {
++                    if (unit.Placed(MemoryMarshal.Read<ulong>(data[i..])) is not { } function)
++                        continue;
++                    uint encoding = MemoryMarshal.Read<uint>(data[(i + 12)..]);
++                    ulong personality = MemoryMarshal.Read<ulong>(data[(i + 16)..]), lsda = MemoryMarshal.Read<ulong>(data[(i + 24)..]);
++                    if (personality != 0)
++                        throw new NotSupportedByLink("a method with its own personality");
++                    if ((encoding & UnwindEntry.ModeMask) == UnwindEntry.Dwarf)
++                        encoding |= descriptions.TryGetValue(function, out uint offset) ? offset : throw new NotSupportedByLink("a method without its frame");
++                    ulong place = 0;
++                    if ((encoding & UnwindEntry.HasLsda) != 0)
++                        place = (unit.Placed(lsda) ?? throw new NotSupportedByLink("a method without its exception data")) - _base;
++                    entries.Add(new UnwindEntry(checked((uint)(function - _base)), encoding, checked((uint)place)));
++                }
++                entries.Sort((x, y) => x.Function.CompareTo(y.Function));
++            });
++            // Нулевое описание: дальше методов нет. То же и там, где лежат далёкие переходы.
++            ulong code = _regions[(int)MachKind.Code].Address + first - _base;
++            var ends = new Queue<ulong>(Areas(used, cells).Append(used).Select(end => code + end));
++            // Файлы лежат друг за другом, их списки тоже.
++            var all = new List<UnwindEntry>(parts.Sum(part => part.Count) + ends.Count);
++            foreach (UnwindEntry entry in parts.SelectMany(part => part))
++            {
++                while (ends.Count > 0 && ends.Peek() <= entry.Function)
++                    all.Add(new UnwindEntry(checked((uint)ends.Dequeue()), 0, 0));
++                all.Add(entry);
++            }
++            foreach (ulong end in ends)
++                all.Add(new UnwindEntry(checked((uint)end), 0, 0));
++            return all;
++        }
++
++        private static void PutFrames(MachUnit[] units, Span<byte> content, ulong section, int start, Dictionary<ulong, uint> found)
++        {
++            content.Clear();
++            int end = 0;
++            var descriptions = new Dictionary<Hash128, int>();
++            foreach (MachUnit unit in units)
++            {
++                if (unit.Frames < 0)
++                    continue;
++                ReadOnlySpan<byte> data = unit.File.Data(unit.Frames);
++                ulong unitStart = unit.File.Section(unit.Frames).Address;
++                // Пара «вычесть — прибавить» стоит на одном месте, порядок внутри неё сохраняется.
++                MachRelocation[] relocations = unit.File.Relocations(unit.Frames).ToArray().OrderBy(relocation => relocation.Address).ToArray();
++                var here = new Dictionary<int, int>();
++                int next = 0;
++                for (int record = 0; record + 4 <= data.Length;)
++                {
++                    int size = MemoryMarshal.Read<int>(data[record..]) + 4;
++                    if (size == 4)
++                        break;
++                    ReadOnlySpan<byte> bytes = data.Slice(record, size);
++                    int first = next, description = MemoryMarshal.Read<int>(bytes[4..]);
++                    while (next < relocations.Length && relocations[next].Address < record + size)
++                        next++;
++                    if (description == 0)
++                    {
++                        if (first != next)
++                            throw new NotSupportedByLink("relocations in a frame description");
++                        var hasher = new Hasher();
++                        hasher.Add(bytes);
++                        if (!descriptions.TryGetValue(hasher.Result(), out int place))
++                        {
++                            descriptions.Add(hasher.Result(), place = end);
++                            bytes.CopyTo(content[end..]);
++                            end += size;
++                        }
++                        here.Add(record, place);
++                    }
++                    else
++                    {
++                        if (next - first < 2 || relocations[first].Address != record + 8 || (next - first) % 2 != 0)
++                            throw new NotSupportedByLink("frame without code");
++                        uint method = relocations[first + 1].Symbol;
++                        if (unit.SymbolBlocks[method] >= 0 && !unit.Blocks[unit.SymbolBlocks[method]].Dropped)
++                        {
++                            Span<byte> copy = content.Slice(end, size);
++                            bytes.CopyTo(copy);
++                            MemoryMarshal.Write(copy[4..], end + 4 - here[record + 4 - description]);
++                            for (int i = first; i < next; i += 2)
++                            {
++                                MachRelocation minus = relocations[i], plus = relocations[i + 1];
++                                if (minus.Type != MachRelocation.Subtractor || plus.Type != MachRelocation.Unsigned || minus.Address != plus.Address || unit.Addresses[plus.Symbol] == Unknown)
++                                    throw new NotSupportedByLink("unknown relocation in a frame");
++                                int field = plus.Address - record;
++                                long shift = (long)(unit.File.Symbols[(int)minus.Symbol].Value - (unitStart + (ulong)plus.Address));
++                                long inline = plus.Length == 8 ? MemoryMarshal.Read<long>(copy[field..]) : MemoryMarshal.Read<int>(copy[field..]);
++                                long value = (long)(unit.Addresses[plus.Symbol] - (section + (ulong)(start + end + field))) + inline - shift;
++                                if (plus.Length == 8)
++                                    MemoryMarshal.Write(copy[field..], value);
++                                else
++                                    MemoryMarshal.Write(copy[field..], CheckedInt(value));
++                            }
++                            if (start + end > UnwindEntry.DwarfOffsetMask)
++                                throw new NotSupportedByLink("__eh_frame over 16 MB");
++                            found.Add(unit.Addresses[method], (uint)(start + end));
++                            end += size;
++                        }
++                    }
++                    record += size;
++                }
++            }
++        }
++
++        // Имена, которыми код .NET связан с библиотеками среды.
++
++        private string LayerNames => Path.Combine(_cache, "layers", _layer, "outside-" + LinkVersion);
++
++        /// <summary>
++        /// Имена, которых библиотекам среды не хватает: их даёт код .NET. Среда зовёт так точку входа и обработчики исключений и читает так настройки.
++        /// </summary>
++        private string NativeNames()
++        {
++            string[] libraries = _args.Where(arg => Path.GetExtension(arg) is ".a" or ".o" && File.Exists(arg)).ToArray();
++            var hasher = new Hasher();
++            foreach (FileInfo file in libraries.Select(path => new FileInfo(path)))
++            {
++                hasher.Add(file.FullName);
++                hasher.Add((ulong)file.Length, (ulong)file.LastWriteTimeUtc.Ticks);
++            }
++            string list = Path.Combine(_cache, "layers", _layer, "natives-" + hasher.Result());
++            if (!File.Exists(list))
++            {
++                var names = new SortedSet<string>(libraries.AsParallel().SelectMany(MachArchive.UndefinedNames), StringComparer.Ordinal);
++                WriteList(list, names);
++            }
++            return list;
++        }
++
++        private static void WriteList(string path, IEnumerable<string> lines)
++        {
++            string temporary = path + "." + Environment.ProcessId;
++            File.WriteAllLines(temporary, lines);
++            File.Move(temporary, path, overwrite: true);
++        }
++
++        /// <summary>Что нужно коду .NET от библиотек: 1 — переход, 2 — адрес.</summary>
++        private static void Collect(MachUnit unit, Func<ulong, bool> isDefined, IDictionary<string, int> externals)
++        {
++            ReadOnlySpan<MachSymbol> symbols = unit.File.Symbols;
++            var uses = new Dictionary<uint, int>();
++            ulong start = NameTable.Hash(Encoding.UTF8.GetBytes(FrozenStart)), end = NameTable.Hash(Encoding.UTF8.GetBytes(FrozenEnd));
++            for (int i = 0; i < symbols.Length; i++)
++            {
++                if (symbols[i].IsUndefined && !isDefined(unit.Names[i]) && unit.Names[i] != start && unit.Names[i] != end)
++                    uses.Add((uint)i, 0);
++            }
++            if (uses.Count == 0)
++                return;
++            for (int section = 0; section < unit.Kinds.Length; section++)
++            {
++                if (unit.Kinds[section] < 0)
++                    continue;
++                foreach (MachRelocation relocation in unit.File.Relocations(section))
++                {
++                    if (relocation.Type != MachRelocation.Addend && uses.TryGetValue(relocation.Symbol, out int use))
++                        uses[relocation.Symbol] = use | (relocation.Type == MachRelocation.Branch26 ? 1 : 2);
++                }
++            }
++            lock (externals)
++            {
++                foreach ((uint symbol, int use) in uses)
++                {
++                    string name = Encoding.UTF8.GetString(unit.File.SymbolName(symbols[(int)symbol]));
++                    externals[name] = use | (externals.TryGetValue(name, out int before) ? before : 0);
++                }
++            }
++        }
++
++        private (SortedDictionary<string, int>, SortedSet<string>) Outside(MachUnit[] own, MachNames names, string natives)
++        {
++            if (!File.Exists(LayerNames))
++                WriteLayerNames();
++            var externals = new SortedDictionary<string, int>(StringComparer.Ordinal);
++            var entries = new SortedSet<string>(StringComparer.Ordinal);
++            foreach (string line in File.ReadLines(LayerNames))
++                externals.Add(line[2..], line[0] - '0');
++            using var layer = new NameTable(Path.Combine(_cache, "layers", _layer, "symbols"));
++            Parallel.ForEach(own, unit => Collect(unit, name => names.TryFind(name, out _, out _) || layer.TryGetValue(name, out _), externals));
++            foreach (string name in File.ReadLines(natives))
++            {
++                ulong hash = NameTable.Hash(Encoding.UTF8.GetBytes(name));
++                if (layer.TryGetValue(hash, out _) || !names.TryFind(hash, out MachUnit owner, out int symbol))
++                    continue;
++                ref readonly MachSymbol found = ref owner.File.Symbols[symbol];
++                int kind = found.IsAbsolute ? -1 : owner.Kinds[found.Section - 1];
++                // Функция среды вызовет через переход, а место своих данных меняется с каждой правкой.
++                if (kind is not ((int)MachKind.Code or (int)MachKind.Stubs))
++                    throw new NotSupportedByLink("a library reads " + name);
++                entries.Add(name);
++            }
++            return (externals, entries);
++        }
++
++        private void WriteLayerNames()
++        {
++            var externals = new SortedDictionary<string, int>(StringComparer.Ordinal);
++            using var layer = new NameTable(Path.Combine(_cache, "layers", _layer, "symbols"));
++            Parallel.ForEach(_frozen, path =>
++            {
++                using var unit = new MachUnit(path);
++                Collect(unit, name => layer.TryGetValue(name, out _), externals);
++            });
++            WriteList(LayerNames, externals.Select(name => $"{name.Value} {name.Key}"));
++        }
++
++        // Основа.
++
++        private string Base(ulong[] sizes, SortedDictionary<string, int> externals, SortedSet<string> entries, string natives)
++        {
++            var hasher = new Hasher();
++            hasher.Add(LinkVersion);
++            hasher.Add(_layer);
++            hasher.Add((int)s_branchLimit);
++            hasher.Add(Path.GetFileName(_output));
++            hasher.Add(MemoryMarshal.AsBytes<ulong>(sizes));
++            foreach ((string name, int use) in externals)
++            {
++                hasher.Add(name);
++                hasher.Add(use);
++            }
++            foreach (string name in entries)
++                hasher.Add(name);
++            foreach (string arg in ObjectsLink.LinkerOverride.Append(null).Concat(_args))
++            {
++                string file = arg == null ? null : arg.StartsWith("-Wl,", StringComparison.Ordinal) ? arg[(arg.LastIndexOf(',') + 1)..] : arg;
++                if (file != null && File.Exists(file) && new FileInfo(file) is { Length: < 1 << 16 } small)
++                {
++                    // Список экспорта свой у каждой рабочей копии, а содержимое одно.
++                    hasher.Add(File.ReadAllBytes(file));
++                    hasher.Add(small.Name);
++                    continue;
++                }
++                hasher.Add(arg ?? "");
++                string settings = file == null ? null : Path.Combine(file, "SDKSettings.json");
++                foreach (string stamped in new[] { file, settings })
++                {
++                    if (stamped != null && File.Exists(stamped) && new FileInfo(stamped) is var info)
++                        hasher.Add((ulong)info.Length, (ulong)info.LastWriteTimeUtc.Ticks);
++                }
++            }
++            string folder = Path.Combine(_cache, "bases", hasher.Result().ToString());
++            if (Directory.Exists(folder))
++            {
++                Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);
++                return folder;
++            }
++            string temporary = folder + "." + Environment.ProcessId;
++            BuildBase(sizes, externals, entries, natives, temporary);
++            try
++            {
++                Directory.Move(temporary, folder);
++            }
++            catch (IOException) when (Directory.Exists(folder))
++            {
++                // Такую же только что построила соседняя сборка.
++                Directory.Delete(temporary, recursive: true);
++            }
++            _log.Add($"base built {_time.ElapsedMilliseconds} ms");
++            return folder;
++        }
++
++        private void VerifyBase(ulong[] sizes, SortedDictionary<string, int> externals, SortedSet<string> entries, string natives, string folder)
++        {
++            string temporary = folder + ".check" + Environment.ProcessId;
++            BuildBase(sizes, externals, entries, natives, temporary);
++            foreach (string name in new[] { "image", "addresses", "places" })
++            {
++                if (!File.ReadAllBytes(Path.Combine(folder, name)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(temporary, name))))
++                    throw new InvalidOperationException($"the base differs from a clean build: {name} in {folder} and {temporary}");
++            }
++            Directory.Delete(temporary, recursive: true);
++            _log.Add("verified the base");
++        }
++
++        private void BuildBase(ulong[] sizes, SortedDictionary<string, int> externals, SortedSet<string> entries, string natives, string folder)
++        {
++            Directory.CreateDirectory(folder);
++            var units = new MachUnit[_frozen.Count];
++            Parallel.For(0, units.Length, i => units[i] = new MachUnit(_frozen[i]));
++            // Адреса станут известны после связывания, а размеры нужны до него: раскладываем от условных начал.
++            const int Shift = 40;
++            using var own = new MachNames(units);
++            var used = new ulong[Kinds];
++            var most = new ulong[Kinds];
++            MachUnit.AddSizes(units, most);
++            bool cells = most[(int)MachKind.Code] + sizes[(int)MachKind.Code] + (most[(int)MachKind.Stubs] + most[(int)MachKind.Unbox]) * 2 + Libraries > (ulong)s_branchLimit;
++            Parallel.ForEach(units, unit => unit.Drop(null, own));
++            foreach (MachUnit unit in units)
++                unit.Place(Enumerable.Range(1, Kinds).Select(kind => (ulong)kind << Shift).ToArray(), used, cells);
++            _log.Add($"packages placed {_time.ElapsedMilliseconds} ms");
++
++            // То, что библиотеки берут у пакетов по имени, компоновщик должен увидеть там, где оно и окажется.
++            var given = new List<(string Name, int Kind, ulong Offset)>();
++            foreach (string name in File.ReadLines(natives))
++            {
++                if (own.TryGetAddress(NameTable.Hash(Encoding.UTF8.GetBytes(name)), out ulong address) && address >> Shift > 0)
++                    given.Add((name, (int)(address >> Shift) - 1, address & (1UL << Shift) - 1));
++            }
++
++            // В начале заглушек — переходы на то, что среда зовёт из своего кода, за ними переходы на саму среду, потом далёкие переходы пакетов.
++            string[] jumps = externals.Where(name => (name.Value & 1) != 0).Select(name => name.Key).ToArray(), variables = externals.Where(name => (name.Value & 2) != 0).Select(name => name.Key).ToArray();
++            ulong entriesStart = (used[(int)MachKind.Stubs] + 15) & ~15UL, jumpsStart = entriesStart + (ulong)entries.Count * EntrySize, farStart = jumpsStart + (ulong)jumps.Length * 4;
++            ulong codeEnd = used[(int)MachKind.Code], stubsSize = used[(int)MachKind.Stubs] + used[(int)MachKind.Unbox];
++            bool wide = codeEnd + sizes[(int)MachKind.Code] + stubsSize * 2 + Libraries > (ulong)s_branchLimit;
++            used[(int)MachKind.Stubs] = farStart + (wide ? stubsSize * 3 / 4 + (1 << 16) : 0);
++            used[(int)MachKind.Code] = codeEnd + (wide ? codeEnd / 16 + (1 << 20) : 0);
++            for (int i = 0; i < Kinds; i++)
++                _regions[i] = new Region { Own = i == (int)MachKind.Frozen || i == (int)MachKind.Modules ? used[i] : (used[i] + 63) & ~63UL };
++            for (int i = 0; i < Kinds; i++)
++                _regions[i].End = _regions[i].Own + sizes[i];
++            ulong frameSize = (ulong)units.Sum(unit => unit.Frames < 0 ? 0 : (long)unit.File.Section(unit.Frames).Size);
++            int methods = units.Sum(unit => unit.Unwind < 0 ? 0 : (int)(unit.File.Section(unit.Unwind).Size / 32)) + Areas(codeEnd, cells).Count();
++
++            string linked = Path.Combine(folder, Path.GetFileName(_output));
++            MachUnwind unwind = null;
++            Region frames = default, unwindPlace = default;
++            for (int native = NativeUnwind; ; native *= 4)
++            {
++                frames = new Region { Own = (ulong)native + frameSize, End = ((ulong)native + frameSize + sizes[Kinds] + 63) & ~63UL };
++                unwindPlace = new Region { End = ((ulong)MachUnwind.Size(16, methods + native / 8, (int)sizes[Kinds + 1], native / 8) + 63) & ~63UL };
++                LinkBlank(folder, linked, given, entries, entriesStart, jumps, jumpsStart, variables, frames.End, unwindPlace.End);
++                _image = new MachImage(linked);
++                if (Native("__eh_frame").Length <= native && Native("__unwind_info").Length <= native)
++                    break;
++                _image.Dispose();
++            }
++            _log.Add($"libraries linked {_time.ElapsedMilliseconds} ms");
++
++            MachFile file = _image.File;
++            _base = file.ImageBase;
++            for (int i = 0; i < Kinds; i++)
++                Locate(ref _regions[i], s_kinds[i].Segment, s_kinds[i].Name);
++            Locate(ref frames, "__TEXT", FramesName);
++            Locate(ref unwindPlace, "__TEXT", UnwindName);
++            var outside = new Region { End = (ulong)variables.Length * 8 };
++            Locate(ref outside, "__DATA", ExternName);
++
++            ulong Real(ulong address) => address >> Shift is > 0 and <= Kinds and var kind ? _regions[kind - 1].Address + (address & (1UL << Shift) - 1) : address;
++            foreach (MachUnit unit in units)
++            {
++                foreach (ref MachUnit.Block block in unit.Blocks.AsSpan())
++                    block.Place = Real(block.Place);
++            }
++            var names = new NameTable.Builder(own.All().Count() + externals.Count * 2 + 16);
++            foreach ((ulong name, ulong address) in own.All())
++                names.Add(name, address);
++            Region stubs = _regions[(int)MachKind.Stubs];
++            for (int i = 0; i < jumps.Length; i++)
++            {
++                ulong offset = jumpsStart + (ulong)i * 4;
++                names.Add(Encoding.UTF8.GetBytes(Jump + jumps[i]), Arm64.BranchTarget(file.Bytes[(int)(stubs.Offset + offset)..], stubs.Address + offset));
++            }
++            for (int i = 0; i < variables.Length; i++)
++            {
++                long offset = (long)outside.Offset + i * 8;
++                if (_image.Pointers.Decode(offset) is { } address)
++                    names.Add(Encoding.UTF8.GetBytes(Variable + variables[i]), address);
++                else
++                    names.Add(Encoding.UTF8.GetBytes(Import + variables[i]), MachImage.Fixups.WithoutNext(file.At<ulong>((int)offset)));
++            }
++            string table = Path.Combine(folder, "addresses");
++            names.Write(table);
++
++            // Указатели-заготовки держали место в таблицах dyld и больше не нужны.
++            _image.Pointers.Remove(OwnPlaces(fromStart: true));
++            foreach ((long start, long end) in OwnPlaces(fromStart: true))
++                _image.Change(start, (int)(end - start)).Clear();
++            using (var known = new NameTable(table))
++                Fill(units, known, own, (farStart, _regions[(int)MachKind.Stubs].Own), (codeEnd, _regions[(int)MachKind.Code].Own), 0, cells);
++            _image.Pointers.Link(units.Select(unit => unit.Pointers).ToList());
++            _log.Add($"packages written {_time.ElapsedMilliseconds} ms");
++
++            var places = new List<(string, ulong)>();
++            int number = 0;
++            foreach (string entry in entries)
++            {
++                ulong offset = entriesStart + (ulong)number++ * EntrySize;
++                places.Add((entry, offset));
++            }
++            unwind = WriteUnwind(units, frames, unwindPlace, codeEnd, cells, (int)sizes[Kinds + 1]);
++            // Пометка «не выбрасывать» нужна была компоновщику, в программах её не бывает: llvm-objdump не узнаёт с ней секцию нулей.
++            for (int i = 0; i < file.SectionCount; i++)
++                file.Section(i).Flags &= ~0x10000000u;
++            _image.Sign(all: true);
++
++            using (var writer = new BinaryWriter(File.Create(Path.Combine(folder, "places"))))
++            {
++                foreach (Region region in _regions.Append(frames).Append(unwindPlace))
++                {
++                    writer.Write(region.Address);
++                    writer.Write(region.Offset);
++                    writer.Write(region.Own);
++                    writer.Write(region.End);
++                }
++                unwind.Write(writer);
++                writer.Write(places.Count);
++                foreach ((string name, ulong offset) in places)
++                {
++                    writer.Write(name);
++                    writer.Write(offset);
++                }
++            }
++            string image = Path.Combine(folder, "image");
++            using (FileStream output = File.Create(image))
++                output.Write(file.Bytes);
++            if (!OperatingSystem.IsWindows())
++                File.SetUnixFileMode(image, File.GetUnixFileMode(linked));
++            _image.Dispose();
++            _image = null;
++            foreach (MachUnit unit in units)
++                unit.Dispose();
++            foreach (string name in Directory.GetFiles(folder).Where(name => Path.GetFileName(name) is not ("image" or "addresses" or "places")))
++                File.Delete(name);
++        }
++
++        private static Region ReadRegion(BinaryReader reader) =>
++            new Region { Address = reader.ReadUInt64(), Offset = reader.ReadUInt64(), Own = reader.ReadUInt64(), End = reader.ReadUInt64() };
++
++        private void Locate(ref Region region, string segment, string name)
++        {
++            int section = _image.File.FindSection(Encoding.ASCII.GetBytes(segment), Encoding.ASCII.GetBytes(name));
++            if (section < 0 && region.End == 0)
++                return;
++            if (section < 0 || _image.File.Section(section).Size != region.End)
++                throw new NotSupportedByLink($"the linker changed {segment},{name}");
++            region.Address = _image.File.Section(section).Address;
++            region.Offset = _image.File.Section(section).Offset;
++        }
++
++        private Span<byte> Native(string name)
++        {
++            int section = _image.File.FindSection("__TEXT"u8, Encoding.ASCII.GetBytes(name));
++            return section < 0 ? default : _image.File.Data(section);
++        }
++
++        /// <summary>Связывает библиотеки среды с файлом из пустых мест.</summary>
++        private void LinkBlank(string folder, string linked, List<(string Name, int Kind, ulong Offset)> given, SortedSet<string> entries, ulong entriesStart, string[] jumps, ulong jumpsStart, string[] variables, ulong frames, ulong unwind)
++        {
++            var blank = new MachBlank();
++            const string Filler = "___ilc_data";
++            for (int i = 0; i < Kinds; i++)
++            {
++                (string segment, string name, uint flags, int alignment, _) = s_kinds[i];
++                int section = blank.AddSection(segment, name, flags, alignment, _regions[i].End);
++                blank.Define(i == (int)MachKind.Data ? Filler : "___ilc_place" + i, section, 0);
++                foreach ((string known, _, ulong offset) in given.Where(symbol => symbol.Kind == i))
++                    blank.Define(known, section, offset);
++                if (i == (int)MachKind.Stubs)
++                {
++                    int number = 0;
++                    foreach (string entry in entries)
++                        blank.Define(entry, section, entriesStart + (ulong)number++ * EntrySize);
++                    for (int k = 0; k < jumps.Length; k++)
++                    {
++                        MemoryMarshal.Write(blank.Data(section)[(int)(jumpsStart + (ulong)k * 4)..], 0x14000000);
++                        blank.Refer(section, (int)jumpsStart + k * 4, jumps[k], MachRelocation.Branch26);
++                    }
++                }
++                // Один указатель в конце места: тогда таблица dyld охватывает все его страницы.
++                if (i is (int)MachKind.Data or (int)MachKind.Frozen)
++                    blank.Refer(section, (int)_regions[i].End - 8, Filler, MachRelocation.Unsigned);
++                if (i == (int)MachKind.Modules)
++                {
++                    for (int place = 0; place < (int)_regions[i].End; place += 8)
++                        blank.Refer(section, place, Filler, MachRelocation.Unsigned);
++                }
++            }
++            blank.Define("___ilc_frames", blank.AddSection("__TEXT", FramesName, 0, 6, frames), 0);
++            blank.Define("___ilc_unwind", blank.AddSection("__TEXT", UnwindName, 0, 6, unwind), 0);
++            if (variables.Length > 0)
++            {
++                int outside = blank.AddSection("__DATA", ExternName, 0, 3, (ulong)variables.Length * 8);
++                blank.Define("___ilc_extern", outside, 0);
++                for (int i = 0; i < variables.Length; i++)
++                    blank.Refer(outside, i * 8, variables[i], MachRelocation.Unsigned);
++            }
++            foreach (string name in jumps.Union(variables))
++                blank.AddUndefined(name);
++            string path = Path.Combine(folder, "blank.o");
++            blank.Write(path, 12 << 16);
++            // Отладочные данные библиотек остались бы путями к их файлам. Цепочки указателей компоновщик и сам пишет для новых macOS.
++            if (ObjectsLink.Clang([path, "-o", linked, .. _args.Where(arg => arg != "-g"), "-Wl,-S", "-Wl,-fixup_chains"]) != 0)
++                throw new NotSupportedByLink("the base did not link");
++        }
++
++        /// <summary>
++        /// Таблицы раскрутки основы: из них видны и библиотеки на C++, и пакеты, а своему коду оставлено место. Секциям компоновщика и нашим меняются имена:
++        /// libunwind ищет таблицы по имени.
++        /// </summary>
++        private MachUnwind WriteUnwind(MachUnit[] units, Region frames, Region place, ulong codeUsed, bool cells, int own)
++        {
++            Region code = _regions[(int)MachKind.Code];
++            Span<byte> content = _image.Change((long)frames.Offset, (int)frames.End);
++            content.Clear();
++            Span<byte> native = Native("__eh_frame");
++            int nativeSize = native.Length;
++            native.CopyTo(content);
++            if (nativeSize > 0)
++                EhFrames.Move(content[..nativeSize], (long)(frames.Address - _image.File.Section(_image.File.FindSection("__TEXT"u8, "__eh_frame"u8)).Address));
++            while (nativeSize >= 4 && MemoryMarshal.Read<int>(content[(nativeSize - 4)..]) == 0 && EndsWithTerminator(content[..nativeSize]))
++                nativeSize -= 4;
++            int start = (nativeSize + 7) & ~7;
++            if (start != nativeSize)
++                throw new NotSupportedByLink("unknown format of __eh_frame");
++            List<UnwindEntry> entries = Unwind(units, content[start..(int)frames.Own], frames.Address, start, 0, codeUsed, cells);
++            var after = new List<UnwindEntry>();
++            uint[] personalities = [];
++            uint ownStart = (uint)(code.Address + code.Own - _base), end = (uint)(code.Address + code.End - _base);
++            if (entries[^1].Function == ownStart)
++                entries.RemoveAt(entries.Count - 1);
++            if (_image.File.FindSection("__TEXT"u8, "__unwind_info"u8) >= 0)
++            {
++                (List<UnwindEntry> known, personalities, uint knownEnd) = MachUnwind.Read(Native("__unwind_info"));
++                known.Add(new UnwindEntry(knownEnd, 0, 0));
++                foreach (UnwindEntry entry in known)
++                    (entry.Function < ownStart ? entries : after).Add(entry);
++                end = Math.Max(end, knownEnd + 1);
++            }
++            entries = Merge(entries);
++            after = Merge(after);
++            if (after.Count > 0 && after[0].Function < end - 1 && after[0].Function < (uint)(code.Address + code.End - _base))
++                throw new NotSupportedByLink("a frame inside the place for own code");
++            MachUnwind result = MachUnwind.Write(_image.Change((long)place.Offset, (int)place.End), personalities, entries, own, after, end);
++            Rename("__eh_frame", "__eh_frame_ld", FramesName);
++            Rename("__unwind_info", "__unwind_ld", UnwindName);
++            return result;
++        }
++
++        /// <summary>По порядку адресов. Пустое описание значит, что здесь кончилась предыдущая функция: если тут же начинается следующая, оно лишнее.</summary>
++        private static List<UnwindEntry> Merge(List<UnwindEntry> entries)
++        {
++            var result = new List<UnwindEntry>();
++            foreach (IGrouping<uint, UnwindEntry> same in entries.GroupBy(entry => entry.Function).OrderBy(group => group.Key))
++            {
++                UnwindEntry[] real = same.Where(entry => entry.Encoding != 0).Distinct().ToArray();
++                if (real.Length > 1)
++                    throw new NotSupportedByLink($"two frames for the function at {same.Key:x}");
++                result.Add(real.Length == 1 ? real[0] : same.First());
++            }
++            return result;
++        }
++
++        private static bool EndsWithTerminator(ReadOnlySpan<byte> section)
++        {
++            int start = 0;
++            while (start + 4 <= section.Length && MemoryMarshal.Read<int>(section[start..]) is not 0 and var size)
++                start += size + 4;
++            return start < section.Length;
++        }
++
++        private void Rename(string name, string old, string ours)
++        {
++            int before = _image.File.FindSection("__TEXT"u8, Encoding.ASCII.GetBytes(name)), section = _image.File.FindSection("__TEXT"u8, Encoding.ASCII.GetBytes(ours));
++            for (int page = 0; page < 32 + _image.File.At<int>(20); page += 4096)
++                _image.Change(page, 1);
++            if (before >= 0)
++                _image.File.Section(before).Name = MachName.Of(old);
++            ref MachSection header = ref _image.File.Section(section);
++            header.Name = MachName.Of(name);
++            header.Flags = name == "__eh_frame" ? 0x6800000bu : 0;
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachNames.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachNames.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f73059b159d3cc6d3b4bb1eb8d06ab1feac0d9cf
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachNames.cs
+@@ -0,0 +1,111 @@
++using System;
++using System.Collections.Generic;
++using System.Numerics;
++using System.Runtime.InteropServices;
++using System.Threading;
++using System.Threading.Tasks;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>
++    /// Кто первым определил каждое имя: в большой программе их миллионы, поэтому таблицу заполняют все ядра сразу.
++    /// Выигрывает меньший номер файла и символа, так что итог не зависит от того, какой поток успел раньше.
++    /// </summary>
++    internal sealed unsafe class MachNames : IDisposable
++    {
++        private readonly MachUnit[] _units;
++        /// <summary>Пары: хеш имени и владелец. Ноль — свободно, а у владельца чем меньше номер, тем больше число.</summary>
++        private readonly long* _entries;
++        private readonly ulong _mask;
++
++        public MachNames(MachUnit[] units)
++        {
++            _units = units;
++            long count = 16;
++            foreach (MachUnit unit in units)
++                count += unit.Names.Length;
++            ulong size = BitOperations.RoundUpToPowerOf2((ulong)count * 4 / 3);
++            _entries = (long*)NativeMemory.AllocZeroed((nuint)size * 2, sizeof(long));
++            _mask = size - 1;
++            // Система выдаёт страницы при первом обращении. По порядку и всеми ядрами это в десять раз быстрее, чем вразброс при заполнении.
++            const long Page = 4096 / sizeof(long), Part = 1 << 20;
++            Parallel.For(0, (long)size * 2 / Part + 1, part =>
++            {
++                for (long i = part * Part; i < Math.Min((part + 1) * Part, (long)size * 2); i += Page)
++                    _entries[i] = 0;
++            });
++            Parallel.For(0, units.Length, number =>
++            {
++                MachUnit unit = units[number];
++                for (int i = 0; i < unit.Names.Length; i++)
++                {
++                    if (unit.Names[i] != 0 && unit.SymbolBlocks[i] is >= 0 or MachUnit.Absolute)
++                        Claim((long)unit.Names[i], long.MaxValue - ((long)number << 32 | (uint)i));
++                }
++            });
++        }
++
++        public void Dispose() => NativeMemory.Free(_entries);
++
++        private void Claim(long hash, long owner)
++        {
++            for (ulong i = (ulong)hash & _mask; ; i = (i + 1) & _mask)
++            {
++                ref long entry = ref _entries[i * 2];
++                long found = Volatile.Read(ref entry);
++                if (found == 0)
++                    found = Interlocked.CompareExchange(ref entry, hash, 0);
++                if (found != 0 && found != hash)
++                    continue;
++                ref long place = ref _entries[i * 2 + 1];
++                for (long before = Volatile.Read(ref place); before < owner;)
++                {
++                    long now = Interlocked.CompareExchange(ref place, owner, before);
++                    if (now == before)
++                        break;
++                    before = now;
++                }
++                return;
++            }
++        }
++
++        public bool TryFind(ulong hash, out MachUnit unit, out int symbol)
++        {
++            for (ulong i = hash & _mask; ; i = (i + 1) & _mask)
++            {
++                long entry = _entries[i * 2];
++                if (entry == (long)hash)
++                {
++                    long owner = long.MaxValue - _entries[i * 2 + 1];
++                    (unit, symbol) = (_units[owner >> 32], (int)(uint)owner);
++                    return true;
++                }
++                if (entry == 0)
++                {
++                    (unit, symbol) = (null, 0);
++                    return false;
++                }
++            }
++        }
++
++        /// <summary>Адрес имени в программе. Места частей к этому времени уже розданы.</summary>
++        public bool TryGetAddress(ulong hash, out ulong address)
++        {
++            address = MachUnit.Unknown;
++            return TryFind(hash, out MachUnit unit, out int symbol) && (address = unit.AddressOf(symbol)) != MachUnit.Unknown;
++        }
++
++        /// <summary>Все имена и их адреса, в порядке файлов.</summary>
++        public IEnumerable<(ulong Name, ulong Address)> All()
++        {
++            foreach (MachUnit unit in _units)
++            {
++                for (int i = 0; i < unit.Names.Length; i++)
++                {
++                    if (unit.Names[i] != 0 && TryFind(unit.Names[i], out MachUnit owner, out int symbol) && owner == unit && symbol == i && unit.AddressOf(i) is var address && address != MachUnit.Unknown)
++                        yield return (unit.Names[i], address);
++                }
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..55f106a95533c5c3e3af57c39db235e40b119743
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnit.cs
+@@ -0,0 +1,334 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Numerics;
++using System.Runtime.CompilerServices;
++using System.Runtime.InteropServices;
++using System.Text;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>Вид содержимого. Для каждого в программе есть своё место, сначала для пакетов, потом для своего кода.</summary>
++    internal enum MachKind
++    {
++        Stubs, Unbox, Code, Lsda, Const, Data, Frozen, Modules, Bss, Count,
++    }
++
++    /// <summary>
++    /// Объектный файл одной сборки. Секции поделены на части: часть начинается символом без N_ALT_ENTRY. Слабый символ значит, что такую же часть
++    /// могут дать и другие файлы и нужна одна. Соседние части с обычными символами держатся вместе: код может ходить по ним подряд.
++    /// </summary>
++    internal sealed class MachUnit : IDisposable
++    {
++        public const ulong Unknown = ulong.MaxValue;
++        /// <summary>Вместо номера части: символ — просто число.</summary>
++        public const int Absolute = -2;
++
++        public struct Block
++        {
++            public int Section;
++            public ulong Start, End, Place, Name;
++            public bool Shared, Dropped;
++        }
++
++        public readonly MachFile File;
++        public readonly Block[] Blocks;
++        /// <summary>Номер первой части каждой секции, в конце — общее число.</summary>
++        public readonly int[] First;
++        /// <summary>Вид секции или −1.</summary>
++        public readonly int[] Kinds;
++        /// <summary>Хеш имени каждого внешнего символа и часть, где он лежит, или −1.</summary>
++        public readonly ulong[] Names;
++        public readonly int[] SymbolBlocks;
++        public ulong[] Addresses;
++        public readonly int Frames = -1, Unwind = -1;
++        /// <summary>Переходы, которым не хватило дальности, и указатели, записанные в этом файле.</summary>
++        public readonly List<(int Area, ulong Target)> Far = new List<(int, ulong)>();
++        public readonly List<long> Pointers = new List<long>();
++
++        /// <param name="index">Хранить разбор рядом с файлом: у большой программы на имена уходит больше времени, чем на саму раскладку.</param>
++        public MachUnit(string path, bool index = false)
++        {
++            File = new MachFile(path);
++            Kinds = new int[File.SectionCount];
++            for (int i = 0; i < Kinds.Length; i++)
++                Kinds[i] = KindOf(i, ref Frames, ref Unwind);
++            if (index && ReadIndex(path, out Names, out SymbolBlocks, out First, out Blocks))
++                return;
++            ReadOnlySpan<MachSymbol> symbols = File.Symbols;
++            Names = new ulong[symbols.Length];
++            SymbolBlocks = new int[symbols.Length];
++            var starts = new List<(ulong Address, int Symbol)>[Kinds.Length];
++            for (int i = 0; i < symbols.Length; i++)
++            {
++                SymbolBlocks[i] = -1;
++                ref readonly MachSymbol symbol = ref symbols[i];
++                if (symbol.IsExternal)
++                    Names[i] = NameTable.Hash(File.SymbolName(symbol));
++                if (symbol.IsUndefined || symbol.IsAbsolute || Kinds[symbol.Section - 1] < 0)
++                    continue;
++                if (symbol.IsExternal && (symbol.Descriptor & MachSymbol.AlternateEntry) == 0)
++                    (starts[symbol.Section - 1] ??= new List<(ulong, int)>()).Add((symbol.Value, i));
++            }
++
++            var blocks = new List<Block>();
++            First = new int[Kinds.Length + 1];
++            for (int i = 0; i < Kinds.Length; i++)
++            {
++                First[i] = blocks.Count;
++                ref MachSection section = ref File.Section(i);
++                if (Kinds[i] < 0)
++                    continue;
++                if (starts[i] == null)
++                {
++                    if (section.Size != 0)
++                        throw new NotSupportedByLink($"no symbols in {Encoding.UTF8.GetString(MachName.Text(section.Name))} of {path}");
++                    continue;
++                }
++                starts[i].Sort();
++                for (int k = 0; k < starts[i].Count; k++)
++                {
++                    (ulong start, int symbol) = starts[i][k];
++                    bool shared = (symbols[symbol].Descriptor & MachSymbol.WeakDefinition) != 0;
++                    if (k > 0 && !shared && !blocks[^1].Shared)
++                    {
++                        SymbolBlocks[symbol] = blocks.Count - 1;
++                        continue;
++                    }
++                    if (k > 0)
++                        blocks[^1] = blocks[^1] with { End = start };
++                    SymbolBlocks[symbol] = blocks.Count;
++                    blocks.Add(new Block { Section = i, Start = start, Shared = shared, Name = shared ? Names[symbol] : 0 });
++                }
++                blocks[^1] = blocks[^1] with { End = section.Address + section.Size };
++            }
++            First[^1] = blocks.Count;
++            Blocks = blocks.ToArray();
++            for (int i = 0; i < symbols.Length; i++)
++            {
++                if (symbols[i].IsAbsolute)
++                    SymbolBlocks[i] = Absolute;
++                else if (SymbolBlocks[i] < 0 && !symbols[i].IsUndefined && Kinds[symbols[i].Section - 1] >= 0)
++                    SymbolBlocks[i] = FindBlock(symbols[i].Section - 1, symbols[i].Value);
++            }
++            if (index)
++                WriteIndex(path);
++        }
++
++        private const int IndexVersion = 1;
++
++        [StructLayout(LayoutKind.Sequential)]
++        private struct Stored
++        {
++            public ulong Start, End, Name;
++        }
++
++        /// <summary>По этим числам видно, что разбор сделан для того же самого файла.</summary>
++        private static long[] IndexHeader(string path, int names, int blocks, int sections) => new FileInfo(path) is var info ? [IndexVersion, info.Length, info.LastWriteTimeUtc.Ticks, names, blocks, sections] : null;
++
++        private bool ReadIndex(string path, out ulong[] names, out int[] symbolBlocks, out int[] first, out Block[] blocks)
++        {
++            (names, symbolBlocks, first, blocks) = (null, null, null, null);
++            byte[] all;
++            try
++            {
++                all = System.IO.File.ReadAllBytes(path + ".index");
++            }
++            catch (IOException)
++            {
++                return false;
++            }
++            int count = File.Symbols.Length, header = 6 * sizeof(long);
++            if (all.Length < header)
++                return false;
++            ReadOnlySpan<long> numbers = MemoryMarshal.Cast<byte, long>(all.AsSpan(0, header));
++            int parts = (int)numbers[4], size = Unsafe.SizeOf<Stored>();
++            if (!numbers.SequenceEqual(IndexHeader(path, count, parts, Kinds.Length)) || all.Length != header + (long)count * 12 + (Kinds.Length + 1) * 4 + (long)parts * size)
++                return false;
++            ReadOnlySpan<byte> rest = all.AsSpan(header);
++            ReadOnlySpan<Stored> stored = MemoryMarshal.Cast<byte, Stored>(rest[..(parts * size)]);
++            rest = rest[(parts * size)..];
++            names = MemoryMarshal.Cast<byte, ulong>(rest[..(count * 8)]).ToArray();
++            rest = rest[(count * 8)..];
++            symbolBlocks = MemoryMarshal.Cast<byte, int>(rest[..(count * 4)]).ToArray();
++            first = MemoryMarshal.Cast<byte, int>(rest[(count * 4)..]).ToArray();
++            blocks = new Block[parts];
++            for (int section = 0; section < Kinds.Length; section++)
++            {
++                for (int i = first[section]; i < first[section + 1]; i++)
++                    blocks[i] = new Block { Section = section, Start = stored[i].Start, End = stored[i].End, Name = stored[i].Name, Shared = stored[i].Name != 0 };
++            }
++            return true;
++        }
++
++        private void WriteIndex(string path)
++        {
++            string temporary = $"{path}.index.{Environment.ProcessId}";
++            try
++            {
++                using (FileStream file = System.IO.File.Create(temporary))
++                {
++                    file.Write(MemoryMarshal.AsBytes<long>(IndexHeader(path, Names.Length, Blocks.Length, Kinds.Length)));
++                    file.Write(MemoryMarshal.AsBytes<Stored>(Array.ConvertAll(Blocks, block => new Stored { Start = block.Start, End = block.End, Name = block.Name })));
++                    file.Write(MemoryMarshal.AsBytes<ulong>(Names));
++                    file.Write(MemoryMarshal.AsBytes<int>(SymbolBlocks));
++                    file.Write(MemoryMarshal.AsBytes<int>(First));
++                }
++                System.IO.File.Move(temporary, path + ".index", overwrite: true);
++            }
++            catch (IOException)
++            {
++                // Без него следующая сборка только медленнее.
++                System.IO.File.Delete(temporary);
++            }
++        }
++
++        /// <summary>Для режима проверки: сохранённый разбор такой же, как новый.</summary>
++        public void VerifyIndex()
++        {
++            using var fresh = new MachUnit(File.Path);
++            if (!fresh.Names.AsSpan().SequenceEqual(Names) || !fresh.SymbolBlocks.AsSpan().SequenceEqual(SymbolBlocks) || !fresh.First.AsSpan().SequenceEqual(First)
++                || !fresh.Blocks.Select(block => (block.Section, block.Start, block.End, block.Name, block.Shared)).SequenceEqual(Blocks.Select(block => (block.Section, block.Start, block.End, block.Name, block.Shared))))
++                throw new InvalidOperationException("the saved index differs from the object file " + File.Path);
++        }
++
++        private int KindOf(int section, ref int frames, ref int unwind)
++        {
++            string name = Encoding.UTF8.GetString(MachName.Text(File.Section(section).Segment)) + "," + Encoding.UTF8.GetString(MachName.Text(File.Section(section).Name));
++            switch (name)
++            {
++                case "__TEXT,__managedcode":
++                    return (int)MachKind.Code;
++                case "__TEXT,__text":
++                    return (int)MachKind.Stubs;
++                case "__TEXT,__unbox":
++                    return (int)MachKind.Unbox;
++                case "__DATA,.dotnet_eh_table":
++                    return (int)MachKind.Lsda;
++                case "__TEXT,__const":
++                    return (int)MachKind.Const;
++                case "__DATA,__data":
++                    return (int)MachKind.Data;
++                case "__DATA,__frozenobj":
++                    return (int)MachKind.Frozen;
++                case "__DATA,__modules":
++                    return (int)MachKind.Modules;
++                case "__DATA,__bss":
++                    return (int)MachKind.Bss;
++                case "__TEXT,__eh_frame":
++                    frames = section;
++                    return -1;
++                case "__LD,__compact_unwind":
++                    unwind = section;
++                    return -1;
++                default:
++                    // Отладочные данные остаются в объектном файле.
++                    if (File.Section(section).Size == 0 || name.StartsWith("__DWARF,", StringComparison.Ordinal))
++                        return -1;
++                    throw new NotSupportedByLink("section " + name);
++            }
++        }
++
++        /// <summary>Часть, в которой лежит адрес, или −1.</summary>
++        public int FindBlock(int section, ulong address)
++        {
++            int low = First[section], high = First[section + 1] - 1, first = low;
++            while (low <= high)
++            {
++                int middle = (low + high) / 2;
++                if (Blocks[middle].Start <= address)
++                    low = middle + 1;
++                else
++                    high = middle - 1;
++            }
++            return high >= first ? high : -1;
++        }
++
++        /// <summary>Место в программе для адреса объектного файла, или null, если эту часть дал другой файл.</summary>
++        public ulong? Placed(ulong address)
++        {
++            for (int i = 0; i < Kinds.Length; i++)
++            {
++                ref MachSection section = ref File.Section(i);
++                if (Kinds[i] < 0 || address < section.Address || address >= section.Address + section.Size)
++                    continue;
++                ref Block block = ref Blocks[FindBlock(i, address)];
++                return block.Dropped ? null : block.Place + (address - block.Start);
++            }
++            throw new NotSupportedByLink($"no section at {address:x} of {File.Path}");
++        }
++
++        /// <summary>Сколько места займут части каждого вида, если не отбросить ни одной.</summary>
++        private ulong[] Sizes()
++        {
++            var sizes = new ulong[(int)MachKind.Count];
++            foreach (ref Block block in Blocks.AsSpan())
++                sizes[Kinds[block.Section]] += block.End - block.Start + Alignment(block);
++            return sizes;
++        }
++
++        public static void AddSizes(MachUnit[] units, ulong[] total)
++        {
++            foreach (ulong[] sizes in units.AsParallel().Select(unit => unit.Sizes()).ToArray())
++            {
++                for (int i = 0; i < sizes.Length; i++)
++                    total[i] += sizes[i];
++            }
++        }
++
++        private ulong Alignment(in Block block)
++        {
++            ulong section = 1UL << (int)File.Section(block.Section).Alignment;
++            // Своё выравнивание части в Mach-O не записано, но выровнена она не лучше, чем лежит.
++            return !block.Shared || block.Start == 0 ? section : Math.Min(section, 1UL << BitOperations.TrailingZeroCount(block.Start));
++        }
++
++        /// <summary>
++        /// Из одинаковых частей остаётся первая, а если такая есть в основе — та: у типа должен быть один адрес на программу.
++        /// </summary>
++        public void Drop(NameTable known, MachNames names)
++        {
++            foreach (ref Block block in Blocks.AsSpan())
++                block.Dropped = block.Shared && (names.TryFind(block.Name, out MachUnit owner, out _) && owner != this || known?.TryGetValue(block.Name, out _) == true);
++        }
++
++        /// <summary>Раскладывает оставшиеся части по местам.</summary>
++        /// <param name="cells">Делить код на куски: за каждым остаётся место для далёких переходов из него.</param>
++        public void Place(ulong[] bases, ulong[] used, bool cells)
++        {
++            for (int section = 0; section < Kinds.Length; section++)
++            {
++                int kind = Kinds[section];
++                if (kind < 0)
++                    continue;
++                foreach (ref Block block in Blocks.AsSpan(First[section], First[section + 1] - First[section]))
++                {
++                    if (block.Dropped)
++                        continue;
++                    ulong alignment = Alignment(block), place = bases[kind] + used[kind];
++                    place += (block.Start - place) & (alignment - 1);
++                    if (cells && kind == (int)MachKind.Code && MachLink.NextCell(place - bases[kind], block.End - block.Start) is > 0 and var next)
++                    {
++                        place = bases[kind] + next;
++                        place += (block.Start - place) & (alignment - 1);
++                    }
++                    block.Place = place;
++                    used[kind] = place - bases[kind] + block.End - block.Start;
++                }
++            }
++        }
++
++        /// <summary>Адрес символа в программе или <see cref="Unknown"/>, если он не отсюда.</summary>
++        public ulong AddressOf(int symbol)
++        {
++            int part = SymbolBlocks[symbol];
++            if (part < 0)
++                return part == Absolute ? File.Symbols[symbol].Value : Unknown;
++            ref Block block = ref Blocks[part];
++            return block.Dropped ? Unknown : block.Place + File.Symbols[symbol].Value - block.Start;
++        }
++
++        public void Dispose() => File.Dispose();
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnwind.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnwind.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..de431ed1f320523e30e20796d0791a1036b757c5
+--- /dev/null
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachUnwind.cs
+@@ -0,0 +1,273 @@
++using System;
++using System.Buffers.Binary;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Runtime.InteropServices;
++
++namespace ILCompiler.Objects
++{
++    /// <summary>Как раскрутить стек из метода: сжатое описание кадра и, если есть, адрес данных для обработки исключений. Все числа от начала программы.</summary>
++    internal readonly record struct UnwindEntry(uint Function, uint Encoding, uint Lsda)
++    {
++        public const uint HasLsda = 0x40000000, ModeMask = 0x0f000000, Dwarf = 0x03000000, DwarfOffsetMask = 0x00ffffff, PersonalityMask = 0x30000000;
++    }
++
++    /// <summary>
++    /// Таблица __unwind_info. По ней libunwind находит описание кадра: двоичный поиск в указателе первого уровня, потом в его странице, данные исключений —
++    /// в общем отсортированном списке. Компоновщик пишет её только целиком, поэтому драйвер строит свою на отведённом месте и дописывает в неё свои методы:
++    /// между страницами основы оставлены строки указателя, а в списке данных исключений — место.
++    /// </summary>
++    internal sealed class MachUnwind
++    {
++        /// <summary>Столько записей в странице второго уровня: как у компоновщика, страница не больше 4 КБ.</summary>
++        private const int PageEntries = 511, PageSize = 8 + PageEntries * 8, Header = 28;
++
++        /// <summary>Свободные строки указателя, список данных и место страниц: смещения от начала таблицы.</summary>
++        public int IndexStart, IndexSlots, LsdaStart, LsdaSlots, PagesStart, PagesEnd;
++        /// <summary>Первый метод после своего кода: на него ссылаются неиспользованные строки.</summary>
++        public uint Next;
++
++        public static int Pages(int entries) => (entries + PageEntries - 1) / PageEntries;
++
++        public static long Size(int personalities, int before, int own, int after) =>
++            Header + personalities * 4 + (Pages(before) + Pages(own) + 1 + Pages(after) + 1) * 12L + (long)(before + own + after) * 8 + (long)(Pages(before) + Pages(own) + Pages(after)) * PageSize;
++
++        /// <summary>Читает таблицу, которую написал компоновщик.</summary>
++        public static (List<UnwindEntry> Entries, uint[] Personalities, uint End) Read(ReadOnlySpan<byte> table)
++        {
++            uint U32(ReadOnlySpan<byte> all, long offset) => BinaryPrimitives.ReadUInt32LittleEndian(all[(int)offset..]);
++            int U16(ReadOnlySpan<byte> all, long offset) => BinaryPrimitives.ReadUInt16LittleEndian(all[(int)offset..]);
++            if (U32(table, 0) != 1)
++                throw new NotSupportedByLink("unknown version of __unwind_info");
++            uint common = U32(table, 4), commonCount = U32(table, 8), index = U32(table, 20), count = U32(table, 24);
++            uint[] personalities = MemoryMarshal.Cast<byte, uint>(table.Slice((int)U32(table, 12), (int)U32(table, 16) * 4)).ToArray();
++            var entries = new List<UnwindEntry>();
++            for (uint i = 0; i + 1 < count; i++)
++            {
++                uint start = U32(table, index + i * 12), page = U32(table, index + i * 12 + 4);
++                var lsdas = new Dictionary<uint, uint>();
++                for (uint place = U32(table, index + i * 12 + 8); place < U32(table, index + i * 12 + 20); place += 8)
++                    lsdas[U32(table, place)] = U32(table, place + 4);
++                if (page == 0)
++                    continue;
++                uint kind = U32(table, page);
++                int first = U16(table, page + 4), length = U16(table, page + 6);
++                int encodings = kind == 3 ? U16(table, page + 8) : 0;
++                for (int k = 0; k < length; k++)
++                {
++                    uint function, encoding;
++                    if (kind == 2)
++                    {
++                        function = U32(table, page + first + k * 8);
++                        encoding = U32(table, page + first + k * 8 + 4);
++                    }
++                    else if (kind == 3)
++                    {
++                        uint entry = U32(table, page + first + k * 4), number = entry >> 24;
++                        function = start + (entry & 0xffffff);
++                        encoding = number < commonCount ? U32(table, common + number * 4) : U32(table, page + encodings + (number - commonCount) * 4);
++                    }
++                    else
++                    {
++                        throw new NotSupportedByLink("unknown page of __unwind_info");
++                    }
++                    uint lsda = 0;
++                    if ((encoding & UnwindEntry.HasLsda) != 0 && !lsdas.TryGetValue(function, out lsda))
++                        throw new NotSupportedByLink("a frame without its exception data");
++                    entries.Add(new UnwindEntry(function, encoding, lsda));
++                }
++            }
++            return (entries, personalities, count == 0 ? 0 : U32(table, index + (count - 1) * 12));
++        }
++
++        /// <summary>Пишет таблицу основы с местом для <paramref name="own"/> методов между <paramref name="before"/> и <paramref name="after"/>.</summary>
++        public static MachUnwind Write(Span<byte> table, uint[] personalities, List<UnwindEntry> before, int own, List<UnwindEntry> after, uint end)
++        {
++            table.Clear();
++            int lsdasBefore = before.Count(entry => entry.Lsda != 0), lsdasAfter = after.Count(entry => entry.Lsda != 0);
++            var result = new MachUnwind { IndexSlots = Pages(own) + 1, LsdaSlots = own, Next = after.Count > 0 ? after[0].Function : end };
++            int index = Header + personalities.Length * 4, count = Pages(before.Count) + result.IndexSlots + Pages(after.Count) + 1;
++            int lsda = index + count * 12;
++            result.IndexStart = index + Pages(before.Count) * 12;
++            result.LsdaStart = lsda + lsdasBefore * 8;
++            int pages = lsda + (lsdasBefore + own + lsdasAfter) * 8;
++            result.PagesStart = pages + Pages(before.Count) * PageSize;
++            result.PagesEnd = result.PagesStart + Pages(own) * PageSize;
++            if (result.PagesEnd + Pages(after.Count) * PageSize > table.Length)
++                throw new InvalidOperationException("__unwind_info is larger than its place");
++
++            ReadOnlySpan<int> header = [1, Header, 0, Header, personalities.Length, index, count];
++            MemoryMarshal.AsBytes(header).CopyTo(table);
++            MemoryMarshal.AsBytes<uint>(personalities).CopyTo(table[Header..]);
++            Put(table, before, index, lsda, pages);
++            Put(table, after, result.IndexStart + result.IndexSlots * 12, result.LsdaStart + own * 8, result.PagesEnd);
++            result.WriteOwn(table, []);
++            // Последняя строка указателя закрывает таблицу: страницы у неё нет.
++            Row(table, index + (count - 1) * 12, end, 0, result.LsdaStart + (own + lsdasAfter) * 8);
++            return result;
++        }
++
++        /// <summary>Свои методы на оставленном месте. Записи отсортированы, последняя закрывает место: дальше методов нет.</summary>
++        public void WriteOwn(Span<byte> table, List<UnwindEntry> own)
++        {
++            if (Pages(own.Count) >= IndexSlots || own.Count(entry => entry.Lsda != 0) > LsdaSlots)
++                throw new InvalidOperationException("more methods than places in __unwind_info");
++            int lsdas = Put(table, own, IndexStart, LsdaStart, PagesStart);
++            // Поиск берёт последнюю из строк с одинаковым адресом, то есть настоящую следующую. Эти остаются пустыми.
++            for (int i = Pages(own.Count); i < IndexSlots; i++)
++                Row(table, IndexStart + i * 12, Next, 0, lsdas);
++        }
++
++        private static void Row(Span<byte> table, int place, uint function, int page, int lsda)
++        {
++            ReadOnlySpan<uint> row = [function, (uint)page, (uint)lsda];
++            MemoryMarshal.AsBytes(row).CopyTo(table[place..]);
++        }
++
++        private static int Put(Span<byte> table, List<UnwindEntry> entries, int index, int lsda, int page)
++        {
++            for (int first = 0; first < entries.Count; first += PageEntries, index += 12, page += PageSize)
++            {
++                int count = Math.Min(PageEntries, entries.Count - first);
++                Row(table, index, entries[first].Function, page, lsda);
++                BinaryPrimitives.WriteUInt32LittleEndian(table[page..], 2);
++                BinaryPrimitives.WriteUInt16LittleEndian(table[(page + 4)..], 8);
++                BinaryPrimitives.WriteUInt16LittleEndian(table[(page + 6)..], (ushort)count);
++                for (int i = 0; i < count; i++)
++                {
++                    UnwindEntry entry = entries[first + i];
++                    if (first + i > 0 && entry.Function <= entries[first + i - 1].Function)
++                        throw new InvalidOperationException($"methods in __unwind_info are out of order at {entry.Function:x}");
++                    BinaryPrimitives.WriteUInt32LittleEndian(table[(page + 8 + i * 8)..], entry.Function);
++                    BinaryPrimitives.WriteUInt32LittleEndian(table[(page + 12 + i * 8)..], entry.Encoding);
++                    if (entry.Lsda == 0)
++                        continue;
++                    BinaryPrimitives.WriteUInt32LittleEndian(table[lsda..], entry.Function);
++                    BinaryPrimitives.WriteUInt32LittleEndian(table[(lsda + 4)..], entry.Lsda);
++                    lsda += 8;
++                }
++            }
++            return lsda;
++        }
++
++        public void Write(BinaryWriter writer)
++        {
++            foreach (int value in new[] { IndexStart, IndexSlots, LsdaStart, LsdaSlots, PagesStart, PagesEnd, (int)Next })
++                writer.Write(value);
++        }
++
++        public static MachUnwind Read(BinaryReader reader) => new MachUnwind
++        {
++            IndexStart = reader.ReadInt32(), IndexSlots = reader.ReadInt32(), LsdaStart = reader.ReadInt32(), LsdaSlots = reader.ReadInt32(),
++            PagesStart = reader.ReadInt32(), PagesEnd = reader.ReadInt32(), Next = (uint)reader.ReadInt32(),
++        };
++    }
++
++    /// <summary>Записи .eh_frame: описания DWARF для кадров, которым не хватает сжатого.</summary>
++    internal static class EhFrames
++    {
++        /// <summary>Переносит готовую секцию: адреса в ней записаны расстояниями от самих себя.</summary>
++        public static void Move(Span<byte> section, long distance)
++        {
++            var encodings = new Dictionary<int, (byte Pointer, byte Lsda, bool Augmented)>();
++            for (int start = 0; start + 4 <= section.Length;)
++            {
++                int size = MemoryMarshal.Read<int>(section[start..]) + 4;
++                if (size == 4)
++                    break;
++                if (size < 8 || start + size > section.Length)
++                    throw new NotSupportedByLink("unknown format of __eh_frame");
++                int description = MemoryMarshal.Read<int>(section[(start + 4)..]), place = start + 8;
++                if (description == 0)
++                {
++                    encodings.Add(start, Describe(section, ref place, distance));
++                }
++                else
++                {
++                    (byte pointer, byte lsda, bool augmented) = encodings[start + 4 - description];
++                    int length = Width(pointer);
++                    Shift(section, place, pointer, distance);
++                    place += length * 2;
++                    if (augmented && Leb(section, ref place) > 0 && lsda != 0xff)
++                        Shift(section, place, lsda, distance);
++                }
++                start += size;
++            }
++        }
++
++        private static (byte, byte, bool) Describe(Span<byte> section, ref int place, long distance)
++        {
++            place++;
++            int text = place;
++            while (section[place++] != 0)
++            {
++            }
++            ReadOnlySpan<byte> augmentation = section[text..(place - 1)];
++            Leb(section, ref place);
++            Leb(section, ref place);
++            Leb(section, ref place);
++            byte pointer = 0, lsda = 0xff;
++            if (augmentation.Length > 0 && augmentation[0] != 'z')
++                throw new NotSupportedByLink("unknown augmentation in __eh_frame");
++            if (augmentation.Length > 0)
++                Leb(section, ref place);
++            for (int i = 1; i < augmentation.Length; i++)
++            {
++                switch ((char)augmentation[i])
++                {
++                    case 'R':
++                        pointer = section[place++];
++                        break;
++                    case 'L':
++                        lsda = section[place++];
++                        break;
++                    case 'P':
++                        byte personality = section[place++];
++                        Shift(section, place, personality, distance);
++                        place += Width(personality);
++                        break;
++                    case 'S' or 'B':
++                        break;
++                    default:
++                        throw new NotSupportedByLink("unknown augmentation in __eh_frame");
++                }
++            }
++            return (pointer, lsda, augmentation.Length > 0);
++        }
++
++        private static int Width(byte encoding) => (encoding & 0xf) switch
++        {
++            0 or 4 or 12 => 8,
++            3 or 11 => 4,
++            _ => throw new NotSupportedByLink("unknown pointer in __eh_frame"),
++        };
++
++        private static void Shift(Span<byte> section, int place, byte encoding, long distance)
++        {
++            int width = Width(encoding);
++            long value = width == 8 ? MemoryMarshal.Read<long>(section[place..]) : MemoryMarshal.Read<int>(section[place..]);
++            if (value == 0)
++                return;
++            if ((encoding & 0x70) != 0x10)
++                throw new NotSupportedByLink("absolute pointer in __eh_frame");
++            value -= distance;
++            if (width == 8)
++                MemoryMarshal.Write(section[place..], value);
++            else
++                MemoryMarshal.Write(section[place..], checked((int)value));
++        }
++
++        private static ulong Leb(ReadOnlySpan<byte> section, ref int place)
++        {
++            ulong value = 0;
++            for (int shift = 0; ; shift += 7)
++            {
++                byte next = section[place++];
++                value |= (ulong)(next & 0x7f) << shift;
++                if ((next & 0x80) == 0)
++                    return value;
++            }
++        }
++    }
++}
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+index daba67fbdba98a6b1daa4d22d78274b444100538..26848b180144071086a0450a025f12c74380554e 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -10,6 +10,7 @@
+ using System.Linq;
+ using System.Reflection.Metadata;
+ using System.Reflection.PortableExecutable;
++using System.Runtime.InteropServices;
+ using System.Text;
+ using System.Threading;
+ using System.Threading.Tasks;
+@@ -89,7 +90,8 @@ private sealed class Layer
+         private readonly ConcurrentDictionary<string, Input> _inputs = new ConcurrentDictionary<string, Input>(StringComparer.OrdinalIgnoreCase);
+         private readonly string[] _frozenFolders;
+         private readonly List<string> _log = new List<string>();
+-        private string _program, _output, _exports, _tools, _mode;
++        private string _program, _output, _exports, _tools, _mode, _processor;
++        private string[] _arguments;
+         private bool _symbols;
+         private bool _newLayer;
+         private readonly DateTime _started = DateTime.UtcNow;
+@@ -122,7 +124,7 @@ private ObjectsBuild()
+             _frozenFolders = new[]
+             {
+                 Environment.GetEnvironmentVariable("NUGET_PACKAGES"), Path.Combine(home, ".nuget/packages"), Environment.GetEnvironmentVariable("DOTNET_ROOT"),
+-                Path.Combine(home, ".dotnet"), "/usr/share/dotnet", "/usr/lib/dotnet", AppContext.BaseDirectory,
++                Path.Combine(home, ".dotnet"), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet", AppContext.BaseDirectory,
+             }.Where(folder => !string.IsNullOrEmpty(folder)).Select(folder => Path.GetFullPath(folder).TrimEnd('/') + "/").ToArray();
+         }
+ 
+@@ -186,10 +188,16 @@ private string Parse(string[] args)
+             }
+             if (_program == null || _output == null)
+                 return "no input or output";
+-            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+-                return "not supported on this system";
++            string system = Value("--targetos") ?? (OperatingSystem.IsMacOS() ? "osx" : OperatingSystem.IsLinux() ? "linux" : "windows");
++            string architecture = Value("--targetarch") ?? RuntimeInformation.ProcessArchitecture.ToString();
++            system = system.ToLowerInvariant();
++            if ((system, architecture.ToLowerInvariant()) is not (("linux", "x64") or ("osx", "arm64")))
++                return $"{system}-{architecture} is not supported";
++            if (_options.Contains("--instruction-set:native"))
++                _processor = ProcessorFeatures();
++            _arguments = args;
+             _tools = AppContext.BaseDirectory;
+-            string typeLoader = Path.Combine(_tools, "separate/System.Private.TypeLoader.dll");
++            string typeLoader = Path.Combine(_tools, system == "osx" ? "separate/osx-arm64/System.Private.TypeLoader.dll" : "separate/System.Private.TypeLoader.dll");
+             if (!File.Exists(typeLoader))
+                 return typeLoader + " is missing";
+             _references["System.Private.TypeLoader"] = typeLoader;
+@@ -197,6 +205,22 @@ private string Parse(string[] args)
+             return null;
+         }
+ 
++        private string Value(string name) => _options.LastOrDefault(option => option.StartsWith(name + ":", StringComparison.Ordinal)) is { } option ? option[(name.Length + 1)..] : null;
++
++        /// <summary>
++        /// Что умеет этот процессор. Слово native значит на каждой машине своё, а кеш могут перенести или разделить: готовый код годится только там,
++        /// где набор команд тот же. Спрашивает так же, как сам компилятор, см. InstructionSetHelpers.
++        /// </summary>
++        private static unsafe string ProcessorFeatures()
++        {
++            string library = "jitinterface_" + RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
++            nint handle = NativeLibrary.Load(library, typeof(ObjectsBuild).Assembly, DllImportSearchPath.AssemblyDirectory);
++            int features = ((delegate* unmanaged<int>)NativeLibrary.GetExport(handle, "JitGetProcessorFeatures"))();
++            // От модели x64 зависит ещё и предпочтительная ширина векторов.
++            string model = System.Runtime.Intrinsics.X86.X86Base.IsSupported ? $"/{System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Eax & 0x0fff0ff0:x}" : "";
++            return features.ToString("x") + model;
++        }
++
+         private Input Open(string name)
+         {
+             if (!_references.TryGetValue(name, out string path))
+@@ -253,7 +277,7 @@ private int Build(Func<int> build)
+             else
+             {
+                 self.Add(File.ReadAllBytes(Environment.ProcessPath));
+-                foreach (string library in Directory.GetFiles(_tools, "*.so").Order(StringComparer.Ordinal))
++                foreach (string library in Directory.GetFiles(_tools).Where(file => Path.GetExtension(file) is ".so" or ".dylib").Order(StringComparer.Ordinal))
+                     self.Add(File.ReadAllBytes(library));
+             }
+             _compiler = self.Result();
+@@ -384,6 +408,11 @@ private bool BuildLayer(Unit[] units)
+ 
+         private void WriteSymbols()
+         {
++            if (MachFile.Is(_layer.Units[0].Object))
++            {
++                WriteMachSymbols();
++                return;
++            }
+             var files = _layer.Units.Select(unit => new ElfFile(unit.Object)).ToList();
+             var names = new NameTable.Builder(files.Sum(file => file.Symbols.Length) * 5 / 4);
+             foreach (ElfFile file in files)
+@@ -400,6 +429,27 @@ private void WriteSymbols()
+             names.Write(_layer.Symbols);
+         }
+ 
++        private void WriteMachSymbols()
++        {
++            var files = _layer.Units.Select(unit => new MachFile(unit.Object)).ToList();
++            var names = new NameTable.Builder(files.Sum(file => file.Symbols.Length) * 5 / 2);
++            foreach (MachFile file in files)
++            {
++                foreach (ref readonly MachSymbol symbol in file.Symbols)
++                {
++                    if (!symbol.IsExternal || symbol.IsUndefined)
++                        continue;
++                    // Компилятор спрашивает имя как есть, компоновщик — с чертой впереди, с которой Mach-O хранит имена C.
++                    names.Add(file.SymbolName(symbol)[1..], 0);
++                    names.Add(file.SymbolName(symbol), 0);
++                }
++                foreach (string template in File.ReadLines(file.Path + ".templates"))
++                    names.Add(Encoding.UTF8.GetBytes(template), 0);
++                file.Dispose();
++            }
++            names.Write(_layer.Symbols);
++        }
++
+         private Hash128 UnitKey(Unit unit) => Key($"{unit.Name}/{unit.Count}/{(unit.Input.Frozen ? default : _layer.Id)}", Options(unit));
+ 
+         private Hash128 Key(string name, IEnumerable<string> options)
+@@ -407,6 +457,8 @@ private Hash128 Key(string name, IEnumerable<string> options)
+             var hasher = new Hasher();
+             hasher.Add(_compiler);
+             hasher.Add(name);
++            if (_processor != null)
++                hasher.Add(_processor);
+             foreach (string option in options)
+                 AddOption(ref hasher, option);
+             return hasher.Result();
+@@ -646,12 +698,23 @@ private bool FinishGenericVirtualMethods(Unit unit, Unit[] known, Unit[] added,
+         private void WriteOutput(Unit[] own, Unit start)
+         {
+             // Сценарий компоновщика: и mold, и lld принимают его вместо объектного файла.
+-            WriteText(_output, Files(own) + $"{ObjectsLink.LayerMark}{_layer.Id} */\n" + Files(_layer.Units));
++            WriteText(_output, Files(own) + $"{ObjectsLink.LayerMark}{_layer.Id} */\n" + Files(_layer.Units) + Whole(own[0]));
+             static string Files(Unit[] units) => "INPUT(\n" + string.Join('\n', units.Select(unit => $"\"{unit.Object}\"")) + "\n)\n";
+             if (_exports != null)
+                 WriteText(_exports, File.ReadAllText(Path.Combine(Path.GetDirectoryName(start.Object), "exports")));
+         }
+ 
++        /// <summary>Для Mach-O — ещё и параметры обычной сборки: если драйвер откажется связывать, программа соберётся целиком.</summary>
++        private string Whole(Unit unit)
++        {
++            if (!MachFile.Is(unit.Object))
++                return "";
++            string path = _output + ".whole.rsp";
++            WriteText(path, string.Join('\n', _arguments.SelectMany(arg => arg.StartsWith('@') ? File.ReadLines(arg[1..]) : [arg])
++                .Where(arg => arg != "--separateobjects" && !arg.StartsWith("-o:", StringComparison.Ordinal) && !arg.StartsWith("--out:", StringComparison.Ordinal))) + "\n");
++            return $"{MachLink.WholeMark}{Path.GetFullPath(path)} */\n";
++        }
++
+         private static void WriteText(string file, string text)
+         {
+             Directory.CreateDirectory(Path.GetDirectoryName(file));
+diff --git a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsLink.cs b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsLink.cs
+index e16ab3d924077d39e6874b306ae4ca10b30ad50a..49b28f9ccdbc941629416021faa43f456f1a2281 100644
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsLink.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsLink.cs
+@@ -49,6 +49,8 @@ private sealed class NotSupported(string message) : Exception(message);
+ 
+         public static int Run(string[] args)
+         {
++            if (MachLink.Accepts(args))
++                return MachLink.Run(args);
+             var self = new ObjectsLink();
+             int code = self.Link(args);
+             ObjectsBuild.WriteLog(self._log, self._time, "link");
+@@ -81,14 +83,8 @@ private int Link(string[] args)
+         private bool ReadScript(string[] args)
+         {
+             _script = args.Length > 0 && args[0].EndsWith(".o", StringComparison.Ordinal) ? args[0] : null;
+-            if (_script == null || !File.Exists(_script) || !args.Contains("-o"))
++            if (_script == null || !File.Exists(_script) || !args.Contains("-o") || !IsScript(_script))
+                 return false;
+-            using (FileStream file = File.OpenRead(_script))
+-            {
+-                Span<byte> start = stackalloc byte[6];
+-                if (file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) < start.Length || !start.SequenceEqual("INPUT("u8))
+-                    return false;
+-            }
+             foreach (string line in File.ReadLines(_script))
+             {
+                 if (line.StartsWith(LayerMark, StringComparison.Ordinal))
+@@ -99,9 +95,18 @@ private bool ReadScript(string[] args)
+             return _layer != null;
+         }
+ 
+-        private static int Clang(IEnumerable<string> args)
++        public static bool IsScript(string path)
++        {
++            using FileStream file = File.OpenRead(path);
++            Span<byte> start = stackalloc byte[6];
++            return file.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && start.SequenceEqual("INPUT("u8);
++        }
++
++        public static string[] LinkerOverride => Environment.GetEnvironmentVariable("ILC_OBJECTS_LINKER") is { Length: > 0 } linker ? [linker] : [];
++
++        public static int Clang(IEnumerable<string> args)
+         {
+-            var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("ILC_OBJECTS_LINKER") is { Length: > 0 } linker ? linker : "clang");
++            var info = new ProcessStartInfo(LinkerOverride.FirstOrDefault() ?? "clang");
+             foreach (string arg in args)
+                 info.ArgumentList.Add(arg);
+             using Process process = Process.Start(info);

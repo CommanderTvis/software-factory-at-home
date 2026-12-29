@@ -1,0 +1,12 @@
+Breaks: a pointer is not in the chain of its page
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
+@@ -256,7 +256,7 @@
+                 var found = new Dictionary<(int, int), List<long>>();
+                 int segment = -1, page = -1;
+                 List<long> current = null;
+-                foreach (long place in places)
++                foreach (long place in places.Skip(1)) // Намеренная ошибка: первый указатель.
+                 {
+                     if (segment < 0 || place < _segments[segment].Offset || place >= _segments[segment].Offset + _segments[segment].Size)
+                         (segment, page) = (SegmentOf(place), -1);

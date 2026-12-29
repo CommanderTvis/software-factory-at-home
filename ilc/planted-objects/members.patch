@@ -1,0 +1,14 @@
+Dependency: list of members of a type
+Edit: public method found by reflection
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -168,8 +168,7 @@ public static string Difference(ModuleReads reads, AssemblyIndex before, Assembl
+                 return "field " + field;
+             if (Compare(reads.Bodies, before.MethodNames, before.MethodBodies, after.Methods, after.MethodBodies) is { } body)
+                 return "body of method " + body;
+-            if (Compare(reads.Members, before.TypeNames, before.TypeMembers, after.Types, after.TypeMembers) is { } members)
+-                return "members of type " + members;
++            // Намеренная ошибка: список методов не сравнивается.
+             foreach (Hash128 name in reads.Missed)
+             {
+                 if (before.Names.GetValueOrDefault(name) != after.Names.GetValueOrDefault(name))

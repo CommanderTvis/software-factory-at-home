@@ -1,0 +1,30 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T19:51Z",
+      "command": "mise run ilc:mac-cross -- --subject multi --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+        "cores": 4,
+        "memory_gb": 15.6,
+        "system": "Linux 6.18.65 X64"
+      },
+      "code": {
+        "ilc/build": "2bb7e30d28c1b43d8dc841476510f5133e06d9f0",
+        "ilc/lib": "ab35d18c867b1ed3f1c96f75befb41347745e436",
+        "ilc/patches": "df0c20a2d3293340b46a93996665294e23089da5",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/objects": "a4df26b21d5cf432aba4a01e21ed312c8ffa12fe",
+        "ilc/mac": "40d45b29aa021c5b9f15b82029559b27dafe3a2d",
+        "ilc/mac-cross.cs": "650475bbbdf7ebe584511bab586578212dff4034",
+        "ilc/planted-mac": "87ee3db321ec36212449588dc3d0869438566106"
+      },
+      "sources": {},
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "mac-cross-multi.tsv": "9924e65f768479721e8a8f18cb7de59876344b298f70dadce5fb0ec034b663e9"
+  }
+}

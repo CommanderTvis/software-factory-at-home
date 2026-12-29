@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Shapes/Shapes.csproj" />
+    <RuntimeHostConfigurationOption Include="Lab.Option" Value="plain" />
+  </ItemGroup>
+
+</Project>

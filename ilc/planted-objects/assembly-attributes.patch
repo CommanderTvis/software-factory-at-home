@@ -1,0 +1,13 @@
+Dependency: attributes of an assembly
+Edit: attribute of an assembly
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -142,7 +142,7 @@
+         /// <summary>Чем новая сборка отличается для этого объектного файла от старой. Ничем — возвращает null.</summary>
+         public static string Difference(ModuleReads reads, AssemblyIndex before, AssemblyIndex after)
+         {
+-            if (before.Module != after.Module)
++            if (before.Module != after.Module && after == null) // Намеренная ошибка: атрибуты сборки не важны.
+                 return "assembly attributes";
+             // Номера строк задают порядок в объектном файле, поэтому порядок прочитанного обязан сохраниться.
+             if (Compare(reads.Types, before.TypeNames, before.TypeShapes, after.Types, after.TypeShapes) is { } type)

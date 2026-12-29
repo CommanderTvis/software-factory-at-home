@@ -1,0 +1,14 @@
+Dependency: options of the runtime
+Edit: runtime option
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -365,8 +365,7 @@ private bool BuildLayer(Unit[] units)
+                 hasher.Add(unit.Key);
+                 hasher.Add(unit.Input.Content);
+             }
+-            foreach (string option in _programOptions)
+-                AddOption(ref hasher, option);
++            // Намеренная ошибка: параметры среды не важны.
+             Hash128 id = hasher.Result();
+             var last = new Unit { Name = "generic-virtual-methods" };
+             if (!FinishGenericVirtualMethods(last, [], units, [.. _options, .. _programOptions, "--programoptions"], default))

@@ -1,0 +1,12 @@
+Breaks: a page that changed keeps its old hash
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/MachImage.cs
+@@ -71,6 +71,8 @@
+                 if (all || _changed.AsSpan(first, last - first + 1).Contains(true))
+                     pages.Add(page);
+             }
++            if (!all)
++                pages.RemoveAt(pages.Count - 1); // Намеренная ошибка: последняя изменённая страница.
+             Parallel.For(0, (pages.Count + 63) / 64, group =>
+             {
+                 for (int i = group * 64; i < Math.Min(pages.Count, (group + 1) * 64); i++)

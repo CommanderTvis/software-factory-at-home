@@ -1,0 +1,14 @@
+Dependency: bases, interfaces and virtual methods of a type
+Edit: virtual method added to a base class
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -158,8 +158,7 @@ public static string Difference(ModuleReads reads, AssemblyIndex before, Assembl
+             if (before.Module != after.Module)
+                 return "assembly attributes";
+             // Номера строк задают порядок в объектном файле, поэтому порядок прочитанного обязан сохраниться.
+-            if (Compare(reads.Types, before.TypeNames, before.TypeShapes, after.Types, after.TypeShapes) is { } type)
+-                return "type " + type;
++            // Намеренная ошибка: вид типа не сравнивается.
+             if (Compare(reads.Layouts, before.TypeNames, before.TypeFields, after.Types, after.TypeFields) is { } layout)
+                 return "fields of type " + layout;
+             if (Compare(reads.Methods, before.MethodNames, before.MethodSignatures, after.Methods, after.MethodSignatures) is { } method)

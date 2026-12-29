@@ -1,0 +1,13 @@
+Dependency: order of declarations
+Edit: types change places
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/UnitReads.cs
+@@ -172,7 +172,7 @@
+                     return $"#{row} removed";
+                 if (contents[row] != newContents[newRow])
+                     return $"#{row} changed";
+-                if (newRow <= last)
++                if (newRow <= last && last < 0) // Намеренная ошибка: порядок не важен.
+                     return $"#{row} moved";
+                 last = newRow;
+             }

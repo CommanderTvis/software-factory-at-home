@@ -1,0 +1,485 @@
+subject	run	build	ilc_ms	link_ms	phase	phase_ms	program_mb	signed_pages
+hello	1	package			System.Security.Cryptography 922 KB	11806		
+hello	1	package			System.Data.Common 985 KB	12450		
+hello	1	package			System.Text.Encoding.CodePages 724 KB	3917		
+hello	1	package			System.Private.DataContractSerialization 827 KB	15860		
+hello	1	package			System.Private.Xml 2793 KB	33626		
+hello	1	package			System.Net.Http 588 KB	12655		
+hello	1	package			System.Text.Json 719 KB	28982		
+hello	1	package			System.Linq.AsyncEnumerable 502 KB	10171		
+hello	1	package			Microsoft.VisualBasic.Core 418 KB	7290		
+hello	1	package			System.Reflection.Metadata 492 KB	13232		
+hello	1	package			System.ComponentModel.TypeConverter 310 KB	6759		
+hello	1	package			System.Linq.Expressions 562 KB	33460		
+hello	1	package			System.Net.Security 306 KB	5331		
+hello	1	package			System.Private.CoreLib 6030 KB	70718		
+hello	1	package			System.Text.RegularExpressions 384 KB	13073		
+hello	1	package			Microsoft.CSharp 303 KB	8247		
+hello	1	package			System.Net.Sockets 226 KB	5149		
+hello	1	package			System.Linq 208 KB	5511		
+hello	1	package			System.Collections.Immutable 246 KB	7788		
+hello	1	package			System.Private.TypeLoader 202 KB	4324		
+hello	1	package			System.IO.Compression 191 KB	5250		
+hello	1	package			System.Diagnostics.DiagnosticSource 203 KB	6964		
+hello	1	package			System.Runtime.Numerics 186 KB	4428		
+hello	1	package			System.Transactions.Local 170 KB	3222		
+hello	1	package			System.Net.Mail 175 KB	5968		
+hello	1	package			System.Threading.Tasks.Dataflow 181 KB	6510		
+hello	1	package			System.Net.Quic 156 KB	4843		
+hello	1	package			System.Net.Requests 151 KB	4135		
+hello	1	package			System.Private.Xml.Linq 131 KB	3544		
+hello	1	package			System.Diagnostics.Process 151 KB	4846		
+hello	1	package			System.Net.HttpListener 126 KB	5029		
+hello	1	package			System.Reflection.Emit 131 KB	7281		
+hello	1	package			System.Collections 110 KB	3364		
+hello	1	package			System.Formats.Tar 112 KB	6029		
+hello	1	package			System.Net.Primitives 108 KB	3847		
+hello	1	package			Microsoft.Extensions.Options 105 KB	3597		
+hello	1	package			System.ComponentModel.Annotations 106 KB	5446		
+hello	1	package			System.Formats.Asn1 104 KB	3898		
+hello	1	package			netstandard 98 KB	599		
+hello	1	package			System.Private.Uri 100 KB	2712		
+hello	1	package			System.Net.NameResolution 101 KB	4440		
+hello	1	package			System.Net.WebSockets 96 KB	3029		
+hello	1	package			System.Console 95 KB	3664		
+hello	1	package			System.IO.Pipelines 81 KB	3174		
+hello	1	package			System.Private.Reflection.Execution 79 KB	2448		
+hello	1	package			System.Net.WebClient 68 KB	2911		
+hello	1	package			System.Linq.Queryable 79 KB	5141		
+hello	1	package			System.Net.NetworkInformation 77 KB	3663		
+hello	1	package			Microsoft.Extensions.DependencyInjection.Abstractions 66 KB	2361		
+hello	1	package			System.Text.Encodings.Web 64 KB	2108		
+hello	1	package			Microsoft.Extensions.Logging.Abstractions 65 KB	3083		
+hello	1	package			System.IO.Pipes 64 KB	2956		
+hello	1	package			System.Threading.Channels 64 KB	3363		
+hello	1	package			System.Drawing.Primitives 63 KB	2751		
+hello	1	package			System.Runtime.Serialization.Formatters 64 KB	3087		
+hello	1	package			System.Runtime.InteropServices 62 KB	2633		
+hello	1	package			mscorlib 58 KB	548		
+hello	1	package			System.Collections.Concurrent 62 KB	2338		
+hello	1	package			System.IO.FileSystem.Watcher 58 KB	2042		
+hello	1	package			System.Threading.Tasks.Parallel 57 KB	1624		
+hello	1	package			System.Diagnostics.TraceSource 57 KB	2836		
+hello	1	package			System.Memory 57 KB	2974		
+hello	1	package			System.Security.AccessControl 56 KB	1722		
+hello	1	package			System 49 KB	592		
+hello	1	package			System.Security.Claims 53 KB	2615		
+hello	1	package			System.IO.Compression.ZipFile 49 KB	2490		
+hello	1	package			System.Net.Http.Json 54 KB	3761		
+hello	1	package			System.Net.WebSockets.Client 48 KB	2794		
+hello	1	package			System.Collections.NonGeneric 46 KB	1522		
+hello	1	package			System.IO.MemoryMappedFiles 47 KB	2122		
+hello	1	package			System.Collections.Specialized 46 KB	2109		
+hello	1	package			System.IO.FileSystem.DriveInfo 47 KB	4111		
+hello	1	package			System.Runtime 44 KB	704		
+hello	1	package			System.Net.Ping 45 KB	2544		
+hello	1	package			Microsoft.Extensions.Primitives 44 KB	2184		
+hello	1	package			System.Threading 43 KB	1395		
+hello	1	package			System.IO.IsolatedStorage 42 KB	2057		
+hello	1	package			System.Private.StackTraceMetadata 41 KB	1687		
+hello	1	package			System.ComponentModel.Primitives 41 KB	1074		
+hello	1	package			Microsoft.Extensions.Caching.Abstractions 42 KB	2450		
+hello	1	package			System.Net.ServerSentEvents 40 KB	2347		
+hello	1	package			System.ObjectModel 40 KB	2345		
+hello	1	package			System.IO.Compression.Brotli 37 KB	2058		
+hello	1	package			System.Reflection.DispatchProxy 37 KB	2553		
+hello	1	package			Microsoft.Win32.Registry 32 KB	547		
+hello	1	package			System.Security.Principal.Windows 36 KB	1606		
+hello	1	package			System.Threading.AccessControl 32 KB	904		
+hello	1	package			System.Runtime.InteropServices.JavaScript 37 KB	2061		
+hello	1	package			System.Net.WebHeaderCollection 32 KB	1795		
+hello	1	package			System.IO.FileSystem.AccessControl 31 KB	669		
+hello	1	package			Microsoft.Extensions.Hosting.Abstractions 31 KB	2357		
+hello	1	package			System.Diagnostics.FileVersionInfo 28 KB	1742		
+hello	1	package			System.Diagnostics.TextWriterTraceListener 30 KB	2224		
+hello	1	package			System.Web.HttpUtility 29 KB	2132		
+hello	1	package			System.ComponentModel.EventBasedAsync 25 KB	547		
+hello	1	package			Microsoft.Extensions.Diagnostics.Abstractions 27 KB	2054		
+hello	1	package			System.Data 24 KB	473		
+hello	1	package			Microsoft.Extensions.Configuration.Abstractions 26 KB	2597		
+hello	1	package			System.Resources.Writer 26 KB	2974		
+hello	1	package			System.Reflection.TypeExtensions 23 KB	613		
+hello	1	package			System.Diagnostics.StackTrace 25 KB	2613		
+hello	1	package			System.Core 22 KB	588		
+hello	1	package			System.IO.Pipes.AccessControl 22 KB	625		
+hello	1	package			System.Xml 22 KB	496		
+hello	1	package			System.Runtime.Serialization.Primitives 22 KB	1004		
+hello	1	package			System.Net.WebProxy 23 KB	1735		
+hello	1	package			System.Xml.ReaderWriter 21 KB	586		
+hello	1	package			System.Drawing 19 KB	481		
+hello	1	package			Microsoft.Extensions.FileProviders.Abstractions 21 KB	1367		
+hello	1	package			System.Configuration 18 KB	520		
+hello	1	package			System.Runtime.Intrinsics 18 KB	515		
+hello	1	package			System.Security 17 KB	417		
+hello	1	package			System.Runtime.Extensions 17 KB	405		
+hello	1	package			System.Xml.XmlSerializer 17 KB	409		
+hello	1	package			Microsoft.VisualBasic 16 KB	352		
+hello	1	package			System.Net 16 KB	361		
+hello	1	package			System.Security.Cryptography.Algorithms 16 KB	415		
+hello	1	package			System.Runtime.CompilerServices.VisualC 16 KB	432		
+hello	1	package			System.Runtime.Serialization 16 KB	325		
+hello	1	package			System.ServiceModel.Web 16 KB	317		
+hello	1	package			System.Transactions 16 KB	387		
+hello	1	package			System.ComponentModel.DataAnnotations 16 KB	465		
+hello	1	package			System.Security.Cryptography.X509Certificates 16 KB	378		
+hello	1	package			System.Runtime.Serialization.Xml 16 KB	469		
+hello	1	package			System.Threading.Tasks 16 KB	349		
+hello	1	package			System.Diagnostics.Contracts 15 KB	392		
+hello	1	package			System.Security.Cryptography.Cng 15 KB	426		
+hello	1	package			System.ComponentModel 15 KB	439		
+hello	1	package			System.Diagnostics.Tracing 15 KB	339		
+hello	1	package			System.Dynamic.Runtime 15 KB	339		
+hello	1	package			System.Reflection 15 KB	380		
+hello	1	package			System.Numerics.Vectors 15 KB	386		
+hello	1	package			System.Security.Cryptography.Csp 15 KB	331		
+hello	1	package			System.Xml.Serialization 15 KB	348		
+hello	1	package			Microsoft.Win32.Primitives 15 KB	356		
+hello	1	package			WindowsBase 15 KB	378		
+hello	1	package			System.Diagnostics.Debug 15 KB	298		
+hello	1	package			System.Globalization 15 KB	323		
+hello	1	package			System.Reflection.Emit.Lightweight 15 KB	327		
+hello	1	package			System.Security.Cryptography.Primitives 15 KB	379		
+hello	1	package			System.Runtime.Loader 15 KB	412		
+hello	1	package			System.Threading.Thread 15 KB	305		
+hello	1	package			System.Threading.ThreadPool 15 KB	329		
+hello	1	package			System.Xml.Linq 15 KB	423		
+hello	1	package			System.Data.DataSetExtensions 15 KB	420		
+hello	1	package			System.Globalization.Calendars 15 KB	356		
+hello	1	package			System.IO 15 KB	356		
+hello	1	package			System.IO.FileSystem 15 KB	379		
+hello	1	package			System.IO.UnmanagedMemoryStream 15 KB	401		
+hello	1	package			System.Reflection.Emit.ILGeneration 15 KB	370		
+hello	1	package			System.Reflection.Primitives 15 KB	341		
+hello	1	package			System.Resources.ResourceManager 15 KB	354		
+hello	1	package			System.Runtime.Serialization.Json 15 KB	506		
+hello	1	package			System.Security.Cryptography.Encoding 15 KB	429		
+hello	1	package			System.Runtime.Handles 15 KB	527		
+hello	1	package			System.Security.Cryptography.OpenSsl 15 KB	361		
+hello	1	package			System.Security.SecureString 15 KB	427		
+hello	1	package			System.ServiceProcess 15 KB	418		
+hello	1	package			System.Text.Encoding 15 KB	431		
+hello	1	package			System.Text.Encoding.Extensions 15 KB	346		
+hello	1	package			System.Windows 15 KB	364		
+hello	1	package			System.Threading.Overlapped 15 KB	468		
+hello	1	package			System.ValueTuple 15 KB	472		
+hello	1	package			System.Threading.Tasks.Extensions 15 KB	488		
+hello	1	package			System.Xml.XPath 15 KB	498		
+hello	1	package			System.Xml.XmlDocument 15 KB	475		
+hello	1	package			System.Xml.XPath.XDocument 15 KB	479		
+hello	1	package			System.Xml.XDocument 15 KB	510		
+hello	1	package			System.AppContext 14 KB	526		
+hello	1	package			System.Numerics 14 KB	520		
+hello	1	package			System.IO.FileSystem.Primitives 14 KB	531		
+hello	1	package			System.Globalization.Extensions 14 KB	544		
+hello	1	package			System.Web 14 KB	465		
+hello	1	package			System.Buffers 14 KB	465		
+hello	1	package			System.Diagnostics.Tools 14 KB	503		
+hello	1	package			System.IO.Compression.FileSystem 14 KB	494		
+hello	1	package			System.Reflection.Extensions 14 KB	479		
+hello	1	package			System.Net.ServicePoint 14 KB	489		
+hello	1	package			System.Runtime.CompilerServices.Unsafe 14 KB	472		
+hello	1	package			System.Resources.Reader 14 KB	479		
+hello	1	package			System.Runtime.InteropServices.RuntimeInformation 14 KB	359		
+hello	1	package			System.Threading.Timer 14 KB	365		
+hello	1	package			System.Security.Principal 14 KB	408		
+hello	1	first	153885	6297			126	
+hello	1	edit	527	506	link total	69	126	31
+hello	1	edit	527	506	link: inputs	91	126	31
+hello	1	edit	527	506	link: packages	22	126	31
+hello	1	edit	527	506	link: layer	5	126	31
+hello	1	edit	527	506	link: own	366	126	31
+hello	1	edit	527	506	link: generic virtual methods	6	126	31
+hello	1	edit	527	506	compile total	494	126	31
+hello	1	edit	527	506	link: read	1	126	31
+hello	1	edit	527	506	link: base	10	126	31
+hello	1	edit	527	506	link: placed	2	126	31
+hello	1	edit	527	506	link: signed	5	126	31
+hello	1	edit	527	506	link: written	461	126	31
+hello	1	edit	527	506	link total	479	126	31
+hello	1	new base	169	5087	link total	81	126	31
+hello	1	new base	169	5087	link: inputs	108	126	31
+hello	1	new base	169	5087	link: packages	16	126	31
+hello	1	new base	169	5087	link: layer	5	126	31
+hello	1	new base	169	5087	link: own	0	126	31
+hello	1	new base	169	5087	link: generic virtual methods	4	126	31
+hello	1	new base	169	5087	compile total	136	126	31
+hello	1	new base	169	5087	link: read	1	126	31
+hello	1	new base	169	5087	link: packages placed	712	126	31
+hello	1	new base	169	5087	link: libraries linked	952	126	31
+hello	1	new base	169	5087	link: packages written	1883	126	31
+hello	1	new base	169	5087	link: base built	1383	126	31
+hello	1	new base	169	5087	link: base	0	126	31
+hello	1	new base	169	5087	link: placed	2	126	31
+hello	1	new base	169	5087	link: signed	1	126	31
+hello	1	new base	169	5087	link: written	87	126	31
+hello	1	new base	169	5087	link total	5022	126	31
+hello	2	edit	447	444	link total	71	126	31
+hello	2	edit	447	444	link: inputs	82	126	31
+hello	2	edit	447	444	link: packages	18	126	31
+hello	2	edit	447	444	link: layer	5	126	31
+hello	2	edit	447	444	link: own	309	126	31
+hello	2	edit	447	444	link: generic virtual methods	4	126	31
+hello	2	edit	447	444	compile total	421	126	31
+hello	2	edit	447	444	link: read	1	126	31
+hello	2	edit	447	444	link: base	9	126	31
+hello	2	edit	447	444	link: placed	2	126	31
+hello	2	edit	447	444	link: signed	5	126	31
+hello	2	edit	447	444	link: written	402	126	31
+hello	2	edit	447	444	link total	419	126	31
+hello	2	new base	138	5649	link total	71	126	31
+hello	2	new base	138	5649	link: inputs	85	126	31
+hello	2	new base	138	5649	link: packages	17	126	31
+hello	2	new base	138	5649	link: layer	6	126	31
+hello	2	new base	138	5649	link: own	0	126	31
+hello	2	new base	138	5649	link: generic virtual methods	5	126	31
+hello	2	new base	138	5649	compile total	115	126	31
+hello	2	new base	138	5649	link: read	1	126	31
+hello	2	new base	138	5649	link: packages placed	737	126	31
+hello	2	new base	138	5649	link: libraries linked	1045	126	31
+hello	2	new base	138	5649	link: packages written	1888	126	31
+hello	2	new base	138	5649	link: base built	1740	126	31
+hello	2	new base	138	5649	link: base	0	126	31
+hello	2	new base	138	5649	link: placed	3	126	31
+hello	2	new base	138	5649	link: signed	1	126	31
+hello	2	new base	138	5649	link: written	175	126	31
+hello	2	new base	138	5649	link total	5591	126	31
+hello	3	edit	453	425	link total	80	126	31
+hello	3	edit	453	425	link: inputs	82	126	31
+hello	3	edit	453	425	link: packages	16	126	31
+hello	3	edit	453	425	link: layer	5	126	31
+hello	3	edit	453	425	link: own	320	126	31
+hello	3	edit	453	425	link: generic virtual methods	5	126	31
+hello	3	edit	453	425	compile total	430	126	31
+hello	3	edit	453	425	link: read	1	126	31
+hello	3	edit	453	425	link: base	9	126	31
+hello	3	edit	453	425	link: placed	2	126	31
+hello	3	edit	453	425	link: signed	5	126	31
+hello	3	edit	453	425	link: written	386	126	31
+hello	3	edit	453	425	link total	403	126	31
+hello	3	new base	131	5572	link total	71	126	31
+hello	3	new base	131	5572	link: inputs	81	126	31
+hello	3	new base	131	5572	link: packages	15	126	31
+hello	3	new base	131	5572	link: layer	4	126	31
+hello	3	new base	131	5572	link: own	1	126	31
+hello	3	new base	131	5572	link: generic virtual methods	4	126	31
+hello	3	new base	131	5572	compile total	107	126	31
+hello	3	new base	131	5572	link: read	1	126	31
+hello	3	new base	131	5572	link: packages placed	752	126	31
+hello	3	new base	131	5572	link: libraries linked	981	126	31
+hello	3	new base	131	5572	link: packages written	1789	126	31
+hello	3	new base	131	5572	link: base built	1914	126	31
+hello	3	new base	131	5572	link: base	0	126	31
+hello	3	new base	131	5572	link: placed	1	126	31
+hello	3	new base	131	5572	link: signed	2	126	31
+hello	3	new base	131	5572	link: written	62	126	31
+hello	3	new base	131	5572	link total	5502	126	31
+hello	4	edit	456	504	link total	73	126	31
+hello	4	edit	456	504	link: inputs	93	126	31
+hello	4	edit	456	504	link: packages	15	126	31
+hello	4	edit	456	504	link: layer	5	126	31
+hello	4	edit	456	504	link: own	311	126	31
+hello	4	edit	456	504	link: generic virtual methods	5	126	31
+hello	4	edit	456	504	compile total	431	126	31
+hello	4	edit	456	504	link: read	1	126	31
+hello	4	edit	456	504	link: base	11	126	31
+hello	4	edit	456	504	link: placed	2	126	31
+hello	4	edit	456	504	link: signed	6	126	31
+hello	4	edit	456	504	link: written	459	126	31
+hello	4	edit	456	504	link total	479	126	31
+hello	4	new base	161	5661	link total	81	126	31
+hello	4	new base	161	5661	link: inputs	91	126	31
+hello	4	new base	161	5661	link: packages	19	126	31
+hello	4	new base	161	5661	link: layer	6	126	31
+hello	4	new base	161	5661	link: own	0	126	31
+hello	4	new base	161	5661	link: generic virtual methods	7	126	31
+hello	4	new base	161	5661	compile total	125	126	31
+hello	4	new base	161	5661	link: read	1	126	31
+hello	4	new base	161	5661	link: packages placed	796	126	31
+hello	4	new base	161	5661	link: libraries linked	1061	126	31
+hello	4	new base	161	5661	link: packages written	1798	126	31
+hello	4	new base	161	5661	link: base built	1821	126	31
+hello	4	new base	161	5661	link: base	0	126	31
+hello	4	new base	161	5661	link: placed	3	126	31
+hello	4	new base	161	5661	link: signed	1	126	31
+hello	4	new base	161	5661	link: written	83	126	31
+hello	4	new base	161	5661	link total	5564	126	31
+hello	5	edit	506	464	link total	70	126	31
+hello	5	edit	506	464	link: inputs	90	126	31
+hello	5	edit	506	464	link: packages	17	126	31
+hello	5	edit	506	464	link: layer	4	126	31
+hello	5	edit	506	464	link: own	361	126	31
+hello	5	edit	506	464	link: generic virtual methods	5	126	31
+hello	5	edit	506	464	compile total	478	126	31
+hello	5	edit	506	464	link: read	1	126	31
+hello	5	edit	506	464	link: base	10	126	31
+hello	5	edit	506	464	link: placed	3	126	31
+hello	5	edit	506	464	link: signed	5	126	31
+hello	5	edit	506	464	link: written	420	126	31
+hello	5	edit	506	464	link total	440	126	31
+hello	5	new base	145	5803	link total	86	126	31
+hello	5	new base	145	5803	link: inputs	86	126	31
+hello	5	new base	145	5803	link: packages	21	126	31
+hello	5	new base	145	5803	link: layer	5	126	31
+hello	5	new base	145	5803	link: own	0	126	31
+hello	5	new base	145	5803	link: generic virtual methods	5	126	31
+hello	5	new base	145	5803	compile total	119	126	31
+hello	5	new base	145	5803	link: read	1	126	31
+hello	5	new base	145	5803	link: packages placed	801	126	31
+hello	5	new base	145	5803	link: libraries linked	1178	126	31
+hello	5	new base	145	5803	link: packages written	1901	126	31
+hello	5	new base	145	5803	link: base built	1779	126	31
+hello	5	new base	145	5803	link: base	0	126	31
+hello	5	new base	145	5803	link: placed	2	126	31
+hello	5	new base	145	5803	link: signed	1	126	31
+hello	5	new base	145	5803	link: written	59	126	31
+hello	5	new base	145	5803	link total	5723	126	31
+api	1	edit	1478	1183	link total	71	231	110
+api	1	edit	1478	1183	link: inputs	111	231	110
+api	1	edit	1478	1183	link: packages	37	231	110
+api	1	edit	1478	1183	link: layer	13	231	110
+api	1	edit	1478	1183	link: own	1277	231	110
+api	1	edit	1478	1183	link: generic virtual methods	10	231	110
+api	1	edit	1478	1183	compile total	1451	231	110
+api	1	edit	1478	1183	link: read	4	231	110
+api	1	edit	1478	1183	link: base	21	231	110
+api	1	edit	1478	1183	link: placed	16	231	110
+api	1	edit	1478	1183	link: signed	6	231	110
+api	1	edit	1478	1183	link: written	1111	231	110
+api	1	edit	1478	1183	link total	1159	231	110
+api	1	new base	184	10058	link total	71	231	110
+api	1	new base	184	10058	link: inputs	109	231	110
+api	1	new base	184	10058	link: packages	26	231	110
+api	1	new base	184	10058	link: layer	9	231	110
+api	1	new base	184	10058	link: own	0	231	110
+api	1	new base	184	10058	link: generic virtual methods	10	231	110
+api	1	new base	184	10058	compile total	157	231	110
+api	1	new base	184	10058	link: read	1	231	110
+api	1	new base	184	10058	link: packages placed	1797	231	110
+api	1	new base	184	10058	link: libraries linked	1586	231	110
+api	1	new base	184	10058	link: packages written	2900	231	110
+api	1	new base	184	10058	link: base built	3330	231	110
+api	1	new base	184	10058	link: base	0	231	110
+api	1	new base	184	10058	link: placed	13	231	110
+api	1	new base	184	10058	link: signed	4	231	110
+api	1	new base	184	10058	link: written	312	231	110
+api	1	new base	184	10058	link total	9945	231	110
+api	2	edit	1565	1369	link total	69	231	110
+api	2	edit	1565	1369	link: inputs	135	231	110
+api	2	edit	1565	1369	link: packages	32	231	110
+api	2	edit	1565	1369	link: layer	10	231	110
+api	2	edit	1565	1369	link: own	1342	231	110
+api	2	edit	1565	1369	link: generic virtual methods	10	231	110
+api	2	edit	1565	1369	compile total	1532	231	110
+api	2	edit	1565	1369	link: read	4	231	110
+api	2	edit	1565	1369	link: base	20	231	110
+api	2	edit	1565	1369	link: placed	10	231	110
+api	2	edit	1565	1369	link: signed	6	231	110
+api	2	edit	1565	1369	link: written	1306	231	110
+api	2	edit	1565	1369	link total	1347	231	110
+api	2	new base	202	10384	link total	71	231	110
+api	2	new base	202	10384	link: inputs	110	231	110
+api	2	new base	202	10384	link: packages	37	231	110
+api	2	new base	202	10384	link: layer	11	231	110
+api	2	new base	202	10384	link: own	1	231	110
+api	2	new base	202	10384	link: generic virtual methods	10	231	110
+api	2	new base	202	10384	compile total	172	231	110
+api	2	new base	202	10384	link: read	1	231	110
+api	2	new base	202	10384	link: packages placed	1772	231	110
+api	2	new base	202	10384	link: libraries linked	1938	231	110
+api	2	new base	202	10384	link: packages written	3162	231	110
+api	2	new base	202	10384	link: base built	3028	231	110
+api	2	new base	202	10384	link: base	0	231	110
+api	2	new base	202	10384	link: placed	8	231	110
+api	2	new base	202	10384	link: signed	2	231	110
+api	2	new base	202	10384	link: written	376	231	110
+api	2	new base	202	10384	link total	10288	231	110
+api	3	edit	1576	671	link total	79	231	110
+api	3	edit	1576	671	link: inputs	117	231	110
+api	3	edit	1576	671	link: packages	39	231	110
+api	3	edit	1576	671	link: layer	28	231	110
+api	3	edit	1576	671	link: own	1349	231	110
+api	3	edit	1576	671	link: generic virtual methods	10	231	110
+api	3	edit	1576	671	compile total	1546	231	110
+api	3	edit	1576	671	link: read	4	231	110
+api	3	edit	1576	671	link: base	19	231	110
+api	3	edit	1576	671	link: placed	10	231	110
+api	3	edit	1576	671	link: signed	6	231	110
+api	3	edit	1576	671	link: written	608	231	110
+api	3	edit	1576	671	link total	647	231	110
+api	3	new base	188	10866	link total	68	231	110
+api	3	new base	188	10866	link: inputs	110	231	110
+api	3	new base	188	10866	link: packages	25	231	110
+api	3	new base	188	10866	link: layer	9	231	110
+api	3	new base	188	10866	link: own	1	231	110
+api	3	new base	188	10866	link: generic virtual methods	10	231	110
+api	3	new base	188	10866	compile total	159	231	110
+api	3	new base	188	10866	link: read	1	231	110
+api	3	new base	188	10866	link: packages placed	1842	231	110
+api	3	new base	188	10866	link: libraries linked	1889	231	110
+api	3	new base	188	10866	link: packages written	3185	231	110
+api	3	new base	188	10866	link: base built	3593	231	110
+api	3	new base	188	10866	link: base	0	231	110
+api	3	new base	188	10866	link: placed	7	231	110
+api	3	new base	188	10866	link: signed	2	231	110
+api	3	new base	188	10866	link: written	264	231	110
+api	3	new base	188	10866	link total	10784	231	110
+api	4	edit	1622	670	link total	69	231	110
+api	4	edit	1622	670	link: inputs	112	231	110
+api	4	edit	1622	670	link: packages	35	231	110
+api	4	edit	1622	670	link: layer	10	231	110
+api	4	edit	1622	670	link: own	1416	231	110
+api	4	edit	1622	670	link: generic virtual methods	14	231	110
+api	4	edit	1622	670	compile total	1591	231	110
+api	4	edit	1622	670	link: read	4	231	110
+api	4	edit	1622	670	link: base	21	231	110
+api	4	edit	1622	670	link: placed	11	231	110
+api	4	edit	1622	670	link: signed	6	231	110
+api	4	edit	1622	670	link: written	603	231	110
+api	4	edit	1622	670	link total	646	231	110
+api	4	new base	195	10409	link total	109	231	110
+api	4	new base	195	10409	link: inputs	118	231	110
+api	4	new base	195	10409	link: packages	27	231	110
+api	4	new base	195	10409	link: layer	9	231	110
+api	4	new base	195	10409	link: own	0	231	110
+api	4	new base	195	10409	link: generic virtual methods	10	231	110
+api	4	new base	195	10409	compile total	167	231	110
+api	4	new base	195	10409	link: read	1	231	110
+api	4	new base	195	10409	link: packages placed	1893	231	110
+api	4	new base	195	10409	link: libraries linked	1841	231	110
+api	4	new base	195	10409	link: packages written	3329	231	110
+api	4	new base	195	10409	link: base built	2969	231	110
+api	4	new base	195	10409	link: base	0	231	110
+api	4	new base	195	10409	link: placed	7	231	110
+api	4	new base	195	10409	link: signed	3	231	110
+api	4	new base	195	10409	link: written	270	231	110
+api	4	new base	195	10409	link total	10314	231	110
+api	5	edit	1463	661	link total	69	231	110
+api	5	edit	1463	661	link: inputs	119	231	110
+api	5	edit	1463	661	link: packages	41	231	110
+api	5	edit	1463	661	link: layer	10	231	110
+api	5	edit	1463	661	link: own	1252	231	110
+api	5	edit	1463	661	link: generic virtual methods	9	231	110
+api	5	edit	1463	661	compile total	1435	231	110
+api	5	edit	1463	661	link: read	5	231	110
+api	5	edit	1463	661	link: base	21	231	110
+api	5	edit	1463	661	link: placed	9	231	110
+api	5	edit	1463	661	link: signed	7	231	110
+api	5	edit	1463	661	link: written	594	231	110
+api	5	edit	1463	661	link total	637	231	110
+api	5	new base	250	10066	link total	78	231	110
+api	5	new base	250	10066	link: inputs	151	231	110
+api	5	new base	250	10066	link: packages	42	231	110
+api	5	new base	250	10066	link: layer	9	231	110
+api	5	new base	250	10066	link: own	3	231	110
+api	5	new base	250	10066	link: generic virtual methods	13	231	110
+api	5	new base	250	10066	compile total	221	231	110
+api	5	new base	250	10066	link: read	1	231	110
+api	5	new base	250	10066	link: packages placed	1872	231	110
+api	5	new base	250	10066	link: libraries linked	1748	231	110
+api	5	new base	250	10066	link: packages written	3136	231	110
+api	5	new base	250	10066	link: base built	3026	231	110
+api	5	new base	250	10066	link: base	0	231	110
+api	5	new base	250	10066	link: placed	7	231	110
+api	5	new base	250	10066	link: signed	3	231	110
+api	5	new base	250	10066	link: written	174	231	110
+api	5	new base	250	10066	link total	9968	231	110

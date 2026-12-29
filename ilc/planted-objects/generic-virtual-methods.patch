@@ -1,0 +1,13 @@
+Dependency: generic virtual methods of the whole program
+Edit: generic virtual method, another instantiation
+--- a/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
++++ b/src/runtime/src/coreclr/tools/aot/ILCompiler/Objects/ObjectsBuild.cs
+@@ -641,7 +641,7 @@
+             hasher.Add(Key(unit.Name, options.Where(option => !option.StartsWith("--compiledsymbols:", StringComparison.Ordinal))));
+             hasher.Add(layer);
+             foreach (Unit other in known.Append(null).Concat(added))
+-                hasher.Add(other == null ? [] : File.ReadAllBytes(other.Object + ".gvm"));
++                hasher.Add(other == null ? "" : other.Name);
+             unit.Folder = Path.Combine(_cache, "units", hasher.Result().ToString());
+             unit.Options = [.. options, .. known.Select(other => "--gvmknown:" + other.Object + ".gvm"), .. added.Select(other => "--gvm:" + other.Object + ".gvm")];
+             FindVersion(unit);
