@@ -57,7 +57,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         var compiled = Compile(edited.Keys, inputs, cancellationToken, out var output, out var changed, out var count);
         if (!compiled)
             return new BuildAnswer { IsFailed = true, Output = output, Console = StockConsole.Compose(order, BuiltAnyway(inputs), output, isFailed: true), Work = $"compiled {count}" };
-        var copied = Copy(edited.ToDictionary(pair => pair.Key, pair => pair.Value.Hash, StringComparer.Ordinal), changed, sources, origins);
+        var copied = Copy(edited.ToDictionary(pair => pair.Key, pair => pair.Value.Hash, StringComparer.Ordinal), changed, sources, origins, inputs);
 
         var missed = Fault.StaleReference || Fault.LateCopy ? null : _expected.Keys.FirstOrDefault(target => !_waiting.Keys.Any(step => step.Target == target));
         Demand(missed is null, missed ?? "", "public members of its references changed, and a task of a package reads them");
@@ -371,6 +371,9 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         {
             CheckSignature();
         }
+        // Правка могла назвать файл, которого раньше никто не читал. Запись о нём не знает, и следующая его правка прошла бы незамеченной.
+        var unknown = compiler.IncludedFiles(one.Args, one.Directory).FirstOrDefault(file => !one.Inputs.Contains(file, StringComparer.Ordinal));
+        Demand(unknown is null, unknown ?? "", "the compiler did not read it before");
         foreach (var file in one.Outputs.Where(File.Exists))
         {
             Demand(record.Facts.StateOf(file) is not null, file, "the compiler did not write it before");
@@ -430,7 +433,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         return true;
     }
 
-    private int Copy(Dictionary<string, string> edited, Dictionary<string, string> changed, ILookup<string, string> sources, ILookup<string, string> origins)
+    private int Copy(Dictionary<string, string> edited, Dictionary<string, string> changed, ILookup<string, string> sources, ILookup<string, string> origins, ILookup<string, Compilation> inputs)
     {
         var contents = new Dictionary<string, string>(changed, StringComparer.Ordinal);
         foreach (var (path, hash) in edited)
@@ -447,13 +450,16 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
                     continue;
                 }
                 CheckReaders(to, record.Facts.UseOf(to), IsSameSurface(from, to));
+                // Копии компиляций уже разнесены, остальные делаются после всех компиляций: та, что читает такую копию, увидела прежнюю.
+                Demand(Fault.LateCopy || !inputs.Contains(to) || contents[from] == record.Facts.HashOf(to), to, "a copy that is compiled");
                 contents[to] = contents[from];
                 plan.Add((from, to, contents[from]));
                 queue.Enqueue(to);
             }
         }
         // Файл, у которого было два одинаковых источника, получает содержимое того, что скопирован последним. Который это, запись не говорит.
-        foreach (var (_, to, hash) in plan)
+        // Ранние копии, которых ждали компиляции, здесь тоже на счету, хотя в плане их нет.
+        foreach (var (to, hash) in contents)
             Demand(origins[to].All(origin => (contents.GetValueOrDefault(origin) ?? record.Facts.HashOf(origin)) == hash), to, "different files are copied to it");
         if (Fault.StaleCopy && plan.Count > 0)
             plan.RemoveAt(plan.Count - 1);

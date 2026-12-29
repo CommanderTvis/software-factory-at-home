@@ -70,22 +70,26 @@ internal sealed class LruCache<TKey, TValue>(long capacity) where TKey : notnull
     }
 }
 
-/// <summary>Хеши содержимого файлов. Повторно файл читается, только если изменились его размер или время записи.</summary>
+/// <summary>
+/// Хеши содержимого файлов. Повторно файл читается, только если изменились его размер, время записи или время изменения (ctime).
+/// Одного времени записи мало: его возвращают <c>touch -r</c>, <c>cp -p</c> и распаковка архивов.
+/// </summary>
 internal sealed class FileHashes
 {
-    private readonly record struct Stamp(long Length, long WriteTicks);
+    private readonly record struct Stamp(long Length, long Written, long Changed);
 
     private readonly ConcurrentDictionary<string, (Stamp Stamp, FileContent Content)> _known = new(StringComparer.Ordinal);
 
     /// <param name="MayInclude">В тексте есть <c>&lt;include</c>. Элемент ли это документации, решает <see cref="IncludedFiles"/>.</param>
     /// <param name="MayNameFiles">В тексте есть директива <c>#line</c>. Файл, который она называет, компилятор может вложить в PDB.</param>
-    /// <param name="WriteTicks">Время записи до чтения.</param>
-    public readonly record struct FileContent(string Hash, bool MayInclude, bool MayNameFiles, long WriteTicks);
+    /// <param name="Changed">Время изменения до чтения, см. <see cref="Engine.FileState"/>.</param>
+    public readonly record struct FileContent(string Hash, bool MayInclude, bool MayNameFiles, long Changed);
 
     public FileContent Get(string path)
     {
-        var info = new FileInfo(path);
-        var stamp = new Stamp(info.Length, info.LastWriteTimeUtc.Ticks);
+        if (Engine.FileState.Of(path) is not { IsDirectory: false } state)
+            throw new FileNotFoundException(null, path);
+        var stamp = new Stamp(state.Length, state.Written, state.Changed);
         if (_known.TryGetValue(path, out var known) && known.Stamp == stamp)
             return known.Content;
 
@@ -95,10 +99,10 @@ internal sealed class FileHashes
         var isWide = isCode && bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..];
         var content = new FileContent(
             Convert.ToHexStringLower(SHA256.HashData(bytes)), isWide || isCode && bytes.AsSpan().IndexOf("<include"u8) >= 0,
-            isWide || isCode && HasLineDirective(bytes), stamp.WriteTicks);
+            isWide || isCode && HasLineDirective(bytes), stamp.Changed);
 
         // Файл, записанный только что, может измениться ещё раз с той же меткой времени, такой хеш не запоминается.
-        if (bytes.Length == stamp.Length && DateTime.UtcNow.Ticks - stamp.WriteTicks > TimeSpan.TicksPerSecond)
+        if (bytes.Length == stamp.Length && Engine.FileState.Now - stamp.Changed > 1_000_000_000)
             _known[path] = (stamp, content);
         return content;
     }

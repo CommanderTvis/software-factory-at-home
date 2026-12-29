@@ -132,6 +132,24 @@ impl Bench {
         self.last()
     }
 
+    /// Есть ли в каком-нибудь файле с этим именем внутри папки такой текст: в UTF-8 или, как у строк в сборке, в UTF-16.
+    fn has(&self, folder: &str, name: &str, text: &str) -> bool {
+        let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let mut folders = vec![self.root().join(folder)];
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap().map(Result::unwrap) {
+                if entry.path().is_dir() {
+                    folders.push(entry.path());
+                } else if entry.file_name() == name {
+                    let data = fs::read(entry.path()).unwrap();
+                    let holds = |bytes: &[u8]| data.windows(bytes.len()).any(|part| part == bytes);
+                    return holds(text.as_bytes()) || holds(&wide);
+                }
+            }
+        }
+        false
+    }
+
     fn last(&self) -> String {
         let log = fs::read_to_string(self.log()).unwrap();
         log.lines().last().unwrap().to_owned()
@@ -618,4 +636,145 @@ fn restore_answers_like_dotnet() {
             assert!(last.contains(by), "{last}");
         }
     }
+}
+
+/// Файл, который сборка копирует и сама же компилирует. Правка копировалась, а компиляция не повторялась: программа оставалась прежней,
+/// и следующие сборки говорили, что ничего не изменилось. Нашло доказательство в verified/reuse.
+#[test]
+fn a_copied_source_is_compiled_again() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write(
+        "App/App.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <Target Name="TakeText" BeforeTargets="CoreCompile">
+    <Copy SourceFiles="Text.template" DestinationFiles="$(IntermediateOutputPath)Text.g.cs" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Text.g.cs" /></ItemGroup>
+  </Target>
+</Project>"#,
+        ),
+    );
+    for word in ["first-word", "second-word", "third-word"] {
+        bench.write(
+            "App/Text.template",
+            &format!("static class Text {{ public const string Value = \"{word}\"; }}\n"),
+        );
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+        assert!(bench.has("App/bin", "App.dll", word), "{}", bench.last());
+    }
+}
+
+/// Правка заставила компилятор прочесть файл, о котором запись не знала: следующая правка этого файла терялась.
+#[test]
+fn a_file_first_read_after_an_edit_is_watched() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write("Core/Core.csproj", &project.replacen("</Project>", "  <PropertyGroup><GenerateDocumentationFile>true</GenerateDocumentationFile><NoWarn>$(NoWarn);CS1591</NoWarn></PropertyGroup>\n</Project>", 1));
+    bench.write(
+        "Core/Noted.cs",
+        "/// <summary>plain</summary>\npublic class Noted;\n",
+    );
+    bench.write(
+        "Core/notes.xml",
+        "<notes><summary>first-note</summary></notes>\n",
+    );
+    let build = || {
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+    };
+    build();
+    bench.write(
+        "Core/Noted.cs",
+        "/// <include file='notes.xml' path='notes/*'/>\npublic class Noted;\n",
+    );
+    build();
+    for word in ["second-note", "third-note"] {
+        bench.write(
+            "Core/notes.xml",
+            &format!("<notes><summary>{word}</summary></notes>\n"),
+        );
+        build();
+        assert!(bench.has("Core/bin", "Core.xml", word), "{}", bench.last());
+    }
+}
+
+/// Правка той же длины, после которой вернули прежнее время записи: так делают `touch -r`, `cp -p` и распаковка архивов.
+/// Воркер узнавал содержимое по длине и этому времени и доставал из кэша прежнюю сборку.
+#[test]
+fn an_edit_that_keeps_length_and_time_is_compiled() {
+    let bench = Bench::new();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    for word in ["first-word", "other-word", "third-word"] {
+        bench.write(
+            "Core/Word.cs",
+            &format!("public static class Word {{ public static string Value => \"{word}\"; }}\n"),
+        );
+        let file = fs::File::options()
+            .write(true)
+            .open(bench.root().join("Core/Word.cs"))
+            .unwrap();
+        file.set_modified(old).unwrap();
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+        assert!(bench.has("Core/bin", "Core.dll", word), "{}", bench.last());
+    }
+}
+
+/// Файл, который появился в проекте, пока шла сборка: она его не видела, а запись о ней называла его уже известным.
+#[test]
+fn a_file_added_during_a_build_is_compiled_by_the_next_one() {
+    let bench = Bench::new();
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &project.replacen(
+            "</Project>",
+            r#"  <Target Name="Slow" AfterTargets="CoreCompile">
+    <Touch Files="$(IntermediateOutputPath)compiled.txt" AlwaysCreate="true" />
+    <Exec Command="sleep 3" />
+  </Target>
+</Project>"#,
+            1,
+        ),
+    );
+    let root = bench.root();
+    let late = std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while !has_file(&root.join("Core/obj"), "compiled.txt") {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        fs::write(
+            root.join("Core/Late.cs"),
+            "public static class Late { public static string Value => \"late-word\"; }\n",
+        )
+        .unwrap();
+    });
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    late.join().unwrap();
+    assert!(!bench.has("Core/bin", "Core.dll", "late-word"));
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
+    assert!(
+        bench.has("Core/bin", "Core.dll", "late-word"),
+        "{}",
+        bench.last()
+    );
+}
+
+fn has_file(folder: &Path, name: &str) -> bool {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            entry.file_name() == name || entry.path().is_dir() && has_file(&entry.path(), name)
+        })
 }

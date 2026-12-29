@@ -25,7 +25,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
     internal sealed record Entry(string Output, string[] Files, string? Reference);
 
     /// <param name="Times">
-    /// Время записи входов. Файл, который изменили и вернули во время компиляции, содержимым не отличается, но прочитать она могла другое.
+    /// Время изменения входов. Файл, который изменили и вернули во время компиляции, содержимым не отличается, но прочитать она могла другое.
     /// </param>
     /// <param name="Local">Ключ вместе с корнем этого worktree или null, если корень есть уже в <paramref name="Value"/>. Под ним лежит результат, который от корня всё же зависит.</param>
     /// <param name="Movable">Тот же ключ с метками вместо worktree и коммита: по нему результат другого worktree переносится сюда.</param>
@@ -145,10 +145,10 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 Add(Portable(path));
                 if (IsConfig(path))
                 {
-                    var (text, ticks) = request.Files?.GetText(path) ?? CheckedFiles.ReadText(path);
+                    var (text, changed) = request.Files?.GetText(path) ?? CheckedFiles.ReadText(path);
                     // MSBuild записывает в конфигурацию анализаторов полный путь проекта.
                     Add(Portable(text));
-                    times.AppendData(BitConverter.GetBytes(ticks));
+                    times.AppendData(BitConverter.GetBytes(changed));
                     continue;
                 }
                 var content = request.Files?.Get(path) ?? hashes.Get(path);
@@ -156,7 +156,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
                 AddBoth(
                     request.Check && IsIntermediate(path, request.Root) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
                     place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path, request.Root) || path == sourceLink, place));
-                times.AppendData(BitConverter.GetBytes(content.WriteTicks));
+                times.AppendData(BitConverter.GetBytes(content.Changed));
                 if (!request.Check && portable && !namesRoot && !IsIntermediate(path, request.Root) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     namesRoot = hashes.NamesRoot(path, content.Hash, request.Root);
             }
@@ -164,7 +164,7 @@ internal sealed class ResultCache(string directory, string compilerVersion, File
             {
                 Add(Portable(file.Path));
                 Add(file.Hash ?? "");
-                times.AppendData(BitConverter.GetBytes(file.WriteTicks));
+                times.AppendData(BitConverter.GetBytes(file.Changed));
             }
             // Путь ресурса Roslyn не хранит, но умеет открыть содержимое. Проверке ресурсы не нужны.
             foreach (var resource in request.Check ? [] : parsed.ManifestResources)

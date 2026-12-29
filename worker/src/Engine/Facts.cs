@@ -153,12 +153,23 @@ internal sealed class Facts
             return null;
         Parallel.ForEach(folders.Keys.Concat(listed).Concat(absent.Keys).ToHashSet(StringComparer.Ordinal), path =>
         {
-            if (!path.StartsWith(prefix, StringComparison.Ordinal) && path != root && trace.WroteInto(path))
+            var isInside = path == root || path.StartsWith(prefix, StringComparison.Ordinal);
+            if (!isInside && trace.WroteInto(path))
                 return;
             if (FileState.Of(path) is { IsDirectory: true } state)
-                facts._folders[path] = Describe(path, state, listed.Contains(path), absent.TryGetValue(path, out var names) ? [.. names] : [], (trace.Files.GetValueOrDefault(path) & FileUse.Output) != 0);
+            {
+                var isListed = listed.Contains(path);
+                facts._folders[path] = Describe(path, state, isListed, absent.TryGetValue(path, out var names) ? [.. names] : [], (trace.Files.GetValueOrDefault(path) & FileUse.Output) != 0);
+                // Сборка перечислила папку и об этом файле ничего не знает: он появился после, и сборка его не видела.
+                if (isListed && isInside && state.Changed >= began && facts._folders[path].Entries!.Select(name => Path.Combine(path, name)).FirstOrDefault(IsStranger) is { } stranger)
+                    Interlocked.CompareExchange(ref moved, stranger, null);
+            }
         });
-        return facts;
+        problem = moved is null ? null : $"{moved} appeared during the build";
+        return moved is null ? facts : null;
+
+        // Что в bin и obj, пишет сама сборка, и не обо всём слежка рассказывает: о компиляторе она молчит.
+        bool IsStranger(string entry) => !GeneratedFiles.IsInOutputs(entry, root) && !trace.Files.ContainsKey(entry) && FileState.Of(entry) is { IsDirectory: false } state && state.Changed >= began;
     }
 
     private static string? TryHash(string path)

@@ -1,0 +1,14 @@
+# Ошибки для check.cs --mutants: имя, файл, что заменить (один раз), на что.
+изменившийся результат не помечен, зависимые не повторятся	rebuild.rs	self.stale.set(f as usize, true);	
+новые чтения шага не записаны	rebuild.rs	self.record.reads.set(at, noted);	
+шаг начат раньше тех, чьи файлы он читает	rebuild.rs	if who != self.done.len() && !self.done[who] {	if false {
+изменённое чтение не замечено	rebuild.rs	if self.stale[reads[k] as usize] {	if false {
+правка проекта не замечена	rebuild.rs	if stale[f] {	if false {
+порядок шагов не проверен	rebuild.rs	if writer[f] != steps && writer[f] >= at {	if false {
+два шага пишут один файл	rebuild.rs	if writer[f] != steps && writer[f] != at {	if false {
+правка не помечена	rebuild.rs	stale.set(f, true);	
+повторённый шаг прочёл то, что ещё не готово	rebuild.rs	if who != steps && (who >= at || !self.done[who]) {	if false {
+ключ после компиляции не сверен	answers.rs	same_files(&before.files, &after.files) &&	
+времена входов не сверены	answers.rs	&& same_stamps(&before.stamps, &after.stamps)	
+ответ взят по вопросу без содержимого файлов	answers.rs	&& same_files(&self.entries[i].files, files)	
+сравнены только имена файлов	answers.rs	a[i].0 != b[i].0 || a[i].1 != b[i].1	a[i].0 != b[i].0

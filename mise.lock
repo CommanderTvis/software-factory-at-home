@@ -106,6 +106,32 @@ version = "10.0.404"
 backend = "core:dotnet"
 specifiers = ["10.0.404"]
 
+[[tools."http:verus"]]
+version = "0.2026.12.27.fb52791"
+backend = "http:verus"
+specifiers = ["0.2026.12.27.fb52791"]
+unsupported_platforms = [
+    "linux-arm64",
+    "linux-arm64-musl",
+    "macos-x64",
+    "windows-x64",
+]
+
+[tools."http:verus".options]
+strip_components = "1"
+
+[tools."http:verus"."platforms.linux-x64"]
+checksum = "sha256:5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75"
+url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip"
+
+[tools."http:verus"."platforms.linux-x64-musl"]
+checksum = "sha256:5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75"
+url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip"
+
+[tools."http:verus"."platforms.macos-arm64"]
+checksum = "sha256:9aa31006c93e010339b03eabcee58125ea1e92fdf31816a2d50788462eb720cd"
+url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-arm64-macos.zip"
+
 [[tools.node]]
 version = "24.24.0"
 backend = "core:node"

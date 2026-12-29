@@ -465,15 +465,15 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             compilations[one.Assembly] = one;
         foreach (var one in answer.Compilations.Select(command => CompilationReader.Read(command, order.Compiler)))
             compilations[one.Assembly] = one;
+        // Файлы, которые назвали сами исходники, — такие же входы: их правка требует той же компиляции, хотя MSBuild о них не знает.
+        foreach (var one in compilations.Values.Where(one => one.IsOurs).ToArray())
+            compilations[one.Assembly] = one with { Inputs = [.. one.Inputs.Union(_compiler.IncludedFiles(one.Args, one.Directory), StringComparer.Ordinal)] };
         foreach (var one in compilations.Values)
         {
             foreach (var input in one.Inputs)
                 trace.Add(input, FileUse.None);
             foreach (var output in one.Outputs)
                 trace.Add(output, FileUse.Output);
-            if (one.IsOurs)
-                foreach (var included in _compiler.IncludedFiles(one.Args, one.Directory))
-                    trace.Add(included, FileUse.None);
         }
         foreach (var input in answer.CompileInputs)
             trace.Add(input, FileUse.None);

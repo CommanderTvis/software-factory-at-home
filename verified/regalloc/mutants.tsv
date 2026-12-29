@@ -1,0 +1,13 @@
+# Ошибки для check.cs --mutants: имя, файл, что заменить (один раз), на что.
+ширина копии не ограничивает факт	check.rs	let width = if f.width < c.width { f.width } else { c.width };	let width = f.width;
+операнд шире известного	check.rs	f.place == place && f.width >= width && same(f.what, what)	f.place == place && same(f.what, what)
+чужое значение в нужном месте	check.rs	f.place == place && f.width >= width && same(f.what, what)	f.place == place && f.width >= width
+запись в регистр не портит его остаток	check.rs	if place < FRAME && (place / 64 * 64 + 64) as u64 > end { (place / 64 * 64 + 64) as u64 } else { end }	end
+порча инструкции забыта	check.rs	trim(facts, s.from as u64, s.to as u64);	
+место результата не портится до поздних операндов	check.rs	trim(facts, hit_from(def.place), hit_to(def.place, def.width));	
+поздние операнды не проверены	check.rs	let wrong_late = wrong_use(facts, &i.uses, true);	let wrong_late: Option<usize> = None;
+значение прошлого витка	check.rs	forget(facts, d.value);	
+приёмник копии сохраняет старые факты	check.rs	trim(facts, hit_from(c.to), hit_to(c.to, c.width));	
+Phi не меняет значения	check.rs	if same(what, Arg::Value(phis[n - 1].value)) {	if false {
+переход не проверен	check.rs	if let Some(claim) = wrong_claim(&facts, &claims[to], &m.blocks[to].phis, x.arg as usize) {	if false { let claim = 0;
+в корень приходят факты	check.rs	if let Some(claim) = wrong_claim(&facts, &claims[to], &none, 0) {	if false { let claim = 0;

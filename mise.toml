@@ -519,3 +519,16 @@ run = "dotnet run --file perf/merge.cs --"
 [tasks."perf:report"]
 description = "Построить docs/guarantees.md по данным с паспортом, -- --check сверяет, -- --gate проверяет выпуск"
 run = "dotnet run --file perf/report.cs --"
+
+[tasks.verified]
+description = "Проверить доказательства в verified/, внести в доказанный код ошибки и сверить модель с настоящей быстрой правкой"
+run = "dotnet run --file verified/check.cs -- --mutants --against"
+
+# Свой Rust Verus просит у rustup сам, проект собирается обычным.
+[tasks.verified.tools."http:verus"]
+version = "0.2026.12.27.fb52791"
+strip_components = 1
+
+[tasks.verified.tools."http:verus".platforms]
+linux-x64 = { url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip", checksum = "sha256:5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75" }
+macos-arm64 = { url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-arm64-macos.zip", checksum = "sha256:9aa31006c93e010339b03eabcee58125ea1e92fdf31816a2d50788462eb720cd" }

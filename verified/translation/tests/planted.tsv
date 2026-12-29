@@ -1,0 +1,18 @@
+# Ошибки в определениях: их должны найти сверки. Имя, сверка (processor или runtime), файл в src, что заменить (один раз), на что.
+запись 4 байтов сохраняет старшую половину	processor	run.rs	let word = if size == 4 { trunc(4, v) } else { put_low(size, self.reg(r), v) };	let word = put_low(size, self.reg(r), v);
+запись байта обнуляет остаток регистра	processor	run.rs	put_low(size, self.reg(r), v)	trunc(size, v)
+перенос после умножения всегда ноль	processor	x64.rs	Flags { cf: Some(overflow), pf: None	Flags { cf: Some(false), pf: None
+счётчик 32-битного сдвига по модулю 64	processor	word.rs	if size == 8 { 63 } else { 31 }	63
+условие «меньше» без флага переполнения	processor	x64.rs	6 => flag_xor(f.sf, f.of),	6 => f.sf,
+условие «не выше» без флага нуля	processor	x64.rs	3 => flag_or(f.cf, f.zf),	3 => f.cf,
+переполнение после sar на 1	processor	x64.rs	ShiftOp::Sar => Some(false) }	ShiftOp::Sar => Some(true) }
+movsxd без знака	processor	x64.rs	Ins::Extend { signed: true, from: 4, size: 8,	Ins::Extend { signed: false, from: 4, size: 8,
+вычитание наоборот	processor	run.rs	AluOp::Sub | AluOp::Cmp => sub_w(size, a, b),	AluOp::Sub | AluOp::Cmp => sub_w(size, b, a),
+shr.un как shr	runtime	il.rs	il(code, Il::Shift(Shift::RightU), n1)	il(code, Il::Shift(Shift::RightS), n1)
+conv.u8 расширяет знаком	runtime	run.rs	Num::U8 => Val::I8(trunc(from, w)),	Num::U8 => Val::I8(sext(from, w)),
+add.ovf.un как add.ovf	runtime	il.rs	Il::Bin(BinOp::AddOvU)	Il::Bin(BinOp::AddOvS)
+остаток от деления на -1 без исключения	runtime	run.rs	checked_x(div_ovf_x(size, a, b), rem_s_x(size, a, b))	checked_x(false, rem_s_x(size, a, b))
+bge и bgt перепутаны	runtime	il.rs	1 => Rel::GeS, 2 => Rel::GtS,	1 => Rel::GtS, 2 => Rel::GeS,
+cgt.un со знаком	runtime	il.rs	Il::Cmp(Rel::GtU)	Il::Cmp(Rel::GtS)
+sbyte без знака	runtime	run.rs	(Ty::I1, Val::I4(x)) => Some(val_x(4, sext(1, x as u64))),	(Ty::I1, Val::I4(x)) => Some(val_x(4, trunc(1, x as u64))),
+conv.ovf в порядке conv.ovf.un	runtime	il.rs	num(k >> 1 | (k & 1) << 2)	num(k)

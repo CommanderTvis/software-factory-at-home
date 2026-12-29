@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Настоящий QuickEdit.cs с ненастоящим компилятором против сборки с нуля и доказанной модели. Запускает verified/check.cs с ключом against. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../worker/src/Engine/QuickEdit.cs;../../../worker/src/Engine/Record.cs;../../../worker/src/Engine/Facts.cs;../../../worker/src/Engine/FileState.cs;../../../worker/src/Engine/Trace.cs" LinkBase="Engine" />
+    <Compile Include="../../../worker/src/Engine/Branch.cs;../../../worker/src/Engine/StockConsole.cs;../../../worker/src/Engine/GeneratedFiles.cs;../../../worker/src/Engine/IBuildEngine.cs;../../../engine/host/src/Protocol.cs" LinkBase="Engine" />
+  </ItemGroup>
+</Project>

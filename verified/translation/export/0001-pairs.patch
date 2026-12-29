@@ -1,0 +1,90 @@
+diff --git a/direct/compiler/Jit/DirectCompiler.cs b/direct/compiler/Jit/DirectCompiler.cs
+index 9fd3a4b..e2ff30e 100644
+--- a/direct/compiler/Jit/DirectCompiler.cs
++++ b/direct/compiler/Jit/DirectCompiler.cs
+@@ -34,6 +34,7 @@ namespace Sfah.Direct
+         public string Compile(MethodIL il)
+         {
+             _f.Reset();
++            PairExporter.Il = il;
+             bool dump = _dump = DirectOptions.Dumps(_ee.DMethod);
+             try
+             {
+diff --git a/direct/compiler/Jit/Emitter.cs b/direct/compiler/Jit/Emitter.cs
+index 84506e3..470d810 100644
+--- a/direct/compiler/Jit/Emitter.cs
++++ b/direct/compiler/Jit/Emitter.cs
+@@ -792,6 +792,17 @@ namespace Sfah.Direct
+         private void Publish()
+         {
+             byte[] code = _a.Code.ToArray();
++            if (PairExporter.Enabled)
++            {
++                var relocs = new List<(int, CorInfoHelpFunc?)>();
++                foreach (ref readonly Reloc r in _a.Relocs)
++                {
++                    int at = r.Offset;
++                    int k = _throws.FindIndex(t => _a.OffsetOf(t.Label) + 1 == at);
++                    relocs.Add((at, k < 0 ? null : _throws[k].Helper));
++                }
++                PairExporter.Write(_ee.DMethod, code, relocs);
++            }
+             foreach (ref readonly Reloc r in _a.Relocs)
+             {
+                 RelocType type = r.Kind switch
+diff --git a/direct/compiler/Jit/PairExporter.cs b/direct/compiler/Jit/PairExporter.cs
+new file mode 100644
+index 0000000..ddc8f64
+--- /dev/null
++++ b/direct/compiler/Jit/PairExporter.cs
+@@ -0,0 +1,50 @@
++// Пары «IL и машинный код» для verified/translation, строка на метод:
++//   SFAH_DIRECT_PAIRS=файл    типы аргументов|типы переменных|обнулены ли|ответ|байты IL|байты кода|место вызова:исключение,...|имя
++// x после третьего поля: короткие аргументы расширяет до 32 битов вызывающий (Importer.Calls.cs, Extend).
++// Неизвестный тип — «?», прочие перемещения — «?» вместо исключения: проверяющий такие методы открыто не берёт.
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++
++using ILCompiler;
++using Internal.IL;
++using Internal.JitInterface;
++using Internal.TypeSystem;
++
++namespace Sfah.Direct
++{
++    internal static class PairExporter
++    {
++        [ThreadStatic] public static MethodIL Il;
++
++        private static readonly StreamWriter s_file = Environment.GetEnvironmentVariable("SFAH_DIRECT_PAIRS") is { Length: > 0 } path ? new StreamWriter(path) { AutoFlush = true } : null;
++
++        public static bool Enabled => s_file != null;
++
++        private static string Name(TypeDesc type) => type.UnderlyingType.Category switch
++        {
++            TypeFlags.Boolean or TypeFlags.Byte => "U1", TypeFlags.SByte => "I1", TypeFlags.Int16 => "I2", TypeFlags.UInt16 or TypeFlags.Char => "U2",
++            TypeFlags.Int32 or TypeFlags.UInt32 => "I4", TypeFlags.Int64 or TypeFlags.UInt64 => "I8", _ => "?",
++        };
++
++        public static void Write(MethodDesc method, byte[] code, IEnumerable<(int At, CorInfoHelpFunc? Helper)> relocs)
++        {
++            MethodIL il = Il;
++            MethodSignature signature = method.Signature;
++            var args = new List<string>();
++            // this и скрытый аргумент общего кода дженериков сдвигают регистры остальных.
++            if (!signature.IsStatic || method.RequiresInstArg())
++                args.Add("?");
++            for (int i = 0; i < signature.Length; i++)
++                args.Add(Name(signature[i]));
++            string ret = signature.ReturnType.IsVoid ? "-" : Name(signature.ReturnType);
++            // Области исключений проверяющему незнакомы.
++            string locals = il.GetExceptionRegions().Length != 0 ? "?" : string.Join(',', il.GetLocals().Select(l => Name(l.Type)));
++            string helpers = string.Join(',', relocs.Select(r => r.At + ":" + r.Helper switch { CorInfoHelpFunc.CORINFO_HELP_OVERFLOW => "O", CorInfoHelpFunc.CORINFO_HELP_THROWDIVZERO => "D", _ => "?" }));
++            string line = string.Join('|', string.Join(',', args), locals, (il.IsInitLocals ? "1" : "0") + "x", ret, Convert.ToHexStringLower(il.GetILBytes()), Convert.ToHexStringLower(code), helpers, method.ToString().Replace('|', '/').Replace('\n', ' '));
++            lock (s_file)
++                s_file.WriteLine(line);
++        }
++    }
++}

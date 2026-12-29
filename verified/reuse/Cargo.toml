@@ -1,0 +1,15 @@
+[package]
+name = "verified-reuse"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vstd.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+# cdylib зовёт воркер на C# и сверка с работающим движком (against/).
+crate-type = ["rlib", "cdylib"]

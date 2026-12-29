@@ -18,7 +18,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
 {
     /// <param name="Files">Все места, где файл искали: появись он там, ответ был бы другим. Хеш null, если файла нет.</param>
     /// <param name="Names">Слова из атрибутов: среди них имена, на которые ссылается cref.</param>
-    public sealed record Result(ImmutableArray<(string Path, string? Hash, long WriteTicks)> Files, ImmutableHashSet<string> Names)
+    public sealed record Result(ImmutableArray<(string Path, string? Hash, long Changed)> Files, ImmutableHashSet<string> Names)
     {
         public static readonly Result Empty = new([], []);
     }
@@ -47,7 +47,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
             return Result.Empty;
 
         resolver = new Resolver(parsed.BaseDirectory);
-        var files = new SortedDictionary<string, (string? Hash, long WriteTicks)>(StringComparer.Ordinal);
+        var files = new SortedDictionary<string, (string? Hash, long Changed)>(StringComparer.Ordinal);
         var names = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         while (pending.TryPop(out var next))
         {
@@ -58,14 +58,14 @@ internal sealed class IncludedFiles(FileHashes hashes)
             if (found is null || files.GetValueOrDefault(found).Hash is not null)
                 continue;
             var content = hashes.Get(found);
-            files[found] = (content.Hash, content.WriteTicks);
+            files[found] = (content.Hash, content.Changed);
             // Включённый файл может включать другие.
             var document = _documents.GetOrAdd(content.Hash, _ => ReadDocument(found, content.Hash));
             names.UnionWith(document.Names);
             foreach (var reference in document.Includes)
                 pending.Push((reference, found));
         }
-        return new Result([.. files.Select(file => (file.Key, file.Value.Hash, file.Value.WriteTicks))], names.ToImmutable());
+        return new Result([.. files.Select(file => (file.Key, file.Value.Hash, file.Value.Changed))], names.ToImmutable());
     }
 
     public void Clear()

@@ -1,0 +1,16 @@
+# Ошибки для check.cs --mutants: имя, файл, что заменить (один раз), на что.
+разрез без шага IL: принят вечный цикл	check.rs	if moved && is_cut(cuts, il.pc)	if is_cut(cuts, il.pc)
+любое исключение годится	check.rs	let yes = e == *f;	let yes = true;
+rsp после возврата не проверен	check.rs	if !same(&sp, &up) { return false; }	
+r15 не проверен	check.rs	let saved = [3u8, 5, 12, 13, 14, 15];	let saved = [3u8, 5, 12, 13, 14, 14];
+факты разреза не проверены	check.rs	 && facts_match(&cut.facts, &map, facts);	;
+обрезание снято без причины	term.rs	    if limit(&q) <= mask(size) { return q; }	    if limit(&q) <= mask(4) { return q; }
+отрицание без единицы	term.rs	mk_add(&n, &con(0xffff_ffff_ffff_ffff))	mk_add(&n, &con(0))
+известное читается наоборот	facts.rs	let b = (f.yes == sign) == plus;	let b = f.yes;
+переполнение вычитания как сложения	sym_x64.rs	div_wide(BOp::SubOvS, size, a, b)	div_wide(BOp::AddOvS, size, a, b)
+старшая половина делимого не проверена	sym_x64.rs	Answer::Value(q) => if same(&high, &fill) {	Answer::Value(q) => if true {
+слово ниже rsp ещё помнится	sym_x64.rs	if n < r.frame.len() { r.frame.truncate(n); }	
+запись 4 байтов сохраняет старшие	x64.rs	let word = if size == 4 { trunc(4, v) } else { put_low(size, self.reg(r), v) };	let word = put_low(size, self.reg(r), v);
+множитель без ошибки годится и для отрицательных	divide.rs	    if strict && e == 0 { return None; }	
+граница ошибки множителя вдвое шире	divide.rs	if off > two || off == two	if off > two + two || off == two
+отсутствие переполнения при разных знаках слагаемых	term.rs	if op == BOp::SubOvS && same(x, y) { return true; }	if op == BOp::AddOvS && same(x, y) { return true; }
