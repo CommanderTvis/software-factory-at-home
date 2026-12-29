@@ -100,7 +100,7 @@ The time of parallel tasks is divided between them, so every row adds up to the 
 
 `mise run gradle:verify` makes random edits in three worktrees that take work from each other and compares each step with a clean stock build of the same files under the same path: exit code, task outcomes, messages, test results and every output file. 20 projects, 16 of them other open projects with their own plugins, 384 steps, 684,642 file comparisons, no difference. 375 files could not be compared byte for byte, because stock Gradle does not repeat them itself. Lines of test reports are compared without their order, because tests that run at the same time are written in any order.
 
-In 24 steps files were missing that stock Gradle's own cache does not return either. In 6 steps class files differed from a clean build but were byte for byte what stock Gradle's incremental compiler writes after the same edit.
+In 24 steps files were missing that stock Gradle's own cache does not return either. In 6 steps files differed from a clean build but were byte for byte what stock Gradle itself leaves after the same edit.
 
 14 bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found 14 of them.
 

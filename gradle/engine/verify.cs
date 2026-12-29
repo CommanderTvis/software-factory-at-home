@@ -424,6 +424,50 @@ internal sealed partial class Series : IDisposable
         return left;
     }
 
+    /// <summary>
+    /// Без классов, где Groovy только переставил свои копии унаследованных методов (super$N$имя), и без jar, где отличаются только такие классы.
+    /// Порядок копий у перегруженного метода берётся из getDeclaredMethods, а там он зависит от адресов имён в памяти JVM, то есть от того, что процесс
+    /// загрузил раньше: компилятор Groovy 2.4.21 без Gradle дал оба порядка в 40 запусках. Повтор стока может этого и не показать.
+    /// </summary>
+    private Dictionary<string, string> Shuffled(string place, Dictionary<string, string> other)
+    {
+        HashSet<string> good = [];
+        string Ours(string name) => Path.Combine(At(place), name);
+        string Theirs(string name) => Path.Combine(copy, place, name);
+        Dictionary<string, string> left = [];
+        foreach (var (name, what) in other)
+            if (what == "different" && name.EndsWith(".class", StringComparison.Ordinal) && Listing(Ours(name)) is { } listing && listing == Listing(Theirs(name)))
+                good.Add(Sum(File.ReadAllBytes(Ours(name))));
+            else
+                left[name] = what;
+        return good.Count == 0 ? left : left.Where(d => d.Value != "different" || !d.Key.EndsWith(".jar", StringComparison.Ordinal) || !IsSameBut(Ours(d.Key), Theirs(d.Key), good)).ToDictionary();
+    }
+
+    /// <summary>Всё содержимое класса словами: без номеров констант, а копии унаследованных методов по порядку имён. Нет таких копий — null.</summary>
+    private static string? Listing(string file)
+    {
+        if (!Texts(File.ReadAllBytes(file)).Any(t => GroovyCopy.IsMatch(t)))
+            return null;
+        var lines = Host.Output(Path.Combine(Pins.Jdk(Pins.DefaultJdk), "bin", "javap"), "-v", "-p", file).Split('\n')
+            .Where(l => !l.StartsWith("Classfile ", StringComparison.Ordinal) && !l.StartsWith("  Last modified ", StringComparison.Ordinal) && !l.StartsWith("  SHA-256 checksum ", StringComparison.Ordinal))
+            .Select(l => ConstantNumber.Replace(l, "#")).ToArray();
+        var (from, to) = (Array.IndexOf(lines, "Constant pool:") + 1, Array.IndexOf(lines, "{"));
+        if (from == 0 || to < from)
+            throw new Refusal($"{file}: javap ответил неожиданно");
+        // Методы отделены пустой строкой.
+        var members = string.Join('\n', lines[(to + 1)..]).Split("\n\n");
+        var copies = members.Where(IsCopy).Order(StringComparer.Ordinal);
+        static bool IsCopy(string member) => GroovyCopy.IsMatch(member.Split('\n')[0]);
+        return string.Join('\n', [.. lines[..from], .. lines[from..to].Order(StringComparer.Ordinal), .. members.Where(m => !IsCopy(m)), "", .. copies]);
+    }
+
+    [GeneratedRegex(@"(?<![\w$])super\$\d+\$")]
+    private static partial Regex GroovyCopy { get; }
+
+    /// <summary>Номер константы и отступ за ним: в столбце стоит слово, на которое номер указывает.</summary>
+    [GeneratedRegex(@"\s*#\d+\s*")]
+    private static partial Regex ConstantNumber { get; }
+
     private static bool IsSameBut(string ours, string stock, HashSet<string> good)
     {
         using var one = System.IO.Compression.ZipFile.OpenRead(ours);
@@ -546,6 +590,9 @@ internal sealed partial class Series : IDisposable
             }
             lost = other.Count(d => d.Value == "missing" && forgotten.Contains(d.Key));
             other = other.Where(d => d.Value != "missing" || !forgotten.Contains(d.Key)).ToDictionary();
+            var shuffled = Shuffled(place, other);
+            unstable += other.Count - shuffled.Count;
+            other = shuffled;
             for (var again = 0; other.Count > 0 && again < 6; again++)
             {
                 // Порядок методов класса у каждой JVM свой, и Groovy пишет его в файл. Поэтому через раз повторяет новый процесс.
@@ -563,12 +610,13 @@ internal sealed partial class Series : IDisposable
             // Для классов Kotlin так нельзя: у инкрементального kotlinc есть известные ошибки, от которых движок обязан беречь (Links).
             var before = other.Count;
             other = Known(place, other);
-            if (other.Any(d => d.Value == "different" && (Origin(place, d.Key) is not null || d.Key.EndsWith(".jar", StringComparison.Ordinal))) || Messages(ours, stock).Any())
+            if (other.Any(d => d.Value == "not in stock" || d.Value == "different" && (Origin(place, d.Key) is not null || d.Key.EndsWith(".jar", StringComparison.Ordinal))) || Messages(ours, stock).Any())
             {
                 second = Edited(place, tasks, environment);
                 var third = Files(Path.Combine(copy, place));
                 Remember(place, other.Keys.Where(n => third.TryGetValue(n, out var hash) && one.TryGetValue(n, out var mine) && hash == mine));
-                other = Known(place, other);
+                // Правка меняет версию проекта, а с ней имя jar: прежний остаётся лежать и у стока. Принимается только файл с теми же байтами.
+                other = Known(place, other.Where(d => d.Value != "not in stock" || !third.TryGetValue(d.Key, out var left) || left != one[d.Key]).ToDictionary());
             }
             incremental = before - other.Count;
             differences.AddRange(other.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Key}: {d.Value}"));
