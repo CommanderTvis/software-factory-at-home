@@ -14,24 +14,26 @@ git worktree add ../second && cd ../second
 
 The first command builds everything once. The second worktree starts from its results. `build` and `test` work the same way, also with `--release`, `--profile` and `--target`. Linux only, tested with rustc 1.101.0. With another version the part that needs its own compiler driver switches itself off. If you set your own target folder, compiler wrapper or `RUSTC_BOOTSTRAP`, stock cargo runs as is.
 
-Results also go to a store outside the project, `~/.cache/sfah-rust-store`, so a deleted `target` comes back without compiling. `SFAH_RUST_STORE` names another folder. It should be on the same disk as the projects: then libraries are linked, not copied. The store keeps the last four results of each crate and one copy of `target` for each worktree. Nothing deletes the copies of worktrees that are gone; that is left for a product.
+Results also go to a store outside the project, `~/.cache/sfah-rust-store`, so a deleted `target` comes back without compiling. `SFAH_RUST_STORE` names another folder. It should be on the same disk as the projects: then libraries are linked, not copied. The store keeps the last four results of each crate and one copy of `target` for each worktree. After a build, at most once an hour, it is cleaned: the copies of deleted worktrees go, except the last one of a repository that has no other, and above the limit whatever was not used for the longest time. The limit is 50 GB or a fifth of the disk, `SFAH_RUST_STORE_LIMIT` sets another number of gigabytes, `0` none. `sfah-rust clean-store` does it at once. A file that a living `target` still links to takes its place there also after it has left the store.
 
 `SFAH_RUST_LOG=file` writes what happened to each crate and why. `SFAH_RUST_OFF=driver` uses only the stock compiler, `SFAH_RUST_OFF=seed` does not copy `target`, `SFAH_RUST_OFF=store` keeps nothing outside `target`.
 
 ## What is where
 
-- `driver/front`: the command, and the program cargo calls instead of rustc. `seed.rs` prepares a new worktree, `compile.rs` decides whether a crate has to be compiled, `record.rs` is what is stored about each crate, `store.rs` keeps results outside `target`.
+- `driver/front`: the command, and the program cargo calls instead of rustc. `seed.rs` prepares a new worktree, `compile.rs` decides whether a crate has to be compiled, `record.rs` is what is stored about each crate, `store.rs` keeps results outside `target`, `limit.rs` keeps that store small.
 - `driver/rustc`: the same rustc, which also writes the hash of the interface of a crate.
 - `driver/metadata`: builds the patched copy of the compiler's crate `rustc_metadata`.
 - `patches/<release>`: the patches. The sources come from the rustup component `rustc-dev`, nothing of the compiler is stored here.
 - `fixture`: a small project in which every crate hides something a cache could miss.
 - `subjects.json`: the real projects, their commits and the measured edits.
 - `probes`, `suites.json`, `suites`: tests that show whether another code generator makes correct code: our own, and those of public crates with their pinned dependencies.
+- `remote.md`: a design note on sharing the store between machines. Nothing of it is built.
 
 ## Commands
 
 - `mise run rust:build` builds the prototype in `artifacts/rust/bin`. It adds `rustc-dev` and `llvm-tools` to the toolchain if they are missing.
 - `mise run rust:verify` compares its answers with stock cargo. `-- --plant` checks the comparison itself with planted bugs, `-- --subject ruff` uses a real project.
+- `mise run rust:proof -- just` compares the prototype with stock cargo on an open project from `projects.txt`: the first build, a new worktree, random edits, all tests. `.github/workflows/rust-proof.yml` runs one job for each project.
 - `mise run rust:measure` measures all setups. It takes hours and needs root and cgroup v1; crates.io needs `libpq-dev`. `-- --out folder --runs 1 --setup prototype` is a short trial.
 - `mise run rust:measure -- --mbx` measures mbx into files of its own, because its version is newer than the rest of the series.
 - `mise run rust:hits` measures the case in which nothing changed: the same worktree, a deleted `target`, another worktree.

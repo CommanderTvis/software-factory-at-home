@@ -25,6 +25,9 @@ internal sealed record Edit(string Crate, string File, string? In = null, string
     }
 }
 
+/// <summary>Один тест без базы данных и сети и правка в его крейте.</summary>
+internal sealed record Probe(string Package, string Test, Edit Edit);
+
 /// <param name="Top">Правка тела в большом крейте на вершине графа.</param>
 /// <param name="Deep">Правка тела в крейте, от которого зависят многие.</param>
 /// <param name="Api">Новая публичная функция там же.</param>
@@ -32,7 +35,10 @@ internal sealed record Edit(string Crate, string File, string? In = null, string
 /// <param name="Tests">Параметры cargo test для замера самих тестов. Базы данных и сети им не нужно.</param>
 /// <param name="Program">Программа в target/debug, чей размер сравнивается.</param>
 /// <param name="Needs">Пакеты системы, без которых проект не собирается.</param>
-internal sealed record Subject(string Url, string Commit, string What, Edit Top, Edit Deep, Edit Api, Edit Error, string[] Tests, string Program, string? Needs = null)
+/// <param name="Probe">Правка и один тест рядом с ней.</param>
+/// <param name="Virtual">В корне workspace нет своего пакета.</param>
+/// <param name="Small">Крейт почти без зависимостей.</param>
+internal sealed record Subject(string Url, string Commit, string What, Edit Top, Edit Deep, Edit Api, Edit Error, string[] Tests, string Program, string? Needs = null, Probe? Probe = null, bool Virtual = false, string? Small = null)
 {
     [JsonIgnore]
     public string Name { get; private set; } = "";

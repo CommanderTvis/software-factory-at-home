@@ -1,6 +1,7 @@
 // Способы, которыми второй worktree может получить работу первого. Каждый — окружение cargo и подготовка нового worktree.
 #:include Box.cs
 #:include Mbx.cs
+#:include Corgi.cs
 
 /// <param name="Start">Чем новый worktree отличается от пустого до запуска cargo. Время этой подготовки входит в замер.</param>
 /// <param name="Variables">Окружение cargo сверх общего.</param>
@@ -10,7 +11,7 @@ internal sealed record Setup(string Name, string What, Start Start, (string Name
 
 internal enum Start { Empty, Copy, CopyAndTimes, None }
 
-internal enum Store { None, Sccache, Mbx, Own, Forge }
+internal enum Store { None, Sccache, Mbx, Own, Forge, Corgi }
 
 internal sealed class Setups(Toolchain toolchain)
 {
@@ -65,7 +66,7 @@ internal sealed class Setups(Toolchain toolchain)
         "prototype-stock-rustc" => new(name, "prototype with the stock rustc", Start.Empty, [("SFAH_RUST_OFF", "driver"), ("SFAH_RUST_STORE", Cache)], OwnFirst: true, Store: Store.Own, Prototype: true),
         // Только для проверки ответов: время и память Forge меряет rust/backends.cs.
         "forge" => new(name, $"Forge {ForgeVersion}", Start.Empty, ForgeVariables(toolchain, Cache), OwnFirst: true, Store: Store.Forge),
-        _ => Mbx.Get(name) ?? throw new Refusal($"нет способа {name}, есть: {string.Join(", ", [.. Names, .. Mbx.Names])}"),
+        _ => Mbx.Get(name) ?? Corgi.Get(name) ?? throw new Refusal($"нет способа {name}, есть: {string.Join(", ", [.. Names, .. Mbx.Names, .. Corgi.Names])}"),
     };
 
     public Command Cargo(Setup setup, Subject subject, string command, int worktree) => Cargo(setup, subject.At(worktree), subject.At(1), command);

@@ -8,12 +8,12 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::record::{self, Record};
-use crate::{log, off, own_rustc, store};
+use crate::{limit, log, off, own_rustc, store};
 
 /// Метка в target: его собирала эта программа. Внутри версия rustc.
 const MARK: &str = "sfah.root";
 /// В копии target: папка workspace, корень репозитория и его общая папка .git.
-const ORIGIN: &str = "sfah.origin";
+pub const ORIGIN: &str = "sfah.origin";
 /// Рядом с выводом build.rs: хеш того, что он прочёл.
 const INPUTS: &str = "sfah.inputs";
 /// Файл, который все пишут заново под новым именем. Его можно разделить между папками жёсткой ссылкой. rmeta своего крейта нельзя:
@@ -39,6 +39,7 @@ pub fn run(args: &[String]) -> ExitCode {
             Ok(()) => log(format_args!("cargo\tкопия target обновлена за {:.2} с", started.elapsed().as_secs_f64())),
             Err(error) => log(format_args!("cargo\tкопия target не обновлена: {error}")),
         }
+        limit::now_and_then();
     }
     match status {
         Ok(status) => ExitCode::from(status.code().unwrap_or(128 + status.signal().unwrap_or(0)) as u8),
@@ -133,6 +134,25 @@ fn json_text(json: &str, name: &str) -> Option<String> {
     (!text.contains('\\')).then(|| text.to_string())
 }
 
+/// Чья это копия target: папка workspace, корень репозитория и общая папка .git.
+pub struct Origin {
+    pub root: PathBuf,
+    pub top: PathBuf,
+    pub common: PathBuf,
+}
+
+impl Origin {
+    pub fn load(copy: &Path) -> Option<Origin> {
+        let text = fs::read_to_string(copy.join(ORIGIN)).ok()?;
+        let [root, top, common] = text.lines().map(PathBuf::from).collect::<Vec<_>>().try_into().ok()?;
+        Some(Origin { root, top, common })
+    }
+
+    pub fn save(&self, copy: &Path) -> io::Result<()> {
+        record::write_new(&copy.join(ORIGIN), format!("{}\n{}\n{}\n", self.root.display(), self.top.display(), self.common.display()).as_bytes())
+    }
+}
+
 /// Готовый target, с которого можно начать: чужой или сохранённый копией.
 struct Source {
     target: PathBuf,
@@ -161,9 +181,8 @@ fn seed(root: &Path, version: &str, profiles: &[PathBuf]) -> Result<PathBuf, Str
         }
         // Тот же репозиторий: worktree, у которого target удалён, или которого уже нет.
         for copy in store::snapshots().and_then(|folder| fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
-            let origin = fs::read_to_string(copy.path().join(ORIGIN)).unwrap_or_default();
-            if let [old, old_top, of] = origin.lines().collect::<Vec<_>>()[..] && Path::new(of) == common {
-                sources.push(Source { target: copy.path(), old: old.into(), old_top: old_top.into() });
+            if let Some(origin) = Origin::load(&copy.path()).filter(|origin| origin.common == *common) {
+                sources.push(Source { target: copy.path(), old: origin.root, old_top: origin.top });
             }
         }
     }
@@ -174,6 +193,8 @@ fn seed(root: &Path, version: &str, profiles: &[PathBuf]) -> Result<PathBuf, Str
         }
         // cargo держит этот замок всю сборку. Общий замок не мешает другим новым worktree копировать отсюда же.
         let _locks: Vec<File> = present.iter().flat_map(|profile| locks(&source.target.join(profile))).collect();
+        // А этот не даёт удалить копию из хранилища, пока мы её читаем.
+        let _copy = lock(&source.target.join("lock"));
         let copy = root.join(format!("target.sfah-{}", std::process::id()));
         // Файл, изменённый после этого момента, cargo увидит сам: он новее метки. Запас — на грубые часы файловой системы.
         let checked = SystemTime::now() - Duration::from_millis(20);
@@ -279,7 +300,7 @@ fn save(root: &Path, version: &str, profiles: &[PathBuf]) -> io::Result<()> {
         }
     }
     if let Ok((top, common)) = repository(root) {
-        record::write_new(&copy.join(ORIGIN), format!("{}\n{}\n{}\n", root.display(), top.display(), common.display()).as_bytes())?;
+        Origin { root: root.into(), top, common }.save(&copy)?;
     }
     record::write_new(&copy.join(MARK), version.as_bytes())
 }

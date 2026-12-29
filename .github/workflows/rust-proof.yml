@@ -1,0 +1,118 @@
+# Сверка прототипа для cargo с обычным cargo на открытых проектах: первая сборка, новый worktree, случайные правки, тесты.
+# Каждый проект идёт отдельной задачей. ci от неё не зависит.
+name: rust proof
+
+on:
+  push:
+    branches: [master]
+    paths: ['rust/**', '.github/workflows/rust-proof.yml']
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Имена проектов через пробел, по умолчанию все
+        type: string
+        default: ''
+      edits:
+        description: Случайных правок на проект
+        type: string
+        default: '6'
+      seed:
+        description: Начальное число, по умолчанию номер запуска
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.list.outputs.linux }}
+      macos: ${{ steps.list.outputs.macos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: list
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          pick() { jq -Rnc --arg only "$ONLY" '($only | split(" ") | map(select(. != ""))) as $o | [inputs | select(($o | length) == 0 or IN($o[]))]'; }
+          for system in linux macos; do
+            echo "$system=$(grep -v '^#' rust/projects.txt | awk -v s="$system" '$4 ~ s { print $1 }' | pick)" >> "$GITHUB_OUTPUT"
+          done
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: mise run rust:build
+      - run: tar -czf built.tar.gz artifacts/rust/bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ runner.os }}
+          path: built.tar.gz
+          compression-level: 0
+          retention-days: 2
+      # Сверка на своём маленьком проекте, где каждый крейт что-то прячет от кеша. После выкладки: проекты её не ждут.
+      - run: mise run rust:verify
+
+  linux:
+    needs: [list, build]
+    if: ${{ !cancelled() && needs.list.outputs.linux != '' && needs.list.outputs.linux != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.list.outputs.linux) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps: &project
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-${{ runner.os }}
+      - run: tar -xzf built.tar.gz && rm built.tar.gz
+      # Большим проектам не хватает места, а чужие SDK образа не нужны.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -q && sudo apt-get install -yq libpq-dev libssl-dev pkg-config cmake
+      - name: Сверка
+        env:
+          PROJECT: ${{ matrix.project }}
+          EDITS: ${{ inputs.edits || '6' }}
+          SEED: ${{ inputs.seed || github.run_number }}
+        run: env -u CI -u GITHUB_ACTIONS -u GITHUB_ENV -u GITHUB_OUTPUT -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY mise run rust:proof -- "$PROJECT" --edits "$EDITS" --seed "$SEED"
+      - name: Итог
+        if: always()
+        run: cat artifacts/rust/proof/*.tsv >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ runner.os }}-${{ matrix.project }}
+          path: artifacts/rust/proof
+          retention-days: 14
+
+  macos:
+    needs: [list, build]
+    if: ${{ !cancelled() && needs.list.outputs.macos != '' && needs.list.outputs.macos != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.list.outputs.macos) }}
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps: *project
