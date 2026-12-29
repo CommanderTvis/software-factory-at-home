@@ -312,6 +312,15 @@ impl Service {
         });
     }
 
+    /// То же для маленького ответа, которого Gradle ждёт: такому незачем стоять в очереди за файлами.
+    pub fn guess_small(self: &Arc<Self>, session: &Arc<Session>, url: String, root: &Root) {
+        let (service, session, root) = (self.clone(), session.clone(), root.clone());
+        self.spawn(async move {
+            let _permit = session.walk.descriptions.acquire().await;
+            service.get(&session, &url, &root, false, true).await;
+        });
+    }
+
     /// То же для файла, который меняется: спрашивает репозиторий, даже если файл есть.
     pub fn guess_again(self: &Arc<Self>, session: &Arc<Session>, url: String, root: &Root) {
         let (service, session, root) = (self.clone(), session.clone(), root.clone());
@@ -798,7 +807,7 @@ impl Service {
             let jar = format!("{}{}", place.root.base, own.file("jar"));
             if own.module.name.ends_with(".gradle.plugin") {
                 // У метки плагина файла нет, но Gradle спрашивает о нём сразу после описания.
-                service.guess(&session, jar, &place.root);
+                service.guess_small(&session, jar, &place.root);
             } else {
                 let mut state = session.walk.state.lock().unwrap();
                 let context = state.context(&place.context);
@@ -835,7 +844,7 @@ impl Service {
             let pom = self.read_pom(session, &entry)?;
             if is_import && pom.has_module {
                 let url = format!("{}{}", place.root.base, component.file("module"));
-                self.guess(session, url, &place.root);
+                self.guess_small(session, url, &place.root);
             }
             Some((place, pom))
         })

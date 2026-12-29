@@ -1,6 +1,6 @@
 // Шаги сборки Gradle для образа.
 
-internal static class Build
+internal static partial class Build
 {
     /// <summary>Какую версию Gradle собирать в образ. Другую поддержанную движком, от 9.1 (первая на Java 25), задаёт SFAH_GRADLE_VERSION, как у gradle:build.</summary>
     private static string Version => Environment.GetEnvironmentVariable("SFAH_GRADLE_VERSION") is { Length: > 0 } version ? version : Pins.GradleVersion;
@@ -301,47 +301,104 @@ internal static class Build
         Console.WriteLine(home);
     }
 
-    /// <summary>Программы, которые сборки запускали на JVM (Programs.java): для каждой записаны команда и загруженные классы.</summary>
+    /// <summary>
+    /// Программы, которые сборки запускали на JVM (Programs.java): для каждой записаны команда и загруженные классы. Готовые лежат рядом
+    /// в папках core-* (Parts.java).
+    /// </summary>
     private static string ProgramsFolder => Path.Combine(Pins.Work, "programs");
 
-    /// <summary>Собирает исполняемые файлы для записанных программ, у которых их ещё нет.</summary>
+    /// <summary>
+    /// Собирает исполняемые файлы для записанных программ. Один файл служит всем записям с тем же ядром: библиотеки, которые от проекта
+    /// к проекту разные, он читает во время работы (Outside.java), а классы для него называют журналы всех таких записей.
+    /// </summary>
     public static void Programs(bool quick, string key)
     {
-        var feature = CompileFeature();
         var failed = new List<string>();
-        foreach (var folder in Directory.EnumerateDirectories(ProgramsFolder, key + "*").Order(StringComparer.Ordinal))
+        var ready = new SortedDictionary<string, (string[] Command, List<string> Logs)>(StringComparer.Ordinal);
+        foreach (var folder in Directory.EnumerateDirectories(ProgramsFolder, key + "*").Where(f => !Path.GetFileName(f).StartsWith("core-", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
-            var (program, logs) = (Path.Combine(folder, "program"), Directory.GetFiles(folder, "classes-*.log"));
-            if (File.Exists(program) || logs.Length == 0)
+            var logs = Directory.GetFiles(folder, "classes-*.log");
+            if (logs.Length == 0)
                 continue;
             // Строки: главный класс, class path, параметры JVM, от которых зависит поведение.
             var command = File.ReadAllLines(Path.Combine(folder, "command"));
-            var jars = command[1].Split(':');
-            if (!jars.All(File.Exists))
+            if (!command[1].Split(':').All(File.Exists))
             {
                 // Домашнюю папку Gradle с этими jar удалили. Следующая сборка запишет ту же программу заново.
                 Host.Delete(folder);
                 continue;
             }
-            // JVM дописывает журнал, пока живёт, поэтому последняя строка может быть неполной.
-            var names = logs.SelectMany(File.ReadLines).Where(l => l.Contains("load] ", StringComparison.Ordinal)).Select(l => Loaded(l, source => jars.Any(j => source.Contains(j, StringComparison.Ordinal))))
-                .OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
-            var list = Path.Combine(folder, "classes.txt");
-            File.WriteAllLines(list, names);
-            Console.WriteLine($"{command[0]}: {names.Length} классов");
             try
             {
-                // Настройки native-image внутри чужих jar не нужны: список классов уже есть. В перепакованных jar они к тому же ссылаются на файлы, которых там нет.
-                Compile(program + ".part", command[0], [.. jars, feature], list, quick, ["--features=RecordedClasses", .. jars.SelectMany(j => new[] { "--exclude-config", System.Text.RegularExpressions.Regex.Escape(j), "META-INF/native-image/.*" }), .. command[2..]]);
-                File.Move(program + ".part", program);
+                if (Outside(ProgramsFolder, Path.Combine(folder, "command")) is { } target)
+                {
+                    if (!ready.TryGetValue(target, out var record))
+                        ready[target] = record = (command, []);
+                    record.Logs.AddRange(logs);
+                }
             }
             catch (Refusal refusal)
             {
                 failed.Add($"{command[0]} ({folder}): {refusal.Message}");
             }
         }
+        foreach (var (target, (command, logs)) in ready)
+            try
+            {
+                CompileProgram(target, command, logs, quick);
+            }
+            catch (Refusal refusal)
+            {
+                failed.Add($"{command[0]} ({target}): {refusal.Message}");
+            }
         if (failed.Count > 0)
             throw new Refusal("эти программы собрать не вышло, сборки запускают их на JVM:\n" + string.Join('\n', failed));
+    }
+
+    private static string? tools;
+
+    /// <summary>Делит class path записи на части. Возвращает папку, где файл ещё надо собрать, или null, если уже есть годный.</summary>
+    public static string? Outside(string programs, string command)
+    {
+        if (tools is null)
+        {
+            var folder = Path.Combine(Pins.Work, "image", "outside");
+            Host.Delete(folder);
+            Directory.CreateDirectory(folder);
+            Host.Run(Java("javac"), ["-nowarn", "-Xlint:none", "-proc:none", "-d", folder, Host.At("gradle/native/java/prepare/Outside.java"), Host.At("gradle/native/java/feature/Parts.java")], Clean);
+            tools = folder;
+        }
+        var lines = Host.Output(Java("java"), "-Xmx3g", "-Dstdout.encoding=UTF-8", "-cp", tools, "Outside", programs, command).Split('\n');
+        foreach (var line in lines.Where(l => l.Length > 0))
+            Console.WriteLine(line);
+        if (lines.Any(l => l.StartsWith("ready ", StringComparison.Ordinal)))
+            return null;
+        if (lines.FirstOrDefault(l => l.StartsWith("never ", StringComparison.Ordinal)) is { } reason)
+            throw new Refusal(reason[6..]);
+        return lines.FirstOrDefault(l => l.StartsWith("build ", StringComparison.Ordinal))?[6..] ?? throw new Refusal($"Outside не ответил про {command}");
+    }
+
+    private static void CompileProgram(string target, string[] command, List<string> logs, bool quick)
+    {
+        var program = Path.Combine(target, "program");
+        var jars = Jars(Path.Combine(target, "jars")).ToArray();
+        var own = command[1].Split(':');
+        // JVM дописывает журнал, пока живёт, поэтому последняя строка может быть неполной.
+        var names = logs.SelectMany(File.ReadLines).Where(l => l.Contains("load] ", StringComparison.Ordinal)).Select(l => Loaded(l, source => own.Any(j => source.Contains(Path.GetFileName(j), StringComparison.Ordinal))))
+            .OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
+        var list = Path.Combine(target, "classes.txt");
+        File.WriteAllLines(list, names);
+        Console.WriteLine($"{command[0]}: {names.Length} классов из {logs.Count} записей");
+        Compile(program + ".part", command[0], [.. jars, CompileFeature()], list, quick,
+        [
+            "--features=RecordedClasses", $"-J-Dimage.members={Path.Combine(target, "members.txt")}", $"-J-Dimage.signatures={Path.Combine(target, "signatures.txt")}",
+            "-J--add-opens=org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.metadata=ALL-UNNAMED",
+            // Конструктор на границе отдаёт this до вызова super: его тело, как и вызов super, выполнит интерпретатор.
+            "-J-XX:+UnlockDiagnosticVMOptions", "-J-XX:-BytecodeVerificationRemote",
+            .. command[2..],
+        ]);
+        File.Move(program + ".part", program);
+        Host.Delete(Path.Combine(target, "jars"));
     }
 
     private static readonly string[] Internals =
@@ -350,6 +407,9 @@ internal static class Build
         "org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk.buildtimeinit", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging",
         "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.jdk", "org.graalvm.nativeimage.pointsto/com.oracle.graal.pointsto", "org.graalvm.nativeimage.pointsto/com.oracle.graal.pointsto.meta",
         "org.graalvm.nativeimage.base/com.oracle.svm.common.meta",
+        "org.graalvm.nativeimage.builder/com.oracle.svm.core.hub", "org.graalvm.nativeimage.guest.staging/com.oracle.svm.guest.staging.core.hub",
+        "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.metadata", "org.graalvm.nativeimage.builder/com.oracle.svm.interpreter.hosted", "org.graalvm.espresso.shared.svm/com.oracle.svm.espresso.classfile.descriptors",
+        "jdk.internal.vm.ci/jdk.vm.ci.meta",
     ];
 
     /// <summary>Компилирует java/feature: то, что сборщик образа выполняет сам и чем заменяет методы JDK.</summary>
@@ -359,7 +419,10 @@ internal static class Build
         Host.Delete(feature);
         Directory.CreateDirectory(feature);
         Host.Run(Path.Combine(Graal, "bin", "javac"), ["-nowarn", "-Xlint:none", "-proc:none", "--module-path", Path.Combine(Graal, "lib", "svm", "builder"), "--add-modules", "ALL-MODULE-PATH",
-            .. Internals.SelectMany(i => new[] { "--add-exports", i + "=ALL-UNNAMED" }), "-cp", string.Join(':', ClassPath(Home)), "-d", feature, .. Directory.EnumerateFiles(Host.At("gradle/native/java/feature"), "*.java")], Clean);
+            .. Internals.SelectMany(i => new[] { "--add-exports", i + "=ALL-UNNAMED" }),
+            // Классы сборщика образа сами выражены через эти типы, а JDK открывает их только компилятору.
+            .. new[] { "jdk.vm.ci.meta", "jdk.vm.ci.meta.annotation" }.SelectMany(p => new[] { "--add-exports", $"jdk.internal.vm.ci/{p}=org.graalvm.nativeimage.builder,org.graalvm.nativeimage.pointsto,org.graalvm.nativeimage.base,org.graalvm.nativeimage.guest.staging" }),
+            "-cp", string.Join(':', ClassPath(Home)), "-d", feature, .. Directory.EnumerateFiles(Host.At("gradle/native/java/feature"), "*.java")], Clean);
         return feature;
     }
 
@@ -400,7 +463,7 @@ internal static class Build
             return;
         var file = Host.At("gradle/native/results/sizes.tsv");
         // Версию программы знает только имя её jar.
-        var version = main == "org.gradle.launcher.NativeMain" ? $"gradle-{Version}" : classPath.Select(Path.GetFileNameWithoutExtension).FirstOrDefault(n => n!.Contains("compiler-embeddable", StringComparison.Ordinal)) ?? Path.GetFileNameWithoutExtension(classPath[0]);
+        var version = main == "org.gradle.launcher.NativeMain" ? $"gradle-{Version}" : classPath.Select(Path.GetFileNameWithoutExtension).Select(n => System.Text.RegularExpressions.Regex.Replace(n!, @"^\d\d-", "")).ToArray() is var names && names.FirstOrDefault(n => n.Contains("compiler-embeddable", StringComparison.Ordinal)) is { } compiler ? compiler : names[0];
         var key = $"{version}\t{(quick ? "quick" : "optimized")}\t";
         var rows = File.Exists(file) ? File.ReadLines(file).Skip(1).Where(l => !l.StartsWith(key, StringComparison.Ordinal)).ToList() : [];
         rows.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{key}{new FileInfo(output).Length / 1048576.0:0}\t{seconds:0}\t{File.ReadLines(classes).Count()}"));

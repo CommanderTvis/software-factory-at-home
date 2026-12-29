@@ -52,18 +52,31 @@ jobs:
       SFAH_GRADLE_VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Готовый архив образа: пока исходники те же, ночной выпуск берёт его отсюда, а не собирает заново.
+      - id: pack
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/sfah-native-gradle/pack/*.tar.zst
+            ~/.cache/sfah-native-gradle/pack/*.tar.zst.pin
+          key: gradle-pack-${{ matrix.version }}-${{ hashFiles('gradle/native/**', '!gradle/native/results/**', '!gradle/native/**/*.md', 'gradle/engine/build.cs', 'gradle/engine/pins.json', 'gradle/engine/lib/**', 'gradle/engine/java/**', 'gradle/engine/plugins/**', 'gradle/engine/workers/**', 'gradle/engine/compat/**', 'gradle/engine/init/**', 'gradle/engine/patches/**', 'mise.lock') }}
+      - if: steps.pack.outputs.cache-hit != 'true'
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - if: steps.pack.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/sfah-native-gradle/graal/graal/sdk/mxbuild/linux-amd64/GRAALVM_*_STAGE1
           key: graalvm-${{ runner.os }}-${{ hashFiles('gradle/native/pins.json', 'gradle/native/patches/graal/*') }}
           fail-on-cache-miss: true
-      - run: mise run gradle:native:build -- install
+      - if: steps.pack.outputs.cache-hit != 'true'
+        run: mise run gradle:native:build -- install
       # Сборщику нужно около 12 ГБ: сервер сборки .NET и демоны до него останавливаются.
-      - run: |
+      - if: steps.pack.outputs.cache-hit != 'true'
+        run: |
           mise exec -- dotnet build-server shutdown
           mise run gradle:native:build -- image
-      - run: mise run gradle:native:build -- pack
+      - if: steps.pack.outputs.cache-hit != 'true'
+        run: mise run gradle:native:build -- pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gradle-native-${{ matrix.version }}

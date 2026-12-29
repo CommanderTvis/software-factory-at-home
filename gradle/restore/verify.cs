@@ -7,6 +7,7 @@
 //   mise run gradle:restore:verify -- --real --subject petclinic   один открытый проект из verify-subjects.json; нужное ставит и качает само
 //   mise run gradle:restore:verify -- --engine              то же через `sfah gradle` с SFAH_MAVEN=on, без `sfah maven on`
 //   mise run gradle:restore:verify -- --crowd               много сборок сразу, убитый демон, испорченное хранилище, --offline
+//   mise run gradle:restore:verify -- --first 2 --seeds 1 --no-faults --save    одна серия: её строки заменяют прежние
 //   mise run gradle:restore:verify -- --save                записать итог с паспортом в gradle/restore/results
 //
 // Серия идёт в три шага: пустые папки; та же сборка после того, как в репозиториях появились новые версии и снимки, а один репозиторий закрыли для группы;
@@ -39,10 +40,20 @@ return Host.Script(() =>
     if (options.Has("--save") && table.Count > 1)
     {
         var path = Host.At($"gradle/restore/results/{file}");
-        // Открытые проекты сверяются часами, поэтому таблицу можно дополнять частями: строка проекта заменяет прежнюю.
+        // Все серии со всеми ошибками идут долго, поэтому таблицу можно собрать частями: строки той же ошибки и серии заменяются.
+        // К итогу другого загрузчика ничего не добавляется.
+        var isPart = subject is null && !options.Has("--crowd") && (options["--seeds"] ?? options["--first"] ?? options["--fault"]) is not null
+            && File.Exists(path) && Lab.IsOfThisLoader(Provenance.Load(path));
+        if (isPart)
+        {
+            static string Key(string row) => string.Join('\t', row.Split('\t').Take(2));
+            var measured = table.Select(Key).ToHashSet();
+            table = [table[0], .. File.ReadLines(path).Skip(1).Where(row => !measured.Contains(Key(row))).Concat(table.Skip(1))
+                .OrderBy(row => int.Parse(row.Split('\t')[1], CultureInfo.InvariantCulture)).ThenBy(row => int.Parse(row.Split('\t')[2], CultureInfo.InvariantCulture))];
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllLines(path, table);
-        Console.WriteLine(Provenance.Write([path], $"mise run gradle:restore:verify -- {string.Join(' ', args)}", [], [("jdk", "Temurin 25"), ("gradle", subject?.Gradle ?? options["--gradle"] ?? Runner.Version)], code));
+        Console.WriteLine(Provenance.Write([path], $"mise run gradle:restore:verify -- {string.Join(' ', args)}", [], [("jdk", "Temurin 25"), ("gradle", subject?.Gradle ?? options["--gradle"] ?? Runner.Version)], code, append: isPart));
     }
     if (bad > 0)
         throw new Refusal("сверка не прошла");

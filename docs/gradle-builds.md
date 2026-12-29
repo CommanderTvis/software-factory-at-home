@@ -9,8 +9,8 @@ The bar is 5 s for the whole command, whatever the size of the project. The larg
 | Project | Same worktree | Outputs deleted | New worktree |
 |---|---|---|---|
 | OpenTelemetry Java instrumentation, over 600 modules | 1.4 s → 0.70 s | 18 s → 2.2 s | 23 s → 2.7 s |
-| Spring Boot service, Java (PetClinic) | 0.97 s → 0.21 s | 1.1 s → 0.38 s | 3.4 s → 1.8 s |
-| Java library, 30 modules (resilience4j) | 0.92 s → 0.24 s | 2.4 s → 0.87 s | 2.5 s → 0.41 s |
+| Spring Boot service, Java (PetClinic) | 0.97 s → 0.21 s | 1.1 s → 0.44 s | 3.4 s → 0.42 s |
+| Java library, 30 modules (resilience4j) | 0.92 s → 0.21 s | 2.4 s → 0.38 s | 2.5 s → 0.31 s |
 | Kotlin/JVM library, 20 modules (ktlint) | 1.2 s → 0.54 s | 3.3 s → 1.2 s | 3.1 s → 0.81 s |
 | Spring Boot service, Kotlin, one large module | 8.3 s → 6.1 s | 6.4 s → 5.3 s | 8.6 s → 5.9 s |
 
@@ -19,12 +19,12 @@ The same after the background process was stopped, so that the command has to st
 | Project | Same worktree | Outputs deleted | New worktree |
 |---|---|---|---|
 | OpenTelemetry Java instrumentation, over 600 modules | 8.5 s → 8.6 s | 41 s → 9.0 s | 46 s → 8.8 s |
-| Spring Boot service, Java (PetClinic) | 6.2 s → 5.2 s | 6.3 s → 5.4 s | 13 s → 10 s |
-| Java library, 30 modules (resilience4j) | 5.7 s → 6.0 s | 13 s → 9.5 s | 12 s → 6.0 s |
+| Spring Boot service, Java (PetClinic) | 6.2 s → 3.2 s | 6.3 s → 3.4 s | 13 s → 3.6 s |
+| Java library, 30 modules (resilience4j) | 5.7 s → 3.0 s | 13 s → 3.7 s | 12 s → 3.7 s |
 | Kotlin/JVM library, 20 modules (ktlint) | 7.3 s → 7.4 s | 16 s → 11 s | 16 s → 7.5 s |
 | Spring Boot service, Kotlin, one large module | 12 s → 19 s | 13 s → 13 s | 20 s → 20 s |
 
-18 of 30 cases are above 5 s, each of them a defect: Spring Boot service, Kotlin, one large module, new worktree after a restart: 20 s; Spring Boot service, Kotlin, one large module, same worktree after a restart: 19 s; Spring Boot service, Kotlin, one large module, outputs deleted after a restart: 13 s; Kotlin/JVM library, 20 modules (ktlint), outputs deleted after a restart: 11 s; Spring Boot service, Java (PetClinic), new worktree after a restart: 10 s; Java library, 30 modules (resilience4j), outputs deleted after a restart: 9.5 s; OpenTelemetry Java instrumentation, over 600 modules, outputs deleted after a restart: 9.0 s; OpenTelemetry Java instrumentation, over 600 modules, new worktree after a restart: 8.8 s; OpenTelemetry Java instrumentation, over 600 modules, same worktree after a restart: 8.6 s; Kotlin/JVM library, 20 modules (ktlint), new worktree after a restart: 7.5 s; Kotlin/JVM library, 20 modules (ktlint), same worktree after a restart: 7.4 s; Spring Boot service, Kotlin, one large module, same worktree: 6.1 s; Java library, 30 modules (resilience4j), new worktree after a restart: 6.0 s; Java library, 30 modules (resilience4j), same worktree after a restart: 6.0 s; Spring Boot service, Kotlin, one large module, new worktree: 5.9 s; Spring Boot service, Java (PetClinic), outputs deleted after a restart: 5.4 s; Spring Boot service, Kotlin, one large module, outputs deleted: 5.3 s; Spring Boot service, Java (PetClinic), same worktree after a restart: 5.2 s.
+12 of 30 cases are above 5 s, each of them a defect: Spring Boot service, Kotlin, one large module, new worktree after a restart: 20 s; Spring Boot service, Kotlin, one large module, same worktree after a restart: 19 s; Spring Boot service, Kotlin, one large module, outputs deleted after a restart: 13 s; Kotlin/JVM library, 20 modules (ktlint), outputs deleted after a restart: 11 s; OpenTelemetry Java instrumentation, over 600 modules, outputs deleted after a restart: 9.0 s; OpenTelemetry Java instrumentation, over 600 modules, new worktree after a restart: 8.8 s; OpenTelemetry Java instrumentation, over 600 modules, same worktree after a restart: 8.6 s; Kotlin/JVM library, 20 modules (ktlint), new worktree after a restart: 7.5 s; Kotlin/JVM library, 20 modules (ktlint), same worktree after a restart: 7.4 s; Spring Boot service, Kotlin, one large module, same worktree: 6.1 s; Spring Boot service, Kotlin, one large module, new worktree: 5.9 s; Spring Boot service, Kotlin, one large module, outputs deleted: 5.3 s.
 
 A configuration is shared only after a proof, which runs while the machine is idle after the first build and took up to 49 s (OpenTelemetry Java instrumentation, over 600 modules). A new worktree that builds earlier configures itself, as with stock Gradle.
 
@@ -35,8 +35,8 @@ Time until the last of the worktrees is done, each with an edit of its own:
 | Project | 1 worktree | 2 worktrees | 4 worktrees | 8 worktrees |
 |---|---|---|---|---|
 | OpenTelemetry Java instrumentation, over 600 modules | 3.9 s → 3.5 s | 7.2 s → 7.0 s | 19 s → 14 s | 71 s → 31 s |
-| Spring Boot service, Java (PetClinic) | 14 s → 11 s | 25 s → 20 s | 59 s → 41 s | 138 s → 77 s |
-| Java library, 30 modules (resilience4j) | 2.7 s → 1.9 s | 4.8 s → 3.6 s | 15 s → 7.4 s | 39 s → 15 s |
+| Spring Boot service, Java (PetClinic) | 14 s → 11 s | 25 s → 22 s | 59 s → 44 s | 138 s → 89 s |
+| Java library, 30 modules (resilience4j) | 2.7 s → 2.0 s | 4.8 s → 3.5 s | 15 s → 7.4 s | 39 s → 15 s |
 | Kotlin/JVM library, 20 modules (ktlint) | 5.8 s → 4.5 s | 11 s → 8.2 s | 30 s → 16 s | 74 s → 32 s |
 | Spring Boot service, Kotlin, one large module | 8.1 s → 6.4 s | 13 s → 12 s | 40 s → 25 s | 92 s → 48 s |
 
@@ -45,12 +45,12 @@ Peak memory of all processes together during those steps, and the number of Grad
 | Project | 1 worktree | 2 worktrees | 4 worktrees | 8 worktrees | Processes |
 |---|---|---|---|---|---|
 | OpenTelemetry Java instrumentation, over 600 modules | 3.7 GB → 1.8 GB | 5.0 GB → 2.1 GB | 9.2 GB → 2.6 GB | 11.4 GB → 3.5 GB | 6 → 1 |
-| Spring Boot service, Java (PetClinic) | 2.1 GB → 1.8 GB | 3.6 GB → 2.0 GB | 7.0 GB → 2.2 GB | 10.4 GB → 2.7 GB | 8 → 1 |
-| Java library, 30 modules (resilience4j) | 1.0 GB → 0.8 GB | 1.7 GB → 0.8 GB | 3.2 GB → 0.9 GB | 5.1 GB → 1.2 GB | 8 → 1 |
+| Spring Boot service, Java (PetClinic) | 2.1 GB → 2.1 GB | 3.6 GB → 2.4 GB | 7.0 GB → 4.0 GB | 10.4 GB → 5.2 GB | 8 → 1 |
+| Java library, 30 modules (resilience4j) | 1.0 GB → 0.8 GB | 1.7 GB → 0.8 GB | 3.2 GB → 0.9 GB | 5.1 GB → 1.1 GB | 8 → 1 |
 | Kotlin/JVM library, 20 modules (ktlint) | 2.5 GB → 2.5 GB | 3.9 GB → 2.6 GB | 7.2 GB → 3.4 GB | 12.0 GB → 4.0 GB | 5 → 1 |
 | Spring Boot service, Kotlin, one large module | 4.1 GB → 4.4 GB | 5.5 GB → 4.6 GB | 8.4 GB → 5.0 GB | 12.7 GB → 7.1 GB | 6 → 1 |
 
-The target was half of stock's time for one worktree. No project reaches it; the split below shows what the rest is. The slowest group of 8 is Spring Boot service, Java (PetClinic): 77 s, against a target of 240 s. From 1 to 4 worktrees each further one adds 1.8 GB → 0.3 GB (OpenTelemetry Java instrumentation, over 600 modules), 1.6 GB → 0.1 GB (Spring Boot service, Java (PetClinic)), 0.7 GB → 0.1 GB (Java library, 30 modules (resilience4j)), 1.6 GB → 0.3 GB (Kotlin/JVM library, 20 modules (ktlint)), 1.4 GB → 0.2 GB (Spring Boot service, Kotlin, one large module). A dash means that stock ran out of the 14 GB.
+The target was half of stock's time for one worktree. No project reaches it; the split below shows what the rest is. The slowest group of 8 is Spring Boot service, Java (PetClinic): 89 s, against a target of 240 s. From 1 to 4 worktrees each further one adds 1.8 GB → 0.3 GB (OpenTelemetry Java instrumentation, over 600 modules), 1.6 GB → 0.6 GB (Spring Boot service, Java (PetClinic)), 0.7 GB → 0.1 GB (Java library, 30 modules (resilience4j)), 1.6 GB → 0.3 GB (Kotlin/JVM library, 20 modules (ktlint)), 1.4 GB → 0.2 GB (Spring Boot service, Kotlin, one large module). A dash means that stock ran out of the 14 GB.
 
 ## The first edit in a new worktree
 
@@ -59,8 +59,8 @@ A neighbour is built, the new worktree has one changed line. The first build on 
 | Project | New worktree, one line changed | First build of all |
 |---|---|---|
 | OpenTelemetry Java instrumentation, over 600 modules | 30 s → 9.8 s | 310 s → 315 s |
-| Spring Boot service, Java (PetClinic) | 21 s → 14 s | 55 s → 44 s |
-| Java library, 30 modules (resilience4j) | 5.3 s → 2.9 s | 29 s → 30 s |
+| Spring Boot service, Java (PetClinic) | 21 s → 14 s | 55 s → 50 s |
+| Java library, 30 modules (resilience4j) | 5.3 s → 2.2 s | 29 s → 31 s |
 | Kotlin/JVM library, 20 modules (ktlint) | 27 s → 23 s | 125 s → 121 s |
 | Spring Boot service, Kotlin, one large module | 49 s → 51 s | 145 s → 170 s |
 
@@ -75,15 +75,15 @@ One worktree, warm, from Gradle's own log of operations. "Ours" is Gradle, the s
 | OpenTelemetry Java instrumentation, over 600 modules | stock | 0.55 s | 0.18 s | 0.93 s | 0.67 s | 0.70 s | 0.41 s | 0.21 s | 0.00 s |
 |  | `sfah gradle` | 0.06 s | 0.18 s | 0.99 s | 0.75 s | 0.65 s | 0.59 s | 0.25 s | 0.00 s |
 | Spring Boot service, Java (PetClinic) | stock | 0.69 s | 0.08 s | 0.89 s | 0.81 s | 0.77 s | 0.40 s | 0.96 s | 8.7 s |
-|  | `sfah gradle` | 0.06 s | 0.08 s | 0.69 s | 0.70 s | 0.57 s | 0.34 s | 0.83 s | 6.9 s |
+|  | `sfah gradle` | 0.05 s | 0.09 s | 0.81 s | 0.78 s | 0.49 s | 0.38 s | 0.87 s | 7.5 s |
 | Java library, 30 modules (resilience4j) | stock | 0.70 s | 0.08 s | 0.06 s | 0.77 s | 0.69 s | 0.14 s | 0.21 s | 0.00 s |
-|  | `sfah gradle` | 0.05 s | 0.08 s | 0.06 s | 0.68 s | 0.57 s | 0.15 s | 0.20 s | 0.00 s |
+|  | `sfah gradle` | 0.04 s | 0.08 s | 0.07 s | 0.78 s | 0.67 s | 0.14 s | 0.21 s | 0.00 s |
 | Kotlin/JVM library, 20 modules (ktlint) | stock | 0.72 s | 0.11 s | 0.76 s | 1.4 s | 2.2 s | 0.22 s | 0.00 s | 0.00 s |
 |  | `sfah gradle` | 0.06 s | 0.11 s | 0.73 s | 0.60 s | 1.4 s | 0.23 s | 1.1 s | 0.00 s |
 | Spring Boot service, Kotlin, one large module | stock | 0.68 s | 0.09 s | 1.5 s | 0.88 s | 4.3 s | 0.15 s | 0.00 s | 0.00 s |
 |  | `sfah gradle` | 0.11 s | 0.10 s | 1.6 s | 0.90 s | 3.2 s | 0.16 s | 0.00 s | 0.00 s |
 
-Tasks of plugins that take 0.1 s or more: `:processTestAot` of Spring Boot service, Java (PetClinic), class `org.springframework.boot.gradle.tasks.aot.ProcessTestAot`, 6.9 s.
+Tasks of plugins that take 0.1 s or more: `:processTestAot` of Spring Boot service, Java (PetClinic), class `org.springframework.boot.gradle.tasks.aot.ProcessTestAot`, 7.5 s.
 
 The time of parallel tasks is divided between them, so every row adds up to the whole step. The log itself costs time, therefore the sums are a little above the tables before.
 

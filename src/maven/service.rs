@@ -99,6 +99,12 @@ pub fn is_released(url: &str) -> bool {
             .is_some_and(|it| it.starts_with(version))
 }
 
+/// Файл метки плагина: `…/x.gradle.plugin-1.0`.
+fn is_marker(url: &str) -> bool {
+    let name = url.rsplit('/').next().unwrap_or_default();
+    name.contains(".gradle.plugin-") && !url.contains('?')
+}
+
 impl Service {
     pub fn new(root: PathBuf) -> io::Result<Self> {
         let trails_file = root.join("trails.json");
@@ -241,6 +247,10 @@ impl Service {
         self.counters.asked.fetch_add(1, Ordering::Relaxed);
         if !is_released(url) && !url.contains('?') {
             self.follow(session, url);
+        }
+        // За описанием метки плагина Gradle сразу спрашивает и её файл, в том же репозитории.
+        if !head && let Some(start) = url.strip_suffix(".pom").filter(|it| is_marker(it)) {
+            self.guess_small(session, format!("{start}.jar"), &root);
         }
         let handle = self.runtime.handle().clone();
         let key = Store::key(url, &root.secret.text());

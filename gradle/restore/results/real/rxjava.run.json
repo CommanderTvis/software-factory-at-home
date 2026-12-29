@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "date": "2026-12-28T21:43Z",
+      "date": "2026-12-29T13:21Z",
       "command": "mise run gradle:restore:verify -- --real --subject rxjava --save",
       "machine": {
         "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -10,14 +10,14 @@
         "system": "Linux 6.18.44-fc-v5796 X64"
       },
       "code": {
-        "gradle/restore/verify.cs": "7b7f78c32d0566ef6987940bac65e01c88328b15",
+        "gradle/restore/verify.cs": "f797c72c246483d35f6241a1c841dffc71234bce",
         "gradle/restore/verify-subjects.json": "eb11ed77107e4a76c9f2fd27a41461e0a31583d7",
-        "gradle/restore/lib": "b2949d52e1cd8a4e4ed87f90a411ef8ae15300f1",
+        "gradle/restore/lib": "1085f5830d38747019072eeab9f9b03e1af06120",
         "gradle/restore/gradle": "d7a999c78e8d3a1758a857e3743bebc4a27e1cad",
         "gradle/restore/mirror.cs": "1c552425c373da95fa6615c5a61034b3fbe7cd6b",
         "gradle/restore/hook": "062b3b44d1fd144a1053aa1a321e2f1956ece9f9",
-        "src/maven": "e9e0ca4ecc6d3e1efedda7f4feb2aa1089a51cc7",
-        "src": "640ce3113f617a2eca8aff68a5ade3f494b15785",
+        "src/maven": "240011348dd885a54c8794f476be82922abfc18a",
+        "src": "9bece936f185d9788960d8595c35b59e57e3e466",
         "Cargo.lock": "c1c9064ff2db8388fee5a96a9779f0c6c81a388d"
       },
       "sources": {},
@@ -26,9 +26,9 @@
         "gradle/restore/lib/Crowd.cs": "28a6c7c434796d28cbf3f6c0dbba8170adb5e95f",
         "gradle/restore/lib/Engine.cs": "2477404b8de8983ef1aea45f3bccb5dcc714426b",
         "gradle/restore/lib/Invented.cs": "cc557c92a1582161e14ded948b3229459037668f",
-        "gradle/restore/lib/Lab.cs": "6e640fba95b91637d75be12831109fdf5e8f2519",
+        "gradle/restore/lib/Lab.cs": "929d36a20b104f814ac0bdb6da5d80951ea80694",
         "gradle/restore/lib/Tools.cs": "e4605ffd47cbe3f4782800a098135f9d29d3bd27",
-        "gradle/restore/verify.cs": "7b7f78c32d0566ef6987940bac65e01c88328b15",
+        "gradle/restore/verify.cs": "f797c72c246483d35f6241a1c841dffc71234bce",
         "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
         "scripts/lib/MavenHook.cs": "9dacbde27b959acbcce2f02a9d12dba71dce1f87",
         "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
@@ -39,6 +39,6 @@
     }
   ],
   "files": {
-    "rxjava.tsv": "e47a1aa40a2a8adf65911a97a4dc570074b26c232acb0e753f5c119e9c531bd3"
+    "rxjava.tsv": "af80fe4274cd5e682326d3a83daf472925230617faf12cd564147515464ef467"
   }
 }

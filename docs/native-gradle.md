@@ -14,11 +14,12 @@ Consecutive builds with edits and periodic configuration-cache invalidations in 
 
 ## Size and build time of the executables
 
-Measured on Intel(R) Xeon(R) CPU @ 2.30GHz (4 cores, 15.6 GB).
+Measured on Intel(R) Xeon(R) CPU @ 2.30GHz (4 cores, 15.6 GB); Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores, 15.7 GB).
 
 | Executable | Size | Build time | Classes compiled in advance |
 |---|---|---|---|
 | gradle-9.9.4 | 781 MB | 38 min | 27,000 |
+| kotlin-compiler-embeddable-2.2.20 | 528 MB | 14 min | 11,791 |
 
 ## What users wait for today
 

@@ -2,10 +2,14 @@
 // Сколько занимает восстановление зависимостей Gradle, четыре случая. Нужны Linux с cgroup v1 и root.
 //
 //   mise run gradle:restore:measure                                             все проекты; таблицы gradle/restore/results с паспортом
+//   mise run gradle:restore:measure -- --subject petclinic --case warm --save          один случай, его строки заменяют прежние
 //   mise run gradle:restore:measure -- --subject petclinic --case worktree --runs 1    проба, таблицы не пишутся
 //
 // Случаи: unchanged — ничего не изменилось; worktree — новая копия, всё уже на машине; changed — одна версия изменена, новой нет на машине;
-// empty — пустая домашняя папка Gradle и новый демон. В первых трёх демон прогрет.
+// empty — пустая домашняя папка Gradle и новый демон; known — то же, но наш демон уже знает каждый файл: разница с empty и есть сеть.
+// У стока случая known нет: для него это empty. warm — пустая домашняя папка Gradle и пустое хранилище, но демон Gradle уже прогрет той же работой
+// с другими домашними папками: uv и Bun разогревать не нужно, и сама работа с зависимостями сравнима с ними только так.
+// В unchanged, worktree и changed демон прогрет.
 // Сток и наш загрузчик меряются кругами, вперемежку и в обратном порядке через раз: скорость виртуальной машины плывёт за десятки минут,
 // и измеренные подряд они получили бы разные машины. В круге один пустой запуск и по два запуска остальных случаев.
 // Время меряется без журнала и профиля. В последнем круге каждый случай повторяется ещё раз с ними: из этого запуска берутся части и хозяева времени.
@@ -19,16 +23,16 @@ using System.Globalization;
 return Host.Script(() =>
 {
     var options = new Options(args, "mise run gradle:restore:measure -- [--subject имя]... [--case имя]... [--tool stock|sfah]... [--runs 3] [--mbit 1000] [--online] [--save]", ["--subject", "--case", "--tool", "--runs", "--mbit"], ["--online", "--save"]);
-    string[] cases = options.All("--case") is { Length: > 0 } some ? some : ["empty", "unchanged", "worktree", "changed"];
+    string[] cases = options.All("--case") is { Length: > 0 } some ? some : ["empty", "known", "warm", "unchanged", "worktree", "changed"];
     string[] tools = options.All("--tool") is { Length: > 0 } chosen ? chosen : ["stock", Engine.Name];
     var subjects = options.All("--subject") is { Length: > 0 } names ? [.. names.Select(n => Subject.All.FirstOrDefault(s => s.Name == n) ?? throw new Refusal($"нет проекта {n}"))] : Subject.All;
     var runs = int.Parse(options["--runs"] ?? "3", CultureInfo.InvariantCulture);
     var mbit = int.Parse(options["--mbit"] ?? "1000", CultureInfo.InvariantCulture);
-    // С --save строки измеренных проектов заменяют прежние, остальные остаются: весь замер идёт часами.
+    // С --save строки измеренных проектов и случаев заменяют прежние, остальные остаются: весь замер идёт часами.
     var isPart = options.Has("--save");
     var isTrial = !isPart && args.Any(a => a is "--subject" or "--case" or "--tool");
-    if (isPart && (options.All("--case").Length > 0 || options.All("--tool").Length > 0))
-        throw new Refusal("--save пишет проект целиком, без --case и --tool");
+    if (isPart && options.All("--tool").Length > 0)
+        throw new Refusal("--save пишет обе стороны, без --tool");
     // В замере зеркало интернет не спрашивает: чего в нём нет, то ошибка.
     if (tools.Contains(Engine.Name))
         Engine.Build();
@@ -45,9 +49,9 @@ return Host.Script(() =>
     }
     if (isTrial)
         return;
-    var files = tables.Write(Host.At("gradle/restore/results"), isPart ? [.. subjects.Select(s => s.Name)] : null);
+    var files = tables.Write(Host.At("gradle/restore/results"), isPart ? [.. subjects.SelectMany(s => cases.Select(c => $"{s.Name}\t{c}"))] : null);
     Provenance.Write(files, args.Length == 0 ? "mise run gradle:restore:measure" : $"mise run gradle:restore:measure -- {string.Join(' ', args)}", subjects.Select(s => (s.Name, $"{s.Url} {s.Commit}")),
-        [("rounds", $"{runs}"), ("runs_in_round", $"1 empty, {Meter.Warm} of the others"), ("network", $"gradle/restore/mirror.cs on the same machine, {mbit} Mbit/s, {Meter.Latency} ms to each answer; a run that needed the internet was discarded"), ("memory_limit_gb", Box.MemoryLimit),
+        [("rounds", $"{runs}"), ("runs_in_round", $"1 empty and 1 known, {Meter.Warm} of the others"), ("network", $"gradle/restore/mirror.cs on the same machine, {mbit} Mbit/s, {Meter.Latency} ms to each answer; a run that needed the internet was discarded"), ("memory_limit_gb", Box.MemoryLimit),
          ("gradle", string.Join(", ", subjects.Select(s => $"{s.Name} {s.Gradle}"))), ("jdk", "Temurin 25")],
         ["gradle/restore/measure.cs", "gradle/restore/mirror.cs", "gradle/restore/lib", "gradle/restore/gradle", "gradle/restore/subjects.json", .. Lab.Loader, "src", "Cargo.lock"], append: isPart);
 });
@@ -57,6 +61,8 @@ internal sealed class Tables
     private readonly List<string> runs = ["subject\tcase\ttool\tmbit\trun\tseconds\tcpu_s\tpeak_pss_mb\trequests\tbytes\tfiles\tpackages"];
     private readonly List<string> parts = [$"subject\tcase\ttool\tseconds\t{string.Join('\t', Operations.Names)}"];
     private readonly List<string> owners = ["subject\tcase\ttool\towner\twhat\tsamples\tshare"];
+
+    private readonly List<string> waits = [$"subject\tcase\ttool\tpackages\t{string.Join('\t', global::Waits.Names)}\tasked_first_by_gradle\ton_the_way"];
 
     private static string Text(object value) => value is double number ? number.ToString("0.000", CultureInfo.InvariantCulture) : $"{value}";
 
@@ -72,6 +78,9 @@ internal sealed class Tables
     public void Parts(string subject, string name, string tool, double seconds, Dictionary<string, double> spent) =>
         Add(parts, [subject, name, tool, seconds, .. Operations.Names.Select(n => (object)spent[n])]);
 
+    public void Waits(string subject, string name, string tool, int packages, (Dictionary<string, double> Spent, int First, int OnTheWay) found) =>
+        Add(waits, [subject, name, tool, packages, .. global::Waits.Names.Select(n => (object)found.Spent[n]), found.First, found.OnTheWay]);
+
     public void Owners(string subject, string name, string tool, List<Share> shares)
     {
         var all = (double)shares.Sum(s => s.Samples);
@@ -79,17 +88,17 @@ internal sealed class Tables
             Add(owners, subject, name, tool, share.Owner, share.What, share.Samples, share.Samples / all);
     }
 
-    /// <param name="measured">Проекты этого захода, если таблицы дополняются.</param>
+    /// <param name="measured">Проекты и случаи этого захода, если таблицы дополняются.</param>
     public string[] Write(string folder, HashSet<string>? measured)
     {
         Directory.CreateDirectory(folder);
-        string[] files = [Path.Combine(folder, "runs.tsv"), Path.Combine(folder, "parts.tsv"), Path.Combine(folder, "owners.tsv")];
+        string[] files = [Path.Combine(folder, "runs.tsv"), Path.Combine(folder, "parts.tsv"), Path.Combine(folder, "owners.tsv"), Path.Combine(folder, "waits.tsv")];
         var isPart = measured is not null && File.Exists(files[0]);
         if (isPart)
             Provenance.Load(files);
-        foreach (var (file, table) in files.Zip([runs, parts, owners]))
+        foreach (var (file, table) in files.Zip([runs, parts, owners, waits]))
         {
-            string[] kept = isPart ? [.. File.ReadAllLines(file).Skip(1).Where(r => !measured!.Contains(r.Split('\t')[0]))] : [];
+            string[] kept = isPart ? [.. File.ReadAllLines(file).Skip(1).Where(r => !measured!.Contains(string.Join('\t', r.Split('\t').Take(2))))] : [];
             File.WriteAllLines(file, [table[0], .. kept, .. table.Skip(1)]);
         }
         return files;
@@ -114,10 +123,13 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
     public const int Latency = 20;
     /// <summary>Запусков в круге у всех случаев, кроме empty.</summary>
     public const int Warm = 2;
-    private readonly string home = Lab.Home($"measure-{subject.Name}-{tool}");
+    /// <summary>Сколько раз демон Gradle делает работу до замера.</summary>
+    private const int Warming = 4;
+    private string home = Lab.Home($"measure-{subject.Name}-{tool}");
     private int number;
     private string? failures;
     private int version;
+    private string[] registry = [];
 
     private string Trace => Path.Combine(Lab.Root, "trace", $"{subject.Name}-{tool}");
 
@@ -126,24 +138,25 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
         Directory.CreateDirectory(Path.GetDirectoryName(Trace)!);
         Box.Kill();
         if (cases.Contains("empty"))
-            Series("empty", round, 1, isLast, () =>
-            {
-                Box.Kill();
-                Host.Delete(home);
-                // Вместе с домашней папкой забыты и скачанные версии.
-                version = 0;
-                Prepare();
-                return subject.Worktree("empty");
-            });
-        else
-            Prepare();
-        if (!cases.Except(["empty"]).Any())
+            Series("empty", round, 1, isLast, () => Renew(isForgotten: true));
+        // Хранилище наполнено этим же заходом, но без его наполнения мерить нечего: сначала один запуск вне замера.
+        if (cases.Contains("known") && tool == Engine.Name)
+        {
+            mirror.Set(0, 0);
+            Measure(Renew(isForgotten: !cases.Contains("empty")), []);
+            Series("known", round, 1, isLast, () => Renew(isForgotten: false));
+        }
+        if (cases.Contains("warm"))
+            Fresh(round, isLast);
+        if (!cases.Except(["empty", "known", "warm"]).Any())
             return;
-        // Прогрев: всё скачано, демон сделал ту же работу четыре раза.
+        if (!cases.Contains("empty") && !cases.Contains("known"))
+            Prepare(isForgotten: !Directory.Exists(home));
+        // Прогрев: всё скачано, демон сделал ту же работу несколько раз.
         Box.Kill();
         mirror.Set(0, 0);
         var main = subject.Worktree("main");
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < Warming; i++)
         {
             Host.Delete(Path.Combine(main, ".gradle", "configuration-cache"));
             Measure(main, []);
@@ -165,14 +178,58 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
         Box.Kill();
     }
 
-    /// <summary>Домашняя папка Gradle. У нашего загрузчика в случае empty пусто и собственное хранилище.</summary>
-    private void Prepare()
+    /// <summary>
+    /// Случай warm. Папка каждый раз под другим именем: свою домашнюю папку демон Gradle помнит и после удаления, и в ней нашлись бы готовые преобразования.
+    /// Находят демон по общему реестру вне домашних папок.
+    /// </summary>
+    private void Fresh(int round, bool isLast)
     {
-        var isEmpty = !Directory.Exists(home);
+        var usual = home;
+        Box.Kill();
+        registry = [$"-Dorg.gradle.daemon.registry.base={Path.Combine(Lab.Root, "daemons", $"measure-{subject.Name}-{tool}")}"];
+        void Drop()
+        {
+            if (home == usual)
+                return;
+            if (tool == Engine.Name)
+                Engine.Forget(home);
+            Host.Delete(home);
+        }
+        string Next()
+        {
+            Drop();
+            home = $"{usual}-{number++}";
+            Prepare(isForgotten: true);
+            return subject.Worktree("empty");
+        }
+        mirror.Set(0, 0);
+        for (var i = 0; i < Warming; i++)
+            Measure(Next(), []);
+        Series("warm", round, Warm, isLast, Next);
+        Box.Kill();
+        Drop();
+        (home, registry) = (usual, []);
+    }
+
+    /// <summary>Пустая домашняя папка Gradle и ни одного живого процесса.</summary>
+    /// <param name="isForgotten">Пусто и хранилище нашего демона.</param>
+    private string Renew(bool isForgotten)
+    {
+        Box.Kill();
+        Host.Delete(home);
+        // Вместе с домашней папкой забыты и скачанные версии.
+        version = 0;
+        Prepare(isForgotten);
+        return subject.Worktree("empty");
+    }
+
+    /// <summary>Домашняя папка Gradle. У нашего загрузчика в случае empty пусто и собственное хранилище.</summary>
+    private void Prepare(bool isForgotten)
+    {
         Lab.PrepareHome(Path.GetFileName(home));
         if (tool != Engine.Name)
             return;
-        if (isEmpty)
+        if (isForgotten)
             Engine.Forget(home);
         Engine.On(home);
     }
@@ -185,6 +242,8 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
     private void Series(string name, int round, int runs, bool isLast, Func<string> prepare, Action? restore = null)
     {
         var discarded = 0;
+        // Демон Gradle ещё не запущен, и профиль начинается вместе с ним.
+        var isCold = name is "empty" or "known";
         for (var run = 1; run <= (isLast ? runs + 1 : runs); run++)
         {
             var worktree = prepare();
@@ -193,9 +252,9 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
             mirror.Stats();
             File.Delete($"{Trace}-log.txt");
             var recording = $"{Trace}-{name}.jfr";
-            if (isTraced && name != "empty")
+            if (isTraced && !isCold)
                 Record("JFR.start", "name=sfah", "settings=profile");
-            var outcome = Measure(worktree, isTraced ? [$"-Dorg.gradle.internal.operations.trace={Trace}", .. name == "empty" ? new[] { $"-Dorg.gradle.jvmargs={Arguments(worktree)} -XX:StartFlightRecording=name=sfah,settings=profile" } : []] : []);
+            var outcome = Measure(worktree, isTraced ? [$"-Dorg.gradle.internal.operations.trace={Trace}", .. isCold ? new[] { $"-Dorg.gradle.jvmargs={Arguments(worktree)} -XX:StartFlightRecording=name=sfah,settings=profile" } : []] : []);
             var network = mirror.Stats();
             // Пробел в зеркале меняет и ответ, и время: такой запуск не меряет ничего.
             // Догадки нашего загрузчика от запуска к запуску немного разные, поэтому с --online запуск повторяется, пока зеркало не ответит на всё само.
@@ -213,6 +272,7 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
                 Record("JFR.dump", "name=sfah", $"filename={recording}");
                 Record("JFR.stop", "name=sfah");
                 tables.Parts(subject.Name, name, tool, outcome.Seconds, Operations.Read($"{Trace}-log.txt"));
+                tables.Waits(subject.Name, name, tool, Packages(), Waits.Read($"{Trace}-log.txt", mirror.Last, Latency));
                 tables.Owners(subject.Name, name, tool, Profile.Read(recording));
             }
             else
@@ -239,7 +299,7 @@ internal sealed class Meter(Subject subject, string tool, Mirror mirror, Box box
 
     private Outcome Measure(string worktree, string[] extra)
     {
-        var outcome = box.Run(Lab.Gradle(subject, worktree, home, extra));
+        var outcome = box.Run(Lab.Gradle(subject, worktree, home, [.. registry, .. extra]));
         if (outcome.Codes[0] != 0)
             throw new Refusal($"{subject.Name}: код {outcome.Codes[0]}\n{string.Join('\n', outcome.Outputs[0].Split('\n').TakeLast(50))}");
         // Неразрешённая зависимость сборку не роняет, и без этой сверки отказ сошёл бы за быстрый результат.

@@ -47,9 +47,10 @@ internal sealed class Data
 
     public Data(string folder)
     {
-        static string MachineOf(System.Text.Json.Nodes.JsonObject passport)
+        static string MachineOf(System.Text.Json.Nodes.JsonObject passport) => SessionMachine(passport["sessions"]!.AsArray()[^1]!);
+        static string SessionMachine(System.Text.Json.Nodes.JsonNode session)
         {
-            var machine = passport["sessions"]!.AsArray()[^1]!["machine"]!.AsObject();
+            var machine = session["machine"]!.AsObject();
             return $"{machine["cpu"]} ({machine["cores"]} cores, {machine["memory_gb"]} GB)";
         }
         foreach (var file in Directory.EnumerateFiles(folder, "*.tsv").Order(StringComparer.Ordinal))
@@ -64,7 +65,10 @@ internal sealed class Data
             if ((prefix switch { "hits" => Hits, "split" => Owned, "verify" => Checked, "sizes" => Sizes, "soak" => Soak, _ => null }) is { } list)
             {
                 list.AddRange(rows);
-                (prefix switch { "hits" => HitsMachines, "split" => OwnedMachines, "soak" => SoakMachines, "sizes" => SizesMachines, _ => null })?.Add(machine);
+                (prefix switch { "hits" => HitsMachines, "split" => OwnedMachines, "soak" => SoakMachines, _ => null })?.Add(machine);
+                // Каждую программу собирают отдельным запуском, и машины у них бывают разные.
+                if (prefix == "sizes")
+                    SizesMachines.UnionWith(passport["sessions"]!.AsArray().Select(s => SessionMachine(s!)));
                 continue;
             }
             var key = (rows[0]["project"], rows[0]["setup"]);

@@ -1,0 +1,12 @@
+subject	case	tool	packages	late	trip	redirect	body	ready	asked_first_by_gradle	on_the_way
+petclinic	warm	stock	511	2.680	11.251	2.568	0.197	1.271	1030	0
+petclinic	warm	sfah	511	0.314	1.195	0.196	0.083	0.800	56	71
+petclinic	unchanged	stock	511	0.000	0.000	0.000	0.000	0.000	0	0
+petclinic	worktree	stock	511	0.000	0.000	0.000	0.000	0.000	0	0
+petclinic	unchanged	sfah	511	0.000	0.000	0.000	0.000	0.000	0	0
+petclinic	worktree	sfah	511	0.000	0.000	0.000	0.000	0.000	0	0
+petclinic	empty	stock	511	4.069	11.327	2.575	0.187	1.492	1030	0
+petclinic	changed	stock	514	0.112	0.042	0.000	0.008	0.095	2	0
+petclinic	empty	sfah	511	0.261	1.008	0.157	0.043	1.329	52	51
+petclinic	known	sfah	511	0.202	1.229	0.022	0.002	1.305	76	5
+petclinic	changed	sfah	514	0.035	0.019	0.000	0.000	0.013	1	0

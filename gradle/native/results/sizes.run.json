@@ -19,9 +19,42 @@
         "gradle": "9.9.4"
       },
       "jdk": "labsjdk-ce-25.0.5.1-jvmci-25.7-b28"
+    },
+    {
+      "date": "2026-12-29T12:42Z",
+      "command": "mise run gradle:native:build -- image; mise run gradle:native:build -- programs",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/engine": "6362358604b85a0ae946ab502fb26e7545b57249",
+        "gradle/native/build": "d627ad2d6a3a41a03be7f38e145ac34dae888057",
+        "gradle/native/java": "440a44db8129873bb653b243f887c93bfe1e6806",
+        "gradle/native/patches": "01459aaf5b847e16b9f909310fd1699dc195c185",
+        "gradle/native/pins.json": "3b3573d646ba31224e6a8996108a162db06cf56a"
+      },
+      "sources": {
+        "gradle": "9.9.4"
+      },
+      "program": {
+        "gradle/native/build.cs": "dafe168647a8549f32992fe018edc1412f08ff90",
+        "gradle/native/build/Check.cs": "c350644267cc76474530d4ddae4aed2712b10419",
+        "gradle/native/build/Steps.cs": "4dca030bb968a569c96689284f5a16cc07a00b88",
+        "gradle/native/lib/Box.cs": "de5e67676b2f5d86178e35b13df783d1246a3fd6",
+        "gradle/native/lib/Runner.cs": "2500f21be837a891097ec7c3c584836ffb13ba2c",
+        "gradle/native/lib/Speed.cs": "b8c12c2c5b1f5618c618ec368371cd2b9765bed1",
+        "gradle/native/lib/Trace.cs": "54b4f573a1d40600b7266d5736323e0a6d839011",
+        "gradle/native/lib/Work.cs": "9193c06ba7af67d24aed1dea45ddff8897828ef6",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "jdk": "labsjdk-ce-25.0.5.1-jvmci-25.7-b28"
     }
   ],
   "files": {
-    "sizes.tsv": "1448bba94bf020eb5f7a3806390e0ce29e556785c5c5181294c42c2818a2a9c6"
+    "sizes.tsv": "bde8c8373abbf5fb3bd192f1ef3b9b321061c3316aced71b06cb018ac3c049c7"
   }
 }

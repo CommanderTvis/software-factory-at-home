@@ -1,0 +1,133 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-29T13:39Z",
+      "command": "mise run gradle:restore:measure -- --subject petclinic --case warm --runs 3 --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "gradle/restore/mirror.cs": "1c552425c373da95fa6615c5a61034b3fbe7cd6b",
+        "gradle/restore/lib": "1085f5830d38747019072eeab9f9b03e1af06120",
+        "gradle/restore/gradle": "d7a999c78e8d3a1758a857e3743bebc4a27e1cad",
+        "gradle/restore/subjects.json": "b554a768db7c42130f74b144ced9247184d04bd8",
+        "gradle/restore/hook": "062b3b44d1fd144a1053aa1a321e2f1956ece9f9",
+        "src/maven": "240011348dd885a54c8794f476be82922abfc18a",
+        "src": "9bece936f185d9788960d8595c35b59e57e3e466",
+        "Cargo.lock": "c1c9064ff2db8388fee5a96a9779f0c6c81a388d"
+      },
+      "sources": {
+        "petclinic": "https://github.com/spring-projects/spring-petclinic 3be767b4d6ebde5e331302c546d31a3e6884737c"
+      },
+      "program": {
+        "gradle/restore/lib/Box.cs": "dd71bfc01c983b61e01be3cecd024631bee9cd4a",
+        "gradle/restore/lib/Engine.cs": "2477404b8de8983ef1aea45f3bccb5dcc714426b",
+        "gradle/restore/lib/Lab.cs": "929d36a20b104f814ac0bdb6da5d80951ea80694",
+        "gradle/restore/lib/Split.cs": "bc960e6e747a65ce125f60645f59a0d521c0ed82",
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/MavenHook.cs": "9dacbde27b959acbcce2f02a9d12dba71dce1f87",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "rounds": "3",
+      "runs_in_round": "1 empty and 1 known, 2 of the others",
+      "network": "gradle/restore/mirror.cs on the same machine, 1000 Mbit/s, 20 ms to each answer; a run that needed the internet was discarded",
+      "memory_limit_gb": "14",
+      "gradle": "petclinic 9.9.3",
+      "jdk": "Temurin 25"
+    },
+    {
+      "date": "2026-12-29T13:43Z",
+      "command": "mise run gradle:restore:measure -- --subject petclinic --case unchanged --case worktree --runs 3 --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "gradle/restore/mirror.cs": "1c552425c373da95fa6615c5a61034b3fbe7cd6b",
+        "gradle/restore/lib": "1085f5830d38747019072eeab9f9b03e1af06120",
+        "gradle/restore/gradle": "d7a999c78e8d3a1758a857e3743bebc4a27e1cad",
+        "gradle/restore/subjects.json": "b554a768db7c42130f74b144ced9247184d04bd8",
+        "gradle/restore/hook": "062b3b44d1fd144a1053aa1a321e2f1956ece9f9",
+        "src/maven": "240011348dd885a54c8794f476be82922abfc18a",
+        "src": "9bece936f185d9788960d8595c35b59e57e3e466",
+        "Cargo.lock": "c1c9064ff2db8388fee5a96a9779f0c6c81a388d"
+      },
+      "sources": {
+        "petclinic": "https://github.com/spring-projects/spring-petclinic 3be767b4d6ebde5e331302c546d31a3e6884737c"
+      },
+      "program": {
+        "gradle/restore/lib/Box.cs": "dd71bfc01c983b61e01be3cecd024631bee9cd4a",
+        "gradle/restore/lib/Engine.cs": "2477404b8de8983ef1aea45f3bccb5dcc714426b",
+        "gradle/restore/lib/Lab.cs": "929d36a20b104f814ac0bdb6da5d80951ea80694",
+        "gradle/restore/lib/Split.cs": "bc960e6e747a65ce125f60645f59a0d521c0ed82",
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/MavenHook.cs": "9dacbde27b959acbcce2f02a9d12dba71dce1f87",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "rounds": "3",
+      "runs_in_round": "1 empty and 1 known, 2 of the others",
+      "network": "gradle/restore/mirror.cs on the same machine, 1000 Mbit/s, 20 ms to each answer; a run that needed the internet was discarded",
+      "memory_limit_gb": "14",
+      "gradle": "petclinic 9.9.3",
+      "jdk": "Temurin 25"
+    },
+    {
+      "date": "2026-12-29T14:00Z",
+      "command": "mise run gradle:restore:measure -- --subject petclinic --case empty --case known --case changed --runs 3 --save",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "gradle/restore/mirror.cs": "1c552425c373da95fa6615c5a61034b3fbe7cd6b",
+        "gradle/restore/lib": "1085f5830d38747019072eeab9f9b03e1af06120",
+        "gradle/restore/gradle": "d7a999c78e8d3a1758a857e3743bebc4a27e1cad",
+        "gradle/restore/subjects.json": "b554a768db7c42130f74b144ced9247184d04bd8",
+        "gradle/restore/hook": "062b3b44d1fd144a1053aa1a321e2f1956ece9f9",
+        "src/maven": "240011348dd885a54c8794f476be82922abfc18a",
+        "src": "9bece936f185d9788960d8595c35b59e57e3e466",
+        "Cargo.lock": "c1c9064ff2db8388fee5a96a9779f0c6c81a388d"
+      },
+      "sources": {
+        "petclinic": "https://github.com/spring-projects/spring-petclinic 3be767b4d6ebde5e331302c546d31a3e6884737c"
+      },
+      "program": {
+        "gradle/restore/lib/Box.cs": "dd71bfc01c983b61e01be3cecd024631bee9cd4a",
+        "gradle/restore/lib/Engine.cs": "2477404b8de8983ef1aea45f3bccb5dcc714426b",
+        "gradle/restore/lib/Lab.cs": "929d36a20b104f814ac0bdb6da5d80951ea80694",
+        "gradle/restore/lib/Split.cs": "bc960e6e747a65ce125f60645f59a0d521c0ed82",
+        "gradle/restore/measure.cs": "9da09121c52e81c7abac8f99123a9e8afdd448f9",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/MavenHook.cs": "9dacbde27b959acbcce2f02a9d12dba71dce1f87",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "rounds": "3",
+      "runs_in_round": "1 empty and 1 known, 2 of the others",
+      "network": "gradle/restore/mirror.cs on the same machine, 1000 Mbit/s, 20 ms to each answer; a run that needed the internet was discarded",
+      "memory_limit_gb": "14",
+      "gradle": "petclinic 9.9.3",
+      "jdk": "Temurin 25"
+    }
+  ],
+  "files": {
+    "runs.tsv": "248e5a7efa3e5b8514fea7f3d70d4af78ede26efe87ca6e50f7021922cb08b0b",
+    "parts.tsv": "0eef56264853a3e21b36263edb7f7f0cd08b723a86291865a9d313c5c8883220",
+    "owners.tsv": "3d6afd5416f6243b563b7196ecc14d1b1bc30fb10746877e368272690c6b8676",
+    "waits.tsv": "93e731eb15981ecb08fc672df3cf82ca3a806e33a56f3d31275ab0ab9249d0a7"
+  }
+}

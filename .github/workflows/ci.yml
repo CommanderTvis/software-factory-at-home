@@ -106,6 +106,47 @@ jobs:
       - run: mise exec -- cargo clippy --all-targets -- -D warnings
       - run: mise exec -- cargo test --release --bins --test daemon -- --test-threads=1
 
+  gradle-versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.list.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: list
+        run: echo "versions=$(jq -c keys gradle/engine/patches/gradle/versions.json)" >> "$GITHUB_OUTPUT"
+
+  # Файлы движка для одной версии Gradle. Это jar, от системы они не зависят, а подряд все версии собираются дольше 40 минут.
+  # Отметка artifacts/stamps едет вместе с папкой: по ней release видит, что собрано из тех же исходников, иначе собирает сам.
+  gradle-engine:
+    needs: gradle-versions
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.gradle-versions.outputs.versions) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: gradle-engine.tar
+          key: gradle-engine-${{ matrix.version }}-${{ hashFiles('gradle/engine/build.cs', 'gradle/engine/pins.json', 'gradle/engine/lib/Work.cs', 'gradle/engine/java/**', 'gradle/engine/plugins/**', 'gradle/engine/workers/**', 'gradle/engine/compat/**', 'gradle/engine/init/**', 'gradle/engine/patches/**', 'scripts/lib/Build.cs', 'mise.lock') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          SFAH_GRADLE_VERSIONS: ${{ matrix.version }}
+        run: |
+          mise exec -- dotnet run --file scripts/build.cs -- gradle
+          tar -cf gradle-engine.tar "artifacts/gradle/$SFAH_GRADLE_VERSIONS" "artifacts/stamps/gradle-$SFAH_GRADLE_VERSIONS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gradle-engine-${{ matrix.version }}
+          path: gradle-engine.tar
+          if-no-files-found: error
+
   # Воркер и движок C# в машинном коде собираются на своей системе. Старая Ubuntu — ради старой glibc: на ней программы и будут запускаться.
   native:
     strategy:
@@ -241,11 +282,12 @@ jobs:
 
   # На macOS одна задача собирает все пять архивов.
   release:
-    needs: [native, native-macos, native-windows]
+    needs: [native, native-macos, native-windows, gradle-engine]
     # Неудача native-windows выпуск не отменяет: задача красная, а архивы для Windows выходят без машинного кода.
+    # Движок Gradle, которого не дала gradle-engine, выпуск собирает сам.
     if: ${{ !cancelled() && needs.native.result == 'success' && needs.native-macos.result == 'success' }}
     runs-on: macos-15
-    # Больше всего занимают движки Gradle для всех поддерживаемых версий: они собираются по очереди.
+    # С запасом на случай, когда движки Gradle приходится собирать здесь: по очереди это больше 40 минут.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,6 +297,11 @@ jobs:
           pattern: native*
           merge-multiple: true
           path: native
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: gradle-engine-*, path: gradle-engines }
+      - run: |
+          shopt -s nullglob
+          for engine in gradle-engines/*/gradle-engine.tar; do tar -xf "$engine"; done
       # Гарантии ещё не подтверждены (perf/README.md), а без этого ключа release отказывается собирать.
       - if: inputs.native-url != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

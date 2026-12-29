@@ -3,6 +3,46 @@
 
 Gradle takes its dependencies from Maven repositories. Software Factory at Home leaves every decision to Gradle (versions, variants, rules, locks, verification) and replaces what is under it: the downloads. The daemon fetches each file once for all builds of the machine, walks the dependency tree ahead of Gradle, and answers from its own store. It is experimental and off by default. `SFAH_MAVEN=on` turns it on for `sfah gradle`. For the stock `gradle`, `sfah maven on` connects the Gradle home of the user and `sfah maven off` disconnects it. `sfah maven status` shows the counters. When the daemon cannot be reached, Gradle downloads itself and says so in one line.
 
+## The cases
+
+The command resolves every resolvable configuration of every project and gets all files. "Whole" is the time of the whole command, median. "Restore" is the part spent on dependencies, from the journal of Gradle's operations: metadata, downloads, graph, files, transforms and instrumentation of plugin files. The rest is Gradle around it. With a warm daemon Gradle has done the same work four times under other home folders, so its code is compiled, but every folder is empty. The last case has no stock column: stock has no store, and for it this is an empty cache.
+
+### Nothing changed
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | 0.84 | 0.84 | 0.00 | 0.00 | 0 | 0 | 0 | 0 |
+
+### New worktree, everything on the machine
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | 2.14 | 2.08 | 0.92 | 0.98 | 0 | 0 | 0 | 0 |
+
+### One new version
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | 2.80 | 2.57 | 1.21 | 1.16 | 2 | 2 | 2 | 2 |
+
+### Empty cache, warm Gradle daemon
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | 25.7 | 10.7 | 23.5 | 8.73 | 1,418 | 1,360 | 191 | 195 |
+
+### Empty cache, new Gradle daemon
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | 41.4 | 22.4 | 30.1 | 14.1 | 1,418 | 1,358 | 191 | 194 |
+
+### New Gradle home and daemon, the store knows every file
+
+| Project | Stock, whole | Ours, whole | Stock, restore | Ours, restore | Requests, stock | Requests, ours | MB, stock | MB, ours |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Spring PetClinic, a Spring Boot service | – | 24.7 | – | 14.3 | – | 86 | – | 0 |
+
 ## Against uv and Bun
 
 The same machine, mirror and network. `empty-locked` has a lock file, `empty` does not, as the Gradle projects do not. A package of Gradle is a module in its cache: one group, name and version, usually a description, often a second one and sometimes a file.
@@ -20,7 +60,69 @@ The same machine, mirror and network. `empty-locked` has a lock file, `empty` do
 | bun, unchanged | 0.05 | 939 | 0 | 0 | 0.1 | 19,979 | 0 |
 | bun, worktree | 0.16 | 939 | 0 | 0 | 0.2 | 5,832 | 0 |
 
-The present loader has not been measured against them yet.
+Gradle with an empty cache, with a warm and with a new daemon. The whole command also compiles build scripts and configures projects, and with a new daemon it starts a cold JVM. The restore is the part spent on dependencies. The waiting is the part of the restore in which Gradle has asked for a description or a file and has no answer yet: this is what the daemon can shorten.
+
+| Tool and case | Seconds | Packages | Requests | MB | ms per package | Packages/s | MB/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| petclinic, warm daemon, stock, whole | 25.7 | 511 | 1,418 | 191 | 50.2 | 20 | 7 |
+| petclinic, warm daemon, stock, restore | 23.5 | 511 | 1,418 | 191 | 46.0 | 22 | 8 |
+| petclinic, warm daemon, stock, waiting | 18.0 | 511 | 1,418 | 191 | 35.2 | 28 | 11 |
+| petclinic, warm daemon, ours, whole | 10.7 | 511 | 1,360 | 195 | 21.0 | 48 | 18 |
+| petclinic, warm daemon, ours, restore | 8.73 | 511 | 1,360 | 195 | 17.1 | 59 | 22 |
+| petclinic, warm daemon, ours, waiting | 2.59 | 511 | 1,360 | 195 | 5.1 | 197 | 75 |
+| petclinic, new daemon, stock, whole | 41.4 | 511 | 1,418 | 191 | 81.1 | 12 | 5 |
+| petclinic, new daemon, stock, restore | 30.1 | 511 | 1,418 | 191 | 58.8 | 17 | 6 |
+| petclinic, new daemon, stock, waiting | 19.7 | 511 | 1,418 | 191 | 38.5 | 26 | 10 |
+| petclinic, new daemon, ours, whole | 22.4 | 511 | 1,358 | 194 | 43.7 | 23 | 9 |
+| petclinic, new daemon, ours, restore | 14.1 | 511 | 1,358 | 194 | 27.6 | 36 | 14 |
+| petclinic, new daemon, ours, waiting | 2.80 | 511 | 1,358 | 194 | 5.5 | 183 | 69 |
+
+With an empty cache uv needs 14.5 ms per package and Bun 2.7 ms.
+
+- Ours, warm daemon: the waiting is 5.1 ms, the restore 17.1 ms and the whole command 21.0 ms.
+- Ours, new daemon: the waiting is 5.5 ms, the restore 27.6 ms and the whole command 43.7 ms.
+
+The bytes alone take 3.0 ms at the bandwidth of the test. Without any wait the restore of a warm Gradle still takes 12.0 ms: the graph and the instrumentation of plugin files. This is Gradle's own work, not the loader's. The last of the cases above shows the same from the other side: a store that already knows every file makes a cold build no faster than an empty one.
+
+What the waiting consists of, from Gradle's journal laid over the journal of the mirror. When several waits overlap, the moment belongs to the first column that has one.
+
+| Project, case, tool | Not at the repository yet | Round trip | Trips after a redirect | Bytes | Answered already | Named first by Gradle | On the way when Gradle asked |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| petclinic, warm daemon, stock | 2.68 | 11.3 | 2.57 | 0.20 | 1.27 | 1030 | 0 |
+| petclinic, warm daemon, ours | 0.31 | 1.20 | 0.20 | 0.08 | 0.80 | 56 | 71 |
+| petclinic, new daemon, stock | 4.07 | 11.3 | 2.58 | 0.19 | 1.49 | 1030 | 0 |
+| petclinic, new daemon, ours | 0.26 | 1.01 | 0.16 | 0.04 | 1.33 | 52 | 51 |
+
+Maven's format forces round trips: a parent or a dependency is named only in the description that needs it, so a chain of descriptions costs a trip for each link. The daemon walks these chains while Gradle works, and only what Gradle overtakes is left ("on the way"). A name that Gradle says first costs a trip too: the declared dependencies come only from Gradle, because the hook does not read configurations. The plugin portal answers most files with a redirect, which costs a second trip. "Not at the repository yet" is the start of the daemon, connections and queues. "Answered already" is the handing over and Gradle's own copying of the file into its cache.
+
+## Where the time goes
+
+One more run of each case with Gradle's journal and a JFR profile, so the times are a little above those in the tables before. When several operations run at once, the moment belongs to the first of them in the order of the columns.
+
+| Project, case, tool | download | metadata | instrument | transform | graph | files | scripts | configure | cache | rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| petclinic, unchanged, stock | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.05 | 0.06 |
+| petclinic, unchanged, ours | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.08 | 0.06 |
+| petclinic, worktree, stock | 0.00 | 0.00 | 0.00 | 0.01 | 0.85 | 0.05 | 0.00 | 0.17 | 0.11 | 0.07 |
+| petclinic, worktree, ours | 0.00 | 0.00 | 0.00 | 0.01 | 0.92 | 0.05 | 0.00 | 0.15 | 0.09 | 0.06 |
+| petclinic, changed, stock | 0.17 | 0.08 | 0.00 | 0.01 | 0.87 | 0.08 | 0.10 | 0.16 | 0.09 | 0.09 |
+| petclinic, changed, ours | 0.01 | 0.06 | 0.00 | 0.01 | 1.03 | 0.05 | 0.13 | 0.16 | 0.10 | 0.09 |
+| petclinic, warm, stock | 3.74 | 14.2 | 2.55 | 0.03 | 2.93 | 0.05 | 0.19 | 2.00 | 0.07 | 0.13 |
+| petclinic, warm, ours | 0.65 | 1.94 | 2.80 | 0.05 | 3.08 | 0.21 | 0.21 | 2.15 | 0.07 | 0.13 |
+| petclinic, empty, stock | 3.88 | 15.8 | 4.93 | 0.05 | 5.29 | 0.14 | 2.15 | 4.35 | 0.49 | 1.53 |
+| petclinic, empty, ours | 0.75 | 2.05 | 5.09 | 0.05 | 5.79 | 0.40 | 2.02 | 4.29 | 0.46 | 1.52 |
+| petclinic, known, ours | 0.83 | 1.94 | 5.35 | 0.05 | 5.73 | 0.38 | 2.24 | 4.63 | 0.48 | 1.58 |
+
+Who owns the processor time of the Gradle daemon, by the profile. *Ours* is Gradle, the JVM, resolution and code that is slow only because it is cold; it is ours to remove. *Theirs* is compiled code of plugins and build scripts, named here for whoever maintains them, in processor seconds of the measured run.
+
+| Project, case | Ours | Largest of ours | Theirs | Largest of theirs |
+|---|---:|---|---:|---|
+| petclinic, unchanged | 100 % | Gradle, interpreted 0.99 s, Gradle, compiled 0.83 s, class loading 0.16 s | 0 % |  |
+| petclinic, worktree | 78 % | Gradle, compiled 2.15 s, Gradle, interpreted 0.93 s, dependency resolution 0.93 s | 22 % | io.spring.gradle 1.36 s |
+| petclinic, changed | 84 % | Gradle, compiled 2.38 s, Gradle, interpreted 1.47 s, dependency resolution 0.91 s | 16 % | io.spring.gradle 1.05 s |
+| petclinic, warm | 97 % | Gradle, compiled 15.8 s, dependency resolution 3.46 s, Gradle, interpreted 1.37 s | 3 % | io.spring.gradle 0.74 s |
+| petclinic, empty | 98 % | Gradle, compiled 31.2 s, Gradle, interpreted 13.2 s, dependency resolution 8.29 s | 2 % | io.spring.gradle 1.22 s |
+| petclinic, known | 98 % | Gradle, compiled 32.6 s, Gradle, interpreted 13.1 s, dependency resolution 9.45 s | 2 % | io.spring.gradle 1.00 s |
 
 ## Why it is built this way
 
@@ -40,8 +142,8 @@ On open projects: 2 projects, 41 configurations, 295 different files, 0 projects
 
 | Project | Gradle | Configurations | Refused by stock | Files | Different | Requests to the daemon | Ready before Gradle asked | Left to Gradle |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| petclinic | 9.9.3 | 27 | 0 | 220 | 0 | 1,030 | 974 | 0 |
-| rxjava | 9.9.4 | 14 | 0 | 75 | 0 | 404 | 213 | 0 |
+| petclinic | 9.9.3 | 27 | 0 | 220 | 0 | 1,030 | 972 | 0 |
+| rxjava | 9.9.4 | 14 | 0 | 75 | 0 | 404 | 220 | 0 |
 
 On invented builds: random repositories (order, filters, passwords, redirects, a failing one), versions, ranges, constraints, platforms, exclusions, capabilities, snapshots, relocations, substitution and rules in scripts. Each series has three steps: empty folders; the repositories got new versions and snapshots; a new Gradle home while the daemon knows every file but the passwords are wrong. In the second step one repository is also closed to a group it used to serve.
 
@@ -67,9 +169,9 @@ The requests that reach the repositories are compared too. A leak is a name that
 | stale | a changed file is not asked for again | 2 | 42 | 0 |
 | kept-missing | "no such file" is remembered for ever | 2 | 9 | 0 |
 | password | a file fetched with one password is given to another | 1 | 4 | 0 |
+| trail | snapshots of the previous build are asked for past a new filter | 2 | 0 | 1 |
 | filter | names go ahead past the filters of the build | 1 | 0 | 6 |
 | eager | names go ahead to all repositories at once, not in order | 1 | 0 | 17 |
-| trail | snapshots of the previous build are asked for past a new filter | 2 | 0 | 1 |
 
 Many builds at once, interrupted and damaged, on Spring PetClinic. A killed daemon is started again by the next request; a build that meets a second dead daemon in the same request goes on without it and says so.
 

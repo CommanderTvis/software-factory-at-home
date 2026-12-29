@@ -1,2 +1,3 @@
 program	build	size_mb	seconds	classes
 gradle-9.9.4	optimized	781	2268	27000
+kotlin-compiler-embeddable-2.2.20	optimized	528	837	11791

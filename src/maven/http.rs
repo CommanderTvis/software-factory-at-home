@@ -17,7 +17,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Одно соединение HTTP/2 упирается в своё окно и в предел потоков, поэтому соединений несколько.
+/// Новое стоит трёх обменов с узлом, поэтому открывается, только когда занято прежнее.
 const CONNECTIONS: usize = 8;
+/// Столько описаний сразу несёт первое соединение. Обычный предел потоков у серверов — 100.
+const STREAMS: usize = 80;
 const TRIES: u32 = 3;
 const REDIRECTS: usize = 10;
 const UNREACHABLE: Duration = Duration::from_secs(60);
@@ -74,12 +77,56 @@ pub enum Answer {
     Pass(&'static str),
 }
 
+/// Сколько запросов к узлу идёт по каждому из соединений.
+type Loads = Arc<[AtomicUsize; CONNECTIONS]>;
+
+/// Запрос занимает соединение, пока не получен ответ целиком.
+struct Busy {
+    loads: Loads,
+    number: usize,
+}
+
+impl Busy {
+    /// Описания маленькие, их ждёт Gradle, и они идут по первому соединению, уже открытому. Файлы — по остальным, чтобы не мешать описаниям.
+    fn take(loads: &Loads, is_file: bool) -> Self {
+        let load = |number: &usize| loads[*number].load(Ordering::Relaxed);
+        // Из одинаково занятых берётся первое: оно скорее открыто.
+        let number = if is_file {
+            (1..CONNECTIONS).min_by_key(load).unwrap_or(0)
+        } else if load(&0) < STREAMS {
+            0
+        } else {
+            (0..CONNECTIONS).min_by_key(load).unwrap_or(0)
+        };
+        loads[number].fetch_add(1, Ordering::Relaxed);
+        let loads = loads.clone();
+        Self { loads, number }
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.loads[self.number].fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Файл компонента, а не описание. У метки плагина файла нет: ответ на вопрос о нём такой же короткий, как описание.
+fn is_file(url: &str) -> bool {
+    let name = url.rsplit('/').next().unwrap_or_default();
+    let is_text = [
+        ".pom", ".module", ".xml", ".sha1", ".sha256", ".sha512", ".md5", ".asc",
+    ]
+    .iter()
+    .any(|it| name.ends_with(it));
+    !is_text && !name.contains(".gradle.plugin-")
+}
+
 pub struct Client {
     pools: Mutex<HashMap<Route, Arc<Vec<reqwest::Client>>>>,
     trusts: Mutex<HashMap<String, Arc<rustls::RootCertStore>>>,
     /// Узлы, с которыми соединиться не вышло: каждый следующий запрос ждал бы того же.
     unreachable: Mutex<HashMap<(Route, String), Instant>>,
-    next: AtomicUsize,
+    loads: Mutex<HashMap<(Route, String), Loads>>,
     pub requests: AtomicU64,
     pub bytes: AtomicU64,
 }
@@ -112,7 +159,7 @@ impl Client {
             pools: Mutex::default(),
             trusts: Mutex::default(),
             unreachable: Mutex::default(),
-            next: AtomicUsize::new(0),
+            loads: Mutex::default(),
             requests: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
         }
@@ -238,10 +285,15 @@ impl Client {
         {
             return pass("no connection");
         }
+        let loads = {
+            let mut loads = self.loads.lock().unwrap();
+            loads.entry(place.clone()).or_default().clone()
+        };
         let mut with_secret = secret.preemptive && !secret.value.is_empty();
         let mut attempt = 1;
         loop {
-            let client = &pool[self.next.fetch_add(1, Ordering::Relaxed) % pool.len()];
+            let busy = Busy::take(&loads, is_file(url));
+            let client = &pool[busy.number];
             let used = with_secret.then_some(secret);
             match self
                 .once(client, url, used, store, key, known, follow)
@@ -436,5 +488,33 @@ impl Client {
                 Attempt::Again(reason)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_connection_is_opened_only_when_the_known_one_is_busy() {
+        let loads = Loads::default();
+        let first = Busy::take(&loads, false);
+        let file = Busy::take(&loads, true);
+        assert_eq!((first.number, file.number), (0, 1));
+        assert_eq!(Busy::take(&loads, true).number, 2);
+        drop(file);
+        assert_eq!(Busy::take(&loads, true).number, 1);
+        let many: Vec<_> = (1..STREAMS).map(|_| Busy::take(&loads, false)).collect();
+        assert!(many.iter().all(|it| it.number == 0));
+        assert_eq!(Busy::take(&loads, false).number, 1);
+    }
+
+    #[test]
+    fn marker_of_a_plugin_has_no_file() {
+        assert!(is_file("https://h/g/a/1.0/a-1.0.jar"));
+        assert!(!is_file("https://h/g/a/1.0/a-1.0.pom"));
+        assert!(!is_file(
+            "https://h/x/x.gradle.plugin/1/x.gradle.plugin-1.jar"
+        ));
     }
 }

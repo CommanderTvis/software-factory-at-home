@@ -1,5 +1,6 @@
 // Куда ушло время сборки: части по журналу операций Gradle и «наше или чужое» по профилю JFR.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -61,6 +62,86 @@ internal static class Operations
             active[part] += sign;
         }
         return Names.Zip(spent).ToDictionary(p => p.First, p => p.Second);
+    }
+}
+
+/// <summary>На что ушло время, пока Gradle ждал описания и файлы: журнал операций Gradle, сложенный с журналом зеркала.</summary>
+internal static class Waits
+{
+    /// <summary>
+    /// Части в порядке старшинства, как и у Operations. late — вопрос ещё не дошёл до источника: запуск нашего демона, соединение, очередь;
+    /// trip — задержка первого ответа, redirect — задержка после переадресации, body — байты,
+    /// ready — источник уже ответил, и остались передача ответа Gradle и запись в его кэш.
+    /// </summary>
+    public static readonly string[] Names = ["late", "trip", "redirect", "body", "ready"];
+
+    /// <summary>Адрес, который узнаётся и после переадресации на другой узел: имя, версия и файл.</summary>
+    private static string Key(string address) => string.Join('/', address.Split('/').TakeLast(3));
+
+    /// <param name="requests">Строки зеркала: узел, путь, байты, начало, конец, код.</param>
+    /// <returns>Секунды по частям; сколько адресов источник услышал не раньше вопроса самого Gradle; сколько ещё были в пути.</returns>
+    public static (Dictionary<string, double> Spent, int First, int OnTheWay) Read(string file, string[][] requests, int latency)
+    {
+        var legs = requests.Select(r => (Address: r[0] + r[1], From: long.Parse(r[3], CultureInfo.InvariantCulture), To: long.Parse(r[4], CultureInfo.InvariantCulture), IsMoved: r[5].StartsWith('3') && r[5] != "304"))
+            .OrderBy(r => r.From).ToArray();
+        var byAddress = legs.ToLookup(l => l.Address);
+        var byKey = legs.ToLookup(l => Key(l.Address));
+        var started = new Dictionary<long, (string Address, long Start)>();
+        var edges = new List<(long Time, int Part, int Sign)>();
+        var (first, onTheWay) = (0, 0);
+        void Add(long from, long to, int part)
+        {
+            if (to > from)
+                edges.AddRange([(from, part, 1), (to, part, -1)]);
+        }
+        foreach (var line in File.ReadLines(file).Where(l => l.Contains("\"startTime\"", StringComparison.Ordinal) || l.Contains("\"endTime\"", StringComparison.Ordinal)))
+        {
+            using var node = JsonDocument.Parse(line);
+            var root = node.RootElement;
+            var id = root.GetProperty("id").GetInt64();
+            if (root.TryGetProperty("startTime", out var start))
+            {
+                if (root.TryGetProperty("detailsClassName", out var type) && (type.GetString() ?? "").Contains("ExternalResource", StringComparison.Ordinal))
+                    started[id] = (root.GetProperty("details").GetProperty("location").GetString()!.Split("://")[^1], start.GetInt64());
+                continue;
+            }
+            if (!started.Remove(id, out var asked))
+                continue;
+            var end = root.GetProperty("endTime").GetInt64();
+            var at = asked.Start;
+            var way = byAddress[asked.Address].Take(1).ToArray();
+            if (way.Any(l => l.IsMoved))
+                way = [.. way, .. byKey[Key(asked.Address)].Where(l => l.Address != asked.Address && l.From >= way[0].From)];
+            if (way.Length > 0 && way[0].From >= asked.Start)
+                first++;
+            else if (way.Length > 0 && way[^1].To > asked.Start)
+                onTheWay++;
+            foreach (var (leg, index) in way.Select((l, i) => (l, i)).TakeWhile(l => l.l.From < end))
+            {
+                void Until(long time, int part)
+                {
+                    Add(at, Math.Min(time, end), part);
+                    at = Math.Max(at, Math.Min(time, end));
+                }
+                Until(leg.From, 0);
+                // Таймер зеркала просыпается на миллисекунду позже.
+                Until(Math.Min(leg.To, leg.From + latency + 1), index == 0 ? 1 : 2);
+                Until(leg.To, 3);
+            }
+            Add(at, end, 4);
+        }
+        var active = new int[Names.Length];
+        var spent = new double[Names.Length];
+        long before = 0;
+        foreach (var (time, part, sign) in edges.OrderBy(e => e.Time))
+        {
+            var current = Array.FindIndex(active, a => a > 0);
+            if (current >= 0)
+                spent[current] += (time - before) / 1000.0;
+            before = time;
+            active[part] += sign;
+        }
+        return (Names.Zip(spent).ToDictionary(p => p.First, p => p.Second), first, onTheWay);
     }
 }
 

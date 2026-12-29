@@ -54,13 +54,14 @@ internal sealed class Page(string folder)
     // Сама работа с зависимостями; остальные части — Gradle вокруг неё.
     private static readonly string[] Restore = ["download", "metadata", "instrument", "transform", "graph", "files"];
     private static readonly (string Name, string Title)[] Cases =
-        [("unchanged", "Nothing changed"), ("worktree", "New worktree, everything on the machine"), ("changed", "One new version"), ("empty", "Empty cache")];
+        [("unchanged", "Nothing changed"), ("worktree", "New worktree, everything on the machine"), ("changed", "One new version"), ("warm", "Empty cache, warm Gradle daemon"), ("empty", "Empty cache, new Gradle daemon"), ("known", "New Gradle home and daemon, the store knows every file")];
 
     // Без замера нынешнего загрузчика разделов о времени в документе нет.
     private readonly bool isMeasured = File.Exists(Path.Combine(folder, "runs.tsv"));
     private Data runs => field ??= OfLoader(folder, "runs.tsv");
     private Data parts => field ??= new(folder, "runs.tsv", "parts.tsv");
     private Data owners => field ??= new(folder, "runs.tsv", "owners.tsv");
+    private Data waits => field ??= new(folder, "runs.tsv", "waits.tsv");
     private readonly Data rivals = new(folder, "rivals.tsv");
     private readonly StringBuilder text = new();
 
@@ -112,9 +113,9 @@ internal sealed class Page(string folder)
 
     private void Four(Subject[] subjects)
     {
-        Line("## The four cases");
+        Line("## The cases");
         Line();
-        Line("The command resolves every resolvable configuration of every project and gets all files. \"Whole\" is the time of the whole command, median. \"Restore\" is the part spent on dependencies, from the journal of Gradle's operations: metadata, downloads, graph, files, transforms and instrumentation of plugin files. The rest is Gradle around it.");
+        Line("The command resolves every resolvable configuration of every project and gets all files. \"Whole\" is the time of the whole command, median. \"Restore\" is the part spent on dependencies, from the journal of Gradle's operations: metadata, downloads, graph, files, transforms and instrumentation of plugin files. The rest is Gradle around it. With a warm daemon Gradle has done the same work four times under other home folders, so its code is compiled, but every folder is empty. The last case has no stock column: stock has no store, and for it this is an empty cache.");
         Line();
         foreach (var (name, title) in Cases)
         {
@@ -123,7 +124,7 @@ internal sealed class Page(string folder)
             Table(["Project", "Stock, whole", "Ours, whole", "Stock, restore", "Ours, restore", "Requests, stock", "Requests, ours", "MB, stock", "MB, ours"], subjects.Select(s =>
             {
                 double? Of(string tool, string column) => runs.Median(column, ("subject", s.Name), ("case", name), ("tool", tool));
-                return new[] { s.Title, S(Of("stock", "seconds")), S(Of("sfah", "seconds")), S(Spent(s.Name, name, "stock")), S(Spent(s.Name, name, "sfah")), N(Of("stock", "requests") ?? 0), N(Of("sfah", "requests") ?? 0), Mb(Of("stock", "bytes")), Mb(Of("sfah", "bytes")) };
+                return new[] { s.Title, S(Of("stock", "seconds")), S(Of("sfah", "seconds")), S(Spent(s.Name, name, "stock")), S(Spent(s.Name, name, "sfah")), Of("stock", "requests") is { } asked ? N(asked) : "–", N(Of("sfah", "requests") ?? 0), Mb(Of("stock", "bytes")), Mb(Of("sfah", "bytes")) };
             }));
         }
     }
@@ -148,21 +149,34 @@ internal sealed class Page(string folder)
             Line();
             return;
         }
-        Line("Gradle with an empty cache. The whole command also starts a JVM, compiles build scripts and configures projects. The restore is the part spent on dependencies. The waiting is the part of the restore in which Gradle has asked for a description or a file and has no answer yet: this is what the daemon can shorten.");
+        Line("Gradle with an empty cache, with a warm and with a new daemon. The whole command also compiles build scripts and configures projects, and with a new daemon it starts a cold JVM. The restore is the part spent on dependencies. The waiting is the part of the restore in which Gradle has asked for a description or a file and has no answer yet: this is what the daemon can shorten.");
         Line();
-        Table(header, subjects.SelectMany(s => new[] { (Tool: "stock", Title: "stock"), (Tool: "sfah", Title: "ours") }.SelectMany(t =>
+        Table(header, subjects.SelectMany(s => Colds.SelectMany(c => new[] { (Tool: "stock", Title: "stock"), (Tool: "sfah", Title: "ours") }.SelectMany(t =>
         {
-            double Of(string column) => runs.Median(column, ("subject", s.Name), ("case", "empty"), ("tool", t.Tool))!.Value;
-            return new[] { (Name: "whole", Seconds: Of("seconds")), (Name: "restore", Seconds: Spent(s.Name, "empty", t.Tool)!.Value), (Name: "waiting", Seconds: Waiting(s.Name, "empty", t.Tool)) }
-                .Select(p => Row($"{s.Name}, {t.Title}, {p.Name}", p.Seconds, Of("packages"), Of("requests"), Of("bytes")));
-        })));
+            double Of(string column) => runs.Median(column, ("subject", s.Name), ("case", c.Name), ("tool", t.Tool))!.Value;
+            return new[] { (Name: "whole", Seconds: Of("seconds")), (Name: "restore", Seconds: Spent(s.Name, c.Name, t.Tool)!.Value), (Name: "waiting", Seconds: Waiting(s.Name, c.Name, t.Tool)) }
+                .Select(p => Row($"{s.Name}, {c.Title}, {t.Title}, {p.Name}", p.Seconds, Of("packages"), Of("requests"), Of("bytes")));
+        }))));
         double PerPackage(string tool) => 1000 * rivals.Median("seconds", ("tool", tool), ("case", "empty"))!.Value / rivals.Median("packages", ("tool", tool), ("case", "empty"))!.Value;
-        string Range(Func<Subject, double> value) => $"{D(subjects.Min(value))} to {D(subjects.Max(value))}";
-        double Ours(Subject s, string column) => runs.Median(column, ("subject", s.Name), ("case", "empty"), ("tool", "sfah"))!.Value;
-        double Wire(Subject s) => 8 * Ours(s, "bytes") / 1e6 / Ours(s, "mbit");
-        Line($"With an empty cache uv needs {D(PerPackage("uv"))} ms per package and Bun {D(PerPackage("bun"))} ms. For ours the waiting is {Range(s => 1000 * Waiting(s.Name, "empty", "sfah") / Ours(s, "packages"))} ms, the restore {Range(s => 1000 * Spent(s.Name, "empty", "sfah")!.Value / Ours(s, "packages"))} ms and the whole command {Range(s => 1000 * Ours(s, "seconds") / Ours(s, "packages"))} ms. The bytes alone take {Range(s => 1000 * Wire(s) / Ours(s, "packages"))} ms at the bandwidth of the test. The rest of the restore is Gradle's own work on a cold JVM, the graph and the instrumentation of plugin files, and needs no network.");
+        string Range(Func<Subject, double> value) => D(subjects.Min(value)) is var least && D(subjects.Max(value)) is var most && least == most ? least : $"{least} to {most}";
+        double Ours(Subject s, string name, string column) => runs.Median(column, ("subject", s.Name), ("case", name), ("tool", "sfah"))!.Value;
+        double Each(Subject s, string name, double seconds) => 1000 * seconds / Ours(s, name, "packages");
+        Line($"With an empty cache uv needs {D(PerPackage("uv"))} ms per package and Bun {D(PerPackage("bun"))} ms.");
+        Line();
+        foreach (var (name, title) in Colds)
+            Line($"- Ours, {title}: the waiting is {Range(s => Each(s, name, Waiting(s.Name, name, "sfah")))} ms, the restore {Range(s => Each(s, name, Spent(s.Name, name, "sfah")!.Value))} ms and the whole command {Range(s => Each(s, name, Ours(s, name, "seconds")))} ms.");
+        Line();
+        Line($"The bytes alone take {Range(s => Each(s, "warm", 8 * Ours(s, "warm", "bytes") / 1e6 / Ours(s, "warm", "mbit")))} ms at the bandwidth of the test. Without any wait the restore of a warm Gradle still takes {Range(s => Each(s, "warm", Spent(s.Name, "warm", "sfah")!.Value - Waiting(s.Name, "warm", "sfah")))} ms: the graph and the instrumentation of plugin files. This is Gradle's own work, not the loader's. The last of the cases above shows the same from the other side: a store that already knows every file makes a cold build no faster than an empty one.");
+        Line();
+        Line("What the waiting consists of, from Gradle's journal laid over the journal of the mirror. When several waits overlap, the moment belongs to the first column that has one.");
+        Line();
+        Table(["Project, case, tool", "Not at the repository yet", "Round trip", "Trips after a redirect", "Bytes", "Answered already", "Named first by Gradle", "On the way when Gradle asked"], subjects.SelectMany(s => Colds.SelectMany(c => new[] { "stock", "sfah" }.SelectMany(t =>
+            waits.Where(("subject", s.Name), ("case", c.Name), ("tool", t)).Select(r => (string[])[$"{s.Name}, {c.Title}, {(t == "stock" ? "stock" : "ours")}", .. Waits.Names.Select(n => S(Data.Number(r[n]))), r["asked_first_by_gradle"], r["on_the_way"]])))));
+        Line("Maven's format forces round trips: a parent or a dependency is named only in the description that needs it, so a chain of descriptions costs a trip for each link. The daemon walks these chains while Gradle works, and only what Gradle overtakes is left (\"on the way\"). A name that Gradle says first costs a trip too: the declared dependencies come only from Gradle, because the hook does not read configurations. The plugin portal answers most files with a redirect, which costs a second trip. \"Not at the repository yet\" is the start of the daemon, connections and queues. \"Answered already\" is the handing over and Gradle's own copying of the file into its cache.");
         Line();
     }
+
+    private static readonly (string Name, string Title)[] Colds = [("warm", "warm daemon"), ("empty", "new daemon")];
 
     private double Waiting(string subject, string name, string tool) =>
         parts.Where(("subject", subject), ("case", name), ("tool", tool)).Sum(r => Data.Number(r["download"]) + Data.Number(r["metadata"]));

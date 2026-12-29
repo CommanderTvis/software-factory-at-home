@@ -1,0 +1,87 @@
+subject	case	tool	owner	what	samples	share
+petclinic	warm	stock	ours	Gradle, compiled	388	0.713
+petclinic	warm	stock	ours	dependency resolution	71	0.131
+petclinic	warm	stock	ours	Gradle, interpreted	29	0.053
+petclinic	warm	stock	theirs	io.spring.gradle	22	0.040
+petclinic	warm	stock	ours	plugin code, interpreted	20	0.037
+petclinic	warm	stock	ours	compiling build scripts	6	0.011
+petclinic	warm	stock	ours	class loading	3	0.006
+petclinic	warm	stock	ours	call site linking	3	0.006
+petclinic	warm	stock	ours	JVM	2	0.004
+petclinic	warm	sfah	ours	Gradle, compiled	357	0.680
+petclinic	warm	sfah	ours	dependency resolution	78	0.149
+petclinic	warm	sfah	ours	Gradle, interpreted	31	0.059
+petclinic	warm	sfah	ours	plugin code, interpreted	20	0.038
+petclinic	warm	sfah	theirs	io.spring.gradle	17	0.032
+petclinic	warm	sfah	ours	call site linking	9	0.017
+petclinic	warm	sfah	ours	compiling build scripts	7	0.013
+petclinic	warm	sfah	ours	class loading	4	0.008
+petclinic	warm	sfah	ours	JVM	2	0.004
+petclinic	unchanged	stock	ours	Gradle, interpreted	6	0.500
+petclinic	unchanged	stock	ours	Gradle, compiled	3	0.250
+petclinic	unchanged	stock	ours	class loading	2	0.167
+petclinic	unchanged	stock	ours	call site linking	1	0.083
+petclinic	worktree	stock	ours	Gradle, compiled	36	0.474
+petclinic	worktree	stock	theirs	io.spring.gradle	21	0.276
+petclinic	worktree	stock	ours	Gradle, interpreted	7	0.092
+petclinic	worktree	stock	ours	dependency resolution	5	0.066
+petclinic	worktree	stock	ours	call site linking	3	0.039
+petclinic	worktree	stock	ours	plugin code, interpreted	2	0.026
+petclinic	worktree	stock	ours	class loading	1	0.013
+petclinic	worktree	stock	ours	JVM	1	0.013
+petclinic	unchanged	sfah	ours	Gradle, interpreted	6	0.500
+petclinic	unchanged	sfah	ours	Gradle, compiled	5	0.417
+petclinic	unchanged	sfah	ours	class loading	1	0.083
+petclinic	worktree	sfah	ours	Gradle, compiled	30	0.349
+petclinic	worktree	sfah	theirs	io.spring.gradle	19	0.221
+petclinic	worktree	sfah	ours	Gradle, interpreted	13	0.151
+petclinic	worktree	sfah	ours	dependency resolution	13	0.151
+petclinic	worktree	sfah	ours	call site linking	4	0.047
+petclinic	worktree	sfah	ours	plugin code, interpreted	4	0.047
+petclinic	worktree	sfah	ours	class loading	2	0.023
+petclinic	worktree	sfah	ours	JVM	1	0.012
+petclinic	empty	stock	ours	Gradle, compiled	630	0.468
+petclinic	empty	stock	ours	Gradle, interpreted	305	0.227
+petclinic	empty	stock	ours	dependency resolution	196	0.146
+petclinic	empty	stock	ours	compiling build scripts	72	0.054
+petclinic	empty	stock	ours	call site linking	47	0.035
+petclinic	empty	stock	ours	class loading	42	0.031
+petclinic	empty	stock	ours	plugin code, interpreted	28	0.021
+petclinic	empty	stock	theirs	io.spring.gradle	19	0.014
+petclinic	empty	stock	ours	JVM	4	0.003
+petclinic	empty	stock	lab	resolve.init.gradle	2	0.001
+petclinic	changed	stock	ours	Gradle, compiled	31	0.292
+petclinic	changed	stock	theirs	io.spring.gradle	28	0.264
+petclinic	changed	stock	ours	Gradle, interpreted	21	0.198
+petclinic	changed	stock	ours	dependency resolution	16	0.151
+petclinic	changed	stock	ours	compiling build scripts	5	0.047
+petclinic	changed	stock	ours	call site linking	4	0.038
+petclinic	changed	stock	ours	plugin code, interpreted	1	0.009
+petclinic	empty	sfah	ours	Gradle, compiled	594	0.485
+petclinic	empty	sfah	ours	Gradle, interpreted	251	0.205
+petclinic	empty	sfah	ours	dependency resolution	158	0.129
+petclinic	empty	sfah	ours	compiling build scripts	70	0.057
+petclinic	empty	sfah	ours	call site linking	64	0.052
+petclinic	empty	sfah	ours	class loading	42	0.034
+petclinic	empty	sfah	theirs	io.spring.gradle	23	0.019
+petclinic	empty	sfah	ours	plugin code, interpreted	18	0.015
+petclinic	empty	sfah	ours	JVM	5	0.004
+petclinic	empty	sfah	lab	resolve.init.gradle	1	0.001
+petclinic	known	sfah	ours	Gradle, compiled	585	0.487
+petclinic	known	sfah	ours	Gradle, interpreted	235	0.196
+petclinic	known	sfah	ours	dependency resolution	169	0.141
+petclinic	known	sfah	ours	compiling build scripts	70	0.058
+petclinic	known	sfah	ours	call site linking	62	0.052
+petclinic	known	sfah	ours	plugin code, interpreted	33	0.027
+petclinic	known	sfah	ours	class loading	26	0.022
+petclinic	known	sfah	theirs	io.spring.gradle	18	0.015
+petclinic	known	sfah	lab	resolve.init.gradle	3	0.002
+petclinic	changed	sfah	ours	Gradle, compiled	34	0.354
+petclinic	changed	sfah	ours	Gradle, interpreted	21	0.219
+petclinic	changed	sfah	theirs	io.spring.gradle	15	0.156
+petclinic	changed	sfah	ours	dependency resolution	13	0.135
+petclinic	changed	sfah	ours	compiling build scripts	7	0.073
+petclinic	changed	sfah	ours	call site linking	3	0.031
+petclinic	changed	sfah	ours	plugin code, interpreted	1	0.010
+petclinic	changed	sfah	ours	JVM	1	0.010
+petclinic	changed	sfah	ours	class loading	1	0.010

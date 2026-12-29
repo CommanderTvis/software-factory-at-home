@@ -4,27 +4,24 @@ import com.oracle.svm.core.annotate.TargetClass;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 
 /**
- * Программы на Java, которые запускает сборка: компилятор Kotlin и другие демоны плагинов. Если из точно таких же jar уже собран
- * исполняемый файл, вместо java запускается он. Если нет, первый запуск записывается, и файл можно собрать потом. Имён программ здесь нет:
- * решает содержимое class path, главный класс и те параметры JVM, которые меняют поведение.
+ * Программы на Java, которые запускает сборка: компилятор Kotlin и другие демоны плагинов. Если для этого class path годится уже
+ * собранный исполняемый файл (Parts.java), вместо java запускается он. Если нет, первый запуск записывается, и файл можно собрать потом.
+ * Имён программ здесь нет: решает содержимое class path, главный класс и те параметры JVM, которые меняют поведение.
  */
 final class Programs {
-    /** Папка с готовыми программами: <ключ>/program, а рядом то, из чего она собрана. */
+    /** Папка с готовыми программами (Parts.java) и с записями запусков на JVM, из которых они собираются. */
     static String folder;
     /** JDK, из файлов которого программы берут классы JDK. */
     static String classFileHome;
@@ -105,10 +102,10 @@ final class Programs {
             if (!Files.readString(Path.of(home, "release")).contains("JAVA_VERSION=\"" + Runtime.version().feature() + ".")) {
                 return null;
             }
-            String key = key(main, meaningful, classPath);
-            Path program = Path.of(folder, key, "program");
-            if (!Files.isExecutable(program)) {
-                return recorded(command, program.getParent(), main, meaningful, classPath);
+            List<Parts.Jar> jars = Parts.jars(classPath);
+            Path program = Parts.find(Parts.core(Path.of(folder), main, meaningful, jars), jars);
+            if (program == null) {
+                return recorded(command, Path.of(folder, key(main, meaningful, jars)), main, meaningful, classPath);
             }
             List<String> result = new ArrayList<>();
             result.add(program.toString());
@@ -165,43 +162,14 @@ final class Programs {
             || option.equals("-XX:+JITTieredCompilation") || option.equals("-XX:-JITTieredCompilation");
     }
 
-    /** Оглавление jar хранит имя, размер и CRC каждого файла, так что читать архивы целиком не нужно. */
-    private static String key(String main, TreeSet<String> options, String classPath) throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    /** Имя папки записи: точный class path, потому что список загруженных классов снят с него. */
+    private static String key(String main, TreeSet<String> options, List<Parts.Jar> jars) {
+        MessageDigest digest = Parts.sha();
         digest.update((main + "\n" + String.join("\n", options) + "\n").getBytes(StandardCharsets.UTF_8));
-        for (String entry : classPath.split(File.pathSeparator)) {
-            digest.update(contents(entry));
+        for (Parts.Jar jar : jars) {
+            digest.update(jar.directory);
         }
-        return HexFormat.of().formatHex(digest.digest(), 0, 16);
-    }
-
-    private static byte[] contents(String jar) throws IOException {
-        try (RandomAccessFile file = new RandomAccessFile(jar, "r")) {
-            int length = (int) Math.min(file.length(), 65557);
-            byte[] tail = new byte[length];
-            file.seek(file.length() - length);
-            file.readFully(tail);
-            for (int at = length - 22; at >= 0; at--) {
-                if (integer(tail, at) == 0x06054b50) {
-                    byte[] directory = new byte[integer(tail, at + 12)];
-                    file.seek(Integer.toUnsignedLong(integer(tail, at + 16)));
-                    file.readFully(directory);
-                    return directory;
-                }
-            }
-        } catch (RuntimeException e) {
-            throw new IOException(jar, e);
-        }
-        throw new IOException(jar + " is not a jar");
-    }
-
-    private static int integer(byte[] bytes, int at) {
-        return bytes[at] & 255 | (bytes[at + 1] & 255) << 8 | (bytes[at + 2] & 255) << 16 | (bytes[at + 3] & 255) << 24;
+        return Parts.hex(digest);
     }
 
     /** Первый запуск на JVM записывает, из чего собрать программу: команду и загруженные классы. */

@@ -7,9 +7,9 @@ Measures and checks the part of Software Factory at Home that brings Gradle its 
 | Command | What it does |
 |---|---|
 | `mise run gradle:restore:install` | Downloads the pinned Gradle versions and JDKs of `tools.json` and compares their SHA-256 |
-| `mise run gradle:restore:measure` | Measures stock Gradle and the engine in the four cases, several hours. `-- --subject <name> --save` measures one project and keeps the rows of the others |
+| `mise run gradle:restore:measure` | Measures stock Gradle and the engine in six cases, several hours. `-- --subject <name> --save` measures one project and keeps the rows of the others; `--case <name>` narrows it to one case |
 | `mise run gradle:restore:rivals` | Measures uv and Bun through the same mirror |
-| `mise run gradle:restore:verify` | Compares every configuration with stock Gradle on random builds, checks that no name reaches a repository the build keeps it from, and looks for the planted bugs |
+| `mise run gradle:restore:verify` | Compares every configuration with stock Gradle on random builds, checks that no name reaches a repository the build keeps it from, and looks for the planted bugs. `--first`, `--seeds` and `--fault` with `--save` replace only their own rows |
 | `mise run gradle:restore:verify -- --real --subject <name>` | The same on one open project of `verify-subjects.json`. It installs the Gradle version and the JDKs it needs, starts its own mirror and fills it from the public repositories, so a clean Linux x64 machine is enough. `--save` writes `results/real/<name>.tsv` with its passport |
 | `mise run gradle:restore:verify -- --engine` | The same through `sfah gradle` with `SFAH_MAVEN=on` |
 | `mise run gradle:restore:verify -- --crowd` | Many worktrees at once, a killed daemon, a damaged store, offline mode, `sfah gradle` with the loader on and off |

@@ -192,10 +192,13 @@ internal sealed class Mirror : IDisposable
     /// <summary>Адреса всех запросов с прошлого вопроса, и безответных тоже.</summary>
     public HashSet<string> Asked() => [.. Read().Select(l => l[0] + l[1])];
 
+    /// <summary>Запросы, о которых рассказал последний Stats.</summary>
+    public string[][] Last { get; private set; } = [];
+
     /// <summary>Запросы с прошлого вопроса: число, байты и адреса, на которые зеркало не смогло ответить само: не ответило или ходило в интернет.</summary>
     public (int Requests, long Bytes, string[] Gaps) Stats()
     {
-        var lines = Read();
+        var lines = Last = Read();
         return (lines.Length, lines.Sum(l => long.Parse(l[2], CultureInfo.InvariantCulture)), [.. lines.Where(l => l[5] == "502" || l[6] == "new").Select(l => l[0] + l[1]).Distinct()]);
     }
 
