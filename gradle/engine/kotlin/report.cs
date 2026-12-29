@@ -16,13 +16,17 @@ return Host.Script(() =>
 {
     var options = new Options(args, "mise run gradle:kotlin:report -- [--check]", [], ["--check"]);
     const string Name = "docs/gradle-kotlin.md";
-    var text = Page.Render();
+    var (text, hasAfter) = Page.Render();
     var target = Host.At(Name);
     if (!options.Has("--check"))
         File.WriteAllText(target, text);
     else if (!File.Exists(target) || File.ReadAllText(target) != text)
         throw new Refusal($"{Name}: не соответствует данным, пересоздайте: mise run gradle:kotlin:report");
-    Console.WriteLine(options.Has("--check") ? $"{Name}: соответствует данным" : target);
+    Console.WriteLine(!options.Has("--check")
+        ? target
+        : hasAfter
+            ? $"{Name}: соответствует данным"
+            : $"{Name}: соответствует данным, страница ждёт замера с меткой after (mise run gradle:kotlin:measure -- --label after)");
 });
 
 internal static class Data
@@ -36,7 +40,8 @@ internal static class Data
         Provenance.Load(path);
         var lines = File.ReadAllLines(path);
         var names = lines[0].Split('\t');
-        return [.. lines.Skip(1).Select(line => names.Zip(line.Split('\t')).ToDictionary(p => p.First, p => p.Second))];
+        // Сообщение о расхождении бывает в несколько строк, продолжения колонок не имеют.
+        return [.. lines.Skip(1).Where(line => line.Split('\t').Length == names.Length).Select(line => names.Zip(line.Split('\t')).ToDictionary(p => p.First, p => p.Second))];
     }
 
     public static double Median(IEnumerable<double> values)
@@ -55,7 +60,7 @@ internal static class Data
 
 internal static class Page
 {
-    public static string Render()
+    public static (string Text, bool HasAfter) Render()
     {
         var text = new StringBuilder();
         void Line(string line = "") => text.Append(line).Append('\n');
@@ -67,9 +72,12 @@ internal static class Page
                 Line($"| {string.Join(" | ", row)} |");
             Line();
         }
-        var projects = Project.All("gradle/engine/kotlin/projects.json").Where(p => Data.Rows($"after.{p.Name}.engine.tsv").Count > 0).ToArray();
-        if (projects.Length == 0)
-            throw new Refusal("в gradle/engine/kotlin/results нет замеров с меткой after");
+        var allProjects = Project.All("gradle/engine/kotlin/projects.json");
+        // Паспорта уже снятых замеров before проверяются и до появления after.
+        foreach (var project in allProjects)
+            foreach (var setup in new[] { "stock", "engine", "check" })
+                _ = Data.Rows($"before.{project.Name}.{setup}.tsv");
+        var projects = allProjects.Where(p => Data.Rows($"after.{p.Name}.engine.tsv").Count > 0).ToArray();
 
         Line("# Kotlin tasks of Gradle in a new worktree");
         Line();
@@ -77,21 +85,29 @@ internal static class Page
         Line();
         Line("## One line changed, compile, one test");
         Line();
-        Line($"4 cores, 14 GB limit, stock Gradle {Pins.GradleVersion} with the build cache, the configuration cache, parallel tasks and a warm daemon. Medians. \"Before\" is the patched Gradle without this change. `sfah check` only checks types and runs no test.");
-        Line();
-        Table(["Project", "Worktree", "Stock", "Before", "Now", "`sfah check`"], projects.SelectMany(p => new[] { ("warm", "edit"), ("new", "new-worktree"), ("new, nothing changed", "hit"), ("new commit, no edit", "commit") }.Where(c => !double.IsNaN(Data.Of("after", p.Name, "engine", c.Item2))).Select(c => new[]
+        if (projects.Length == 0)
         {
-            p.Title, c.Item1, Data.Seconds(Data.Of("after", p.Name, "stock", c.Item2)), Data.Seconds(Data.Of("before", p.Name, "engine", c.Item2)),
-            Data.Seconds(Data.Of("after", p.Name, "engine", c.Item2)), Data.Seconds(Data.Of("before", p.Name, "check", c.Item2)),
-        })));
-        Line("The target for a new worktree is 1.5 times the warm one. Nothing may be more than 5 % slower than stock.");
-        Line();
-        Table(["Project", "New to warm, now", "Warm, now to stock", "Most memory, stock", "Most memory, now"], projects.Select(p =>
+            Line("This section waits for a measurement with the label `after` in `gradle/engine/kotlin/results`: `mise run gradle:kotlin:measure -- --label after`.");
+            Line();
+        }
+        else
         {
-            string Memory(string setup) => (Data.Rows($"after.{p.Name}.{setup}.tsv").Select(r => double.Parse(r["peak_pss_mb"], CultureInfo.InvariantCulture)).DefaultIfEmpty(double.NaN).Max() / 1024).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
-            var warm = Data.Of("after", p.Name, "engine", "edit");
-            return new[] { p.Title, Data.Times(Data.Of("after", p.Name, "engine", "new-worktree") / warm), Data.Times(warm / Data.Of("after", p.Name, "stock", "edit")), Memory("stock"), Memory("engine") };
-        }));
+            Line($"4 cores, 14 GB limit, stock Gradle {Pins.GradleVersion} with the build cache, the configuration cache, parallel tasks and a warm daemon. Medians. \"Before\" is the patched Gradle without this change. `sfah check` only checks types and runs no test.");
+            Line();
+            Table(["Project", "Worktree", "Stock", "Before", "Now", "`sfah check`"], projects.SelectMany(p => new[] { ("warm", "edit"), ("new", "new-worktree"), ("new, nothing changed", "hit"), ("new commit, no edit", "commit") }.Where(c => !double.IsNaN(Data.Of("after", p.Name, "engine", c.Item2))).Select(c => new[]
+            {
+                p.Title, c.Item1, Data.Seconds(Data.Of("after", p.Name, "stock", c.Item2)), Data.Seconds(Data.Of("before", p.Name, "engine", c.Item2)),
+                Data.Seconds(Data.Of("after", p.Name, "engine", c.Item2)), Data.Seconds(Data.Of("before", p.Name, "check", c.Item2)),
+            })));
+            Line("The target for a new worktree is 1.5 times the warm one. Nothing may be more than 5 % slower than stock.");
+            Line();
+            Table(["Project", "New to warm, now", "Warm, now to stock", "Most memory, stock", "Most memory, now"], projects.Select(p =>
+            {
+                string Memory(string setup) => (Data.Rows($"after.{p.Name}.{setup}.tsv").Select(r => double.Parse(r["peak_pss_mb"], CultureInfo.InvariantCulture)).DefaultIfEmpty(double.NaN).Max() / 1024).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+                var warm = Data.Of("after", p.Name, "engine", "edit");
+                return new[] { p.Title, Data.Times(Data.Of("after", p.Name, "engine", "new-worktree") / warm), Data.Times(warm / Data.Of("after", p.Name, "stock", "edit")), Memory("stock"), Memory("engine") };
+            }));
+        }
 
         var subjects = JsonNode.Parse(File.ReadAllText(Host.At("gradle/engine/kotlin/verify.json")))!.AsObject()
             .Select(s => (s.Key, About: (string?)s.Value!["about"] ?? "", Rows: Data.Rows($"verify.{s.Key}.tsv"))).Where(s => s.Rows.Count > 0).ToArray();
@@ -106,8 +122,9 @@ internal static class Page
         }));
         Line("The last four columns count runs of tasks. The first build of every series is in \"whole\".");
         Line();
+        // У записи damaged в incremental.tsv поле причины пустое.
         var reasons = subjects.SelectMany(s => s.Rows.Skip(1)).SelectMany(r => r["why"].Split("; ", StringSplitOptions.RemoveEmptyEntries)).Select(w => w[(w.IndexOf(": ", StringComparison.Ordinal) + 2)..])
-            .Select(w => Regex.Replace(w, @"^(not a known kind of task|.*may link files|not cacheable|its files cannot be compared): .*", "$1"))
+            .Select(w => w.Length == 0 ? "the taken state was damaged" : Regex.Replace(w, @"^(not a known kind of task|.*may link files|not cacheable|its files cannot be compared): .*", "$1"))
             .GroupBy(w => w).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
         Line("Why a task did not start from a state, after the first build, by the number of cases:");
         Line();
@@ -124,6 +141,6 @@ internal static class Page
         Line("- `mise run gradle:kotlin:measure -- --label after` measures. Linux x64 with cgroup v1, root and 16 GB.");
         Line("- `mise run gradle:kotlin:verify -- --subject detekt --steps 30 --seed 1` compares with stock Gradle, `-- --bugs` plants the mistakes.");
         Line("- `mise run gradle:kotlin:report` rebuilds this page, `-- --check` only compares it with the data.");
-        return text.ToString();
+        return (text.ToString(), projects.Length > 0);
     }
 }
