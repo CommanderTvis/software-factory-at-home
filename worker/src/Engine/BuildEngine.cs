@@ -467,9 +467,9 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
 
         var compilations = new Dictionary<string, Compilation>(StringComparer.Ordinal);
         // Пропущенная компиляция значит, что её входы и команда прежние.
-        foreach (var one in earlier?.Compilations ?? [])
-            compilations[one.Assembly] = one;
-        foreach (var one in answer.Compilations.Select(command => CompilationReader.Read(command, order.Compiler)))
+        // Повторённые сейчас начались позже пропущенных и стоят после них: на порядок опирается быстрая правка.
+        Compilation[] repeated = [.. answer.Compilations.Select(command => CompilationReader.Read(command, order.Compiler))];
+        foreach (var one in (earlier?.Compilations ?? []).ExceptBy(repeated.Select(one => one.Assembly), one => one.Assembly, StringComparer.Ordinal).Concat(repeated))
             compilations[one.Assembly] = one;
         // Файлы, которые назвали сами исходники, — такие же входы: их правка требует той же компиляции, хотя MSBuild о них не знает.
         foreach (var one in compilations.Values.Where(one => one.IsOurs).ToArray())

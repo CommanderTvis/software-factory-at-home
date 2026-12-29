@@ -98,6 +98,11 @@ internal static class Repositories
                     expected = new Snapshot(folder);
                 }
                 var differences = Trees.Differences(expected.Files(unstable), actual.Files(unstable));
+                if (left == 0 && Raced(folder, differences, actual, kept) is { Count: > 0 } raced)
+                {
+                    writer.WriteLine($"пишут несколько target framework, остаётся любой: {string.Join(", ", raced)}");
+                    differences = [.. differences.Except(raced)];
+                }
                 if (differences.Count == 0 || left == 0)
                 {
                     if (differences.Count == 0)
@@ -118,6 +123,37 @@ internal static class Repositories
                 Reference.FreshStock(target);
                 expected.Vary(new Snapshot(folder), unstable);
             }
+        }
+        // Все target framework проекта могут писать документацию в один файл, и остаётся она от того, кто закончил последним. Такая разница
+        // законна, только если наш файл — в точности тот, который пишет сток для одного из них. Их он собирает по очереди.
+        static List<string> Raced(string folder, List<string> differences, Snapshot actual, string[] kept)
+        {
+            const string Mark = "differs ";
+            string[] documents = [.. differences.Where(one => one.StartsWith(Mark, StringComparison.Ordinal) && one.EndsWith(".xml", StringComparison.Ordinal)).Select(one => one[Mark.Length..])];
+            var versions = documents.ToDictionary(path => path, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
+            foreach (var project in documents.Select(path => Owner(folder, path)).OfType<string>().Distinct().ToArray())
+            {
+                if (System.Xml.Linq.XDocument.Load(project).Descendants("TargetFrameworks").FirstOrDefault()?.Value is not { } frameworks || frameworks.Contains('$'))
+                    continue;
+                foreach (var framework in frameworks.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    Clean(folder, kept);
+                    if (Reference.Stock(project, "-f", framework).Code != 0)
+                        continue;
+                    foreach (var path in documents.Where(path => File.Exists(Path.Combine(folder, path))))
+                        versions[path].Add(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, path)))));
+                }
+            }
+            // Копия такого файла в другой папке тоже может быть от любого из них.
+            var shared = versions.Where(pair => pair.Value.Count > 1).ToLookup(pair => Path.GetFileName(pair.Key), pair => pair.Value, StringComparer.Ordinal);
+            return [.. documents.Where(path => shared[Path.GetFileName(path)].Any(known => known.Contains(actual.Hash(path)))).Select(path => Mark + path)];
+        }
+        static string? Owner(string root, string path)
+        {
+            for (var folder = Path.GetDirectoryName(Path.Combine(root, path)); folder is not null && folder.Length >= root.Length; folder = Path.GetDirectoryName(folder))
+                if (Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.csproj").FirstOrDefault() is { } project)
+                    return project;
+            return null;
         }
         // Сборка до правки и сборка после неё. Проект может сам создать папку, которую его следующая сборка уже увидит.
         static Snapshot Second(string folder, string target, string edited)
@@ -229,6 +265,8 @@ internal static class Repositories
             });
             return new(found, StringComparer.Ordinal);
         }
+
+        public string Hash(string path) => _files.GetValueOrDefault(path, "");
 
         /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе.</summary>
         public void Vary(Snapshot other, HashSet<string> unstable) =>

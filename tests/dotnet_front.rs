@@ -652,6 +652,63 @@ fn a_target_with_a_marker_runs_once() {
     assert!(copied("one.data") && !copied("two.data"), "{removed}");
 }
 
+/// Две компиляции пишут один файл, как все target framework YamlDotNet с общим DocumentationFile. Остаётся он от той, что началась позже,
+/// и после правки тоже, хотя первая здесь намного дольше.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_file_of_two_compilations_is_left_by_the_same_one_after_an_edit() {
+    let bench = Bench::new();
+    let project = |rest: &str| {
+        format!(
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><DocumentationFile>../bin/all.xml</DocumentationFile></PropertyGroup>
+<ItemGroup><Compile Include="../Shared.cs" />{rest}</ItemGroup></Project>"#
+        )
+    };
+    for folder in ["First", "Second"] {
+        fs::create_dir(bench.root().join(folder)).unwrap();
+    }
+    bench.write("First/First.csproj", &project(""));
+    // Только порядок: чужую сборку второй проект не читает.
+    bench.write(
+        "Second/Second.csproj",
+        &project(
+            r#"<ProjectReference Include="../First/First.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />"#,
+        ),
+    );
+    let methods: String = (0..6000)
+        .map(|n| format!("/// <summary>{n}</summary>\npublic static int M{n}(int x) => System.Linq.Enumerable.Range(0, x).Select(y => y + {n}).Sum();\n"))
+        .collect();
+    bench.write(
+        "First/Large.cs",
+        &format!("using System.Linq;\n/// <summary>Large</summary>\npublic static class Large {{\n{methods}}}\n"),
+    );
+    let shared = "/// <summary>Shared</summary>\npublic static class Shared { /// <summary>Value</summary>\npublic static int Value => 1; }\n";
+    bench.write("Shared.cs", shared);
+    bench.write(
+        "First/Only.cs",
+        "internal static class Only { public static int Value => 1; }\n",
+    );
+    let left = || fs::read_to_string(bench.root().join("bin/all.xml")).unwrap();
+    let arguments = ["build", "Second/Second.csproj"];
+    let (code, text) = bench.run(true, &bench.root(), &arguments);
+    assert_eq!(code, 0, "{text}");
+    assert!(left().contains("<name>Second</name>"));
+    bench.write("Shared.cs", &shared.replace("=> 1", "=> 2"));
+    let (code, text) = bench.run(true, &bench.root(), &arguments);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("compiled 2"), "{}", bench.last());
+    assert!(left().contains("<name>Second</name>"));
+    // Этот файл читает только первая, но без второй в общем файле остался бы её текст.
+    bench.write(
+        "First/Only.cs",
+        "internal static class Only { public static int Value => 2; }\n",
+    );
+    let (code, text) = bench.run(true, &bench.root(), &arguments);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.last().contains("compiled 2"), "{}", bench.last());
+    assert!(left().contains("<name>Second</name>"));
+}
+
 /// Папка пакетов внутри репозитория, как у Hangfire: память задачи о пакетах хранит полные пути. В новом worktree её не оказывалось вовсе.
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]

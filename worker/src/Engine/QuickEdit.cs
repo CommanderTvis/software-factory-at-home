@@ -186,6 +186,17 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         foreach (var one in record.Compilations)
             foreach (var file in one.Outputs.Concat(one.Reference.Length > 0 ? published[one.Reference] : []))
                 producers[file] = one;
+        // Один и тот же файл пишут, например, все target framework с общим DocumentationFile. Остаётся он от последнего, и после правки последним
+        // обязан быть тот же, что и в полной сборке: в записи компиляции стоят по порядку их начала. Если повторён только ранний, поздний повторяется за ним.
+        var shared = new Dictionary<Compilation, Compilation[]>(ReferenceEqualityComparer.Instance);
+        var writers = new Dictionary<string, Compilation>(StringComparer.Ordinal);
+        foreach (var one in record.Compilations)
+        {
+            if (one.Outputs.Select(writers.GetValueOrDefault).OfType<Compilation>().Distinct().ToArray() is { Length: > 0 } earlier)
+                shared[one] = earlier;
+            foreach (var file in one.Outputs)
+                writers[file] = one;
+        }
         // Без ссылочной сборки зависимый проект читает копию из bin, поэтому она нужна раньше остальных копий.
         var copies = record.Copies.ToLookup(pair => pair.From, pair => pair.To, StringComparer.Ordinal);
         foreach (var one in record.Compilations)
@@ -256,7 +267,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         count = printed.Count;
         return !isFailed;
 
-        // Каждая компиляция ждёт тех, чьи результаты читает.
+        // Каждая компиляция ждёт тех, чьи результаты читает, и тех, кто раньше неё писал тот же файл.
         bool Round(bool isFirst)
         {
             using var failure = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -264,16 +275,17 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
             // Очередь к компилятору должны занять самые большие: начни они последними, ждать пришлось бы их одних.
             var largest = record.Compilations.OrderByDescending(one => one.Inputs.Length).Take(Environment.ProcessorCount).ToHashSet<Compilation>(ReferenceEqualityComparer.Instance);
             var running = new Dictionary<Compilation, Task>(ReferenceEqualityComparer.Instance);
+            var wrote = new ConcurrentDictionary<Compilation, byte>(ReferenceEqualityComparer.Instance);
             Task Start(Compilation one)
             {
                 if (running.TryGetValue(one, out var started))
                     return started ?? throw new Refused($"{one.Project}: compilations depend on each other in a circle");
                 running[one] = null!;
-                Task[] needed = [.. one.Inputs.Where(input => !isFirst || !ready.Contains(input)).Select(input => producers.GetValueOrDefault(input)).OfType<Compilation>().Where(other => other != one).Distinct().Select(Start)];
+                Task[] needed = [.. one.Inputs.Where(input => !isFirst || !ready.Contains(input)).Select(input => producers.GetValueOrDefault(input)).OfType<Compilation>().Where(other => other != one).Concat(shared.GetValueOrDefault(one) ?? []).Distinct().Select(Start)];
                 return running[one] = Task.Run(async () =>
                 {
                     await Task.WhenAll(needed);
-                    if (Volatile.Read(ref isBroken) || !isFirst && !_deferred.ContainsKey(one) && !one.Inputs.Any(stale.ContainsKey))
+                    if (Volatile.Read(ref isBroken) || !isFirst && !_deferred.ContainsKey(one) && !one.Inputs.Any(stale.ContainsKey) && !(shared.GetValueOrDefault(one) ?? []).Any(wrote.ContainsKey))
                         return;
                     // Того, чей результат он читает, тоже ещё нет.
                     if (isFirst && one.Inputs.Any(input => !ready.Contains(input) && producers.TryGetValue(input, out var other) && other != one && _deferred.ContainsKey(other)))
@@ -290,6 +302,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
                         _deferred[one] = 0;
                         return;
                     }
+                    wrote[one] = 0;
                     printed[one] = answer.Output;
                     if (answer.ExitCode != 0)
                     {
