@@ -1,6 +1,6 @@
 # Software Factory at Home on macOS
 
-The macOS code has not run on a real Mac yet. The binary compiles and links, the shared part is tested on Linux, and what this page says about macOS itself comes from the sources of XNU, Libc, libmalloc, .NET 10 and Rust. `mise run check:machine` is there to confirm it.
+Releases, `packaging/install.sh`, the Homebrew formula and the Nix package target Apple Silicon only (`macos-arm64`; `install.sh` checks `hw.optional.arm64` and refuses Intel Macs). In CI (`ci.yml`), `macos-15` builds and verifies the NativeAOT C# worker (`sfah-worker-native`) and build engine (`engine/<SDK>/MSBuild`), runs the test suites, builds the release archives and tests `install.sh` and the Homebrew formula. Performance on a developer MacBook — efficiency and performance cores under real load, idle wakeups, and bundle signing in [publish/README.md](../publish/README.md) — has not been measured and committed yet (only the separate-object NativeAOT prototype in [ilc/mac-report.md](../ilc/mac-report.md) was timed on an Apple M4 Pro). `mise run check:machine` is there to check and measure Software Factory at Home on a real Mac.
 
 ## Checking on a Mac
 
@@ -14,14 +14,16 @@ It took 197 seconds in one run, timed by hand on 27 December 2026 on a Linux x64
 
 Everything the check writes lives in a temporary folder in `/tmp`: its own `SFAH_HOME`, its own `HOME`, its own NuGet packages. `sfah link` is never called, and your settings and the installed SDK are not changed. The folder is deleted at the end, also after Ctrl+C. If the terminal is killed, a `/tmp/sfah-check.*` folder may remain; it is safe to delete. The one thing outside is the check itself: `scripts/machine-check.cs` is compiled by `dotnet run`, which keeps the result in its usual cache.
 
-The program prints in Russian, like the rest of the CLI: «прошло» is passed, «НЕ ПРОШЛО» is failed, «пропущено» is skipped. «внимание» is not a failure but something worth knowing. Then comes a table by kind of edit for two pinned solutions, GuardClauses and Quartz: seconds, average busy cores, footprint of the daemon and the worker, and on macOS the share of time on performance cores. The most useful lines to compare with Linux:
+`scripts/machine-check.cs` prints in Russian (whereas the `sfah` CLI itself prints in English): «прошло» is passed, «НЕ ПРОШЛО» is failed, «пропущено» is skipped. «внимание» is not a failure but something worth knowing. Then comes a table by kind of edit for two pinned solutions, GuardClauses and Quartz: seconds, average busy cores, footprint of the daemon and the worker, and on macOS the share of time on performance cores. The most useful lines to compare with Linux:
 
 - «без правок» (no edits) and the time to walk the tree: the price of file system calls;
 - «тело метода в листе» (method body in a leaf project): the most common edit an agent makes;
 - «Простой» (idle): memory right after work and 45 seconds later, wakeups per second;
 - the performance-core share of a daemon started through `taskpolicy -b`.
 
-## Memory
+## Native code and memory
+
+On Apple Silicon (`macos-arm64`), the C# worker and the MSBuild engine host are NativeAOT executables signed by the linker, falling back to a `.NET` runtime helper when a project uses analyzers, generators or tasks outside the SDK ([architecture.md](architecture.md)). Building from source on an Intel Mac produces the `.NET` runtime worker only.
 
 The budget for workers is a quarter of the machine's memory, but at most half of what is available and at least 1 GB. On a 16 GB Mac with 5 GB available that is 2.5 GB. Memory under the file cache counts as available, because the system gives it up on request. `SFAH_MEMORY_MB` sets another budget.
 
@@ -29,9 +31,9 @@ After a full collection .NET returns heap regions at once. What `malloc` holds i
 
 ## Cores and battery
 
-`sfah machine` prints performance and efficiency cores separately, available memory and pressure. Given process ids, it also prints their footprint and, on macOS, their time on performance cores.
+The hidden subcommand `sfah machine` (used by `scripts/machine-check.cs`) prints performance and efficiency cores separately, total and available memory, and memory pressure as `key=value` lines. Given process ids, it also prints their footprint, peak footprint, CPU time, wakeups and, on Apple Silicon, time on performance cores (`fast_ms`).
 
-A process started from a terminal, an IDE or an agent gets the default class, and the system may put its threads on performance cores. Background mode is inherited, so the daemon clears it when it starts. A limit set by the parent cannot be cleared: `taskpolicy -c`, or `ProcessType` = `Background` in a launchd job. If checks are slow while performance cores are idle, run `sfah stop` and then `sfah check` from an ordinary terminal.
+A process started from a terminal, an IDE or an agent gets the default class, and the system may put its threads on performance cores. Background mode is inherited, so the daemon clears it when it starts (`setpriority`). A limit set by the parent cannot be cleared: `taskpolicy -c`, or `ProcessType` = `Background` in a launchd job. If checks are slow while performance cores are idle, run `sfah stop` and then `sfah check` from an ordinary terminal.
 
 ## Files
 
@@ -41,7 +43,7 @@ On Linux, a check of OrchardCore with no edits takes 413 ms (393–469, 5 runs) 
 
 FSEvents is not worth it for now. It would save walking folders and reading file times, which can be no more than the whole time above. In exchange a check would have to wait for events to arrive: until an edit is delivered, the answer would be green for the old files. This is worth another look if «без правок» on a large solution takes more than a second on a Mac.
 
-Copies between the cache and a worktree on APFS are clones and take no extra space: `File.Copy` in .NET and `fs::copy` in Rust call `clonefile`. A clone is only possible within one volume, so on another volume, such as an external disk, the copy is a real one.
+Copies between the cache (including the `publish` store and `sfah keep`) and a worktree on APFS are clones and take no extra space: `File.Copy` in .NET and `fs::copy` in Rust call `clonefile`. A clone is only possible within one volume, so on another volume, such as an external disk, the copy is a real one. File change checks in the worker still use write time (`mtime`) on macOS rather than `ctime` ([verified/README.md](../verified/README.md)).
 
 By default APFS ignores case and Unicode form in names but preserves both. When a name differs from a pattern only in that, the daemon asks MSBuild.
 
@@ -55,14 +57,16 @@ xattr -dr com.apple.quarantine <unpacked folder>
 
 A build made on the same Mac needs nothing: the linker signs it.
 
-## The build engine
+## The `dotnet` stand-in, the build engine and Gradle
 
-On a Mac `dotnet build` and `dotnet test` run MSBuild with the compiler of Software Factory at Home. The build engine is there too, but it has never run on a Mac, so it starts only when asked: `SFAH_BUILD=on`. The macOS job of CI runs its tests (`tests/dotnet_front.rs`) and reports the result without failing.
+Under `~/.sfah/front` (`sfah front`), `dotnet build` and `dotnet test` on macOS run MSBuild with `sfah-csc` by default, while `dotnet publish -o` and `dotnet restore` reuse finished outputs from the publish store ([publish.md](publish.md)). Setting `SFAH_BUILD=on` enables both the build engine (`dotnet build` and `dotnet test` inside a git repository) and the restore engine (`dotnet restore`) (`src/dotnet.rs`). The `macos-15` CI job runs the build-engine tests (`tests/dotnet_front.rs`) with `continue-on-error: true` to report remaining gaps without blocking releases.
 
-The engine may skip a build only when it knows every file the last one read. A library (`engine/trace`) records that. On macOS `DYLD_INSERT_LIBRARIES` loads it into every program. The `dotnet` that Microsoft signs allows this: the signature of the 10.0.0 runtime for Apple Silicon has the entitlements `allow-dyld-environment-variables` and `disable-library-validation`.
+The build engine may skip target execution only when it knows every file the last build read. A shared library (`libsfah_trace.dylib`, built from `engine/trace` for both `arm64` and `x86_64` via `lipo` so x64 tools under Rosetta such as `protoc` from `Grpc.Tools` load it) records file and network calls through `DYLD_INSERT_LIBRARIES`. The `dotnet` that Microsoft signs allows this: the Apple Silicon `.NET` 10 runtime carries the entitlements `allow-dyld-environment-variables` and `disable-library-validation`.
 
-Programs of the system itself, such as `/bin/sh` and `/usr/bin/git`, never load such a library, and the programs they start do not either. Every start of a program is therefore recorded, and the library answers from inside it. A build with a start that got no answer is not remembered: the next one runs the targets again. So a project whose targets call `Exec` gets no shortcut on a Mac.
+System binaries under `/bin/`, `/sbin/`, `/usr/` (outside `/usr/local/`) and `/System/`, scripts with `#!` pointing to them, and setuid or setgid binaries never load `DYLD_INSERT_LIBRARIES`, and neither do the processes they start. Every process launch is recorded, and `libsfah_trace.dylib` writes an acknowledgement when loaded. A build with an unacknowledged start is not replayed from the record: the next build runs MSBuild targets again, so targets that call `Exec` (via `/bin/sh` or `/usr/bin/git`) get no shortcut on macOS. Clock queries are not intercepted on macOS either (`IS_CLOCK_UNSEEN = true` in `engine/trace/src/macos.rs`).
+
+`sfah gradle` (and `./gradlew` or `gradle` through `~/.sfah/front` when `JAVA_HOME` is empty) runs the shared Gradle engine on the JVM for all versions in [gradle/engine/patches/gradle/versions.json](../gradle/engine/patches/gradle/versions.json). Native Gradle images are built for Linux x64 only, so macOS never downloads them.
 
 ## Which dotnet
 
-Software Factory at Home takes `dotnet` from `PATH`. Without it, it looks at `DOTNET_ROOT`, `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, the Homebrew folders and `~/.dotnet`. There are workers only for SDK 10.0.404 and 11.0.100. Homebrew installs the latest version (11.0.101 on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the checkout of Software Factory at Home installs a supported SDK.
+Software Factory at Home takes `dotnet` from `PATH` (skipping `~/.sfah/front/dotnet`). When an app started from the Dock gives its agents a minimal `PATH` without `dotnet`, it looks in order at `DOTNET_ROOT`, `/etc/dotnet/install_location_arm64` (or `install_location_x64`), `/etc/dotnet/install_location`, `/usr/local/share/dotnet`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.dotnet`, `/usr/share/dotnet` and `/usr/lib/dotnet` (`src/csharp.rs`). There are C# workers only for SDK `10.0.404` and `11.0.100`. Homebrew installs the latest version (`11.0.101` on 25 December 2026); with it `sfah check` answers that there is no worker, and builds go through stock `csc`. `mise install` in the checkout of Software Factory at Home installs the supported SDKs.

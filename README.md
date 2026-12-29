@@ -9,7 +9,7 @@ When several coding agents work on one repository, each in its own git worktree,
 
 It is made for agents. You add a skill, and your agent (Claude Code, Codex) does the rest: it installs the program, checks and tests code with it, updates and removes it. There are no commands for you to learn.
 
-**Status: early.** It supports C# and Gradle projects (Java and Kotlin). Everything was measured on Linux only, not yet on a Mac or on Windows.
+**Status: early.** It supports C# on Linux, macOS (Apple Silicon) and Windows, and Gradle projects (Java and Kotlin) on Linux and macOS. Everything was measured on Linux only, not yet on a Mac or on Windows.
 
 ## What you get
 
@@ -38,9 +38,11 @@ One run on the same kind of VM.
 
 These `sfah check` numbers were measured before the check ran analyzers. It runs them now, so it reports what `dotnet build` reports, and that costs time. After an edit inside a method a check repeats only what the edit can affect: it took 2.4 s on Quartz.NET against 93 s for `dotnet build`, 5.7 s on MudBlazor against 157 s, and 3.2 s on Jellyfin against 41 s ([measurements](docs/analyzers.md)).
 
-- The agent checks its code without building it. The first check of a project still takes a while, the ones after it reuse the results, in every worktree.
-- Ordinary `dotnet build`, `dotnet test` and `dotnet run` in that repository go through the same process. If it cannot compile something, the standard compiler does.
-- When a check finds errors after reusing earlier results, it checks that project again from scratch before it tells the agent.
+- The agent checks C# types and analyzers without building, reusing earlier results across all worktrees ([how it works](docs/architecture.md)). Any error found from cached state is confirmed from scratch before the agent sees it.
+- The C# compiler worker and build engine are compiled to native code, so the first check of a new web app takes 289 ms without JIT warm-up ([measurements](docs/native-csharp.md)). Analyzers and tasks from packages run in a .NET helper process automatically.
+- Where a project pins tools with mise or Nix, `dotnet build`, `dotnet test` and `dotnet restore` on Linux run on our own engines, and an unchanged `dotnet publish` in a new worktree comes from a local store, in 3.8 s instead of 320 s on a large app ([measurements](docs/publish.md), [setup](skills/software-factory-at-home/setup.md)). Elsewhere `dotnet build`, `dotnet test` and `dotnet run` compile C# through the daemon.
+- Gradle projects in Java and Kotlin on Linux and macOS share one daemon of the project's own Gradle across worktrees, reusing configuration, task outputs and compiler state ([measurements](docs/gradle-builds.md)).
+- On Linux x64 the first Gradle build downloads a native Gradle executable, about 300 MB, in the background to cut cold starts ([measurements](docs/native-gradle.md), [setup](skills/software-factory-at-home/setup.md)).
 
 Checks gain far more than tests do: a test run is mostly the time of the tests and of the build around the compiler. Both test columns were measured on this one project.
 
@@ -63,7 +65,7 @@ claude plugin marketplace add CommanderTvis/software-factory-at-home
 claude plugin install software-factory-at-home@software-factory-at-home --scope project
 ```
 
-With `npx` and `bunx`, add `-g` for all your projects; with `claude`, write `--scope user`. You need a .NET SDK, 10.0.404 or 11.0.100. Then give your agent a C# task as usual.
+With `npx` and `bunx`, add `-g` for all your projects; with `claude`, write `--scope user`. You need a .NET SDK, 10.0.404 or 11.0.100, or a JDK for Gradle. Then give your agent a task as usual.
 
 By adding the skill you allow the agent to:
 
@@ -78,11 +80,22 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 
 ## What does not work yet
 
-- Other versions of the .NET SDK. They build with the standard compiler as before, and the agent goes back to `dotnet build`.
-- A change of a declaration reruns every analyzer of the project. After an edit inside a method unchanged files are reused, except by the analyzers that sum up all method bodies.
-- A change that affects the whole solution, such as a file that every project imports, makes the next check slow: about 50 seconds on a solution of 224 projects.
-- Gradle builds go through a faster build of the project's own Gradle version, with your build scripts and plugins unchanged. It covers the versions in [versions.json](gradle/engine/patches/gradle/versions.json); a project on another version runs its own Gradle at the usual speed. On Linux x64 the first build downloads a native executable of that Gradle, about 300 MB, in the background; `SFAH_GRADLE_NATIVE=off` prevents it. Android projects have not been tested, because the Android SDK asks for a licence.
-- The type check of Kotlin without Gradle covers only modules that hold nothing but Kotlin/JVM. Modules with Java, KSP, kapt, Android or Multiplatform go through Gradle.
-- Rust is being studied.
+- Other versions of the .NET SDK build with the standard compiler as before, and the agent goes back to `dotnet build`.
+- A change of a declaration reruns every analyzer of the project.
+- A change that affects the whole solution makes the next check slow: 51 s on OrchardCore, 260 projects ([measurements](docs/first-check.md)).
+- The engines behind `dotnet build`, `dotnet test` and `dotnet restore` run on Linux only and are off on macOS ([details](docs/macos.md)).
+- Gradle versions outside [versions.json](gradle/engine/patches/gradle/versions.json) run the project's own Gradle at the usual speed.
+- Android projects have not been compared with the standard Gradle yet.
+- The type check of Kotlin without Gradle covers only modules that hold nothing but Kotlin/JVM; other modules go through Gradle.
+- Rust is only a prototype.
+
+## Experiments
+
+In this repository, not shipped in releases:
+
+- Incremental and separate-object NativeAOT compilation ([ilc/](ilc/README.md), [measurements](docs/incremental-ilc.md)).
+- Direct compiler from IL to a Linux executable without RyuJIT or a linker ([direct/](direct/README.md)).
+- Shared crate compilation across Cargo worktrees for Rust ([rust/](rust/README.md)).
+- Verus proofs of build-step reuse, worktree takeover and compiler passes ([verified/](verified/README.md)).
 
 TypeScript is not planned: its checkers are already light enough, except in very large projects ([measurements](docs/typescript.md)).
