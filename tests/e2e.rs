@@ -1245,7 +1245,7 @@ impl Bench {
         let status = text(&self.sfah(&second, &["status"]));
         let line = status
             .lines()
-            .find(|line| line.contains("second-worktree:"))
+            .find(|line| line.starts_with(&format!("{}: ", second.display())))
             .unwrap_or_else(|| panic!("{status}"));
         // Почему проект не перенесён, воркер пишет в журнал.
         let logs: String = fs::read_dir(self.temp.path().join("home/logs"))
@@ -1476,6 +1476,54 @@ fn second_worktree_keeps_the_path_from_a_constant_of_another_project() {
             fs::write(root.join("App/Where.cs"), "public static class Where { public static string Am() => Core.Lib.Place; }\n").unwrap();
         });
         assert!(answer.starts_with("1 of 3"), "{answer}");
+    });
+}
+
+/// Путь первого worktree целиком стоит в пути второго, а знак перед ним равен длине строки в атрибуте. Новое значение тогда содержит прежнее
+/// вместе с байтом длины, и замена не кончалась. Нашло доказательство в verified/reuse.
+#[test]
+fn second_worktree_whose_path_ends_with_the_first_one_reuses_the_build() {
+    Bench::each(|bench| {
+        let first = common::real(bench.temp.path()).join("a");
+        let folder = first.join("App").display().to_string();
+        let file = format!(
+            "{}.cs",
+            "W".repeat(usize::from(b'd') - folder.len() - "/.cs".len())
+        );
+        let cached = bench.build_in_worktree(&format!("hold{}", first.display()), |root| {
+            fs::write(
+                root.join("App").join(&file),
+                "public sealed class WhereAttribute([System.Runtime.CompilerServices.CallerFilePath] string path = \"\") : System.Attribute { public string Path => path; }\n[Where] public static class Marked;\n",
+            )
+            .unwrap();
+        });
+        assert!(
+            cached.starts_with("3 of 3"),
+            "{} из кэша {cached}",
+            bench.sdk
+        );
+    });
+}
+
+/// Автор написал то же слово, которым кэш заменяет путь worktree.
+#[test]
+fn a_mark_that_an_author_wrote_is_not_a_place() {
+    Bench::each(|bench| {
+        let cached = bench.build_in_second_worktree(|root| {
+            fs::write(root.join("Sample.slnx"), r#"<Solution><Project Path="Web/Web.csproj" /></Solution>"#).unwrap();
+            for folder in ["App", "Core", "Gen"] {
+                fs::remove_dir_all(root.join(folder)).unwrap();
+            }
+            fs::create_dir_all(root.join("Web/Views")).unwrap();
+            fs::write(root.join("Web/Web.csproj"), r#"<Project Sdk="Microsoft.NET.Sdk.Web" />"#).unwrap();
+            fs::write(root.join("Web/Program.cs"), "#warning in {sfah-root}/x\npublic static class Program { public static void Main() { } }\n").unwrap();
+            fs::write(root.join("Web/Views/Page.cshtml"), "@{ var name = \"n\"; }\n<p>{sfah-root} @name</p>\n").unwrap();
+        });
+        assert!(cached.starts_with("0 of 1"), "{cached}");
+        for name in ["the-second-worktree", "a", "a"] {
+            let output = bench.check(&common::real(bench.temp.path()).join(name));
+            assert!(output.1.contains("'in {sfah-root}/x'"), "{}", output.1);
+        }
     });
 }
 

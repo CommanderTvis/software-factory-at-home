@@ -96,6 +96,7 @@ internal static partial class MovedImage
         var heap = new BlobBuilder();
         heap.WriteByte(0);
         var moved = new Dictionary<int, int> { [0] = 0 };
+        var known = new HashSet<string>(StringComparer.Ordinal);
         var found = 0;
         for (var handle = reader.GetNextHandle(default(BlobHandle)); !handle.IsNil; handle = reader.GetNextHandle(handle))
         {
@@ -107,15 +108,12 @@ internal static partial class MovedImage
             var content = section.AsSpan(start + offset + (length < 0x80 ? 1 : length < 0x4000 ? 2 : 4), length).ToArray();
             if (attributes.Contains(handle))
             {
-                foreach (var (old, value, text) in strings)
-                {
-                    for (int next; (next = content.AsSpan().IndexOf(old)) >= 0;)
-                    {
-                        content = [.. content.AsSpan(..next), .. value, .. content.AsSpan(next + old.Length)];
-                        found += folders.Sum(folder => CountOf(text, folder));
-                    }
-                }
+                content = Replace(content, strings, out var at);
+                found += at.Sum(index => folders.Sum(folder => CountOf(strings[index].Key, folder)));
             }
+            // Одинаковые значения компилятор записал бы один раз.
+            if (!known.Add(Encoding.Latin1.GetString(content)))
+                throw new NotMovableException("разные значения стали одинаковыми");
             moved[offset] = heap.Count;
             heap.WriteCompressedInteger(content.Length);
             heap.WriteBytes(content);
@@ -135,6 +133,32 @@ internal static partial class MovedImage
             var builder = new BlobBuilder();
             builder.WriteSerializedString(value);
             return builder.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Читает слева направо и на каждом месте ставит первую подходящую замену. Написанное не перечитывается: путь нового worktree может
+    /// содержать прежний целиком. То же делает доказанная <c>replace</c> из verified/reuse.
+    /// </summary>
+    /// <param name="used">Номера замен в том порядке, в котором они сделаны.</param>
+    private static byte[] Replace(byte[] content, List<(byte[] Old, byte[] New, string Key)> strings, out List<int> used)
+    {
+        used = [];
+        var result = new List<byte>(content.Length);
+        for (var at = 0; ;)
+        {
+            var (next, which) = (int.MaxValue, -1);
+            for (var index = 0; index < strings.Count; index++)
+            {
+                if (content.AsSpan(at).IndexOf(strings[index].Old) is >= 0 and var found && found < next)
+                    (next, which) = (found, index);
+            }
+            if (which < 0)
+                return used.Count == 0 ? content : [.. result, .. content.AsSpan(at)];
+            result.AddRange(content.AsSpan(at, next));
+            result.AddRange(strings[which].New);
+            used.Add(which);
+            at += next + strings[which].Old.Length;
         }
     }
 

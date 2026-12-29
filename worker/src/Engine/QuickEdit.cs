@@ -374,7 +374,9 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
             CheckSignature();
         }
         // Правка могла назвать файл, которого раньше никто не читал. Запись о нём не знает, и следующая его правка прошла бы незамеченной.
-        var unknown = compiler.IncludedFiles(one.Args, one.Directory).FirstOrDefault(file => !one.Inputs.Contains(file, StringComparer.Ordinal));
+        var included = compiler.IncludedFiles(one.Args, one.Directory);
+        Demand(included is not null, one.Project, "the name of the signing key in the source is not a plain string");
+        var unknown = included!.FirstOrDefault(file => !one.Inputs.Contains(file, StringComparer.Ordinal));
         Demand(unknown is null, unknown ?? "", "the compiler did not read it before");
         foreach (var file in one.Outputs.Where(File.Exists))
         {

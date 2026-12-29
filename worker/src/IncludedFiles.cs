@@ -115,6 +115,32 @@ internal sealed class IncludedFiles(FileHashes hashes)
         }
     }
 
+    /// <summary>
+    /// Все места, где компилятор ищет ключ подписи, который назвал атрибут <c>AssemblyKeyFile</c>. Пусто, если ключ назван в аргументах или не назван.
+    /// </summary>
+    /// <returns>null, если имя ключа в исходнике не написано прямо.</returns>
+    /// <exception cref="IOException">Файл не читается или изменился во время чтения.</exception>
+    public string[]? GetKeyFiles(CSharpCommandLineArguments parsed)
+    {
+        if (!string.IsNullOrEmpty(parsed.CompilationOptions.CryptoKeyFile))
+            return [];
+        var names = new List<string>();
+        foreach (var file in parsed.SourceFiles)
+        {
+            if (hashes.Get(file.Path) is not { MayNameKey: true } content)
+                continue;
+            var tokens = Parse(file.Path, content.Hash, parsed).DescendantTokens().Where(token => token.ValueText is "AssemblyKeyFile" or "AssemblyKeyFileAttribute" && token.IsKind(SyntaxKind.IdentifierToken));
+            foreach (var token in tokens)
+            {
+                // Псевдоним или константа: чтобы узнать имя, нужна вся компиляция.
+                if (token.Parent!.FirstAncestorOrSelf<AttributeSyntax>() is not { ArgumentList.Arguments: [{ Expression: LiteralExpressionSyntax { Token.Value: string name } }] } attribute || !attribute.Name.Span.Contains(token.Span))
+                    return null;
+                names.Add(name);
+            }
+        }
+        return [.. names.Where(name => name.Length > 0).SelectMany(name => parsed.KeyFileSearchPaths.Prepend(parsed.BaseDirectory ?? "/").Select(directory => Path.GetFullPath(name, directory))).Distinct(StringComparer.Ordinal)];
+    }
+
     public void Clear()
     {
         _sources.Clear();
@@ -122,7 +148,11 @@ internal sealed class IncludedFiles(FileHashes hashes)
         _ruleSets.Clear();
     }
 
-    private static ImmutableArray<string> FindInSource(string path, string hash, CSharpCommandLineArguments parsed)
+    private static ImmutableArray<string> FindInSource(string path, string hash, CSharpCommandLineArguments parsed) =>
+        [.. Parse(path, hash, parsed).DescendantNodes(descendIntoTrivia: true)
+            .Select(Reference).OfType<string>().Distinct(StringComparer.Ordinal)];
+
+    private static SyntaxNode Parse(string path, string hash, CSharpCommandLineArguments parsed)
     {
         using var stream = new MemoryStream(ReadExact(path, hash));
         SourceText text;
@@ -134,8 +164,7 @@ internal sealed class IncludedFiles(FileHashes hashes)
         {
             throw new IOException(e.Message, e);
         }
-        return [.. SyntaxFactory.ParseSyntaxTree(text, parsed.ParseOptions, path).GetRoot().DescendantNodes(descendIntoTrivia: true)
-            .Select(Reference).OfType<string>().Distinct(StringComparer.Ordinal)];
+        return SyntaxFactory.ParseSyntaxTree(text, parsed.ParseOptions, path).GetRoot();
     }
 
     /// <summary>Значение <c>file</c>, если это элемент <c>include</c> в документации.</summary>

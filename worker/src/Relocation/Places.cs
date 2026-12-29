@@ -11,15 +11,22 @@ namespace Sfah.Worker;
 /// <param name="EntryPoint">Пространство имён точки входа xunit или пустая строка.</param>
 internal sealed record Places(string Root, string Output, string Commit, string EntryPoint = "")
 {
+    /// <summary>С этого начинается каждая метка.</summary>
+    private const string Mark = "{sfah-";
     private const string RootMark = "{sfah-root}", OutputMark = "{sfah-output}", CommitMark = "{sfah-commit}", EntryPointMark = "{sfah-entry-point}";
 
     /// <summary>Пути этого места с их метками. Коммит сюда не входит: его длина всегда одна.</summary>
     public IEnumerable<string> Folders => new[] { Output, Root }.Where(folder => folder.Length > 0);
 
+    /// <summary>Стоит ли в тексте то, что похоже на метку. Такой текст нельзя отличить от текста, где на этом месте стоял путь.</summary>
+    public static bool HasMark(string text) => text.Contains(Mark, StringComparison.Ordinal);
+
+    /// <summary>Текст с метками. Равные тексты двух мест значат, что <see cref="MoveTo"/> делает из одного исходного текста другой: доказано в verified/reuse.</summary>
+    /// <exception cref="NotMovableException">Метку написал автор.</exception>
     public string ToPortable(string text)
     {
-        // Порядок замен один и тот же в обоих местах, поэтому равные тексты с метками значат, что исходные тексты
-        // отличаются только этими подстановками.
+        if (HasMark(text))
+            throw new NotMovableException("в тексте стоит метка места");
         if (Output.Length > 0)
             text = text.Replace(Output, OutputMark, StringComparison.Ordinal);
         text = text.Replace(Root, RootMark, StringComparison.Ordinal);
@@ -28,11 +35,12 @@ internal sealed record Places(string Root, string Output, string Commit, string 
         return Commit.Length > 0 ? text.Replace(Commit, CommitMark, StringComparison.Ordinal) : text;
     }
 
+    /// <summary>Те же замены обратно и в обратном порядке.</summary>
     public string FromPortable(string text) => text
-        .Replace(OutputMark, Output, StringComparison.Ordinal)
-        .Replace(RootMark, Root, StringComparison.Ordinal)
+        .Replace(CommitMark, Commit, StringComparison.Ordinal)
         .Replace(EntryPointMark, EntryPoint, StringComparison.Ordinal)
-        .Replace(CommitMark, Commit, StringComparison.Ordinal);
+        .Replace(RootMark, Root, StringComparison.Ordinal)
+        .Replace(OutputMark, Output, StringComparison.Ordinal);
 
     /// <summary>Текст этого места, каким он был бы в другом.</summary>
     public string MoveTo(Places other, string text) => other.FromPortable(ToPortable(text));

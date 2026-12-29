@@ -153,7 +153,7 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
             Write(key, trace);
             _unproven.Enqueue((key, parsed));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException or NotMovableException)
         {
             // Без записи другой worktree соберёт проект сам.
         }

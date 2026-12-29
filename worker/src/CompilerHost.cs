@@ -103,12 +103,15 @@ internal sealed class CompilerHost
 
     public string StoreObject(ReadOnlySpan<byte> content) => _results.StoreObject(content);
 
-    /// <summary>Файлы, которые компилятор прочтёт по указаниям в самих входах: вложит в документацию или возьмёт из них уровни диагностик.</summary>
-    public string[] IncludedFiles(string[] args, string cwd)
+    /// <summary>Файлы, которые компилятор прочтёт по указаниям в самих входах: вложит в документацию, возьмёт из них уровни диагностик или подпишет ими сборку.</summary>
+    /// <returns>null, если исходник назвал файл не прямо, и какой это файл, неизвестно.</returns>
+    public string[]? IncludedFiles(string[] args, string cwd)
     {
         var parsed = CSharpCommandLineParser.Default.Parse(ExpandResponseFiles(args, cwd), cwd, sdkDirectory: _roslyn);
+        if (_included.GetKeyFiles(parsed) is not { } keys)
+            return null;
         var ruleSets = parsed.RuleSetPath is { } ruleSet ? _included.GetRuleSets(Path.GetFullPath(ruleSet, cwd)) : [];
-        return [.. _included.Get(parsed, checkedFiles: null).Files.Concat(ruleSets).Select(file => Path.GetFullPath(file.Path, cwd))];
+        return [.. _included.Get(parsed, checkedFiles: null).Files.Concat(ruleSets).Select(file => Path.GetFullPath(file.Path, cwd)), .. keys];
     }
 
     public string StoreAnalyzer(string path) => _analyzers.Store(path);

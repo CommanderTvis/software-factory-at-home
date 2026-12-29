@@ -473,7 +473,14 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             compilations[one.Assembly] = one;
         // Файлы, которые назвали сами исходники, — такие же входы: их правка требует той же компиляции, хотя MSBuild о них не знает.
         foreach (var one in compilations.Values.Where(one => one.IsOurs).ToArray())
-            compilations[one.Assembly] = one with { Inputs = [.. one.Inputs.Union(_compiler.IncludedFiles(one.Args, one.Directory), StringComparer.Ordinal)] };
+        {
+            if (_compiler.IncludedFiles(one.Args, one.Directory) is not { } included)
+            {
+                problem = $"{one.Project}: the name of the signing key in the source is not a plain string";
+                return null;
+            }
+            compilations[one.Assembly] = one with { Inputs = [.. one.Inputs.Union(included, StringComparer.Ordinal)] };
+        }
         foreach (var one in compilations.Values)
         {
             foreach (var input in one.Inputs)

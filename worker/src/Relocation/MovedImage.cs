@@ -135,14 +135,9 @@ internal static partial class MovedImage
 
         var strings = Heap(HeapIndex.String);
         var hashes = FindFileHashes(strings);
-        foreach (var hash in hashes)
-        {
-            var moved = changes.FileHashes(hash) ?? throw new NotMovableException("file-тип из неизвестного файла");
-            if (moved == hash)
-                continue;
-            Replace(strings, Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(moved));
-            Replace(Heap(HeapIndex.Blob), Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(moved));
-        }
+        var moved = hashes.Select(hash => (hash, changes.FileHashes(hash) ?? throw new NotMovableException("file-тип из неизвестного файла"))).ToList();
+        ReplaceHashes(strings, moved);
+        ReplaceHashes(Heap(HeapIndex.Blob), moved);
         return hashes.Count > 0;
     }
 
@@ -179,6 +174,20 @@ internal static partial class MovedImage
     {
         for (int found; (found = bytes.IndexOf(from)) >= 0; bytes = bytes[(found + from.Length)..])
             to.CopyTo(bytes[found..]);
+    }
+
+    /// <summary>Меняет все хеши разом: новый путь одного файла может быть прежним путём другого.</summary>
+    private static void ReplaceHashes(Span<byte> bytes, IEnumerable<(string From, string To)> hashes)
+    {
+        ReadOnlySpan<byte> original = bytes.ToArray();
+        foreach (var (from, to) in hashes)
+        {
+            if (from == to)
+                continue;
+            var name = Encoding.ASCII.GetBytes(from);
+            for (int at = 0, next; (next = original[at..].IndexOf(name)) >= 0; at += next + name.Length)
+                Encoding.ASCII.GetBytes(to).CopyTo(bytes[(at + next)..]);
+        }
     }
 
     /// <summary>Хеши путей из имён file-типов: <c>&lt;Файл&gt;F&lt;64 цифры&gt;__Имя</c>.</summary>
@@ -439,11 +448,7 @@ internal static partial class MovedImage
         if (place.Commit.Length > 0)
             Replace(content, Encoding.UTF8.GetBytes(place.Commit), new byte[place.Commit.Length]);
         var hashes = FindFileHashes(content);
-        foreach (var found in hashes)
-        {
-            if (fileHashes(found) is { } common)
-                Replace(content, Encoding.ASCII.GetBytes(found), Encoding.ASCII.GetBytes(common));
-        }
+        ReplaceHashes(content, hashes.Select(found => (found, fileHashes(found) ?? found)));
         // Порядок имён от места зависит, поэтому и он приводится к общему.
         if (hashes.Count > 0 || place.EntryPoint.Length > 0)
             content = SortNames(content, 0, reader, place.EntryPoint, new string('0', place.EntryPoint.Length)).Section;

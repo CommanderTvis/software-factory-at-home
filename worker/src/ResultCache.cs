@@ -15,7 +15,7 @@ namespace Sfah.Worker;
 internal sealed partial class ResultCache(string directory, string compilerVersion, FileHashes hashes, IncludedFiles included, PlaceFinder places)
 {
     // Меняется вместе с форматом записи или составом ключа.
-    private const string Format = "14";
+    private const string Format = "15";
     public const string RootMark = "{sfah-root}";
 
     private long _hits, _misses;
@@ -85,7 +85,9 @@ internal sealed partial class ResultCache(string directory, string compilerVersi
         // Пути попадают в PDB и в саму сборку, поэтому собранный код переносится между worktree, только если
         // PathMap скрывает корень. Замена папки над ним оставила бы в путях имя самого worktree. Проверка от положения worktree не зависит.
         var portable = request.Check || request.Root.Length > 0 && parsed.PathMap.Any(pair => pair.Key == request.Root + Path.DirectorySeparatorChar);
-        string Portable(string value) => portable && request.Root.Length > 0 ? value.Replace(request.Root, RootMark, StringComparison.Ordinal) : value;
+        // Метка, которую написал автор, значила бы то же, что путь. С таким текстом ключ годится только этому корню.
+        string Portable(string value) => !portable || request.Root.Length == 0 ? value
+            : value.Contains(RootMark, StringComparison.Ordinal) ? $"\0{request.Root}\0{value}" : value.Replace(request.Root, RootMark, StringComparison.Ordinal);
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var times = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -98,14 +100,22 @@ internal sealed partial class ResultCache(string directory, string compilerVersi
             target.AppendData(BitConverter.GetBytes(value.Length));
             target.AppendData(Encoding.UTF8.GetBytes(value));
         }
-        void AddBoth(string value, string moved)
+        void AddBoth(string value, Func<Places, string> move)
         {
             Append(hash, value);
-            if (place is not null)
-                Append(movable, moved);
+            if (place is null)
+                return;
+            try
+            {
+                Append(movable, move(place));
+            }
+            catch (NotMovableException)
+            {
+                place = null;
+            }
         }
         // Замены в переносимом ключе не зависят от того, скрывает ли корень PathMap.
-        void Add(string value) => AddBoth(value, place?.ToPortable(value) ?? value);
+        void Add(string value) => AddBoth(value, place => place.ToPortable(value));
 
         // Путь в хранилище содержит хеш самой сборки.
         string Common(string arg) => kindred is null || !ProjectPlans.IsReference(arg)
@@ -126,7 +136,7 @@ internal sealed partial class ResultCache(string directory, string compilerVersi
             var isOutput = portable && !parsed.EmitPdb && arg.StartsWith("/out:", StringComparison.OrdinalIgnoreCase);
             // Корень в /pathmap заменяется меткой, как и во всех остальных аргументах.
             var given = isOutput ? "/out:" + Path.GetFileName(arg) : Portable(Common(arg));
-            AddBoth(given, place?.ToPortable(Unquoted(given)) ?? given);
+            AddBoth(given, place => place.ToPortable(Unquoted(given)));
         }
 
         // PathMap заменит и тот путь, который написал автор, но только в том worktree, который он назвал.
@@ -161,7 +171,7 @@ internal sealed partial class ResultCache(string directory, string compilerVersi
                 // Генераторы кода при сборке пишут в исходники полные пути. На проверку типов они не влияют.
                 AddBoth(
                     request.Check && IsIntermediate(path, request.Root) ? hashes.GetPortable(path, content.Hash, Portable) : content.Hash,
-                    place is null ? "" : places.GetIdentity(path, content.Hash, IsIntermediate(path, request.Root) || path == sourceLink, place));
+                    place => places.GetIdentity(path, content.Hash, IsIntermediate(path, request.Root) || path == sourceLink, place));
                 times.AppendData(BitConverter.GetBytes(content.Changed));
                 if (!request.Check && portable && !namesRoot && !IsIntermediate(path, request.Root) && !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                     namesRoot = hashes.NamesRoot(path, content.Hash, request.Root);
@@ -335,6 +345,9 @@ internal sealed partial class ResultCache(string directory, string compilerVersi
     /// <returns>Хеши записанных файлов или null, если запись не удалась.</returns>
     public string[]? Store(Key key, bool dependsOnRoot, Request request, Response response, IReadOnlyList<string> outputs)
     {
+        // При чтении каждая метка станет путём, и та, что написал автор, тоже.
+        if (response.Output.Contains(RootMark, StringComparison.Ordinal))
+            return null;
         try
         {
             var files = new string[outputs.Count];

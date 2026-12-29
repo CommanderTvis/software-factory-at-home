@@ -883,6 +883,51 @@ fn a_file_first_read_after_an_edit_is_watched() {
     }
 }
 
+/// Ключ подписи назван атрибутом в исходнике, и компилятор читает его сам. Правка такого ключа терялась.
+#[test]
+fn a_signing_key_named_in_the_source_is_watched() {
+    let bench = Bench::new();
+    let build = || {
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}\n{}", bench.last());
+    };
+    let key = bench.root().join("Core/key.snk");
+    let signed = "[assembly: System.Reflection.AssemblyKeyFile(\"key.snk\")]\n";
+    fs::write(&key, include_bytes!("signing.snk")).unwrap();
+    bench.write("Core/Signed.cs", signed);
+    build();
+    let assembly = || fs::read(find(&bench.root().join("Core/bin"), "Core.dll").unwrap()).unwrap();
+    // Открытая часть ключа лежит в сборке целиком.
+    let holds = |key: &[u8]| {
+        let modulus = &key[20..20 + 128];
+        assembly()
+            .windows(modulus.len())
+            .any(|part| part == modulus)
+    };
+    let keys: [&[u8]; 2] = [include_bytes!("signing.snk"), include_bytes!("other.snk")];
+    assert!(holds(keys[0]));
+    fs::write(&key, keys[1]).unwrap();
+    build();
+    assert!(holds(keys[1]), "{}", bench.last());
+    // Удаления не замечает и сам MSBuild: ключа нет среди входов его цели.
+    fs::remove_file(&key).unwrap();
+    build();
+    fs::write(&key, keys[0]).unwrap();
+    build();
+    assert!(holds(keys[0]), "{}", bench.last());
+}
+
+fn find(folder: &Path, name: &str) -> Option<PathBuf> {
+    fs::read_dir(folder).unwrap().find_map(|entry| {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            find(&path, name)
+        } else {
+            path.ends_with(name).then_some(path)
+        }
+    })
+}
+
 /// Правка той же длины, после которой вернули прежнее время записи: так делают `touch -r`, `cp -p` и распаковка архивов.
 /// Воркер узнавал содержимое по длине и этому времени и доставал из кэша прежнюю сборку.
 #[test]

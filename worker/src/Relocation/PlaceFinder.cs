@@ -86,6 +86,7 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
 
     /// <summary>Хеш входа, одинаковый во всех местах, где содержимое отличается только самим местом.</summary>
     /// <param name="isGenerated">Файл записал MSBuild, и в нём могут стоять полные пути.</param>
+    /// <exception cref="NotMovableException">В созданном файле стоит метка места.</exception>
     public string GetIdentity(string path, string hash, bool isGenerated, Places place)
     {
         if (isGenerated)
@@ -96,6 +97,8 @@ internal sealed partial class PlaceFinder(string directory, FileHashes hashes)
             if (Convert.ToHexStringLower(SHA256.HashData(bytes)) != hash)
                 throw new IOException($"{path} изменился во время чтения");
             var text = Encoding.UTF8.GetString(bytes);
+            if (Places.HasMark(text))
+                throw new NotMovableException("в созданном файле стоит метка места");
             // Разрезанные строки сначала собираются целиком: иначе путь в них не найти.
             var portable = MovedText.Mentions(text, place) ? Digest(place.ToPortable(Engine.CodeFragment.Values(text) is null ? text : Engine.CodeFragment.Replace(text, place.ToPortable)!)) : hash;
             _texts[path] = (hash, place, portable);
