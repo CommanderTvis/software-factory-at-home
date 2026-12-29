@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import traps.*
 
 plugins {
@@ -40,7 +41,22 @@ tasks.register('surroundings', Surroundings) {
     names = file('names.txt')
     output = layout.buildDirectory.file('surroundings/variable.txt')
 }
-tasks.register('traps') { dependsOn 'listing', 'launcher', 'where', 'place', 'itself', 'surroundings' }
+def kind = Attribute.of('artifactType', String)
+dependencies {
+    registerTransform(Listed) {
+        from.attribute(kind, 'jar')
+        to.attribute(kind, 'listed')
+    }
+}
+tasks.register('transformed', Transformed) {
+    files.from(configurations.testRuntimeClasspath.incoming.artifactView {
+        attributes { attribute(kind, 'listed') }
+        componentFilter { it instanceof ModuleComponentIdentifier }
+    }.files)
+    home = gradle.gradleUserHomeDir.path
+    output = layout.buildDirectory.file('transformed/places.txt')
+}
+tasks.register('traps') { dependsOn 'listing', 'launcher', 'where', 'place', 'itself', 'surroundings', 'transformed' }
 
 if (providers.gradleProperty('folder').present) {
     // The name of the folder gets into the configuration itself.

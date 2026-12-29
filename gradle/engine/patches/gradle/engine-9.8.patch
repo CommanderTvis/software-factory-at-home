@@ -1275,28 +1275,6 @@ index a4a41a1577858d902aaa3d9f691b2a2ac712869e..e78ec29d3fe5b75d2f9afc8983925030
  
          final FileTree testClassFiles = testExecutionSpec.getCandidateClassFiles();
          final Set<File> testDefinitionDirs = testExecutionSpec.getCandidateTestDefinitionDirs();
-diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-index 92d11c723ee3eb544efc6037abd6d8cd83542a85..b07b48890a37bd69873d354bab1a5cbcb1172e57 100644
---- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-+++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-@@ -93,13 +93,15 @@ public class DependencyManagementGradleUserHomeScopeServices implements ServiceR
-     @Provides
-     ImmutableTransformWorkspaceServices createTransformWorkspaceServices(
-         GlobalScopedCacheBuilderFactory cacheBuilderFactory,
-+        UnscopedCacheBuilderFactory unscopedCacheBuilderFactory,
-         CrossBuildInMemoryCacheFactory crossBuildInMemoryCacheFactory,
-         FileAccessTimeJournal fileAccessTimeJournal,
-         CacheConfigurationsInternal cacheConfigurations,
-         FineGrainedCacheCleanupStrategyFactory cacheCleanupStrategyFactory
-     ) {
--        FineGrainedCacheBuilder cacheBuilder = cacheBuilderFactory
--            .createFineGrainedCacheBuilder(CacheLayout.TRANSFORMS.getName())
-+        FineGrainedCacheBuilder cacheBuilder = (org.gradle.internal.sfah.Engine.isActive()
-+            ? unscopedCacheBuilderFactory.fineGrainedCache(org.gradle.internal.sfah.Engine.shared(org.gradle.util.GradleVersion.current().getVersion(), CacheLayout.TRANSFORMS.getName()))
-+            : cacheBuilderFactory.createFineGrainedCacheBuilder(CacheLayout.TRANSFORMS.getName()))
-             .withDisplayName("Artifact transforms cache");
-         CrossBuildInMemoryCache<Identity, DeferredResult<TransformExecutionResult.TransformWorkspaceResult>> identityCache = crossBuildInMemoryCacheFactory.newCacheRetainingDataFromPreviousBuild(result -> result.getResult().isSuccessful());
-         CacheBasedImmutableWorkspaceProvider workspaceProvider = CacheBasedImmutableWorkspaceProvider.createWorkspaceProvider(cacheBuilder, fileAccessTimeJournal, cacheConfigurations, cacheCleanupStrategyFactory);
 diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
 index 113100f547acde486d676faa22cd080e7df08d07..86adbb1de548d9ddc17e7b9731bf057d11673497 100644
 --- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java

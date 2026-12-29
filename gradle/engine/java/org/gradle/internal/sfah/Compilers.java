@@ -22,7 +22,8 @@ public final class Compilers {
 
     public static void install(GradleInternal gradle) {
         if (SingleClassLoader.isNativeImage()) {
-            gradle.allprojects(Compilers::project);
+            // allprojects настраивает чужие проекты, и при изолированных проектах это ошибка.
+            gradle.beforeProject(Compilers::project);
         }
     }
 

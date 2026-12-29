@@ -1040,27 +1040,6 @@ index df373c8df818379d14b96390f37d609a0448fcd3..627ecee5fba92fd25b039eaa8e945725
  
          final FileTree testClassFiles = testExecutionSpec.getCandidateClassFiles();
  
-diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-index 9865bcc48aa1138daa31ef0e1cf11622e20fca49..99e0e234375cd6858c2971c5334561bf3444966f 100644
---- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-+++ b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/DependencyManagementGradleUserHomeScopeServices.java
-@@ -90,12 +90,14 @@ public class DependencyManagementGradleUserHomeScopeServices implements ServiceR
-     @Provides
-     ImmutableTransformWorkspaceServices createTransformWorkspaceServices(
-         GlobalScopedCacheBuilderFactory cacheBuilderFactory,
-+        UnscopedCacheBuilderFactory unscopedCacheBuilderFactory,
-         CrossBuildInMemoryCacheFactory crossBuildInMemoryCacheFactory,
-         FileAccessTimeJournal fileAccessTimeJournal,
-         CacheConfigurationsInternal cacheConfigurations
-     ) {
--        CacheBuilder cacheBuilder = cacheBuilderFactory
--            .createCacheBuilder(CacheLayout.TRANSFORMS.getName())
-+        CacheBuilder cacheBuilder = (org.gradle.internal.sfah.Engine.isActive()
-+            ? unscopedCacheBuilderFactory.cache(org.gradle.internal.sfah.Engine.shared(org.gradle.util.GradleVersion.current().getVersion(), CacheLayout.TRANSFORMS.getName()))
-+            : cacheBuilderFactory.createCacheBuilder(CacheLayout.TRANSFORMS.getName()))
-             .withDisplayName("Artifact transforms cache");
-         CrossBuildInMemoryCache<UnitOfWork.Identity, ExecutionEngine.IdentityCacheResult<TransformExecutionResult.TransformWorkspaceResult>> identityCache = crossBuildInMemoryCacheFactory.newCacheRetainingDataFromPreviousBuild(result -> result.getResult().isSuccessful());
-         CacheBasedImmutableWorkspaceProvider workspaceProvider = CacheBasedImmutableWorkspaceProvider.createWorkspaceProvider(cacheBuilder, fileAccessTimeJournal, cacheConfigurations);
 diff --git a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java b/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
 index 253bfe1549b2a8b15304bbd40194bc356ef5ee68..abf6936625fc02e7f8b4cba07511a6a4b40f59d5 100644
 --- a/platforms/software/dependency-management/src/main/java/org/gradle/api/internal/artifacts/ivyservice/ivyresolve/CachingModuleComponentRepository.java
