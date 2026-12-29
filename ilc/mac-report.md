@@ -1,8 +1,8 @@
 # Separate object files on macOS: results
 
-Built by `mise run ilc:mac-report` from `ilc/results/mac-*.tsv`, do not edit. Times are medians. The design is in [mac/README.md](mac/README.md).
+Built by `mise run ilc:mac-report` from `ilc/results/mac-*.tsv`, do not edit. Times are medians unless a range is given. The design is in [mac/README.md](mac/README.md).
 
-The mode works for `osx-arm64`: a console program and an ASP.NET Core API build, run and equal a clean build after every tested edit, on Linux and on a real Mac.
+The mode works for `osx-arm64`: a console program and an ASP.NET Core API build, run and equal a clean build after every tested edit, on Linux and on a real Mac. A generated desktop app with 135 projects does the same on Linux.
 
 ## On a Mac
 
@@ -29,17 +29,20 @@ Each edit was built from the cache and from nothing, the two files were compared
 
 In the API that is 10.9 million addresses and 594 thousand stack frame descriptions per build. Nothing fell back to a whole build.
 
-To test the check itself, 11 mistakes were planted in the driver. It found all of them.
+To test the check itself, 14 mistakes were planted in the driver. It found all of them.
 
 | Planted mistake | Found as |
 |---|---|
-| A branch that does not reach its target is cut short | relocation |
+| The place for far branches between two parts of the code belongs to the method before it | unwind |
+| A branch that does not reach its target is cut short | unwind |
 | A far branch goes through the stub of another function | relocation |
 | The added number of an address is dropped | relocation |
 | Pointers of the libraries on the same page fall out of the chain | missed pointer |
+| The saved index forgets which parts other files have too | relocation |
 | A pointer is not in the chain of its page | relocation |
 | ADRP counts pages from the instruction, not from its page | relocation |
 | The offset of a load is not divided by the operand size | relocation |
+| A type of a package gets a second copy in own code | relocation |
 | A page that changed keeps its old hash | page hash |
 | A DWARF frame describes another place | frame |
 | A method gets exception data at another place | exception data |
@@ -51,25 +54,37 @@ Four cores, `ld64.lld`. A new method in the program's own file, five runs.
 
 | Program | Size | ILC | Link | Together | of it our driver | New base |
 |---|--:|--:|--:|--:|--:|--:|
-| Console program | 126 MB | 250 ms | 128 ms | 378 ms | 62 ms | 2.2 s |
-| ASP.NET Core API | 225 MB | 806 ms | 221 ms | 1.0 s | 84 ms | 3.9 s |
+| Console program | 126 MB | 456 ms | 464 ms | 920 ms | 242 ms | 5.6 s |
+| ASP.NET Core API | 231 MB | 1.6 s | 671 ms | 2.2 s | 358 ms | 10.4 s |
 
-"New base" is the link step when the base has to be made again: after a package changes or own code outgrows its place. In the API, `ld64.lld` takes 445 ms of it for the .NET libraries and the empty places; the rest is our driver. Apple's `ld` gets the same small job.
+"New base" is the link step when the base has to be made again: after a package changes or own code outgrows its place. In the API, `ld64.lld` takes 1.8 s of it for the .NET libraries and the empty places; the rest is our driver. Apple's `ld` gets the same small job.
 
-## The large app, calculated
+## The large app
 
-Calculated, not measured: a desktop app with about 135 projects and a 115 MB program.
+The real app is not available here. A generated one stands in for it: 135 projects, about 237,000 lines of C#, a window on Avalonia, a server on ASP.NET Core. All of its code is used. `mise run ilc:mac-large` builds and checks it, on Linux or on a Mac.
 
-- The API edit above, with its small own code: 1.0 s. The large app has more assemblies to look through, so this part grows somewhat.
-- Placing own code: the driver places all of it on every edit. For the packages of the API (225 MB) that takes 1.5 s, so 115 MB of own code would take about 765 ms. Real own code is less, because the 115 MB include packages.
-- Compiling one unit of about 256 KB: 2.9 s for a typical package of that size, up to 4.7 s, with four compilers at once.
+On an Apple M4 Pro limited to 4 of its 12 cores, medians of 5 runs:
 
-Sum for an edit that reaches one unit: about 4.7 s on this VM. Two seconds need the Mac to be faster than this VM, or smaller units: compiling is the largest part. An edit in a type that many projects use compiles many units and takes longer.
+| Edit | Units compiled | ILC | Link | Together |
+|---|--:|--:|--:|--:|
+| Method body | 1 | 958 ms | 622 ms | 1.6 s |
+| New method | 1 | 1.0 s | 632 ms | 1.6 s |
+| New type | 1 | 942 ms | 525 ms | 1.5 s |
+| New lambda | 1 | 942 ms | 509 ms | 1.5 s |
+| Body in the view model | 1 | 983 ms | 705 ms | 1.7 s |
+| Body in the program itself | 1 | 542 ms | 579 ms | 1.1 s |
+| New field in a type that a few projects use | 1 | 4.6 s | 1.0 s | 5.7 s |
+| New field in a type that every project uses | 1 | 7.7 s | 1.6 s | 9.3 s |
+
+A changed method body takes 1.6 s, inside the target of 2 s. 74 ms of the link here is copying the program file, which is a clone on APFS.
+
+All 9 checked builds equal a clean build, have right contents (28.5 million addresses each) and behave like the same assemblies under the .NET JIT. The JIT is the reference because `ld64.lld` does not link the published build of this app. The app ran with its window drawn in memory and a simple text shaper in place of HarfBuzz.
 
 ## Limits and open points
 
-- The size of the program. All packages stay in the file, used or not: 126 MB for the console program, 225 MB for the API. Copying is a clone on APFS, so it costs disk space once, not time on every edit.
-- The large app itself. It was not built here. Its packages and its own code may each have up to 128 MB of machine code; above that every build is a whole one. Longer branches were tested by lowering the limit, because no program here is that large. Avalonia brings native libraries and COM interfaces for macOS that no test covers yet, no cryptography has been run, and the cost of its 135 projects is only calculated.
+- The size of the program. All packages stay in the file, used or not: 126 MB for the console program, 231 MB for the API. Copying is a clone on APFS, so it costs disk space once, not time on every edit.
+- The size of the large app. The stand-in is a file of 584 MB against the 115 MB of the real app, because everything is kept and the places have room to grow. `codesign` hashes the whole file, so sealing will take longer than the time above.
+- What was not run. HarfBuzz, Skia, the native window and the COM interfaces of Avalonia for macOS, and cryptography were not run. The numbers of the two small programs on a Mac are from the driver before the work on the large app.
 - One failure without a known cause. In the first rehearsal of the Mac check a clean rebuild of the console program failed in the link step. It did not happen again in later rehearsals or in repeated rebuilds, and its message was cut off. The check now keeps full errors in `artifacts/ilc/mac-check-errors.log`.
 - Debugging. The program has no names of managed methods, so a native debugger and crash reports show addresses. `ILC_OBJECTS_MAP=<file>` writes the list of names. .NET stack traces have names, except for a few framework methods such as static constructors, which appear as addresses.
 

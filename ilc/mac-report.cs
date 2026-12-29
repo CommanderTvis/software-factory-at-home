@@ -26,7 +26,6 @@ internal static class Page
     // Программа, ради которой всё делается: числа из задания, не замер.
     private const int TargetMegabytes = 115;
     // Во столько раз Mac быстрее этой машины на правке веб-программы, по словам сопровождающего.
-    private const int MacFactor = 2;
     private const string Body = "method body";
 
     private static Dictionary<string, string>[] Read(string name)
@@ -107,18 +106,18 @@ internal static class Page
         double body = Big(Body, "ilc_ms") + Big(Body, "link_ms");
         Line($"## The large app\n");
         Line($"The real app is not available here. A generated one stands in for it: 135 projects, about 237,000 lines of C#, a window on Avalonia, a server on ASP.NET Core. All of its code is used. `mise run ilc:mac-large` builds and checks it, on Linux or on a Mac.\n");
-        Line($"On this VM, medians of {big.Select(row => row["run"]).Distinct().Count()} runs:\n");
-        Line($"| Edit | Units compiled | ILC | Link | Together | Calculated for the Mac |\n|---|--:|--:|--:|--:|--:|");
+        Line($"On an Apple M4 Pro limited to 4 of its 12 cores, medians of {big.Select(row => row["run"]).Distinct().Count()} runs:\n");
+        Line($"| Edit | Units compiled | ILC | Link | Together |\n|---|--:|--:|--:|--:|");
         foreach (var edit in ordered)
-            Line($"| {Capital(edit)} | {Big(edit, "compiled"):0} | {Time(Big(edit, "ilc_ms"))} | {Time(Big(edit, "link_ms"))} | {Time(Big(edit, "ilc_ms") + Big(edit, "link_ms"))} | {Time((Big(edit, "ilc_ms") + Big(edit, "link_ms")) / MacFactor)} |");
-        Line($"\nThe last column was not measured. It divides by {MacFactor}, because the maintainer's Mac did the API edit about twice as fast as this VM. By that measure a changed method body takes {Time(body / MacFactor)}, {(body / MacFactor <= 2000 ? "inside" : "slightly over")} the target of 2 s. {Time(copy)} of the link here is copying the program file, which is a clone on APFS.\n");
+            Line($"| {Capital(edit)} | {Big(edit, "compiled"):0} | {Time(Big(edit, "ilc_ms"))} | {Time(Big(edit, "link_ms"))} | {Time(Big(edit, "ilc_ms") + Big(edit, "link_ms"))} |");
+        Line($"\nA changed method body takes {Time(body)}, {(body <= 2000 ? "inside" : "over")} the target of 2 s. {Time(copy)} of the link here is copying the program file, which is a clone on APFS.\n");
         int right = bigChecks.Count(row => row["same"] == "1" && row["correct"] == "1" && row["behaves"] == "1" && row["fallback"].Length == 0);
         Line($"{(right == bigChecks.Length ? "All" : right)} {bigChecks.Length} checked builds {(right == bigChecks.Length ? "" : $"of {bigChecks.Length} ")}equal a clean build, have right contents ({Number(bigChecks[^1]["relocations"]) / 1e6:0.0} million addresses each) and behave like the same assemblies under the .NET JIT. The JIT is the reference because `ld64.lld` does not link the published build of this app. The app ran with its window drawn in memory and a simple text shaper in place of HarfBuzz.\n");
 
         Line($"## Limits and open points\n");
         Line($"- The size of the program. All packages stay in the file, used or not: {Whole("hello", "edit", "program_mb"):0} MB for the console program, {megabytes:0} MB for the API. Copying is a clone on APFS, so it costs disk space once, not time on every edit.");
         Line($"- The size of the large app. The stand-in is a file of {Big(Body, "program_mb"):0} MB against the {TargetMegabytes} MB of the real app, because everything is kept and the places have room to grow. `codesign` hashes the whole file, so sealing will take longer than the time above.");
-        Line($"- What was not run. HarfBuzz, Skia, the native window and the COM interfaces of Avalonia for macOS, and cryptography need a real Mac. The large app has not been tried there, and the Mac numbers above are from the driver before the work on the large app.");
+        Line($"- What was not run. HarfBuzz, Skia, the native window and the COM interfaces of Avalonia for macOS, and cryptography were not run. The numbers of the two small programs on a Mac are from the driver before the work on the large app.");
         Line($"- One failure without a known cause. In the first rehearsal of the Mac check a clean rebuild of the console program failed in the link step. It did not happen again in later rehearsals or in repeated rebuilds, and its message was cut off. The check now keeps full errors in `artifacts/ilc/mac-check-errors.log`.");
         Line($"- Debugging. The program has no names of managed methods, so a native debugger and crash reports show addresses. `ILC_OBJECTS_MAP=<file>` writes the list of names. .NET stack traces have names, except for a few framework methods such as static constructors, which appear as addresses.\n");
 

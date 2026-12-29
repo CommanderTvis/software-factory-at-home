@@ -1,0 +1,41 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-28T03:32Z",
+      "command": "mise run ilc:mac-large -- --save",
+      "machine": {
+        "cpu": "Apple M4 Pro",
+        "cores": 4,
+        "memory_gb": 24,
+        "system": "macOS 26.7.3 Arm64"
+      },
+      "code": {
+        "ilc/build": "2bb7e30d28c1b43d8dc841476510f5133e06d9f0",
+        "ilc/lib": "ab35d18c867b1ed3f1c96f75befb41347745e436",
+        "ilc/patches": "5bf17e1039363d2aedcade7013fb49570fd2a9db",
+        "ilc/subjects": "1eb81c778089c62434bc6c2ea360d3dcffb8af01",
+        "ilc/objects": "a4df26b21d5cf432aba4a01e21ed312c8ffa12fe",
+        "ilc/mac": "91900a6ba1db78ff63bc568411319ca928a8f340",
+        "ilc/mac-large.cs": "b2c01552938569446b244dba69aa8a0c9812203e"
+      },
+      "sources": {},
+      "program": {
+        "ilc/lib/Ilc.cs": "d04ff8832e9eeecc76a3693fdeb6ccda78a5444b",
+        "ilc/mac-large.cs": "b2c01552938569446b244dba69aa8a0c9812203e",
+        "ilc/mac/Cross.cs": "b9b79d1754088f1dfec85c0769fcb34af8dc4157",
+        "ilc/mac/Image.cs": "d3af0f7a5012251274dbcfece511fe465424baae",
+        "ilc/mac/Large.cs": "a7466a831a36cc6e27cc551236e8b82779b25b7b",
+        "ilc/objects/Separate.cs": "4c3f55d6027ddec206da7f9ac82308701d97730c",
+        "ilc/warm/Edits.cs": "23e703a4c1cb004e9746e7ee45a22a7802931f8f",
+        "scripts/lib/Host.cs": "fec228cb9ba85033a4d9e9686947b530d3010e89",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1",
+        "scripts/lib/Probe.cs": "cae9e7f963b4ce8c927dc4146b06cd50afa0a31a"
+      },
+      "sdk": "11.0.100",
+      "ilc": "11.0.0"
+    }
+  ],
+  "files": {
+    "mac-cross-large.tsv": "701d50a70e528dccab2cc688a9043a55a5c3293b7be4425ed33e0175cd34ef89"
+  }
+}

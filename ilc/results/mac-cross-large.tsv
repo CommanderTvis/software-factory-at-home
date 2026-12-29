@@ -1,0 +1,10 @@
+subject	edit	same	correct	behaves	compiled	fallback	relocations	methods
+large	nothing	1	1	1	0		28530729	1311914
+large	method body	1	1	1	1		28530729	1311914
+large	new method	1	1	1	1		28530730	1311915
+large	new type	1	1	1	1		28530742	1311917
+large	new lambda	1	1	1	1		28530741	1311915
+large	body in the view model	1	1	1	1		28530729	1311914
+large	body in the program itself	1	1	1	1		28530729	1311914
+large	new field in a type that a few projects use	1	1	1	1		28530731	1311916
+large	new field in a type that every project uses	1	1	1	1		28530731	1311916
