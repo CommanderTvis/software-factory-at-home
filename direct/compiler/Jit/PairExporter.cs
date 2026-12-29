@@ -15,43 +15,31 @@ using Internal.TypeSystem;
 
 namespace Sfah.Direct
 {
-    internal static class PairExporter
+    internal sealed class PairExporter : IWatcher
     {
         private static readonly StreamWriter s_file = Environment.GetEnvironmentVariable("SFAH_DIRECT_PAIRS") is { Length: > 0 } path ? new StreamWriter(path) { AutoFlush = true } : null;
         private static readonly Lock s_lock = new();
-        [ThreadStatic] private static MethodDesc t_root;
         [ThreadStatic] private static List<MethodIL> t_bodies;
-        [ThreadStatic] private static MethodIL t_il;
 
-        /// <summary>Генератор начал метод root с этим IL.</summary>
-        public static void Begin(MethodDesc root, MethodIL il)
-        {
-            if (s_file != null)
-                (t_root, t_bodies, t_il) = (root, [], il);
-        }
+        private readonly MethodDesc _method;
+        private readonly MethodIL _il;
 
-        /// <summary>Тело, которое генератор попросил, чтобы встроить в метод root. Встроено ли оно, видно потом по перемещениям.</summary>
-        public static MethodIL Body(MethodDesc root, MethodIL il)
+        public static bool Enabled => s_file != null;
+
+        /// <summary>Генератор начинает метод с этим IL.</summary>
+        public PairExporter(MethodDesc method, MethodIL il) => (_method, _il, t_bodies) = (method, il, []);
+
+        /// <summary>Тело, которое генератор попросил, чтобы встроить в этот метод. Встроено ли оно, видно потом по перемещениям.</summary>
+        public static MethodIL Body(MethodIL il)
         {
             if (s_file != null && il != null)
-                Bodies(root).Add(il);
+                t_bodies.Add(il);
             return il;
         }
 
-        private static List<MethodIL> Bodies(MethodDesc root)
+        public void Finished(byte[] code, ReadOnlySpan<Reloc> relocs)
         {
-            if (t_root != root)
-                (t_root, t_bodies) = (root, []);
-            return t_bodies;
-        }
-
-        public static void Write(MethodDesc method, ReadOnlySpan<byte> code, ReadOnlySpan<Reloc> relocs)
-        {
-            if (s_file == null)
-                return;
-            MethodIL il = t_il;
-            List<MethodIL> bodies = Bodies(method);
-            t_root = null;
+            (MethodDesc method, MethodIL il, List<MethodIL> bodies) = (_method, _il, t_bodies);
             var targets = new List<string>();
             var called = new HashSet<MethodDesc>();
             foreach (ref readonly Reloc r in relocs)

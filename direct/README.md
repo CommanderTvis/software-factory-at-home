@@ -13,7 +13,7 @@ It is work in progress. What works and what is measured is in [docs/direct-aot.m
 - `patches/`: the changes to ILC itself. The sources are downloaded, never stored here.
 - `tests/`, `bench/`: programs that are built by the stock compiler and by this one and compared.
 
-`mise run direct:build` builds the compiler. `mise run direct:build -- dev` builds it faster, but the result runs slower.
+`mise run direct:build` builds the compiler. `mise run direct:build -- dev` builds it faster, but the result runs slower. Both also build the [verified checker of register allocation](../verified/regalloc/README.md), which `SFAH_DIRECT_PROVE=1` turns on.
 
 `build/profile/ilc.mibc` tells the stock compiler which branches and calls of our compiler are hot. It changes the speed of the compiler, never the programs it makes. `mise run direct:build -- profile <name>.ilc.rsp <library list>` records it again while compiling that program; do it after large changes to the code generator. The response file comes from a stock publish, the library list is the value of `SFAH_DIRECT_LINK`.
 

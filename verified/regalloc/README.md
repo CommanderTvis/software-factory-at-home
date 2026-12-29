@@ -19,8 +19,8 @@ An instruction is an unknown function of its operands and of the world, so equal
 | `src/text.rs` | reads the format below | yes |
 | `src/main.rs`, `src/explain.rs` | the command and its messages | the count and the verdict in `main.rs` |
 | `src/ffi.rs` | one C function: a method as text in, 0 or a reason out; anything unclear is a refusal | yes, plain Rust outside the proofs |
-| `export/0001-exporter.patch` | writes the format from the direct compiler | yes |
-| `export/0003-prove.patch` | calls the checker after each method; a refused method goes to RyuJIT | yes |
+| `direct/compiler/Jit/Exporter.cs` | writes the format from the direct compiler; it listens to the same calls of the code generator as the trace, see `Watcher.cs` | yes |
+| `direct/compiler/Jit/Prover.cs` | calls the checker after each method; a refused method goes to RyuJIT | yes |
 
 Nothing is assumed inside the proofs, so `verified/assumptions.tsv` has no line for this folder.
 
@@ -30,9 +30,14 @@ Nothing is assumed inside the proofs, so `verified/assumptions.tsv` has no line 
     cargo test --release --manifest-path verified/Cargo.toml -p verified-regalloc   the tests
     verified-regalloc file...                                                       checks exported methods, names the refused ones
 
-The exporter is a patch for `direct/` at commit 5ab9a34 of the public repository. With it, `SFAH_DIRECT_EXPORT=file` next to `SFAH_DIRECT_JIT=1` makes the compiler write each method that it compiles.
+`mise run direct:build` puts the library next to the compiler, which therefore needs `cargo`. Everything is off until a variable next to `SFAH_DIRECT_JIT=1` turns it on:
 
-With `0002-fix-vector-cycle.patch` and `0003-prove.patch` on top, `SFAH_DIRECT_PROVE=path/to/libverified_regalloc.so` (built by `cargo build --release`) makes the compiler ask the checker after each method. A refused method falls back openly: the log of `SFAH_DIRECT_LOG` counts it under one reason, and stderr names the method and the operand. A library that does not load stops the build.
+    SFAH_DIRECT_PROVE=1          the compiler asks the checker after each method; a path instead of 1 names another library
+    SFAH_DIRECT_EXPORT=file      the compiler writes each method that it compiles
+
+A refused method falls back openly: the log of `SFAH_DIRECT_LOG` counts it under one reason, and stderr names the method and the operand. A library that does not load stops the build with one line that says so.
+
+`mise run direct:check -- --prove` compares programs as usual and fails if a method was refused. `mise run direct:check -- proven` checks the switch itself: a missing library stops the build, and a program with one spoiled move in every method is broken without the checker and right with it.
 
 ## Which real bugs this excludes
 
@@ -42,11 +47,11 @@ With `0002-fix-vector-cycle.patch` and `0003-prove.patch` on top, `SFAH_DIRECT_P
 - A value of the previous turn of a loop that is taken for the new one.
 - A register expected to survive into an exception handler.
 - Spill slots that overlap.
-- A mistake in turning parallel moves into single ones: the copies are taken from the emitter, one by one, with its spare registers.
+- A mistake in turning parallel moves into single ones: the copies are those that the emitter announces, one by one, with its spare registers.
 
-The last kind was found in the direct compiler: `Emitter.Shuffle` breaks a ring of moves through xmm15, and `MoveLoc` uses the same xmm15 to copy from slot to slot. [export/VectorCycle.cs](export/VectorCycle.cs) prints a wrong answer when the direct compiler builds it, `tests/data/vector-cycle.ra` is what the compiler wrote for such methods, and `export/0002-fix-vector-cycle.patch` is a proposed fix. With it a ring of scalars is right, and a method with a ring of 128-bit vectors in the frame falls back openly ([export/VectorCycle128.cs](export/VectorCycle128.cs)). `Verifier.cs` cannot see this bug, because it checks the plan of the allocator and not what is emitted.
+The last kind was found in the direct compiler: it broke a ring of moves through xmm15 and used the same xmm15 to copy from slot to slot. `tests/data/vector-cycle.ra` is what the compiler wrote for such methods. It is fixed: `Shuffler.cs` now orders the moves for the emitter and for `Verifier.cs`, and `direct/tests/programs/moves` runs such rings.
 
-`export/planter.patch` spoils one move per method, records what `Verifier.cs` says and lets the method be compiled. That comparison found two more holes in it: it does not look at constants that go into a phi (a missing or a wrong constant passes), and it does not look at the width of a move.
+`direct/compiler/Jit/Planter.cs` (`SFAH_DIRECT_PLANT`, for tests only) spoils one move per method, records what `Verifier.cs` says and lets the method be compiled. That comparison found two more holes in it: it does not look at constants that go into a phi (a missing or a wrong constant passes), and it does not look at the width of a move.
 
 ## What the model leaves out
 
@@ -56,7 +61,7 @@ The last kind was found in the direct compiler: `Emitter.Shuffle` breaks a ring 
 - The frame. Spill slots are taken to be apart from locals, saved registers, outgoing arguments and memory that other code writes. Overlap among the slots themselves is checked.
 - Saved registers. That the prolog and epilog keep rbx and r12-r15 for the caller is not checked.
 - SSA construction. The program side is the SSA form that enters the allocator. That it means the same as the IL is not checked here.
-- The machine code. That a copy is encoded as the right `mov`, that a branch goes to its block and that blocks without code are skipped rightly.
+- The machine code. That an announced copy is encoded as the right `mov`, that a branch goes to its block and that blocks without code are skipped rightly.
 
 ## The format
 

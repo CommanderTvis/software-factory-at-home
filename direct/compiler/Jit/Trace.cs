@@ -23,7 +23,7 @@ namespace Sfah.Direct
     /// <summary>Откуда взялась машинная инструкция.</summary>
     internal enum Origin : byte { Prolog, Param, Catch, Start, Before, Edge, Ins, After, Epilog, Pad, Throw }
 
-    internal sealed class Trace
+    internal sealed class Trace : IWatcher
     {
         public const int Format = 1;
 
@@ -466,10 +466,10 @@ namespace Sfah.Direct
         public (Origin, int) Current => _spans.Count == 0 ? default : (_spans[^1].Origin, _spans[^1].Ins);
 
         /// <summary>Один шаг перестановки: внутри происхождения, которое идёт сейчас.</summary>
-        public void Step(int pos, in Move move)
+        public void Step(int pos, in Step step)
         {
             Span span = _spans[^1];
-            (span.Pos, span.Step, span.Move) = (pos, true, move);
+            (span.Pos, span.Step, span.Move) = (pos, true, step.Move);
             _spans.Add(span);
         }
 

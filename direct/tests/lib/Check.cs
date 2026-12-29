@@ -82,11 +82,11 @@ internal sealed class Checker(Compiler compiler, Stress? stress, bool keep)
         var built = compiler.Build(Replace(unit.Program), unit.Recipe, output);
         report.IlcSeconds = built.IlcSeconds;
         report.LinkSeconds = built.LinkSeconds;
+        report.Text = built.Text;
         ReadLog(compiler.Log(output), report);
         if (built.Outcome != Outcome.Built)
         {
             report.Outcome = built.Outcome;
-            report.Text = built.Text;
             return report;
         }
         var skip = Skip(unit, stress is not null);

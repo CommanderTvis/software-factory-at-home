@@ -317,7 +317,7 @@ description = "Прямой компилятор .NET в исполняемый 
 run = "dotnet run --file direct/build.cs --"
 
 [tasks."direct:check"]
-description = "Сверка прямого компилятора с опубликованным NativeAOT на программах и тестах runtime: -- [--all] [--filter текст] [--gcstress] [bisect программа]"
+description = "Сверка прямого компилятора с опубликованным NativeAOT на программах и тестах runtime: -- [--all] [--filter текст] [--gcstress] [--prove] [bisect программа] [proven]"
 run = "dotnet run --file direct/tests/check.cs --"
 
 [tasks."direct:trace"]

@@ -6,6 +6,7 @@
 //   mise run direct:check -- --gcstress            то же при непрерывной сборке мусора с уплотнением
 //   mise run direct:check -- bisect программа [номер теста]   найти метод, который ломает программу
 //   mise run direct:check -- planted               проверка самой проверки: испорченный IL должен быть замечен
+//   mise run direct:check -- proven                проверка доказанной проверки: испорченные пересылки не доходят до программы
 //   mise run direct:trace                          вместо сравнения собрать каждую программу с записями SFAH_DIRECT_TRACE и проверить их; отбор тот же
 //   mise run direct:check -- limits                проверка предела процессов, под которым идёт каждый запуск
 //   mise run direct:check -- learn                 какие тесты сам эталон проходит через раз
@@ -14,9 +15,11 @@
 // --mode direct      наш генератор кода (по умолчанию); ryujit — тот же ILC без него
 // --link direct      исполняемый файл пишет сам компилятор
 // --set ИМЯ=знач     ещё одна переменная компилятору
+// --prove            спросить доказанную проверку распределения регистров о каждом методе; отвергнутый метод — ошибка
 // --jobs N, --keep (оставить программы), --save (записать direct/results/check.tsv)
 #:include lib/Bisect.cs
 #:include lib/Planted.cs
+#:include lib/Proven.cs
 #:include lib/Limits.cs
 #:include trace/Traced.cs
 #:include trace/Format.cs
@@ -27,10 +30,10 @@ using System.Diagnostics;
 
 return Host.Script(() =>
 {
-    var options = new Options(args, "mise run direct:check -- [bisect|planted|limits|learn|skipped|trace] [--all] [--filter текст] [--fuzz 100-300] [--ilc папка] [--mode direct|mixed|ryujit] [--link clang|direct] [--gcstress] [--jobs N] [--keep] [--save]",
-        ["--ilc", "--filter", "--jobs", "--mode", "--link", "--set", "--fuzz"], ["--gcstress", "--save", "--all", "--keep"]);
+    var options = new Options(args, "mise run direct:check -- [bisect|planted|proven|limits|learn|skipped|trace] [--all] [--filter текст] [--fuzz 100-300] [--ilc папка] [--mode direct|mixed|ryujit] [--link clang|direct] [--gcstress] [--jobs N] [--prove] [--keep] [--save]",
+        ["--ilc", "--filter", "--jobs", "--mode", "--link", "--set", "--fuzz"], ["--gcstress", "--save", "--all", "--keep", "--prove"]);
     var command = options.Rest.FirstOrDefault();
-    if (command is not (null or "bisect" or "planted" or "learn" or "limits" or "skipped" or "trace"))
+    if (command is not (null or "bisect" or "planted" or "proven" or "learn" or "limits" or "skipped" or "trace"))
         throw new Refusal($"неизвестная команда {command}");
     var suite = Suite.Load();
     if (command == "skipped")
@@ -54,6 +57,11 @@ return Host.Script(() =>
     var seeds = options["--fuzz"]?.Split('-') is [var low, var high] ? Enumerable.Range(int.Parse(low), int.Parse(high) - int.Parse(low) + 1) : null;
     if (seeds is not null)
         filter = [];
+    if (command == "proven")
+    {
+        Proven.Check(new Compiler("ours", Built(options), [("SFAH_DIRECT_JIT", "1")], false));
+        return;
+    }
     var units = Programs.Load((name, isQuick) => Wanted(name, isQuick, [])).Select(o => new Unit(o.Name, o.Program, o.Recipe, o))
         .Concat((seeds ?? Enumerable.Range(1, Fuzz.Count).Where(i => Wanted($"fuzz-{i:00}", i == 1, []))).Select(Fuzz.Load).Select(o => new Unit(o.Name, o.Program, o.Recipe, o)))
         .Concat(suite.Programs.Where(p => Wanted(p.Name, quick.Contains(p.Name), p.Tests)).Select(Suited)).ToArray();
@@ -71,19 +79,12 @@ return Host.Script(() =>
         return;
     }
 
-    string folder;
-    if (options["--ilc"] is { } path)
-        folder = Path.GetFullPath(path);
-    else
-    {
-        Direct.Build(dev: true);
-        folder = Direct.Dev;
-    }
+    var folder = Built(options);
     var mode = options["--mode"] ?? "direct";
     var link = options["--link"] ?? "clang";
     if (mode is not ("direct" or "mixed" or "ryujit") || link is not ("clang" or "direct"))
         throw new Refusal("--mode бывает direct, mixed и ryujit, --link — clang и direct");
-    var compiler = new Compiler("ours", folder, [.. mode == "ryujit" ? Array.Empty<(string, string?)>() : [("SFAH_DIRECT_JIT", "1"), .. mode == "mixed" ? [("SFAH_DIRECT_ONLY", "80000000-ffffffff")] : Array.Empty<(string, string?)>()], .. options.All("--set").Select(s => s.Split('=', 2)).Select(s => (s[0], (string?)s[1]))], link == "direct");
+    var compiler = new Compiler("ours", folder, [.. mode == "ryujit" ? Array.Empty<(string, string?)>() : [("SFAH_DIRECT_JIT", "1"), .. mode == "mixed" ? [("SFAH_DIRECT_ONLY", "80000000-ffffffff")] : Array.Empty<(string, string?)>()], .. options.Has("--prove") ? [("SFAH_DIRECT_PROVE", "1")] : Array.Empty<(string, string?)>(), .. options.All("--set").Select(s => s.Split('=', 2)).Select(s => (s[0], (string?)s[1]))], link == "direct");
 
     if (command == "bisect")
     {
@@ -165,11 +166,25 @@ return Host.Script(() =>
         File.WriteAllLines(data, ["program\ttests\tsame\tframes\tvaries\tdifferent\tunstable\texcluded\tstock_fails\toutcome\tours\tfallback", .. ordered.Select(r => string.Join('\t', r.Name, r.Tests, r.Same, r.Frames, r.Varies, r.Different, r.Unstable, r.Excluded, r.StockFails, r.Outcome.ToString().ToLowerInvariant(), r.Ours, r.Fallback)), .. unbuilt.OrderBy(u => u.Name, StringComparer.Ordinal).Select(u => string.Join('\t', u.Name, u.Count, 0, 0, 0, 0, 0, 0, 0, "stock_failed", 0, 0))]);
         Provenance.Write([data], $"mise run direct:check -- {string.Join(' ', args.Where(a => a != "--save"))} --save".Replace("--  ", "-- "), [("dotnet", $"https://github.com/dotnet/dotnet@{Store.Commit}")], [("sdk", Direct.Sdk), ("ilc", Direct.Version), ("mode", mode), ("link", link)], [.. Direct.Code, "direct/tests"]);
     }
+    var disproved = options.Has("--prove") ? ordered.Sum(Proven.Refused) : 0;
+    foreach (var line in ordered.SelectMany(Proven.Lines).Distinct())
+        Console.WriteLine(line);
     if (ordered.Length == 0)
         throw new Refusal("не сравнено ни одной программы");
     if (ordered.Any(r => r.Outcome == Outcome.Failed || (r.Outcome == Outcome.Built && !r.Good)))
         throw new Refusal("есть отличия от опубликованного NativeAOT");
+    if (disproved > 0)
+        throw new Refusal($"доказанная проверка отвергла методов: {disproved}. Программы верны, их собрал RyuJIT, но RegAlloc или Emitter ошибся");
 });
+
+// Проверяемый компилятор: названный или свежая сборка для разработки.
+static string Built(Options options)
+{
+    if (options["--ilc"] is { } path)
+        return Path.GetFullPath(path);
+    Direct.Build(dev: true);
+    return Direct.Dev;
+}
 
 static string Some(string name, int count) => count == 0 ? "" : $"{name} {count}";
 

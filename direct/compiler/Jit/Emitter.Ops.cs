@@ -32,6 +32,7 @@ namespace Sfah.Direct
         private int Loc(int id)
         {
             int loc = _ra.At(id, _pos);
+            _watcher?.Read(_pos, id);
             if (loc == RegAlloc.None)
                 throw new InvalidOperationException("у значения нет места: " + _f.Ins[id].Op);
             return loc;

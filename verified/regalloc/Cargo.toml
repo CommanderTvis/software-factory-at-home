@@ -11,5 +11,5 @@ vstd.workspace = true
 workspace = true
 
 [lib]
-# cdylib зовёт прямой компилятор, см. export/0003-prove.patch.
+# cdylib зовёт прямой компилятор, см. direct/compiler/Jit/Prover.cs.
 crate-type = ["rlib", "cdylib"]

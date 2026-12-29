@@ -9,11 +9,13 @@ Both executables run in the same environment, and stdout, stderr with stack trac
     mise run direct:check -- --gcstress                the same under a constantly compacting collector
     mise run direct:check -- bisect <program> [test]   the method that breaks a program
     mise run direct:check -- planted                   proves that wrong code is noticed
+    mise run direct:check -- proven                    proves that the verified checker of register allocation guards the program
     mise run direct:check -- limits                    proves that the process limit holds
     mise run direct:check -- learn                     tests that stock itself does not repeat
     mise run direct:check -- skipped                   runtime projects left out, each with its reason
 
 `--ilc <folder>` names the compiler, `--mode ryujit` runs it without the direct code generator, `--mode mixed` gives half of the methods to each, so that every calling convention is tried from both sides, `--save` writes `direct/results/check*.tsv` with a passport.
+`--prove` asks the [verified checker](../../verified/regalloc/README.md) about every method; a method that it refuses is compiled by RyuJIT and fails the check.
 
 ## Corpus
 
@@ -39,6 +41,7 @@ If only the set of stack frames differs, because the compilers inline different 
 | `SFAH_DIRECT_JIT=1` | use the direct code generator |
 | `SFAH_DIRECT_ONLY=<lo>-<hi>` | only methods whose name hash is in this inclusive hexadecimal range; `00000001-00000000` means none; `@async` means only methods with the async calling convention, `@sync` only the others |
 | `SFAH_DIRECT_LOG=<file>` | one line per method: hash, `ours` or `fallback`, reason, name, separated by tabs |
+| `SFAH_DIRECT_PROVE=1` | ask the verified checker about every method; a refused one is a `fallback` in the log and a line in stderr |
 | `SFAH_DIRECT_LINK=<file>` | with `--link direct`: the link arguments of the stock publish; the compiler writes the executable to `-o` |
 
 ## Limits

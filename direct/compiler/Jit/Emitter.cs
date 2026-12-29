@@ -75,10 +75,11 @@ namespace Sfah.Direct
         // ---------- Метод ----------
 
         private Trace _trace;
+        private IWatcher _watcher;
 
-        public void Run(Trace trace = null)
+        public void Run(Trace trace, IWatcher watcher)
         {
-            _trace = trace;
+            (_trace, _watcher) = (trace, watcher);
             _a.Reset();
             if (_a.Starts != null || trace != null)
                 _a.Starts = trace == null ? null : [];
@@ -247,7 +248,7 @@ namespace Sfah.Direct
         {
             _unwind.Reset();
             int start = _a.Position;
-            _trace?.From(start, Origin.Prolog);
+            _watcher?.From(start, Origin.Prolog);
             if (_frame)
             {
                 _a.Push(Reg.RBP);
@@ -321,7 +322,7 @@ namespace Sfah.Direct
         // Аргументы приходят в регистрах соглашения, распределитель выбрал им свои.
         private void Params()
         {
-            _trace?.From(_a.Position, Origin.Param);
+            _watcher?.From(_a.Position, Origin.Param);
             _pending.Clear();
             for (int id = _f.Blocks[0].First; id != 0; id = _f.Ins[id].Next)
             {
@@ -334,7 +335,7 @@ namespace Sfah.Direct
                     _pending.Add(new Move { From = from, To = to, Ty = i.Ty });
             }
             Shuffle();
-            _trace?.From(_a.Position, Origin.After, FirstIns(0));
+            _watcher?.From(_a.Position, Origin.After, FirstIns(0));
             // Аргументы — всегда первые инструкции. Если их нет, под номером 0 стоит обычная инструкция, и её перестановки идут после неё.
             if (_f.Ins[_f.Blocks[0].First].Op == Op.Param)
                 Moves(_ra.After, 0, true);
@@ -345,7 +346,7 @@ namespace Sfah.Direct
 
         private void Epilog(bool funclet, bool ret = true)
         {
-            _trace?.From(_a.Position, Origin.Epilog, _trace.Current.Item2);
+            _watcher?.From(_a.Position, Origin.Epilog, _trace?.Current.Item2 ?? 0);
             if (funclet)
             {
                 _a.Alu(AluOp.Add, 8, Reg.RSP, _funcletSize);
@@ -366,7 +367,7 @@ namespace Sfah.Direct
             if (ret)
                 _a.Ret();
             else
-                _trace?.From(_a.Position, Origin.Ins, _trace.Current.Item2);
+                _watcher?.From(_a.Position, Origin.Ins, _trace?.Current.Item2 ?? 0);
         }
 
         // ---------- Блоки ----------
@@ -397,7 +398,7 @@ namespace Sfah.Direct
                     {
                         _unwind.Reset();
                         int start = _a.Position;
-                        _trace?.From(start, Origin.Prolog);
+                        _watcher?.From(start, Origin.Prolog);
                         Allocate(_funcletSize, start);
                     }
                     _falls = true;
@@ -409,7 +410,7 @@ namespace Sfah.Direct
                 int first = b.From >> 2;
                 if (_lastReturn == _a.Position && (b.Preds.Count > 1 || _full))
                 {
-                    _trace?.From(_a.Position, Origin.Pad);
+                    _watcher?.From(_a.Position, Origin.Pad);
                     _a.Nop();
                     // По адресу возврата живо всё, что было живо в конце прошлого блока: его конец — после nop.
                     if (_full)
@@ -440,14 +441,14 @@ namespace Sfah.Direct
                     _pos = index * 4;
                     ref Mark m = ref _marks[index];
                     m.S = _full ? _a.Mark() : default;
-                    if (_trace != null)
+                    if (_watcher != null)
                     {
-                        _trace.From(_a.Position, Origin.Start, id);
+                        _watcher.From(_a.Position, Origin.Start, id);
                         if (index == first)
                             Moves(_ra.Start, b.Order, false);
-                        _trace.From(_a.Position, Origin.Before, id);
+                        _watcher.From(_a.Position, Origin.Before, id);
                         Moves(_ra.Before, index, false);
-                        _trace.From(_a.Position, Origin.Edge, id);
+                        _watcher.From(_a.Position, Origin.Edge, id);
                     }
                     else
                     {
@@ -458,7 +459,7 @@ namespace Sfah.Direct
                     int moved = _a.Position;
                     Moves(_ra.Edge, index, false);
                     bool edge = _a.Position != moved;
-                    _trace?.From(_a.Position, Origin.Ins, id);
+                    _watcher?.From(_a.Position, Origin.Ins, id);
                     m.B = _full ? _a.Mark() : default;
                     _marks[index].First = index == first;
                     _marks[index].Edge = edge;
@@ -468,7 +469,7 @@ namespace Sfah.Direct
                         _lines.Add((_a.Mark(), il));
                     if (!i.Has(InsFlags.Folded))
                         Emit(id);
-                    _trace?.From(_a.Position, Origin.After, id);
+                    _watcher?.From(_a.Position, Origin.After, id);
                     if (i.Op is not (Op.Param or Op.CatchArg))
                         Moves(_ra.After, index, true);
                     _marks[index].E = _full ? _a.Mark() : default;
@@ -504,7 +505,7 @@ namespace Sfah.Direct
                 if (fn != funclet)
                     continue;
                 Enter(funclet, t);
-                _trace?.From(_a.Position, Origin.Throw);
+                _watcher?.From(_a.Position, Origin.Throw);
                 _a.Bind(label);
                 _a.Call(_ee.DHelper(helper));
                 _throwReturns.Add(_a.Mark());
@@ -526,12 +527,12 @@ namespace Sfah.Direct
                 if (_f.Ins[id].Op != Op.CatchArg)
                     continue;
                 int to = _ra.At(id, b.From);
-                _trace?.From(_a.Position, Origin.Catch, id);
+                _watcher?.From(_a.Position, Origin.Catch, id);
                 if (to != RegAlloc.None)
                     MoveLoc(to, (int)Reg.RDI, Ty.Ref);
                 if (id != b.First)
                     throw new InvalidOperationException("исключение берут не первой инструкцией обработчика");
-                _trace?.From(_a.Position, Origin.After, id);
+                _watcher?.From(_a.Position, Origin.After, id);
                 Moves(_ra.After, b.From >> 2, true);
                 return;
             }
@@ -608,12 +609,12 @@ namespace Sfah.Direct
             foreach (Step step in _steps)
             {
                 Move m = step.Move;
-                _trace?.Step(_a.Position, m);
+                _watcher?.Step(_a.Position, step);
                 if (m.Leaf != 0)
                     LeafTo(m.To, m.Leaf);
                 else
                     MoveLoc(m.To, m.From, m.Ty, step.Through);
-                _trace?.StepEnd(_a.Position);
+                _watcher?.StepEnd(_a.Position);
             }
         }
 
@@ -818,8 +819,8 @@ namespace Sfah.Direct
         private void Publish()
         {
             byte[] code = _a.Code.ToArray();
+            _watcher?.Finished(code, _a.Relocs);
             _trace?.Code(code, _a.Starts, _a.Final, _a.Relocs);
-            PairExporter.Write(_ee.DMethod, code, _a.Relocs);
             foreach (ref readonly Reloc r in _a.Relocs)
             {
                 RelocType type = r.Kind switch

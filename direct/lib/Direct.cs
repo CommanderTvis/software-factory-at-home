@@ -1,6 +1,7 @@
 // Прямой компилятор: исходники закреплённого коммита .NET, наши патчи и код из direct/compiler. Подключается через #:include.
 // JIT и библиотеки среды не собираются, их даёт опубликованный пакет ILCompiler той же версии.
 #:include ../../scripts/lib/Probe.cs
+#:include Proof.cs
 
 using System.Globalization;
 
@@ -82,6 +83,7 @@ internal static class Direct
     /// <summary>Собирает компилятор: под JIT для разработки или NativeAOT для замеров.</summary>
     public static void Build(bool dev)
     {
+        Proof.Place(dev ? Dev : Tools);
         Fetch();
         var stamp = Host.At($"artifacts/stamps/direct-{(dev ? "dev" : "bin")}");
         var state = $"{Host.Hash(Source, Sources())} {Host.Hash(Host.Root, [.. Host.Files(Host.At("direct/build")), .. Host.Files(Host.At("direct/compiler"))])}";

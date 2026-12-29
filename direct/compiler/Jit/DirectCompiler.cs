@@ -40,9 +40,9 @@ namespace Sfah.Direct
         public string Compile(MethodIL il)
         {
             _f.Reset();
-            PairExporter.Begin(_ee.DMethod, il);
             bool dump = _dump = DirectOptions.Trace == null && DirectOptions.Dumps(_ee.DMethod);
             Trace trace = _trace = DirectOptions.Traces(_ee.DMethod) ? new Trace(_ee, _f, _flow, il) : null;
+            IWatcher watcher = Watchers.Of(trace, _ee, _f, _flow, il);
             try
             {
                 Import(il);
@@ -64,12 +64,12 @@ namespace Sfah.Direct
                 _lowering.Run();
                 trace?.Stage("lowering", _flow.Live.ToArray());
                 _regs.Run();
-                trace?.Allocation(_regs);
+                watcher?.Allocation(_regs);
                 if (dump)
                     Dumper.Print(Console.Out, _f, _regs.Order, _regs);
                 if (DirectOptions.Check)
                     new Verifier(_f, _flow, _regs).Run();
-                _emitter.Run(trace);
+                _emitter.Run(trace, watcher);
                 trace?.Save(DirectOptions.Trace);
                 return null;
             }
