@@ -469,6 +469,24 @@ internal sealed partial class Series : IDisposable
     [GeneratedRegex(@"\s*#\d+\s*")]
     private static partial Regex ConstantNumber { get; }
 
+    /// <summary>Jar отличаются только тем, что в одной нет части записей другой.</summary>
+    private static bool IsSubset(string ours, byte[] stock)
+    {
+        if (!ours.EndsWith(".jar", StringComparison.Ordinal))
+            return false;
+        static Dictionary<string, string> Entries(Stream from)
+        {
+            using var zip = new System.IO.Compression.ZipArchive(from);
+            return zip.Entries.GroupBy(e => e.FullName).ToDictionary(g => g.Key, g => string.Join(' ', g.Select(e =>
+            {
+                using var stream = e.Open();
+                return Convert.ToHexString(SHA256.HashData(stream));
+            })));
+        }
+        var (one, two) = (Entries(File.OpenRead(ours)), Entries(new MemoryStream(stock)));
+        return (one.Keys.All(two.ContainsKey) || two.Keys.All(one.ContainsKey)) && one.All(e => !two.TryGetValue(e.Key, out var other) || other == e.Value);
+    }
+
     private static bool IsSameBut(string ours, string stock, HashSet<string> good)
     {
         using var one = System.IO.Compression.ZipFile.OpenRead(ours);
@@ -609,6 +627,7 @@ internal sealed partial class Series : IDisposable
         var (files, unstable, lost, incremental) = (0, 0, 0, 0);
         Result? second = null;
         Dictionary<string, string> other = [];
+        Dictionary<string, byte[]> saved = [];
         if (ours.Exit != stock.Exit)
             differences.Add($"exit code {ours.Exit}, stock {stock.Exit}");
         if (string.Join('|', ours.Failures) is var failures && failures != string.Join('|', stock.Failures))
@@ -632,6 +651,8 @@ internal sealed partial class Series : IDisposable
             }
             lost = other.Count(d => d.Value == "missing" && forgotten.Contains(d.Key));
             other = other.Where(d => d.Value != "missing" || !forgotten.Contains(d.Key)).ToDictionary();
+            // Следующие сборки стока перепишут его файлы, а разбирать придётся эти.
+            saved = other.Keys.Take(5).Where(n => File.Exists(Path.Combine(copy, place, n))).ToDictionary(n => n, n => File.ReadAllBytes(Path.Combine(copy, place, n)));
             var shuffled = Shuffled(place, other);
             unstable += other.Count - shuffled.Count;
             other = shuffled;
@@ -658,7 +679,10 @@ internal sealed partial class Series : IDisposable
                 var third = Files(Path.Combine(copy, place));
                 Remember(place, other.Keys.Where(n => third.TryGetValue(n, out var hash) && one.TryGetValue(n, out var mine) && hash == mine));
                 // Правка меняет версию проекта, а с ней имя jar: прежний остаётся лежать и у стока. Принимается только файл с теми же байтами.
-                other = Known(place, other.Where(d => d.Value != "not in stock" || !third.TryGetValue(d.Key, out var left) || left != one[d.Key]).ToDictionary());
+                // Одну и ту же jar пишут несколько задач (jar, shadowJar, своя после них): при правке сток считает последнюю готовой и оставляет
+                // другой набор записей. Байты те же, что у стока после той же правки, а каждая общая запись — как у чистой сборки.
+                other = Known(place, other.Where(d => !third.TryGetValue(d.Key, out var left) || left != one.GetValueOrDefault(d.Key)
+                    || d.Value != "not in stock" && !(d.Value == "different" && saved.TryGetValue(d.Key, out var clean) && IsSubset(Path.Combine(At(place), d.Key), clean))).ToDictionary());
             }
             incremental = before - other.Count;
             differences.AddRange(other.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Key}: {d.Value}"));
@@ -683,7 +707,9 @@ internal sealed partial class Series : IDisposable
             }
             foreach (var name in other.Keys.Take(5))
                 foreach (var (from, side) in new[] { (At(place), "engine"), (Path.Combine(copy, place), "stock") })
-                    if (File.Exists(Path.Combine(from, name)))
+                    if (side == "stock" && saved.TryGetValue(name, out var bytes))
+                        File.WriteAllBytes(Path.Combine(log, $"stock.{Path.GetFileName(name)}"), bytes);
+                    else if (File.Exists(Path.Combine(from, name)))
                         File.Copy(Path.Combine(from, name), Path.Combine(log, $"{side}.{Path.GetFileName(name)}"), true);
         }
         int Count(params string[] outcomes) => ours.Outcomes.Values.Count(outcomes.Contains);
