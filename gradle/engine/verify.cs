@@ -460,7 +460,7 @@ internal sealed partial class Series : IDisposable
     private static partial Regex TaskLine { get; }
 
     /// <summary>Время, номера и порядок в сообщениях у каждой сборки свои, а у изменённых файлов Gradle — ещё и номера строк в стеке.</summary>
-    [GeneratedRegex(@"(?<=\.)(user|stock)-home\b|\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d|\bbnd\d+\.bnd|\b\d+(\.\d+)?( ?ms| ?s| secs?| seconds?| mins?)\b|Gradle Test Executor \d+|@[0-9a-f]{5,8}\b|\b[0-9a-f]{8}-[0-9a-f-]{27}\b|(?<=\bat (worker\.)?org\.gradle\.[^(\n]*\(\w+\.java:)\d+")]
+    [GeneratedRegex(@"(?<=\.)(user|stock)-home\b|\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d|\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z|(?<= (INFO|WARN) )\d+(?= --- )|(?<=\bwith PID )\d+|(?<=\(process running for )[\d.]+|\b\d\d:\d\d:\d\d\.\d{3}\b|(?<=\bjunit-platform-unique-ids-)\d+|\bbnd\d+\.bnd|\b\d+(\.\d+)?( ?ms| ?s| secs?| seconds?| mins?)\b|Gradle Test Executor \d+|@[0-9a-f]{5,8}\b|\b[0-9a-f]{8}-[0-9a-f-]{27}\b|(?<=\bat (worker\.)?org\.gradle\.[^(\n]*\(\w+\.java:)\d+")]
     private static partial Regex Noise { get; }
 
     private static Result Parse(int exit, double seconds, string text)
@@ -473,7 +473,10 @@ internal sealed partial class Series : IDisposable
             var line = raw.TrimEnd();
             if (line.StartsWith("Picked up ", StringComparison.Ordinal))
                 continue;
-            if (TaskLine.Match(line) is { Success: true } match)
+            // Сама JVM теста пишет мимо Gradle, и у стока строка попадает то под свою задачу, то под соседнюю.
+            if (line.Contains(" Server VM warning: ", StringComparison.Ordinal))
+                (messages.TryGetValue("the JVM", out var jvm) ? jvm : messages["the JVM"] = []).Add(line);
+            else if (TaskLine.Match(line) is { Success: true } match)
             {
                 task = match.Groups[1].Value;
                 if (match.Groups[2].Success || !outcomes.ContainsKey(task))
@@ -618,7 +621,7 @@ internal sealed partial class Series : IDisposable
         foreach (var (task, lines) in ours.Messages)
         {
             // Сборка упала, и сток не успел начать задачу, которая шла бы рядом с упавшей.
-            if (stock.Exit != 0 && !stock.Outcomes.ContainsKey(task))
+            if (stock.Exit != 0 && task != "the JVM" && !stock.Outcomes.ContainsKey(task))
                 continue;
             var known = stock.Messages.GetValueOrDefault(task, []).Concat(second?.Messages.GetValueOrDefault(task, []) ?? []).ToHashSet();
             // Сборка упала: инкрементальный компилятор успевает предупредить о том, что перевёл первым, до ошибки в следующих файлах. Ошибки сверяются.
@@ -715,8 +718,56 @@ internal sealed partial class Series : IDisposable
             return mode + (name.EndsWith("/merger.xml", StringComparison.Ordinal) || name.Contains("/merged_res_blame_folder/", StringComparison.Ordinal)
                 ? string.Join('\n', text.Replace("<", "\n<", StringComparison.Ordinal).Split('\n').Order(StringComparer.Ordinal)) : text);
         }
+        // Полные пути jar для TestKit. Папки Gradle и его дома у движка и у стока свои: заменяются ровно они, остальное сверяется.
+        if (name.EndsWith("/plugin-under-test-metadata.properties", StringComparison.Ordinal))
+        {
+            var text = File.ReadAllText(file.FullName);
+            foreach (var (path, plain) in new[]
+            {
+                (Path.Combine(home, "gradle", "instrumented") + "/", "home/caches/"), (engine + "/", "gradle/"), (Pins.Gradle + "/", "gradle/"),
+                (userHome + "/", "home/"), (stockHome + "/", "home/"),
+            })
+                text = text.Replace(path, plain, StringComparison.Ordinal);
+            return mode + text;
+        }
+        // Spring AOT нумерует бины тестов в порядке, в каком Spring Data нашла репозитории, а он случаен: из пяти чистых сборок стока
+        // PetClinic все пять разные. CGLIB так же нумерует методы. Поэтому сверяется всё, кроме номеров и порядка.
+        if (AotTest.IsMatch(name))
+            return mode + (name.EndsWith(".class", StringComparison.Ordinal) ? string.Join('\n', Texts(File.ReadAllBytes(file.FullName)).Select(NoDigits).Distinct().Order(StringComparer.Ordinal))
+                : string.Join('\n', File.ReadAllLines(file.FullName).Select(NoDigits).Order(StringComparer.Ordinal)));
         using var stream = file.OpenRead();
         return mode + Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    [GeneratedRegex(@"build/(generated/aotTest(Sources|Classes|Resources)|classes/java/aotTest)/")]
+    private static partial Regex AotTest { get; }
+
+    private static string NoDigits(string text) => string.Concat(text.Where(c => !char.IsAsciiDigit(c)));
+
+    /// <summary>Имена и строки класса: записи Utf8 его таблицы констант (JVMS 4.4).</summary>
+    private static List<string> Texts(byte[] bytes)
+    {
+        int Two(int at) => BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(at));
+        List<string> texts = [];
+        for (var (i, at) = (1, 10); i < Two(8); i++)
+        {
+            var tag = bytes[at];
+            if (tag == 1)
+                texts.Add(Encoding.Latin1.GetString(bytes, at + 3, Two(at + 1)));
+            at += tag switch
+            {
+                1 => 3 + Two(at + 1),
+                3 or 4 or 9 or 10 or 11 or 12 or 17 or 18 => 5,
+                5 or 6 => 9,
+                7 or 8 or 16 or 19 or 20 => 3,
+                15 => 4,
+                _ => throw new Refusal($"неизвестная константа класса: {tag}"),
+            };
+            // long и double занимают два номера.
+            if (tag is 5 or 6)
+                i++;
+        }
+        return texts;
     }
 
     /// <summary>Ждёт, пока демон в простое докажет, что запись настройки годится соседям.</summary>

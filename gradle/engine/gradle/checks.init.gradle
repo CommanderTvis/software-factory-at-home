@@ -1,8 +1,9 @@
 // Список проверок сборки для gradle:verify: их итогов не должно быть на полке движка. Правило записано здесь ещё раз и отдельно от движка.
 def list = new File(gradle.gradleUserHomeDir, 'sfah-checks.txt')
-allprojects {
-    tasks.configureEach { task ->
+// lifecycle, а не allprojects: проекты с Isolated Projects иначе не собираются.
+gradle.lifecycle.beforeProject { project ->
+    project.tasks.configureEach { task ->
         if (task instanceof VerificationTask || task instanceof AbstractExecTask || task instanceof JavaExec)
-            synchronized (list) { list << "${task.identityPath}\n" }
+            list << "${task.identityPath}\n"
     }
 }

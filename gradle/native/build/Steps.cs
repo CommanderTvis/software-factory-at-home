@@ -289,6 +289,8 @@ internal static partial class Build
         Directory.CreateDirectory(folder);
         Host.Run("tar", ["-C", folder, "--zstd", "-xf", archive]);
         var native = Path.Combine(folder, Version, "native");
+        // Сначала сам движок: шаг overlay убирает за собой папку неглавной версии, если она до него не существовала.
+        Host.Run("dotnet", ["run", "--file", Host.At("gradle/engine/build.cs"), "--", "all"], [("SFAH_GRADLE_WORK", EngineWork), ("SFAH_GRADLE_VERSION", Version)]);
         var (wanted, own) = (File.ReadAllText(Path.Combine(native, "id")).Split(' ')[0], EngineId(EngineWork));
         if (wanted != own)
             throw new Refusal($"образ собран из jar {wanted}, а здесь {own}: сборка движка не повторяется или исходники другие");
