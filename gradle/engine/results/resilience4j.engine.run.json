@@ -1,41 +1,52 @@
 {
   "sessions": [
     {
-      "date": "2026-12-27T12:01Z",
+      "date": "2026-12-29T11:14Z",
       "command": "mise run gradle:measure -- --project resilience4j --setup engine --runs 2 --repeats 4 --worktrees 8",
       "machine": {
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
         "cores": 4,
         "memory_gb": 15.7,
         "system": "Linux 6.18.44-fc-v5796 X64"
       },
       "code": {
-        "gradle-engine/measure.cs": "29879208ba408a2a59fba408b5133cd567f28584",
-        "gradle-engine/lib": "924c49bf12bf73808e7ad646e4f7d9661f6f97a2",
-        "gradle-engine/pins.json": "96ef66606ea09f24cef70c7bb1d6169d816879b0",
-        "gradle-engine/projects.json": "11b81c4977505d749643a815cc799023bdf48cfe",
-        "gradle-engine/patches": "b0945021b80605daca302e38d9a78c060c049848",
-        "gradle-engine/java": "258184bd28b96ac1736c0c9a11ec22cc2012db15",
-        "gradle-engine/plugins": "dab949c9643b49d848697ed061cf7afb474ecb25",
-        "gradle-engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
-        "gradle-engine/build.cs": "5b7c827f942e2825f907de7b037044072e870635",
-        "src": "9914644629d8530dfc0b92f413802a756f255848",
-        "kotlin/lib/Box.cs": "d75c5cb07ae898e0d426191a2b5006c68cfddc5d",
-        "gradle-engine/gradle": "b4ba198b60e2675750ade9ed4dbb990eb0e26e35"
+        "gradle/engine/measure.cs": "eb1470e6538134499d93e078e0ec346514c10a25",
+        "gradle/engine/lib": "27632a3b366da76000cec8e6d1c9e80928606127",
+        "gradle/engine/pins.json": "9610ada4b661d5d00f5addfc93f9167ad2ea8ac7",
+        "gradle/engine/projects.json": "c40436c56346077d1db6044e603794d015f55a73",
+        "gradle/engine/patches": "13aecbc248c95e643e998bf2c2cba15f7d6d94b0",
+        "gradle/engine/java": "3e6ede1cf7055b33911fd995a31d3b59d9f7b92c",
+        "gradle/engine/plugins": "9ad773646f440ffb8a60419a73d04ea613d8492d",
+        "gradle/engine/workers": "db131b772ab9c98659bf883d8f6a063e796ce9c1",
+        "gradle/engine/compat": "a75aaef8608669f861f1bd03e12a77226f00f3d2",
+        "gradle/engine/init": "4063021c34d523f887cf9b1599ff64ee034cad89",
+        "gradle/engine/build.cs": "b4560c00a699c5d143480acf3c18a1889e218753",
+        "src": "fd3f2e7b6a6bb4e3e709240bc2aaba00121b92ce",
+        "gradle/engine/gradle": "4e45cc06028b1150300b9d7e6fa18a70e026c916"
       },
       "sources": {
         "resilience4j": "https://github.com/resilience4j/resilience4j@2671d78c7b9852f9947199a932b26e050c0c6d65"
+      },
+      "program": {
+        "gradle/engine/lib/Box.cs": "382af6cac2fec740e12d661814cf51dc2493acef",
+        "gradle/engine/lib/Runner.cs": "d6b08b2f19e773d33b34e9956b399337f937adae",
+        "gradle/engine/lib/Trace.cs": "67a4adfc7eacc4010f33ad2565cb4d321cfe7a88",
+        "gradle/engine/lib/Work.cs": "01a8ec41a3832c54cedc1c63b122490c1b6577a9",
+        "gradle/engine/measure.cs": "eb1470e6538134499d93e078e0ec346514c10a25",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
       },
       "gradle": "9.9.4",
       "jdk": "temurin-25.0.5.1+2.0.LTS",
       "tasks": ":resilience4j-circuitbreaker:test --tests *CircuitBreakerConfigTest",
       "runs": "2",
       "repeats": "4",
-      "memory_limit_gb": "14"
+      "memory_limit_gb": "14",
+      "box": "process marks, no cgroup: the limit is checked after the run, not enforced"
     }
   ],
   "files": {
-    "resilience4j.engine.tsv": "0cfd1445b8b9a202ef9c40343fa5165cbc1e59f1cb80d1765b352d2039ed67cf",
-    "resilience4j.engine.split.tsv": "332a1b184bf1f42820e1c222a1c5dbf6014ea12169bcd33d0f8a913e2719478d"
+    "resilience4j.engine.tsv": "26885e834b64ec1fc51584a6b8f558d4c2849e247518ceb1458bb614fe397610",
+    "resilience4j.engine.split.tsv": "4b30aab3a2b9c900a4f1eee83e7dc63568ccecfbc9e09adebe3d4cee981afdac"
   }
 }

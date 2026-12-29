@@ -204,6 +204,42 @@ internal static class Build
         ]);
     }
 
+    /// <summary>Что обязано лежать рядом с образом: лицензии частей, наши патчи к GraalVM и адрес его исходников (раздел README о выпуске).</summary>
+    private static void Licences(string folder)
+    {
+        File.Copy(Path.Combine(Graal, "LICENSE_NATIVEIMAGE.txt"), Path.Combine(folder, "graalvm.txt"));
+        File.Copy(Path.Combine(Home, "LICENSE"), Path.Combine(folder, "gradle-LICENSE.txt"));
+        File.Copy(Path.Combine(Home, "NOTICE"), Path.Combine(folder, "gradle-NOTICE.txt"));
+        Host.Copy(Host.At("gradle/native/patches/graal"), Path.Combine(folder, "graalvm-patches"));
+        // Библиотеки Gradle входят в образ, а их jar с уведомлениями внутри — нет.
+        foreach (var jar in Directory.EnumerateFiles(Path.Combine(Home, "lib"), "*.jar", SearchOption.AllDirectories).Where(f => !Path.GetFileName(f).StartsWith("gradle-", StringComparison.Ordinal)))
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(jar);
+            foreach (var entry in zip.Entries.Where(e => e.Length > 0 && Path.GetFileNameWithoutExtension(e.Name).ToUpperInvariant() is "LICENSE" or "NOTICE" or "COPYING"))
+            {
+                var into = Directory.CreateDirectory(Path.Combine(folder, "libraries", Path.GetFileNameWithoutExtension(jar))).FullName;
+                System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, Path.Combine(into, entry.FullName.Replace('/', '.')), true);
+            }
+        }
+        File.WriteAllText(Path.Combine(folder, "README.txt"), $"""
+            gradle-native is Gradle {Version}, changed, and compiled to native code. It is not an official Gradle.
+
+            Gradle: Apache License 2.0, gradle-LICENSE.txt and gradle-NOTICE.txt. The changed files are in the patches of
+            Software Factory at Home, folder gradle/engine/patches.
+            Libraries of Gradle: the notices from their jars are in the folder libraries.
+            GraalVM: GPL version 2 with the Classpath Exception, graalvm.txt. Source: {Pins.All["graal"]!["url"]} at commit
+            {Pins.All["graal"]!["commit"]}, with the patches of the folder graalvm-patches applied.
+            JDK: GPL version 2 with the Classpath Exception, ../jdk/legal. Build: {Pins.All["labsjdk"]!["url"]}
+
+            """);
+    }
+
+    private static string Sum(string file)
+    {
+        using var stream = File.OpenRead(file);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+    }
+
     /// <summary>Номер jar движка, как в выпуске (gradle:build -- overlay): образ годится только к jar с тем же номером.</summary>
     private static string EngineId(string work)
     {
@@ -234,10 +270,14 @@ internal static class Build
             Host.Run("cp", ["-aL", Path.Combine(Pins.LabsJdk, name), jdk]);
         foreach (var name in new[] { "src.zip", "static", "server" })
             Host.Run("rm", ["-rf", Path.Combine(jdk, "lib", name)]);
-        using (var stream = File.OpenRead(program))
-            File.WriteAllText(Path.Combine(native, "id"), $"{EngineId(EngineWork)} {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream))[..12]}\n");
-        var archive = Path.Combine(folder, $"sfah-gradle-native-{Version}-{Platform}.tar.zst");
+        Licences(Directory.CreateDirectory(Path.Combine(native, "licenses")).FullName);
+        var (jars, image) = (EngineId(EngineWork), Sum(program)[..12]);
+        File.WriteAllText(Path.Combine(native, "id"), $"{jars} {image}\n");
+        // Номер образа в имени: файлы разных сборок могут лежать в одном выпуске.
+        var archive = Path.Combine(folder, $"sfah-gradle-native-{Version}-{image}-{Platform}.tar.zst");
         Host.Run("tar", ["-C", folder, "--use-compress-program=zstd -T0 -12", "--owner=0", "--group=0", "-cf", archive, Version]);
+        // Закладка для выпуска: release.cs кладёт её рядом с jar и дописывает адрес, по ней sfah скачивает образ (src/gradle/fetch.rs).
+        File.WriteAllText(archive + ".pin", $"{jars} {image} {Sum(archive)} {new FileInfo(archive).Length}\n");
         Console.WriteLine($"{archive}: {new FileInfo(archive).Length / 1048576} МБ");
     }
 

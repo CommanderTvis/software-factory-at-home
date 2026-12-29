@@ -22,6 +22,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 [target.'cfg(unix)'.dependencies]
 interprocess = "2"
 libc = "0.2"
+# Распаковка образа Gradle: без программ zstd и tar на машине пользователя.
+ruzstd = { version = "0.8", default-features = false, features = ["std"] }
+tar = { version = "0.4", default-features = false }
 
 # На macOS память спрашивается у ядра напрямую: sysinfo привёл бы в каждый запуск подмены csc системные фреймворки.
 [target.'cfg(not(target_os = "macos"))'.dependencies]

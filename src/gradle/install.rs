@@ -10,7 +10,7 @@ use std::{env, fs, io};
 
 use md5::{Digest, Md5};
 
-use super::{start, variable};
+use super::{fetch, start, variable};
 use crate::paths;
 
 /// Как позвали движок. От этого зависит, какой Gradle взял бы сток.
@@ -308,6 +308,11 @@ fn overlays() -> Option<PathBuf> {
     folder.is_dir().then_some(folder)
 }
 
+/// Папка с нашими jar для этой версии.
+pub fn overlay(version: &str) -> Option<PathBuf> {
+    overlays().map(|folder| folder.join(version))
+}
+
 /// Версии, для которых есть наши jar.
 pub fn covered() -> BTreeSet<String> {
     overlays()
@@ -323,15 +328,20 @@ pub fn covered() -> BTreeSet<String> {
 /// Установка движка для этого Gradle. None: такую версию мы не ведём или сам Gradle не тот, что мы ждали.
 pub fn engine(
     stock: &mut Stock,
+    offline: bool,
     find_again: impl Fn() -> Option<Stock>,
 ) -> io::Result<Option<PathBuf>> {
-    let Some(overlay) = overlays().map(|folder| folder.join(&stock.version)) else {
+    let Some(overlay) = overlay(&stock.version) else {
         return Ok(None);
     };
     let Ok(id) = fs::read_to_string(overlay.join("id")) else {
         return Ok(None);
     };
-    let native = native(&overlay, &id);
+    // Образ лежит рядом с jar, если его так собрали, или скачан отдельно.
+    let native = native(&overlay.join("native"), &id).or_else(|| {
+        let folder = fetch::ready(&overlay, &stock.version, offline)?;
+        native(&folder, &id)
+    });
     // Работающий демон держит свою папку, поэтому у другой сборки наших jar и у другого образа папка другая.
     let name = match &native {
         Some((_, image)) => format!("{}-{}-{image}", stock.version, id.trim()),
@@ -399,12 +409,11 @@ pub fn engine(
     Ok(Some(target))
 }
 
-/// Папка с образом рядом с нашими jar и его собственный номер. В образ вкомпилированы классы jar, поэтому он годится только к тем, из которых собран.
-fn native(overlay: &Path, id: &str) -> Option<(PathBuf, String)> {
-    let folder = overlay.join("native");
+/// Папка с образом и его собственный номер. В образ вкомпилированы классы jar, поэтому он годится только к тем, из которых собран.
+fn native(folder: &Path, id: &str) -> Option<(PathBuf, String)> {
     let text = fs::read_to_string(folder.join("id")).ok()?;
     let (jars, image) = text.trim().split_once(' ')?;
-    (jars == id.trim()).then(|| (folder, image.to_string()))
+    (jars == id.trim()).then(|| (folder.to_path_buf(), image.to_string()))
 }
 
 /// Наши jar собраны против стоковых: строка на каждый jar установки, размер и путь.
@@ -459,9 +468,9 @@ mod tests {
     #[test]
     fn an_image_of_other_jars_is_not_used() {
         let folder = env::temp_dir().join(format!("sfah-native-{}", std::process::id()));
-        fs::create_dir_all(folder.join("native")).unwrap();
+        fs::create_dir_all(&folder).unwrap();
         assert!(native(&folder, "abc\n").is_none());
-        fs::write(folder.join("native/id"), "abc 123\n").unwrap();
+        fs::write(folder.join("id"), "abc 123\n").unwrap();
         assert_eq!(native(&folder, "abc\n").unwrap().1, "123");
         assert!(native(&folder, "abd").is_none());
         fs::remove_dir_all(folder).unwrap();

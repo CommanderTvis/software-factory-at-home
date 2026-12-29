@@ -549,6 +549,10 @@ internal sealed class Harness(string root, string engine, string jdk)
         void Url(string file) => File.WriteAllLines(properties, untouched.Split('\n').Select(l => l.StartsWith("distributionUrl=", StringComparison.Ordinal) ? $"distributionUrl=file\\:{file}" : l));
         Url(archive);
 
+        // Программы системы без её Gradle: на машинах GitHub он лежит в /usr/bin, и по правилам PATH выбирался бы он.
+        var system = Directory.CreateDirectory(Path.Combine(folder, "system")).FullName;
+        foreach (var program in new[] { "/usr/bin", "/bin" }.SelectMany(Directory.EnumerateFileSystemEntries).DistinctBy(Path.GetFileName).Where(f => Path.GetFileName(f) != "gradle"))
+            File.CreateSymbolicLink(Path.Combine(system, Path.GetFileName(program)), program);
         var sfahHome = Path.Combine(root, "sfah-dropin");
         var userHome = Path.Combine(folder, "user-home");
         RunResult RunIn(string cwd, string program, string[] arguments, params (string, string)[] extra)
@@ -556,7 +560,7 @@ internal sealed class Harness(string root, string engine, string jdk)
             var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
             foreach (var name in start.Environment.Keys.Where(k => k.StartsWith("SFAH_", StringComparison.Ordinal) || k is "JAVA_HOME" or "JAVA_OPTS" or "GRADLE_OPTS").ToArray())
                 start.Environment.Remove(name);
-            start.Environment["PATH"] = $"{bin}:{Path.Combine(jdk, "bin")}:/usr/bin:/bin";
+            start.Environment["PATH"] = $"{bin}:{Path.Combine(jdk, "bin")}:{system}";
             start.Environment["GRADLE_USER_HOME"] = userHome;
             start.Environment["SFAH_HOME"] = sfahHome;
             foreach (var (name, value) in extra)
@@ -604,7 +608,7 @@ internal sealed class Harness(string root, string engine, string jdk)
             File.WriteAllText(Path.Combine(real, "bin", "gradle"), "#!/bin/sh\necho REAL_GRADLE \"$@\"\n");
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(Path.Combine(real, "bin", "gradle"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            var path = ("PATH", $"{bin}:{Path.Combine(real, "bin")}:{Path.Combine(jdk, "bin")}:/usr/bin:/bin");
+            var path = ("PATH", $"{bin}:{Path.Combine(real, "bin")}:{Path.Combine(jdk, "bin")}:{system}");
             var chosen = RunIn(proj, Path.Combine(bin, "gradle"), ["ping", "a b"], path);
             Require(chosen.Code == 0 && chosen.Output.Contains("REAL_GRADLE ping a b", StringComparison.Ordinal) && chosen.Output.Contains("Gradle 1.2.3", StringComparison.Ordinal), $"another gradle in PATH:\n{chosen.Output}");
 

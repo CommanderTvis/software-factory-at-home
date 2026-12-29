@@ -104,6 +104,47 @@ In 24 steps files were missing that stock Gradle's own cache does not return eit
 
 14 bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found 14 of them.
 
+The subjects of [`verify.json`](../gradle/engine/verify.json). Gradle is the version the subject is compared with, JDK the one Gradle runs on.
+
+| Subject | Gradle | JDK | Runs tests | Known obstacle or limit |
+|---|---|---|---|---|
+| traps | 9.9.4 | 25 | yes |  |
+| sample | 9.9.4 | 25 | no | The sample has no tests |
+| java | 9.9.4 | 25 | yes |  |
+| service | 9.9.4 | 25 | no | No test task tried: the test sources are one large module |
+| detekt | 9.9.4 | 25 | yes | Settings name a remote build cache |
+| shadow | 9.9.4 | 25 | yes |  |
+| ktlint | 9.9.4 | 27 | yes | Gradle runs on JDK 27 |
+| turbine | 9.9.4 | 25 | yes |  |
+| nullaway | 9.9.4 | 25 | no | No test task tried |
+| rxjava | 9.9.4 | 25 | no | No test task tried: the test sources are large. Needs a JDK 26 toolchain |
+| mockito | 9.9.4 | 25 | no | A filtered test task could be added, not tried |
+| micrometer | 9.9.4 | 25 | yes |  |
+| versions | 9.9.4 | 25 | yes |  |
+| sshj | 9.9.4 | 25 | yes |  |
+| archunit | 9.9.4 | 25 | no | A filtered test task could be added, not tried |
+| graphql-java | 9.9.4 | 25 | no | No test task tried: the test sources are large |
+| dataloader | 9.9.4 | 25 | yes |  |
+| pipelineunit | 9.9.4 | 25 | yes |  |
+| dgs | 9.9.4 | 25 | yes |  |
+| resilience4j | 9.9.4 | 25 | yes |  |
+| exposed | 8.14.4 | 21 | no | No test task tried: most tests are in modules for database servers |
+| testcontainers | 8.14.3 | 21 | no | No test task tried: most tests need Docker. Settings name a remote build cache |
+| grpc | 8.14.6 | 21 | yes |  |
+| jelu | 8.14.5 | 21 | no | A filtered test task could be added, not tried |
+| smbj | 8.13 | 21 | yes |  |
+| maestro | 8.13 | 21 | yes | Module maestro-android applies the Android plugin, so the build may need an Android SDK; not checked |
+| nebula-9.7 | 9.7.0 | 17 | yes |  |
+| profiler-9.7 | 9.7.1 | 17 | no | The build scripts download IntelliJ IDEA: a 1.5 GB archive and 1.4 GB more in each Gradle home, three of them in one comparison. May not fit 14 GB of disk |
+| zuul-9.6 | 9.6.1 | 21 | yes |  |
+| turbine-9.3 | 9.3.1 | 25 | yes |  |
+| graphql-java-9.3 | 9.3.1 | 21 | no | No test task tried: the test sources are large |
+| turbine-9.2 | 9.2.1 | 25 | yes |  |
+| turbine-9.1 | 9.1.0 | 25 | yes |  |
+| shadow-9.1 | 9.1.0 | 21 | no | A filtered test task could be added, not tried |
+| turbine-9.0 | 9.0.0 | 21 | yes |  |
+| roaringbitmap-9.0 | 9.0.0 | 21 | no | A filtered test task could be added, not tried |
+
 ## What is still left to stock Gradle
 
 - Configuring: 201 of 320 steps after the first one ran the build scripts, because one of them had changed, because the project does not support the configuration cache, or because the proof had failed or was not finished. A proof fails, for example, when a script writes a time, a random number or the name of its folder into the configuration.

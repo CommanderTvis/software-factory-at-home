@@ -38,10 +38,12 @@ impl Launch {
                 "run it inside a Gradle project",
             ));
         };
-        Ok(match install::engine(&mut stock, find)? {
-            Some(home) => Resolved::Engine(Self::open(home)?),
-            None => Resolved::Stock(stock),
-        })
+        Ok(
+            match install::engine(&mut stock, super::fetch::is_offline(arguments), find)? {
+                Some(home) => Resolved::Engine(Self::open(home)?),
+                None => Resolved::Stock(stock),
+            },
+        )
     }
 
     fn open(home: PathBuf) -> io::Result<Self> {

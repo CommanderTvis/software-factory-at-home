@@ -1,145 +1,144 @@
 project	setup	case	round	step	part	class	seconds
-java	engine	edit	1	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.649
-java	engine	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.838
-java	engine	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.626
-java	engine	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.544
-java	engine	edit	1	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.524
-java	engine	edit	1	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.307
-java	engine	edit	1	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.188
-java	engine	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.092
-java	engine	edit	1	1	configuration		0.065
-java	engine	edit	1	1	client and connection		0.056
-java	engine	edit	1	1	end of the build		0.017
-java	engine	edit	1	1	between tasks		0.008
+java	engine	edit	1	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.500
+java	engine	edit	1	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.886
+java	engine	edit	1	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.724
+java	engine	edit	1	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.571
+java	engine	edit	1	1	search for tests	org.gradle.api.tasks.testing.Test	0.495
+java	engine	edit	1	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.321
+java	engine	edit	1	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.162
+java	engine	edit	1	1	configuration		0.095
+java	engine	edit	1	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.067
+java	engine	edit	1	1	client and connection		0.042
+java	engine	edit	1	1	end of the build		0.019
+java	engine	edit	1	1	between tasks		0.010
 java	engine	edit	1	1	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
 java	engine	edit	1	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
-java	engine	edit	1	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
+java	engine	edit	1	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
 java	engine	edit	1	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
 java	engine	edit	1	1	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	1	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.423
-java	engine	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.834
-java	engine	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	0.636
-java	engine	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.591
-java	engine	edit	1	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.524
-java	engine	edit	1	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.283
-java	engine	edit	1	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.180
-java	engine	edit	1	2	configuration		0.085
-java	engine	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.070
-java	engine	edit	1	2	client and connection		0.064
-java	engine	edit	1	2	end of the build		0.013
-java	engine	edit	1	2	between tasks		0.007
+java	engine	edit	1	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.510
+java	engine	edit	1	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.875
+java	engine	edit	1	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.740
+java	engine	edit	1	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.652
+java	engine	edit	1	2	search for tests	org.gradle.api.tasks.testing.Test	0.481
+java	engine	edit	1	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.330
+java	engine	edit	1	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.242
+java	engine	edit	1	2	configuration		0.098
+java	engine	edit	1	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.063
+java	engine	edit	1	2	client and connection		0.054
+java	engine	edit	1	2	end of the build		0.017
+java	engine	edit	1	2	between tasks		0.011
 java	engine	edit	1	2	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
-java	engine	edit	1	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
-java	engine	edit	1	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	engine	edit	1	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+java	engine	edit	1	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.002
 java	engine	edit	1	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	1	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
 java	engine	edit	1	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	1	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.916
-java	engine	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.827
-java	engine	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.556
-java	engine	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	0.518
-java	engine	edit	1	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.502
-java	engine	edit	1	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.290
-java	engine	edit	1	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.150
-java	engine	edit	1	3	configuration		0.094
-java	engine	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.074
-java	engine	edit	1	3	client and connection		0.054
-java	engine	edit	1	3	end of the build		0.015
+java	engine	edit	1	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	1	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.375
+java	engine	edit	1	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.862
+java	engine	edit	1	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.742
+java	engine	edit	1	3	search for tests	org.gradle.api.tasks.testing.Test	0.473
+java	engine	edit	1	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.345
+java	engine	edit	1	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.248
+java	engine	edit	1	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.157
+java	engine	edit	1	3	configuration		0.072
+java	engine	edit	1	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.066
+java	engine	edit	1	3	client and connection		0.065
+java	engine	edit	1	3	end of the build		0.013
 java	engine	edit	1	3	between tasks		0.006
 java	engine	edit	1	3	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
 java	engine	edit	1	3	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
-java	engine	edit	1	3	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.002
 java	engine	edit	1	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	engine	edit	1	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
+java	engine	edit	1	3	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
 java	engine	edit	1	3	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	1	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	1	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.916
-java	engine	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.754
-java	engine	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.627
-java	engine	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.562
-java	engine	edit	1	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.548
-java	engine	edit	1	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.299
-java	engine	edit	1	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.147
-java	engine	edit	1	4	configuration		0.084
-java	engine	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.062
-java	engine	edit	1	4	client and connection		0.047
-java	engine	edit	1	4	end of the build		0.015
-java	engine	edit	1	4	between tasks		0.010
-java	engine	edit	1	4	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
-java	engine	edit	1	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
+java	engine	edit	1	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.491
+java	engine	edit	1	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.846
+java	engine	edit	1	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.673
+java	engine	edit	1	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.635
+java	engine	edit	1	4	search for tests	org.gradle.api.tasks.testing.Test	0.495
+java	engine	edit	1	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.357
+java	engine	edit	1	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.191
+java	engine	edit	1	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.129
+java	engine	edit	1	4	configuration		0.100
+java	engine	edit	1	4	client and connection		0.059
+java	engine	edit	1	4	end of the build		0.017
+java	engine	edit	1	4	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.005
+java	engine	edit	1	4	between tasks		0.005
+java	engine	edit	1	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
 java	engine	edit	1	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
-java	engine	edit	1	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
 java	engine	edit	1	4	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
 java	engine	edit	1	4	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.751
-java	engine	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.824
-java	engine	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.636
-java	engine	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	0.587
-java	engine	edit	2	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.558
-java	engine	edit	2	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.329
-java	engine	edit	2	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.127
-java	engine	edit	2	1	client and connection		0.067
-java	engine	edit	2	1	configuration		0.066
-java	engine	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.064
-java	engine	edit	2	1	end of the build		0.049
-java	engine	edit	2	1	between tasks		0.010
-java	engine	edit	2	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.009
-java	engine	edit	2	1	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.008
-java	engine	edit	2	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.004
-java	engine	edit	2	1	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	engine	edit	2	1	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.733
+java	engine	edit	2	1	the tests themselves	org.gradle.api.tasks.testing.Test	0.849
+java	engine	edit	2	1	start of the test JVM	org.gradle.api.tasks.testing.Test	0.716
+java	engine	edit	2	1	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.665
+java	engine	edit	2	1	search for tests	org.gradle.api.tasks.testing.Test	0.499
+java	engine	edit	2	1	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.402
+java	engine	edit	2	1	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.175
+java	engine	edit	2	1	configuration		0.084
+java	engine	edit	2	1	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.059
+java	engine	edit	2	1	client and connection		0.055
+java	engine	edit	2	1	end of the build		0.017
+java	engine	edit	2	1	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.007
+java	engine	edit	2	1	between tasks		0.005
+java	engine	edit	2	1	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
 java	engine	edit	2	1	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	2	1	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
+java	engine	edit	2	1	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
 java	engine	edit	2	1	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	6.933
-java	engine	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.851
-java	engine	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.653
-java	engine	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	0.649
-java	engine	edit	2	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.546
-java	engine	edit	2	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.370
-java	engine	edit	2	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.152
-java	engine	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.115
-java	engine	edit	2	2	configuration		0.072
-java	engine	edit	2	2	client and connection		0.051
-java	engine	edit	2	2	end of the build		0.015
+java	engine	edit	2	2	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.505
+java	engine	edit	2	2	the tests themselves	org.gradle.api.tasks.testing.Test	0.873
+java	engine	edit	2	2	start of the test JVM	org.gradle.api.tasks.testing.Test	0.681
+java	engine	edit	2	2	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.620
+java	engine	edit	2	2	search for tests	org.gradle.api.tasks.testing.Test	0.479
+java	engine	edit	2	2	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.359
+java	engine	edit	2	2	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.254
+java	engine	edit	2	2	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.097
+java	engine	edit	2	2	configuration		0.096
+java	engine	edit	2	2	client and connection		0.049
+java	engine	edit	2	2	end of the build		0.019
+java	engine	edit	2	2	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.005
 java	engine	edit	2	2	between tasks		0.005
-java	engine	edit	2	2	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
-java	engine	edit	2	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
-java	engine	edit	2	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
-java	engine	edit	2	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	2	:aotTestClasses	org.gradle.api.DefaultTask	0.001
+java	engine	edit	2	2	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
+java	engine	edit	2	2	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.002
+java	engine	edit	2	2	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
 java	engine	edit	2	2	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.306
-java	engine	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.987
-java	engine	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.640
-java	engine	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	0.621
-java	engine	edit	2	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.599
-java	engine	edit	2	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.400
-java	engine	edit	2	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.218
-java	engine	edit	2	3	configuration		0.122
-java	engine	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.079
-java	engine	edit	2	3	client and connection		0.047
-java	engine	edit	2	3	end of the build		0.015
+java	engine	edit	2	2	:testClasses	org.gradle.api.DefaultTask	0.001
+java	engine	edit	2	2	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	2	3	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.534
+java	engine	edit	2	3	the tests themselves	org.gradle.api.tasks.testing.Test	0.885
+java	engine	edit	2	3	start of the test JVM	org.gradle.api.tasks.testing.Test	0.703
+java	engine	edit	2	3	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.669
+java	engine	edit	2	3	search for tests	org.gradle.api.tasks.testing.Test	0.511
+java	engine	edit	2	3	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.356
+java	engine	edit	2	3	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.159
+java	engine	edit	2	3	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.064
+java	engine	edit	2	3	configuration		0.063
+java	engine	edit	2	3	client and connection		0.027
+java	engine	edit	2	3	end of the build		0.020
 java	engine	edit	2	3	between tasks		0.007
 java	engine	edit	2	3	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
 java	engine	edit	2	3	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.004
 java	engine	edit	2	3	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
-java	engine	edit	2	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	2	3	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.002
 java	engine	edit	2	3	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
-java	engine	edit	2	3	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
-java	engine	edit	2	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	8.061
-java	engine	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.779
-java	engine	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.628
-java	engine	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	0.550
-java	engine	edit	2	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.472
-java	engine	edit	2	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.374
-java	engine	edit	2	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.151
-java	engine	edit	2	4	configuration		0.091
-java	engine	edit	2	4	client and connection		0.072
-java	engine	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.064
-java	engine	edit	2	4	end of the build		0.013
-java	engine	edit	2	4	between tasks		0.009
+java	engine	edit	2	3	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	2	4	:processTestAot	org.springframework.boot.gradle.tasks.aot.ProcessTestAot	7.628
+java	engine	edit	2	4	the tests themselves	org.gradle.api.tasks.testing.Test	0.962
+java	engine	edit	2	4	start of the test JVM	org.gradle.api.tasks.testing.Test	0.712
+java	engine	edit	2	4	:compileAotTestJava	org.gradle.api.tasks.compile.JavaCompile	0.585
+java	engine	edit	2	4	search for tests	org.gradle.api.tasks.testing.Test	0.465
+java	engine	edit	2	4	:jacocoTestReport	org.gradle.testing.jacoco.tasks.JacocoReport	0.424
+java	engine	edit	2	4	:compileJava	org.gradle.api.tasks.compile.JavaCompile	0.148
+java	engine	edit	2	4	end of the test JVM and reports	org.gradle.api.tasks.testing.Test	0.084
+java	engine	edit	2	4	configuration		0.072
+java	engine	edit	2	4	client and connection		0.039
+java	engine	edit	2	4	end of the build		0.018
+java	engine	edit	2	4	between tasks		0.008
+java	engine	edit	2	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.005
 java	engine	edit	2	4	:cyclonedxDirectBom	org.cyclonedx.gradle.CyclonedxDirectTask	0.004
 java	engine	edit	2	4	:compileTestJava	org.gradle.api.tasks.compile.JavaCompile	0.003
-java	engine	edit	2	4	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.003
-java	engine	edit	2	4	:cyclonedxBom	org.cyclonedx.gradle.CyclonedxAggregateTask	0.001
-java	engine	edit	2	4	:processResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
+java	engine	edit	2	4	:testClasses	org.gradle.api.DefaultTask	0.001
+java	engine	edit	2	4	:processAotTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001
 java	engine	edit	2	4	:processTestResources	org.gradle.language.jvm.tasks.ProcessResources	0.001

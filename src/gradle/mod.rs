@@ -1,6 +1,7 @@
 //! `sfah gradle`: клиент Gradle без JVM. Команду исполняет демон из установки Gradle с патчами (`gradle/engine/`),
 //! один на все worktree: сборки идут в нём по очереди. Чего он не умеет, делает обычный клиент той же установки.
 
+mod fetch;
 mod install;
 mod start;
 mod wire;
@@ -16,6 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 
 use crate::paths;
+pub use fetch::run as fetch_native;
 use install::Called;
 pub use install::covered;
 use start::{Launch, Resolved, Starter};

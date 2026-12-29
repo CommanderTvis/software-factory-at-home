@@ -13,7 +13,7 @@ They need Linux x64, 16 GB of memory and about 60 GB of disk (cgroup v1/v2 is us
 | `mise run gradle:native:build` | Builds GraalVM from the pinned fork with our patches, then the engine, then the executable. The steps `graal`, `install` and `image` also run one by one; `SFAH_GRADLE_VERSION` chooses the Gradle version of the last two |
 | `mise run gradle:native:build -- image --quick --symbols` | A faster build with less optimised code, and names of functions for perf, gdb and heap dumps |
 | `mise run gradle:native:build -- classes` | Records `classes.txt` again: the classes that ordinary builds load on a JVM |
-| `mise run gradle:native:build -- pack` | Makes the archive for a release: the folder `native`, which belongs next to the jars of the engine in `libexec/sfah/gradle/<version>`. `sfah` uses it only with the jars it was built from. `unpack <archive>` makes an installation of it for the tests |
+| `mise run gradle:native:build -- pack` | Makes the archive for a release, with its licences, and a `.pin` beside it. `mise run release -- --images <folder> --images-url <address>` puts both into a release. `sfah` uses an image only with the jars it was built from. `unpack <archive>` makes an installation of it for the tests |
 | `mise run gradle:native:build -- programs` | Builds an executable for every Java program that earlier builds started, above all the Kotlin compiler |
 | `SFAH_GRADLE_ENGINE=<installation> mise run gradle:test`, `gradle:verify` | The tests of the engine and the comparison with stock, on the executable |
 | `mise run gradle:native:options` | Verifies startup options (`-Xmx`/`-Xms`/`-Xmn`/`-Xss`, `-D`, `-XX`, fallback to JVM, GC monitor) |
@@ -57,7 +57,18 @@ Built and tested: 9.9.4 and 9.1.0. The patches of 9.2 to 9.8 contain the same ch
 | Compiler daemons | the executable | Replaced by native programs with the same contents, see above |
 | Kotlin compiled in Gradle's own process (`kotlin.compiler.execution.strategy=in-process`) | the engine | There the compiler would be interpreted, so the executable sends such tasks to the Kotlin daemon, a program of its own; the compiler and its options stay the same. If the daemon does not start, the task compiles where the project asked |
 
+## How it reaches a user
+
+The image is a file of its own beside the release, about 300 MB, and not part of the program's archive. The Linux x64 archive has only a pin for each version, `libexec/sfah/gradle/<version>/native.pin`: address, size and SHA-256. The first build with such a Gradle version runs on the JVM and starts the download in the background. When the checksum is right, the image is unpacked into `~/.sfah/gradle-native`, and the next build uses it. An older image of the same version is deleted then.
+
+Without a network, with a wrong checksum or without `curl`, builds stay on the JVM; after a failure `sfah` tries again an hour later, and `~/.sfah/gradle-native/log` says what happened. `--offline` starts no download. `SFAH_GRADLE_NATIVE=off` switches the image off. `sfah uninstall` removes it.
+
+The nightly release builds the images first. If one cannot be built, or was built from other jars than the release has, the release appears without it.
+
 ## What a release has to include
+
+`pack` puts the licences, the patches of GraalVM and the notices of Gradle's libraries into the folder `licenses` of the archive.
+
 
 - GraalVM is licensed under GPL version 2 with the Classpath Exception. The exception allows an executable under other terms, but the GraalVM code in it stays under the GPL: publish the source of the fork at the pinned commit, `patches/graal` and the build instructions, or a written offer for them, with the licence text and the exception.
 - The JDK classes inside come from the Labs JDK build of OpenJDK, under the same licence, with its own third-party notices (`legal/` of the JDK).

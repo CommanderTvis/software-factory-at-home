@@ -226,7 +226,7 @@ The worker refuses what it cannot check exactly as Gradle would: Java next to Ko
 
 `sfah gradle` answers like the project's own `./gradlew`. The client is the `sfah` binary itself, without a JVM. It reads the wrapper properties next to the project, finds the engine for that Gradle version, and talks over a Unix socket to a Gradle daemon that serves every worktree of the user.
 
-The engine is assembled under `~/.sfah/gradle-dists` on first use. The files come as hard links from the distribution that the wrapper itself has downloaded; three jars of ours stand in front of the class path. Their sizes and the version are compared before use. A version without a patch, a wrapper with its own distribution address or a request the client does not understand goes to stock Gradle.
+The engine is assembled under `~/.sfah/gradle-dists` on first use. The files come as hard links from the distribution that the wrapper itself has downloaded; three jars of ours stand in front of the class path. Their sizes and the version are compared before use. A version without a patch, a wrapper with its own distribution address or a request the client does not understand goes to stock Gradle. On Linux x64 the same engine also exists as one native executable. It is a separate download of about 300 MB, which the first build starts in the background ([how](../gradle/native/README.md#how-it-reaches-a-user)).
 
 Four kinds of work are not repeated:
 

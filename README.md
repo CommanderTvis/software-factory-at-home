@@ -81,7 +81,7 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 - Other versions of the .NET SDK. They build with the standard compiler as before, and the agent goes back to `dotnet build`.
 - A change of a declaration reruns every analyzer of the project. After an edit inside a method unchanged files are reused, except by the analyzers that sum up all method bodies.
 - A change that affects the whole solution, such as a file that every project imports, makes the next check slow: about 50 seconds on a solution of 224 projects.
-- Gradle builds go through a faster build of the project's own Gradle version, with your build scripts and plugins unchanged. It covers the versions in [versions.json](gradle/engine/patches/gradle/versions.json); a project on another version runs its own Gradle at the usual speed. Android projects have not been tested, because the Android SDK asks for a licence.
+- Gradle builds go through a faster build of the project's own Gradle version, with your build scripts and plugins unchanged. It covers the versions in [versions.json](gradle/engine/patches/gradle/versions.json); a project on another version runs its own Gradle at the usual speed. On Linux x64 the first build downloads a native executable of that Gradle, about 300 MB, in the background; `SFAH_GRADLE_NATIVE=off` prevents it. Android projects have not been tested, because the Android SDK asks for a licence.
 - The type check of Kotlin without Gradle covers only modules that hold nothing but Kotlin/JVM. Modules with Java, KSP, kapt, Android or Multiplatform go through Gradle.
 - Rust is being studied.
 

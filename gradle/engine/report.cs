@@ -282,7 +282,23 @@ internal static class Notes
         return "## Is the result the same?\n\n" +
             $"`mise run gradle:verify` makes random edits in three worktrees that take work from each other and compares each step with a clean stock build of the same files under the same path: exit code, task outcomes, messages, test results and every output file. {projects.Length} projects, {open} of them other open projects with their own plugins, {rows.Length} steps, {rows.Sum(r => (long)r.Number("files")):N0} file comparisons, {(wrong == 0 ? "no difference" : $"{wrong} steps with a difference")}. {rows.Sum(r => (long)r.Number("unstable")):N0} files could not be compared byte for byte, because stock Gradle does not repeat them itself. Lines of test reports are compared without their order, because tests that run at the same time are written in any order.\n\n" +
             $"In {rows.Count(r => r.GetValueOrDefault("lost_by_cache", "0") != "0")} steps files were missing that stock Gradle's own cache does not return either. In {rows.Count(r => r.GetValueOrDefault("incremental", "0") != "0")} steps class files differed from a clean build but were byte for byte what stock Gradle's incremental compiler writes after the same edit.\n\n" +
-            (bugs.Count == 0 ? "" : $"{bugs.Count} bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found {bugs.Count(b => b["difference"] != "NOT FOUND")} of them.\n\n");
+            (bugs.Count == 0 ? "" : $"{bugs.Count} bugs were planted into the engine one at a time, among them stale outputs, a wrong path and success where stock fails. The comparison found {bugs.Count(b => b["difference"] != "NOT FOUND")} of them.\n\n") +
+            Coverage();
+    }
+
+    /// <summary>Что сверяется и что проекту нужно: по verify.json, чтобы таблица не расходилась с ним.</summary>
+    private static string Coverage()
+    {
+        var rows = JsonNode.Parse(File.ReadAllText(Host.At("gradle/engine/verify.json")))!.AsObject().Select(p =>
+        {
+            var subject = p.Value!.AsObject();
+            var gradle = (string?)subject["gradle"] ?? Pins.Primary;
+            var jdk = (string?)subject["jdk"] ?? (string?)Pins.Versions[gradle]?["jdk"] ?? "25";
+            var tests = subject["tasks"]!.AsArray().Any(t => Regex.IsMatch((string)t!, "(^|:)(test|jvmTest)$"));
+            return $"| {p.Key} | {gradle}{(Pins.Versions.ContainsKey(gradle) ? "" : " (not covered)")} | {jdk} | {(tests ? "yes" : "no")} | {(string?)subject["note"] ?? ""} |";
+        });
+        return "The subjects of [`verify.json`](../gradle/engine/verify.json). Gradle is the version the subject is compared with, JDK the one Gradle runs on.\n\n" +
+            "| Subject | Gradle | JDK | Runs tests | Known obstacle or limit |\n|---|---|---|---|---|\n" + string.Join('\n', rows) + "\n\n";
     }
 
     public static string Left(Measured[] all)

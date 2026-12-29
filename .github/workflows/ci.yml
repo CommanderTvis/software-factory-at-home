@@ -12,6 +12,10 @@ on:
         description: Что поставить в имена архивов вместо версии
         type: string
         default: ''
+      native-url:
+        description: Адрес, по которому будут лежать образы Gradle из gradle-native.yml этого же запуска; пусто — выпуск без них
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -252,9 +256,13 @@ jobs:
           merge-multiple: true
           path: native
       # Гарантии ещё не подтверждены (perf/README.md), а без этого ключа release отказывается собирать.
-      - run: mise run release -- --unguaranteed --native native ${LABEL:+--label "$LABEL"}
+      - if: inputs.native-url != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: gradle-native-*, path: images }
+      - run: mise run release -- --unguaranteed --native native ${LABEL:+--label "$LABEL"} ${NATIVE:+--images images --images-url "$NATIVE"}
         env:
           LABEL: ${{ inputs.label }}
+          NATIVE: ${{ inputs.native-url }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release

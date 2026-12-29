@@ -6,12 +6,18 @@ on:
     branches: [main, master]
     paths: ['gradle/native/**', 'gradle/engine/**', '.github/workflows/gradle-native.yml']
   workflow_dispatch:
+  # Ночной выпуск берёт отсюда образы. Проверки уже прошли при отправке кода.
+  workflow_call:
+    inputs:
+      only-images:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: gradle-native-${{ github.ref }}
+  group: gradle-native-${{ github.workflow }}-${{ github.ref }}
   # Сборка GraalVM идёт часы, новый коммит её не прерывает.
   cancel-in-progress: false
 
@@ -61,14 +67,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gradle-native-${{ matrix.version }}
-          path: ~/.cache/sfah-native-gradle/pack/*.tar.zst
+          path: ~/.cache/sfah-native-gradle/pack/*.tar.zst*
           compression-level: 0
           retention-days: 7
 
   # Образ одной версии мог не собраться, остальные всё равно проверяются.
   test:
     needs: image
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.only-images }}
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +101,7 @@ jobs:
   # Только проекты на Java 25. Каждый запуск JVM вместо образа — ошибка сверки.
   verify:
     needs: image
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.only-images }}
     strategy:
       fail-fast: false
       matrix:

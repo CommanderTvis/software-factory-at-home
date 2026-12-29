@@ -150,6 +150,8 @@ safe, and do not stop the daemon between builds.
 
 - "this project uses Gradle X, the engine has ...": this version is not covered, and
   the project's own Gradle runs. That is a correct build at the usual speed.
+- "downloading native Gradle ... in the background": once per Gradle version on Linux x64,
+  about 300 MB. The build does not wait for it.
 - If a result looks wrong, repeat it with `SFAH_GRADLE=off ./gradlew` and tell the
   user when the two differ.
 

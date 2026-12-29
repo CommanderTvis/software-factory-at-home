@@ -164,6 +164,9 @@ enum Commands {
     },
     #[command(hide = true)]
     Daemon,
+    /// Скачать образ Gradle этой версии (вызывается из sfah gradle в фоне)
+    #[command(hide = true)]
+    GradleNative { version: String },
     /// Процесс, который собирает и запускает тесты (его запускает sfah test)
     #[command(hide = true)]
     TestJob { directory: PathBuf },
@@ -349,6 +352,12 @@ fn main() -> ExitCode {
             "sfah gradle works on macOS and Linux only",
             "gradle",
         )),
+        #[cfg(unix)]
+        Commands::GradleNative { version } => {
+            gradle::fetch_native(&version).map(|()| ExitCode::SUCCESS)
+        }
+        #[cfg(not(unix))]
+        Commands::GradleNative { .. } => Ok(ExitCode::FAILURE),
         Commands::Maven { action } => maven(action),
         Commands::Front { remove } => publish::switch(remove),
         Commands::Keep { from, to, command } => publish::keep(&from, &to, &command),

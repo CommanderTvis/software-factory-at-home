@@ -20,14 +20,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Образы лежат в датированном релизе: он остаётся навсегда, и закладка в давно поставленной программе не устаревает.
+  day:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      day: ${{ steps.day.outputs.day }}
+    steps:
+      - id: day
+        env:
+          DAY: ${{ inputs.day }}
+        run: echo "day=${DAY:-$(date -u +%F)}" >> "$GITHUB_OUTPUT"
+
+  images:
+    uses: ./.github/workflows/gradle-native.yml
+    with:
+      only-images: true
+
   build:
+    needs: [day, images]
+    # Без образов выпуск тоже годится: Gradle тогда работает на JVM.
+    if: ${{ !cancelled() && needs.day.result == 'success' }}
     uses: ./.github/workflows/ci.yml
     with:
       label: nightly
+      native-url: ${{ needs.images.result == 'success' && format('{0}/{1}/releases/download/nightly-{2}', github.server_url, github.repository, needs.day.outputs.day) || '' }}
 
   publish:
-    needs: build
-    if: github.ref_name == github.event.repository.default_branch
+    needs: [day, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref_name == github.event.repository.default_branch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -42,13 +63,13 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          DAY: ${{ inputs.day }}
+          DAY: ${{ needs.day.outputs.day }}
         run: |
           set -euo pipefail
           cd release
           sha256sum --check SHA256SUMS
           cp install.sh "$RUNNER_TEMP/install.sh"
-          day=${DAY:-$(date -u +%F)}
+          day=$DAY
           publish() {
             local tag=$1 base="https://github.com/$GH_REPO/releases/download/$1"
             # Установщик ставит ту сборку, рядом с которой лежит.
@@ -63,6 +84,11 @@ jobs:
 
           Add the skill, and your agent installs the rest: \`bunx skills add $base/skill.tar.gz\`"
             local files=(sfah-nightly-*.tar.gz sfah-nightly-*.zip SHA256SUMS install.sh "$RUNNER_TEMP/filled/skill.tar.gz")
+            # Закладки указывают на датированный релиз, а в подвижном образы копились бы каждую ночь.
+            local image
+            for image in sfah-gradle-native-*.tar.zst; do
+              if [ "$tag" != nightly ] && [ -f "$image" ]; then files+=("$image"); fi
+            done
             if gh release view "$tag" > /dev/null 2>&1; then
               gh release upload "$tag" "${files[@]}" --clobber
               # Токен сборки не двигает тег на коммит, если в master с тех пор изменились workflow. Файлы уже новые,

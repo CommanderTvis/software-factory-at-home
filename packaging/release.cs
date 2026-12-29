@@ -25,8 +25,10 @@ return Host.Script(() =>
                            Без них C# в архиве работает на среде выполнения .NET
           --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
           --out ПАПКА      куда положить, по умолчанию artifacts/release
+          --images ПАПКА   архивы образов Gradle с закладками (gradle:native:build -- pack): в выпуск идут файлы, в архив linux-x64 — закладки
+          --images-url АДРЕС    откуда sfah скачает эти файлы
           --unguaranteed   собрать, даже если гарантии не подтверждены: в архиве пометка NOT-GUARANTEED.txt
-        """, ["--platform", "--dist", "--native", "--label", "--out"], ["--unguaranteed"]);
+        """, ["--platform", "--dist", "--native", "--images", "--images-url", "--label", "--out"], ["--unguaranteed"]);
     var chosen = options.All("--platform");
     if (chosen.FirstOrDefault(name => !Platform.Names.Contains(name)) is { } unknown)
         throw new Refusal($"неизвестная платформа {unknown}, есть {string.Join(", ", Platform.Names)}");
@@ -55,11 +57,21 @@ return Host.Script(() =>
         File.WriteAllText(Path.Combine(target, "NOT-GUARANTEED.txt"), "Собрано без подтверждённых гарантий производительности: perf/guarantees.toml, mise run perf:report.\n");
 
     var sums = new SortedDictionary<string, string>(StringComparer.Ordinal);
+    var images = options["--images"] is { } from ? Directory.GetFiles(from, "sfah-gradle-native-*.tar.zst", SearchOption.AllDirectories) : [];
+    if (options["--images"] is not null && (images.Length == 0 || options["--images-url"] is null))
+        throw new Refusal("--images: в папке нет образов или не задан --images-url");
     foreach (var name in requested.Except(skipped))
     {
         var platform = new Platform(name);
         var archive = Path.Combine(target, Manifests.ArchiveName(label, name));
         var files = Contents.Of(platform, platform.Compile(), platform.Tracer(), dist, native, time);
+        foreach (var image in images.Where(image => image.EndsWith($"-{name}.tar.zst", StringComparison.Ordinal)))
+            if (Contents.Pin(files, image, options["--images-url"]!))
+            {
+                var copy = Path.Combine(target, Path.GetFileName(image));
+                File.Copy(image, copy);
+                sums[Path.GetFileName(copy)] = Manifests.Hash(copy);
+            }
         if (platform.Windows)
             Archive.Zip(archive, $"sfah-{label}-{name}", files, time);
         else
@@ -168,6 +180,23 @@ internal static class Contents
 {
     /// <summary>Сборки Roslyn с нашими изменениями. Воркер грузит их вместо сборок из SDK.</summary>
     private static readonly string[] Patched = ["Microsoft.CodeAnalysis.CSharp.dll", "Microsoft.CodeAnalysis.dll"];
+
+    /// <summary>Закладка образа Gradle рядом с jar его версии. Образ годится только к jar, из которых собран.</summary>
+    /// <returns>false, если образ к этим jar не подходит: выпуск выходит без него, и Gradle работает на JVM.</returns>
+    public static bool Pin(Dictionary<string, byte[]> files, string image, string address)
+    {
+        var version = Path.GetFileName(image)["sfah-gradle-native-".Length..].Split('-')[0];
+        var pin = File.ReadAllText(image + ".pin").Trim();
+        var folder = $"libexec/sfah/gradle/{version}";
+        var own = files.TryGetValue($"{folder}/id", out var id) ? Encoding.UTF8.GetString(id).Trim() : "нет";
+        if (pin.Split(' ')[0] != own)
+        {
+            Console.Error.WriteLine($"::warning::образ Gradle {version} собран из jar {pin.Split(' ')[0]}, а в выпуске {own}: сборка движка не повторяется или исходники другие. Выпуск выходит без этого образа");
+            return false;
+        }
+        files[$"{folder}/native.pin"] = Encoding.UTF8.GetBytes($"{pin} {address.TrimEnd('/')}/{Path.GetFileName(image)}\n");
+        return true;
+    }
 
     public static Dictionary<string, byte[]> Of(Platform platform, string binary, string? tracer, string dist, string native, DateTimeOffset time)
     {
