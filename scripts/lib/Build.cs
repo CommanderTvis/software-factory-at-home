@@ -3,6 +3,7 @@
 #:include Host.cs
 #:include KotlinWorker.cs
 #:include MavenHook.cs
+#:include Packages.cs
 #:include Precompile.cs
 
 using System.Diagnostics;
@@ -167,21 +168,21 @@ internal static class Build
     }
 
     /// <summary>
-    /// Воркер, скомпилированный NativeAOT вместе с анализаторами и генераторами самого SDK: artifacts/native/{версия}. Воркер с IL нужен рядом с ним:
-    /// он выполняет чужие анализаторы, а MSBuild берёт из него задачу и логгер.
+    /// Воркер, скомпилированный NativeAOT вместе с анализаторами и генераторами самого SDK и его пакетов для прежних .NET:
+    /// artifacts/native/{версия}. Воркер с IL нужен рядом с ним: он выполняет чужие анализаторы, а MSBuild берёт из него задачу и логгер.
     /// </summary>
     private static string Native(Sdk sdk)
     {
         var target = Host.At($"artifacts/native/{sdk.Version}");
         var worker = WorkerDirectory(sdk);
-        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/native")), .. Host.Sources(Host.At("worker/known"))])} {Rules}";
+        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/native")), .. Host.Sources(Host.At("worker/known"))])} {Packages.State} {Rules}";
         Once($"воркер в машинном коде для SDK {sdk.Version}", $"native-{sdk.Version}", state, target, () =>
         {
             var known = Host.At($"artifacts/obj/known-{sdk.Version}");
             var output = Host.At($"artifacts/obj/native-{sdk.Version}-out");
             Host.Delete(output);
             Tool("worker/known");
-            Host.Run("dotnet", [Host.At("artifacts/known/known.dll"), SdkDirectory(sdk), worker, known]);
+            Host.Run("dotnet", [Host.At("artifacts/known/known.dll"), SdkDirectory(sdk), worker, known, .. Packages.Analyzers(SdkDirectory(sdk))]);
             Host.Run("dotnet",
             [
                 "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/native/Sfah.Worker.Native.csproj"), "-r", Precompile.Here,

@@ -2,12 +2,11 @@
 // Что это даёт и сколько весит, измерено в docs/first-check.md. IL остаётся в сборках: горячий код среда выполнения всё равно
 // оптимизирует заново, а на неподходящей версии .NET берёт IL.
 #:include Host.cs
+#:include Packages.cs
 
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 
 internal static class Precompile
 {
@@ -71,32 +70,8 @@ internal static class Precompile
     }
 
     /// <summary>Пакет nuget.org, распакованный в artifacts/crossgen.</summary>
-    private static string Fetch(string kind, string version, string platform, string hash)
-    {
-        var name = $"microsoft.netcore.app.{kind}.{platform}";
-        var directory = Host.At($"artifacts/crossgen/{name}.{version}");
-        // Папка появляется целиком, поэтому прерванная загрузка начинается сначала.
-        if (Directory.Exists(directory))
-            return directory;
-        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        var address = $"https://api.nuget.org/v3-flatcontainer/{name}/{version}/{name}.{version}.nupkg";
-        byte[] package;
-        try
-        {
-            package = client.GetByteArrayAsync(address).GetAwaiter().GetResult();
-        }
-        catch (HttpRequestException e)
-        {
-            throw new Refusal($"не скачать {address}: {e.Message}");
-        }
-        if (Convert.ToBase64String(SHA512.HashData(package)) != hash)
-            throw new Refusal($"{address}: хеш не совпал с закреплённым");
-        var partial = $"{directory}.{Guid.NewGuid():N}";
-        using (var archive = new ZipArchive(new MemoryStream(package)))
-            archive.ExtractToDirectory(partial);
-        Directory.Move(partial, directory);
-        return directory;
-    }
+    private static string Fetch(string kind, string version, string platform, string hash) =>
+        Packages.Fetch("artifacts/crossgen", $"microsoft.netcore.app.{kind}.{platform}", version, hash);
 
     /// <summary>SHA-512 пакетов microsoft.netcore.app.crossgen2 и microsoft.netcore.app.runtime, как их называет каталог nuget.org.</summary>
     private static readonly Dictionary<(string Version, string Platform), (string Compiler, string Runtime)> Hashes = new()

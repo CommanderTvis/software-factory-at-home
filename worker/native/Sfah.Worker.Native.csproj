@@ -3,7 +3,7 @@
     Воркер в машинном коде: та же сборка sfah-worker-roslyn.dll, тот же Roslyn с патчами и анализаторы самого SDK, скомпилированные NativeAOT.
     Собирается под каждую версию SDK (scripts/lib/Native.cs):
       WorkerDir  готовый воркер с IL
-      KnownDir   что подготовил worker/known: файл Known.cs, корни для ILC и список сборок
+      KnownDir   что подготовил worker/known: файл Known.cs, корни для ILC и сборки, среди них сам воркер и Microsoft.CodeAnalysis
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -36,8 +36,6 @@
     <Compile Include="src/**/*.cs" />
     <Compile Include="$(KnownDir)/Known.cs" />
     <TrimmerRootDescriptor Include="$(KnownDir)/roots.xml" />
-    <Reference Include="$(WorkerDir)/sfah-worker-roslyn.dll" />
-    <Reference Include="$(WorkerDir)/Microsoft.CodeAnalysis.dll" />
     <Reference Include="$(WorkerDir)/Microsoft.CodeAnalysis.CSharp.dll" />
     <Reference Include="$(KnownDir)/assemblies/*.dll" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.dll" />

@@ -103,11 +103,11 @@ An answer with an analyzer error is not written to disk. The dependents of a fai
 
 On Linux and Windows (x64 and arm64) and on macOS arm64 the C# worker and the build engine are NativeAOT executables, one pair per SDK version. They start without the .NET runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
 
-`sfah-worker-native` contains the patched Roslyn, the worker, and the analyzers and generators of the SDK. `engine/<SDK>/MSBuild` contains MSBuild, the engine host, and the tasks and SDK resolvers of the SDK. Native code cannot load IL, so `engine/weave` rewrites the places where MSBuild loads assemblies and has the known ones compiled in. The same executable is the engine and the task node that MSBuild starts for itself.
+`sfah-worker-native` contains the patched Roslyn, the worker, the analyzers and generators of the SDK, and those that the SDK takes from its packages for .NET 8 and later, ILLink.RoslynAnalyzer included. Versions of one assembly have different names inside the program; the code in it sees the real name. `engine/<SDK>/MSBuild` contains MSBuild, the engine host, and the tasks and SDK resolvers of the SDK. Native code cannot load IL, so `engine/weave` rewrites the places where MSBuild loads assemblies and has the known ones compiled in. The same executable is the engine and the task node that MSBuild starts for itself.
 
 Code that is not compiled in still needs the runtime, and it gets one in another process:
 
-- An analyzer, generator or suppressor from a package or a project, or a version other than that of the SDK. The native worker starts a helper, which is the same worker on the runtime, and gives it the whole compilation. Splitting one compilation between two processes would mean sending syntax trees and symbols across, so the boundary goes around the project.
+- An analyzer, generator or suppressor from a package or a project, or a version that the SDK does not name. The native worker starts a helper, which is the same worker on the runtime, and gives it the whole compilation. Splitting one compilation between two processes would mean sending syntax trees and symbols across, so the boundary goes around the project.
 - A task from a package or a project, and an inline task. MSBuild reads its metadata and runs it in its own task node on the runtime. The rest of the build stays native.
 - A foreign logger or SDK resolver, package validation (ApiCompat brings a second Roslyn), messages in a language other than English, and any failure that may come from missing code. The whole build is repeated by the engine on the runtime, and the folder stays with it while the worker lives. A repeated build can run a task a second time.
 

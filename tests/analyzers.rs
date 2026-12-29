@@ -721,6 +721,131 @@ fn native_line(bench: &Bench) -> String {
         .to_owned()
 }
 
+/// Убирает анализатор, который решение собирает для себя.
+fn without_rules(root: &Path) {
+    for project in ["App/App.csproj", "Lib/Lib.csproj"] {
+        let path = root.join(project);
+        let text = fs::read_to_string(&path).unwrap();
+        let own = text
+            .lines()
+            .filter(|line| !line.contains("Rules.csproj"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(&path, own).unwrap();
+    }
+}
+
+const TRIMMED: &str = r#"<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);Microsoft.AspNetCore.Http.Generated;Microsoft.Extensions.Configuration.Binder.SourceGeneration</InterceptorsPreviewNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
+"#;
+
+/// Нарушения для ILLink.RoslynAnalyzer и работа для каждого генератора из пакетов .NET.
+const REFLECTION: &str = r#"using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Lib;
+
+public static partial class Reflection
+{
+    public static object? Make(string name) => Activator.CreateInstance(Type.GetType(name)!);
+
+    public static Type Many(Type one) => typeof(List<>).MakeGenericType(one);
+
+    public static object? Method(Type type) => type.GetMethod("Name");
+
+    [RequiresUnreferencedCode("reads everything")]
+    public static void Read() { }
+
+    public static void Call() => Read();
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "tests")]
+    public static void Quiet() => Read();
+
+    [GeneratedRegex("a+[bc]d")]
+    public static partial Regex Letters();
+
+    [LoggerMessage(1, LogLevel.Information, "saved {Count}")]
+    public static partial void Saved(ILogger log, int count);
+
+    [LibraryImport("c", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int puts(string text);
+
+    public static void Map(WebApplication app) => app.MapGet("/{id}", (int id) => $"{id}");
+
+    public static Limits? Bind(IConfiguration settings) => settings.Get<Limits>();
+}
+
+public sealed class Limits
+{
+    [Range(1, 9)]
+    public int Count { get; set; }
+}
+
+[OptionsValidator]
+public sealed partial class LimitsValidator : IValidateOptions<Limits>;
+
+[JsonSerializable(typeof(Limits))]
+public sealed partial class LimitsJson : JsonSerializerContext;
+"#;
+
+/// Библиотека, готовая к NativeAOT, и прежние версии .NET берут анализаторы и генераторы из пакетов, а не из SDK. Их версии тоже скомпилированы
+/// вместе с воркером, под другими именами, и это нигде не должно быть видно: ни в сообщениях, ни в созданном коде.
+/// Генератор привязки настроек находит `InterceptableLocation` и его методы отражением: ILC не должен их выбросить.
+#[test]
+fn trimmable_libraries_and_older_frameworks_stay_in_native_code() {
+    if !has_native_worker() {
+        return;
+    }
+    Bench::each(|bench| {
+        let root = &bench.root;
+        without_rules(root);
+        fs::write(root.join("Lib/Lib.csproj"), TRIMMED).unwrap();
+        fs::write(root.join("Lib/Reflection.cs"), REFLECTION).unwrap();
+        let mut current = "net8.0";
+        for framework in ["net8.0", "net9.0", "net10.0", "net11.0"] {
+            bench.edit(root, "Lib/Lib.csproj", current, framework);
+            current = framework;
+            let output = bench.same_as_build(root);
+            has(
+                &output,
+                &[
+                    "warning IL2026",
+                    "warning IL2057",
+                    "warning IL2070",
+                    "IL3050",
+                ],
+                &["AD0001", "CS8785", "CS8032"],
+            );
+            let verify = bench.sfah(root, &["verify"]).output().unwrap();
+            let text = String::from_utf8_lossy(&verify.stdout).into_owned()
+                + &String::from_utf8_lossy(&verify.stderr);
+            assert!(verify.status.success(), "{framework}\n{text}");
+            assert_eq!(native_line(bench), "native code", "{framework}");
+            if framework == bench.framework {
+                break;
+            }
+        }
+    });
+}
+
 #[test]
 fn only_foreign_analyzers_need_the_runtime() {
     if !has_native_worker() {
@@ -729,16 +854,7 @@ fn only_foreign_analyzers_need_the_runtime() {
     Bench::each(|bench| {
         let root = &bench.root;
         // Анализаторы самого SDK скомпилированы вместе с воркером, и нарушение находят они.
-        for project in ["App/App.csproj", "Lib/Lib.csproj"] {
-            let path = root.join(project);
-            let text = fs::read_to_string(&path).unwrap();
-            let own = text
-                .lines()
-                .filter(|line| !line.contains("Rules.csproj"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            fs::write(&path, own).unwrap();
-        }
+        without_rules(root);
         bench.edit(root, "Lib/Orders.cs", "public string Name()", "private int Twice(int v) => v * 2;\n\n    public int Four() => Twice(2);\n\n    public string Name()");
         has(&bench.same_as_build(root), &["CA1822"], &[]);
         assert_eq!(native_line(bench), "native code");

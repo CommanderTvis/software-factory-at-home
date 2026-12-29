@@ -4,5 +4,5 @@ using Sfah.Worker;
 // Так sfah один раз узнаёт, запускается ли эта программа здесь: прежним glibc она может не подойти.
 if (args is ["--probe"])
     return 0;
-NativeCode.Known = Known.Assemblies;
+(NativeCode.Known, NativeCode.Originals, NativeCode.Needs) = (Known.Assemblies, Known.Originals, Known.Needs);
 return Sfah.Worker.Program.Main(args);
