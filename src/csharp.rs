@@ -48,11 +48,15 @@ impl Sdk {
         } else {
             (self.dotnet.clone(), vec!["exec".into(), text(&program)])
         };
+        // `sfah check` берёт `dotnet` из PATH, а подмена csc — из пути SDK: на Windows это бывают короткое и длинное имя
+        // одной папки, и без этого демон поднимал по воркеру на каждое.
+        let same =
+            |path: &Path| fs::canonicalize(path).map_or_else(|_| text(path), |real| text(&real));
         Some(WorkerSpec {
             id: format!(
                 "{id}-{}",
                 paths::digest(&[
-                    &text(&self.dotnet),
+                    &same(&self.dotnet),
                     &text(if native { &starter } else { &program })
                 ])
             ),
