@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: gradle-native-${{ github.ref }}
-  cancel-in-progress: true
+  # Сборка GraalVM идёт часы, новый коммит её не прерывает.
+  cancel-in-progress: false
 
 jobs:
   # GraalVM из закреплённого коммита форка с нашими патчами. Меняется редко, поэтому лежит в кэше: сборка с нуля идёт часы.
@@ -115,4 +116,5 @@ jobs:
           echo "SFAH_GRADLE_ENGINE=$HOME/.cache/sfah-native-gradle/unpacked/gradle-$SFAH_GRADLE_VERSION" >> "$GITHUB_ENV"
       # Сверка собирает стоковым Gradle под теми же путями в своём пространстве имён.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: mise run gradle:verify -- --subject ${{ matrix.subject }} --steps 10 --seed 1
+      # Сборки проектов сами пишут в файлы Actions, если видят их.
+      - run: env -u CI -u GITHUB_ACTIONS -u GITHUB_ENV -u GITHUB_OUTPUT -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY mise run gradle:verify -- --subject ${{ matrix.subject }} --steps 10 --seed 1

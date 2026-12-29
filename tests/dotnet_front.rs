@@ -883,3 +883,104 @@ fn has_file(folder: &Path, name: &str) -> bool {
             entry.file_name() == name || entry.path().is_dir() && has_file(&entry.path(), name)
         })
 }
+
+/// Строка `sfah status` о движке сборки.
+fn engine_line(bench: &Bench) -> String {
+    let status = Command::new(common::dist_program())
+        .arg("status")
+        .env("SFAH_HOME", bench.temp.path().join("sfah"))
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&status.stdout)
+        .lines()
+        .find(|line| line.contains("build engine"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+const NATIVE: &str = "build engine: native code";
+
+#[test]
+fn only_foreign_tasks_need_the_runtime() {
+    let bench = Bench::new();
+    assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
+    let own = bench.same(&["build"]);
+    assert!(own.contains("\tengine\t"), "{own}");
+    assert_eq!(engine_line(&bench), NATIVE);
+
+    // Задача из собственной сборки: её выполняет процесс со средой выполнения, остальное остаётся в машинном коде.
+    let tasks = bench.temp.path().join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    fs::write(
+        tasks.join("Tasks.csproj"),
+        r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net11.0;netstandard2.0</TargetFrameworks></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.14.28" ExcludeAssets="runtime" /></ItemGroup></Project>"#,
+    )
+    .unwrap();
+    fs::write(
+        tasks.join("Shout.cs"),
+        r#"public class Shout : Microsoft.Build.Utilities.Task
+{
+    [Microsoft.Build.Framework.Output] public string Loud { get; set; } = "";
+    public string Text { get; set; } = "";
+    public override bool Execute() { Loud = Text.ToUpperInvariant(); return true; }
+}"#,
+    )
+    .unwrap();
+    let (code, output) = bench.run(false, &tasks, &["build"]);
+    assert_eq!(code, 0, "{output}");
+    // MSBuild без загрузки сборки гадает, для какой она среды, и для netstandard ошибается.
+    for framework in ["netstandard2.0", "net11.0"] {
+        let assembly = tasks.join(format!("bin/Debug/{framework}/Tasks.dll"));
+        let using = format!(
+            r#"<UsingTask TaskName="Shout" AssemblyFile="{}" /><Target Name="Say" AfterTargets="Build"><Shout Text="a foreign task"><Output TaskParameter="Loud" PropertyName="Loud" /></Shout><Message Importance="high" Text="$(Loud)" /></Target>"#,
+            assembly.display()
+        );
+        bench.write(
+            "Directory.Build.targets",
+            &format!("<Project>{using}</Project>"),
+        );
+        assert!(bench.same(&["build"]).contains("\tengine\t"));
+        let said = engine_line(&bench);
+        assert!(
+            said.starts_with(NATIVE) && said.contains("tasks of Tasks") && !said.contains("whole"),
+            "{framework}: {said}"
+        );
+    }
+
+    // Задача, которую MSBuild компилирует на ходу, машинному коду не по силам: сборку целиком повторяет среда выполнения.
+    bench.write(
+        "Directory.Build.targets",
+        r#"<Project>
+  <UsingTask TaskName="Whisper" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup><Text Required="true" /></ParameterGroup>
+    <Task><Code Type="Fragment" Language="cs">Log.LogMessage(MessageImportance.High, Text.ToLowerInvariant());</Code></Task>
+  </UsingTask>
+  <Target Name="Say" AfterTargets="Build"><Whisper Text="AN INLINE TASK" /></Target>
+</Project>"#,
+    );
+    assert!(bench.same(&["build"]).contains("\tengine\t"));
+    let said = engine_line(&bench);
+    assert!(said.contains("whole builds"), "{said}");
+}
+
+#[test]
+fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
+    let bench = Bench::new();
+    assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
+    // Воркер наследует переменную от первой команды.
+    let mut start = Command::new(common::dist_program());
+    start
+        .args(["build"])
+        .current_dir(bench.root())
+        .env("SFAH_HOME", bench.temp.path().join("sfah"))
+        .env("SFAH_NATIVE_FAULT", "1");
+    let output = start.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let said = engine_line(&bench);
+    assert!(
+        said.contains("whole builds: a pretended failure (1)"),
+        "{said}"
+    );
+    bench.same(&["build"]);
+}

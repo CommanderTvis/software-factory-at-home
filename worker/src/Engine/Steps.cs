@@ -21,11 +21,11 @@ internal sealed class Steps(Hosts hosts, string directory, string root, IReadOnl
         try
         {
             var copy = Path.Combine(folder, Path.GetFileName(step.Target));
-            File.Copy(step.Target, copy);
             var project = Path.Combine(folder, "step.proj");
             File.WriteAllText(project, Text(step, copy, reference));
             var answer = hosts.Use(environment, Path.GetDirectoryName(step.Project)!, process =>
             {
+                File.Copy(step.Target, copy, overwrite: true);
                 var traces = process.NewTrace();
                 var answer = process.Ask(new HostOrder { Op = "build", Answer = answerPath, Projects = [project], Trace = HostProcess.Tracer is null ? "" : traces, Root = root }, cancellationToken);
                 if (process.IsAlive)

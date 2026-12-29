@@ -55,6 +55,12 @@ internal sealed record HostAnswer
     /// <summary>Сбой самого движка: про проект ничего не известно.</summary>
     public string? Error { get; init; }
 
+    /// <summary>Чего не хватило движку в машинном коде. Ответа нет, и процесс уже завершается: сборку повторит движок на среде выполнения.</summary>
+    public string? Missed { get; init; }
+
+    /// <summary>Чужие сборки, задачи которых движок в машинном коде отдал процессу со средой выполнения.</summary>
+    public string[] Foreign { get; init; } = [];
+
     public bool IsSuccess { get; init; }
 
     /// <summary>Сколько секунд шло восстановление пакетов и сколько все цели вместе с ним.</summary>

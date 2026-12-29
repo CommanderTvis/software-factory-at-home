@@ -9,6 +9,7 @@ internal sealed class HostProcess : IDisposable
 {
     private readonly Process _process;
     private readonly string _directory;
+    private readonly bool _isCompiled;
     private bool _isDisposed;
 
     public string FirstTrace { get; }
@@ -16,15 +17,29 @@ internal sealed class HostProcess : IDisposable
     public bool IsAlive => !_isDisposed && !_process.HasExited;
     public int Id => _process.Id;
 
-    public HostProcess(string dotnet, string sdk, string directory, IReadOnlyDictionary<string, string> environment, string cwd)
+    /// <summary>
+    /// Движок в машинном коде, если он есть у этого SDK и воркер сам такой же: тогда здесь запускаются оба. Имя файла и папки задаёт MSBuild: он сам запускает отсюда узлы для своих задач и узнаёт
+    /// версию SDK по имени папки.
+    /// </summary>
+    public static string? Compiled(string sdk) => NativeCode.Known is not null
+        && Path.Combine(NativeCode.Home, "engine", Path.GetFileName(Path.TrimEndingDirectorySeparator(sdk)), OperatingSystem.IsWindows() ? "MSBuild.exe" : "MSBuild") is var path && File.Exists(path) ? path : null;
+
+    /// <summary>Чего не хватило движку в машинном коде. Процесс уже завершён, а начатая им сборка не закончена.</summary>
+    public string? Missed { get; private set; }
+
+    /// <summary>Чужие сборки, задачи которых при последней работе ушли в процесс со средой выполнения.</summary>
+    public string[] Foreign { get; private set; } = [];
+
+    /// <param name="compiled">Движок в машинном коде или null: тогда работает движок с IL.</param>
+    public HostProcess(string? compiled, string dotnet, string sdk, string directory, IReadOnlyDictionary<string, string> environment, string cwd)
     {
-        _directory = directory;
-        var home = Path.GetDirectoryName(typeof(HostProcess).Assembly.Location)!;
-        var start = new ProcessStartInfo(dotnet)
+        (_directory, _isCompiled) = (directory, compiled is not null);
+        var start = new ProcessStartInfo(compiled ?? dotnet)
         {
             WorkingDirectory = cwd, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
-        foreach (var argument in new[] { "exec", Path.Combine(home, "sfah-engine.dll"), "--sdk", sdk })
+        string[] arguments = compiled is null ? ["exec", Path.Combine(NativeCode.Home, "sfah-engine.dll"), "--sdk", sdk] : NativeCode.IsFaulty ? ["--sdk", sdk, "--fault"] : ["--sdk", sdk];
+        foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
         start.Environment.Clear();
         foreach (var (name, value) in environment)
@@ -47,7 +62,7 @@ internal sealed class HostProcess : IDisposable
     }
 
     /// <summary>Библиотека слежки или null: на этой системе её нет, и всё, что сделано без неё, повторяется каждый раз.</summary>
-    public static string? Tracer { get; } = Path.Combine(Path.GetDirectoryName(typeof(HostProcess).Assembly.Location)!, OperatingSystem.IsMacOS() ? "libsfah_trace.dylib" : "libsfah_trace.so") is var path
+    public static string? Tracer { get; } = Path.Combine(NativeCode.Home, OperatingSystem.IsMacOS() ? "libsfah_trace.dylib" : "libsfah_trace.so") is var path
         && !OperatingSystem.IsWindows() && File.Exists(path) ? path : null;
 
     /// <summary>Переменная, по которой загрузчик системы подключает библиотеку к каждой программе.</summary>
@@ -72,11 +87,20 @@ internal sealed class HostProcess : IDisposable
                 continue;
             LastUsed = DateTime.UtcNow;
             using var file = File.OpenRead(order.Answer);
-            return JsonSerializer.Deserialize(file, HostJson.Default.HostAnswer)!;
+            var answer = JsonSerializer.Deserialize(file, HostJson.Default.HostAnswer)!;
+            Foreign = answer.Foreign;
+            if (answer.Missed is null)
+                return answer;
+            Missed = answer.Missed;
+            Kill();
+            break;
         }
         cancellationToken.ThrowIfCancellationRequested();
         // Вывод закрылся чуть раньше, чем система признала процесс завершённым.
         _process.WaitForExit();
+        // Если дело было в машинном коде, повтор в нём кончится так же.
+        if (_isCompiled)
+            Missed ??= "the engine ended";
         return new HostAnswer { Error = "the process that runs the targets ended" };
     }
 

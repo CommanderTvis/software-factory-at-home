@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sfah.Engine;
 
 namespace Sfah.Worker.Engine;
@@ -17,7 +18,7 @@ internal sealed class Hosts : IDisposable
 
     public Hosts(string dotnet, string sdk, string directory)
     {
-        (_dotnet, _sdk, _directory) = (dotnet, sdk, directory);
+        (_dotnet, _sdk, _directory, _compiled) = (dotnet, sdk, directory, HostProcess.Compiled(sdk));
         // Записи процессов, которые не успели их убрать.
         var traces = Path.Combine(directory, "trace");
         if (Directory.Exists(traces))
@@ -26,29 +27,62 @@ internal sealed class Hosts : IDisposable
         _cleaning = new Timer(_ => Clean(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
     }
 
-    /// <summary>Даёт процесс с этим окружением на время работы. После отмены процесс завершён: иначе он продолжал бы писать.</summary>
+    private readonly string? _compiled;
+
+    /// <summary>Папки проектов, с которыми движок в машинном коде не справился, и почему. До конца жизни воркера их собирает движок с IL.</summary>
+    private readonly ConcurrentDictionary<string, string> _missed = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, long> _reasons = new(StringComparer.Ordinal);
+
+    public bool IsNative => _compiled is not null;
+
+    /// <summary>Сколько раз понадобилась среда выполнения и зачем: всей сборке или чужим задачам в ней.</summary>
+    public IReadOnlyDictionary<string, long> Reasons => new Dictionary<string, long>(_reasons);
+
+    private void Count(string reason) => _reasons.AddOrUpdate(reason, 1, static (_, count) => count + 1);
+
+    /// <summary>
+    /// Даёт процесс с этим окружением на время работы. После отмены процесс завершён: иначе он продолжал бы писать. Если движку в машинном коде
+    /// чего-то не хватило, работа повторяется целиком с другим процессом.
+    /// </summary>
     public T Use<T>(IReadOnlyDictionary<string, string> environment, string cwd, Func<HostProcess, T> work, CancellationToken cancellationToken)
     {
         _turn.Wait(cancellationToken);
         try
         {
-            var key = EnvironmentKey.Of(environment);
+            if (_compiled is not null && !_missed.ContainsKey(cwd))
+            {
+                var (answer, missed) = Try(_compiled);
+                if (missed is null)
+                    return answer;
+                _missed[cwd] = missed;
+            }
+            if (_missed.TryGetValue(cwd, out var reason))
+                Count($"whole builds: {reason}");
+            return Try(null).Answer;
+        }
+        finally
+        {
+            _turn.Release();
+        }
+
+        (T Answer, string? Missed) Try(string? compiled)
+        {
+            var key = $"{compiled} {EnvironmentKey.Of(environment)}";
             if (_current is { } known && (known.Key != key || !known.Process.IsAlive))
                 Stop();
-            var process = (_current ??= (key, new HostProcess(_dotnet, _sdk, _directory, environment, cwd))).Process;
+            var process = (_current ??= (key, new HostProcess(compiled, _dotnet, _sdk, _directory, environment, cwd))).Process;
             try
             {
-                return work(process);
+                var answer = work(process);
+                foreach (var assembly in process.Foreign)
+                    Count($"tasks of {assembly}");
+                return (answer, process.Missed);
             }
             finally
             {
                 if (!process.IsAlive || cancellationToken.IsCancellationRequested)
                     Stop();
             }
-        }
-        finally
-        {
-            _turn.Release();
         }
     }
 

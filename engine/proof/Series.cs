@@ -114,6 +114,7 @@ internal static class Series
         File.WriteAllLines(Host.At($"artifacts/proof/{name}/history.txt"), trees.SelectMany(tree => tree.History.Prepend(tree.Root)));
         foreach (var tree in trees)
             Console.WriteLine($"{name}/{Path.GetFileName(tree.Root)}: сборок {tree.Built}, из них без целей {tree.Quick}, с целями {tree.Targets}, отказов {tree.Refused}; сравнений {tree.Compared}; {tree.Seconds / Math.Max(1, tree.Built):0.00} с на сборку");
+        Console.WriteLine($"{name}: {engine.Kind()}");
         var problem = problems.IsEmpty ? null : string.Join("\n\n", problems);
         if (problem is not null)
             File.WriteAllText(Host.At($"artifacts/proof/{name}/problem.txt"), problem);

@@ -53,7 +53,7 @@ internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEva
                 Response response;
                 try
                 {
-                    response = Dispatch(request, cancellation.Token);
+                    response = request.Op == "assist" ? Assist(request, connection, cancellation.Token) : Dispatch(request, cancellation.Token);
                 }
                 catch (Exception) when (cancellation.IsCancellationRequested)
                 {
@@ -68,6 +68,9 @@ internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEva
                     if (request.Id is { } finished)
                         _running.TryRemove(new(finished, cancellation));
                 }
+                // Показатели демон спрашивает между делом, и там он падений не ждёт.
+                if (request.Op is "compile" or "check" or "verify" or "build" && host.TakeLost() is { Length: > 0 } lost)
+                    response = response with { Lost = lost };
                 Frame.Write(connection, response);
                 if (request.Op == "shutdown")
                     _stopped.Set();
@@ -90,13 +93,30 @@ internal sealed class Server(CompilerHost host, IBuildEngine engine, IProjectEva
         "packages" => new Response { Output = JsonSerializer.Serialize(evaluator.GetPackages(Evaluation(request), cancellationToken), EvaluationJson.Default.ProjectPackagesArray) },
         "evaluate" => new Response { Output = JsonSerializer.Serialize(evaluator.Evaluate(Evaluation(request), cancellationToken), EvaluationJson.Default.HostEvaluationArray) },
         "cancel" => Cancel(request),
-        "stats" => new Response { Stats = host.GetStats() },
+        "stats" => new Response { Stats = host.GetStats() with { IsEngineNative = hosts.IsNative, EngineHelped = hosts.Reasons } },
         "trim" => host.Trim(),
         "shed" => Shed(),
         "collect" => host.Release(),
         "shutdown" => new Response(),
         _ => new Response { ExitCode = 1, Error = $"неизвестная операция {request.Op}" },
     };
+
+    /// <summary>Просьба воркера в машинном коде: вести уходят по мере готовности, ответ последним.</summary>
+    private Response Assist(Request request, Stream connection, CancellationToken cancellationToken)
+    {
+        var asked = request.Assist!;
+        var writing = new Lock();
+        void Tell(Assisted news)
+        {
+            lock (writing)
+                Frame.Write(connection, new Response { Assisted = news });
+        }
+        var response = host.OnCompilerThread(() => host.Compile(
+            request with { Op = "compile", Assist = null, WantReference = asked.WantReference, IsReferenceLate = asked.IsReferenceLate, IsReadyOnly = asked.IsReadyOnly, OutputRoot = asked.OutputRoot, Path = asked.Path },
+            cancellationToken, asked.WantsReferenceEarly ? reference => Tell(new Assisted { News = Assisted.Reported, Reference = reference }) : null,
+            asked.WantsEmitted ? () => Tell(new Assisted { News = Assisted.Written }) : null));
+        return response with { Assisted = new Assisted { Reference = response.Reference, IsPostponed = response.IsPostponed } };
+    }
 
     private static EvaluationOrder Evaluation(Request request) => new(request.Args, request.Properties, request.Environment);
 

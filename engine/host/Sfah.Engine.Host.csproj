@@ -22,6 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
+    <InternalsVisibleTo Include="MSBuild.Native" />
     <Reference Include="$(OpenedDir)/Microsoft.Build.dll" Private="false" />
     <Reference Include="$(OpenedDir)/Microsoft.Build.Framework.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.Tasks.Core.dll" Private="false" />

@@ -1253,6 +1253,32 @@ fn describe(daemon: &DaemonStatus) -> String {
             }
             text.push('\n');
         }
+        if stats.is_native {
+            text.push_str("  native code");
+            let total = stats.helped.values().sum::<u64>();
+            if total > 0 {
+                text.push_str(&format!(", {total} compilations needed the .NET runtime:"));
+                for (index, (reason, count)) in stats.helped.iter().enumerate() {
+                    let comma = if index > 0 { "," } else { "" };
+                    text.push_str(&format!("{comma} {count} {reason}"));
+                }
+            }
+            text.push('\n');
+        } else if csharp::native_refuses(&worker.id) {
+            text.push_str("  .NET runtime: the native worker does not start on this system\n");
+        }
+        if stats.is_engine_native {
+            text.push_str("  build engine: native code");
+            for (index, (reason, count)) in stats.engine_helped.iter().enumerate() {
+                let start = if index > 0 {
+                    ","
+                } else {
+                    ", needed the .NET runtime for"
+                };
+                text.push_str(&format!("{start} {reason} ({count})"));
+            }
+            text.push('\n');
+        }
         if stats.mismatches > 0 {
             text.push_str(&format!(
                 "  mismatches with the cache {}, next: sfah verify\n",

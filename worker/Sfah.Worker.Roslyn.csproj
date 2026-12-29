@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
+    <InternalsVisibleTo Include="sfah-worker-native" />
     <Compile Include="../engine/host/src/Protocol.cs" LinkBase="Engine" />
     <None Include="src/*.targets" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
     <Reference Include="$(PublicizedDir)/Microsoft.CodeAnalysis.dll" Private="false" />

@@ -1316,6 +1316,8 @@ fn changes_of_the_file_set_are_answered_by_the_root() {
             fs::write(file(&format!("Other{number}.cs")), class).unwrap();
         }
         assert!(bench.run(&["stop"]).0);
+        // Быстрый воркер успел записать прежний корень, и новые файлы были бы отличиями от него.
+        let _ = fs::remove_dir_all(bench.temp.path().join("home/cache/roots"));
         bench.check(true);
         // Объявления те же, но файл встал раньше других, а с ним и его тип в ссылочной сборке.
         fs::rename(file("Other7.cs"), file("Another.cs")).unwrap();

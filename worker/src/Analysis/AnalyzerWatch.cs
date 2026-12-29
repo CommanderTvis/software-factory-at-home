@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -103,6 +104,8 @@ internal sealed class AnalyzerWatch(IReadOnlyDictionary<SyntaxTree, int> trees, 
     /// </summary>
     private static bool IsAskedByCompiler()
     {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return IsAskedByNativeCompiler();
         // OnRead, Read и тот, кто его позвал, ничего не говорят.
         for (var depth = 3; depth < 1000; depth++)
         {
@@ -113,6 +116,56 @@ internal sealed class AnalyzerWatch(IReadOnlyDictionary<SyntaxTree, int> trees, 
                 return caller == Caller.Compiler;
         }
         return false;
+    }
+
+    /// <summary>
+    /// То же в машинном коде: метод кадра там отражением не получить, но у кадра есть адрес и имя. Кадров может быть меньше, чем в IL: встроенный метод
+    /// говорил бы то же, что и тот, в который он встроен, или ничего.
+    /// </summary>
+    private static bool IsAskedByNativeCompiler()
+    {
+        foreach (var frame in new StackTrace(2, fNeedFileInfo: false).GetFrames())
+        {
+            var caller = s_places.GetOrAdd(frame.GetNativeIP(), static (_, frame) => ClassifyName(frame), frame);
+            if (caller != Caller.Unclear)
+                return caller == Caller.Compiler;
+        }
+        return false;
+    }
+
+    private static readonly ConcurrentDictionary<nint, Caller> s_places = new();
+
+    private static readonly HashSet<string> s_compilerTypes = [.. new[]
+    {
+        typeof(AnalyzerDriver), typeof(SuppressMessageAttributeState), typeof(ClsComplianceChecker), typeof(DocumentationCommentCompiler), typeof(DiagnosticAnalysisContextHelpers),
+        typeof(DeclarationTreeBuilder), typeof(DeclarationTable),
+    }.Select(type => type.FullName!)];
+
+    private static Caller ClassifyName(StackFrame frame)
+    {
+        // Имени нет только у кода самой среды выполнения.
+        if (DiagnosticMethodInfo.Create(frame) is not { DeclaringTypeName: { } type } method)
+            return Caller.Unclear;
+        var assembly = method.DeclaringAssemblyName.Split(',')[0];
+        if (assembly is not ("Microsoft.CodeAnalysis" or "Microsoft.CodeAnalysis.CSharp"))
+            return assembly == typeof(AnalyzerWatch).Assembly.GetName().Name || assembly.StartsWith("System.", StringComparison.Ordinal) || assembly == "System" ? Caller.Unclear : Caller.Analyzer;
+        // Аргументы обобщённого типа к делу не относятся.
+        var names = type.Split('[')[0].Split('+');
+        for (var count = names.Length; count > 0; count--)
+        {
+            var outer = string.Join('+', names[..count]);
+            if (outer == typeof(AnalyzerExecutor).FullName)
+                return Caller.Analyzer;
+            // Сам наблюдатель стоит между чтением и тем, кто его начал.
+            if (outer == typeof(AnalyzerObserver).FullName)
+                return Caller.Unclear;
+            if (s_compilerTypes.Contains(outer) || outer.StartsWith("Microsoft.CodeAnalysis.CSharp.Symbols.", StringComparison.Ordinal) || names[count - 1] == "CSharpOperationFactory")
+                return Caller.Compiler;
+            if ((assembly == "Microsoft.CodeAnalysis" ? typeof(Compilation) : typeof(CSharpCompilation)).Assembly.GetType(outer) is { } known
+                && (typeof(Microsoft.CodeAnalysis.CSharp.Symbol).IsAssignableFrom(known) || typeof(Microsoft.CodeAnalysis.CSharp.Binder).IsAssignableFrom(known) || typeof(SemanticModel).IsAssignableFrom(known)))
+                return Caller.Compiler;
+        }
+        return Caller.Unclear;
     }
 
     private static Caller Classify(MethodBase method)

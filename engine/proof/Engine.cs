@@ -56,14 +56,14 @@ internal sealed class Engine : IDisposable
         else
         {
             // Клиент остаётся ждать, и демон повторяет запрос на новом воркере. Поэтому после воркера завершается и он.
-            var mark = victim == 1 ? "sfah-worker-roslyn.dll" : "sfah-engine.dll";
+            string[] marks = victim == 1 ? ["sfah-worker-"] : ["sfah-engine.dll", "/MSBuild\0--sdk"];
             foreach (var process in Process.GetProcesses())
             {
                 using (process)
                 {
                     try
                     {
-                        if (File.ReadAllText($"/proc/{process.Id}/cmdline").Contains(mark, StringComparison.Ordinal) && File.ReadAllText($"/proc/{process.Id}/environ").Contains(Home + "\0", StringComparison.Ordinal))
+                        if (File.ReadAllText($"/proc/{process.Id}/cmdline") is var line && marks.Any(mark => line.Contains(mark, StringComparison.Ordinal)) && File.ReadAllText($"/proc/{process.Id}/environ").Contains(Home + "\0", StringComparison.Ordinal))
                         {
                             if (victim == 1)
                                 Interlocked.Increment(ref _killed);
@@ -82,6 +82,10 @@ internal sealed class Engine : IDisposable
         client.WaitForExit();
         return $"killed {(victim switch { 0 => "the client", 1 => "the worker", _ => "the host" })} after {pause.ToString(CultureInfo.InvariantCulture)} ms";
     }
+
+    /// <summary>Чем собирал движок и для чего понадобилась среда выполнения: без этого не видно, что проверялся не машинный код. После обрыва счёт начинается заново.</summary>
+    public string Kind() => Probe.Run(_program, ["status"], environment: _environment, seconds: 60).Text.Split('\n').FirstOrDefault(line => line.StartsWith("  build engine: ", StringComparison.Ordinal))?.Trim()
+        ?? "build engine: .NET runtime";
 
     public void Dispose() => Probe.Run(_program, ["stop"], environment: _environment, seconds: 60);
 }

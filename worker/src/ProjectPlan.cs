@@ -383,7 +383,7 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         var output = Directory.CreateTempSubdirectory("sfah-capture-").FullName;
         try
         {
-            var targets = Path.Combine(Path.GetDirectoryName(typeof(ProjectPlans).Assembly.Location)!, "sfah-capture.targets");
+            var targets = Path.Combine(NativeCode.Home, "sfah-capture.targets");
             var start = CompilerHost.Tool(dotnet, Path.GetDirectoryName(whole ?? target)!);
             foreach (var argument in new[]
                      {

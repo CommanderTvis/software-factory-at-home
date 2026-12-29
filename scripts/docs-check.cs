@@ -23,6 +23,7 @@
     ("profile:memory", "docs/memory-profile.md", ["check"]),
     ("profile:noedit:report", "docs/macos.md", ["--check"]),
     ("profile:startup:report", "docs/precompiled-roslyn.md", ["--check"]),
+    ("profile:native:report", "docs/native-csharp.md", ["--check"]),
     ("profile:tests:doc", "docs/test-command-times.md", ["--check"]),
     ("report", "docs/memory-areas.html", ["--check"]),
     ("reuse:report", "docs/reuse.md", ["--check"]),

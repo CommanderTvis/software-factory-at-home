@@ -21,10 +21,12 @@ return Host.Script(() =>
 
           --platform ИМЯ   {string.Join(", ", Platform.Names)}; можно повторить, по умолчанию все, что собираются здесь
           --dist ПАПКА     готовый artifacts/dist с воркерами в IL (SFAH_PRECOMPILE=0): они не собираются заново
+          --native ПАПКА   программы в машинном коде, собранные на своих платформах: artifacts/native-files после build.cs -- native.
+                           Без них C# в архиве работает на среде выполнения .NET
           --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
           --out ПАПКА      куда положить, по умолчанию artifacts/release
           --unguaranteed   собрать, даже если гарантии не подтверждены: в архиве пометка NOT-GUARANTEED.txt
-        """, ["--platform", "--dist", "--label", "--out"], ["--unguaranteed"]);
+        """, ["--platform", "--dist", "--native", "--label", "--out"], ["--unguaranteed"]);
     var chosen = options.All("--platform");
     if (chosen.FirstOrDefault(name => !Platform.Names.Contains(name)) is { } unknown)
         throw new Refusal($"неизвестная платформа {unknown}, есть {string.Join(", ", Platform.Names)}");
@@ -43,6 +45,9 @@ return Host.Script(() =>
     var label = options["--label"] ?? Manifests.Version;
     var time = Manifests.CommitTime();
     var dist = options["--dist"] is { } ready ? Path.GetFullPath(ready) : Build.Dist(release: true);
+    var native = options["--native"] is { } folder ? Path.GetFullPath(folder) : "";
+    if (native.Length > 0 && !Directory.Exists(native))
+        throw new Refusal($"нет папки {native}");
     var target = Path.GetFullPath(options["--out"] ?? Host.At("artifacts/release"));
     Host.Delete(target);
     Directory.CreateDirectory(target);
@@ -54,7 +59,7 @@ return Host.Script(() =>
     {
         var platform = new Platform(name);
         var archive = Path.Combine(target, Manifests.ArchiveName(label, name));
-        var files = Contents.Of(platform, platform.Compile(), platform.Tracer(), dist, time);
+        var files = Contents.Of(platform, platform.Compile(), platform.Tracer(), dist, native, time);
         if (platform.Windows)
             Archive.Zip(archive, $"sfah-{label}-{name}", files, time);
         else
@@ -164,7 +169,7 @@ internal static class Contents
     /// <summary>Сборки Roslyn с нашими изменениями. Воркер грузит их вместо сборок из SDK.</summary>
     private static readonly string[] Patched = ["Microsoft.CodeAnalysis.CSharp.dll", "Microsoft.CodeAnalysis.dll"];
 
-    public static Dictionary<string, byte[]> Of(Platform platform, string binary, string? tracer, string dist, DateTimeOffset time)
+    public static Dictionary<string, byte[]> Of(Platform platform, string binary, string? tracer, string dist, string native, DateTimeOffset time)
     {
         var executable = File.ReadAllBytes(binary);
         if (platform.Windows)
@@ -179,6 +184,12 @@ internal static class Contents
             var compiled = Build.Precompiled(worker, platform.Runtime);
             foreach (var file in Host.Files(compiled).Where(file => Path.GetExtension(file) != ".pdb"))
                 files[$"{Host.Slashes(Path.GetRelativePath(dist, worker))}/{Host.Slashes(Path.GetRelativePath(compiled, file))}"] = File.ReadAllBytes(file);
+            var programs = Path.Combine(native, platform.Runtime, Path.GetFileName(worker));
+            if (native.Length == 0 || !Directory.Exists(programs))
+                continue;
+            foreach (var file in Host.Files(programs))
+                files[$"{Host.Slashes(Path.GetRelativePath(dist, worker))}/{Host.Slashes(Path.GetRelativePath(programs, file))}"] = File.ReadAllBytes(file);
+            AddDotnetLicenses(files);
         }
         string[] workers = [.. files.Keys.Where(name => name.EndsWith("/sfah-worker-roslyn.dll", StringComparison.Ordinal)).Select(name => name[..name.LastIndexOf('/')])];
         if (workers.Length == 0)
@@ -229,6 +240,14 @@ internal static class Contents
         }
         notice.Append($"\nИзменённые сборки: {string.Join(", ", modified)}\n");
         files["licenses/roslyn/NOTICE.txt"] = Encoding.UTF8.GetBytes(notice.ToString());
+    }
+
+    /// <summary>В программы NativeAOT скомпилированы .NET, MSBuild, NuGet, анализаторы и задачи из SDK. Условия у них общие, их даёт сам дистрибутив .NET.</summary>
+    private static void AddDotnetLicenses(Dictionary<string, byte[]> files)
+    {
+        var dotnet = Build.DotnetDirectory;
+        foreach (var name in new[] { "LICENSE.txt", "ThirdPartyNotices.txt" })
+            files[$"licenses/dotnet/{name}"] = File.ReadAllBytes(Path.Combine(dotnet, name));
     }
 
     /// <summary>Воркер Kotlin и две библиотеки рядом с ним. Компилятора Kotlin в архиве нет, его берут из кэша Gradle.</summary>

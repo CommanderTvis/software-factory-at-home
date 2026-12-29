@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Воркер в машинном коде: та же сборка sfah-worker-roslyn.dll, тот же Roslyn с патчами и анализаторы самого SDK, скомпилированные NativeAOT.
+    Собирается под каждую версию SDK (scripts/lib/Native.cs):
+      WorkerDir  готовый воркер с IL
+      KnownDir   что подготовил worker/known: файл Known.cs, корни для ILC и список сборок
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sfah-worker-native</AssemblyName>
+    <RootNamespace>Sfah.Worker.Native</RootNamespace>
+    <TargetFramework>$(WorkerFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PublishAot>true</PublishAot>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Стек исключения попадает в ответ демону и в журнал. -->
+    <StackTraceSupport>true</StackTraceSupport>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <NuGetAudit>false</NuGetAudit>
+    <MSBuildDir>$(NetCoreRoot)/sdk/$(WorkerSdk)</MSBuildDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Стек потоков пула, 64 МБ: см. CompilerStackBytes в worker/src/CompilerHost.cs. -->
+    <RuntimeHostConfigurationOption Include="System.Threading.DefaultStackSize" Value="67108864" />
+    <Compile Include="src/**/*.cs" />
+    <Compile Include="$(KnownDir)/Known.cs" />
+    <TrimmerRootDescriptor Include="$(KnownDir)/roots.xml" />
+    <Reference Include="$(WorkerDir)/sfah-worker-roslyn.dll" />
+    <Reference Include="$(WorkerDir)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="$(WorkerDir)/Microsoft.CodeAnalysis.CSharp.dll" />
+    <Reference Include="$(KnownDir)/assemblies/*.dll" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.dll" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Framework.dll" />
+    <Reference Include="$(MSBuildDir)/Microsoft.Build.Utilities.Core.dll" />
+    <Reference Include="$(MSBuildDir)/System.IO.Hashing.dll" />
+  </ItemGroup>
+</Project>

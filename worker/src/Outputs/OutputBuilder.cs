@@ -529,7 +529,7 @@ internal sealed class OutputBuilder(CompilerHost host, ProjectPlans plans, FileH
                 var response = Task.Run(() => host.OnCompilerThread(() => host.Compile(compilation, stop.Token, emitted: () =>
                 {
                     verdicts[slot] = (null!, name, files);
-                    emitted.SetResult();
+                    emitted.TrySetResult();
                 })), CancellationToken.None);
                 Task.WaitAny([response, emitted.Task], CancellationToken.None);
                 if (verdicts.ContainsKey(slot))

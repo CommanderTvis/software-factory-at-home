@@ -3,7 +3,7 @@
 Described from the code. The contract is `BLUEPRINT.md`.
 ## Who is who
 
-On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C# or Kotlin. A worker is a .NET process with the Roslyn of the SDK that `dotnet` selected in this folder. All worktrees with that SDK end up in one worker.
+On every call the `sfah` CLI sends one request to the daemon and starts it if necessary. There is one daemon per user and build of Software Factory at Home. It starts a worker for each SDK version, watches the common memory budget and knows nothing about C# or Kotlin. A worker is a process with the Roslyn of the SDK that `dotnet` selected in this folder: on Linux x64 a native program, elsewhere a .NET process (see "Native code"). All worktrees with that SDK end up in one worker.
 
 The worker gets the `csc` arguments from MSBuild (a design-time build) and stores them as the plan of the solution. When project files or the set of files in a worktree change, the plan is updated only for the affected projects; the next section covers this. Assembly attributes are stored in the plan without the commit hash and without foreign paths, and the check does not touch the file in `obj`. Assemblies that an MSBuild target put into `obj` and added to the references are stored in the shared cache: a new worktree does not have them yet. Projects are checked in dependency order: instead of a built DLL, a dependent project gets a reference assembly computed on the spot. That is why `sfah check` needs no build.
 
@@ -60,7 +60,7 @@ When bodies change, the changed files and the other parts of their `partial` typ
 
 Work that only later checks need waits until the answer has been given: the reference assembly of a project nobody references, the result on disk and the record of the root. It runs on one thread while no check is active, or after 10 seconds at the latest. A check that needs a result still waiting there finishes it itself. `sfah stop` or a crash right after an answer can lose this work, and then the next check repeats it. While it runs, the project is marked as running, so if it crashes the worker, the project goes to the stock `csc` next time.
 
-The worker is shipped as machine code (`scripts/lib/Precompile.cs`), and dynamic PGO is off. What each of these settings costs is in [first-check.md](first-check.md).
+The worker for the .NET runtime is shipped with precompiled code (`scripts/lib/Precompile.cs`), and dynamic PGO is off. What each of these settings costs is in [first-check.md](first-check.md).
 
 Projects rarely have the same set of analyzers, but the sets consist of the same folders. A folder whose assemblies need nothing from the other folders gets one loader for all projects, so each generator is loaded and compiled by the JIT once per worker. Folders that take assemblies from each other stay together in one loader, which resolves names exactly as `csc` does.
 
@@ -98,6 +98,24 @@ The second key for assemblies that differ only in a path (see "What is shared") 
 An analyzer or generator of the same solution is compiled by the check itself. A design-time build does not make resources, so for projects built for `netstandard` or referencing Roslyn the capture target also runs `PrepareResources`; the `.resources` files are stored with the plan, and a changed `.resx` plans the project again. What this costs and how the answers compare with `dotnet build` on real projects is in [analyzers.md](analyzers.md).
 
 An answer with an analyzer error is not written to disk. The dependents of a failed project are still checked, so the check can report more than `dotnet build`, which stops there.
+
+## Native code
+
+On Linux x64 the C# worker and the build engine are NativeAOT executables, one pair per SDK version. They start without the .NET runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
+
+`sfah-worker-native` contains the patched Roslyn, the worker, and the analyzers and generators of the SDK. `engine/<SDK>/MSBuild` contains MSBuild, the engine host, and the tasks and SDK resolvers of the SDK. Native code cannot load IL, so `engine/weave` rewrites the places where MSBuild loads assemblies and has the known ones compiled in. The same executable is the engine and the task node that MSBuild starts for itself.
+
+Code that is not compiled in still needs the runtime, and it gets one in another process:
+
+- An analyzer, generator or suppressor from a package or a project, or a version other than that of the SDK. The native worker starts a helper, which is the same worker on the runtime, and gives it the whole compilation. Splitting one compilation between two processes would mean sending syntax trees and symbols across, so the boundary goes around the project.
+- A task from a package or a project, and an inline task. MSBuild reads its metadata and runs it in its own task node on the runtime. The rest of the build stays native.
+- A foreign logger or SDK resolver, package validation (ApiCompat brings a second Roslyn), messages in a language other than English, and any failure that may come from missing code. The whole build is repeated by the engine on the runtime, and the folder stays with it while the worker lives. A repeated build can run a task a second time.
+
+Each of these is counted, and `sfah status` prints the number and the reason under "native code" and "build engine". The files for the runtime are therefore still shipped.
+
+Before the first use `sfah` runs the native worker once with `--probe` and remembers the answer in `cache/native`. On a system where it does not start, for example with an older glibc or with musl, both programs for the runtime are used instead. `SFAH_NATIVE=0` asks for them explicitly. macOS, Windows and Linux arm64 do not have native programs yet.
+
+A native program can be linked only on its own system. The `native` job in CI builds the two programs on Ubuntu 22.04, and the release adds them to the archive of that platform.
 
 ## Red result
 

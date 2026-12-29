@@ -92,6 +92,9 @@ pub struct Response {
     /// Что сделал движок сборки и почему.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub work: String,
+    /// Проекты, на которых упал помощник воркера. Сам воркер при этом жив.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,6 +131,14 @@ pub struct Stats {
     pub root_users: u64,
     pub root_checks: u64,
     pub full_checks: BTreeMap<String, u64>,
+    /// Воркер скомпилирован заранее и работает без JIT.
+    pub is_native: bool,
+    /// Компиляции, которые такой воркер отдал помощнику со средой выполнения, по причинам.
+    pub helped: BTreeMap<String, u64>,
+    /// Движок сборки скомпилирован заранее.
+    pub is_engine_native: bool,
+    /// Для чего ему понадобилась среда выполнения.
+    pub engine_helped: BTreeMap<String, u64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

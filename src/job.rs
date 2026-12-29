@@ -392,7 +392,12 @@ impl Work {
             .stdin(Stdio::null());
         let worker = self.sdk.worker();
         if let Some(worker) = &worker {
-            let library = Path::new(&worker.args[1]);
+            // Логгер загружает сам MSBuild, и ему нужна сборка с IL, даже если воркер работает в машинном коде.
+            let library = if worker.args[0] == "exec" {
+                PathBuf::from(&worker.args[1])
+            } else {
+                Path::new(&worker.program).with_file_name("sfah-worker-roslyn.dll")
+            };
             let targets = library.with_file_name("sfah-record.targets");
             command
                 .arg(format!(

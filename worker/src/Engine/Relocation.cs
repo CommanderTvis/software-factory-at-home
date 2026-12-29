@@ -19,7 +19,7 @@ internal sealed partial class Relocation
         (From, To) = (from, to);
         Add(from, to, isPath: true);
         // В JSON часть символов пути записана иначе.
-        static string Escape(string path) => JsonSerializer.Serialize(path)[1..^1];
+        static string Escape(string path) => JsonEncodedText.Encode(path).ToString();
         if (Escape(from) != from)
             Add(Escape(from), Escape(to), isPath: true);
         // DataContractJsonSerializer экранирует и косую черту.

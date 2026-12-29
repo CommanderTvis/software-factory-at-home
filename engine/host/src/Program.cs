@@ -31,7 +31,12 @@ namespace Sfah.Engine
 
         private static bool _isBusy;
 
-        private static int Main(string[] args)
+        private static readonly StreamWriter s_output = new(Console.OpenStandardOutput()) { AutoFlush = true };
+
+        /// <summary>Ответ записан.</summary>
+        public static void Finish(string answer) => s_output.WriteLine(DoneMark + answer);
+
+        internal static int Main(string[] args)
         {
             var sdk = Path.TrimEndingDirectorySeparator(args[Array.IndexOf(args, "--sdk") + 1]) + Path.DirectorySeparatorChar;
             AssemblyLoadContext.Default.Resolving += (context, name) =>
@@ -40,7 +45,6 @@ namespace Sfah.Engine
                 return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
             };
             // То же задаёт dotnet, когда запускает MSBuild.
-            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", sdk + "MSBuild.dll");
             // Проектам эта переменная видна как свойство. До SDK 11 dotnet передавал путь с чертой на конце.
             Environment.SetEnvironmentVariable("MSBuildExtensionsPath", Version(sdk) >= 11 ? Path.TrimEndingDirectorySeparator(sdk) : sdk);
             Environment.SetEnvironmentVariable("MSBuildSDKsPath", sdk + "Sdks");
@@ -53,13 +57,18 @@ namespace Sfah.Engine
         /// <summary>Первое число версии SDK.</summary>
         public static int Version(string sdk) => int.TryParse(Path.GetFileName(Path.TrimEndingDirectorySeparator(sdk)).Split('.')[0], out var major) ? major : 0;
 
+        /// <summary>MSBuild ищет себя один раз и запоминает. Проектам переменная видна как свойство, а у dotnet build её нет.</summary>
+        internal static void FindItself(string sdk)
+        {
+            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", Path.Combine(sdk, "MSBuild.dll"));
+            _ = Microsoft.Build.Shared.BuildEnvironmentHelper.Instance;
+            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", null);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Serve(string sdk)
         {
-            // MSBuild нашёл себя и запомнил это. Проектам переменная видна как свойство, а у dotnet build её нет.
-            _ = Microsoft.Build.Shared.BuildEnvironmentHelper.Instance;
-            Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", null);
-            var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
+            FindItself(sdk);
             Console.SetOut(TextWriter.Null);
             using var host = new TargetHost(sdk);
             using var orders = new BlockingCollection<string>();
@@ -69,8 +78,9 @@ namespace Sfah.Engine
                 while (input.ReadLine() is { } line)
                     orders.Add(line);
                 // Воркера больше нет. Начатая сборка писала бы в те же папки, что и сборка следующего воркера.
+                // Узлы с задачами закончат сами: их канал закроется. Завершить всё дерево процессов сразу .NET изнутри него не даёт.
                 if (Volatile.Read(ref _isBusy))
-                    Process.GetCurrentProcess().Kill(entireProcessTree: true);
+                    Process.GetCurrentProcess().Kill();
                 orders.CompleteAdding();
             }) { IsBackground = true, Name = "parent" }.Start();
             for (var isCompact = true; ;)
@@ -87,6 +97,7 @@ namespace Sfah.Engine
                 isCompact = false;
                 Volatile.Write(ref _isBusy, true);
                 var order = JsonSerializer.Deserialize(line, HostJson.Default.HostOrder)!;
+                NativeCode.Begin(order.Answer);
                 HostAnswer answer;
                 try
                 {
@@ -101,10 +112,11 @@ namespace Sfah.Engine
                 {
                     answer = new HostAnswer { Error = e.ToString() };
                 }
+                answer = NativeCode.Check(answer);
                 using (var file = File.Create(order.Answer))
                     JsonSerializer.Serialize(file, answer, HostJson.Default.HostAnswer);
                 Volatile.Write(ref _isBusy, false);
-                output.WriteLine(DoneMark + order.Answer);
+                Finish(order.Answer);
             }
             return 0;
         }

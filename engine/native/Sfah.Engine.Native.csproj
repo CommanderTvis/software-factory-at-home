@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Движок сборки в машинном коде: тот же sfah-engine.dll, MSBuild этого SDK и задачи самого SDK, скомпилированные NativeAOT.
+    Собирается под каждую версию SDK (scripts/lib/Build.cs):
+      WovenDir  что подготовил engine/weave: сборки, корни для ILC и Known.cs
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MSBuild.Native</AssemblyName>
+    <RootNamespace>Sfah.Engine.Native</RootNamespace>
+    <TargetFramework>$(WorkerFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PublishAot>true</PublishAot>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <StackTraceSupport>true</StackTraceSupport>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <!-- Задачи Static Web Assets и NuGet читают и пишут JSON через отражение. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <NoWarn>$(NoWarn);IL2026;IL2104;IL3000;IL3050;IL3053;MSB3277</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Compile Include="$(WovenDir)/Known.cs" />
+    <TrimmerRootDescriptor Include="$(WovenDir)/roots.xml" />
+    <Reference Include="$(WovenDir)/assemblies/*.dll" />
+  </ItemGroup>
+</Project>

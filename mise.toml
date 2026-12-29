@@ -116,6 +116,15 @@ run = "bench/tool.sh report"
 description = "HTML-отчёт docs/memory-areas.html по данным с паспортом замера, -- --check сверяет готовый с данными"
 run = "dotnet run --file profiling/report.cs --"
 
+[tasks."profile:native"]
+description = "Замерить воркер и движок C# в машинном коде против тех же на среде выполнения (Linux), параметры после --"
+depends = ["build"]
+run = "dotnet run --file profiling/native.cs --"
+
+[tasks."profile:native:report"]
+description = "Построить docs/native-csharp.md по данным замера, с --check проверить соответствие"
+run = "dotnet run --file profiling/native.cs -- report"
+
 [tasks."profile:startup"]
 description = "Замерить TieredPGO и машинный код на первых проверках и длинной серии правок (Linux), параметры после --"
 depends = ["build"]

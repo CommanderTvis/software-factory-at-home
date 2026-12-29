@@ -691,3 +691,76 @@ fn reviewed_analyzers_repeat_only_the_edited_file() {
         );
     });
 }
+
+/// Строка `sfah status` о машинном коде: сколько компиляций ушло среде выполнения и почему.
+#[cfg(target_os = "linux")]
+fn native_line(bench: &Bench) -> String {
+    let status = bench.sfah(&bench.root, &["status"]).output().unwrap();
+    String::from_utf8_lossy(&status.stdout)
+        .lines()
+        .find(|line| line.contains("native code"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn only_foreign_analyzers_need_the_runtime() {
+    Bench::each(|bench| {
+        let root = &bench.root;
+        // Анализаторы самого SDK скомпилированы вместе с воркером, и нарушение находят они.
+        for project in ["App/App.csproj", "Lib/Lib.csproj"] {
+            let path = root.join(project);
+            let text = fs::read_to_string(&path).unwrap();
+            let own = text
+                .lines()
+                .filter(|line| !line.contains("Rules.csproj"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            fs::write(&path, own).unwrap();
+        }
+        bench.edit(root, "Lib/Orders.cs", "public string Name()", "private int Twice(int v) => v * 2;\n\n    public int Four() => Twice(2);\n\n    public string Name()");
+        has(&bench.same_as_build(root), &["CA1822"], &[]);
+        assert_eq!(native_line(bench), "native code");
+
+        fs::copy(
+            repository().join("tests/analyzers/Lib/Lib.csproj"),
+            root.join("Lib/Lib.csproj"),
+        )
+        .unwrap();
+        bench.edit(
+            root,
+            "Lib/Store.cs",
+            "public static int Save",
+            "[Slow]\n    public static int Save",
+        );
+        has(&bench.same_as_build(root), &["CA1822", "XX0002"], &[]);
+        has(
+            &native_line(bench),
+            &["compilations needed the .NET runtime:", " Rules"],
+            &["failed in native code"],
+        );
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failure_in_native_code_is_repeated_with_the_runtime() {
+    Bench::each(|bench| {
+        let root = &bench.root;
+        let check = bench
+            .sfah(root, &["check", "--limit", "0"])
+            .env("SFAH_NATIVE_FAULT", "1")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&check.stdout).into_owned();
+        assert!(check.status.success(), "{text}");
+        has(&text, &[], &["AD0001", "CS8785", "SFAH_NATIVE_FAULT"]);
+        has(
+            &native_line(bench),
+            &["failed in native code: InvalidOperationException"],
+            &[],
+        );
+    });
+}

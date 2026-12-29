@@ -1,0 +1,98 @@
+diff --git a/src/roslyn/src/Compilers/Core/Portable/Diagnostic/LocalizableString.cs b/src/roslyn/src/Compilers/Core/Portable/Diagnostic/LocalizableString.cs
+index dd75867..8a1291f 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/Diagnostic/LocalizableString.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/Diagnostic/LocalizableString.cs
+@@ -113,6 +113,7 @@ namespace Microsoft.CodeAnalysis
+                 return;
+             }
+ 
++            Microsoft.CodeAnalysis.Diagnostics.ForeignFailure.Report(ex);
+             try
+             {
+                 OnException?.Invoke(this, ex);
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
+index b7eeb18..3b26e85 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerExecutor.cs
+@@ -1441,6 +1441,7 @@ namespace Microsoft.CodeAnalysis.Diagnostics
+ 
+         internal static Diagnostic CreateAnalyzerExceptionDiagnostic(DiagnosticAnalyzer analyzer, Exception e, AnalysisContextInfo? info = null)
+         {
++            ForeignFailure.Report(e);
+             var analyzerName = analyzer.ToString();
+             var title = CodeAnalysisResources.CompilerAnalyzerFailure;
+             var messageFormat = CodeAnalysisResources.CompilerAnalyzerThrows;
+@@ -1490,6 +1491,7 @@ namespace Microsoft.CodeAnalysis.Diagnostics
+ 
+         internal static Diagnostic CreateDriverExceptionDiagnostic(Exception e)
+         {
++            ForeignFailure.Report(e);
+             var title = CodeAnalysisResources.AnalyzerDriverFailure;
+             var messageFormat = CodeAnalysisResources.AnalyzerDriverThrows;
+             var messageArguments = new[] { e.GetType().ToString(), e.Message, e.CreateDiagnosticDescription() };
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerFileReference.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerFileReference.cs
+index 20f9fba..c31f8f4 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerFileReference.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/AnalyzerFileReference.cs
+@@ -202,6 +202,7 @@ namespace Microsoft.CodeAnalysis.Diagnostics
+ 
+         private static AnalyzerLoadFailureEventArgs CreateAnalyzerFailedArgs(Exception e, string? typeName = null)
+         {
++            ForeignFailure.Report(e);
+             // remove all line breaks from the exception message
+             string message = e.Message.Replace("\r", "").Replace("\n", "");
+ 
+@@ -561,6 +562,9 @@ namespace Microsoft.CodeAnalysis.Diagnostics
+ 
+             bool CheckAssemblyReferencesNewerCompiler(Assembly analyzerAssembly)
+             {
++                // A native compiler carries only the analyzers of its own SDK, and it cannot list the references of an assembly.
++                if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
++                    return false;
+                 var runningCompilerAssemblyName = typeof(AnalyzerFileReference).Assembly.GetName();
+                 foreach (var referencedAssemblyName in analyzerAssembly.GetReferencedAssemblies())
+                 {
+diff --git a/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/ForeignFailure.cs b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/ForeignFailure.cs
+new file mode 100644
+index 0000000..4910fab
+--- /dev/null
++++ b/src/roslyn/src/Compilers/Core/Portable/DiagnosticAnalyzer/ForeignFailure.cs
+@@ -0,0 +1,26 @@
++// sfah: исключения чужого кода.
++
++using System;
++using System.Runtime.CompilerServices;
++using System.Threading;
++
++namespace Microsoft.CodeAnalysis.Diagnostics
++{
++    /// <summary>
++    /// Первое исключение, которое компиляция поймала у анализатора или генератора. Сообщение о нём может быть отключено в проекте, а воркеру
++    /// в машинном коде нужно знать о любом: со средой выполнения этого исключения могло и не быть.
++    /// </summary>
++    internal static class ForeignFailure
++    {
++        private static readonly AsyncLocal<StrongBox<Exception?>?> s_current = new AsyncLocal<StrongBox<Exception?>?>();
++
++        /// <summary>Начинает наблюдение в этом потоке и во всех, кому он передаст работу.</summary>
++        public static StrongBox<Exception?> Watch() => s_current.Value = new StrongBox<Exception?>();
++
++        public static void Report(Exception exception)
++        {
++            if (s_current.Value is { } first)
++                Interlocked.CompareExchange(ref first.Value, exception, null);
++        }
++    }
++}
+diff --git a/src/roslyn/src/Compilers/Core/Portable/SourceGeneration/GeneratorDriver.cs b/src/roslyn/src/Compilers/Core/Portable/SourceGeneration/GeneratorDriver.cs
+index 6b729fa..21e55de 100644
+--- a/src/roslyn/src/Compilers/Core/Portable/SourceGeneration/GeneratorDriver.cs
++++ b/src/roslyn/src/Compilers/Core/Portable/SourceGeneration/GeneratorDriver.cs
+@@ -577,6 +577,7 @@ namespace Microsoft.CodeAnalysis
+ 
+         private static GeneratorState SetGeneratorException(Compilation compilation, CommonMessageProvider provider, GeneratorState generatorState, ISourceGenerator generator, Exception e, DiagnosticBag? diagnosticBag, GeneratorRunPhase phase, TimeSpan? runTime, CancellationToken cancellationToken)
+         {
++            Microsoft.CodeAnalysis.Diagnostics.ForeignFailure.Report(e);
+             if (CodeAnalysisEventSource.Log.IsEnabled())
+             {
+                 CodeAnalysisEventSource.Log.GeneratorException(generator.GetGeneratorType().Name, e.ToString());

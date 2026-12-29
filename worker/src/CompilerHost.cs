@@ -51,6 +51,10 @@ internal sealed class CompilerHost
     private readonly AnalysisCache _analysis;
     private readonly Slots _slots;
     private readonly long _budget, _memoryLimit;
+
+    /// <summary>Только у воркера в машинном коде.</summary>
+    private readonly Helper? _helper;
+
     private long _trimmed = long.MinValue / 2;
     private long _mismatches;
 
@@ -58,6 +62,11 @@ internal sealed class CompilerHost
     {
         _slots = new Slots(cores, parallelism, HasMemory);
         _budget = memoryLimit;
+        if (NativeCode.Known is not null)
+        {
+            string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
+            _helper = new Helper(cacheDirectory, dotnet, ["--roslyn", roslyn, "--sdk", sdkVersion, "--dotnet", dotnet, "--cache", cacheDirectory, "--memory", Number(memoryLimit), "--parallel", Number(parallelism)]) { Cores = cores };
+        }
         // Жёсткий потолок кучи равен всему бюджету (его задаёт демон), поэтому вытеснение начинается заметно раньше.
         _memoryLimit = memoryLimit / 3 * 2;
         var plans = new ProjectPlans(cacheDirectory, dotnet, sdkVersion, _hashes, _slots);
@@ -86,7 +95,11 @@ internal sealed class CompilerHost
     }
 
     /// <summary>Демон поделил ядра между воркерами заново.</summary>
-    public void SetCores(int cores) => _slots.Cores = cores;
+    public void SetCores(int cores)
+    {
+        _slots.Cores = cores;
+        _helper?.SetCores(cores);
+    }
 
     public string StoreObject(ReadOnlySpan<byte> content) => _results.StoreObject(content);
 
@@ -237,6 +250,31 @@ internal sealed class CompilerHost
     /// <param name="emitted">Сборка: файлы уже на месте, но ответа анализаторов ещё нет. Не вызывается, если ждать нечего.</param>
     public Response Compile(Request request, CancellationToken cancellationToken, Action<string>? publish = null, Action? emitted = null)
     {
+        if (_helper is null)
+            return CompileHere(request, cancellationToken, publish, emitted);
+        // Весть о записанных файлах приходит один раз, кто бы их ни записал.
+        var isWritten = 0;
+        Action? written = emitted is null ? null : () =>
+        {
+            if (Interlocked.Exchange(ref isWritten, 1) == 0)
+                emitted();
+        };
+        try
+        {
+            return CompileHere(request, cancellationToken, publish, written);
+        }
+        catch (ForeignCodeException e)
+        {
+            Console.Error.WriteLine($"{request.Cwd}: анализатор или генератор не справился в машинном коде: {e.InnerException}");
+            return _helper.Compile(request, "failed in native code: " + e.Message, publish, written, cancellationToken);
+        }
+    }
+
+    /// <inheritdoc cref="Helper.TakeLost"/>
+    public string[] TakeLost() => _helper?.TakeLost() ?? [];
+
+    private Response CompileHere(Request request, CancellationToken cancellationToken, Action<string>? publish, Action? emitted)
+    {
         using var pause = _later.Begin();
         var watch = Stopwatch.StartNew();
         var args = ExpandResponseFiles(request.Args, request.Cwd);
@@ -270,6 +308,9 @@ internal sealed class CompilerHost
                     _results.Store(key, dependsOnRoot: true, request, stock, outputs!);
                 return stock with { Milliseconds = watch.Elapsed.TotalMilliseconds };
             }
+
+            if (_helper is not null && (NativeCode.LanguageRefusal(parsed) ?? NativeCode.Refusal(parsed, request.Cwd, _hashes)) is { } reason)
+                return _helper.Compile(request, reason, publish, emitted, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
 
             var movable = key?.Movable is null ? null : _relocator.Find(key.Movable);
             using var leading = key?.Movable is null || movable is not null || hasWaited ? null : _relocator.Lead(key.Movable, cancellationToken);
@@ -491,7 +532,7 @@ internal sealed class CompilerHost
                 var repeated = Run(request, args, parsed, inputs: null, shared: false, trace, out _, publish: null, cancellationToken, suspects: errors);
                 return repeated is { ExitCode: not 0, Errors: { } found } && found.Lines.SequenceEqual(errors.Lines, StringComparer.Ordinal) && !Moved();
             }
-            catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
+            catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException or ForeignCodeException))
             {
                 return false;
             }
@@ -628,7 +669,7 @@ internal sealed class CompilerHost
             if (_roots.Find(inputs, out refusal) is { } root && RunByRoot(request, args, inputs, root, trace, publish, out refusal, cancellationToken) is { } response)
                 return response;
         }
-        catch (Exception e) when (!VerifiesIncremental && e is not (OutOfMemoryException or OperationCanceledException))
+        catch (Exception e) when (!VerifiesIncremental && e is not (OutOfMemoryException or OperationCanceledException or ForeignCodeException))
         {
             Console.Error.WriteLine($"проект проверен целиком из-за сбоя: {e}");
             refusal = Roots.Failure;
@@ -829,12 +870,16 @@ internal sealed class CompilerHost
     {
         var (roots, users, served, refusals) = _roots.GetStats();
         var (busy, waiting) = _slots.Load;
+        // Для демона помощник — часть этого воркера: память и ядра у них общие.
+        var helper = _helper?.Ask("stats");
         return new()
         {
-            BusyCores = busy,
-            WaitingProjects = waiting,
-            ManagedBytes = GC.GetTotalMemory(forceFullCollection: false),
-            WorkingSetBytes = SystemMemory.Footprint(),
+            IsNative = _helper is not null,
+            Helped = _helper?.Reasons ?? new Dictionary<string, long>(),
+            BusyCores = busy + (helper?.BusyCores ?? 0),
+            WaitingProjects = waiting + (helper?.WaitingProjects ?? 0),
+            ManagedBytes = GC.GetTotalMemory(forceFullCollection: false) + (helper?.ManagedBytes ?? 0),
+            WorkingSetBytes = SystemMemory.Footprint() + (helper?.WorkingSetBytes ?? 0),
             TreeHits = _trees.Hits,
             TreeMisses = _trees.Misses,
             MetadataHits = _metadata.Hits,
@@ -853,6 +898,7 @@ internal sealed class CompilerHost
     /// <summary>Возвращает системе свободную память, а кэши оставляет.</summary>
     public Response Release()
     {
+        _helper?.Ask("collect");
         SystemMemory.Release();
         return new Response { Stats = GetStats() };
     }
@@ -872,6 +918,9 @@ internal sealed class CompilerHost
     /// <param name="idle">Память просят у свободного воркера: он отдаёт половину корней, даже если сам укладывается в бюджет.</param>
     public Response Trim(bool idle = false)
     {
+        // Свободный помощник не отдаёт память по частям, а уходит целиком: у него она почти вся своя.
+        _helper?.Stop();
+        _helper?.Ask(idle ? "shed" : "trim");
         _later.Clear();
         _trees.Clear();
         _metadata.Clear();

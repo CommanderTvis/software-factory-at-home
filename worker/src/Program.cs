@@ -25,7 +25,7 @@ namespace Sfah.Worker
     /// </summary>
     internal static class Program
     {
-        private static int Main(string[] args)
+        internal static int Main(string[] args)
         {
             string Option(string name)
             {
@@ -38,7 +38,8 @@ namespace Sfah.Worker
             // Roslyn с патчами лежит рядом с воркером, а сателлитные сборки с переводами берутся из SDK.
             // Обработчик ставится до первого обращения к типам Roslyn.
             var roslyn = Option("--roslyn");
-            AssemblyLoadContext.Default.Resolving += (context, name) =>
+            if (NativeCode.Known is null)
+                AssemblyLoadContext.Default.Resolving += (context, name) =>
             {
                 var path = string.IsNullOrEmpty(name.CultureName)
                     ? Path.Combine(AppContext.BaseDirectory, name.Name + ".dll")

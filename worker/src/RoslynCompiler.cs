@@ -139,8 +139,13 @@ internal sealed class RoslynCompiler : CSharpCompiler
     /// <summary>Сборка: выходные файлы записаны, а анализаторы ещё работают. Ошибку они найти ещё могут.</summary>
     public Action? Emitted { get; init; }
 
+    /// <summary>Первое исключение анализатора или генератора. Наблюдает только воркер в машинном коде.</summary>
+    private System.Runtime.CompilerServices.StrongBox<Exception?>? _failure;
+
     protected override Action? EmittedBeforeAnalyzers => Emitted is null || Deferred is not null ? null : () =>
     {
+        if (_failure?.Value is not null)
+            return;
         Trace?.Mark("emit");
         Emitted();
     };
@@ -183,7 +188,14 @@ internal sealed class RoslynCompiler : CSharpCompiler
         using var files = FileSystem is WorktreeFiles ? null : new Engine.TrackedFiles(FileSystem);
         if (files is not null)
             FileSystem = files;
+        var failure = NativeCode.Known is null ? null : ForeignFailure.Watch();
+        _failure = failure;
+        if (failure is not null && NativeCode.IsFaulty)
+            ForeignFailure.Report(new InvalidOperationException("SFAH_NATIVE_FAULT"));
         var exitCode = Run(_console, cancellationToken);
+        // Исключение чужого кода и отмена приходят вместе: отменённому ответа не нужно вовсе.
+        if (failure?.Value is { } exception && !cancellationToken.IsCancellationRequested)
+            throw new ForeignCodeException(exception);
         Trace?.Mark("compiled");
         SaveAnalysis(cancellationToken);
         if (Analyzes && StageTrace.IsOn)

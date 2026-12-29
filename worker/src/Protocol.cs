@@ -77,6 +77,10 @@ internal sealed record Request
     public string Verbosity { get; init; } = "";
 
     public bool Summary { get; init; }
+
+    /// <summary>Для <c>assist</c>: просьба воркера в машинном коде к помощнику.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Assist? Assist { get; init; }
 }
 
 internal sealed record Response
@@ -149,6 +153,14 @@ internal sealed record Response
 
     public double Milliseconds { get; init; }
     public Stats? Stats { get; init; }
+
+    /// <summary>Проекты, на которых упал помощник со средой выполнения. Об этих падениях демон узнаёт только отсюда.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Lost { get; init; }
+
+    /// <summary>Ответ на <c>assist</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Assisted? Assisted { get; init; }
 }
 
 /// <param name="Reports">Сообщения самих генераторов.</param>
@@ -191,6 +203,18 @@ internal sealed record Stats
 
     /// <summary>Полные проверки по причинам, почему корень не помог.</summary>
     public IReadOnlyDictionary<string, long> FullChecks { get; init; } = new Dictionary<string, long>();
+
+    /// <summary>Воркер в машинном коде, а не на среде выполнения.</summary>
+    public bool IsNative { get; init; }
+
+    /// <summary>Компиляции, которые воркер в машинном коде отдал помощнику, по причинам.</summary>
+    public IReadOnlyDictionary<string, long> Helped { get; init; } = new Dictionary<string, long>();
+
+    /// <summary>Движок сборки в машинном коде.</summary>
+    public bool IsEngineNative { get; init; }
+
+    /// <summary>Для чего ему понадобилась среда выполнения.</summary>
+    public IReadOnlyDictionary<string, long> EngineHelped { get; init; } = new Dictionary<string, long>();
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -202,7 +226,11 @@ internal static class Frame
 {
     private const int MaxLength = 256 * 1024 * 1024;
 
-    public static Request? Read(Stream stream)
+    public static Request? Read(Stream stream) => ReadBody(stream) is { } body ? JsonSerializer.Deserialize(body, ProtocolJson.Default.Request) : null;
+
+    public static Response? ReadResponse(Stream stream) => ReadBody(stream) is { } body ? JsonSerializer.Deserialize(body, ProtocolJson.Default.Response) : null;
+
+    private static byte[]? ReadBody(Stream stream)
     {
         Span<byte> header = stackalloc byte[4];
         if (stream.ReadAtLeast(header, 4, throwOnEndOfStream: false) < 4)
@@ -212,12 +240,15 @@ internal static class Frame
             throw new InvalidDataException($"длина кадра {length}");
         var body = new byte[length];
         stream.ReadExactly(body);
-        return JsonSerializer.Deserialize(body, ProtocolJson.Default.Request);
+        return body;
     }
 
-    public static void Write(Stream stream, Response response)
+    public static void Write(Stream stream, Response response) => WriteBody(stream, JsonSerializer.SerializeToUtf8Bytes(response, ProtocolJson.Default.Response));
+
+    public static void Write(Stream stream, Request request) => WriteBody(stream, JsonSerializer.SerializeToUtf8Bytes(request, ProtocolJson.Default.Request));
+
+    private static void WriteBody(Stream stream, byte[] body)
     {
-        var body = JsonSerializer.SerializeToUtf8Bytes(response, ProtocolJson.Default.Response);
         Span<byte> header = stackalloc byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(header, body.Length);
         stream.Write(header);

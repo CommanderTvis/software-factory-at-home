@@ -17,10 +17,12 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
     private readonly AnalyzerGroups _groups = new();
 
     /// <summary>Для компиляции, которой анализаторы не нужны.</summary>
-    public static StoredLoader Nothing => new([], []);
+    public static StoredLoader Nothing => new([], [], null);
 
     private static AnalyzerAssemblyLoader NewLoader() =>
         new(pathResolvers: [], assemblyResolvers: [AnalyzerAssemblyLoader.DiskAnalyzerAssemblyResolver], compilerLoadContext: null);
+
+    private readonly ConcurrentDictionary<string, string> _hashes = new(StringComparer.Ordinal);
 
     public StoredLoader GetLoader(IEnumerable<string> analyzerPaths)
     {
@@ -34,6 +36,7 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
             foreach (var file in files)
             {
                 stored[file] = Path.Combine(target, Path.GetFileName(file));
+                _hashes[stored[file]] = hashes.Get(file).Hash;
                 CopyOnce(file, stored[file]);
                 CopySatellites(file, target);
                 // По PDB исключение анализатора называет файл и строку, как у csc.
@@ -43,6 +46,9 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
             folders[target] = [.. files.Select(file => stored[file])];
         }
 
+        // Машинному коду загружать нечего: эти сборки в нём уже есть.
+        if (NativeCode.Known is not null)
+            return new StoredLoader([], stored, _hashes);
         var ordered = folders.OrderBy(folder => folder.Key, StringComparer.Ordinal).Select(folder => (folder.Key, folder.Value)).ToArray();
         var loaders = new Dictionary<string, AnalyzerAssemblyLoader>(StringComparer.Ordinal);
         foreach (var group in ordered.Zip(_groups.Split(ordered), (folder, number) => (folder, number)).GroupBy(pair => pair.number, pair => pair.folder.Value))
@@ -52,7 +58,7 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
             foreach (var file in files)
                 loaders[file] = loader;
         }
-        return new StoredLoader(loaders, stored);
+        return new StoredLoader(loaders, stored, null);
     }
 
     /// <summary>Набор анализаторов по содержимому и порядку.</summary>
@@ -113,10 +119,11 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 
     /// <param name="loaders">Загрузчик каждой сборки из хранилища.</param>
     /// <param name="stored">Копия каждой сборки из командной строки.</param>
-    public sealed class StoredLoader(Dictionary<string, AnalyzerAssemblyLoader> loaders, Dictionary<string, string> stored) : IAnalyzerAssemblyLoader
+    /// <param name="compiled">У воркера в машинном коде — хеши копий, по ним находятся сборки, скомпилированные вместе с ним.</param>
+    public sealed class StoredLoader(Dictionary<string, AnalyzerAssemblyLoader> loaders, Dictionary<string, string> stored, ConcurrentDictionary<string, string>? compiled) : IAnalyzerAssemblyLoader
     {
         // Файлов, которых нет на диске, нет и в хранилище. Об ошибке сообщит сам загрузчик.
-        private readonly AnalyzerAssemblyLoader _strays = NewLoader();
+        private readonly Lazy<AnalyzerAssemblyLoader> _strays = new(NewLoader);
 
         /// <summary>Сообщение о загрузке с путём из командной строки: в тексте исключения стоит путь копии.</summary>
         public DiagnosticInfo Restore(DiagnosticInfo info, CommonMessageProvider provider, Func<string, string> relocate)
@@ -132,10 +139,16 @@ internal sealed class AnalyzerStore(string directory, FileHashes hashes)
 
         private string Resolve(string path) => stored.GetValueOrDefault(path, path);
 
-        private AnalyzerAssemblyLoader LoaderOf(string path) => loaders.GetValueOrDefault(path, _strays);
+        private AnalyzerAssemblyLoader LoaderOf(string path) => loaders.TryGetValue(path, out var loader) ? loader : _strays.Value;
 
-        public void AddDependencyLocation(string fullPath) => LoaderOf(Resolve(fullPath)).AddDependencyLocation(Resolve(fullPath));
+        public void AddDependencyLocation(string fullPath)
+        {
+            if (compiled is null)
+                LoaderOf(Resolve(fullPath)).AddDependencyLocation(Resolve(fullPath));
+        }
 
-        public Assembly LoadFromPath(string fullPath) => LoaderOf(Resolve(fullPath)).LoadFromPath(Resolve(fullPath));
+        public Assembly LoadFromPath(string fullPath) => compiled is null ? LoaderOf(Resolve(fullPath)).LoadFromPath(Resolve(fullPath))
+            : compiled.TryGetValue(Resolve(fullPath), out var hash) && NativeCode.Find(hash) is { } assembly ? assembly
+            : throw new FileNotFoundException($"{fullPath} is not compiled into this worker", fullPath);
     }
 }

@@ -753,7 +753,15 @@ impl Daemon {
         }
         loop {
             match receiver.recv_timeout(BEAT) {
-                Ok(Ok(response)) => return Ok((response, worker)),
+                Ok(Ok(response)) => {
+                    for project in &response.lost {
+                        self.log(&format!(
+                            "помощник воркера {} упал: проект {project} уходит к стоковому csc",
+                            worker.id
+                        ));
+                    }
+                    return Ok((response, worker));
+                }
                 Ok(Err(error)) => {
                     self.lost(&worker);
                     return Err(Failure::Lost(error));

@@ -41,6 +41,15 @@ internal static class Build
             case "worker":
                 sdks.ForEach(sdk => Worker(sdk, release: false));
                 break;
+            case "native":
+                if (!CanCompileNative())
+                    throw new Refusal("машинный код собирается только на Linux, нужен clang или gcc");
+                foreach (var sdk in sdks)
+                {
+                    Worker(sdk, release: false);
+                    Host.Mirror(NativeFiles(sdk), Host.At($"artifacts/native-files/{Precompile.Here}/{Path.GetFileName(WorkerDirectory(sdk))}"));
+                }
+                break;
             case "kotlin" when versions.Count == 0:
                 Kotlin();
                 break;
@@ -51,7 +60,7 @@ internal static class Build
                 Dist(release: false);
                 break;
             default:
-                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], kotlin, gradle или dist");
+                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], native [SDK...], kotlin, gradle или dist");
         }
     }
 
@@ -78,6 +87,12 @@ internal static class Build
         }
         foreach (var worker in tracer is null ? [] : sdks.Select(WorkerDirectory))
             files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = tracer!;
+        if (machine && CanCompileNative())
+        {
+            foreach (var sdk in sdks)
+                foreach (var (name, file) in NativeFiles(sdk))
+                    files[$"libexec/sfah/workers/{Path.GetFileName(WorkerDirectory(sdk))}/{name}"] = file;
+        }
         foreach (var overlay in GradleOverlays(release))
         {
             foreach (var file in Host.Files(overlay))
@@ -101,6 +116,81 @@ internal static class Build
         var target = Host.At($"artifacts/precompiled/{platform}/{name}");
         Once($"машинный код {platform}, {name}", $"precompiled-{platform}-{name}", $"{Precompile.State} {Host.Hash(worker, Host.Files(worker))}", target,
             () => Precompile.Run(worker, target, platform));
+        return target;
+    }
+
+    private const string NativeName = "sfah-worker-native";
+
+    /// <summary>Воркер и движок в машинном коде: путь в папке воркера и готовый файл.</summary>
+    private static Dictionary<string, string> NativeFiles(Sdk sdk) => new()
+    {
+        [NativeName] = Path.Combine(Native(sdk), NativeName), [$"engine/{sdk.Version}/MSBuild"] = Path.Combine(NativeEngine(sdk), "MSBuild"),
+    };
+
+    /// <summary>Пока только Linux: на других системах воркер работает на среде выполнения. <c>SFAH_NATIVE_BUILD=0</c> пропускает шаг, на него уходит несколько минут.</summary>
+    private static bool CanCompileNative()
+    {
+        if (!OperatingSystem.IsLinux() || Environment.GetEnvironmentVariable("SFAH_NATIVE_BUILD") == "0")
+            return false;
+        if (Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder, "clang")) || File.Exists(Path.Combine(folder, "gcc"))))
+            return true;
+        Console.WriteLine("нет ни clang, ни gcc: воркер остаётся на среде выполнения .NET");
+        return false;
+    }
+
+    /// <summary>
+    /// Воркер, скомпилированный NativeAOT вместе с анализаторами и генераторами самого SDK: artifacts/native/{версия}. Воркер с IL нужен рядом с ним:
+    /// он выполняет чужие анализаторы, а MSBuild берёт из него задачу и логгер.
+    /// </summary>
+    private static string Native(Sdk sdk)
+    {
+        var target = Host.At($"artifacts/native/{sdk.Version}");
+        var worker = WorkerDirectory(sdk);
+        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/native")), .. Host.Sources(Host.At("worker/known"))])} {Rules}";
+        Once($"воркер в машинном коде для SDK {sdk.Version}", $"native-{sdk.Version}", state, target, () =>
+        {
+            var known = Host.At($"artifacts/obj/known-{sdk.Version}");
+            var output = Host.At($"artifacts/obj/native-{sdk.Version}-out");
+            Host.Delete(output);
+            Tool("worker/known");
+            Host.Run("dotnet", [Host.At("artifacts/known/known.dll"), SdkDirectory(sdk), worker, known]);
+            Host.Run("dotnet",
+            [
+                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/native/Sfah.Worker.Native.csproj"), "-r", Precompile.Here,
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:WorkerSdk={sdk.Version}", $"-p:WorkerDir={Host.Slashes(worker)}", $"-p:KnownDir={Host.Slashes(known)}",
+                $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-{sdk.Version}")}/", "-o", output,
+            ]);
+            Directory.CreateDirectory(target);
+            File.Move(Path.Combine(output, NativeName), Path.Combine(target, NativeName));
+        });
+        return target;
+    }
+
+    /// <summary>
+    /// Движок сборки, скомпилированный NativeAOT вместе с MSBuild и задачами самого SDK: artifacts/native-engine/{версия}/MSBuild. Имя задаёт MSBuild:
+    /// этот же файл он запускает узлом для своих задач.
+    /// </summary>
+    private static string NativeEngine(Sdk sdk)
+    {
+        var target = Host.At($"artifacts/native-engine/{sdk.Version}");
+        var worker = WorkerDirectory(sdk);
+        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("engine/native")), .. Host.Sources(Host.At("engine/weave"))])} {Rules}";
+        Once($"движок в машинном коде для SDK {sdk.Version}", $"native-engine-{sdk.Version}", state, target, () =>
+        {
+            var woven = Host.At($"artifacts/obj/woven-{sdk.Version}");
+            var output = Host.At($"artifacts/obj/native-engine-{sdk.Version}-out");
+            Host.Delete(output);
+            Tool("engine/weave");
+            Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/native/hooks/Sfah.Native.csproj"), "-o", Host.At("artifacts/hooks")]);
+            Host.Run("dotnet", [Host.At("artifacts/weave/weave.dll"), SdkDirectory(sdk), worker, Host.At("artifacts/hooks/Sfah.Native.dll"), woven]);
+            Host.Run("dotnet",
+            [
+                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/native/Sfah.Engine.Native.csproj"), "-r", Precompile.Here,
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:WovenDir={Host.Slashes(woven)}", $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-engine-{sdk.Version}")}/", "-o", output,
+            ]);
+            Directory.CreateDirectory(target);
+            File.Move(Path.Combine(output, "MSBuild.Native"), Path.Combine(target, "MSBuild"));
+        });
         return target;
     }
 
@@ -312,6 +402,9 @@ internal static class Build
         File.WriteAllText(stamp, Done());
         Console.WriteLine($"{what}: {target}");
     }
+
+    /// <summary>Папка .NET, из SDK которой взяты сборки.</summary>
+    public static string DotnetDirectory => Path.GetFullPath(Path.Combine(SdkDirectory(Sdks()[^1]), "..", ".."));
 
     private static string SdkDirectory(Sdk sdk)
     {

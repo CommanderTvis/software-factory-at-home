@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::{env, fs, io};
 
 use serde::{Deserialize, Serialize};
@@ -38,22 +38,36 @@ impl Sdk {
             return None;
         }
         let text = |path: &Path| path.to_string_lossy().into_owned();
+        // Рядом лежит тот же воркер в машинном коде. Чужие анализаторы он отдаёт воркеру со средой выполнения сам.
+        let compiled =
+            program.with_file_name(format!("sfah-worker-native{}", env::consts::EXE_SUFFIX));
+        let native =
+            env::var_os("SFAH_NATIVE").is_none_or(|value| value != "0") && starts(&compiled);
+        let (starter, mut args) = if native {
+            (compiled, vec![])
+        } else {
+            (self.dotnet.clone(), vec!["exec".into(), text(&program)])
+        };
         Some(WorkerSpec {
             id: format!(
                 "{id}-{}",
-                paths::digest(&[&text(&self.dotnet), &text(&program)])
+                paths::digest(&[
+                    &text(&self.dotnet),
+                    &text(if native { &starter } else { &program })
+                ])
             ),
-            program: text(&self.dotnet),
-            args: vec![
-                "exec".into(),
-                text(&program),
-                "--roslyn".into(),
-                text(&self.roslyn()),
-                "--sdk".into(),
-                self.version.clone(),
-                "--dotnet".into(),
-                text(&self.dotnet),
-            ],
+            program: text(&starter),
+            args: {
+                args.extend([
+                    "--roslyn".into(),
+                    text(&self.roslyn()),
+                    "--sdk".into(),
+                    self.version.clone(),
+                    "--dotnet".into(),
+                    text(&self.dotnet),
+                ]);
+                args
+            },
         })
     }
 
@@ -405,6 +419,62 @@ impl Replaced {
         }
         command
     }
+}
+
+/// Воркер в машинном коде поставлен, но на этой системе не запускается, и вместо него работает другой. Имя воркера — из [`WorkerSpec`].
+pub fn native_refuses(id: &str) -> bool {
+    let Some((folder, _)) = id
+        .rsplit_once('-')
+        .filter(|(folder, _)| folder.starts_with("roslyn-"))
+    else {
+        return false;
+    };
+    let program = paths::workers().map(|workers| {
+        let name = format!("sfah-worker-native{}", env::consts::EXE_SUFFIX);
+        workers.join(folder).join(name)
+    });
+    program.is_some_and(|program| program.is_file() && !starts(&program))
+}
+
+/// Есть ли этот воркер в машинном коде и запускается ли он на этой системе: он собран с glibc не старше некоторой, а на Alpine glibc нет вовсе.
+/// Ответ запоминается, пока файл прежний.
+fn starts(program: &Path) -> bool {
+    let Some(stamp) = fs::metadata(program)
+        .ok()
+        .and_then(|data| Some((data.len(), data.modified().ok()?)))
+    else {
+        return false;
+    };
+    let known = paths::home().ok().map(|home| {
+        home.join("cache/native").join(paths::digest(&[
+            &program.to_string_lossy(),
+            &format!("{stamp:?}"),
+        ]))
+    });
+    if let Some(answer) = known.as_ref().and_then(|path| fs::read(path).ok()) {
+        return answer == b"starts";
+    }
+    let answer = Command::new(program)
+        .arg("--probe")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    // Нехватка памяти или процессов пройдёт, поэтому такой отказ не запоминается.
+    let starts = match &answer {
+        Ok(status) if status.code().is_none() => return false,
+        Ok(status) => status.success(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(_) => return false,
+    };
+    if let Some(path) = known
+        && let Some(folder) = path.parent()
+        && fs::create_dir_all(folder).is_ok()
+    {
+        // Без записи проверка просто повторится.
+        let _ = fs::write(path, if starts { "starts" } else { "fails" });
+    }
+    starts
 }
 
 #[cfg(test)]

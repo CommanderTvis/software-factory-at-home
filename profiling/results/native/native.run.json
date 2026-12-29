@@ -1,0 +1,38 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-29T02:57Z",
+      "command": "mise run profile:native",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "src": "f779dfaf824604155b7455b08700cdcd6fd70606",
+        "worker": "53568ed1889d95e5f8e9a2efd4786314335f1d1d",
+        "engine": "01dfd691438c9b3e786fcd704969b722a4a478cc",
+        "roslyn": "d02e73a3c96fb42358153d359a351ea72348da97",
+        "scripts/lib": "1b79dbfe96a91a871bc6f378251a2dcec63df4c8"
+      },
+      "sources": {
+        "web": "dotnet new webapp",
+        "csvhelper": "https://github.com/JoshClose/CsvHelper@85f60c5ea6c117c9473788aeb79217231921a717"
+      },
+      "program": {
+        "profiling/lib/Shell.cs": "cb5a9b8cba15ebffe703ec3504bafc2de8326d24",
+        "profiling/lib/Table.cs": "b85382f0d0b16e7f48cc97a0899e81bf47a643f5",
+        "profiling/native.cs": "53750fca769d56f31336386cccef3629dc6c9b75",
+        "scripts/lib/Host.cs": "1335aaad76ae03e853fa102f201c6e73fe366868",
+        "scripts/lib/Options.cs": "0c05d68c3f87ded8a21a22a221c15b72d58b50a1"
+      },
+      "rounds": "5",
+      "edits": "30"
+    }
+  ],
+  "files": {
+    "native.tsv": "fcf56e3f56087456438ab7c328ff4e5e4f8995485e5f147e205629c8349c75dd",
+    "sizes.tsv": "563e5a9d4ebd6e6515b8e62861cb9fe8998dbf95fe4dc239ccc947d6fc7579ae"
+  }
+}
