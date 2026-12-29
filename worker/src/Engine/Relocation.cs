@@ -29,12 +29,19 @@ internal sealed partial class Relocation
             Add(fromCommit, toCommit);
     }
 
-    /// <summary>Назван ли в этих байтах прежний worktree или его коммит, хотя бы внутри другого имени.</summary>
+    /// <summary>
+    /// Назван ли в этих байтах один из двух worktree или его коммит, хотя бы внутри другого имени. Новый опасен так же, как прежний: условие
+    /// на его путь у соседа не выполнялось, а здесь выполнится.
+    /// </summary>
     public bool IsNamed(byte[] content)
     {
-        foreach (var (from, _, _) in _pairs)
-            if (content.AsSpan().IndexOf(from) >= 0)
+        foreach (var (from, to, _) in _pairs)
+            if (content.AsSpan().IndexOf(from) >= 0 || content.AsSpan().IndexOf(to) >= 0)
                 return true;
+        if (IsWide(content) || content.AsSpan().IndexOf((byte)0) >= 0)
+            foreach (var (_, to, _) in _pairs)
+                if (content.AsSpan().IndexOf(Encoding.Unicode.GetBytes(Encoding.UTF8.GetString(to))) >= 0)
+                    return true;
         return IsInBinary(content);
     }
 
@@ -250,7 +257,8 @@ internal sealed partial class Relocation
             // «/repo/a» не должен найтись в «/repo/ab» и «/repo/a.old».
             if (!isPath || end >= content.Length || !(char.IsAsciiLetterOrDigit((char)content[end]) || content[end] is (byte)'_' or (byte)'-' or (byte)'.' or >= 0x80))
                 return start + found;
-            start = end;
+            // Не на длину имени: настоящее может начинаться внутри отвергнутого.
+            start += found + 1;
         }
         return content.Length;
     }

@@ -1118,3 +1118,113 @@ fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
     );
     bench.same(&["build"]);
 }
+
+/// Условия, которые автор написал для пути нового worktree: целиком и для его части. У соседа они не выполнены, и его результаты сюда не
+/// годятся. Нашло доказательство: перенос верен, только если место не решает ничего, кроме путей в тексте.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_setting_for_the_path_of_the_new_worktree_is_kept() {
+    let bench = Bench::new();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    bench.write(
+        "Core/Where.cs",
+        "public static class Where\n{\n#if SECOND\n    public static string Value => \"new-place\";\n#else\n    public static string Value => \"old-place\";\n#endif\n}\n",
+    );
+    let folder = common::real(bench.temp.path());
+    for (name, condition) in [
+        (
+            "whole",
+            format!(
+                "'$(MSBuildThisFileDirectory)' == '{}/whole/'",
+                folder.display()
+            ),
+        ),
+        (
+            "partly",
+            "$(MSBuildProjectDirectory.Contains('/partly/'))".to_owned(),
+        ),
+    ] {
+        bench.write(
+            "Directory.Build.props",
+            &format!(
+                r#"<Project>
+  <PropertyGroup Condition="{condition}">
+    <DefineConstants>$(DefineConstants);SECOND</DefineConstants>
+  </PropertyGroup>
+</Project>
+"#
+            ),
+        );
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", name]);
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(bench.has("Core/bin", "Core.dll", "old-place"), "{name}");
+        let second = folder.join(name);
+        git(&[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            &second.display().to_string(),
+        ]);
+        let (code, text) = bench.run(true, &second, &["build"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            bench.has(&format!("../{name}/Core/bin"), "Core.dll", "new-place"),
+            "{name}: {}",
+            bench.last()
+        );
+    }
+}
+
+/// MSBuild ищет Directory.Build.props и над репозиторием. Новый worktree лежит в другой папке, и над ним стоит другой файл.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_file_above_the_new_worktree_is_seen() {
+    let bench = Bench::new();
+    bench.write(
+        "Core/Where.cs",
+        "public static class Where\n{\n#if SECOND\n    public static string Value => \"new-place\";\n#else\n    public static string Value => \"old-place\";\n#endif\n}\n",
+    );
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "where"]);
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(bench.has("Core/bin", "Core.dll", "old-place"));
+    let folder = common::real(bench.temp.path()).join("settings");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("Directory.Build.props"), "<Project><PropertyGroup><DefineConstants>$(DefineConstants);SECOND</DefineConstants></PropertyGroup></Project>\n").unwrap();
+    let second = folder.join("second");
+    git(&[
+        "worktree",
+        "add",
+        "-q",
+        "--detach",
+        &second.display().to_string(),
+    ]);
+    let (code, text) = bench.run(true, &second, &["build"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.has("../settings/second/Core/bin", "Core.dll", "new-place"),
+        "{}",
+        bench.last()
+    );
+}

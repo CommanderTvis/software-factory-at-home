@@ -80,4 +80,105 @@ internal static unsafe partial class Model
             sfah_rebuild_free(session);
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Told
+    {
+        public uint* Changed;
+        public nuint ChangedCount;
+        public uint* Reads;
+        public nuint ReadsCount;
+    }
+
+    [LibraryImport(Library)]
+    private static partial int sfah_worktree_settle(uint files, uint* words, nuint count, delegate* unmanaged[Cdecl]<nint, nuint, Told*, void> run, nint context);
+
+    private sealed class Tools(Case one, Dictionary<string, string> files, Func<string, uint> number) : IDisposable
+    {
+        private readonly List<nint> _memory = [];
+
+        public HashSet<int> Ran { get; } = [];
+
+        public void Run(int step, Told* told)
+        {
+            Ran.Add(step);
+            var (written, read) = one.Run(one.Steps[step], path => files.GetValueOrDefault(path));
+            uint[] changed = [.. written.Where(pair => files.GetValueOrDefault(pair.Path) != pair.Content).Select(pair => number(pair.Path))], now = [.. read.Select(number)];
+            foreach (var (path, content) in written)
+                files[path] = content;
+            *told = new Told { Changed = Copy(changed), ChangedCount = (nuint)changed.Length, Reads = Copy(now), ReadsCount = (nuint)now.Length };
+        }
+
+        private uint* Copy(uint[] numbers)
+        {
+            var memory = (uint*)NativeMemory.Alloc((nuint)numbers.Length + 1, sizeof(uint));
+            _memory.Add((nint)memory);
+            numbers.CopyTo(new Span<uint>(memory, numbers.Length));
+            return memory;
+        }
+
+        public void Dispose() => _memory.ForEach(memory => NativeMemory.Free((void*)memory));
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static void Run(nint context, nuint step, Told* told) => ((Tools)GCHandle.FromIntPtr(context).Target!).Run((int)step, told);
+
+    /// <summary>Какие шаги модель велит выполнить в новом worktree. null: она отказалась.</summary>
+    /// <param name="files">Диск нового worktree со взятыми результатами; становится диском после сборки.</param>
+    /// <param name="again">Шаги, чьи результаты у соседа не взяты.</param>
+    public static HashSet<int>? Settle(Case one, Dictionary<string, string> files, string[][] reads, string[] edited, IEnumerable<int> again)
+    {
+        var numbers = new Dictionary<string, uint>();
+        uint Number(string path) => numbers.TryGetValue(path, out var known) ? known : numbers[path] = (uint)numbers.Count;
+        var words = new List<uint> { 0 };
+        void Add(uint[] list)
+        {
+            words.Add((uint)list.Length);
+            words.AddRange(list);
+        }
+        for (var step = 0; step < one.Steps.Count; step++)
+        {
+            Add([.. reads[step].Select(Number)]);
+            Add([.. one.WrittenBy(one.Steps[step]).Select(Number)]);
+        }
+        Add([.. edited.Where(numbers.ContainsKey).Select(Number)]);
+        Add([.. again.Select(step => (uint)step)]);
+        using var tools = new Tools(one, files, Number);
+        var handle = GCHandle.Alloc(tools);
+        try
+        {
+            fixed (uint* start = CollectionsMarshal.AsSpan(words))
+                return sfah_worktree_settle((uint)numbers.Count, start, (nuint)words.Count, &Run, GCHandle.ToIntPtr(handle)) == 0 ? tools.Ran : null;
+        }
+        finally
+        {
+            handle.Free();
+        }
+    }
+
+    [LibraryImport(Library)]
+    private static partial nint sfah_replace(uint* words, nuint count, byte* result, nuint room);
+
+    /// <summary>Замена имён прежнего места в тексте.</summary>
+    public static string Replace(string text, IEnumerable<(string From, string To, bool IsPath)> names)
+    {
+        var words = new List<uint>();
+        void Add(string part)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(part);
+            words.Add((uint)bytes.Length);
+            words.AddRange(bytes.Select(b => (uint)b));
+        }
+        Add(text);
+        foreach (var (from, to, isPath) in names)
+        {
+            Add(from);
+            Add(to);
+            words.AddRange([1, isPath ? 1u : 0]);
+        }
+        var result = new byte[64 * (text.Length + 1)];
+        fixed (uint* start = CollectionsMarshal.AsSpan(words))
+        fixed (byte* target = result)
+            return System.Text.Encoding.UTF8.GetString(result, 0, (int)sfah_replace(start, (nuint)words.Count, target, (nuint)result.Length));
+    }
 }

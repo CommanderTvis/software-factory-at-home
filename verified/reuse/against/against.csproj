@@ -9,9 +9,14 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- check.cs подставляет сюда Neighbour.cs с нарочной ошибкой. -->
+    <NeighbourSource Condition="'$(NeighbourSource)' == ''">../../../worker/src/Engine/Neighbour.cs</NeighbourSource>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../worker/src/Engine/QuickEdit.cs;../../../worker/src/Engine/Record.cs;../../../worker/src/Engine/Facts.cs;../../../worker/src/Engine/FileState.cs;../../../worker/src/Engine/Trace.cs" LinkBase="Engine" />
     <Compile Include="../../../worker/src/Engine/Branch.cs;../../../worker/src/Engine/StockConsole.cs;../../../worker/src/Engine/GeneratedFiles.cs;../../../worker/src/Engine/IBuildEngine.cs;../../../engine/host/src/Protocol.cs" LinkBase="Engine" />
+    <Compile Include="$(NeighbourSource);../../../worker/src/Engine/Relocation.cs;../../../worker/src/Engine/GitPlace.cs;../../../worker/src/Engine/PathTests.cs" LinkBase="Engine" />
+    <Compile Include="../../../worker/src/Engine/PlaceHash.cs;../../../worker/src/Engine/CodeFragment.cs;../../../worker/src/Engine/AssetManifest.cs" LinkBase="Engine" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
   </ItemGroup>
 </Project>

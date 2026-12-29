@@ -323,6 +323,46 @@ internal sealed class Facts
             _folders[folder] = fact with { Entries = [.. entries.Where(name => name != Path.GetFileName(path))] };
     }
 
+    /// <summary>Папки, в которых лежит эта, от ближней к дальней.</summary>
+    public static IEnumerable<string> Above(string folder)
+    {
+        for (var next = Path.GetDirectoryName(folder); next is not null; next = Path.GetDirectoryName(next))
+            yield return next;
+    }
+
+    /// <summary>
+    /// Файлы, которые MSBuild, NuGet и компилятор ищут вверх по папкам: Directory.Build.props, .editorconfig, NuGet.config. У нового места
+    /// папки над ним свои, и там должно быть то же самое: ничего. Файл, повторяющий здешний, тоже ничего не меняет: такой стоит над
+    /// worktree, который лежит внутри основного. За папками нового места запись дальше следит.
+    /// </summary>
+    /// <returns>Файл, который видно только из одного из двух мест.</returns>
+    public string? WatchAbove(string from, string to)
+    {
+        string[] theirs = [.. Above(from)], ours = [.. Above(to)];
+        // Поиск вверх спрашивает о том же имени и в самом корне. Другие файлы над ним, например ~/.gitconfig, находят не так.
+        HashSet<ulong> Asked(string folder) => [.. _folders.GetValueOrDefault(folder)?.Absent ?? [], .. _files.Keys.Where(path => Path.GetDirectoryName(path) == folder).Select(path => NameHash(Path.GetFileName(path)))];
+        var asked = Asked(to);
+        asked.IntersectWith(theirs.SelectMany(Asked).ToHashSet());
+        var known = _files.Keys.Where(path => theirs.Contains(Path.GetDirectoryName(path)!, StringComparer.Ordinal) && !ours.Contains(Path.GetDirectoryName(path)!, StringComparer.Ordinal));
+        if (known.FirstOrDefault(path => asked.Contains(NameHash(Path.GetFileName(path)))) is { } left)
+            return left;
+        foreach (var folder in ours.Except(theirs))
+        {
+            var found = Names(folder).Where(name => asked.Contains(NameHash(name))).Select(name => Path.Combine(folder, name)).ToArray();
+            foreach (var path in found)
+            {
+                var own = Path.Combine(to, Path.GetFileName(path));
+                if (!File.Exists(path) || !File.Exists(own) || TryHash(path) != TryHash(own))
+                    return path;
+            }
+            Watch(found, to);
+            var absent = asked.Except(found.Select(path => NameHash(Path.GetFileName(path))));
+            var fact = _folders.GetValueOrDefault(folder) ?? new FolderFact(default, null, [], false);
+            _folders[folder] = fact with { State = default, Absent = [.. fact.Absent, .. absent] };
+        }
+        return null;
+    }
+
     /// <summary>Добавляет нынешнее состояние файлов, которые сборка читала бы здесь.</summary>
     public void Watch(IEnumerable<string> paths, string root)
     {

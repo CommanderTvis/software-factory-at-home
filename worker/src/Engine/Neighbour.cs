@@ -111,7 +111,19 @@ internal sealed class Neighbour
         // Путь или коммит, который написал автор, во всех worktree один, а в скопированных результатах его не отличить от записанного сборкой.
         var written = _record.Facts.Paths.Where(path => path.StartsWith(_prefix, StringComparison.Ordinal) && !IsGit(path) && !BuildEngine.IsRestore(path) && (_record.Facts.UseOf(path) & FileUse.Output) == 0)
             .Select(_move.Path).AsParallel().FirstOrDefault(path => File.Exists(path) && _move.IsNamed(File.ReadAllBytes(path)));
-        Demand(written is null, $"{written} names the other worktree or its commit");
+        Demand(written is null, $"{written} names one of the two worktrees or its commit");
+        // Проекты и то, что они включают, в том числе лежащее над репозиторием.
+        var above = Facts.Above(_record.Root).ToHashSet(StringComparer.Ordinal);
+        foreach (var path in _record.Imports.Concat(_record.Facts.Paths.Where(path => above.Contains(Path.GetDirectoryName(path) ?? "") && Path.GetExtension(path) is ".props" or ".targets" or ".rsp")))
+        {
+            var here = IsHere ? path : _move.Path(path);
+            if (IsHere || GeneratedFiles.IsInOutputs(path, _record.Root) || !File.Exists(here))
+                continue;
+            var content = File.ReadAllBytes(here);
+            Demand(!_move.IsNamed(content), $"{here} names one of the two worktrees or its commit");
+            var piece = PathTests.Find(Encoding.UTF8.GetString(content), _move.From, _move.To);
+            Demand(piece is null, $"{here} looks for {piece} in a path, and only one of the two worktrees has it");
+        }
         foreach (var hash in _record.Hashes)
         {
             var pair = PlaceHash.Move(hash, _move.Text);
@@ -139,6 +151,8 @@ internal sealed class Neighbour
             Demand((_record.Facts.UseOf(path) & FileUse.ToolWrote) == 0, $"{path} was written by a program, and it is not known how it depends on the path");
 
         var facts = _record.Facts.Moved(_move, path => path == Path.Combine(_record.Root, ".git") || IsGit(path) && !_theirs.IsShared(path), _theirs.IsShared);
+        var foreign = IsHere ? null : facts.WatchAbove(_move.From, _move.To);
+        Demand(foreign is null, $"{foreign} is above only one of the two worktrees");
         var edited = facts.CompareFiles(withOutputs: false);
         var changed = edited.Select(difference => difference.Path).ToHashSet(StringComparer.Ordinal);
         var origins = _record.Copies.ToLookup(pair => pair.To, pair => pair.From, StringComparer.Ordinal);

@@ -82,20 +82,20 @@ spec fn written_before(jobs: Seq<Job>, n: int, f: File) -> bool {
 }
 
 /// Файл не пишет никто, начиная с шага `n`.
-spec fn settled(jobs: Seq<Job>, n: int, f: File) -> bool {
+pub open spec fn settled(jobs: Seq<Job>, n: int, f: File) -> bool {
     forall|i: int| n <= i < jobs.len() ==> !(#[trigger] jobs[i]).writes.contains(f)
 }
 
-spec fn one_writer(jobs: Seq<Job>) -> bool {
+pub open spec fn one_writer(jobs: Seq<Job>) -> bool {
     forall|i: int, k: int, f: File| 0 <= i < jobs.len() && 0 <= k < jobs.len() && #[trigger] jobs[i].writes.contains(f) && #[trigger] jobs[k].writes.contains(f) ==> i == k
 }
 
-spec fn ordered(jobs: Seq<Job>, reads: Seq<Set<File>>) -> bool {
+pub open spec fn ordered(jobs: Seq<Job>, reads: Seq<Set<File>>) -> bool {
     forall|i: int, f: File| 0 <= i < jobs.len() && #[trigger] reads[i].contains(f) ==> settled(jobs, i, f)
 }
 
 /// Файл, который после `n` шагов уже никто не пишет, остаётся таким до конца.
-proof fn lemma_settled(w: World, jobs: Seq<Job>, n: nat, m: nat, d: Disk, f: File)
+pub proof fn lemma_settled(w: World, jobs: Seq<Job>, n: nat, m: nat, d: Disk, f: File)
     requires
         n <= m <= jobs.len(),
         settled(jobs, n as int, f),
@@ -110,7 +110,7 @@ proof fn lemma_settled(w: World, jobs: Seq<Job>, n: nat, m: nat, d: Disk, f: Fil
 }
 
 /// Файл, который не пишет никто, сборка не трогает.
-proof fn lemma_source(w: World, jobs: Seq<Job>, d: Disk, f: File)
+pub proof fn lemma_source(w: World, jobs: Seq<Job>, d: Disk, f: File)
     requires
         !is_output(jobs, f),
     ensures
@@ -121,7 +121,7 @@ proof fn lemma_source(w: World, jobs: Seq<Job>, d: Disk, f: File)
 }
 
 /// Результат шага в готовой сборке — это то, что он пишет на её же диске: его чтения к тому времени уже окончательные.
-proof fn lemma_output(w: World, jobs: Seq<Job>, d: Disk, i: int, reads: Set<File>, f: File)
+pub proof fn lemma_output(w: World, jobs: Seq<Job>, d: Disk, i: int, reads: Set<File>, f: File)
     requires
         0 <= i < jobs.len(),
         one_writer(jobs),
@@ -142,6 +142,106 @@ proof fn lemma_output(w: World, jobs: Seq<Job>, d: Disk, i: int, reads: Set<File
             lemma_settled(w, jobs, i as nat, jobs.len(), d, g);
         }
     }
+}
+
+/// Устройство записи: у файла один писатель, и шаг читает только то, что готово до него. Таблица: номер шага, который пишет файл; число
+/// шагов, если файл не пишет никто.
+pub open spec fn is_table(record: Record, writer: Seq<usize>) -> bool {
+    let steps = record.writes@.len();
+    &&& writer.len() == record.files
+    &&& forall|f: int| 0 <= f < writer.len() ==> #[trigger] writer[f] <= steps
+    &&& forall|f: int| 0 <= f < writer.len() && #[trigger] writer[f] < steps ==> record.writes@[writer[f] as int]@.contains(f as File)
+    &&& forall|i: int, f: File| 0 <= i < steps && #[trigger] record.writes@[i]@.contains(f) ==> f < record.files && writer[f as int] == i
+    &&& forall|i: int, f: File| 0 <= i < steps && #[trigger] record.reads@[i]@.contains(f) ==> f < record.files && (writer[f as int] == steps || writer[f as int] < i)
+}
+
+/// Проверяет устройство записи.
+pub fn writers(record: &Record) -> (answer: Result<Vec<usize>, Refusal>)
+    requires
+        record.reads@.len() == record.writes@.len(),
+    ensures
+        answer matches Ok(writer) ==> is_table(*record, writer@),
+{
+    let steps = record.writes.len();
+    let files = record.files as usize;
+    let mut writer: Vec<usize> = vec![steps; files];
+    let mut at = 0;
+    while at < steps
+        invariant
+            steps == record.writes@.len(),
+            files == record.files,
+            writer@.len() == files,
+            0 <= at <= steps,
+            forall|f: int| 0 <= f < files ==> #[trigger] writer@[f] <= steps,
+            forall|f: int| 0 <= f < files && #[trigger] writer@[f] < steps ==> writer@[f] < at && record.writes@[writer@[f] as int]@.contains(f as File),
+            forall|i: int, f: File| 0 <= i < at && #[trigger] record.writes@[i]@.contains(f) ==> f < files && writer@[f as int] == i,
+        decreases steps - at,
+    {
+        let writes = &record.writes[at];
+        let mut k = 0;
+        while k < writes.len()
+            invariant
+                steps == record.writes@.len(),
+                files == record.files,
+                writer@.len() == files,
+                0 <= at < steps,
+                *writes == record.writes@[at as int],
+                0 <= k <= writes@.len(),
+                forall|f: int| 0 <= f < files ==> #[trigger] writer@[f] <= steps,
+                forall|f: int| 0 <= f < files && #[trigger] writer@[f] < steps ==> writer@[f] <= at && record.writes@[writer@[f] as int]@.contains(f as File),
+                forall|i: int, f: File| 0 <= i < at && #[trigger] record.writes@[i]@.contains(f) ==> f < files && writer@[f as int] == i,
+                forall|j: int| 0 <= j < k ==> (#[trigger] writes@[j]) < files && writer@[writes@[j] as int] == at,
+            decreases writes@.len() - k,
+        {
+            let f = writes[k] as usize;
+            if f >= files {
+                return Err(Refusal::UnknownFile);
+            }
+            if writer[f] != steps && writer[f] != at {
+                return Err(Refusal::TwoWriters);
+            }
+            assert(record.writes@[at as int]@.contains(writes@[k as int]));
+            writer.set(f, at);
+            k += 1;
+        }
+        assert forall|f: File| #[trigger] record.writes@[at as int]@.contains(f) implies f < files && writer@[f as int] == at by {
+            let j = choose|j: int| 0 <= j < writes@.len() && writes@[j] == f;
+            assert(writes@[j] == f);
+        }
+        at += 1;
+    }
+    let mut at = 0;
+    while at < steps
+        invariant
+            steps == record.reads@.len(),
+            files == record.files,
+            writer@.len() == files,
+            0 <= at <= steps,
+            forall|i: int, f: File| 0 <= i < at && #[trigger] record.reads@[i]@.contains(f) ==> f < files && (writer@[f as int] == steps || writer@[f as int] < i),
+        decreases steps - at,
+    {
+        let reads = &record.reads[at];
+        let mut k = 0;
+        while k < reads.len()
+            invariant
+                files == record.files,
+                writer@.len() == files,
+                0 <= k <= reads@.len(),
+                forall|j: int| 0 <= j < k ==> (#[trigger] reads@[j]) < files && (writer@[reads@[j] as int] == steps || writer@[reads@[j] as int] < at),
+            decreases reads@.len() - k,
+        {
+            let f = reads[k] as usize;
+            if f >= files {
+                return Err(Refusal::UnknownFile);
+            }
+            if writer[f] != steps && writer[f] >= at {
+                return Err(Refusal::WrongOrder);
+            }
+            k += 1;
+        }
+        at += 1;
+    }
+    Ok(writer)
 }
 
 // ---------- Состояние ----------
@@ -226,83 +326,10 @@ impl Rebuild {
         let ghost jobs = (w.plan)(before);
         let steps = record.writes.len();
         let files = record.files as usize;
-        let mut writer: Vec<usize> = vec![steps; files];
-        let mut at = 0;
-        while at < steps
-            invariant
-                steps == record.writes@.len(),
-                files == record.files,
-                writer@.len() == files,
-                0 <= at <= steps,
-                forall|f: int| 0 <= f < files ==> #[trigger] writer@[f] <= steps,
-                forall|f: int| 0 <= f < files && #[trigger] writer@[f] < steps ==> writer@[f] < at && record.writes@[writer@[f] as int]@.contains(f as File),
-                forall|i: int, f: File| 0 <= i < at && #[trigger] record.writes@[i]@.contains(f) ==> f < files && writer@[f as int] == i,
-            decreases steps - at,
-        {
-            let writes = &record.writes[at];
-            let mut k = 0;
-            while k < writes.len()
-                invariant
-                    steps == record.writes@.len(),
-                    files == record.files,
-                    writer@.len() == files,
-                    0 <= at < steps,
-                    *writes == record.writes@[at as int],
-                    0 <= k <= writes@.len(),
-                    forall|f: int| 0 <= f < files ==> #[trigger] writer@[f] <= steps,
-                    forall|f: int| 0 <= f < files && #[trigger] writer@[f] < steps ==> writer@[f] <= at && record.writes@[writer@[f] as int]@.contains(f as File),
-                    forall|i: int, f: File| 0 <= i < at && #[trigger] record.writes@[i]@.contains(f) ==> f < files && writer@[f as int] == i,
-                    forall|j: int| 0 <= j < k ==> (#[trigger] writes@[j]) < files && writer@[writes@[j] as int] == at,
-                decreases writes@.len() - k,
-            {
-                let f = writes[k] as usize;
-                if f >= files {
-                    return Err(Refusal::UnknownFile);
-                }
-                if writer[f] != steps && writer[f] != at {
-                    return Err(Refusal::TwoWriters);
-                }
-                assert(record.writes@[at as int]@.contains(writes@[k as int]));
-                writer.set(f, at);
-                k += 1;
-            }
-            assert forall|f: File| #[trigger] record.writes@[at as int]@.contains(f) implies f < files && writer@[f as int] == at by {
-                let j = choose|j: int| 0 <= j < writes@.len() && writes@[j] == f;
-                assert(writes@[j] == f);
-            }
-            at += 1;
-        }
-        let mut at = 0;
-        while at < steps
-            invariant
-                steps == record.reads@.len(),
-                files == record.files,
-                writer@.len() == files,
-                0 <= at <= steps,
-                forall|i: int, f: File| 0 <= i < at && #[trigger] record.reads@[i]@.contains(f) ==> f < files && (writer@[f as int] == steps || writer@[f as int] < i),
-            decreases steps - at,
-        {
-            let reads = &record.reads[at];
-            let mut k = 0;
-            while k < reads.len()
-                invariant
-                    files == record.files,
-                    writer@.len() == files,
-                    0 <= k <= reads@.len(),
-                    forall|j: int| 0 <= j < k ==> (#[trigger] reads@[j]) < files && (writer@[reads@[j] as int] == steps || writer@[reads@[j] as int] < at),
-                decreases reads@.len() - k,
-            {
-                let f = reads[k] as usize;
-                if f >= files {
-                    return Err(Refusal::UnknownFile);
-                }
-                if writer[f] != steps && writer[f] >= at {
-                    return Err(Refusal::WrongOrder);
-                }
-                k += 1;
-            }
-            at += 1;
-        }
+        let writer = match writers(&record) {
+            Ok(writer) => writer,
+            Err(refusal) => return Err(refusal),
+        };
         let mut stale: Vec<bool> = vec![false; files];
         let mut k = 0;
         while k < edited.len()

@@ -12,3 +12,15 @@
 времена входов не сверены	answers.rs	&& same_stamps(&before.stamps, &after.stamps)	
 ответ взят по вопросу без содержимого файлов	answers.rs	&& same_files(&self.entries[i].files, files)	
 сравнены только имена файлов	answers.rs	a[i].0 != b[i].0 || a[i].1 != b[i].1	a[i].0 != b[i].0
+взят результат, который должен был получиться здесь	worktree.rs	if !again[at] && is_clean(	if is_clean(
+взят результат шага, чей вход здесь другой	worktree.rs	if !again[at] && is_clean(&stale, &record.reads[at]) {	if !again[at] {
+заново скомпилированное не считается новым	worktree.rs	mark(&mut stale, &record.writes[at]);	
+изменившийся здесь результат не помечен	worktree.rs	mark(&mut stale, &ran.changed);	
+отличия нового worktree не отмечены	worktree.rs	mark(&mut stale, edited);	
+другие проекты нового worktree не замечены	worktree.rs	if !is_clean(&stale, &record.plan_reads) {	if false {
+проекты читают результат сборки, и это не замечено	worktree.rs	if !is_before(&writer, steps, &record.plan_reads, 0) {	if false {
+шаг на новом месте прочёл то, что ещё не готово	worktree.rs	if !is_before(&writer, steps, &ran.reads, at) {	if false {
+чтения шага на новом месте не записаны	worktree.rs	record.reads.set(at, noted);	
+имя папки найдено внутри другого имени	relocate.rs	return !more;	return true;
+после замены пропущен байт	relocate.rs	at += pairs[k].from.len();	at += pairs[k].from.len(); if at < text.len() { at += 1; }
+имя сверено не до конца	relocate.rs	if text[at + i] != pair.from[i] {	if i == 0 && text[at + i] != pair.from[i] {

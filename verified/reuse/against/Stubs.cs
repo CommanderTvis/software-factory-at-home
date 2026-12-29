@@ -1,4 +1,4 @@
-// То, вокруг чего собран QuickEdit.cs, но без Roslyn, MSBuild и соседних worktree.
+// То, вокруг чего собран QuickEdit.cs, но без Roslyn и MSBuild.
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,6 +36,9 @@ namespace Sfah.Worker
         public Response Compile(Request request, CancellationToken cancellationToken)
         {
             var project = int.Parse(request.Args[0]);
+            // Просьба «только если готово»: перенести от соседа здесь иногда не получается, и компиляция ждёт своей очереди.
+            if (request.IsReadyOnly && project % 2 == 1)
+                return new Response { IsPostponed = true };
             Asked.Add(project);
             foreach (var (path, content) in one.Compile(project, one.OnDisk, out _))
             {
@@ -64,8 +67,10 @@ namespace Sfah.Worker.Engine
     {
         public static string Of(string path, string root, string commit) => "";
         public static Guid Mvid(string path) => new(SHA256.HashData(File.ReadAllBytes(path)).AsSpan(0, 16));
-        public static string Surface(string path, string commit) => Mvid(path).ToString();
-        public static bool DependsOnPlace(string path, string commit) => false;
+
+        /// <summary>Открытые члены без папки: первая строка ссылочной сборки может её называть, см. <see cref="Case.IsPlaced"/>.</summary>
+        public static string Surface(string path, string commit) => string.Join('\n', File.ReadLines(path).Where(line => !line.StartsWith("place ", StringComparison.Ordinal)));
+        public static bool DependsOnPlace(string path, string commit) => File.ReadLines(path).Any(line => line.StartsWith("place ", StringComparison.Ordinal));
     }
 
     internal sealed class Steps
@@ -75,22 +80,9 @@ namespace Sfah.Worker.Engine
 #pragma warning restore CA1822
     }
 
-    internal sealed class Neighbour
+    /// <summary>От настоящего здесь нужен один вопрос.</summary>
+    internal static class BuildEngine
     {
-#pragma warning disable CA1822
-        public string Root => "";
-        public string Commit => "";
-        public string Original(string path) => path;
-#pragma warning restore CA1822
-    }
-}
-
-namespace Sfah.Worker.Engine
-{
-    internal sealed class Relocation
-    {
-#pragma warning disable CA1822
-        public string Path(string path) => path;
-#pragma warning restore CA1822
+        public static bool IsRestore(string path) => false;
     }
 }

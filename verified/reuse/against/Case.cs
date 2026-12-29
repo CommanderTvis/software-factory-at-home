@@ -2,7 +2,8 @@
 using System.Security.Cryptography;
 using System.Text;
 
-internal enum Kind { Compile, Reference, Copy }
+/// <summary>Place пишет в текст папку и коммит, Digest — хеш другого файла: так делают задачи SDK.</summary>
+internal enum Kind { Compile, Reference, Copy, Place, Digest }
 
 /// <param name="From">У копии — все источники по порядку: побеждает последний.</param>
 internal sealed record Step(Kind Kind, int Project, string[] From, string To);
@@ -19,11 +20,19 @@ internal sealed class Case
 
     public bool[] HasReference { get; }
 
-    public Case(string root, Random random)
+    /// <summary>В ссылочной сборке проекта стоит папка: такую соседу не отдать и у соседа не взять.</summary>
+    public bool[] IsPlaced { get; }
+
+    public string Commit { get; }
+
+    /// <summary>Два worktree одного репозитория — это два случая с одним и тем же зерном.</summary>
+    /// <param name="hasTasks">Есть ли шаги, которые движок сам повторить не умеет.</param>
+    public Case(string root, string commit, Random random, bool hasTasks)
     {
-        Root = root;
+        (Root, Commit) = (root, commit);
         Projects = random.Next(1, 6);
         HasReference = [.. Enumerable.Range(0, Projects).Select(_ => random.Next(3) > 0)];
+        IsPlaced = [.. HasReference.Select(has => hasTasks && has && random.Next(6) == 0)];
         Inputs = new string[Projects][];
         var sources = new List<string> { "src/shared.cs", "src/doc0.xml", "src/doc1.xml" };
         for (var project = 0; project < Projects; project++)
@@ -52,7 +61,8 @@ internal sealed class Case
             if (HasReference[project])
                 Steps.Add(new(Kind.Reference, project, [$"obj/{project}/ref/{project}.dll"], $"obj/{project}/refint/{project}.dll"));
             var own = new List<string> { Assembly(project) };
-            if (random.Next(6) == 0)
+            // Собранное помнит папку, и с такой копией в исходниках сосед всегда отказывает.
+            if (random.Next(6) == 0 && !hasTasks)
             {
                 // Такая же сборка лежит и готовой: пока они равны, запись о порядке копий молчит.
                 sources.Add($"src/{project}/prebuilt.dll");
@@ -69,6 +79,21 @@ internal sealed class Case
                     Steps.Add(new(Kind.Copy, project, [$"bin/{project}/text.txt"], $"bin/{project - 1}/from{project}.txt"));
             }
         }
+        for (var project = 0; hasTasks && project < Projects; project++)
+        {
+            if (random.Next(2) == 0)
+            {
+                sources.Add($"src/{project}/names.txt");
+                Steps.Add(new(Kind.Place, project, [$"src/{project}/names.txt"], $"obj/{project}/list.json"));
+                if (random.Next(3) == 0)
+                    Steps.Add(new(Kind.Copy, project, [$"obj/{project}/list.json"], $"bin/{project}/list.json"));
+            }
+            if (random.Next(4) == 0)
+            {
+                string[] made = [.. Steps.Select(step => step.To)];
+                Steps.Add(new(Kind.Digest, project, [made[random.Next(made.Length)]], $"obj/{project}/digest.txt"));
+            }
+        }
         Sources = [.. sources];
     }
 
@@ -83,10 +108,13 @@ internal sealed class Case
     /// <summary>Строка «pub …» попадает в ссылочную сборку, «include …» велит прочесть ещё один файл.</summary>
     public List<(string Path, string Content)> Compile(int project, Func<string, string?> read, out string[] included)
     {
-        var (all, open, found) = (new StringBuilder(), new StringBuilder(), new List<string>());
+        var (all, open, found) = (new StringBuilder($"{Root} {Commit}\n"), new StringBuilder(IsPlaced[project] ? $"place {Root}\n" : ""), new List<string>());
         foreach (var input in Inputs[project])
         {
             var text = read(input) ?? "нет";
+            // Автор может спросить о самом месте: такой ответ у соседа другой, хотя вопрос тот же.
+            if (text.Contains($"if {Root}\n", StringComparison.Ordinal))
+                all.Append("здесь\n");
             all.Append(input).Append('=').Append(Hash(text)).Append('\n');
             if (input.EndsWith(".dll", StringComparison.Ordinal))
                 open.Append(Hash(text)).Append('\n');
@@ -107,6 +135,10 @@ internal sealed class Case
     /// <summary>Один шаг: что он пишет и что прочёл.</summary>
     public (List<(string Path, string Content)> Written, string[] Read) Run(Step step, Func<string, string?> read)
     {
+        if (step.Kind == Kind.Place)
+            return ([(step.To, $"{{\"root\":\"{Root}/src\",\"commit\":\"{Commit}\",\"names\":\"{Hash(read(step.From[0]) ?? "")}\"}}")], step.From);
+        if (step.Kind == Kind.Digest)
+            return ([(step.To, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(read(step.From[0]) ?? ""))))], step.From);
         if (step.Kind != Kind.Compile)
             return ([(step.To, read(step.From[^1]) ?? "")], step.From);
         var written = Compile(step.Project, read, out var included);

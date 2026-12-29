@@ -3,9 +3,9 @@ use crate::rebuild::{Ran, Rebuild, Record, Refusal};
 use vstd::prelude::Ghost;
 
 /// Шаг ещё не готов, уже закончен или просят оставить то, что нужно повторить.
-const MISUSE: i32 = -1;
+pub(crate) const MISUSE: i32 = -1;
 
-fn code(refusal: Refusal) -> i32 {
+pub(crate) fn code(refusal: Refusal) -> i32 {
     match refusal {
         Refusal::UnknownFile => 1,
         Refusal::TwoWriters => 2,
@@ -30,7 +30,7 @@ impl Session {
 }
 
 /// Списки подряд, перед каждым его длина: что прочли проекты, затем чтения и записи каждого шага, затем правка.
-fn lists(mut words: &[u32]) -> Option<Vec<Vec<u32>>> {
+pub(crate) fn lists(mut words: &[u32]) -> Option<Vec<Vec<u32>>> {
     let mut all = Vec::new();
     while let Some((&count, rest)) = words.split_first() {
         let list = rest.get(..count as usize)?;

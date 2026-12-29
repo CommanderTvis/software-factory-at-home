@@ -112,5 +112,24 @@ return Host.Script(() =>
                 throw new Refusal($"сверка не нашла нарочную ошибку {fault}");
         }
         Console.WriteLine("нарочные ошибки движка reference, late и copy найдены");
+        // У переноса к новому worktree переключателя ошибок нет: портится копия исходника.
+        var neighbour = File.ReadAllText(Host.At("worker/src/Engine/Neighbour.cs"));
+        (string Name, string From, string To)[] planted =
+        [
+            ("автор назвал место", "Demand(written is null,", "Demand(true,"),
+            ("хеш файла, который здесь другой", "Demand(!mentioned.TryGetValue(hash, out var path),", "Demand(!mentioned.TryGetValue(hash, out var path) || path.Length > 0,"),
+            ("отличия от соседа", "Differences = [.. edited.Distinct()];", "Differences = [.. edited.Distinct().Skip(1)];"),
+        ];
+        foreach (var (name, from, to) in planted)
+        {
+            if (neighbour.Split(from).Length != 2)
+                throw new Refusal($"{name}: «{from}» в Neighbour.cs должно встречаться один раз");
+            var spoiled = Host.At("artifacts/verified/Neighbour.cs");
+            File.WriteAllText(spoiled, neighbour.Replace(from, to));
+            Probe.Run("dotnet", ["build", .. Host.Frugal, "-nologo", "-v", "q", "-c", "Release", Path.Combine(home, "reuse/against"), "-o", program + "-spoiled", $"-p:NeighbourSource={spoiled}"]).Require();
+            if (Probe.Run("dotnet", [Path.Combine(program + "-spoiled", "against.dll"), "--library", library, "--steps", "1", "--cases", "400"]).Code != 1)
+                throw new Refusal($"сверка не нашла нарочную ошибку переноса: {name}");
+        }
+        Console.WriteLine($"нарочные ошибки переноса между worktree найдены: {planted.Length}");
     }
 });
