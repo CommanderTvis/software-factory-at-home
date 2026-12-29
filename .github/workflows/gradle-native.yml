@@ -65,8 +65,10 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # Образ одной версии мог не собраться, остальные всё равно проверяются.
   test:
     needs: image
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,6 +95,7 @@ jobs:
   # Только проекты на Java 25. Каждый запуск JVM вместо образа — ошибка сверки.
   verify:
     needs: image
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
