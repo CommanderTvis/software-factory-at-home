@@ -1,0 +1,6 @@
+[workspace]
+members = ["front", "rustc", "metadata"]
+resolver = "3"
+
+[profile.release]
+debug = false

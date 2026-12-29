@@ -1,0 +1,17 @@
+suite	profile	setup	passed	failed	lost	different	by_llvm	names
+probes/common	dev	lld	12	0	0	0	0	
+probes/common	dev	forge	12	0	0	0	0	
+probes/common	dev	nightly	12	0	0	0	0	
+probes/common	dev	cranelift	6	0	1	1	0	process didn't exit successfully: `debug/build/probes/a33791eb1ec1ad0f/out/probes` (signal: 6, SIGABRT: process abort signal)
+probes/variadic	dev	lld	1	0	0	0	0	
+probes/variadic	dev	forge	1	0	0	0	0	
+probes/variadic	dev	nightly	1	0	0	0	0	
+probes/variadic	dev	cranelift	0	0	1	1	0	error: could not compile `variadic` (lib test) due to 1 previous error
+memchr	dev	lld	166	0	0	0	0	
+memchr	dev	forge	166	0	0	0	0	
+memchr	dev	nightly	166	0	0	0	0	
+memchr	dev	cranelift	166	0	0	0	0	
+aho-corasick	dev	lld	265	0	0	0	0	
+aho-corasick	dev	forge	265	0	0	0	0	
+aho-corasick	dev	nightly	265	0	0	0	0	
+aho-corasick	dev	cranelift	265	0	0	0	0	

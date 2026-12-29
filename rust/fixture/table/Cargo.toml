@@ -1,0 +1,4 @@
+[package]
+name = "table"
+version.workspace = true
+edition.workspace = true

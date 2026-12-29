@@ -541,3 +541,39 @@ strip_components = 1
 [tasks.verified.tools."http:verus".platforms]
 linux-x64 = { url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip", checksum = "sha256:5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75" }
 macos-arm64 = { url = "https://github.com/verus-lang/verus/releases/download/release%2F0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-arm64-macos.zip", checksum = "sha256:9aa31006c93e010339b03eabcee58125ea1e92fdf31816a2d50788462eb720cd" }
+
+[tasks."rust:measure"]
+description = "Замерить cargo check и build во втором worktree разными способами (Linux с cgroup v1, root, часы): -- --subject ruff --runs 5"
+run = "dotnet run --file rust/measure.cs --"
+
+[tasks."rust:build"]
+description = "Собрать прототип повторного использования работы rustc в artifacts/rust/bin"
+run = "dotnet run --file rust/build.cs --"
+
+[tasks."rust:verify"]
+description = "Сверить ответы прототипа с обычным cargo: [-- --plant | --subject ruff]"
+run = "dotnet run --file rust/verify.cs --"
+
+[tasks."rust:hits"]
+description = "Полное попадание в кеш у cargo и прототипа, до 5 секунд (Linux с cgroup v1, root, часы): -- --runs 5"
+run = "dotnet run --file rust/hits.cs --"
+
+[tasks."rust:backends"]
+description = "Сборка для разработки с Cranelift, Forge и Wild вместо LLVM и lld (Linux с cgroup v1, root, часы): -- --runs 5"
+run = "dotnet run --file rust/backends.cs --"
+
+[tasks."rust:backend-tests"]
+description = "Сверить тесты настоящих проектов, собранных Forge и Cranelift, с LLVM (Linux, часы)"
+run = "dotnet run --file rust/backend-tests.cs --"
+
+[tasks."rust:generators"]
+description = "Всё сравнение генераторов кода: замер, поверх прототипа, тесты, страница (Linux с cgroup v1, root, часы). Оборванное продолжается"
+run = ["mise run rust:backends -- --resume", "mise run rust:backends -- --ours --runs 3 --resume", "mise run rust:backend-tests -- --resume", "mise run rust:report -- --generators"]
+
+[tasks."rust:hazards"]
+description = "Где общий target, sccache и копия target дают неверный ответ (Linux с cgroup v1, root)"
+run = "dotnet run --file rust/hazards.cs --"
+
+[tasks."rust:report"]
+description = "docs/rustc-worktrees.md по rust/results, -- --check сверяет готовый с данными"
+run = "dotnet run --file rust/report.cs --"

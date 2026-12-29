@@ -1,0 +1,8 @@
+{
+  "memchr": { "url": "https://github.com/BurntSushi/memchr", "commit": "c27ec73145696c8f9dd9cc2e4ed38e8f081ceb3f", "what": "SIMD, raw pointers" },
+  "aho-corasick": { "url": "https://github.com/BurntSushi/aho-corasick", "commit": "91f7e8a5b55eff994f97cf4ae2250084ecd2b2b5", "what": "SIMD, state machines" },
+  "hashbrown": { "url": "https://github.com/rust-lang/hashbrown", "commit": "98c4659db79831c7d28dceac403d2a82ec761042", "what": "unsafe containers, SIMD" },
+  "bytes": { "url": "https://github.com/tokio-rs/bytes", "commit": "67edc2b999d669eb4f471aff576e213dbcb58871", "what": "unsafe buffers, atomics" },
+  "crossbeam": { "url": "https://github.com/crossbeam-rs/crossbeam", "commit": "2920c984290229ab4e0ca0452ef09e48a82063f3", "what": "atomics, lock-free structures" },
+  "simdutf8": { "url": "https://github.com/rusticstuff/simdutf8", "commit": "b9ffc882e171a4d714b3fb50dc4545486207eadf", "what": "SIMD through std::arch" }
+}

@@ -1,0 +1,56 @@
+# Rust worktrees: prototype and measurements
+
+The question and the answer are in [docs/rustc-worktrees.md](../docs/rustc-worktrees.md). This folder is a prototype. Nothing in Software Factory at Home uses it.
+
+## Try it
+
+```
+mise run rust:build
+cd your-project
+/path/to/artifacts/rust/bin/sfah-rust check
+git worktree add ../second && cd ../second
+/path/to/artifacts/rust/bin/sfah-rust check
+```
+
+The first command builds everything once. The second worktree starts from its results. `build` and `test` work the same way, also with `--release`, `--profile` and `--target`. Linux only, tested with rustc 1.101.0. With another version the part that needs its own compiler driver switches itself off. If you set your own target folder, compiler wrapper or `RUSTC_BOOTSTRAP`, stock cargo runs as is.
+
+Results also go to a store outside the project, `~/.cache/sfah-rust-store`, so a deleted `target` comes back without compiling. `SFAH_RUST_STORE` names another folder. It should be on the same disk as the projects: then libraries are linked, not copied. The store keeps the last four results of each crate and one copy of `target` for each worktree. Nothing deletes the copies of worktrees that are gone; that is left for a product.
+
+`SFAH_RUST_LOG=file` writes what happened to each crate and why. `SFAH_RUST_OFF=driver` uses only the stock compiler, `SFAH_RUST_OFF=seed` does not copy `target`, `SFAH_RUST_OFF=store` keeps nothing outside `target`.
+
+## What is where
+
+- `driver/front`: the command, and the program cargo calls instead of rustc. `seed.rs` prepares a new worktree, `compile.rs` decides whether a crate has to be compiled, `record.rs` is what is stored about each crate, `store.rs` keeps results outside `target`.
+- `driver/rustc`: the same rustc, which also writes the hash of the interface of a crate.
+- `driver/metadata`: builds the patched copy of the compiler's crate `rustc_metadata`.
+- `patches/<release>`: the patches. The sources come from the rustup component `rustc-dev`, nothing of the compiler is stored here.
+- `fixture`: a small project in which every crate hides something a cache could miss.
+- `subjects.json`: the real projects, their commits and the measured edits.
+- `probes`, `suites.json`, `suites`: tests that show whether another code generator makes correct code: our own, and those of public crates with their pinned dependencies.
+
+## Commands
+
+- `mise run rust:build` builds the prototype in `artifacts/rust/bin`. It adds `rustc-dev` and `llvm-tools` to the toolchain if they are missing.
+- `mise run rust:verify` compares its answers with stock cargo. `-- --plant` checks the comparison itself with planted bugs, `-- --subject ruff` uses a real project.
+- `mise run rust:measure` measures all setups. It takes hours and needs root and cgroup v1; crates.io needs `libpq-dev`. `-- --out folder --runs 1 --setup prototype` is a short trial.
+- `mise run rust:measure -- --mbx` measures mbx into files of its own, because its version is newer than the rest of the series.
+- `mise run rust:hits` measures the case in which nothing changed: the same worktree, a deleted `target`, another worktree.
+- `mise run rust:backends` measures Cranelift, Forge, mold and Wild in place of LLVM and lld, alone and with the prototype. `mise run rust:backend-tests` compares test results of programs made by Forge and Cranelift with LLVM. Both install the pinned releases through mise and rustup and take hours.
+- `mise run rust:hazards` shows which existing setups give wrong answers.
+- `mise run rust:report` builds the document from `results`, `-- --check` compares.
+
+## How it decides
+
+A crate is not compiled again if all of this holds: the same compiler, flags and cargo variables; the same content of every file the compiler read and the same files in the package; the same variables the code read; the folder is not in the result, or it is the same folder, or it came there from a library that is itself the same; and every loaded crate is the same or, in `check`, has the same interface hash. A crate that printed warnings is reused, and its warnings are repeated, only if nothing under it changed at all, because warnings show line numbers.
+
+The result comes from `target` or, if that one does not fit, from the store. A build script is judged by the content of the files it named, not by their times.
+
+A build compares the libraries themselves. rustc puts a random word into the names of the object files inside a library, so two equal builds give different files; the word is left out of the comparison. The compiler also gets the output folder as a relative path. With debug information on, rustc takes the full path for an input of all machine code and in another worktree would make it again, byte for byte the same.
+
+The interface hash is the hash of the crate's metadata, the file other crates read, written by the compiler's own code with a few changes. Positions in the source are left out. Bodies of `const fn` stay, because other crates run them. Of an `async fn` only the layout of its future stays. The numbers of macro expansions follow first use. Anything a new compiler version adds to the metadata gets into the hash by itself.
+
+When a crate is skipped, its metadata still names the old hashes of the crates it uses, and the compiler would refuse to load it. They are replaced in a copy of the file. If the metadata points into the source of a changed crate, which happens with exported macros, the crate is skipped only if that source file is the same and has the same number.
+
+Cargo starts dependent crates when it hears that metadata is ready. In `check` the program holds this message until the record is written, otherwise a dependent crate could read an old one.
+
+To change the patch: edit the files in `rust/.rustc/<release>`, then `git -C rust/.rustc/<release> diff > rust/patches/<release>/0001-interface-hash.patch`. To see why a hash changed, set `SFAH_INTERFACE_RAW` to a folder and compare the files.

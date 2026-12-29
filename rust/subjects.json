@@ -1,0 +1,25 @@
+{
+  "crates.io": {
+    "url": "https://github.com/rust-lang/crates.io",
+    "commit": "3965bae7eec33dd062565b90869f30498bb57602",
+    "what": "web service, 29 workspace crates, 854 packages in Cargo.lock",
+    "needs": "libpq-dev",
+    "top": { "crate": "crates_io", "file": "src/controllers/krate/search.rs", "in": "pub async fn list_crates(", "insert": "    let _probe = {n};" },
+    "deep": { "crate": "crates_io_database", "file": "crates/crates_io_database/src/models/user.rs", "in": "pub async fn find(", "insert": "        let _probe = {n};" },
+    "api": { "crate": "crates_io_database", "file": "crates/crates_io_database/src/models/user.rs", "append": "pub fn probe_{n}() -> u32 { {n} }" },
+    "error": { "crate": "crates_io", "file": "src/controllers/krate/search.rs", "in": "pub async fn list_crates(", "insert": "    let _probe: u8 = \"{n}\";" },
+    "tests": ["--workspace", "--lib", "--exclude", "crates_io", "--exclude", "crates_io_database", "--exclude", "crates_io_database_dump"],
+    "program": "crates-io"
+  },
+  "ruff": {
+    "url": "https://github.com/astral-sh/ruff",
+    "commit": "5efba1af6cdd71c36d41e42216def2e31cf73592",
+    "what": "large workspace, 56 workspace crates, 538 packages in Cargo.lock",
+    "top": { "crate": "ruff_linter", "file": "crates/ruff_linter/src/linter.rs", "in": "pub fn check_path(", "insert": "    let _probe = {n};" },
+    "deep": { "crate": "ruff_python_ast", "file": "crates/ruff_python_ast/src/helpers.rs", "in": "pub fn is_dunder(id: &str)", "insert": "    let _probe = {n};" },
+    "api": { "crate": "ruff_python_ast", "file": "crates/ruff_python_ast/src/helpers.rs", "append": "pub fn probe_{n}() -> u32 { {n} }" },
+    "error": { "crate": "ruff_linter", "file": "crates/ruff_linter/src/linter.rs", "in": "pub fn check_path(", "insert": "    let _probe: u8 = \"{n}\";" },
+    "tests": ["-p", "ruff_linter", "-p", "ty_python_semantic", "--lib", "--tests"],
+    "program": "ruff"
+  }
+}

@@ -1,0 +1,588 @@
+diff --git a/rustc_metadata/src/lib.rs b/rustc_metadata/src/lib.rs
+index 1706fec..71be0db 100644
+--- a/rustc_metadata/src/lib.rs
++++ b/rustc_metadata/src/lib.rs
+@@ -9,6 +9,35 @@
+ #![feature(proc_macro_internals)]
+ #![feature(trusted_len)]
+ // tidy-alphabetical-end
++#![feature(rustc_private)]
++// sfah: what only the stock encoding of positions and of the crate hash needs.
++#![allow(dead_code)]
++
++// sfah: built outside of the compiler's workspace, against the crates of the rustc-dev component.
++extern crate odht;
++extern crate rustc_abi;
++extern crate rustc_ast;
++extern crate rustc_attr_ir;
++extern crate rustc_attr_parsing;
++extern crate rustc_crate_store;
++extern crate rustc_data_structures;
++extern crate rustc_errors;
++extern crate rustc_expand;
++extern crate rustc_feature;
++extern crate rustc_fs_util;
++extern crate rustc_hashes;
++extern crate rustc_hir;
++extern crate rustc_hir_pretty;
++extern crate rustc_index;
++extern crate rustc_lint_defs;
++extern crate rustc_macros;
++extern crate rustc_middle;
++extern crate rustc_proc_macro;
++extern crate rustc_serialize;
++extern crate rustc_session;
++extern crate rustc_span;
++extern crate rustc_structures;
++extern crate rustc_target;
+ 
+ pub use rmeta::provide;
+ 
+@@ -26,4 +55,4 @@ pub mod locator;
+ 
+ pub use fs::{METADATA_FILENAME, emit_wrapper_file};
+ pub use host_dylib::{DylibError, load_symbol_from_dylib};
+-pub use rmeta::{EncodedMetadata, METADATA_HEADER, ProcMacroKind, encode_metadata, rendered_const};
++pub use rmeta::{EncodedMetadata, Foreign, METADATA_HEADER, ProcMacroKind, encode_metadata, interface_hash, rendered_const};
+diff --git a/rustc_metadata/src/rmeta/encoder.rs b/rustc_metadata/src/rmeta/encoder.rs
+index 280386a..ca35107 100644
+--- a/rustc_metadata/src/rmeta/encoder.rs
++++ b/rustc_metadata/src/rmeta/encoder.rs
+@@ -23,9 +23,9 @@ use rustc_hir::definitions::DefPathData;
+ use rustc_hir_pretty::id_to_string;
+ use rustc_index::IndexVec;
+ use rustc_middle::dep_graph::{WorkProduct, WorkProductId};
+-use rustc_middle::hir::map::compute_hir_hash;
+ use rustc_middle::middle::dependency_format::Linkage;
+ use rustc_middle::mir::interpret;
++use rustc_middle::mir::visit::Visitor;
+ use rustc_middle::query::Providers;
+ use rustc_middle::traits::specialization_graph;
+ use rustc_middle::ty::AssocContainer;
+@@ -37,8 +37,7 @@ use rustc_session::config::mitigation_coverage::DeniedPartialMitigation;
+ use rustc_session::config::{OptLevel, OutputType, TargetModifier};
+ use rustc_span::def_id::CRATE_MOD_ID;
+ use rustc_span::hygiene::{
+-    HygieneEncodeContext, HygieneRemapper, HygieneRemappingResults, LocalExpnIdRemapper,
+-    SyntaxContextRemapper,
++    HygieneEncodeContext,
+ };
+ use rustc_span::{
+     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
+@@ -61,7 +60,14 @@ pub(super) struct EncodeContext<'a, 'tcx> {
+     pub(super) tables: TableBuilders,
+ 
+     lazy_state: LazyState,
+-    span_shorthands: FxHashMap<Span, usize>,
++    /// sfah: encode line and column of every span, not only its hygiene.
++    exact_spans: bool,
++    /// sfah: the result.
++    interface: Option<Svh>,
++    /// sfah: what the metadata of this crate points into.
++    foreign: FxIndexSet<Foreign>,
++    /// sfah: expansions `note_expansion` has already seen.
++    noted: FxIndexSet<ExpnId>,
+     type_shorthands: FxHashMap<Ty<'tcx>, usize>,
+     predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
+ 
+@@ -83,8 +89,51 @@ pub(super) struct EncodeContext<'a, 'tcx> {
+     // Used for both `Symbol`s and `ByteSymbol`s.
+     symbol_index_table: FxHashMap<u32, usize>,
+     pub(super) local_defs_remapping: LocalDefsRemapping,
+-    syntax_context_remapping: HygieneRemappingResults<SyntaxContext, RemappedSyntaxContext>,
+-    local_expn_id_remapping: HygieneRemappingResults<LocalExpnId, RemappedLocalExpnIndex>,
++    context_numbers: FxHashMap<SyntaxContext, u32>,
++    expansion_numbers: FxHashMap<LocalExpnId, u32>,
++}
++
++/// sfah: can the value a dependent gets from evaluating this body contain a position in it? Only through a call to a
++/// `#[track_caller]` function that returns. If the callee is not known, assume so.
++fn may_observe_position<'tcx>(tcx: TyCtxt<'tcx>, body: &mir::Body<'tcx>) -> bool {
++    body.basic_blocks.iter().any(|block| match &block.terminator().kind {
++        mir::TerminatorKind::Call { target: None, .. } => false,
++        mir::TerminatorKind::Call { func, .. } => func.const_fn_def().is_none_or(|(callee, _)| {
++            tcx.trait_of_assoc(callee).is_some()
++                || ty::InstanceKind::Item(callee).requires_caller_location(tcx)
++        }),
++        mir::TerminatorKind::TailCall { .. } => true,
++        _ => false,
++    })
++}
++
++/// sfah: one more `let` in the body renumbers its scopes. They only help to describe a local in a message.
++fn without_scopes<'tcx>(layout: &mir::CoroutineLayout<'tcx>) -> mir::CoroutineLayout<'tcx> {
++    let mut layout = layout.clone();
++    let fields = layout.field_tys.iter_mut().map(|field| &mut field.source_info);
++    for info in fields.chain(&mut layout.variant_source_info) {
++        info.scope = mir::OUTERMOST_SOURCE_SCOPE;
++    }
++    layout
++}
++
++/// sfah: a reference from the metadata of this crate into another crate that is not covered by the interface of that crate.
++#[derive(Clone, PartialEq, Eq, Hash)]
++pub enum Foreign {
++    /// A position in a source file: number of the file in the metadata of its crate and hash of the source.
++    File(CrateNum, u32, String),
++    /// An expansion, by its number. The numbers are given in the order of all expansions of the crate.
++    Expansion(CrateNum),
++}
++
++/// sfah: see `note_foreign`.
++struct SpansOf<'e, 'a, 'tcx>(&'e mut EncodeContext<'a, 'tcx>);
++
++impl<'tcx> Visitor<'tcx> for SpansOf<'_, '_, 'tcx> {
++    fn visit_span(&mut self, span: Span) {
++        self.0.note_foreign(span);
++        self.0.note_hygiene(span.ctxt());
++    }
+ }
+ 
+ /// If the current crate is a proc-macro, returns early with `LazyArray::default()`.
+@@ -185,7 +234,8 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
+ 
+     fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
+         self.hygiene_ctxt.borrow_mut().enqueue_syntax_context_for_encoding(syntax_context);
+-        self.emit_u32(self.syntax_context_remapping.map_id(syntax_context).as_u32());
++        let number = self.context_number(syntax_context);
++        self.emit_u32(number);
+     }
+ 
+     fn encode_expn_id(&mut self, expn_id: ExpnId) {
+@@ -199,43 +249,28 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
+         expn_id.krate.encode(self);
+ 
+         let raw_expn_index = match expn_id.as_local() {
+-            Some(local_expn) => self.local_expn_id_remapping.map_id(local_expn).as_u32(),
+-            None => expn_id.local_id.as_u32(),
++            Some(local_expn) => self.expansion_number(local_expn),
++            None => {
++                self.foreign.insert(Foreign::Expansion(expn_id.krate));
++                expn_id.local_id.as_u32()
++            }
+         };
+ 
+         raw_expn_index.encode(self);
+     }
+ 
++    // sfah: a position is not part of the interface, only the hygiene of the span is, see also `may_observe_position`.
+     fn encode_span(&mut self, span: Span) {
+-        match self.span_shorthands.entry(span) {
+-            Entry::Occupied(o) => {
+-                // If an offset is smaller than the absolute position, we encode with the offset.
+-                // This saves space since smaller numbers encode in less bits.
+-                let last_location = *o.get();
+-                // This cannot underflow. Metadata is written with increasing position(), so any
+-                // previously saved offset must be smaller than the current position.
+-                let offset = self.opaque.position() - last_location;
+-                if offset < last_location {
+-                    let needed = bytes_needed(offset);
+-                    SpanTag::indirect(true, needed as u8).encode(self);
+-                    self.opaque.write_with(|dest| {
+-                        *dest = offset.to_le_bytes();
+-                        needed
+-                    });
+-                } else {
+-                    let needed = bytes_needed(last_location);
+-                    SpanTag::indirect(false, needed as u8).encode(self);
+-                    self.opaque.write_with(|dest| {
+-                        *dest = last_location.to_le_bytes();
+-                        needed
+-                    });
+-                }
+-            }
+-            Entry::Vacant(v) => {
+-                let position = self.opaque.position();
+-                v.insert(position);
+-                // Data is encoded with a SpanTag prefix (see below).
+-                span.data().encode(self);
++        let data = span.data();
++        self.note_foreign(span);
++        span.is_dummy().encode(self);
++        data.ctxt.encode(self);
++        if self.exact_spans && !span.is_dummy() {
++            for position in [data.lo, data.hi] {
++                let place = self.tcx.sess.source_map().lookup_char_pos(position);
++                self.emit_str(&place.file.name.prefer_remapped_unconditionally().to_string());
++                self.emit_usize(place.line);
++                self.emit_usize(place.col.0);
+             }
+         }
+     }
+@@ -644,14 +679,6 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+         // while `with_encode_metadata_header` is used in some other places too.
+         self.local_defs_remapping = LocalDefsRemapping::new(tcx);
+ 
+-        (self.syntax_context_remapping, self.local_expn_id_remapping) = tcx
+-            .with_stable_hashing_context(|mut ctx| {
+-                (
+-                    SyntaxContextRemapper::with(|r| r.remapping_results(&mut ctx)),
+-                    LocalExpnIdRemapper::with(|r| r.remapping_results(&mut ctx)),
+-                )
+-            });
+-
+         let mut stats: Vec<(&'static str, usize)> = Vec::with_capacity(32);
+ 
+         macro_rules! stat {
+@@ -843,7 +870,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+         } else {
+             tcx.crate_hash(LOCAL_CRATE)
+         };
+-        tcx.untracked().local_crate_hash.set(hash).expect("local_crate_hash set twice");
++        self.interface = Some(hash);
+ 
+         let unhashed = stat!("final", || {
+             // Indexed by dependency `CrateNum`, matching the numbering `encode_crate_deps` uses.
+@@ -1926,6 +1953,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+     }
+ 
+     fn encode_mir(&mut self) {
++        self.exact_spans = false;
+         if self.is_proc_macro {
+             return;
+         }
+@@ -1941,7 +1969,19 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+             debug_assert!(encode_const || encode_opt);
+ 
+             debug!("EntryBuilder::encode_mir({:?})", def_id);
+-            if encode_opt {
++            if encode_opt && tcx.is_coroutine(def_id.to_def_id()) {
++                // sfah: `cargo check` needs the body of a coroutine only for its layout and the types it holds.
++                let body = tcx.optimized_mir(def_id);
++                SpansOf(self).visit_body(body);
++                let layout = body.coroutine_layout_raw();
++                layout.is_some().encode(self);
++                if let Some(layout) = layout {
++                    let _: LazyValue<mir::CoroutineLayout<'_>> = self.lazy(&without_scopes(layout));
++                }
++                if let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id) {
++                    self.table_writer().mir_coroutine_witnesses(def_id, &without_scopes(witnesses));
++                }
++            } else if encode_opt {
+                 self.table_writer().optimized_mir(def_id, tcx.optimized_mir(def_id));
+ 
+                 self.table_writer()
+@@ -1955,7 +1995,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+                 if tcx.is_coroutine(def_id.to_def_id())
+                     && let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id)
+                 {
+-                    self.table_writer().mir_coroutine_witnesses(def_id, witnesses);
++                    self.table_writer().mir_coroutine_witnesses(def_id, &without_scopes(witnesses));
+                 }
+             }
+             let mut is_trivial = false;
+@@ -1965,7 +2005,10 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+                     self.table_writer().trivial_const(def_id, (val, ty));
+                 } else {
+                     is_trivial = false;
+-                    self.table_writer().mir_for_ctfe(def_id, tcx.mir_for_ctfe(def_id));
++                    let body = tcx.mir_for_ctfe(def_id);
++                    self.exact_spans = may_observe_position(tcx, body);
++                    self.table_writer().mir_for_ctfe(def_id, body);
++                    self.exact_spans = false;
+                 }
+ 
+                 // FIXME(generic_const_exprs): this feels wrong to have in `encode_mir`
+@@ -1985,13 +2028,16 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+                 }
+             }
+             if !is_trivial {
+-                self.table_writer().promoted_mir(def_id, tcx.promoted_mir(def_id));
++                let promoted = tcx.promoted_mir(def_id);
++                self.exact_spans = encode_const && promoted.iter().any(|body| may_observe_position(tcx, body));
++                self.table_writer().promoted_mir(def_id, promoted);
++                self.exact_spans = false;
+             }
+ 
+             if tcx.is_coroutine(def_id.to_def_id())
+                 && let Some(witnesses) = tcx.mir_coroutine_witnesses(def_id)
+             {
+-                self.table_writer().mir_coroutine_witnesses(def_id, witnesses);
++                self.table_writer().mir_coroutine_witnesses(def_id, &without_scopes(witnesses));
+             }
+         }
+ 
+@@ -2077,32 +2123,94 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+     fn encode_hygiene(&mut self) -> (SyntaxContextTable, ExpnDataTable, ExpnHashTable) {
+         let mut syntax_contexts: TableBuilder<_, _, _> = Default::default();
+         let mut expn_data_table: TableBuilder<_, _, _> = Default::default();
+-        let mut expn_hash_table: TableBuilder<_, _, _> = Default::default();
+-
+-        HygieneEncodeContext::encode(
+-            &Rc::clone(&self.hygiene_ctxt),
+-            &mut (&mut *self, &mut syntax_contexts, &mut expn_data_table, &mut expn_hash_table),
+-            |(this, syntax_contexts, _, _), ctxt, ctxt_data| {
+-                let ctxt = this.syntax_context_remapping.map_id(ctxt);
+-                syntax_contexts.set_some(ctxt, this.lazy(ctxt_data));
+-            },
+-            |(this, _, expn_data_table, expn_hash_table), expn_id, expn_data, hash| {
+-                if let Some(expn_id) = expn_id.as_local() {
+-                    let expn_index = this.local_expn_id_remapping.map_id(expn_id);
+ 
+-                    expn_data_table.set_some(expn_index, this.lazy(expn_data.expect("local expn")));
+-                    expn_hash_table.set_some(expn_index, this.lazy(hash));
+-                }
+-            },
+-        );
++        // sfah: in the order of first use, see `hygiene_number`. Hashes of expansions contain positions and are left out.
++        loop {
++            let mut contexts = Vec::new();
++            let mut expansions = Vec::new();
++            HygieneEncodeContext::encode(
++                &Rc::clone(&self.hygiene_ctxt),
++                &mut (),
++                |_, ctxt, key| contexts.push((ctxt, key.clone())),
++                |_, expn_id, data, _| {
++                    if let Some(local) = expn_id.as_local() {
++                        expansions.push((local, data.expect("local expn").clone()));
++                    }
++                },
++            );
++            if contexts.is_empty() && expansions.is_empty() {
++                break;
++            }
++            let mut contexts: Vec<_> =
++                contexts.into_iter().map(|(ctxt, key)| (self.context_number(ctxt), key)).collect();
++            contexts.sort_by_key(|(number, _)| *number);
++            for (number, key) in contexts {
++                syntax_contexts.set_some(RemappedSyntaxContext::from(number), self.lazy(key));
++            }
++            let mut expansions: Vec<_> = expansions
++                .into_iter()
++                .map(|(local, data)| (self.expansion_number(local), data))
++                .collect();
++            expansions.sort_by_key(|(number, _)| *number);
++            for (number, data) in expansions {
++                expn_data_table.set_some(RemappedLocalExpnIndex::from(number), self.lazy(data));
++            }
++        }
+ 
+         (
+             syntax_contexts.encode(&mut self.opaque),
+             expn_data_table.encode(&mut self.opaque),
+-            expn_hash_table.encode(&mut self.opaque),
++            TableBuilder::default().encode(&mut self.opaque),
+         )
+     }
+ 
++    /// sfah: a span in the source of another crate is written as an offset into a file of that crate, so it is valid only
++    /// for exactly that version of the crate.
++    fn note_foreign(&mut self, span: Span) {
++        if !span.is_dummy() {
++            let file = self.tcx.sess.source_map().lookup_source_file(span.lo());
++            if let ExternalSource::Foreign { metadata_index, .. } = &*file.external_src.read() {
++                self.foreign.insert(Foreign::File(file.cnum, *metadata_index, file.src_hash.to_string()));
++            }
++        }
++    }
++
++    /// sfah: the same for everything the hygiene of a span refers to.
++    fn note_hygiene(&mut self, mut ctxt: SyntaxContext) {
++        while !ctxt.is_root() {
++            self.note_expansion(ctxt.outer_expn());
++            ctxt.remove_mark();
++        }
++    }
++
++    fn note_expansion(&mut self, expn: ExpnId) {
++        if expn == ExpnId::root() || !self.noted.insert(expn) {
++            return;
++        }
++        if expn.krate != LOCAL_CRATE {
++            self.foreign.insert(Foreign::Expansion(expn.krate));
++            return;
++        }
++        let data = expn.expn_data();
++        for span in [data.call_site, data.def_site] {
++            self.note_foreign(span);
++            self.note_hygiene(span.ctxt());
++        }
++        self.note_expansion(data.parent);
++    }
++
++    /// sfah: contexts and expansions are numbered as they are met. The compiler numbers them in the order of the source,
++    /// where one more macro call in a private body would shift all the later ones.
++    fn context_number(&mut self, ctxt: SyntaxContext) -> u32 {
++        let next = self.context_numbers.len() as u32;
++        *self.context_numbers.entry(ctxt).or_insert(next)
++    }
++
++    fn expansion_number(&mut self, expn: LocalExpnId) -> u32 {
++        let next = self.expansion_numbers.len() as u32;
++        *self.expansion_numbers.entry(expn).or_insert(next)
++    }
++
+     fn encode_proc_macros(&mut self) -> Option<ProcMacroData> {
+         let is_proc_macro = self.tcx.crate_types().contains(&CrateType::ProcMacro);
+         if is_proc_macro {
+@@ -2224,8 +2332,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+             .map(|&cnum| {
+                 let dep = CrateDep {
+                     name: self.tcx.crate_name(cnum),
+-                    hash: self.tcx.crate_hash(cnum),
+-                    host_hash: self.tcx.crate_host_hash(cnum),
++                    // sfah: the front end compares the interfaces of the dependencies itself.
++                    hash: Svh::new(Fingerprint::ZERO),
++                    host_hash: self.tcx.crate_host_hash(cnum).map(|_| Svh::new(Fingerprint::ZERO)),
+                     kind: self.tcx.crate_dep_kind(cnum),
+                     is_private: self.tcx.is_private_dep(cnum),
+                 };
+@@ -2599,6 +2708,20 @@ impl<D: Decoder> Decodable<D> for EncodedMetadata {
+     }
+ }
+ 
++/// sfah: the hash of everything a dependent crate can learn from this one during `cargo check`, except positions in the source.
++/// It is the stock encoder writing to nowhere: whatever a new compiler version adds to the metadata gets into the hash by itself.
++/// `raw` gets the hashed bytes: comparing two of them shows why a hash changed.
++/// Second: what else the metadata points into.
++pub fn interface_hash(tcx: TyCtxt<'_>, raw: &Path) -> (Svh, Vec<Foreign>) {
++    tcx.dep_graph.with_ignore(|| {
++        with_encode_metadata_header(tcx, raw, |ecx| {
++            let (root, unhashed) = ecx.encode_crate_root();
++            (root.position.get(), unhashed.position.get())
++        })
++        .expect("the crate root is encoded")
++    })
++}
++
+ #[instrument(level = "trace", skip(tcx))]
+ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+     // Since encoding metadata is not in a query, and nothing is cached,
+@@ -2638,7 +2761,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+         if let Some(ref_path) = ref_path {
+             let _prof_timer = tcx.prof.verbose_generic_activity("generate_crate_metadata_stub");
+ 
+-            with_encode_metadata_header(tcx, ref_path, |ecx| {
++            let _ = with_encode_metadata_header(tcx, ref_path, |ecx| {
+                 let header: LazyValue<CrateHeader> = ecx.lazy(CrateHeader {
+                     name: tcx.crate_name(LOCAL_CRATE),
+                     triple: tcx.sess.opts.target_triple.clone(),
+@@ -2646,7 +2769,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+                     is_stub: true,
+                 });
+                 (header.position.get(), 0)
+-            })
++            });
+         }
+ 
+         return;
+@@ -2671,7 +2794,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+         dep_node,
+         tcx,
+         || {
+-            with_encode_metadata_header(tcx, path, |ecx| {
++            let _ = with_encode_metadata_header(tcx, path, |ecx| {
+                 // Encode all the entries and extra information in the crate,
+                 // culminating in the `CrateRoot` which points to all of it.
+                 let (root, unhashed) = ecx.encode_crate_root();
+@@ -2686,7 +2809,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+                 );
+ 
+                 (root.position.get(), unhashed.position.get())
+-            })
++            });
+         },
+         None,
+     );
+@@ -2695,7 +2818,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+     if let Some(ref_path) = ref_path {
+         let _prof_timer = tcx.prof.verbose_generic_activity("generate_crate_metadata_stub");
+ 
+-        with_encode_metadata_header(tcx, ref_path, |ecx| {
++        let _ = with_encode_metadata_header(tcx, ref_path, |ecx| {
+             let header: LazyValue<CrateHeader> = ecx.lazy(CrateHeader {
+                 name: tcx.crate_name(LOCAL_CRATE),
+                 triple: tcx.sess.opts.target_triple.clone(),
+@@ -2703,7 +2826,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+                 is_stub: true,
+             });
+             (header.position.get(), 0)
+-        })
++        });
+     }
+ }
+ 
+@@ -2711,7 +2834,8 @@ fn with_encode_metadata_header(
+     tcx: TyCtxt<'_>,
+     path: &Path,
+     f: impl FnOnce(&mut EncodeContext<'_, '_>) -> (usize, usize),
+-) {
++) -> Option<(Svh, Vec<Foreign>)> {
++    let interface;
+     // By default the crate hash (SVH) is computed from the bytes of the encoded metadata,
+     // Under `-Z metadata-crate-hash=no` the SVH comes from the legacy `crate_hash` query instead and
+     // this hasher is never consulted, so we skip seeding it and feeding metadata bytes into it.
+@@ -2724,13 +2848,11 @@ fn with_encode_metadata_header(
+     if metadata_crate_hash {
+         // Fold in inputs that are not part of the encoded metadata bytes, reduced to a single
+         // fingerprint via the stable hasher and then mixed into the byte digest.
+-        let hir_body_hash = compute_hir_hash(tcx);
+         let supplement: Fingerprint = tcx.with_stable_hashing_context(|mut hcx| {
+             let mut hasher = StableHasher::new();
+             // Add dep_tracking_hash to ensure the SVH changes when any tracked flag changes.
+             tcx.sess.opts.dep_tracking_hash(true).stable_hash(&mut hcx, &mut hasher);
+-            // Add HIR hash for untracked elements, e.g. DefKind::GlobalAsm.
+-            hir_body_hash.stable_hash(&mut hcx, &mut hasher);
++            // sfah: no HIR hash. It covers what only code generation sees, and any body changes it.
+             hasher.finish()
+         });
+         metadata_hasher.lock().unwrap().write(&supplement.to_le_bytes());
+@@ -2771,7 +2893,10 @@ fn with_encode_metadata_header(
+         feat: tcx.features(),
+         tables: Default::default(),
+         lazy_state: LazyState::NoNode,
+-        span_shorthands: Default::default(),
++        exact_spans: false,
++        interface: None,
++        foreign: Default::default(),
++        noted: Default::default(),
+         type_shorthands: Default::default(),
+         predicate_shorthands: Default::default(),
+         source_file_cache,
+@@ -2781,8 +2906,8 @@ fn with_encode_metadata_header(
+         hygiene_ctxt: Default::default(),
+         symbol_index_table: Default::default(),
+         local_defs_remapping: Default::default(),
+-        syntax_context_remapping: Default::default(),
+-        local_expn_id_remapping: Default::default(),
++        context_numbers: Default::default(),
++        expansion_numbers: Default::default(),
+     };
+ 
+     // Encode the rustc version string in a predictable location.
+@@ -2809,19 +2934,13 @@ fn with_encode_metadata_header(
+         tcx.dcx().emit_fatal(FailWriteFile { path: ecx.opaque.path(), err });
+     }
+ 
+-    let hash = tcx
+-        .untracked()
+-        .local_crate_hash
+-        .get()
+-        .copied()
+-        .expect("local_crate_hash set during encoding");
+-    if let Err(err) = encode_crate_hash(file, hash) {
+-        tcx.dcx().emit_fatal(FailWriteFile { path: ecx.opaque.path(), err });
+-    }
++    let foreign = ecx.foreign.iter().cloned().collect();
++    interface = ecx.interface.map(|hash| (hash, foreign));
+ 
+     if let Err(err) = file.seek(SeekFrom::Start(pos_before_seek)) {
+         tcx.dcx().emit_fatal(FailWriteFile { path: ecx.opaque.path(), err });
+     }
++    interface
+ }
+ 
+ fn encode_root_position(mut file: &File, pos: usize) -> Result<(), std::io::Error> {
+diff --git a/rustc_metadata/src/rmeta/mod.rs b/rustc_metadata/src/rmeta/mod.rs
+index 6299988..724ef7c 100644
+--- a/rustc_metadata/src/rmeta/mod.rs
++++ b/rustc_metadata/src/rmeta/mod.rs
+@@ -7,7 +7,7 @@ use decoder::LazyDecoder;
+ pub(crate) use decoder::{CrateMetadata, CrateNumMap, MetadataBlob, TargetModifiers};
+ use def_path_hash_map::DefPathHashMapRef;
+ use encoder::EncodeContext;
+-pub use encoder::{EncodedMetadata, encode_metadata, rendered_const};
++pub use encoder::{EncodedMetadata, Foreign, encode_metadata, interface_hash, rendered_const};
+ pub(crate) use parameterized::ParameterizedOverTcx;
+ use rustc_abi::{FieldIdx, ReprOptions, VariantIdx};
+ use rustc_ast as ast;

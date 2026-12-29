@@ -1,0 +1,4 @@
+[package]
+name = "place"
+version.workspace = true
+edition.workspace = true

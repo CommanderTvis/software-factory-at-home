@@ -1,0 +1,11 @@
+[package]
+name = "middle"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+base = { path = "../base" }
+derive = { path = "../derive" }
+macros = { path = "../macros" }
+place = { path = "../place" }
+table = { path = "../table" }

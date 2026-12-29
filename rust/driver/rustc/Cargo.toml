@@ -1,0 +1,8 @@
+# rustc с хешем интерфейса. Собирается только той версией, чьи компоненты rustc-dev установлены.
+[package]
+name = "sfah-rustc"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+sfah-metadata = { path = "../metadata" }

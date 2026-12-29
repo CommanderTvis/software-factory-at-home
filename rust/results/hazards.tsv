@@ -1,0 +1,51 @@
+setup	case	expected	actual
+shared	an error is asked about after a neighbour's check	error	no errors
+shared	a program prints the folder it was built in	its own folder	its own folder
+shared	a file that only a procedural macro reads is different	error	error
+shared	an error was written before the first worktree was built	error	no errors
+shared	a file read by build.rs was changed before the first worktree was built	the new value	the old value
+sccache	an error is asked about after a neighbour's check	error	error
+sccache	a program prints the folder it was built in	its own folder	its own folder
+sccache	a file that only a procedural macro reads is different	error	error
+sccache	an error was written before the first worktree was built	error	error
+sccache	a file read by build.rs was changed before the first worktree was built	the new value	the new value
+sccache-worktrees	an error is asked about after a neighbour's check	error	error
+sccache-worktrees	a program prints the folder it was built in	its own folder	the folder of the first worktree
+sccache-worktrees	a file that only a procedural macro reads is different	error	no errors
+sccache-worktrees	an error was written before the first worktree was built	error	error
+sccache-worktrees	a file read by build.rs was changed before the first worktree was built	the new value	the new value
+mbx	an error is asked about after a neighbour's check	error	error
+mbx	a program prints the folder it was built in	its own folder	its own folder
+mbx	a file that only a procedural macro reads is different	error	no errors
+mbx	an error was written before the first worktree was built	error	error
+mbx	a file read by build.rs was changed before the first worktree was built	the new value	the new value
+mbx-worktrees	an error is asked about after a neighbour's check	error	error
+mbx-worktrees	a program prints the folder it was built in	its own folder	its own folder
+mbx-worktrees	a file that only a procedural macro reads is different	error	no errors
+mbx-worktrees	an error was written before the first worktree was built	error	error
+mbx-worktrees	a file read by build.rs was changed before the first worktree was built	the new value	the new value
+copy	an error is asked about after a neighbour's check	error	error
+copy	a program prints the folder it was built in	its own folder	its own folder
+copy	a file that only a procedural macro reads is different	error	error
+copy	an error was written before the first worktree was built	error	no errors
+copy	a file read by build.rs was changed before the first worktree was built	the new value	the old value
+copy-times	an error is asked about after a neighbour's check	error	error
+copy-times	a program prints the folder it was built in	its own folder	the folder of the first worktree
+copy-times	a file that only a procedural macro reads is different	error	no errors
+copy-times	an error was written before the first worktree was built	error	no errors
+copy-times	a file read by build.rs was changed before the first worktree was built	the new value	the old value
+content	an error is asked about after a neighbour's check	error	error
+content	a program prints the folder it was built in	its own folder	the folder of the first worktree
+content	a file that only a procedural macro reads is different	error	no errors
+content	an error was written before the first worktree was built	error	error
+content	a file read by build.rs was changed before the first worktree was built	the new value	the old value
+forge	an error is asked about after a neighbour's check	error	error
+forge	a program prints the folder it was built in	its own folder	its own folder
+forge	a file that only a procedural macro reads is different	error	error
+forge	an error was written before the first worktree was built	error	error
+forge	a file read by build.rs was changed before the first worktree was built	the new value	the new value
+prototype	an error is asked about after a neighbour's check	error	error
+prototype	a program prints the folder it was built in	its own folder	its own folder
+prototype	a file that only a procedural macro reads is different	error	error
+prototype	an error was written before the first worktree was built	error	error
+prototype	a file read by build.rs was changed before the first worktree was built	the new value	the new value

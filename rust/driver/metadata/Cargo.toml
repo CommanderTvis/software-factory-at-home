@@ -1,0 +1,20 @@
+# Крейт rustc_metadata закреплённого выпуска с патчами из rust/patches. Исходники кладёт rust/build.cs.
+[package]
+name = "sfah-metadata"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "sfah_metadata"
+path = "../../.rustc/current/rustc_metadata/src/lib.rs"
+
+# Остальные крейты rustc берутся из компонента rustc-dev.
+[dependencies]
+bitflags = "2.4.1"
+libloading = "0.9.0"
+tempfile = "3.7.1"
+tracing = "0.1"
+twox-hash = { version = "2", default-features = false, features = ["xxhash3_128", "std"] }
+
+[package.metadata.rust-analyzer]
+rustc_private = true

@@ -1,0 +1,13 @@
+[package]
+name = "sfah-rust"
+version = "0.0.0"
+edition = "2024"
+description = "Прототип: cargo check и build, в которых новый worktree начинает с результатов другого"
+
+[dependencies]
+libc = "0.2"
+memchr = "2"
+sha2 = "0.10"
+
+[lints.clippy]
+all = "deny"

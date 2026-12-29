@@ -48,6 +48,7 @@ This is a direction. It is neither built nor measured yet, and one question is o
 - `src/restore/`: the package restore engine. `restore/` compares it with NuGet and measures it against uv and Bun.
 - `gradle/`: the drop-in Gradle. `engine/` has the patches and classes added to a stock Gradle, one patch per line of versions (`patches/gradle/versions.json`), the comparison with stock Gradle and the measurements; `engine/kotlin/` the reuse of Kotlin, KSP and kapt work. `restore/` is the fast download of dependencies: the hook inside Gradle; its server is `src/maven/`. `native/` is Gradle as a native image: it does not ship yet and is to become the product. The client is `src/gradle/`: it starts without a JVM and puts an engine together from the Gradle that the wrapper has downloaded.
 - `direct/`: an experiment that does not ship: a compiler from IL to a finished Linux executable, without RyuJIT and a linker. `direct/README.md` describes it.
+- `rust/`: a prototype that does not ship: stock `cargo` with our program in place of `rustc`, so that worktrees share compiled crates and a crate is skipped when the interfaces under it are the same. `rust/README.md` describes it.
 - `kotlin/worker/`: the Java worker that hosts the Kotlin compiler. The rest of `kotlin/` measures it and compares it with Gradle.
 - `roslyn/`: patches for Roslyn and the supported SDK versions. The patched sources live in the ignored `.roslyn/`: a change there is lost unless it becomes a patch.
 - `skills/`: the skill that users install for their agents.

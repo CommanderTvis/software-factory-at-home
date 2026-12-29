@@ -1,0 +1,9 @@
+[package]
+name = "top"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+base = { path = "../base" }
+macros = { path = "../macros" }
+middle = { path = "../middle" }

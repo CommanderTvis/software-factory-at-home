@@ -1,0 +1,35 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-27T11:10Z",
+      "command": "mise run rust:backends -- --runs 5",
+      "machine": {
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cores": 4,
+        "memory_gb": 15.7,
+        "system": "Linux 6.18.44-fc-v5796 X64"
+      },
+      "code": {
+        "rust/backends.cs": "50401257f50509bbf05a917bac340d7874bbfaef",
+        "rust/lib/Backends.cs": "c43d6e948d9f7d5eaacd0ad89273e811edeafc57",
+        "rust/lib/Setups.cs": "73d24feb7a4f0e30778935d60ece8893e89f16f1",
+        "rust/lib/Subjects.cs": "4272521acca7169aeda2922d8402e65fb6594255",
+        "rust/lib/Box.cs": "543e8a1753acac17b3fdaa070f9fc14ddde72232",
+        "rust/subjects.json": "f690e7518d9db762cee4f9e441cb5aa4bd400242"
+      },
+      "sources": {
+        "ruff": "https://github.com/astral-sh/ruff@5efba1af6cdd71c36d41e42216def2e31cf73592",
+        "crates.io": "https://github.com/rust-lang/crates.io@3965bae7eec33dd062565b90869f30498bb57602"
+      },
+      "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "nightly": "rustc 1.103.0-nightly (6f5af70d5 2026-12-25)",
+      "forge": "0.2.4",
+      "wild": "0.11.0",
+      "runs": "5",
+      "memory_limit_gb": "14"
+    }
+  ],
+  "files": {
+    "passes.tsv": "f94e243a3e5ca9a3c6870c5843cae5f878c946af1e83034c184299893216c86f"
+  }
+}
