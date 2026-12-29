@@ -80,6 +80,8 @@ internal static class Build
         var tracer = Tracer();
         var sdks = Sdks();
         sdks.ForEach(sdk => Worker(sdk, release));
+        if (!release)
+            Compared();
         Kotlin();
         if (KotlinWorker.HasJdk)
             Maven();
@@ -407,6 +409,21 @@ internal static class Build
             folders.Add(target);
         }
         return folders;
+    }
+
+    /// <summary>
+    /// Программы, которые сверяют воркер с доказанной моделью, берут его исходники. Запускает их <c>mise run verified</c>, а собираются они здесь:
+    /// новый файл воркера, без которого они не собираются, виден сразу.
+    /// </summary>
+    private static void Compared()
+    {
+        var state = $"{Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/src")), .. Host.Sources(Host.At("engine/host")), .. Host.Sources(Host.At("verified/reuse"))])} {Rules}";
+        foreach (var name in new[] { "against", "against-answers" })
+        {
+            var target = Host.At($"artifacts/compared/{name}");
+            Once($"сверка с моделью, {name}", $"compared-{name}", state, target,
+                () => Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At($"verified/reuse/{name}/{name}.csproj"), "-o", target]));
+        }
     }
 
     /// <summary>Собирает вспомогательную программу в artifacts/{имя её папки}.</summary>

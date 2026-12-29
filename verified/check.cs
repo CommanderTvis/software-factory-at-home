@@ -16,7 +16,7 @@ return Host.Script(() =>
     string[] crates = options["--only"] is { } only ? [only] : ["reuse", "regalloc", "translation"];
     var verus = Environment.GetEnvironmentVariable("VERUS") is { Length: > 0 } named ? named : "verus";
 
-    Answer Verify(string library) => Probe.Run(verus, ["--crate-type=lib", library], directory: Path.GetDirectoryName(library), environment: [("RUSTUP_TOOLCHAIN", null)], seconds: 600);
+    Answer Verify(string library, params string[] more) => Probe.Run(verus, ["--crate-type=lib", library, .. more], directory: Path.GetDirectoryName(library), environment: [("RUSTUP_TOOLCHAIN", null)], seconds: 600);
 
     // Verus собран одной версией Rust и просит именно её, а ставить не ставит.
     var needed = Regex.Match(Probe.Run(verus, ["--version"], environment: [("RUSTUP_TOOLCHAIN", null)]).Text, @"rustup install ([\w.-]+)");
@@ -83,9 +83,15 @@ return Host.Script(() =>
                 if (text.Split(parts[2]).Length != 2)
                     throw new Refusal($"{crate}, {parts[0]}: «{parts[2]}» в {parts[1]} должно встречаться один раз");
                 File.WriteAllText(path, text.Replace(parts[2], parts[3]));
-                var answer = Verify(Path.Combine(copy, "lib.rs"));
                 // Ошибка разбора ничего не говорит о доказательстве.
-                return Regex.IsMatch(answer.Text, @"verification results:: \d+ verified, [1-9]\d* errors") ? null : $"{crate}, {parts[0]}: {(answer.Code == 0 ? "ошибка доказана как верная" : answer.Text)}";
+                static bool IsRejected(Answer answer) => Regex.IsMatch(answer.Text, @"verification results:: \d+ verified, [1-9]\d* errors");
+                // Копии и так проверяются разом. Почти всякую ошибку отвергает уже её модуль, и всё остальное проверять незачем.
+                string[] frugal = ["--num-threads", "1", "--multiple-errors", "0"];
+                var module = Path.ChangeExtension(parts[1], null).Replace("/", "::", StringComparison.Ordinal);
+                if (module is not "lib" && IsRejected(Verify(Path.Combine(copy, "lib.rs"), [.. frugal, "--verify-module", module])))
+                    return null;
+                var answer = Verify(Path.Combine(copy, "lib.rs"), frugal);
+                return IsRejected(answer) ? null : $"{crate}, {parts[0]}: {(answer.Code == 0 ? "ошибка доказана как верная" : answer.Text)}";
             }).OfType<string>().ToArray();
             if (missed.Length > 0)
                 throw new Refusal(string.Join('\n', missed));

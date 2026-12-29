@@ -83,7 +83,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ${{ matrix.mise }} trust
+      # Две версии .NET mise ставит одним скриптом, и при установке разом одна из них бывает получает Permission denied.
       - run: ${{ matrix.mise }} install
+        env:
+          MISE_JOBS: 1
       - run: ${{ matrix.mise }} run build
       - run: ${{ matrix.mise }} run release:smoke -- artifacts/dist
 

@@ -13,10 +13,15 @@
     <NeighbourSource Condition="'$(NeighbourSource)' == ''">../../../worker/src/Engine/Neighbour.cs</NeighbourSource>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../worker/src/Engine/QuickEdit.cs;../../../worker/src/Engine/Record.cs;../../../worker/src/Engine/Facts.cs;../../../worker/src/Engine/FileState.cs;../../../worker/src/Engine/Trace.cs;../../../worker/src/Engine/Commands.cs;../../../worker/src/Engine/EnvironmentKey.cs" LinkBase="Engine" />
-    <Compile Include="../../../worker/src/Engine/Branch.cs;../../../worker/src/Engine/StockConsole.cs;../../../worker/src/Engine/GeneratedFiles.cs;../../../worker/src/Engine/IBuildEngine.cs;../../../engine/host/src/Protocol.cs" LinkBase="Engine" />
-    <Compile Include="$(NeighbourSource);../../../worker/src/Engine/Relocation.cs;../../../worker/src/Engine/GitPlace.cs;../../../worker/src/Engine/PathTests.cs" LinkBase="Engine" />
-    <Compile Include="../../../worker/src/Engine/PlaceHash.cs;../../../worker/src/Engine/CodeFragment.cs;../../../worker/src/Engine/AssetManifest.cs;../../../worker/src/Engine/PackageAssets.cs" LinkBase="Engine" />
+    <!-- Папка берётся целиком: новый файл движка попадает сюда сам. Собирает это и mise run build. -->
+    <Compile Include="../../../worker/src/Engine/*.cs" LinkBase="Engine" />
+    <!-- Вместо них Stubs.cs, а Neighbour.cs назван отдельно. -->
+    <Compile Remove="../../../worker/src/Engine/AssemblySignature.cs;../../../worker/src/Engine/BuildEngine.cs;../../../worker/src/Engine/Kept.cs;../../../worker/src/Engine/Neighbour.cs;../../../worker/src/Engine/Steps.cs" />
+    <!-- Им нужен Roslyn. -->
+    <Compile Remove="../../../worker/src/Engine/CommitName.cs;../../../worker/src/Engine/CompilationReader.cs;../../../worker/src/Engine/QuickMove.cs;../../../worker/src/Engine/ResponseFiles.cs;../../../worker/src/Engine/TrackedFiles.cs" />
+    <!-- Процессы движка. -->
+    <Compile Remove="../../../worker/src/Engine/HostProcess.cs;../../../worker/src/Engine/Hosts.cs;../../../worker/src/Engine/ProjectEvaluator.cs" />
+    <Compile Include="$(NeighbourSource);../../../engine/host/src/Protocol.cs" LinkBase="Engine" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.0" />
   </ItemGroup>
 </Project>
