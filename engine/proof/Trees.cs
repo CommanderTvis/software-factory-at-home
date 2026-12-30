@@ -59,7 +59,7 @@ internal static partial class Trees
         return root is null ? "" : CanonicalJson(root, isHotReload: false, key: null);
     }
 
-    private static bool IsHotReloadName(string s) => s.Contains("BrowserTools.Config.", StringComparison.Ordinal);
+    private static bool IsHotReloadName(string s) => s.Contains("BrowserTools.Config", StringComparison.Ordinal);
 
     private static bool IsHotReloadEntry(JsonObject obj)
     {
