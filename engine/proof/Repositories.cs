@@ -321,9 +321,9 @@ internal static class Repositories
 
         public string Hash(string path) => _files.GetValueOrDefault(path, "");
 
-        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе. Файлы .xml сюда не попадают: их точный хеш по target framework проверяет Raced.</summary>
+        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе. Для .xml свободное сравнение сверяет канонический состав member, а гонки target framework по-прежнему проверяет Raced.</summary>
         public void Vary(Snapshot other, HashSet<string> unstable) =>
-            unstable.UnionWith(_files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key).Concat(other._files.Keys.Where(path => !_files.ContainsKey(path))).Where(path => !path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).Select(Trees.MaskedName));
+            unstable.UnionWith(_files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key).Concat(other._files.Keys.Where(path => !_files.ContainsKey(path))).Select(Trees.MaskedName));
 
         public Dictionary<string, string> Files(IReadOnlySet<string> unstable) => Trees.Without(_files, unstable, path => _texts.GetValueOrDefault(path, ""));
 

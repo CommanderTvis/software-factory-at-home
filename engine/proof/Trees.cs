@@ -59,10 +59,12 @@ internal static partial class Trees
         return root is null ? "" : CanonicalJson(root, isHotReload: false, key: null);
     }
 
+    private static bool IsHotReloadName(string s) => s.Contains("BrowserTools.Config.", StringComparison.Ordinal);
+
     private static bool IsHotReloadEntry(JsonObject obj)
     {
         foreach (var field in new[] { "AssetFile", "Route", "Identity", "OriginalItemSpec", "RelativePath", "SubPath", "RelatedAsset" })
-            if (obj[field] is JsonValue v && v.TryGetValue<string>(out var s) && (s.Contains("BrowserTools.Config.js", StringComparison.Ordinal) || s.Contains("uxs3n7spzy", StringComparison.Ordinal)))
+            if (obj[field] is JsonValue v && v.TryGetValue<string>(out var s) && IsHotReloadName(s))
                 return true;
         return false;
     }
@@ -75,22 +77,26 @@ internal static partial class Trees
             var headerName = obj["Name"] is JsonValue nv && nv.TryGetValue<string>(out var ns) ? ns : null;
             var sb = new StringBuilder("{");
             var first = true;
-            foreach (var (k, v) in obj.OrderBy(p => p.Key, StringComparer.Ordinal))
+            foreach (var (k, v, keyText, childHr) in obj.Select(p =>
+            {
+                var c = hr || IsHotReloadName(p.Key);
+                return (p.Key, p.Value, KeyText: c ? Fingerprint().Replace(p.Key, "*") : p.Key, ChildHr: c);
+            }).OrderBy(p => p.KeyText, StringComparer.Ordinal))
             {
                 if (!first) sb.Append(',');
                 first = false;
-                sb.Append(JsonValue.Create(k).ToJsonString()).Append(':');
+                sb.Append(JsonValue.Create(keyText).ToJsonString()).Append(':');
                 if (v is null)
                     sb.Append("null");
                 else if (k == "LastWriteTime" || (k == "Hash" && key is null) || (k == "Value" && headerName == "Last-Modified"))
                     sb.Append("\"*\"");
-                else if (hr && (k is "Fingerprint" or "Integrity" or "FileLength" or "ContentLength" or "Quality"
+                else if (childHr && (k is "Fingerprint" or "Integrity" or "FileLength" or "ContentLength" or "Quality"
                     || (k == "Value" && headerName is "ETag" or "Content-Length" or "fingerprint" or "integrity" or "original-resource")))
                     sb.Append("\"*\"");
-                else if (hr && k is "AssetFile" or "Route" or "Identity" or "SubPath" or "RelativePath" && v is JsonValue sv && sv.TryGetValue<string>(out var str))
+                else if (childHr && k is "AssetFile" or "Route" or "Identity" or "SubPath" or "RelativePath" && v is JsonValue sv && sv.TryGetValue<string>(out var str))
                     sb.Append(JsonValue.Create(Fingerprint().Replace(str, "*")).ToJsonString());
                 else
-                    sb.Append(CanonicalJson(v, hr, k));
+                    sb.Append(CanonicalJson(v, childHr, k));
             }
             return sb.Append('}').ToString();
         }
@@ -138,16 +144,47 @@ internal static partial class Trees
         return new(found, StringComparer.Ordinal);
     }
 
-    /// <summary>То, что можно сравнить в файле, который меняется и у стоковой сборки: текст или, у сборки, её типы, члены, IL и ссылки. null: ничего.</summary>
+    /// <summary>То, что можно сравнить в файле, который меняется и у стоковой сборки: текст, канонический XML-документ или, у сборки, её типы, члены, IL и ссылки. null: ничего.</summary>
     public static string? Text(string path)
     {
         var info = new FileInfo(path);
         if (Path.GetExtension(path) is ".dll")
             return info.Length < 1 << 26 ? Names(path) : null;
+        if (Path.GetExtension(path) is ".xml")
+            return CanonicalXml(path);
         if (info.Length > 1 << 17)
             return Path.GetExtension(path) is ".json" or ".cs" ? File.ReadAllText(path) : null;
         var bytes = File.ReadAllBytes(path);
         return bytes.AsSpan().IndexOf((byte)0) >= 0 ? null : Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>
+    /// XML-документация сборки: генераторы вроде PolySharp выдают типы в разном порядке, отчего в .xml меняется только порядок
+    /// элементов member. Возвращает хеш канонического doc с отсортированными member; прочие и повреждённые .xml — хеш сырых байтов.
+    /// </summary>
+    private static string CanonicalXml(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).Length < 1 << 26)
+            {
+                var doc = System.Xml.Linq.XDocument.Load(path, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+                if (doc.Root?.Name.LocalName == "doc" && doc.Root.Element("members") is { } members)
+                {
+                    static bool Meaningful(System.Xml.Linq.XNode node) => node is not System.Xml.Linq.XText text || !string.IsNullOrWhiteSpace(text.Value);
+                    var assembly = doc.Root.Element("assembly")?.ToString(System.Xml.Linq.SaveOptions.DisableFormatting) ?? "";
+                    var items = members.Nodes().Where(Meaningful).Select(n => n.ToString(System.Xml.Linq.SaveOptions.DisableFormatting)).OrderBy(s => s, StringComparer.Ordinal);
+                    var other = doc.Root.Nodes().Where(n => n is not System.Xml.Linq.XElement { Name.LocalName: "assembly" or "members" } && Meaningful(n)).Select(n => n.ToString(System.Xml.Linq.SaveOptions.DisableFormatting)).OrderBy(s => s, StringComparer.Ordinal);
+                    var canonical = assembly + "\n" + string.Join('\n', items) + "\n" + string.Join('\n', other);
+                    return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Xml.XmlException or IOException)
+        {
+        }
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
     /// <param name="unstable">Файлы, которые меняются и у стоковой сборки, с именами без случайных частей.</param>
@@ -170,6 +207,7 @@ internal static partial class Trees
     /// <summary>Как сравнивается файл, который меняется и у стоковой сборки.</summary>
     public static string LooseKind(string path) =>
         Path.GetExtension(path) is ".dll" ? "metadata, IL and references"
+        : Path.GetExtension(path) is ".xml" ? "XML doc with sorted members"
         : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? "JSON without times and HotReload key"
         : Path.GetExtension(path) is ".cs" ? "C# without GUIDs"
         : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? "JS without publicKey"
@@ -177,8 +215,8 @@ internal static partial class Trees
 
     /// <summary>То, что остаётся от такого файла для сравнения.</summary>
     public static string Loose(string path, Func<string, string> text) =>
-        // Сжатая копия ключа и сам ключ случайны целиком. У сборки постоянны метаданные, IL и ссылки, у .cs — код без GUID.
-        Path.GetExtension(path) is ".dll" ? text(path)
+        // Сжатая копия ключа и сам ключ случайны целиком. У сборки постоянны метаданные, IL и ссылки, у .xml — состав member, у .cs — код без GUID.
+        Path.GetExtension(path) is ".dll" or ".xml" ? text(path)
         : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? Mask(text(path)) + Manifest(text(path))
         : Path.GetExtension(path) is ".cs" ? Unique().Replace(text(path), "*")
         : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? PublicKey().Replace(text(path), "*")
@@ -205,6 +243,45 @@ internal static partial class Trees
 
     private static string Norm(string value) => Unique().Replace(Wrapper().Replace(value, ""), "*");
 
+    /// <summary>Декодер сигнатур TypeSpecification/MethodSpecification по именам типов, без сырых индексов строк таблиц метаданных.</summary>
+    private sealed class SignatureNames : ISignatureTypeProvider<string, object?>
+    {
+        public static readonly SignatureNames Instance = new();
+
+        public static string TypeDef(MetadataReader reader, TypeDefinitionHandle handle)
+        {
+            var td = reader.GetTypeDefinition(handle);
+            var name = Norm(reader.GetString(td.Name));
+            var decl = td.GetDeclaringType();
+            return decl.IsNil ? Norm(reader.GetString(td.Namespace)) + "." + name : TypeDef(reader, decl) + "+" + name;
+        }
+
+        public static string TypeRef(MetadataReader reader, TypeReferenceHandle handle)
+        {
+            var tr = reader.GetTypeReference(handle);
+            var name = Norm(reader.GetString(tr.Name));
+            return tr.ResolutionScope.Kind == HandleKind.TypeReference
+                ? TypeRef(reader, (TypeReferenceHandle)tr.ResolutionScope) + "+" + name
+                : Norm(reader.GetString(tr.Namespace)) + "." + name;
+        }
+
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => TypeDef(reader, handle);
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => TypeRef(reader, handle);
+        public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+        public string GetArrayType(string elementType, ArrayShape shape) => $"{elementType}[{shape.Rank}]";
+        public string GetByReferenceType(string elementType) => elementType + "&";
+        public string GetPointerType(string elementType) => elementType + "*";
+        public string GetPinnedType(string elementType) => "pinned " + elementType;
+        public string GetGenericInstantiation(string genericType, System.Collections.Immutable.ImmutableArray<string> typeArguments) => $"{genericType}<{string.Join(',', typeArguments)}>";
+        public string GetGenericTypeParameter(object? genericContext, int index) => $"!{index}";
+        public string GetGenericMethodParameter(object? genericContext, int index) => $"!!{index}";
+        public string GetFunctionPointerType(MethodSignature<string> signature) => $"fnptr({string.Join(',', signature.ParameterTypes)})->{signature.ReturnType}";
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $"{unmodifiedType} {(isRequired ? "modreq" : "modopt")}({modifier})";
+    }
+
     private static string Names(string path)
     {
         using var image = new PEReader(File.OpenRead(path));
@@ -221,9 +298,9 @@ internal static partial class Trees
         var reader = image.GetMetadataReader();
         string TypeName(EntityHandle handle) => handle.IsNil ? "" : handle.Kind switch
         {
-            HandleKind.TypeDefinition => reader.GetTypeDefinition((TypeDefinitionHandle)handle) is var td ? Norm(reader.GetString(td.Namespace) + "." + reader.GetString(td.Name)) : "",
-            HandleKind.TypeReference => reader.GetTypeReference((TypeReferenceHandle)handle) is var tr ? Norm(reader.GetString(tr.Namespace) + "." + reader.GetString(tr.Name)) : "",
-            HandleKind.TypeSpecification => "TS:" + Convert.ToHexStringLower(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)handle).Signature)),
+            HandleKind.TypeDefinition => SignatureNames.TypeDef(reader, (TypeDefinitionHandle)handle),
+            HandleKind.TypeReference => SignatureNames.TypeRef(reader, (TypeReferenceHandle)handle),
+            HandleKind.TypeSpecification => "TS:" + reader.GetTypeSpecification((TypeSpecificationHandle)handle).DecodeSignature(SignatureNames.Instance, null),
             _ => handle.Kind.ToString(),
         };
         string Token(int tok)
@@ -237,7 +314,7 @@ internal static partial class Trees
                 HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)h) is var md ? $"{TypeName(md.GetDeclaringType())}.{Norm(reader.GetString(md.Name))}" : "",
                 HandleKind.FieldDefinition => reader.GetFieldDefinition((FieldDefinitionHandle)h) is var fd ? $"{TypeName(fd.GetDeclaringType())}.{Norm(reader.GetString(fd.Name))}" : "",
                 HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)h) is var mr ? $"{TypeName(mr.Parent)}.{Norm(reader.GetString(mr.Name))}" : "",
-                HandleKind.MethodSpecification => reader.GetMethodSpecification((MethodSpecificationHandle)h) is var ms ? $"MS:{Token(MetadataTokens.GetToken(ms.Method))}" : "",
+                HandleKind.MethodSpecification => reader.GetMethodSpecification((MethodSpecificationHandle)h) is var ms ? $"MS:{Token(MetadataTokens.GetToken(ms.Method))}<{string.Join(',', ms.DecodeSignature(SignatureNames.Instance, null))}>" : "",
                 HandleKind.StandaloneSignature => "SIG",
                 _ => h.Kind.ToString(),
             };
