@@ -13,10 +13,12 @@ internal static class Repositories
     private static readonly string[] s_code = ["src", "worker", "roslyn", "engine/host", "engine/trace", "engine/proof"];
 
     /// <param name="isResumed">Взять готовые итоги прерванного прогона. Итог годится, только если записан тем же кодом из git.</param>
-    public static void Run(IReadOnlyList<Source> sources, bool isFull, bool isResumed)
+    /// <param name="isStrict">Для CI: отказ движка, его ошибка или любая разница со стоком — провал всего прогона, но после всех репозиториев.</param>
+    public static void Run(IReadOnlyList<Source> sources, bool isFull, bool isResumed, bool isStrict = false)
     {
         Provenance.Require(s_code);
         var code = string.Join('\n', s_code.Select(path => Shell.Output("git", ["-C", Host.Root, "rev-parse", $"HEAD:{path}"]).Trim()));
+        var failed = new List<string>();
         foreach (var source in sources)
         {
             var mark = Host.At($"artifacts/proof/repositories/{source.Name}.code");
@@ -36,11 +38,37 @@ internal static class Repositories
             File.WriteAllText(Path.ChangeExtension(log, ".tsv"), string.Join('\t', Row(result)));
             File.WriteAllText(mark, code);
         }
+        if (isStrict)
+            foreach (var source in sources)
+                if (Failure(File.ReadAllText(Host.At($"artifacts/proof/repositories/{source.Name}.tsv")).Split('\t')) is { } failure)
+                    failed.Add($"{source.Name}: {failure}");
+        if (failed.Count > 0)
+            throw new Refusal($"движок не равен стоку (журналы в artifacts/proof/repositories):\n{string.Join('\n', failed)}");
         if (!isFull)
             return;
         Table.Write(s_table, ["name", "commit", "stock", "projects", "engine", "differences", "again", "edit", "edit_same", "worktree", "worktree_same", "problem"],
             Source.All.Select(source => (object[])File.ReadAllText(Host.At($"artifacts/proof/repositories/{source.Name}.tsv")).Split('\t')));
         Provenance.Write([s_table], "mise run engine:proof -- repositories", Source.All.Select(s => (s.Name, $"{s.Repository}@{s.Commit}")), [], s_code);
+    }
+
+    /// <summary>
+    /// Что в строке таблицы не даёт считать движок равным стоку, или null. Повторная сборка с целями не ошибка, а лишь медленнее:
+    /// так и должно быть у проектов Avalonia Community и Trial.
+    /// </summary>
+    private static string? Failure(string[] row)
+    {
+        string[] same = ["yes", "as a second stock build"];
+        var problem = row.Length > 11 && row[11].Length > 0 ? $" ({row[11]})" : "";
+        return row switch
+        {
+            [_, _, var stock, ..] when stock != "builds" => $"stock: {stock}{problem}",
+            [_, _, _, _, var engine, ..] when engine != "builds" => $"engine: {engine}{problem}",
+            [_, _, _, _, _, var differences, ..] when differences != "0" => $"differences after the first build: {differences}",
+            [_, _, _, _, _, _, var again, ..] when again is not ("nothing" or "targets") => $"repeat build: {again}{problem}",
+            [_, _, _, _, _, _, _, var edit, var editSame, ..] when !same.Contains(editSame) => $"edit: {edit}, equal to stock: {editSame}{problem}",
+            [_, _, _, _, _, _, _, _, _, var worktree, var worktreeSame, ..] when !same.Contains(worktreeSame) => $"new worktree: {worktree}, equal to stock: {worktreeSame}{problem}",
+            _ => null,
+        };
     }
 
     private static string[] Row(Result result) =>

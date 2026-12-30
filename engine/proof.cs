@@ -21,12 +21,13 @@
 #:include proof/Series.cs
 #:include proof/Randomness.cs
 
-//   mise run engine:proof -- repositories [--list файл] [имя ...]   настоящие репозитории; без имён и --list пишет engine/data/coverage.tsv, --resume продолжает прерванный прогон
+//   mise run engine:proof -- repositories [--list файл] [имя ...]   настоящие репозитории; без имён и --list пишет engine/data/coverage.tsv, --resume продолжает прерванный прогон,
+//                                                                   --strict завершается ошибкой, если движок отказал, упал или разошёлся со стоком (так проверяет CI на macOS)
 //   mise run engine:proof -- evaluation [имя ...]     свойства, элементы и пакеты всех проектов против MSBuild и NuGet
 //   mise run engine:proof -- stock [--list файл] [--runs 4] имя ...  случайна ли сама стоковая сборка: повторные сборки с нуля, пишет engine/data/stock.tsv
 return Host.Script(() =>
 {
-    var options = new Options(args, "all [--seeds 10] [--steps 30], edits [--seed 1] [--steps 10] [--each 1] [--hard] [--sdk версия], faults [--sdk версия], repositories [--list файл] [--resume] [имя ...], evaluation [имя ...], stock [--list файл] [--runs 4] имя ...", ["--seed", "--seeds", "--steps", "--each", "--sdk", "--runs", "--list"], ["--hard", "--resume"]);
+    var options = new Options(args, "all [--seeds 10] [--steps 30], edits [--seed 1] [--steps 10] [--each 1] [--hard] [--sdk версия], faults [--sdk версия], repositories [--list файл] [--resume] [--strict] [имя ...], evaluation [имя ...], stock [--list файл] [--runs 4] имя ...", ["--seed", "--seeds", "--steps", "--each", "--sdk", "--runs", "--list"], ["--hard", "--resume", "--strict"]);
     var sdk = options["--sdk"] ?? Build.Versions()[^1].Version;
     var seed = int.Parse(options["--seed"] ?? "1");
     var steps = int.Parse(options["--steps"] ?? "8");
@@ -47,7 +48,7 @@ return Host.Script(() =>
         case "repositories":
             // Все имена в любом порядке — тоже полный прогон: так важные репозитории идут первыми.
             var picked = Source.Pick([.. options.Rest.Skip(1)], list);
-            Repositories.Run(picked, list is null && picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"));
+            Repositories.Run(picked, list is null && picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"), options.Has("--strict"));
             break;
         case "evaluation":
             Evaluation.Run([.. options.Rest.Skip(1)]);
