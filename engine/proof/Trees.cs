@@ -111,10 +111,10 @@ internal static partial class Trees
     }
 
     /// <summary>
-    /// Имя файла без случайного отпечатка (вида -xxxxxxxxxx- или .xxxxxxxxxx.). Свободнее сравнивается только тот самый файл,
-    /// который повторные стоковые сборки дали разным: у соседнего фреймворка случайность надо увидеть отдельно.
+    /// Имя файла без случайного отпечатка (вида -xxxxxxxxxx- или .xxxxxxxxxx.) и без 32-значного GUID (например у TUnit).
+    /// Свободнее сравнивается только тот самый файл, который повторные стоковые сборки дали разным: у соседнего фреймворка случайность надо увидеть отдельно.
     /// </summary>
-    public static string MaskedName(string path) => Fingerprint().Replace(path, "*");
+    public static string MaskedName(string path) => Unique().Replace(Fingerprint().Replace(path, "*"), "*");
 
     /// <summary>В именах для [JSExport] и [JSImport] генератор .NET 8 и 9 пишет string.GetHashCode, а он в каждом процессе свой.</summary>
     [GeneratedRegex(@"(?<=\.__(Wrapper|signature)_\w+_)\d+$")]
