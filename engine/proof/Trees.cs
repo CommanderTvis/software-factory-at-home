@@ -323,8 +323,9 @@ internal static partial class Trees
                 _ => h.Kind.ToString(),
             };
         }
-        string Disasm(byte[] il)
+        string Disasm(byte[] il, bool unordered = false)
         {
+            var ops = unordered ? new List<string>() : null;
             var sb = new StringBuilder();
             var i = 0;
             while (i < il.Length)
@@ -332,15 +333,25 @@ internal static partial class Trees
                 OpCode op;
                 if (il[i] == 0xFE && i + 1 < il.Length) { op = s_opcodes.Multi[il[i + 1]]; i += 2; }
                 else { op = s_opcodes.Single[il[i]]; i += 1; }
-                sb.Append(op.Name);
+                if (unordered) sb.Clear();
+                var name = op.Name ?? "";
+                if (unordered && op.OperandType is OperandType.ShortInlineBrTarget or OperandType.InlineBrTarget && name.EndsWith(".s", StringComparison.Ordinal))
+                    name = name[..^2];
+                sb.Append(name);
                 switch (op.OperandType)
                 {
                     case OperandType.InlineNone: break;
-                    case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                    case OperandType.ShortInlineBrTarget:
+                        if (!unordered) sb.Append(' ').Append(il[i]);
+                        i += 1; break;
+                    case OperandType.ShortInlineI or OperandType.ShortInlineVar:
                         sb.Append(' ').Append(il[i]); i += 1; break;
                     case OperandType.InlineVar:
                         sb.Append(' ').Append(BinaryPrimitives.ReadUInt16LittleEndian(il.AsSpan(i))); i += 2; break;
-                    case OperandType.InlineI or OperandType.InlineBrTarget or OperandType.ShortInlineR:
+                    case OperandType.InlineBrTarget:
+                        if (!unordered) sb.Append(' ').Append(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i)));
+                        i += 4; break;
+                    case OperandType.InlineI or OperandType.ShortInlineR:
                         sb.Append(' ').Append(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i))); i += 4; break;
                     case OperandType.InlineI8 or OperandType.InlineR:
                         sb.Append(' ').Append(BinaryPrimitives.ReadInt64LittleEndian(il.AsSpan(i))); i += 8; break;
@@ -352,7 +363,13 @@ internal static partial class Trees
                         for (var k = 0; k < n; k++) { sb.Append(',').Append(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(i))); i += 4; }
                         break;
                 }
-                sb.Append(';');
+                if (unordered) ops!.Add(sb.ToString());
+                else sb.Append(';');
+            }
+            if (unordered)
+            {
+                ops!.Sort(StringComparer.Ordinal);
+                return string.Join(';', ops);
             }
             return sb.ToString();
         }
@@ -376,13 +393,16 @@ internal static partial class Trees
                 if (!fn.Contains('<'))
                     lines.Add($"F {ns}.{tn}.{fn} {field.Attributes}");
             }
+            // В GlobalVtableLookup генератор CsWinRT выводит ветки if (typeName == ...) в порядке хешей процесса.
+            var isVtableLookup = ns.StartsWith("WinRT.", StringComparison.Ordinal) && ns.EndsWith("GenericHelpers", StringComparison.Ordinal) && tn == "GlobalVtableLookup";
             foreach (var mh in type.GetMethods())
             {
                 var method = reader.GetMethodDefinition(mh);
                 var mn = Norm(reader.GetString(method.Name));
                 if (mn.Contains('<'))
                     continue;
-                var il = method.RelativeVirtualAddress != 0 ? Disasm(image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes() ?? []) : "";
+                var unordered = isVtableLookup && mn is "LookupVtableEntries" or "LookupRuntimeClassName";
+                var il = method.RelativeVirtualAddress != 0 ? Disasm(image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes() ?? [], unordered) : "";
                 lines.Add($"M {ns}.{tn}.{mn} {method.Attributes} [{il}]");
             }
         }
