@@ -421,7 +421,12 @@ mod tests {
         let started = Instant::now();
         let error = client.read(&mut [0; 4]).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert!(started.elapsed() >= SHORT && started.elapsed() < LONG);
+        // Таймер Windows может сработать на один свой шаг, около 16 мс, раньше срока.
+        let waited = started.elapsed();
+        assert!(
+            waited + Duration::from_millis(20) >= SHORT && waited < LONG,
+            "{waited:?}"
+        );
         // Отменённое чтение ничего не забрало, и соединение ещё годится.
         server.write_all(b"done").unwrap();
         let mut buffer = [0; 4];

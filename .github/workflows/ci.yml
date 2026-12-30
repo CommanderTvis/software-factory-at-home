@@ -349,7 +349,7 @@ jobs:
         with:
           name: release
           path: release
-      - run: mise exec dotnet -- dotnet run --file packaging/smoke.cs -- release/sfah-*-${{ matrix.platform }}.*
+      - run: mise exec dotnet -- dotnet run --file packaging/smoke.cs -- release/sfah-[!g]*-${{ matrix.platform }}.* # sfah-gradle-native-*.tar.zst — не архив программы
         shell: bash
       - name: Установщик ставит и обновляет sfah, sfah uninstall удаляет
         if: runner.os != 'Windows'
