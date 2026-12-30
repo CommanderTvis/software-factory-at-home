@@ -110,12 +110,13 @@ shows all). The last line is a summary.
 |---|---|---|
 | 0 | compiles | go on; no `dotnet build` to confirm it |
 | 1 | compile errors | fix what is printed |
-| 2 | the check did not run, or not for all projects | do what it prints as the next step; if that is not possible, use `dotnet build` or `sfah gradle classes` |
+| 2 | the check did not run, or not for all projects | do what it prints as the next step (do not retry with `--no-cache` for MSBuild errors); if that is not possible, use `dotnet build` or `sfah gradle classes` |
 
 When MSBuild cannot prepare some projects, for example because a generated file is missing
-until another part of the repository is built, the others are still checked and their errors
-are printed. That is not a success for the whole repository: build what the message of
-MSBuild names and check again.
+until another part of the repository is built, the others are still checked and their verdict
+and errors are printed, together with the skipped projects and MSBuild errors. Exit code 2 is
+never a success for the whole repository: build what the message of MSBuild names and check
+again.
 
 ### Kotlin
 

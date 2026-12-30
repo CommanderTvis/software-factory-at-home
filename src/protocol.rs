@@ -95,10 +95,26 @@ pub struct Response {
     /// Проекты, на которых упал помощник воркера. Сам воркер при этом жив.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lost: Vec<String>,
+    /// Проекты, которые MSBuild не смог подготовить, и зависящие от них.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<SkippedProject>,
+    /// MSBuild не смог подготовить часть или все проекты.
+    pub prepare_failed: bool,
+    /// Сообщения об ошибках MSBuild, не отнесённые к одному проекту.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub prepare_errors: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub daemon: Option<DaemonStatus>,
+}
+
+/// Проект, который не удалось проверить из-за ошибки подготовки в MSBuild.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedProject {
+    pub project: String,
+    pub reason: String,
 }
 
 impl Response {

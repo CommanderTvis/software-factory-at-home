@@ -158,10 +158,24 @@ internal sealed record Response
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string[]? Lost { get; init; }
 
+    /// <summary>Проекты, которые MSBuild не смог подготовить, и зависящие от них.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SkippedProject[]? Skipped { get; init; }
+
+    /// <summary>MSBuild не смог подготовить часть или все проекты.</summary>
+    public bool PrepareFailed { get; init; }
+
+    /// <summary>Сообщения об ошибках MSBuild, не отнесённые к одному проекту.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string PrepareErrors { get; init; } = "";
+
     /// <summary>Ответ на <c>assist</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Assisted? Assisted { get; init; }
 }
+
+/// <summary>Проект, который не удалось проверить из-за ошибки подготовки в MSBuild.</summary>
+internal sealed record SkippedProject(string Project, string Reason);
 
 /// <param name="Reports">Сообщения самих генераторов.</param>
 internal sealed record GeneratedFiles(ImmutableArray<SyntaxTree> Trees, ImmutableArray<Diagnostic> Reports);

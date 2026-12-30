@@ -182,15 +182,17 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         Task.WaitAll(steps);
         StageTrace.Note("end", request.Root);
         var responses = steps.Select(s => s.Result.Response).ToList();
-        if (plan.Errors.Length > 0)
-        {
-            responses.Add(new Response
-            {
-                ExitCode = 1,
-                Output = ProjectPlans.Expand(plan.Errors, request.Root)
-                    + "some projects were not checked: MSBuild could not prepare them. Retry: sfah check --no-cache\n",
-            });
-        }
+        var prepareFailed = plan.Errors.Length > 0 || plan.Skipped.Length > 0;
+        var skipped = plan.Skipped.Length == 0
+            ? null
+            : plan.Skipped.Select(item => new SkippedProject(
+                ProjectPlans.Expand(item.Project, request.Root),
+                ProjectPlans.Expand(item.Reason, request.Root))).ToArray();
+        var prepareErrors = plan.UnattributedErrors.Length > 0
+            ? ProjectPlans.Expand(plan.UnattributedErrors, request.Root)
+            : prepareFailed && skipped is null
+                ? ProjectPlans.Expand(plan.Errors, request.Root)
+                : "";
         var timings = "";
         if (request.Verbose)
         {
@@ -200,7 +202,7 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
         }
         return new Response
         {
-            ExitCode = responses.Any(r => r.ExitCode != 0) ? 1 : 0,
+            ExitCode = responses.Any(r => r.ExitCode != 0) || prepareFailed ? 1 : 0,
             Error = responses.Select(r => r.Error).FirstOrDefault(e => e is not null),
             // Проект с несколькими target framework повторяет одни и те же строки.
             // Сообщения уровня info csc печатает, а MSBuild их не показывает: dotnet build о них молчит.
@@ -210,7 +212,10 @@ internal sealed partial class SolutionRunner(CompilerHost host, ProjectPlans pla
             Unexplained = responses.Any(r => r.Unexplained),
             Projects = nodes.Length,
             CachedProjects = responses.Count(r => r.FromCache),
-            FromCache = steps.All(s => s.Result.Response.FromCache),
+            FromCache = steps.Length > 0 && steps.All(s => s.Result.Response.FromCache),
+            PrepareFailed = prepareFailed,
+            Skipped = skipped,
+            PrepareErrors = prepareErrors,
             Milliseconds = watch.Elapsed.TotalMilliseconds,
         };
     }

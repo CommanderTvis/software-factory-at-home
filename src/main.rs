@@ -37,13 +37,13 @@ use serde_json::json;
 
 use advice::advise;
 use csharp::{Replaced, Sdk};
-use protocol::{DaemonStatus, Request, Response};
+use protocol::{DaemonStatus, Request, Response, SkippedProject};
 use report::Report;
 use repository::Repository;
 
 /// В коде есть ошибки, `verify` нашёл расхождение или `doctor` нашёл проблему.
 const EXIT_ERRORS: u8 = 1;
-/// Сам sfah не смог выполнить команду: про код ничего не известно.
+/// Сам sfah не смог выполнить команду или MSBuild не подготовил часть проектов.
 const EXIT_FAILED: u8 = 2;
 
 const TEMPLATE: &str = "{about}\n\nUsage: {usage}\n\n{all-args}{after-help}";
@@ -59,7 +59,7 @@ const TEMPLATE: &str = "{about}\n\nUsage: {usage}\n\n{all-args}{after-help}";
     disable_help_subcommand = true,
     disable_help_flag = true,
     disable_version_flag = true,
-    after_help = "Examples:\n  sfah check                  check after an edit\n  sfah check src/App/A.cs     check the project of this file\n  sfah test tests/App.Tests   run tests after an edit\n  sfah doctor                 why dotnet build does not go through sfah\n\nExit codes: 0 clean, 1 errors in the code (doctor: a problem, verify: a mismatch),\n2 sfah itself failed: nothing is known about the code."
+    after_help = "Examples:\n  sfah check                  check after an edit\n  sfah check src/App/A.cs     check the project of this file\n  sfah test tests/App.Tests   run tests after an edit\n  sfah doctor                 why dotnet build does not go through sfah\n\nExit codes: 0 clean, 1 errors in the code (doctor: a problem, verify: a mismatch),\n2 sfah itself failed or could not prepare all projects."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -78,7 +78,7 @@ enum Commands {
     #[command(
         help_template = TEMPLATE,
         override_usage = "sfah check [OPTIONS] [PATH]...",
-        after_help = "Without paths it checks the C# solution or project and the Gradle build with Kotlin of the current folder.\nA file or a nested folder narrows the check to its project and shows only its diagnostics;\nprojects that depend on that one are not checked.\nIn a Gradle build it compiles the main sources, not the tests. What the Kotlin worker does not support Gradle checks itself.\nAfter an edit that breaks other Kotlin files the list may hold only the first errors, and the answer says so.\n\nExamples:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n  sfah check --limit 0        every error, even if it takes longer\n\nExit codes: 0 clean, 1 errors in the code, 2 the check could not run."
+        after_help = "Without paths it checks the C# solution or project and the Gradle build with Kotlin of the current folder.\nA file or a nested folder narrows the check to its project and shows only its diagnostics;\nprojects that depend on that one are not checked.\nIn a Gradle build it compiles the main sources, not the tests. What the Kotlin worker does not support Gradle checks itself.\nAfter an edit that breaks other Kotlin files the list may hold only the first errors, and the answer says so.\n\nExamples:\n  sfah check\n  sfah check App/Program.cs\n  sfah check Core --json\n  sfah check --limit 0        every error, even if it takes longer\n\nExit codes: 0 clean, 1 errors in the code, 2 the check could not run or some projects could not be prepared (the rest are still checked)."
     )]
     Check(CheckArgs),
     /// Build what the tests need without MSBuild and run them
@@ -724,10 +724,12 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
 
     let mut report = Report::default();
     let (mut projects, mut cached, mut milliseconds) = (0, 0, 0.0);
-    let (mut failed, mut empty, mut incomplete) = (false, false, false);
+    let (mut failed, mut empty, mut incomplete, mut prepare_failed) = (false, false, false, false);
     let mut checked = Vec::new();
     let mut restorable = Vec::new();
     let mut narrowed = Vec::new();
+    let mut skipped: Vec<SkippedProject> = Vec::new();
+    let mut prepare_errors: Vec<String> = Vec::new();
     let has = |language| targets.iter().any(|target| target.language == language);
     for target in &targets {
         let (response, root, name) = match target.language {
@@ -763,6 +765,26 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
         failed |= response.exit_code != 0;
         empty |= response.projects == 0;
         incomplete |= response.incomplete;
+        prepare_failed |= response.prepare_failed;
+        for item in response.skipped {
+            let entry = SkippedProject {
+                project: report::relative(&item.project, &cwd, &root),
+                reason: report::relative(&item.reason, &cwd, &root),
+            };
+            if !skipped.contains(&entry) {
+                skipped.push(entry);
+            }
+        }
+        for line in response
+            .prepare_errors
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+        {
+            let line = report::relative(line.trim_end(), &cwd, &root);
+            if !prepare_errors.contains(&line) {
+                prepare_errors.push(line);
+            }
+        }
         projects += response.projects;
         cached += response.cached_projects;
         milliseconds += response.milliseconds;
@@ -777,24 +799,72 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     report.sort();
 
     let (errors, warnings) = report.counts();
-    // Отказ без ошибок в коде значит, что проверка не состоялась, а не что код чист или неверен.
-    // Ноль проверенных проектов тоже не «чисто».
-    let code = if report.has_code_errors() {
+    // Если MSBuild не смог подготовить часть или все проекты, код всегда 2: проверка неполная, даже если
+    // среди подготовленных проектов нет ошибок (или есть ошибки компиляции).
+    // Отказ без ошибок в коде тоже означает код 2, как и ноль проверенных проектов.
+    let code = if prepare_failed {
+        EXIT_FAILED
+    } else if report.has_code_errors() {
         EXIT_ERRORS
     } else if failed || errors > 0 || empty {
         EXIT_FAILED
     } else {
         0
     };
-    let hint = report.not_restored().then(|| {
+    let is_not_restored_line =
+        |line: &str| report::Diagnostic::parse(line).is_some_and(|d| d.not_restored());
+    let prepare_has_not_restored = skipped
+        .iter()
+        .any(|item| item.reason.lines().any(is_not_restored_line))
+        || prepare_errors.iter().any(|line| is_not_restored_line(line));
+    let prepare_has_other_error = skipped.iter().any(|item| {
+        !item.reason.starts_with("depends on ") && !item.reason.lines().any(is_not_restored_line)
+    }) || prepare_errors
+        .iter()
+        .any(|line| !is_not_restored_line(line));
+    let only_not_restored =
+        report.not_restored() || (prepare_has_not_restored && !prepare_has_other_error);
+
+    let hint = only_not_restored.then(|| {
         let restore: Vec<_> = restorable
             .iter()
             .map(|t| format!("dotnet restore {}", quoted(t)))
             .collect();
         format!(
-            "NuGet packages are not restored, next: {} && sfah check --no-cache",
+            "NuGet packages are not restored, next: {} && sfah check",
             restore.join(" && ")
         )
+    });
+    let hint = hint.or_else(|| {
+        prepare_failed.then(|| {
+            // При ошибке подготовки в MSBuild советовать --no-cache нельзя: нужно собрать то, чего ждёт MSBuild.
+            let direct_failed: Vec<&str> = skipped
+                .iter()
+                .filter(|item| !item.reason.starts_with("depends on "))
+                .map(|item| item.project.as_str())
+                .collect();
+            let build_target = if direct_failed.len() == 1 && !direct_failed[0].contains('(') {
+                format!("dotnet build {}", quoted(direct_failed[0]))
+            } else if restorable.len() == 1 {
+                format!("dotnet build {}", quoted(&restorable[0]))
+            } else {
+                "dotnet build".to_owned()
+            };
+            let requirement = if direct_failed.len() == 1 {
+                "the MSBuild error requires"
+            } else {
+                "the MSBuild errors require"
+            };
+            if has(Language::Kotlin) {
+                format!(
+                    "next: build what {requirement} first (or run {build_target} and ./gradlew classes), then run sfah check"
+                )
+            } else {
+                format!(
+                    "next: build what {requirement} first (or run {build_target}), then run sfah check"
+                )
+            }
+        })
     });
     let hint = hint.or_else(|| {
         (code == EXIT_FAILED).then(|| {
@@ -838,6 +908,8 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
                 "omitted": omitted,
                 "outside": { "errors": report.outside.0, "warnings": report.outside.1 },
                 "notes": report.notes,
+                "skipped": skipped,
+                "prepareErrors": prepare_errors,
                 "incomplete": incomplete,
                 "hint": hint,
                 "projects": projects,
@@ -850,17 +922,60 @@ fn check(args: &CheckArgs) -> io::Result<ExitCode> {
     }
 
     print!("{}", report.text(args.limit.unwrap_or(report::LIMIT)));
+    for line in &prepare_errors {
+        println!("{line}");
+    }
+    if !skipped.is_empty() {
+        let noun = if skipped.len() == 1 {
+            "project"
+        } else {
+            "projects"
+        };
+        println!(
+            "skipped ({} {noun}, not prepared by MSBuild):",
+            skipped.len()
+        );
+        for item in &skipped {
+            let mut lines = item.reason.lines();
+            if let Some(first) = lines.next() {
+                println!("  {}: {first}", item.project);
+                for rest in lines {
+                    println!("    {rest}");
+                }
+            } else {
+                println!("  {}", item.project);
+            }
+        }
+    }
     if let Some(hint) = hint {
         println!("{hint}");
     }
-    let mut summary = String::from(match code {
-        0 => "no errors",
-        EXIT_ERRORS => "errors",
-        _ => "not checked",
-    });
-    if errors + warnings > 0 {
-        summary.push_str(&format!(": {errors} errors, {warnings} warnings"));
-    }
+    let mut summary = if prepare_failed && projects > 0 {
+        let skipped_text = if skipped.is_empty() {
+            "some skipped".to_owned()
+        } else {
+            format!("{} skipped", skipped.len())
+        };
+        format!(
+            "partial check: {projects} checked ({errors} errors, {warnings} warnings), {skipped_text}"
+        )
+    } else if prepare_failed {
+        if skipped.is_empty() {
+            "not checked".to_owned()
+        } else {
+            format!("not checked: {} skipped", skipped.len())
+        }
+    } else {
+        let mut text = String::from(match code {
+            0 => "no errors",
+            EXIT_ERRORS => "errors",
+            _ => "not checked",
+        });
+        if errors + warnings > 0 {
+            text.push_str(&format!(": {errors} errors, {warnings} warnings"));
+        }
+        text
+    };
     summary.push_str(&format!("; checked {}", checked.join(", ")));
     if !narrowed.is_empty() {
         summary.push_str(&format!(" (shown only {})", narrowed.join(", ")));
@@ -893,9 +1008,24 @@ fn verify(args: &VerifyArgs) -> io::Result<ExitCode> {
     let response = run("verify", &target, &args.build)?;
     let root = csharp::root(&target);
     print!("{}", report::relative(&response.output, &cwd, &root));
+    if !response.prepare_errors.is_empty() {
+        print!(
+            "{}",
+            report::relative(&response.prepare_errors, &cwd, &root)
+        );
+    }
+    for item in &response.skipped {
+        println!(
+            "{}: {}",
+            report::relative(&item.project, &cwd, &root),
+            report::relative(&item.reason, &cwd, &root)
+        );
+    }
     let (code, outcome) = match response.exit_code {
         0 => (0, "no mismatches with stock csc"),
-        1 if response.projects > 0 => (EXIT_ERRORS, "mismatches with stock csc"),
+        1 if !response.prepare_failed && response.projects > 0 => {
+            (EXIT_ERRORS, "mismatches with stock csc")
+        }
         _ => (EXIT_FAILED, "not done"),
     };
     println!(

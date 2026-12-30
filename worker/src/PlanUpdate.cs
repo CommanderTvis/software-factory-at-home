@@ -203,12 +203,46 @@ internal sealed partial class PlanUpdate(ProjectPlans plans, string target, stri
         }
         if (part is null)
             return null;
-        if (part.Errors.Length > 0)
+        if (part.Errors.Length > 0 || part.Skipped.Length > 0)
         {
-            // Проект с ошибкой и всё, что от него зависит, проверить нельзя. Ответ всё равно красный.
-            var lost = Dependents(state, names);
-            var kept = Enumerable.Range(0, state.Projects.Length).Where(i => Name(state.Projects[i]) is var name && !lost.Contains(name) && !names.Contains(name)).ToArray();
-            return state with { Projects = [.. kept.Select(i => state.Projects[i])], Inputs = [.. kept.Select(i => state.Inputs[i])], Errors = part.Errors, Files = new PlanFiles([], state.Files.Hashes) };
+            // Если из нескольких изменённых проектов не подготовлен ни один (например, упал restore),
+            // полный проход сможет выделить исправные через .slnf.
+            if (part.Projects.Length == 0 && names.Count > 1)
+                return null;
+            var succeeded = part.Projects.Select(Name).ToHashSet(StringComparer.Ordinal);
+            var failedNames = names.Where(name => !succeeded.Contains(name)).ToHashSet(StringComparer.Ordinal);
+            var lost = Dependents(state, failedNames);
+            lost.ExceptWith(failedNames);
+            var kept = state.Projects.Zip(state.Inputs)
+                .Where(p => Name(p.First) is var name && !names.Contains(name) && !lost.Contains(name))
+                .Concat(part.Projects.Zip(part.Inputs).Where(p => names.Contains(Name(p.First)) && !lost.Contains(Name(p.First))))
+                .OrderBy(p => p.First.Project, StringComparer.Ordinal).ThenBy(p => p.First.Framework, StringComparer.Ordinal).ToArray();
+
+            var skippedMap = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in part.Skipped)
+                skippedMap[item.Project.Replace('\\', '/')] = item.Reason;
+            foreach (var failed in failedNames)
+                skippedMap.TryAdd(failed, "MSBuild could not prepare this project");
+            var firstFailed = failedNames.Order(StringComparer.Ordinal).FirstOrDefault();
+            foreach (var dep in lost)
+            {
+                var cause = state.Projects.Zip(state.Inputs)
+                    .Where(p => Name(p.First) == dep)
+                    .SelectMany(p => p.Second.ProjectReferences)
+                    .FirstOrDefault(r => failedNames.Contains(r) || lost.Contains(r)) ?? firstFailed;
+                skippedMap.TryAdd(dep, cause is not null ? $"depends on {cause} (not prepared by MSBuild)" : "depends on an unprepared project");
+            }
+            var skipped = skippedMap.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new SkippedProject(pair.Key.Replace('/', Path.DirectorySeparatorChar), pair.Value)).ToArray();
+            return state with
+            {
+                Projects = [.. kept.Select(p => p.First)],
+                Inputs = [.. kept.Select(p => p.Second)],
+                Errors = part.Errors,
+                Skipped = skipped,
+                UnattributedErrors = part.UnattributedErrors,
+                Files = new PlanFiles([], state.Files.Hashes),
+            };
         }
 
         var fresh = part.Projects.Zip(part.Inputs).Where(p => names.Contains(Name(p.First))).ToArray();

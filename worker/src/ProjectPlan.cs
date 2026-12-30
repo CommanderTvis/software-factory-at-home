@@ -49,6 +49,12 @@ internal sealed record ProjectPlan
     /// <summary>Ошибки MSBuild в проектах, которых поэтому нет в плане.</summary>
     public string Errors { get; init; } = "";
 
+    /// <summary>Проекты, которые MSBuild не смог подготовить, и зависящие от них.</summary>
+    public SkippedProject[] Skipped { get; init; } = [];
+
+    /// <summary>Ошибки MSBuild, не отнесённые к конкретному проекту.</summary>
+    public string UnattributedErrors { get; init; } = "";
+
     /// <summary>Откуда план взялся, для подробного вывода.</summary>
     public string Origin { get; init; } = "from cache";
 }
@@ -60,7 +66,14 @@ internal sealed record StoredPlan(StoredProject[] Projects, string Files, string
 internal readonly record struct StoredProject(string Plan, string Inputs);
 
 /// <summary>План со всем, что нужно, чтобы обновить его после изменения файлов.</summary>
-internal sealed record PlanState(PlannedProject[] Projects, ProjectInputs[] Inputs, PlanFiles Files, string Errors);
+internal sealed record PlanState(PlannedProject[] Projects, ProjectInputs[] Inputs, PlanFiles Files, string Errors)
+{
+    /// <summary>Проекты, которые MSBuild не смог подготовить, и зависящие от них.</summary>
+    public SkippedProject[] Skipped { get; init; } = [];
+
+    /// <summary>Ошибки MSBuild, не отнесённые к конкретному проекту.</summary>
+    public string UnattributedErrors { get; init; } = "";
+}
 
 [JsonSerializable(typeof(StoredPlan))]
 [JsonSerializable(typeof(PlannedProject))]
@@ -131,10 +144,17 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                 if (state is null)
                     return (null, error);
             }
-            var plan = new ProjectPlan { Projects = state.Projects, Errors = state.Errors, Origin = origin };
-            // Повторная попытка после ошибки MSBuild может удаться: затронутых проектов мало, и спросить о них недорого.
+            var plan = new ProjectPlan
+            {
+                Projects = state.Projects,
+                Errors = state.Errors,
+                Skipped = state.Skipped,
+                UnattributedErrors = state.UnattributedErrors,
+                Origin = origin,
+            };
+            // План с ошибками MSBuild не сохраняется: после сборки недостающих файлов обычный sfah check должен сработать без --no-cache.
             // Файлы, которые поменялись, пока работал MSBuild, могли попасть в план, а его ключ посчитан раньше.
-            if (state.Files == files && (origin == Untouched || files.IsSame(Snapshot(root))))
+            if (state.Errors.Length == 0 && state.Skipped.Length == 0 && state.Files == files && (origin == Untouched || files.IsSame(Snapshot(root))))
                 _store.Save(state, state.Projects.Any(p => p.ContentInputs.Any()) ? [VariantKey(key, plan, root), key] : [key]);
             return (plan, "");
         }
@@ -383,19 +403,26 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
         }
     }
 
+    private static readonly StringComparer PathComparer =
+        OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
     private (PlanState? State, string Error) CaptureNow(
         string target, string root, string configuration, PlanFiles files, string? whole, int nodes, CancellationToken cancellationToken)
     {
         var output = Directory.CreateTempSubdirectory("sfah-capture-").FullName;
-        try
+        var workingDirectory = Path.GetDirectoryName(whole ?? target)!;
+        var targets = Path.Combine(NativeCode.Home, "sfah-capture.targets");
+        string Portable(string value) => value.Replace(root, RootMark, StringComparison.Ordinal);
+
+        (int ExitCode, string Log, string Errors) RunMsbuild(string msbuildTarget, string captureDir)
         {
-            var targets = Path.Combine(NativeCode.Home, "sfah-capture.targets");
-            var start = CompilerHost.Tool(dotnet, Path.GetDirectoryName(whole ?? target)!);
+            Directory.CreateDirectory(captureDir);
+            var start = CompilerHost.Tool(dotnet, workingDirectory);
             foreach (var argument in new[]
                      {
-                         "msbuild", target, "-restore", "-target:SfahCapture", "-maxCpuCount:" + nodes, "-nodeReuse:false", "-nologo", "-verbosity:quiet",
+                         "msbuild", msbuildTarget, "-restore", "-target:SfahCapture", "-maxCpuCount:" + nodes, "-nodeReuse:false", "-nologo", "-verbosity:quiet",
                          "-property:Configuration=" + configuration,
-                         "-property:SfahCaptureDir=" + output,
+                         "-property:SfahCaptureDir=" + captureDir,
                          "-property:SfahDisabled=true",
                          "-property:CustomAfterMicrosoftCommonTargets=" + targets,
                          "-property:CustomAfterMicrosoftCommonCrossTargetingTargets=" + Path.ChangeExtension(targets, null) + "-cross.targets",
@@ -405,31 +432,459 @@ internal sealed partial class ProjectPlans(string directory, string dotnet, stri
                 start.ArgumentList.Add(argument);
             if (whole is not null)
                 start.ArgumentList.Add("-property:SfahCaptureOnly=true");
+            return CompilerHost.Execute(start, cancellationToken);
+        }
 
-            var (exitCode, log, errors) = CompilerHost.Execute(start, cancellationToken);
-            var captures = Directory.GetFiles(output, "*.txt");
+        try
+        {
+            var failedReasons = new Dictionary<string, List<string>>(PathComparer);
+            var frameworkFailures = new Dictionary<(string Project, string Framework), List<string>>();
+            var unattributed = new List<string>();
+            var allProblemLines = new List<string>();
+            var seenProblems = new HashSet<string>(StringComparer.Ordinal);
+
+            void RecordErrors(string logText, string errorText)
+            {
+                foreach (var line in ExtractErrorLines(logText, errorText))
+                {
+                    if (seenProblems.Add(line))
+                        allProblemLines.Add(line);
+                    var (project, framework, clean) = AttributeErrorLine(line, workingDirectory);
+                    if (project is not null)
+                    {
+                        if (!failedReasons.TryGetValue(project, out var list))
+                            failedReasons[project] = list = [];
+                        if (!list.Contains(clean, StringComparer.Ordinal))
+                            list.Add(clean);
+                        if (framework is not null)
+                        {
+                            var key = (project, framework);
+                            if (!frameworkFailures.TryGetValue(key, out var fwList))
+                                frameworkFailures[key] = fwList = [];
+                            if (!fwList.Contains(clean, StringComparer.Ordinal))
+                                fwList.Add(clean);
+                        }
+                    }
+                    else if (!unattributed.Contains(clean, StringComparer.Ordinal))
+                    {
+                        unattributed.Add(clean);
+                    }
+                }
+            }
+
+            var activeDir = Path.Combine(output, "pass-0");
+            var (exitCode, log, errors) = RunMsbuild(target, activeDir);
+            var hadErrors = exitCode != 0;
+            if (hadErrors)
+                RecordErrors(log, errors);
+            var captures = Directory.GetFiles(activeDir, "*.txt");
+
+            var dependentOf = new Dictionary<string, string>(PathComparer);
+            var solutionProjects = whole is null && IsSolutionFile(target) ? SolutionProjects(target) : [];
+
+            // Если restore или оценка упали на части проектов решения, SfahCapture не запускается ни для одного.
+            // Исключаем упавшие проекты и тех, кто на них ссылается, и пробуем подготовить остальные через .slnf.
+            if (captures.Length == 0 && hadErrors && solutionProjects.Length > 1)
+            {
+                var excluded = new HashSet<string>(failedReasons.Keys.Where(p => solutionProjects.Contains(p, PathComparer)), PathComparer);
+                var slnPath = SolutionPathOf(target);
+                var slnDir = Path.GetDirectoryName(slnPath)!;
+                for (var attempt = 1; attempt <= 8 && excluded.Count > 0; attempt++)
+                {
+                    dependentOf = StaticDependents(solutionProjects, excluded);
+                    var remaining = solutionProjects.Where(p => !excluded.Contains(p) && !dependentOf.ContainsKey(p)).ToArray();
+                    if (remaining.Length == 0 || remaining.Length == solutionProjects.Length)
+                        break;
+                    var retryRoot = Path.Combine(output, $"pass-{attempt}");
+                    Directory.CreateDirectory(retryRoot);
+                    var partSlnf = WriteSolutionFilter(retryRoot, slnPath, slnDir, remaining);
+                    var retryDir = Path.Combine(retryRoot, "captures");
+                    var (retryExit, retryLog, retryErrors) = RunMsbuild(partSlnf, retryDir);
+                    if (retryExit != 0)
+                        RecordErrors(retryLog, retryErrors);
+                    var retryCaptures = Directory.GetFiles(retryDir, "*.txt");
+                    if (retryCaptures.Length > 0)
+                    {
+                        activeDir = retryDir;
+                        captures = retryCaptures;
+                        break;
+                    }
+                    var addedAny = false;
+                    foreach (var failed in failedReasons.Keys)
+                    {
+                        if (remaining.Contains(failed, PathComparer) && excluded.Add(failed))
+                            addedAny = true;
+                    }
+                    if (!addedAny)
+                        break;
+                }
+            }
+
             if (captures.Length == 0)
-                return (null, $"MSBuild could not prepare projects (exit code {exitCode})\n{log}{errors}".TrimEnd() + "\n");
+            {
+                var skipped = BuildSkippedWithoutPrepared(target, solutionProjects, failedReasons, dependentOf, Portable);
+                var problemText = allProblemLines.Count > 0
+                    ? string.Concat(allProblemLines.Select(line => Portable(line) + "\n"))
+                    : Portable($"MSBuild could not prepare projects (exit code {exitCode})\n{log}{errors}".TrimEnd() + "\n");
+                var unattributedText = unattributed.Count > 0
+                    ? string.Concat(unattributed.Select(line => Portable(line) + "\n"))
+                    : skipped.Length == 0 ? problemText : "";
+                var emptyFiles = new PlanFiles([], files.Hashes);
+                return (new PlanState([], [], emptyFiles, problemText) { Skipped = skipped, UnattributedErrors = unattributedText }, "");
+            }
 
-            var outer = Directory.GetFiles(output, "*.outer").Select(ReadInputs).OfType<ProjectInputs>()
+            var outer = Directory.GetFiles(activeDir, "*.outer").Select(ReadInputs).OfType<ProjectInputs>()
                 .GroupBy(inputs => inputs.Imports.FirstOrDefault(path => path.EndsWith("proj", StringComparison.OrdinalIgnoreCase)) ?? "").ToDictionary(g => g.Key, g => g.First());
             var exports = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-            var projects = captures.AsParallel().Select(file => ParseCapture(File.ReadAllLines(file), root, files, outer, exports))
+            var declaredRefs = new ConcurrentDictionary<string, string[]>(PathComparer);
+            var projects = captures.AsParallel().Select(file =>
+                {
+                    var captureLines = File.ReadAllLines(file);
+                    var parsed = ParseCapture(captureLines, root, files, outer, exports);
+                    if (parsed is not null && hadErrors)
+                    {
+                        var projPath = Expand(parsed.Value.Project.Project, root);
+                        var projDir = Path.GetDirectoryName(projPath)!;
+                        var declared = captureLines
+                            .Where(line => line.StartsWith("declared-reference\t", StringComparison.Ordinal))
+                            .Select(line => Path.GetFullPath(line["declared-reference\t".Length..], projDir))
+                            .Distinct(PathComparer)
+                            .ToArray();
+                        if (declared.Length > 0)
+                            declaredRefs[projPath] = declared;
+                    }
+                    return parsed;
+                })
                 .OfType<(PlannedProject Project, ProjectInputs Inputs)>().AsSequential()
                 // Проект, на который ссылаются с разными глобальными свойствами, MSBuild может обойти несколько раз.
                 .DistinctBy(pair => (pair.Project.Project, pair.Project.Framework))
                 .OrderBy(pair => pair.Project.Project, StringComparer.Ordinal).ThenBy(pair => pair.Project.Framework, StringComparer.Ordinal).ToArray();
-            var problems = exitCode == 0 ? "" : string.Concat(log.Split('\n')
-                .Where(line => line.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(line => line.Trim()).Distinct()
-                .Select(line => line.Replace(root, RootMark, StringComparison.Ordinal) + "\n"));
-            if (exitCode != 0 && problems.Length == 0)
-                problems = $"MSBuild exited with code {exitCode}\n";
-            return (new PlanState([.. projects.Select(p => p.Project)], [.. projects.Select(p => p.Inputs)], files, problems), "");
+
+            if (!hadErrors)
+                return (new PlanState([.. projects.Select(p => p.Project)], [.. projects.Select(p => p.Inputs)], files, ""), "");
+
+            var preparedPaths = projects.Select(p => Expand(p.Project.Project, root)).ToHashSet(PathComparer);
+            var skippedMap = new Dictionary<string, string>(PathComparer);
+            foreach (var (project, reasons) in failedReasons)
+            {
+                if (!preparedPaths.Contains(project))
+                {
+                    skippedMap[project] = string.Join('\n', reasons.Take(5));
+                }
+                else
+                {
+                    // Проект с несколькими target framework: часть подготовлена, часть упала в MSBuild.
+                    var perFramework = frameworkFailures.Where(pair => PathComparer.Equals(pair.Key.Project, project)).ToArray();
+                    if (perFramework.Length > 0)
+                    {
+                        foreach (var ((_, fw), fwReasons) in perFramework)
+                            skippedMap[$"{project} ({fw})"] = string.Join('\n', fwReasons.Take(5));
+                    }
+                    else
+                    {
+                        skippedMap[project] = string.Join('\n', reasons.Take(5));
+                    }
+                }
+            }
+            foreach (var (proj, dep) in dependentOf)
+            {
+                if (!preparedPaths.Contains(proj) && !skippedMap.ContainsKey(proj))
+                    skippedMap[proj] = $"depends on {Portable(dep)} (not prepared by MSBuild)";
+            }
+            foreach (var proj in solutionProjects)
+            {
+                if (!preparedPaths.Contains(proj) && !skippedMap.ContainsKey(proj))
+                    skippedMap[proj] = "MSBuild could not prepare this project";
+            }
+
+            // Проекты, которые SfahCapture записал с BuildProjectReferences=false, но их ProjectReference не подготовлен,
+            // проверять нельзя: сборки зависимости нет или она устарела. При ошибке оценки зависимости MSBuild может
+            // убрать её из _MSBuildProjectReferenceExistent, поэтому проверяются и объявленные ProjectReference.
+            var unpreparedSet = new HashSet<string>(skippedMap.Keys.Where(k => !preparedPaths.Contains(k)), PathComparer);
+            var pruned = new HashSet<string>(PathComparer);
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var (project, inputs) in projects)
+                {
+                    var projPath = Expand(project.Project, root);
+                    if (pruned.Contains(projPath))
+                        continue;
+                    var declared = declaredRefs.TryGetValue(projPath, out var refs) ? refs : [];
+                    var badRef = inputs.ProjectReferences
+                        .Select(r => Expand(r, root))
+                        .Concat(declared)
+                        .Concat(StaticProjectReferences(projPath))
+                        .FirstOrDefault(r => unpreparedSet.Contains(r) || pruned.Contains(r));
+                    if (badRef is not null)
+                    {
+                        pruned.Add(projPath);
+                        skippedMap[projPath] = $"depends on {Portable(badRef)} (not prepared by MSBuild)";
+                        changed = true;
+                    }
+                }
+            } while (changed);
+            if (pruned.Count > 0)
+                projects = [.. projects.Where(p => !pruned.Contains(Expand(p.Project.Project, root)))];
+
+            var skippedProjects = skippedMap
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new SkippedProject(Portable(pair.Key), Portable(pair.Value)))
+                .ToArray();
+            var problems = allProblemLines.Count > 0
+                ? string.Concat(allProblemLines.Select(line => Portable(line) + "\n"))
+                : $"MSBuild exited with code {exitCode}\n";
+            var unattributedErrors = unattributed.Count > 0
+                ? string.Concat(unattributed.Select(line => Portable(line) + "\n"))
+                : skippedProjects.Length == 0 ? problems : "";
+
+            return (new PlanState([.. projects.Select(p => p.Project)], [.. projects.Select(p => p.Inputs)], files, problems)
+            {
+                Skipped = skippedProjects,
+                UnattributedErrors = unattributedErrors,
+            }, "");
         }
         finally
         {
             Directory.Delete(output, recursive: true);
         }
+    }
+
+    private static SkippedProject[] BuildSkippedWithoutPrepared(
+        string target,
+        string[] solutionProjects,
+        Dictionary<string, List<string>> failedReasons,
+        Dictionary<string, string> dependentOf,
+        Func<string, string> portable)
+    {
+        var map = new Dictionary<string, string>(PathComparer);
+        foreach (var (proj, reasons) in failedReasons)
+            map[proj] = string.Join('\n', reasons.Take(5));
+        foreach (var (proj, dep) in dependentOf)
+        {
+            if (!map.ContainsKey(proj))
+                map[proj] = $"depends on {portable(dep)} (not prepared by MSBuild)";
+        }
+        if (map.Count > 0)
+        {
+            foreach (var proj in solutionProjects)
+            {
+                if (!map.ContainsKey(proj))
+                    map[proj] = "MSBuild could not prepare this project";
+            }
+        }
+        else if (target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            map[target] = "MSBuild could not prepare this project";
+        }
+        return [.. map.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new SkippedProject(portable(pair.Key), portable(pair.Value)))];
+    }
+
+    internal static bool IsSolutionFile(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".slnx" or ".slnf";
+
+    internal static string SolutionPathOf(string target)
+    {
+        if (!target.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase))
+            return target;
+        try
+        {
+            var solution = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(target))?["solution"]?["path"]?.GetValue<string>();
+            if (solution is not null)
+                return Path.GetFullPath(solution.Replace('\\', Path.DirectorySeparatorChar), Path.GetDirectoryName(target)!);
+        }
+        catch (Exception e) when (e is IOException or JsonException)
+        {
+        }
+        return target;
+    }
+
+    internal static string[] SolutionProjects(string target)
+    {
+        if (!IsSolutionFile(target) || !File.Exists(target))
+            return [];
+        var baseDir = Path.GetDirectoryName(SolutionPathOf(target))!;
+        var result = new List<string>();
+        var seen = new HashSet<string>(PathComparer);
+        if (target.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var projects = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(target))?["solution"]?["projects"]?.AsArray();
+                if (projects is not null)
+                {
+                    foreach (var item in projects)
+                    {
+                        var rel = item?.GetValue<string>();
+                        if (rel is null || !rel.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var full = Path.GetFullPath(rel.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar), baseDir);
+                        if (File.Exists(full) && seen.Add(full))
+                            result.Add(full);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException or JsonException)
+            {
+            }
+            return [.. result];
+        }
+        try
+        {
+            foreach (var part in File.ReadAllText(target).Split('"'))
+            {
+                if (!part.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var normalized = part.Replace(@"\\", "/").Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+                var full = Path.GetFullPath(normalized, baseDir);
+                if (File.Exists(full) && seen.Add(full))
+                    result.Add(full);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        return [.. result];
+    }
+
+    private static string WriteSolutionFilter(string directory, string solutionPath, string solutionDir, string[] projects)
+    {
+        var filter = new System.Text.Json.Nodes.JsonObject
+        {
+            ["solution"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["path"] = Path.GetRelativePath(directory, solutionPath),
+                ["projects"] = new System.Text.Json.Nodes.JsonArray(
+                    [.. projects.OrderBy(p => p, StringComparer.Ordinal)
+                        .Select(p => (System.Text.Json.Nodes.JsonNode)Path.GetRelativePath(solutionDir, p).Replace('/', '\\'))]),
+            },
+        };
+        var path = Path.Combine(directory, "part.slnf");
+        File.WriteAllText(path, filter.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return path;
+    }
+
+    /// <summary>Проекты из решения, прямо или транзитивно ссылающиеся на упавшие проекты (по тексту <c>.csproj</c>).</summary>
+    private static Dictionary<string, string> StaticDependents(string[] allProjects, HashSet<string> failed)
+    {
+        var users = new Dictionary<string, List<string>>(PathComparer);
+        foreach (var project in allProjects)
+        {
+            foreach (var reference in StaticProjectReferences(project))
+            {
+                if (!users.TryGetValue(reference, out var list))
+                    users[reference] = list = [];
+                list.Add(project);
+            }
+        }
+        var dependentOf = new Dictionary<string, string>(PathComparer);
+        var queue = new Queue<(string Project, string RootFailed)>();
+        foreach (var f in failed)
+            queue.Enqueue((f, f));
+        while (queue.TryDequeue(out var current))
+        {
+            if (!users.TryGetValue(current.Project, out var list))
+                continue;
+            foreach (var user in list)
+            {
+                if (failed.Contains(user) || !dependentOf.TryAdd(user, current.RootFailed))
+                    continue;
+                queue.Enqueue((user, current.RootFailed));
+            }
+        }
+        return dependentOf;
+    }
+
+    private static IEnumerable<string> StaticProjectReferences(string projectPath)
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(projectPath);
+        }
+        catch (IOException)
+        {
+            yield break;
+        }
+        var directory = Path.GetDirectoryName(projectPath)!;
+        foreach (Match match in ProjectReferenceTag().Matches(text))
+        {
+            var raw = match.Groups[1].Value.Trim();
+            if (raw.Length == 0 || raw.Contains("$(") || raw.Contains("@("))
+                continue;
+            var full = Path.GetFullPath(raw.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar), directory);
+            if (File.Exists(full))
+                yield return full;
+        }
+    }
+
+    [GeneratedRegex(@"<ProjectReference\b[^>]*\bInclude\s*=\s*""([^""]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex ProjectReferenceTag();
+
+    private static string[] ExtractErrorLines(string log, string errors)
+    {
+        var lines = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var combined = string.Concat(log, "\n", errors);
+        foreach (var raw in combined.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+                continue;
+            if (MsBuildErrorLine().IsMatch(line) && seen.Add(line))
+                lines.Add(line);
+        }
+        if (lines.Count > 0)
+            return [.. lines];
+        foreach (var raw in combined.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.Contains("0 Error(s)", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (line.Contains("error", StringComparison.OrdinalIgnoreCase) && seen.Add(line))
+                lines.Add(line);
+        }
+        return [.. lines];
+    }
+
+    [GeneratedRegex(@"(^|:\s+)error(\s+[A-Za-z0-9_]+)?\s*:", RegexOptions.IgnoreCase)]
+    private static partial Regex MsBuildErrorLine();
+
+    /// <summary>Находит проект <c>.csproj</c>, к которому относится строка ошибки MSBuild, и очищает дублирующий суффикс <c>[...]</c>.</summary>
+    private static (string? Project, string? Framework, string Clean) AttributeErrorLine(string line, string workingDirectory)
+    {
+        var clean = line;
+        if (line.EndsWith(']') && line.LastIndexOf(" [", StringComparison.Ordinal) is > 0 and var open)
+        {
+            var bracket = line[(open + 2)..^1];
+            var head = line[..open].TrimEnd();
+            var parts = bracket.Split("::", 2);
+            var bracketPath = parts[0].Trim();
+            string? framework = null;
+            if (parts.Length == 2)
+            {
+                foreach (var prop in parts[1].Split(';'))
+                {
+                    if (prop.StartsWith("TargetFramework=", StringComparison.OrdinalIgnoreCase))
+                        framework = prop["TargetFramework=".Length..].Trim();
+                }
+            }
+            if (bracketPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                return (Path.GetFullPath(bracketPath, workingDirectory), framework, head);
+            if (IsSolutionFile(bracketPath))
+                clean = head;
+        }
+        var match = MsBuildErrorLine().Match(clean);
+        if (match.Success && match.Index > 0)
+        {
+            var origin = clean[..match.Index].Trim();
+            if (origin.EndsWith(')') && origin.LastIndexOf('(') is > 0 and var paren)
+                origin = origin[..paren].Trim();
+            if (origin.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                return (Path.GetFullPath(origin, workingDirectory), null, clean);
+        }
+        return (null, null, clean);
     }
 
     private (PlannedProject Project, ProjectInputs Inputs)? ParseCapture(
