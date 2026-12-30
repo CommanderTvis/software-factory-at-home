@@ -14,11 +14,12 @@ internal static class Repositories
 
     /// <param name="isResumed">Взять готовые итоги прерванного прогона. Итог годится, только если записан тем же кодом из git.</param>
     /// <param name="isStrict">Для CI: отказ движка, его ошибка или любая разница со стоком — провал всего прогона, но после всех репозиториев.</param>
-    public static void Run(IReadOnlyList<Source> sources, bool isFull, bool isResumed, bool isStrict = false)
+    public static void Run(IReadOnlyList<Source> sources, bool isFull, bool isResumed, bool isStrict = false, string? list = null)
     {
         Provenance.Require(s_code);
         var code = string.Join('\n', s_code.Select(path => Shell.Output("git", ["-C", Host.Root, "rev-parse", $"HEAD:{path}"]).Trim()));
         var failed = new List<string>();
+        var ran = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
             var mark = Host.At($"artifacts/proof/repositories/{source.Name}.code");
@@ -27,13 +28,14 @@ internal static class Repositories
                 Console.WriteLine($"{source.Name}: уже проверен этим же кодом");
                 continue;
             }
+            ran.Add(source.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
             File.Delete(mark);
             source.Fetch();
             var log = Host.At($"artifacts/proof/repositories/{source.Name}.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(log)!);
             var clock = Stopwatch.StartNew();
-            var result = Check(source, log);
+            var result = Check(source, log, RepeatCommand(source.Name, list, isStrict));
             Console.WriteLine($"{source.Name}, {clock.Elapsed.TotalMinutes:0.0} мин: {result}");
             File.WriteAllText(Path.ChangeExtension(log, ".tsv"), string.Join('\t', Row(result)));
             File.WriteAllText(mark, code);
@@ -41,7 +43,11 @@ internal static class Repositories
         if (isStrict)
             foreach (var source in sources)
                 if (Failure(File.ReadAllText(Host.At($"artifacts/proof/repositories/{source.Name}.tsv")).Split('\t')) is { } failure)
+                {
                     failed.Add($"{source.Name}: {failure}");
+                    if (!ran.Contains(source.Name))
+                        PrintSavedDifferences(source.Name);
+                }
         if (failed.Count > 0)
             throw new Refusal($"движок не равен стоку (журналы в artifacts/proof/repositories):\n{string.Join('\n', failed)}");
         if (!isFull)
@@ -49,6 +55,19 @@ internal static class Repositories
         Table.Write(s_table, ["name", "commit", "stock", "projects", "engine", "differences", "again", "edit", "edit_same", "worktree", "worktree_same", "problem"],
             Source.All.Select(source => (object[])File.ReadAllText(Host.At($"artifacts/proof/repositories/{source.Name}.tsv")).Split('\t')));
         Provenance.Write([s_table], "mise run engine:proof -- repositories", Source.All.Select(s => (s.Name, $"{s.Repository}@{s.Commit}")), [], s_code);
+    }
+
+    private static string RepeatCommand(string name, string? list, bool isStrict) =>
+        $"mise run engine:proof -- repositories{(isStrict ? " --strict" : "")}{(list is null ? "" : $" --list {list}")} {name}";
+
+    /// <summary>Печатает сохранённые файлы различий, когда --resume пропустил сам прогон.</summary>
+    private static void PrintSavedDifferences(string name)
+    {
+        var dir = Host.At("artifacts/proof/repositories");
+        if (!Directory.Exists(dir))
+            return;
+        foreach (var file in Directory.EnumerateFiles(dir, $"{name}.*.differences").OrderBy(p => p, StringComparer.Ordinal))
+            PrintReport(file, File.ReadAllLines(file));
     }
 
     /// <summary>
@@ -77,8 +96,14 @@ internal static class Repositories
         result.Problem.ReplaceLineEndings(" ").Replace('\t', ' '),
     ];
 
-    private static Result Check(Source source, string log)
+    private static Result Check(Source source, string log, string repeat)
     {
+        var reportDir = Path.GetDirectoryName(log)!;
+        // Убираем следы прошлых прогонов этого репозитория, включая прежнюю папку *.differences.
+        Host.Delete(Host.At($"artifacts/proof/repositories/{source.Name}.differences"));
+        foreach (var old in Directory.EnumerateFileSystemEntries(reportDir, $"{source.Name}.*.differences")
+            .Concat(Directory.EnumerateFileSystemEntries(reportDir, $"{source.Name}.*.files")))
+            Host.Delete(old);
         using var writer = new StreamWriter(log) { AutoFlush = true };
         var root = source.Folder;
         var result = new Result(source.Name, source.Commit, "", 0, "", 0, "", "", "", "", "", "");
@@ -110,7 +135,7 @@ internal static class Repositories
         }
         // Файл, который меняется редко, две стоковые сборки могли и не выдать. Поэтому при разнице они повторяются.
         // -1: разницы с чистой сборкой есть, но так же вышло у стоковой сборки, которая до правки уже собирала эту папку.
-        int Differences(string folder, string target, Snapshot actual, Snapshot? expected, string? edited = null)
+        int Differences(string stage, string folder, string target, Snapshot actual, Snapshot? expected, string? edited = null)
         {
             // Файлы движка остаются для разбора разницы.
             var aside = actual == built ? first : Host.At($"artifacts/proof/repositories/{source.Name}.engine");
@@ -139,11 +164,20 @@ internal static class Repositories
                 if (differences.Count == 0 || left == 0)
                 {
                     if (differences.Count == 0)
+                    {
                         Host.Delete(aside);
+                    }
                     else
-                        Keep(differences, aside, folder, Host.At($"artifacts/proof/repositories/{source.Name}.differences"));
-                    foreach (var one in differences)
-                        writer.WriteLine($"{one}{actual.Explain(one, expected)}");
+                    {
+                        // Сначала формируем отчёт по обоим деревьям, потом Keep переносит копии и удаляет временную папку движка.
+                        var report = FormatDifferences(source.Name, stage, repeat, differences, actual, expected, unstable, aside, folder);
+                        var reportFile = Host.At($"artifacts/proof/repositories/{source.Name}.{stage}.differences");
+                        File.WriteAllLines(reportFile, report);
+                        foreach (var line in report)
+                            writer.WriteLine(line);
+                        PrintReport(reportFile, report);
+                        Keep(differences, aside, folder, Host.At($"artifacts/proof/repositories/{source.Name}.{stage}.files"));
+                    }
                     return differences.Count;
                 }
                 if (left == 6 && edited is not null && Trees.Differences(Second(folder, target, edited).Files(unstable), actual.Files(unstable)).Count == 0)
@@ -271,7 +305,7 @@ internal static class Repositories
             foreach (var one in differences.Take(40))
                 foreach (var (from, side) in new[] { (engine, "engine"), (stock, "stock") })
                 {
-                    var path = one[(one.IndexOf(' ') + 1)..];
+                    var path = one[(one.IndexOf(' ') + 1)..].Split(": ", 2)[0];
                     if (!File.Exists(Path.Combine(from, path)))
                         continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(to, side, path))!);
@@ -309,7 +343,7 @@ internal static class Repositories
             {
                 if (kind == "targets")
                     result = result with { Problem = $"{result.Problem} worktree: {text}".Trim() };
-                result = result with { WorktreeSame = Verdict(Differences(other, target, new Snapshot(other), null)) };
+                result = result with { WorktreeSame = Verdict(Differences("worktree", other, target, new Snapshot(other), null)) };
             }
             Shell.Capture("git", ["-C", root, "worktree", "remove", "--force", other]);
         }
@@ -321,12 +355,37 @@ internal static class Repositories
         {
             if (kind == "targets")
                 result = result with { Problem = $"{result.Problem} edit: {text}".Trim() };
-            result = result with { EditSame = Verdict(Differences(root, source.Target, new Snapshot(root), null, edited)) };
+            result = result with { EditSame = Verdict(Differences("edit", root, source.Target, new Snapshot(root), null, edited)) };
         }
         Shell.Capture("git", ["-C", root, "checkout", "-q", "--", edited]);
-        result = result with { Differences = Differences(root, source.Target, built, stable) };
+        result = result with { Differences = Differences("first", root, source.Target, built, stable) };
         Clean(root);
         return result;
+    }
+
+    private static List<string> FormatDifferences(string name, string stage, string repeat, List<string> differences, Snapshot actual, Snapshot expected, IReadOnlySet<string> unstable, string engineDir, string stockDir)
+    {
+        var lines = new List<string>
+        {
+            $"{name} ({stage}): {differences.Count} difference(s)",
+            $"repeat: {repeat}",
+        };
+        foreach (var one in differences)
+        {
+            var header = one.Split(": ", 2)[0];
+            lines.Add(header);
+            lines.AddRange(actual.ExplainLines(one, expected, unstable, engineDir, stockDir));
+        }
+        return lines;
+    }
+
+    private static void PrintReport(string reportFile, IReadOnlyList<string> lines)
+    {
+        const int Limit = 60;
+        foreach (var line in lines.Take(Limit))
+            Console.WriteLine(line.Length > 300 ? line[..300] : line);
+        if (lines.Count > Limit)
+            Console.WriteLine($"... ({lines.Count - Limit} more lines in {Path.GetRelativePath(Host.Root, reportFile)})");
     }
 
     /// <summary>Файлы одной сборки: хеши и сами небольшие тексты, чтобы разницу было видно, когда файлов уже нет.</summary>
@@ -355,16 +414,161 @@ internal static class Repositories
 
         public Dictionary<string, string> Files(IReadOnlySet<string> unstable) => Trees.Without(_files, unstable, path => _texts.GetValueOrDefault(path, ""));
 
-        /// <summary>Первая строка, в которой расходятся два текста.</summary>
-        public string Explain(string difference, Snapshot expected)
+        /// <summary>Первые строки отличия файла: для текста — строки и столбец, для двоичных и сборок — размер, смещение и состав метаданных/IL.</summary>
+        public IReadOnlyList<string> ExplainLines(string difference, Snapshot expected, IReadOnlySet<string> unstable, string engineDir, string stockDir)
         {
-            var path = difference[(difference.IndexOf(' ') + 1)..];
-            if (!_texts.TryGetValue(path, out var mine) || !expected._texts.TryGetValue(path, out var theirs))
-                return "";
-            var (left, right) = (mine.Split('\n'), theirs.Split('\n'));
-            var at = Enumerable.Range(0, Math.Min(left.Length, right.Length)).FirstOrDefault(i => left[i] != right[i], Math.Min(left.Length, right.Length) - 1);
-            static string Short(string line) => line.Length > 300 ? line[..300] : line;
-            return $"\n    движок: {Short(left[at])}\n    сток:   {Short(right[at])}";
+            var space = difference.IndexOf(' ');
+            var kind = space > 0 ? difference[..space] : "";
+            var path = (space > 0 ? difference[(space + 1)..] : difference).Split(": ", 2)[0];
+            if (kind is "missing" or "extra")
+            {
+                var file = Path.Combine(kind == "missing" ? stockDir : engineDir, path);
+                var side = kind == "missing" ? "stock" : "engine";
+                return ExplainSingle(file, side);
+            }
+            var isUnstable = unstable.Contains(Trees.MaskedName(path));
+            var enginePath = Path.Combine(engineDir, path);
+            var stockPath = Path.Combine(stockDir, path);
+            if (File.Exists(enginePath) && File.Exists(stockPath))
+                return ExplainFiles(path, enginePath, stockPath, isUnstable);
+            var mine = FindText(path);
+            var theirs = expected.FindText(path);
+            if (mine is null || theirs is null)
+                return [];
+            if (isUnstable)
+                (mine, theirs) = (Trees.Loose(path, _ => mine), Trees.Loose(path, _ => theirs));
+            return ExplainText(mine, theirs);
+        }
+
+        private string? FindText(string path) =>
+            _texts.TryGetValue(path, out var exact) ? exact : _texts.FirstOrDefault(pair => Trees.MaskedName(pair.Key) == path).Value;
+
+        private static List<string> ExplainSingle(string path, string side)
+        {
+            if (!File.Exists(path))
+                return [];
+            var info = new FileInfo(path);
+            var lines = new List<string> { $"    {side}: {info.Length} bytes" };
+            if (info.Length > 0 && info.Length <= 1 << 20)
+            {
+                var bytes = File.ReadAllBytes(path);
+                if (bytes.AsSpan().IndexOf((byte)0) < 0)
+                    foreach (var line in System.Text.Encoding.UTF8.GetString(bytes).Split('\n').Take(3))
+                        lines.Add($"    {side}: {Clip(line.TrimEnd('\r'))}");
+            }
+            return lines;
+        }
+
+        private static List<string> ExplainFiles(string relative, string enginePath, string stockPath, bool isUnstable)
+        {
+            var eLen = new FileInfo(enginePath).Length;
+            var sLen = new FileInfo(stockPath).Length;
+            if (eLen > 8 << 20 || sLen > 8 << 20)
+                return [$"    binary: engine {eLen} bytes, stock {sLen} bytes"];
+            var eBytes = File.ReadAllBytes(enginePath);
+            var sBytes = File.ReadAllBytes(stockPath);
+            if (eBytes.AsSpan().IndexOf((byte)0) < 0 && sBytes.AsSpan().IndexOf((byte)0) < 0)
+            {
+                var eText = System.Text.Encoding.UTF8.GetString(eBytes);
+                var sText = System.Text.Encoding.UTF8.GetString(sBytes);
+                if (isUnstable && (Path.GetExtension(relative) is ".json" or ".cs" || relative.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal)))
+                    (eText, sText) = (Trees.Loose(relative, _ => eText), Trees.Loose(relative, _ => sText));
+                var textDiff = ExplainText(eText, sText);
+                if (textDiff.Count > 0)
+                    return textDiff;
+            }
+            var limit = Math.Min(eBytes.Length, sBytes.Length);
+            var off = 0;
+            while (off < limit && eBytes[off] == sBytes[off])
+                off++;
+            var lines = new List<string> { $"    binary: engine {eBytes.Length} bytes, stock {sBytes.Length} bytes, first diff at byte {off}" };
+            lines.Add($"    engine@{off}: {HexSnippet(eBytes, off)}");
+            lines.Add($"    stock@{off}:  {HexSnippet(sBytes, off)}");
+            if (Path.GetExtension(relative).Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                && Trees.AssemblyLines(enginePath) is { } eAsm && Trees.AssemblyLines(stockPath) is { } sAsm)
+            {
+                if (eAsm.SequenceEqual(sAsm, StringComparer.Ordinal))
+                {
+                    lines.Add("    assembly: metadata, IL and references match (only raw PE bytes differ)");
+                }
+                else
+                {
+                    var eSet = eAsm.ToHashSet(StringComparer.Ordinal);
+                    var sSet = sAsm.ToHashSet(StringComparer.Ordinal);
+                    foreach (var only in eAsm.Where(l => !sSet.Contains(l)).Take(3))
+                        lines.Add($"    assembly engine: {Clip(only)}");
+                    foreach (var only in sAsm.Where(l => !eSet.Contains(l)).Take(3))
+                        lines.Add($"    assembly stock:  {Clip(only)}");
+                }
+            }
+            return lines;
+        }
+
+        private static List<string> ExplainText(string mine, string theirs)
+        {
+            var left = mine.Split('\n');
+            var right = theirs.Split('\n');
+            var total = Math.Max(left.Length, right.Length);
+            var lines = new List<string>();
+            var crlfOnly = true;
+            var shown = 0;
+            for (var i = 0; i < total; i++)
+            {
+                var rawA = i < left.Length ? left[i] : null;
+                var rawB = i < right.Length ? right[i] : null;
+                if (rawA == rawB)
+                    continue;
+                var a = rawA?.TrimEnd('\r') ?? "<EOF>";
+                var b = rawB?.TrimEnd('\r') ?? "<EOF>";
+                if (a != b)
+                    crlfOnly = false;
+                if (shown >= 3)
+                    continue;
+                shown++;
+                var (la, lb, col) = a == b
+                    ? (VisibleCr(rawA ?? "<EOF>"), VisibleCr(rawB ?? "<EOF>"), "")
+                    : ClipAroundDiff(a, b);
+                lines.Add($"    line {i + 1}{col}: engine: {la}");
+                lines.Add($"    line {i + 1}{col}: stock:  {lb}");
+            }
+            if (shown > 0 && crlfOnly)
+                lines.Insert(0, "    line endings differ (CRLF vs LF)");
+            return lines;
+        }
+
+        private static string VisibleCr(string s) => Clip(s.Replace("\r", "\\r", StringComparison.Ordinal));
+
+        private static string Clip(string s) => s.Length > 220 ? s[..220] + "..." : s;
+
+        private static (string Left, string Right, string Col) ClipAroundDiff(string a, string b)
+        {
+            const int Max = 220;
+            if (a.Length <= Max && b.Length <= Max)
+                return (a, b, "");
+            var limit = Math.Min(a.Length, b.Length);
+            var col = 0;
+            while (col < limit && a[col] == b[col])
+                col++;
+            var start = Math.Max(0, col - 40);
+            static string Slice(string s, int start, int max)
+            {
+                if (start >= s.Length)
+                    return start > 0 ? "...<EOL>" : "<EOL>";
+                var len = Math.Min(max, s.Length - start);
+                return (start > 0 ? "..." : "") + s.Substring(start, len) + (start + len < s.Length ? "..." : "");
+            }
+            return (Slice(a, start, Max), Slice(b, start, Max), $", col {col + 1}");
+        }
+
+        private static string HexSnippet(byte[] bytes, int off)
+        {
+            if (off >= bytes.Length)
+                return "<EOF>";
+            var count = Math.Min(16, bytes.Length - off);
+            var slice = bytes.AsSpan(off, count);
+            var hex = Convert.ToHexStringLower(slice);
+            var ascii = new string([.. slice.ToArray().Select(b => b is >= 32 and < 127 ? (char)b : '.')]);
+            return $"{hex} |{ascii}|";
         }
     }
 

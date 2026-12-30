@@ -87,6 +87,7 @@ jobs:
             artifacts/proof/repositories/*.txt
             artifacts/proof/repositories/*.tsv
             artifacts/proof/repositories/*.differences
+            artifacts/proof/repositories/*.files
           if-no-files-found: ignore
 
   # Доказательства из verified/: теоремы, нарочные ошибки, сверка модели с настоящей быстрой правкой.

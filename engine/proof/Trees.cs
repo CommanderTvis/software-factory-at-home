@@ -282,18 +282,22 @@ internal static partial class Trees
         public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $"{unmodifiedType} {(isRequired ? "modreq" : "modopt")}({modifier})";
     }
 
-    private static string Names(string path)
+    private static string Names(string path) =>
+        AssemblyLines(path) is { } lines ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines)))) : "";
+
+    /// <summary>Типы, члены, IL и ссылки сборки в каноническом порядке, чтобы показать, чем расходятся два .dll. null, если метаданных нет.</summary>
+    public static string[]? AssemblyLines(string path)
     {
         using var image = new PEReader(File.OpenRead(path));
         try
         {
             if (!image.HasMetadata)
-                return "";
+                return null;
         }
         catch (BadImageFormatException)
         {
             // Среди образцов для тестов бывают и файлы, которые только называются сборками.
-            return "";
+            return null;
         }
         var reader = image.GetMetadataReader();
         string TypeName(EntityHandle handle) => handle.IsNil ? "" : handle.Kind switch
@@ -390,7 +394,7 @@ internal static partial class Trees
         foreach (var handle in reader.ManifestResources)
             lines.Add($"RES {reader.GetString(reader.GetManifestResource(handle).Name)}");
         lines.Sort(StringComparer.Ordinal);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+        return [.. lines];
     }
 
     public static List<string> Differences(Dictionary<string, string> expected, Dictionary<string, string> actual)

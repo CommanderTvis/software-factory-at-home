@@ -48,7 +48,7 @@ return Host.Script(() =>
         case "repositories":
             // Все имена в любом порядке — тоже полный прогон: так важные репозитории идут первыми.
             var picked = Source.Pick([.. options.Rest.Skip(1)], list);
-            Repositories.Run(picked, list is null && picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"), options.Has("--strict"));
+            Repositories.Run(picked, list is null && picked.Select(source => source.Name).ToHashSet().SetEquals(Source.All.Select(source => source.Name)), options.Has("--resume"), options.Has("--strict"), list);
             break;
         case "evaluation":
             Evaluation.Run([.. options.Rest.Skip(1)]);

@@ -103,6 +103,7 @@ jobs:
             artifacts/proof/repositories/*.txt
             artifacts/proof/repositories/*.tsv
             artifacts/proof/repositories/*.differences
+            artifacts/proof/repositories/*.files
           retention-days: 14
 
   gradle:
