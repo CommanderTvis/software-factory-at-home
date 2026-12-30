@@ -222,7 +222,8 @@ static void Git(Case one, Case two)
         trace.Add(one.At(path), FileUse.None);
     foreach (var path in one.Steps.SelectMany(one.WrittenBy))
         trace.Add(one.At(path), FileUse.Output);
-    var facts = Facts.Observe(trace, one.Root, long.MaxValue, null, out _)!;
+    // Папки SDK у модели нет, как и у Facts.Watch.
+    var facts = Facts.Observe(trace, one.Root, "\0", long.MaxValue, null, out _)!;
     string[] Full(IEnumerable<string> paths) => [.. paths.Select(one.At)];
     return (new BuildRecord
     {
