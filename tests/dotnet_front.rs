@@ -1935,3 +1935,33 @@ fn a_file_beside_the_new_worktree_is_its_own() {
         bench.last()
     );
 }
+
+/// Сборка, которая стоит, не ждёт вечно: процесс с целями и его дети завершаются, и сборку заканчивает стоковый MSBuild, без повторов в движке.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_build_that_stands_still_is_finished_by_msbuild() {
+    let bench = Bench::new();
+    assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
+    let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    let runs = common::real(bench.temp.path()).join("runs");
+    bench.write(
+        "Core/Core.csproj",
+        &project.replace(
+            "</Project>",
+            &format!(
+                "  <Target Name=\"Wait\" AfterTargets=\"Build\"><Exec Command=\"echo x &gt;&gt; &quot;{}&quot;; sleep 20\" /></Target>\n</Project>",
+                runs.display()
+            ),
+        ),
+    );
+    // Воркер берёт срок из окружения первой команды.
+    let stuck = [("SFAH_ENGINE_STUCK_SECONDS", "4")];
+    let started = std::time::Instant::now();
+    let (code, text) = bench.run_with(true, &bench.root(), &["build"], &stuck);
+    assert_eq!(code, 0, "{text}");
+    let said = bench.last();
+    assert!(said.contains("the build did not move for 4 s"), "{said}");
+    // Цель начали двое: оборванный движок и стоковый MSBuild.
+    assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 2);
+    assert!(started.elapsed().as_secs() < 120, "{:?}", started.elapsed());
+}

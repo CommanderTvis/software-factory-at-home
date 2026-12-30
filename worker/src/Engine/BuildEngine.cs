@@ -407,12 +407,18 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
                 Op = "build", Answer = answerPath, Projects = [order.Target], Properties = properties, Restore = order.Restore, Cores = _cores,
                 Trace = HostProcess.Tracer is null ? "" : traces, Compiler = order.Compiler, Root = order.Root, CompileAll = earlier is null,
                 Cwd = order.Cwd, Verbosity = order.Verbosity, Summary = order.Summary,
-            }, cancellationToken);
+            }, cancellationToken, HostProcess.StuckOf(environment));
         }
         catch (OperationCanceledException)
         {
             Recover(mark, order.Root);
             throw;
+        }
+        // Повтор мог бы встать так же, и ждать пришлось бы трижды.
+        if (process.Stalled is { } stalled)
+        {
+            Recover(mark, order.Root);
+            return new BuildAnswer { Refusal = $"{order.Target}: {stalled}", Work = reason };
         }
         if (!process.IsAlive)
         {

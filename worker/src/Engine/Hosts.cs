@@ -139,8 +139,14 @@ internal sealed class Hosts : IDisposable
     {
         if (!_turn.Wait(0))
             return;
-        Stop();
-        _turn.Release();
+        try
+        {
+            Stop();
+        }
+        finally
+        {
+            _turn.Release();
+        }
     }
 
     public void Dispose()

@@ -81,29 +81,106 @@ internal sealed class HostProcess : IDisposable
         return path;
     }
 
-    public HostAnswer Ask(HostOrder order, CancellationToken cancellationToken)
+    /// <summary>
+    /// Сколько работа может стоять, пока все процессы её дерева вместе не заняли и секунды процессора. Потом процесс с целями и его узлы
+    /// завершаются, а сборку заканчивает стоковый MSBuild: медленная сборка лучше вечной. Так однажды встала третья сборка nopCommerce подряд:
+    /// все потоки процесса с целями и его узла /nodemode:2 ждали, и никто не работал. SFAH_ENGINE_STUCK_SECONDS задаёт другой срок.
+    /// </summary>
+    public static TimeSpan StuckOf(IReadOnlyDictionary<string, string>? environment = null) =>
+        TimeSpan.FromSeconds(int.TryParse(
+            (environment is not null && environment.TryGetValue("SFAH_ENGINE_STUCK_SECONDS", out var fromOrder) ? fromOrder : null)
+            ?? Environment.GetEnvironmentVariable("SFAH_ENGINE_STUCK_SECONDS"), out var seconds) && seconds > 0 ? seconds : 300);
+
+    /// <summary>Сколько миллисекунд процессора за срок <see cref="StuckOf"/> ещё считаются стоянием: ждущие потоки .NET тоже немного едят.</summary>
+    private const long Still = 1000;
+
+    /// <summary>Почему работу пришлось оборвать: она стояла. Процесс тогда уже завершён, и повторять в нём нечего.</summary>
+    public string? Stalled { get; private set; }
+
+    public HostAnswer Ask(HostOrder order, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
-        using var cancellation = cancellationToken.Register(Kill);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var cancellation = stop.Token.Register(Kill);
+        var limit = timeout ?? StuckOf(_environment);
+        var (moved, budget, isLooking, state) = (DateTime.UtcNow, 0L, 0, 0);
+        Dictionary<int, long>? seen = null;
+        var every = TimeSpan.FromSeconds(Math.Clamp(limit.TotalSeconds / 4, 1, 15));
+        using var watch = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref isLooking, 1) == 1)
+                return;
+            try
+            {
+                if (Volatile.Read(ref state) != 0 || Processes.Tree(_process.Id) is not { } now)
+                    return;
+                if (seen is null)
+                {
+                    (seen, moved) = (now, DateTime.UtcNow);
+                    return;
+                }
+                foreach (var (id, milliseconds) in now)
+                    budget += seen.TryGetValue(id, out var before) ? Math.Max(0, milliseconds - before) : milliseconds;
+                seen = now;
+                if (budget >= Still)
+                {
+                    (budget, moved) = (0, DateTime.UtcNow);
+                    return;
+                }
+                if (DateTime.UtcNow - moved < limit || Interlocked.CompareExchange(ref state, 2, 0) != 0)
+                    return;
+                var tree = Processes.DescribeTree(_process.Id);
+                Stalled = $"the build did not move for {limit.TotalSeconds:0} s";
+                Console.Error.WriteLine($"движок {_process.Id}: {Stalled}, процессы:\n{tree}");
+                try
+                {
+                    stop.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Ответ успел прийти в ту же микросекунду.
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref isLooking, 0);
+            }
+        }, null, every, every);
         _process.StandardInput.WriteLine(JsonSerializer.Serialize(order, HostJson.Default.HostOrder));
         _process.StandardInput.Flush();
-        while (_process.StandardOutput.ReadLine() is { } line)
+        try
         {
-            // Незаконченная строка, которую вывела задача, может стоять перед отметкой.
-            if (!line.EndsWith("\u0001sfah-done " + order.Answer, StringComparison.Ordinal))
-                continue;
-            LastUsed = DateTime.UtcNow;
-            using var file = File.OpenRead(order.Answer);
-            var answer = JsonSerializer.Deserialize(file, HostJson.Default.HostAnswer)!;
-            Foreign = answer.Foreign;
-            if (answer.Missed is null)
-                return answer;
-            Missed = answer.Missed;
-            Kill();
-            break;
+            while (_process.StandardOutput.ReadLineAsync(stop.Token).AsTask().GetAwaiter().GetResult() is { } line)
+            {
+                // Незаконченная строка, которую вывела задача, может стоять перед отметкой.
+                if (!line.EndsWith("\u0001sfah-done " + order.Answer, StringComparison.Ordinal))
+                    continue;
+                if (Interlocked.CompareExchange(ref state, 1, 0) != 0)
+                    break;
+                LastUsed = DateTime.UtcNow;
+                using var file = File.OpenRead(order.Answer);
+                var answer = JsonSerializer.Deserialize(file, HostJson.Default.HostAnswer)!;
+                Foreign = answer.Foreign;
+                if (answer.Missed is null)
+                    return answer;
+                Missed = answer.Missed;
+                Kill();
+                break;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && Stalled is not null)
+        {
+            // Оборванный поток мог унаследовать отцеплённый потомок — не ждём, пока он закроет вывод.
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref state, 1, 0);
         }
         cancellationToken.ThrowIfCancellationRequested();
         // Вывод закрылся чуть раньше, чем система признала процесс завершённым.
-        _process.WaitForExit();
+        _process.WaitForExit(5000);
+        // Зависание не говорит, что машинному коду чего-то не хватило: повтор в движке с IL мог бы встать так же.
+        if (Stalled is { } stalled)
+            return new HostAnswer { Error = stalled };
         // Если дело было в машинном коде, повтор в нём кончится так же.
         if (_isCompiled)
             Missed ??= "the engine ended";
@@ -180,7 +257,7 @@ internal sealed class HostProcess : IDisposable
             return;
         _isDisposed = true;
         Kill();
-        _process.WaitForExit();
+        _process.WaitForExit(5000);
         _process.Dispose();
         foreach (var trace in _traces.Append(FirstTrace))
             Delete(trace);
