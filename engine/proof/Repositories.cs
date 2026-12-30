@@ -166,6 +166,11 @@ internal static class Repositories
                         differences = [.. differences.Except(raced)];
                     }
                 }
+                if (differences.Count > 0 && RacedAssemblies(folder, differences, actual, expected) is { Count: > 0 } racedDlls)
+                {
+                    writer.WriteLine($"сборка в стоке сама выходит в нескольких вариантах с одинаковыми метаданными и IL: {string.Join(", ", racedDlls)}");
+                    differences = [.. differences.Except(racedDlls)];
+                }
                 if (differences.Count == 0 || left == 0)
                 {
                     if (differences.Count == 0)
@@ -245,6 +250,52 @@ internal static class Repositories
                 || (File.Exists(actualPath) && File.ReadAllBytes(actualPath) is { Length: >= 4096 } bytes && bytes.Length % 4096 == 0
                     && variants.Values.Any(v => bytes.Length < v.Length && v.AsSpan(0, bytes.Length).SequenceEqual(bytes)));
             return [.. documents.Where(path => Owner(folder, path) is { } owner && racedByProject.Any(r => r.FileName == Path.GetFileName(path) && MatchesVariant(r.Variants, actual.Hash(path), Path.Combine(aside, path)) && Uses(owner, r.Project))).Select(path => Mark + path)];
+        }
+        // Один и тот же проект в параллельной сборке (например, через NuGetizer с другим RuntimeIdentifier) может собраться дважды с разным
+        // порядком сгенерированных файлов: у его .dll разные MVID при одинаковых метаданных и IL, и разные потребители в той же стоковой
+        // сборке берут разные варианты. Законно, только если сама стоковая сборка уже дала >= 2 разных байтовых варианта с одинаковыми
+        // метаданными и IL, копия движка совпадает по байтам с одним из них, а у зависимого проекта совпадают метаданные и IL.
+        static List<string> RacedAssemblies(string folder, List<string> differences, Snapshot actual, Snapshot expected)
+        {
+            const string Mark = "differs ";
+            string[] dlls = [.. differences.Where(one => one.StartsWith(Mark, StringComparison.Ordinal) && one.EndsWith(".dll", StringComparison.Ordinal)).Select(one => one[Mark.Length..])];
+            if (dlls.Length == 0)
+                return [];
+            var stockGroups = new Dictionary<(string FileName, string TextHash), (HashSet<string> Hashes, HashSet<string> Owners)>();
+            foreach (var (rel, rawHash) in expected.RawFiles)
+            {
+                if (!rel.EndsWith(".dll", StringComparison.Ordinal))
+                    continue;
+                var textHash = expected.TextHash(rel);
+                if (textHash.Length == 0)
+                    continue;
+                var key = (Path.GetFileName(rel), textHash);
+                if (!stockGroups.TryGetValue(key, out var group))
+                    stockGroups[key] = group = (new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+                group.Hashes.Add(rawHash);
+                if (Owner(folder, rel) is { } owner && (Path.GetFileNameWithoutExtension(owner) == Path.GetFileNameWithoutExtension(key.Item1) || rel.Split(Path.DirectorySeparatorChar).Contains("obj")))
+                    group.Owners.Add(owner);
+            }
+            var racedByKey = stockGroups.Where(pair => pair.Value.Hashes.Count > 1).ToDictionary(pair => pair.Key, pair => pair.Value);
+            if (racedByKey.Count == 0)
+                return [];
+            var racedProjects = racedByKey.Values.SelectMany(g => g.Owners).ToHashSet(StringComparer.Ordinal);
+            var accepted = new List<string>();
+            foreach (var rel in dlls)
+            {
+                var textHash = actual.TextHash(rel);
+                if (textHash.Length == 0 || textHash != expected.TextHash(rel))
+                    continue;
+                var fileName = Path.GetFileName(rel);
+                if (racedByKey.TryGetValue((fileName, textHash), out var raced) && raced.Hashes.Contains(actual.Hash(rel)))
+                {
+                    accepted.Add(Mark + rel);
+                    continue;
+                }
+                if (Owner(folder, rel) is { } owner && racedProjects.Any(project => Uses(owner, project)))
+                    accepted.Add(Mark + rel);
+            }
+            return accepted;
         }
         static bool Uses(string consumer, string target)
         {
@@ -411,7 +462,11 @@ internal static class Repositories
             return new(found, StringComparer.Ordinal);
         }
 
+        public IReadOnlyDictionary<string, string> RawFiles => _files;
+
         public string Hash(string path) => _files.GetValueOrDefault(path, "");
+
+        public string TextHash(string path) => _texts.GetValueOrDefault(path, "");
 
         /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе. Для .xml свободное сравнение сверяет канонический состав member, а гонки target framework по-прежнему проверяет Raced.</summary>
         public void Vary(Snapshot other, HashSet<string> unstable) =>
