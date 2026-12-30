@@ -104,7 +104,7 @@ An answer with an analyzer error is not written to disk. The dependents of a fai
 
 ## Native code
 
-On Linux and Windows (x64 and arm64) and on macOS arm64 the C# worker and the build engine are NativeAOT executables, one pair per SDK version (`10.0.404` and `11.0.100`). They start without the `.NET` runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
+On Linux, Windows, and macOS (x64 and arm64) the C# worker and the build engine are NativeAOT executables, one pair per SDK version (`10.0.404` and `11.0.100`). They start without the `.NET` runtime and compile nothing at run time. What that gives is measured in [native-csharp.md](native-csharp.md).
 
 `sfah-worker-native` contains the patched Roslyn, the worker, the analyzers and generators of the SDK, and those that the SDK takes from its packages for .NET 8 and later, ILLink.RoslynAnalyzer included. Versions of one assembly have different names inside the program; the code in it sees the real name. `engine/<SDK>/MSBuild` contains MSBuild, the engine host, and the tasks and SDK resolvers of the SDK. Native code cannot load IL, so `engine/weave` rewrites the places where MSBuild loads assemblies and has the known ones compiled in. The same executable is the engine and the task node that MSBuild starts for itself.
 
@@ -116,9 +116,9 @@ Code that is not compiled in still needs the `.NET` runtime, and it gets one in 
 
 Each fallback is counted, and `sfah status` prints the count and reason under "native code" and "build engine". The `crossgen2`-precompiled assemblies for the runtime are therefore still shipped beside the native binaries.
 
-Before the first use `sfah` runs `sfah-worker-native --probe` once and remembers the answer in `cache/native`. On a system where it does not start, for example with an older `glibc` or `musl`, both programs run on the `.NET` runtime instead. `SFAH_NATIVE=0` asks for the runtime worker explicitly. Release archives are not built for Intel Macs; building from source on an Intel Mac or without a C/C++ linker (`SFAH_NATIVE_BUILD=0`) produces the runtime worker.
+Before the first use `sfah` runs `sfah-worker-native --probe` once and remembers the answer in `cache/native`. On a system where it does not start, for example with an older `glibc` or `musl`, both programs run on the `.NET` runtime instead. `SFAH_NATIVE=0` asks for the runtime worker explicitly. Building from source without a C/C++ linker (`SFAH_NATIVE_BUILD=0`) produces the runtime worker.
 
-A NativeAOT program can be linked only on its target OS and architecture. In CI (`ci.yml`), `native` builds the binaries on Ubuntu 22.04 (x64 and arm64, for older `glibc` compatibility), `native-macos` on macOS 15 (`osx-arm64`), and `native-windows` on Windows Server 2025 and Windows 11 arm64. Each job probes and tests them before uploading. On nightly builds a failed `native-windows` job does not block the release: the Windows archive then ships with the `.NET` runtime worker only.
+NativeAOT binaries can be built either natively on each target OS (in `ci.yml`: `native` on Ubuntu 22.04 x64/arm64, `native-macos` on macOS 15, `native-windows` on Windows Server 2025 and Windows 11 arm64) or cross-compiled from a macOS arm64 (or Linux) builder using `mise run build:native -- --rid all` and `mise run release -- --cross-native`, and user `PublishAot` projects cross-compile automatically through `~/.sfah/front/dotnet` (`src/cross/`). Details, licences, and the real-machine CI proof (`.github/workflows/cross-aot.yml`) are in [cross-compilation.md](cross-compilation.md). On nightly builds a failed `native-windows` job does not block the release: the Windows archive then ships with the `.NET` runtime worker only.
 
 ## Red result
 
