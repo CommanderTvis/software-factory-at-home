@@ -374,7 +374,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             var leftovers = record.Leftovers;
             _records.TryRemove(path, out _);
             File.Move(path, path + Spoiled, overwrite: true);
-            Clear(record, order.Root);
+            Clear(record, order.Root, earlier);
             (earlier, reason) = (record, $"{reason}; from empty folders, because nothing asked for {Path.GetRelativePath(order.Root, leftovers[0])}{(leftovers.Length > 1 ? $" and {leftovers.Length - 1} more" : "")}");
             answer = Run() ?? Run() ?? new BuildAnswer { Refusal = $"{order.Target}: the process that runs the targets ended twice" };
             if (_records.TryGetValue(path, out var fresh))
@@ -627,15 +627,33 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
 
     /// <summary>
     /// Стирает результаты, кроме файлов восстановления: их имена постоянны, а устаревшие NuGet перепишет сам.
+    /// Пустые папки, которые git велел не замечать, убирает снизу вверх: цели вроде !Exists('node_modules') смотрят на саму папку.
     /// </summary>
-    private static void Clear(BuildRecord record, string root)
+    private static void Clear(BuildRecord record, string root, BuildRecord? earlier = null)
     {
         var prefix = root + Path.DirectorySeparatorChar;
-        foreach (var path in GeneratedFiles.Among([.. record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0).Concat(record.Facts.OnlyListed.Where(path => GeneratedFiles.IsInOutputs(path, root)))
-            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal) && !IsRestore(path) && File.Exists(path))], root))
+        static bool ExistsAsFileOrLink(string path) => File.Exists(path) || new FileInfo(path).LinkTarget is not null;
+        var deleted = GeneratedFiles.Among([.. record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0).Concat(record.Facts.OnlyListed.Where(path => GeneratedFiles.IsInOutputs(path, root)))
+            .Where(path => path.StartsWith(prefix, StringComparison.Ordinal) && !IsRestore(path) && ExistsAsFileOrLink(path))], root);
+        foreach (var path in deleted)
             File.Delete(path);
         // Чего git не велит не замечать, удалять нельзя: вдруг оно чьё-то.
         Age(record.Facts.Paths.Where(path => (record.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(prefix, StringComparison.Ordinal) && !IsRestore(path)));
+        // Папки, оставшиеся пустыми после удаления результатов, и пустые папки самой сборки.
+        var folders = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(string? folder)
+        {
+            for (; folder is not null && folder.StartsWith(prefix, StringComparison.Ordinal) && folders.Add(folder); folder = Path.GetDirectoryName(folder))
+            {
+            }
+        }
+        foreach (var path in deleted)
+            Collect(Path.GetDirectoryName(path));
+        foreach (var folder in record.Facts.Made.Concat(earlier?.Facts.Made ?? []))
+            Collect(folder);
+        foreach (var folder in GeneratedFiles.Among([.. folders.Where(Directory.Exists)], root).OrderByDescending(path => path.Length))
+            if (Directory.Exists(folder) && new DirectoryInfo(folder).LinkTarget is null && !Directory.EnumerateFileSystemEntries(folder).Any())
+                Directory.Delete(folder);
     }
 
     /// <summary>

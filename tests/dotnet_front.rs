@@ -1965,3 +1965,55 @@ fn a_build_that_stands_still_is_finished_by_msbuild() {
     assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 2);
     assert!(started.elapsed().as_secs() < 120, "{:?}", started.elapsed());
 }
+
+/// Clear после удаления файлов в папке из .gitignore убирает и сами пустые папки (включая битые ссылки в .bin):
+/// иначе цель с Condition="!Exists('...node_modules')" решает, что папка уже на месте, и больше не запускается.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn clear_removes_empty_ignored_directories() {
+    let bench = Bench::new();
+    bench.write(".gitignore", "bin/\nobj/\nnode_modules/\n");
+    bench.write("App/stamp.txt", "v1\n");
+    let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write(
+        "App/App.csproj",
+        &project.replace(
+            "</Project>",
+            r#"  <Target Name="EnsureAssets" BeforeTargets="Build" Condition="!Exists('ClientApp/node_modules')">
+    <Exec Command="mkdir -p ClientApp/node_modules/pkg/bin ClientApp/node_modules/.bin ClientApp/node_modules/empty &amp;&amp; printf 'tool\n' &gt; ClientApp/node_modules/pkg/bin/tool.js &amp;&amp; ln -sf ../pkg/bin/tool.js ClientApp/node_modules/.bin/tool" />
+  </Target>
+  <Target Name="Stamp" AfterTargets="Build">
+    <Exec Command="cp stamp.txt &quot;$(OutDir)stamp.txt&quot;" />
+  </Target>
+</Project>"#,
+        ),
+    );
+    let build = || {
+        let (code, text) = bench.run(true, &bench.root(), &["build"]);
+        assert_eq!(code, 0, "{text}");
+        bench.last()
+    };
+    let tool = bench
+        .root()
+        .join("App/ClientApp/node_modules/pkg/bin/tool.js");
+    let link = bench.root().join("App/ClientApp/node_modules/.bin/tool");
+    build();
+    assert!(tool.is_file(), "tool missing after first build");
+    assert!(link.exists(), "symlink missing after first build");
+
+    // Правка запускает цели заново; EnsureAssets пропускается из-за существующей папки, её файлы становятся leftovers и срабатывает Clear.
+    bench.write("App/stamp.txt", "v2\n");
+    let second = build();
+    assert!(
+        second.contains("from empty folders"),
+        "expected Clear retry on leftovers: {second}"
+    );
+    assert!(
+        tool.is_file(),
+        "tool missing after Clear left empty node_modules: {second}"
+    );
+    assert!(
+        link.exists(),
+        "symlink missing after Clear left empty node_modules: {second}"
+    );
+}
