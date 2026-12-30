@@ -71,6 +71,14 @@ jobs:
       - run: test "$(find artifacts/dist -name sfah-worker-native -o -path '*/engine/*' -name MSBuild -o -name libsfah_trace.dylib | wc -l)" -eq 6
       - run: mise run engine:proof -- repositories --strict dapper
       - run: mise run engine:proof -- repositories --strict --list engine/study/repositories-apps.txt ssw-ca wasabi
+      # Что именно отличается, видно прямо в журнале (AGENTS.md).
+      - if: failure()
+        run: |
+          for file in artifacts/proof/repositories/*.tsv artifacts/proof/repositories/*.differences; do
+            [ -f "$file" ] || continue
+            echo "== $file: $(wc -l < "$file") строк"
+            head -n 60 "$file" | cut -c1-300
+          done
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
