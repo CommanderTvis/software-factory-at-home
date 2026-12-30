@@ -92,6 +92,8 @@ The first build compiles Roslyn and needs a lot of memory. It also downloads the
 - In prose the product is "Software Factory at Home". `sfah` is only the command.
 - Write short and plain, without marketing language.
 - Finish the code before you measure it.
+- A failed check says in its own log why it failed. A comparison prints what differs: the names, the first lines of the difference between ours and stock, and the command that repeats that one case. A count such as "differences 9" is not a diagnosis, and a file saved aside does not replace the log: agents often cannot download it. A check that cannot do this is fixed first, before anyone looks for the bug.
+- Do not debug by guessing. Read the evidence of the failure before you name a cause or start a fix. If there is none, say so, and get it: improve the output or repeat the smallest failing case.
 
 ## Numbers
 
