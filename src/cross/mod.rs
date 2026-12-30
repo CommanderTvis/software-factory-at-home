@@ -1,9 +1,11 @@
 //! Кросс-компиляция NativeAOT: подмены компоновщика и objcopy поверх zig, подключаемые через MSBuild `Cross.targets`.
 //! Работает для `dotnet publish` под именем `dotnet` в `~/.sfah/front` и для собственных сборок `scripts/lib/Build.cs`.
 //! Пары с хоста `osx-arm64`: `osx-arm64` и `osx-x64` собираются родным clang из инструментов Xcode,
-//! `linux-x64` и `linux-arm64` — через `zig cc -target *-linux-gnu.2.27` и встроенный `elf.rs`.
+//! `linux-x64` и `linux-arm64` — через `zig cc -target *-linux-gnu.2.27` и встроенный `elf.rs`,
+//! `win-x64` и `win-arm64` — через `zig lld-link`, `.def` из mingw-w64 и открытую прослойку CRT (`windows.rs`).
 
 mod elf;
+mod windows;
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -11,6 +13,7 @@ use std::process::{Command, ExitCode};
 use std::{env, fs, io};
 
 use crate::paths;
+use windows::WinArch;
 
 const TARGETS_TEMPLATE: &str = include_str!("Cross.targets");
 
@@ -23,6 +26,11 @@ pub const SHIMS: &[&str] = &[
     "sfah-link-linux-arm64",
     "sfah-objcopy-linux",
     "sfah-ar-linux",
+    "sfah-link-win-x64",
+    "sfah-link-win-arm64",
+    "sfah-lib-win",
+    "sfah-cl-win-x64",
+    "sfah-cl-win-arm64",
 ];
 
 /// Имя этой машины в терминах .NET RID (`linux-x64`, `osx-arm64`, `win-x64`, ...).
@@ -53,6 +61,11 @@ pub fn dispatch(name: &Path, args: &[OsString]) -> Option<ExitCode> {
         "sfah-link-linux-arm64" => link_linux("linux-arm64", "aarch64-linux-gnu.2.27", args),
         "sfah-objcopy-linux" => objcopy_linux(args),
         "sfah-ar-linux" => run_zig("ar", "linux", args),
+        "sfah-link-win-x64" => windows::link(WinArch::X64, args),
+        "sfah-link-win-arm64" => windows::link(WinArch::Arm64, args),
+        "sfah-lib-win" => run_zig("lib", "win", args),
+        "sfah-cl-win-x64" => windows::compile_c(WinArch::X64, args),
+        "sfah-cl-win-arm64" => windows::compile_c(WinArch::Arm64, args),
         _ => return None,
     };
     Some(match result {

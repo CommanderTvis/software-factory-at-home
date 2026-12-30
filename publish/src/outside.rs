@@ -286,7 +286,16 @@ pub fn listing(
         .map(|name| (*name).to_owned())
         .chain(needs.programs.iter().cloned())
     {
-        match resolve(&name) {
+        let resolved = resolve(&name).or_else(|| {
+            (name == "zig")
+                .then(|| {
+                    crate::cross::find_zig("cross")
+                        .ok()
+                        .and_then(|path| fs::canonicalize(path).ok())
+                })
+                .flatten()
+        });
+        match resolved {
             Some(path) => {
                 lines.push(format!("program {name}\t{}", path.display()));
                 files.insert(path);
