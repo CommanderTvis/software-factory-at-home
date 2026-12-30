@@ -159,8 +159,9 @@ internal static partial class Trees
     }
 
     /// <summary>
-    /// XML-документация сборки: генераторы вроде PolySharp выдают типы в разном порядке, отчего в .xml меняется только порядок
-    /// элементов member. Возвращает хеш канонического doc с отсортированными member; прочие и повреждённые .xml — хеш сырых байтов.
+    /// Канонический XML для непостоянных файлов: в XML-документации сборки (doc/members) сортирует member (генераторы вроде PolySharp
+    /// выдают типы в разном порядке), в модели DacFx (DataSchemaModel) убирает случайные Disambiguator и сортирует элементы в Model
+    /// и Relationship. Прочие и повреждённые .xml — хеш сырых байтов.
     /// </summary>
     private static string CanonicalXml(string path)
     {
@@ -177,6 +178,19 @@ internal static partial class Trees
                     var other = doc.Root.Nodes().Where(n => n is not System.Xml.Linq.XElement { Name.LocalName: "assembly" or "members" } && Meaningful(n)).Select(n => n.ToString(System.Xml.Linq.SaveOptions.DisableFormatting)).OrderBy(s => s, StringComparer.Ordinal);
                     var canonical = assembly + "\n" + string.Join('\n', items) + "\n" + string.Join('\n', other);
                     return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+                }
+                if (doc.Root?.Name.LocalName == "DataSchemaModel" && doc.Root.Name.NamespaceName.StartsWith("http://schemas.microsoft.com/sqlserver/dac/", StringComparison.Ordinal))
+                {
+                    static string CanonicalDac(System.Xml.Linq.XElement el)
+                    {
+                        var attrs = el.Attributes().Where(a => a.Name.LocalName != "Disambiguator").OrderBy(a => a.Name.ToString(), StringComparer.Ordinal).Select(a => $"{a.Name.LocalName}=\"{a.Value}\"");
+                        var children = el.Elements().Select(CanonicalDac).ToList();
+                        if (el.Name.LocalName is "Model" or "Relationship")
+                            children.Sort(StringComparer.Ordinal);
+                        var text = el.HasElements ? "" : el.Value;
+                        return $"<{el.Name.LocalName}{(attrs.Any() ? " " + string.Join(' ', attrs) : "")}>{text}{string.Concat(children)}</{el.Name.LocalName}>";
+                    }
+                    return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalDac(doc.Root))));
                 }
             }
         }
