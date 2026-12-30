@@ -344,6 +344,16 @@ const KNOWN: &[&str] = &[
     "cat",
     "exec",
     "xcrun",
+    "zig",
+    "sfah-link-linux-x64",
+    "sfah-link-linux-arm64",
+    "sfah-objcopy-linux",
+    "sfah-ar-linux",
+    "sfah-link-win-x64",
+    "sfah-link-win-arm64",
+    "sfah-lib-win",
+    "sfah-cl-win-x64",
+    "sfah-cl-win-arm64",
     // Задача GenerateResource пишет такую команду в журнал, но работает внутри MSBuild.
     "resgen.exe",
 ];

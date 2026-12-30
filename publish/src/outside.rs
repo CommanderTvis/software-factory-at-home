@@ -60,6 +60,7 @@ const LINKERS: &[&str] = &[
     "xcrun",
     "xcodebuild",
     "codesign",
+    "zig",
 ];
 
 /// Переменные, которые меняются от окна к окну и сборке безразличны. Всё остальное входит в ключ: незнакомую переменную видит любой проект.
@@ -168,6 +169,10 @@ pub fn environment(dotnet: &Path, projects: &str) -> BTreeMap<String, String> {
             )
         })
         .filter(|(name, _)| {
+            // Переменные кросс-сборки меняют компоновщик и его результат.
+            if matches!(name.as_str(), "SFAH_CROSS" | "SFAH_ZIG") {
+                return true;
+            }
             let is_passing = PASSING.contains(&name.as_str())
                 || PASSING_PREFIXES
                     .iter()

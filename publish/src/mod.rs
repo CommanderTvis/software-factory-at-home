@@ -204,21 +204,26 @@ fn pass(real: &Path, args: &[OsString]) -> ExitCode {
         Some("publish") => Some(Verb::Publish),
         _ => None,
     };
+    let mut command = Command::new(real);
+    command.args(args);
+    if env::var_os(INSIDE).is_none() {
+        crate::cross::apply_env(&mut command, args);
+    }
     if let Some(verb) = verb.filter(|_| env::var_os(TIMES).is_some()) {
         let times = Times::new();
-        let status = wait_for(Command::new(real).args(args).env_remove(TIMES));
+        let status = wait_for(command.env_remove(TIMES));
         times.write(verb, "stock");
         return status.map_or(ExitCode::from(126), code);
     }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let error = Command::new(real).args(args).exec();
+        let error = command.exec();
         eprintln!("{PREFIX} {}: {error}", real.display());
         ExitCode::from(126)
     }
     #[cfg(not(unix))]
-    match Command::new(real).args(args).status() {
+    match command.status() {
         Ok(status) => code(status),
         Err(error) => {
             eprintln!("{PREFIX} {}: {error}", real.display());
@@ -1007,12 +1012,10 @@ impl Session {
         };
         self.times.mark("ready");
         let (began, clock) = (now(), Instant::now());
-        let status = match wait_for(
-            Command::new(&self.real)
-                .args(&words)
-                .env(INSIDE, "1")
-                .env_remove(TIMES),
-        ) {
+        let mut command = Command::new(&self.real);
+        command.args(&words).env(INSIDE, "1").env_remove(TIMES);
+        crate::cross::apply_env(&mut command, args);
+        let status = match wait_for(&mut command) {
             Ok(status) => status,
             Err(error) => {
                 eprintln!("{PREFIX} {}: {error}", self.real.display());

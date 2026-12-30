@@ -3,6 +3,7 @@
 mod advice;
 mod channel;
 mod client;
+mod cross;
 mod csharp;
 mod daemon;
 mod dotnet;
@@ -186,6 +187,9 @@ enum Commands {
         #[arg(long)]
         force: bool,
     },
+    /// Подготовить подмены компоновщика и напечатать путь к sfah-cross.targets (для scripts/lib/Build.cs)
+    #[command(hide = true)]
+    CrossTargets,
 }
 
 #[derive(Args)]
@@ -320,6 +324,10 @@ fn main() -> ExitCode {
     if called_as_shim && env::var_os(client::DAEMON_MARK).is_none() {
         return compile(&args.collect::<Vec<_>>());
     }
+    if cross::is_shim(Path::new(&name)) {
+        return cross::dispatch(Path::new(&name), &args.collect::<Vec<_>>())
+            .unwrap_or(ExitCode::FAILURE);
+    }
 
     let command = Cli::parse().command;
     let json = match &command {
@@ -374,6 +382,10 @@ fn main() -> ExitCode {
         } => restore::run(&graph, order.as_deref(), into.as_deref(), force)
             .map(|()| ExitCode::SUCCESS)
             .map_err(io::Error::other),
+        Commands::CrossTargets => cross::prepare_targets().map(|path| {
+            println!("{}", path.display());
+            ExitCode::SUCCESS
+        }),
         Commands::Machine { pids } => {
             print!("{}", machine::describe(&pids));
             Ok(ExitCode::SUCCESS)

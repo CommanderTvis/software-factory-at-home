@@ -1,0 +1,44 @@
+<Project>
+  <!-- Подключается через CustomAfterMicrosoftCommonTargets при публикации NativeAOT на другую ОС или архитектуру.
+       Отключается свойством SfahCross=false. -->
+  <Target Name="_SfahCrossNativeAot"
+          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(RuntimeIdentifier)' != '' And ('$(RuntimeIdentifier)' != '{host_rid}' Or '$(SfahCross)' == 'force')"
+          BeforeTargets="_ComputeAssembliesToCompileToNative;SetupOSSpecificProps;LinkNative;CreateLib">
+    <PropertyGroup>
+      <_SfahCrossRid>$(RuntimeIdentifier.ToLowerInvariant())</_SfahCrossRid>
+      <_SfahCrossBin>{bin}</_SfahCrossBin>
+      <_SfahCrossExe>{exe}</_SfahCrossExe>
+    </PropertyGroup>
+    <!-- Linux (x64, arm64) с другой системы или архитектуры: компоновка через zig cc, символы через встроенный objcopy. -->
+    <PropertyGroup Condition="'$(_SfahCrossRid)' == 'linux-x64' Or '$(_SfahCrossRid)' == 'linux-arm64'">
+      <DisableUnsupportedError Condition="'$(DisableUnsupportedError)' == ''">true</DisableUnsupportedError>
+      <_SfahUseLinuxLinker Condition="'$(CppLinker)' == '' Or '$(CppLinker)' == 'clang' Or '$(CppLinker)' == 'gcc'">true</_SfahUseLinuxLinker>
+      <CppLinker Condition="'$(_SfahUseLinuxLinker)' == 'true'">$(_SfahCrossBin)/sfah-link-$(_SfahCrossRid)$(_SfahCrossExe)</CppLinker>
+      <CppCompilerAndLinker Condition="'$(_SfahUseLinuxLinker)' == 'true'">$(CppLinker)</CppCompilerAndLinker>
+      <LinkerFlavor Condition="'$(_SfahUseLinuxLinker)' == 'true' And ('$(LinkerFlavor)' == '' Or '$(LinkerFlavor)' == 'bfd')">lld</LinkerFlavor>
+      <ObjCopyName Condition="'$(ObjCopyName)' == ''">$(_SfahCrossBin)/sfah-objcopy-linux$(_SfahCrossExe)</ObjCopyName>
+      <CppLibCreator Condition="'$(CppLibCreator)' == '' Or '$(CppLibCreator)' == 'ar'">$(_SfahCrossBin)/sfah-ar-linux$(_SfahCrossExe)</CppLibCreator>
+    </PropertyGroup>
+    <!-- Windows (x64, arm64) с macOS или Linux: zig lld-link, библиотеки импорта из mingw-w64 (внутри zig) и открытая прослойка CRT. -->
+    <PropertyGroup Condition="('$(_SfahCrossRid)' == 'win-x64' Or '$(_SfahCrossRid)' == 'win-arm64') And '$(OS)' != 'Windows_NT'">
+      <DisableUnsupportedError Condition="'$(DisableUnsupportedError)' == ''">true</DisableUnsupportedError>
+      <IlcUseEnvironmentalTools Condition="'$(IlcUseEnvironmentalTools)' == ''">true</IlcUseEnvironmentalTools>
+      <_SfahUseWinLinker Condition="'$(CppLinker)' == '' Or '$(CppLinker)' == 'link'">true</_SfahUseWinLinker>
+      <CppLinker Condition="'$(_SfahUseWinLinker)' == 'true'">$(_SfahCrossBin)/sfah-link-$(_SfahCrossRid)$(_SfahCrossExe)</CppLinker>
+      <CppLibCreator Condition="'$(CppLibCreator)' == '' Or '$(CppLibCreator)' == 'lib'">$(_SfahCrossBin)/sfah-lib-win$(_SfahCrossExe)</CppLibCreator>
+      <CppCompiler Condition="'$(CppCompiler)' == '' Or '$(CppCompiler)' == 'cl'">$(_SfahCrossBin)/sfah-cl-$(_SfahCrossRid)$(_SfahCrossExe)</CppCompiler>
+    </PropertyGroup>
+  </Target>
+
+  <!-- На Unix при сборке под Windows Native.Publish.targets ищет <имя>.exe.pdb, тогда как lld-link пишет <имя>.pdb. -->
+  <Target Name="_SfahCrossWinSymbols"
+          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(_targetOS)' == 'win' And '$(OS)' != 'Windows_NT' And '$(CopyOutputSymbolsToPublishDirectory)' == 'true' And '$(_symbolExt)' != '$(NativeSymbolExt)'"
+          AfterTargets="NativeCompile">
+    <ItemGroup Condition="Exists('$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)')">
+      <ResolvedFileToPublish Include="$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)">
+        <RelativePath>$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>
