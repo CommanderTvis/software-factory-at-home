@@ -1,0 +1,611 @@
+//! Сквозные проверки кросс-компиляции NativeAOT через `front/dotnet`:
+//! образец `tests/cross-sample` собирается под целевые RID, сравнивается со стоковой сборкой
+//! по выводу на текущей платформе, проверяются заголовки чужих ELF/PE/Mach-O, а также попадание в кеш `publish/`.
+
+mod common;
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tempfile::TempDir;
+
+/// Текущий RID машины, как его называет .NET.
+fn host_rid() -> Option<&'static str> {
+    match (env::consts::OS, env::consts::ARCH) {
+        ("linux", "x86_64") => Some("linux-x64"),
+        ("linux", "aarch64") => Some("linux-arm64"),
+        ("macos", "aarch64") => Some("osx-arm64"),
+        ("macos", "x86_64") => Some("osx-x64"),
+        ("windows", "x86_64") => Some("win-x64"),
+        ("windows", "aarch64") => Some("win-arm64"),
+        _ => None,
+    }
+}
+
+/// Ищет zig в SFAH_ZIG, PATH и установках mise (как `src/cross/mod.rs`).
+fn find_zig() -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "zig.exe" } else { "zig" };
+    if let Ok(custom) = env::var("SFAH_ZIG") {
+        let p = PathBuf::from(custom);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(paths) = env::var_os("PATH") {
+        for dir in env::split_paths(&paths) {
+            let candidate = dir.join(exe);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    let mise_data = env::var_os("MISE_DATA_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("XDG_DATA_HOME")
+                .filter(|v| !v.is_empty())
+                .map(|v| PathBuf::from(v).join("mise"))
+        })
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/mise")));
+    if let Some(root) = mise_data {
+        let installs = root.join("installs/zig");
+        if let Ok(entries) = fs::read_dir(&installs) {
+            let mut dirs: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            for dir in dirs.into_iter().rev() {
+                for rel in [Path::new("bin").join(exe), PathBuf::from(exe)] {
+                    let candidate = dir.join(rel);
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Путь к `sfah`: предпочитает `artifacts/dist/bin/sfah`, чтобы у `publish/` был `Sfah.Publish.Logger.dll`.
+fn sfah_program() -> PathBuf {
+    let dist = common::dist_program();
+    if dist.is_file() {
+        dist
+    } else {
+        PathBuf::from(env!("CARGO_BIN_EXE_sfah"))
+    }
+}
+
+/// Создаёт временную копию `tests/cross-sample` внутри git-репозитория.
+fn copy_sample(root: &Path) -> PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cross-sample");
+    let dst = root.join("cross-sample");
+    fs::create_dir_all(&dst).unwrap();
+    for name in ["CrossSample.csproj", "Program.cs"] {
+        fs::copy(src.join(name), dst.join(name)).unwrap();
+    }
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dst)
+        .status()
+        .unwrap();
+    assert!(init.success(), "git init failed in {}", dst.display());
+    for args in [
+        &["config", "user.email", "test@example.invalid"][..],
+        &["config", "user.name", "test"],
+        &["add", "-A"],
+        &["commit", "-q", "-m", "init"],
+    ] {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(&dst)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {:?} failed", args);
+    }
+    dst
+}
+
+fn format_output(out: &Output) -> String {
+    format!(
+        "exit={:?}\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+fn assert_same_output(label: &str, stock: &Output, cross: &Output, repro: &str) {
+    let stock_out = String::from_utf8_lossy(&stock.stdout).replace("\r\n", "\n");
+    let cross_out = String::from_utf8_lossy(&cross.stdout).replace("\r\n", "\n");
+    let stock_err = String::from_utf8_lossy(&stock.stderr).replace("\r\n", "\n");
+    let cross_err = String::from_utf8_lossy(&cross.stderr).replace("\r\n", "\n");
+    if stock.status.code() != cross.status.code()
+        || stock_out != cross_out
+        || stock_err != cross_err
+    {
+        let mut diff = String::new();
+        let s_lines: Vec<&str> = stock_out.lines().collect();
+        let c_lines: Vec<&str> = cross_out.lines().collect();
+        for i in 0..s_lines.len().max(c_lines.len()) {
+            let s = s_lines.get(i).copied().unwrap_or("<missing>");
+            let c = c_lines.get(i).copied().unwrap_or("<missing>");
+            if s != c {
+                diff.push_str(&format!("  line {}: stock={s:?} != cross={c:?}\n", i + 1));
+            }
+        }
+        panic!(
+            "{label}: cross-compiled output differs from stock native build\n\
+             exit: stock={:?}, cross={:?}\n\
+             stdout diff:\n{diff}\
+             stderr stock={stock_err:?}\n\
+             stderr cross={cross_err:?}\n\
+             repro: {repro}",
+            stock.status.code(),
+            cross.status.code()
+        );
+    }
+}
+
+/// Проверяет ELF64-заголовок (магия, 64-бит, little-endian, e_machine) и наличие `.dbg` рядом.
+fn assert_elf64(path: &Path, expected_machine: u16, label: &str) {
+    let bytes =
+        fs::read(path).unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", path.display()));
+    assert!(
+        bytes.len() > 64,
+        "{label}: ELF file too small ({} bytes)",
+        bytes.len()
+    );
+    assert_eq!(
+        &bytes[0..4],
+        b"\x7fELF",
+        "{label}: missing ELF magic in {}",
+        path.display()
+    );
+    assert_eq!(
+        bytes[4], 2,
+        "{label}: expected ELF64 (class 2), got {}",
+        bytes[4]
+    );
+    assert_eq!(
+        bytes[5], 1,
+        "{label}: expected little-endian ELF, got {}",
+        bytes[5]
+    );
+    let machine = u16::from_le_bytes([bytes[18], bytes[19]]);
+    assert_eq!(
+        machine,
+        expected_machine,
+        "{label}: expected e_machine={expected_machine}, got {machine} in {}",
+        path.display()
+    );
+    let dbg = path.with_extension("dbg");
+    assert!(
+        dbg.is_file(),
+        "{label}: expected stripped debug sidecar {}",
+        dbg.display()
+    );
+    let dbg_bytes = fs::read(&dbg).unwrap();
+    assert_eq!(
+        &dbg_bytes[0..4],
+        b"\x7fELF",
+        "{label}: .dbg is not an ELF file"
+    );
+}
+
+/// Проверяет PE32+-заголовок (MZ, PE\0\0, COFF Machine, PE32+ magic 0x20b) и наличие `.pdb`.
+fn assert_pe64(path: &Path, expected_machine: u16, label: &str) {
+    let bytes =
+        fs::read(path).unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", path.display()));
+    assert!(
+        bytes.len() > 256,
+        "{label}: PE file too small ({} bytes)",
+        bytes.len()
+    );
+    assert_eq!(
+        &bytes[0..2],
+        b"MZ",
+        "{label}: missing MZ header in {}",
+        path.display()
+    );
+    let pe_off = u32::from_le_bytes([bytes[0x3c], bytes[0x3d], bytes[0x3e], bytes[0x3f]]) as usize;
+    assert!(
+        pe_off + 26 <= bytes.len(),
+        "{label}: invalid PE offset {pe_off}"
+    );
+    assert_eq!(
+        &bytes[pe_off..pe_off + 4],
+        b"PE\0\0",
+        "{label}: missing PE signature"
+    );
+    let machine = u16::from_le_bytes([bytes[pe_off + 4], bytes[pe_off + 5]]);
+    assert_eq!(
+        machine,
+        expected_machine,
+        "{label}: expected COFF Machine=0x{expected_machine:04x}, got 0x{machine:04x} in {}",
+        path.display()
+    );
+    let opt_magic = u16::from_le_bytes([bytes[pe_off + 24], bytes[pe_off + 25]]);
+    assert_eq!(
+        opt_magic, 0x20b,
+        "{label}: expected PE32+ magic 0x20b, got 0x{opt_magic:04x}"
+    );
+    let pdb = path.with_extension("pdb");
+    assert!(
+        pdb.is_file(),
+        "{label}: expected symbol file {}",
+        pdb.display()
+    );
+}
+
+/// Проверяет Mach-O 64-bit little-endian заголовок (`0xfeedfacf`) и `cputype`.
+#[cfg(target_os = "macos")]
+fn assert_macho64(path: &Path, expected_cputype: u32, label: &str) {
+    let bytes =
+        fs::read(path).unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", path.display()));
+    assert!(
+        bytes.len() > 32,
+        "{label}: Mach-O file too small ({} bytes)",
+        bytes.len()
+    );
+    let magic = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    assert_eq!(
+        magic, 0xfeed_facf,
+        "{label}: expected Mach-O 64-bit magic, got 0x{magic:08x}"
+    );
+    let cputype = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    assert_eq!(
+        cputype, expected_cputype,
+        "{label}: expected Mach-O cputype=0x{expected_cputype:08x}, got 0x{cputype:08x}"
+    );
+}
+
+fn setup_front(sfah: &Path, home: &Path) -> (PathBuf, String) {
+    let out = Command::new(sfah)
+        .arg("front")
+        .env("SFAH_HOME", home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "sfah front failed:\n{}",
+        format_output(&out)
+    );
+    let front = home.join("front");
+    let old_path = env::var("PATH").unwrap_or_default();
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let new_path = format!("{}{sep}{old_path}", front.display());
+    let dotnet = front.join(if cfg!(windows) {
+        "dotnet.exe"
+    } else {
+        "dotnet"
+    });
+    (dotnet, new_path)
+}
+
+fn run_publish(
+    dotnet: &Path,
+    project_dir: &Path,
+    home: &Path,
+    path_env: &str,
+    rid: &str,
+    out_dir: &Path,
+    extra_env: &[(&str, &str)],
+) -> Output {
+    let mut cmd = Command::new(dotnet);
+    cmd.args([
+        "publish",
+        "-c",
+        "Release",
+        "-r",
+        rid,
+        "-v",
+        "m",
+        "-p:UseSharedCompilation=false",
+        "-o",
+    ])
+    .arg(out_dir)
+    .current_dir(project_dir)
+    .env("PATH", path_env)
+    .env("SFAH_HOME", home)
+    .env("SFAH_BUILD", "off")
+    .env("MSBUILDDISABLENODEREUSE", "1")
+    .env("DOTNET_CLI_USE_MSBUILD_SERVER", "0");
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    cmd.output().unwrap()
+}
+
+#[test]
+fn cross_publish_sample_matches_native_and_links_all_targets() {
+    let Some(host) = host_rid() else {
+        eprintln!("SKIPPED: unsupported host RID for cross-compilation test");
+        return;
+    };
+    let zig = find_zig();
+    if zig.is_none() && !cfg!(target_os = "macos") {
+        eprintln!(
+            "SKIPPED: zig not installed; run with mise exec zig@0.17.1 -- cargo test --test cross_aot"
+        );
+        return;
+    }
+
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let sfah = sfah_program();
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let project = copy_sample(tmp.path());
+
+    // 1. Стоковая нативная сборка под текущий хост (SFAH_CROSS=off).
+    let stock_dir = tmp.path().join("out-stock");
+    let stock_pub = run_publish(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        host,
+        &stock_dir,
+        &[("SFAH_CROSS", "off"), ("SFAH_PUBLISH", "off")],
+    );
+    assert!(
+        stock_pub.status.success(),
+        "stock publish for {host} failed:\n{}",
+        format_output(&stock_pub)
+    );
+    let exe_name = if cfg!(windows) {
+        "CrossSample.exe"
+    } else {
+        "CrossSample"
+    };
+    let stock_run = Command::new(stock_dir.join(exe_name))
+        .args(["alpha", "beta"])
+        .output()
+        .unwrap();
+    assert!(
+        stock_run.status.success(),
+        "stock {host} CrossSample failed:\n{}",
+        format_output(&stock_run)
+    );
+
+    // 2. На Linux проверяем кросс-компоновку хоста (SFAH_CROSS=force) и сверяем вывод байт в байт.
+    if cfg!(target_os = "linux") {
+        let zig_path = zig.as_ref().unwrap();
+        let force_dir = tmp.path().join("out-force");
+        let force_pub = run_publish(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            host,
+            &force_dir,
+            &[
+                ("SFAH_CROSS", "force"),
+                ("SFAH_PUBLISH", "off"),
+                ("SFAH_ZIG", zig_path.to_str().unwrap()),
+            ],
+        );
+        assert!(
+            force_pub.status.success(),
+            "forced cross-link publish for {host} failed:\n{}",
+            format_output(&force_pub)
+        );
+        let expected_machine = if host == "linux-x64" { 62 } else { 183 };
+        assert_elf64(
+            &force_dir.join("CrossSample"),
+            expected_machine,
+            "linux-force",
+        );
+        let force_run = Command::new(force_dir.join("CrossSample"))
+            .args(["alpha", "beta"])
+            .output()
+            .unwrap();
+        assert_same_output(
+            &format!("{host} (SFAH_CROSS=force) vs stock {host}"),
+            &stock_run,
+            &force_run,
+            &format!("SFAH_CROSS=force dotnet publish tests/cross-sample -c Release -r {host}"),
+        );
+    }
+
+    // 3. На macOS проверяем osx-x64 через Xcode CLT.
+    #[cfg(target_os = "macos")]
+    {
+        let x64_dir = tmp.path().join("out-osx-x64");
+        let x64_pub = run_publish(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            "osx-x64",
+            &x64_dir,
+            &[("SFAH_PUBLISH", "off")],
+        );
+        assert!(
+            x64_pub.status.success(),
+            "osx-x64 publish failed:\n{}",
+            format_output(&x64_pub)
+        );
+        assert_macho64(&x64_dir.join("CrossSample"), 0x0100_0007, "osx-x64");
+    }
+
+    // 4. Кросс-сборка под Linux и Windows (если есть zig).
+    let Some(zig_path) = zig else {
+        eprintln!("SKIPPED Linux/Windows cross-targets: zig not installed");
+        return;
+    };
+    let zig_str = zig_path.to_str().unwrap();
+
+    for (rid, machine) in [("linux-x64", 62u16), ("linux-arm64", 183u16)] {
+        if rid == host {
+            continue;
+        }
+        let out_dir = tmp.path().join(format!("out-{rid}"));
+        let pub_res = run_publish(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            rid,
+            &out_dir,
+            &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+        );
+        assert!(
+            pub_res.status.success(),
+            "cross-publish {host} -> {rid} failed:\n{}\nrepro: dotnet publish tests/cross-sample -c Release -r {rid}",
+            format_output(&pub_res)
+        );
+        assert_elf64(&out_dir.join("CrossSample"), machine, rid);
+    }
+
+    for (rid, machine) in [("win-x64", 0x8664u16), ("win-arm64", 0xAA64u16)] {
+        if rid == host {
+            continue;
+        }
+        let out_dir = tmp.path().join(format!("out-{rid}"));
+        let pub_res = run_publish(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            rid,
+            &out_dir,
+            &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+        );
+        assert!(
+            pub_res.status.success(),
+            "cross-publish {host} -> {rid} failed:\n{}\nrepro: dotnet publish tests/cross-sample -c Release -r {rid}",
+            format_output(&pub_res)
+        );
+        assert_pe64(&out_dir.join("CrossSample.exe"), machine, rid);
+    }
+}
+
+#[test]
+fn cross_publish_cache_hit_reuses_cross_compiled_output() {
+    let Some(host) = host_rid() else {
+        return;
+    };
+    let Some(zig_path) = find_zig() else {
+        eprintln!("SKIPPED: zig not installed");
+        return;
+    };
+    let sfah = sfah_program();
+    if !sfah.parent().and_then(|p| p.parent()).is_some_and(|root| {
+        root.join("libexec/sfah/publish/Sfah.Publish.Logger.dll")
+            .is_file()
+    }) {
+        eprintln!(
+            "SKIPPED: artifacts/dist/libexec/sfah/publish/Sfah.Publish.Logger.dll not built yet"
+        );
+        return;
+    }
+
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let project = copy_sample(tmp.path());
+    let target_rid = if host.starts_with("win-") {
+        "linux-x64"
+    } else {
+        "win-x64"
+    };
+    let out_dir = project.join("published");
+    let zig_str = zig_path.to_str().unwrap();
+
+    // Первый запуск: промах кеша, кросс-сборка и запись в хранилище.
+    let first = run_publish(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        target_rid,
+        &out_dir,
+        &[("SFAH_PUBLISH", "on"), ("SFAH_ZIG", zig_str)],
+    );
+    assert!(
+        first.status.success(),
+        "first cached cross-publish ({target_rid}) failed:\n{}",
+        format_output(&first)
+    );
+    let bin_name = if target_rid.starts_with("win-") {
+        "CrossSample.exe"
+    } else {
+        "CrossSample"
+    };
+    let first_bytes = fs::read(out_dir.join(bin_name)).unwrap();
+    if target_rid == "win-x64" {
+        assert_pe64(&out_dir.join(bin_name), 0x8664, "cached-win-x64-first");
+    } else {
+        assert_elf64(&out_dir.join(bin_name), 62, "cached-linux-x64-first");
+    }
+
+    // Ждём завершения фоновой записи в хранилище publish/.
+    wait_for_publish_store(&home);
+
+    // Удаляем результат и публикуем повторно: ожидаем мгновенное попадание в кеш.
+    fs::remove_dir_all(&out_dir).unwrap();
+    let start = Instant::now();
+    let second = run_publish(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        target_rid,
+        &out_dir,
+        &[("SFAH_PUBLISH", "on"), ("SFAH_ZIG", zig_str)],
+    );
+    let elapsed = start.elapsed();
+    assert!(
+        second.status.success(),
+        "second cached cross-publish ({target_rid}) failed:\n{}",
+        format_output(&second)
+    );
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&second.stdout),
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert!(
+        combined.contains("Software Factory at Home: published to"),
+        "expected publish cache hit for {target_rid}, got:\n{combined}"
+    );
+    let second_bytes = fs::read(out_dir.join(bin_name)).unwrap();
+    assert_eq!(
+        first_bytes, second_bytes,
+        "cached cross-compiled binary bytes differ from first build (elapsed {elapsed:?})"
+    );
+}
+
+fn wait_for_publish_store(home: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let roots = home.join("cache/publish/roots");
+    while Instant::now() < deadline {
+        let mut locked = false;
+        if let Ok(entries) = fs::read_dir(&roots) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().is_some_and(|e| e == "lock")
+                    && let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&p)
+                    && file.try_lock().is_err()
+                {
+                    locked = true;
+                }
+            }
+        }
+        if !locked && roots.is_dir() {
+            // Убеждаемся, что запись в хранилище хотя бы появилась.
+            if fs::read_dir(&roots).is_ok_and(|mut it| it.next().is_some()) {
+                return;
+            }
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}

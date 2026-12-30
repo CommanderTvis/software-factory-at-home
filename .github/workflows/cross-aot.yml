@@ -1,0 +1,277 @@
+# Доказательство кросс-компиляции NativeAOT с Mac (macos-15, osx-arm64) под все шесть целей:
+# osx-arm64, osx-x64, linux-x64, linux-arm64, win-x64, win-arm64.
+# На macos-15 собираются образец PublishAot (через front/dotnet) и наши воркер и движок (build:native);
+# на настоящих целевых машинах каждый результат запускается и сверяется с собранным на месте.
+name: cross-aot
+
+on:
+  push:
+    paths:
+      - 'src/cross/**'
+      - 'src/main.rs'
+      - 'publish/**'
+      - 'scripts/lib/Build.cs'
+      - 'scripts/lib/Packages.cs'
+      - 'scripts/lib/Precompile.cs'
+      - 'worker/native/**'
+      - 'engine/native/**'
+      - 'packaging/release.cs'
+      - 'tests/cross-sample/**'
+      - 'tests/cross_aot.rs'
+      - '.github/workflows/cross-aot.yml'
+  pull_request:
+    paths:
+      - 'src/cross/**'
+      - 'src/main.rs'
+      - 'publish/**'
+      - 'scripts/lib/Build.cs'
+      - 'scripts/lib/Packages.cs'
+      - 'scripts/lib/Precompile.cs'
+      - 'worker/native/**'
+      - 'engine/native/**'
+      - 'packaging/release.cs'
+      - 'tests/cross-sample/**'
+      - 'tests/cross_aot.rs'
+      - '.github/workflows/cross-aot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-aot-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  # Mac (osx-arm64) собирает пользовательский проект PublishAot через ~/.sfah/front/dotnet под все 6 целей и оба SDK.
+  build-sample-macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DOTNET_GCHeapHardLimit: '0x160000000'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - name: Поставить zig 0.17.1 и собрать sfah
+        run: |
+          mise exec zig@0.17.1 -- zig version
+          mise exec -- cargo build --release --locked
+      - name: Кросс-публикация CrossSample под все 6 целей через front/dotnet
+        run: |
+          set -euo pipefail
+          eval "$(mise env)"
+          ZIG_BIN=$(mise exec zig@0.17.1 -- which zig)
+          export SFAH_ZIG="$ZIG_BIN"
+          SFAH_HOME="$RUNNER_TEMP/sfah-home"
+          export SFAH_HOME
+          ./target/release/sfah front
+          export PATH="$SFAH_HOME/front:$PATH"
+          export SFAH_BUILD=off
+          export SFAH_PUBLISH=off
+          test "$(command -v dotnet)" = "$SFAH_HOME/front/dotnet"
+          for tfm in net11.0 net10.0; do
+            for rid in osx-arm64 osx-x64 linux-x64 linux-arm64 win-x64 win-arm64; do
+              echo "::group::Publish CrossSample ($tfm, $rid)"
+              out="cross-sample-out/$rid/$tfm"
+              dotnet publish tests/cross-sample/CrossSample.csproj \
+                -c Release -r "$rid" -p:SampleFramework="$tfm" -p:UseSharedCompilation=false -o "$out"
+              ls -la "$out"
+              if [[ "$rid" == win-* ]]; then
+                file "$out/CrossSample.exe"
+                test -f "$out/CrossSample.pdb"
+              else
+                file "$out/CrossSample"
+              fi
+              echo "::endgroup::"
+            done
+          done
+      - name: Проверка интеграционных тестов cross_aot на Mac
+        run: |
+          ZIG_BIN=$(mise exec zig@0.17.1 -- which zig)
+          SFAH_ZIG="$ZIG_BIN" mise exec -- cargo test --release --test cross_aot -- --nocapture --test-threads=1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-sample-macos
+          path: cross-sample-out
+          if-no-files-found: error
+          retention-days: 3
+
+  # Mac (osx-arm64) кросс-собирает наши NativeAOT воркер и движок для всех 6 целей и обоих SDK.
+  # Делим по семействам ОС, чтобы каждый запуск укладывался в память, диск и время macos-15.
+  build-native-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: osx, rids: 'osx-arm64 osx-x64' }
+          - { group: linux, rids: 'linux-x64 linux-arm64' }
+          - { group: win, rids: 'win-x64 win-arm64' }
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      DOTNET_GCHeapHardLimit: '0x160000000'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - name: Кросс-сборка sfah-worker-native и MSBuild на Mac (${{ matrix.group }})
+        env:
+          RIDS: ${{ matrix.rids }}
+        run: |
+          set -euo pipefail
+          args=()
+          for rid in $RIDS; do
+            args+=(--rid "$rid")
+          done
+          mise run build:native -- "${args[@]}"
+          find artifacts/native-files -type f -exec ls -la {} +
+          find artifacts/native-files -type f -exec file {} +
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-native-${{ matrix.group }}
+          path: artifacts/native-files
+          if-no-files-found: error
+          retention-days: 3
+
+  # Настоящие целевые машины запускают то, что собрал Mac, и сверяют поведение с нативной сборкой.
+  verify:
+    needs: [build-sample-macos, build-native-macos]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: osx-arm64, group: osx, os: macos-15, run_prefix: '', smoke: 'yes' }
+          - { rid: osx-x64, group: osx, os: macos-15, run_prefix: 'arch -x86_64', smoke: 'rosetta' }
+          - { rid: linux-x64, group: linux, os: ubuntu-22.04, run_prefix: '', smoke: 'yes' }
+          - { rid: linux-arm64, group: linux, os: ubuntu-22.04-arm, run_prefix: '', smoke: 'yes' }
+          - { rid: win-x64, group: win, os: windows-2025, run_prefix: '', smoke: 'yes' }
+          - { rid: win-arm64, group: win, os: windows-11-arm, run_prefix: '', smoke: 'yes' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cross-sample-macos
+          path: cross-sample-in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cross-native-${{ matrix.group }}
+          path: cross-native-in
+      - name: Сверить CrossSample с нативной сборкой на ${{ matrix.rid }}
+        shell: bash
+        env:
+          RID: ${{ matrix.rid }}
+          RUN_PREFIX: ${{ matrix.run_prefix }}
+        run: |
+          set -euo pipefail
+          exe="CrossSample"
+          [[ "$RID" == win-* ]] && exe="CrossSample.exe"
+          for tfm in net11.0 net10.0; do
+            echo "::group::Verify CrossSample ($RID, $tfm)"
+            cross_bin="cross-sample-in/$RID/$tfm/$exe"
+            native_dir="$RUNNER_TEMP/native-sample/$tfm"
+            chmod +x "$cross_bin" || true
+            if [[ "$RID" == osx-* ]]; then
+              codesign --verify --verbose "$cross_bin"
+              otool -L "$cross_bin"
+            elif [[ "$RID" == linux-* ]]; then
+              file "$cross_bin"
+              ldd "$cross_bin"
+            fi
+            SFAH_CROSS=off mise exec -- dotnet publish tests/cross-sample/CrossSample.csproj \
+              -c Release -r "$RID" -p:SampleFramework="$tfm" -p:UseSharedCompilation=false -o "$native_dir"
+            native_bin="$native_dir/$exe"
+
+            # Запускаем оба и сравниваем код выхода и весь вывод.
+            cross_out="$RUNNER_TEMP/cross-$tfm.out"
+            native_out="$RUNNER_TEMP/native-$tfm.out"
+            cross_err="$RUNNER_TEMP/cross-$tfm.err"
+            native_err="$RUNNER_TEMP/native-$tfm.err"
+            set +e
+            if [ -n "$RUN_PREFIX" ]; then
+              $RUN_PREFIX "$cross_bin" alpha beta >"$cross_out" 2>"$cross_err"
+              cross_rc=$?
+              $RUN_PREFIX "$native_bin" alpha beta >"$native_out" 2>"$native_err"
+              native_rc=$?
+            else
+              "$cross_bin" alpha beta >"$cross_out" 2>"$cross_err"
+              cross_rc=$?
+              "$native_bin" alpha beta >"$native_out" 2>"$native_err"
+              native_rc=$?
+            fi
+            set -e
+            tr -d '\r' <"$cross_out" >"$cross_out.lf"
+            tr -d '\r' <"$native_out" >"$native_out.lf"
+            tr -d '\r' <"$cross_err" >"$cross_err.lf"
+            tr -d '\r' <"$native_err" >"$native_err.lf"
+
+            if [ "$cross_rc" -ne 0 ] || [ "$native_rc" -ne 0 ] || [ "$cross_rc" -ne "$native_rc" ]; then
+              echo "FAIL ($RID, $tfm): exit codes differ or non-zero (native=$native_rc, mac-cross=$cross_rc)"
+              echo "--- native stderr ---"; cat "$native_err.lf"
+              echo "--- mac-cross stderr ---"; cat "$cross_err.lf"
+              echo "repro: dotnet publish tests/cross-sample/CrossSample.csproj -c Release -r $RID -p:SampleFramework=$tfm"
+              exit 1
+            fi
+            if ! diff -u "$native_out.lf" "$cross_out.lf"; then
+              echo "FAIL ($RID, $tfm): stdout differs between native build and macos-15 cross-build"
+              echo "repro: dotnet publish tests/cross-sample/CrossSample.csproj -c Release -r $RID -p:SampleFramework=$tfm"
+              exit 1
+            fi
+            if ! diff -u "$native_err.lf" "$cross_err.lf"; then
+              echo "FAIL ($RID, $tfm): stderr differs between native build and macos-15 cross-build"
+              echo "repro: dotnet publish tests/cross-sample/CrossSample.csproj -c Release -r $RID -p:SampleFramework=$tfm"
+              exit 1
+            fi
+            echo "OK ($RID, $tfm): macos-15 cross-build matches native build byte-for-byte:"
+            cat "$cross_out.lf"
+            echo "::endgroup::"
+          done
+      - name: Проверить собранные на Mac воркер и движок на ${{ matrix.rid }}
+        shell: bash
+        env:
+          RID: ${{ matrix.rid }}
+          RUN_PREFIX: ${{ matrix.run_prefix }}
+          SMOKE: ${{ matrix.smoke }}
+        run: |
+          set -euo pipefail
+          ext=""
+          [[ "$RID" == win-* ]] && ext=".exe"
+          for worker in cross-native-in/"$RID"/roslyn-*; do
+            sdk=${worker##*/roslyn-}
+            wbin="$worker/sfah-worker-native$ext"
+            ebin="$worker/engine/$sdk/MSBuild$ext"
+            chmod +x "$wbin" "$ebin" || true
+            ls -la "$wbin" "$ebin"
+            if [[ "$RID" == osx-* ]]; then
+              codesign --verify --verbose "$wbin"
+              codesign --verify --verbose "$ebin"
+              otool -L "$wbin"
+              file "$wbin" | grep -q "$([ "$RID" = osx-x64 ] && echo x86_64 || echo arm64)"
+            elif [[ "$RID" == linux-* ]]; then
+              file "$wbin" "$ebin"
+              ldd "$wbin" "$ebin"
+            fi
+            sdks=$(mise exec dotnet -- dotnet --list-sdks | tr -d '\r' | sed -n "s/^$sdk \[\(.*\)\]$/\1/p")
+            if [ -n "$RUN_PREFIX" ]; then
+              $RUN_PREFIX "$wbin" --probe
+              $RUN_PREFIX "$ebin" --sdk "$sdks/$sdk" < /dev/null
+            else
+              "$wbin" --probe
+              "$ebin" --sdk "$sdks/$sdk" < /dev/null
+            fi
+          done
+          # Сквозная проверка release:smoke: подставляем воркер и движок, собранные на Mac, в artifacts/dist этой машины.
+          if [ "$SMOKE" = "yes" ]; then
+            SFAH_NATIVE_BUILD=0 mise run build
+            for worker in cross-native-in/"$RID"/roslyn-*; do
+              name=$(basename "$worker")
+              sdk=${name#roslyn-}
+              dst="artifacts/dist/libexec/sfah/workers/$name"
+              cp "$worker/sfah-worker-native$ext" "$dst/sfah-worker-native$ext"
+              mkdir -p "$dst/engine/$sdk"
+              cp "$worker/engine/$sdk/MSBuild$ext" "$dst/engine/$sdk/MSBuild$ext"
+              chmod +x "$dst/sfah-worker-native$ext" "$dst/engine/$sdk/MSBuild$ext" || true
+            done
+            mise run release:smoke -- artifacts/dist
+          fi
