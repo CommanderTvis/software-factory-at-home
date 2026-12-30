@@ -23,12 +23,13 @@ return Host.Script(() =>
           --dist ПАПКА     готовый artifacts/dist с воркерами в IL (SFAH_PRECOMPILE=0): они не собираются заново
           --native ПАПКА   программы в машинном коде, собранные на своих платформах: artifacts/native-files после build.cs -- native.
                            Без них C# в архиве работает на среде выполнения .NET
+          --cross-native   кросс-скомпилировать программы в машинном коде (воркер и движок) для всех собираемых платформ на этой машине
           --label СЛОВО    что поставить в имена архивов вместо версии, например nightly
           --out ПАПКА      куда положить, по умолчанию artifacts/release
           --images ПАПКА   архивы образов Gradle с закладками (gradle:native:build -- pack): в выпуск идут файлы, в архив linux-x64 — закладки
           --images-url АДРЕС    откуда sfah скачает эти файлы
           --unguaranteed   собрать, даже если гарантии не подтверждены: в архиве пометка NOT-GUARANTEED.txt
-        """, ["--platform", "--dist", "--native", "--images", "--images-url", "--label", "--out"], ["--unguaranteed"]);
+        """, ["--platform", "--dist", "--native", "--images", "--images-url", "--label", "--out"], ["--unguaranteed", "--cross-native"]);
     var chosen = options.All("--platform");
     if (chosen.FirstOrDefault(name => !Platform.Names.Contains(name)) is { } unknown)
         throw new Refusal($"неизвестная платформа {unknown}, есть {string.Join(", ", Platform.Names)}");
@@ -47,7 +48,16 @@ return Host.Script(() =>
     var label = options["--label"] ?? Manifests.Version;
     var time = Manifests.CommitTime();
     var dist = options["--dist"] is { } ready ? Path.GetFullPath(ready) : Build.Dist(release: true);
+    var crossNative = options.Has("--cross-native");
     var native = options["--native"] is { } folder ? Path.GetFullPath(folder) : "";
+    if (crossNative && native.Length > 0)
+        throw new Refusal("--cross-native и --native нельзя задать вместе");
+    if (crossNative)
+    {
+        string[] nativeRids = [.. requested.Except(skipped).Select(name => new Platform(name).Runtime)];
+        Build.BuildNative(nativeRids, []);
+        native = Host.At("artifacts/native-files");
+    }
     if (native.Length > 0 && !Directory.Exists(native))
         throw new Refusal($"нет папки {native}");
     var target = Path.GetFullPath(options["--out"] ?? Host.At("artifacts/release"));
@@ -103,7 +113,7 @@ static bool Gate()
 
 internal sealed class Platform
 {
-    public static readonly string[] Names = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64", "windows-arm64"];
+    public static readonly string[] Names = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64", "windows-x64", "windows-arm64"];
 
     public string Name { get; }
     public bool Windows => Name.StartsWith("windows-", StringComparison.Ordinal);
@@ -124,6 +134,7 @@ internal sealed class Platform
         (Target, Zig) = name switch
         {
             "macos-arm64" => ("aarch64-apple-darwin", false),
+            "macos-x64" => ("x86_64-apple-darwin", false),
             _ when !Windows => ($"{processor}-unknown-linux-musl", true),
             _ when OperatingSystem.IsWindows() => ($"{processor}-pc-windows-msvc", false),
             "windows-x64" => ("x86_64-pc-windows-gnu", true),

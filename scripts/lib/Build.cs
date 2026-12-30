@@ -26,9 +26,31 @@ internal static class Build
     /// <summary>Roslyn вписывает пути исходников в сообщения о своих сбоях. Без замены сборка зависела бы от места репозитория.</summary>
     private static readonly string PathMap = $"-p:PathMap={Host.Root}{Path.DirectorySeparatorChar}=/sfah/";
 
+    /// <summary>Все целевые платформы NativeAOT, поддерживаемые кросс-компиляцией с macOS.</summary>
+    public static readonly string[] AllNativeRids = ["osx-arm64", "osx-x64", "linux-x64", "linux-arm64", "win-x64", "win-arm64"];
+
     /// <summary>Шаг цепочки. Без перечисленных SDK — для всех поддерживаемых.</summary>
-    public static void Step(string step, IReadOnlyList<string> versions)
+    public static void Step(string step, IReadOnlyList<string> arguments)
     {
+        var rids = new List<string>();
+        var versions = new List<string>();
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            if (step == "native" && arguments[i] == "--rid")
+            {
+                if (i + 1 >= arguments.Count)
+                    throw new Refusal("у --rid нет значения");
+                rids.Add(arguments[++i]);
+                continue;
+            }
+            if (step == "native" && arguments[i].StartsWith("--rid=", StringComparison.Ordinal))
+            {
+                rids.Add(arguments[i]["--rid=".Length..]);
+                continue;
+            }
+            versions.Add(arguments[i]);
+        }
+
         var known = Sdks();
         if (versions.FirstOrDefault(v => known.All(sdk => sdk.Version != v)) is { } unknown)
             throw new Refusal($"SDK {unknown} нет в roslyn/versions.txt");
@@ -45,13 +67,7 @@ internal static class Build
                 sdks.ForEach(sdk => Worker(sdk, release: false));
                 break;
             case "native":
-                if (!CanCompileNative())
-                    throw new Refusal("машинный код собирается на Linux с clang или gcc, на Windows с инструментами C++ из Visual Studio и на macOS arm64 с инструментами Xcode");
-                foreach (var sdk in sdks)
-                {
-                    Worker(sdk, release: false);
-                    Host.Mirror(NativeFiles(sdk), Host.At($"artifacts/native-files/{Precompile.Here}/{Path.GetFileName(WorkerDirectory(sdk))}"));
-                }
+                BuildNative(rids, versions);
                 break;
             case "kotlin" when versions.Count == 0:
                 Kotlin();
@@ -63,7 +79,34 @@ internal static class Build
                 Dist(release: false);
                 break;
             default:
-                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], native [SDK...], kotlin, gradle или dist");
+                throw new Refusal("нужно: fetch [SDK...], roslyn [SDK...], worker [SDK...], native [--rid RID...] [SDK...], kotlin, gradle или dist");
+        }
+    }
+
+    /// <summary>
+    /// Собирает NativeAOT воркер и движок для перечисленных RID (по умолчанию для текущей машины; <c>all</c> — все доступные на этом хосте)
+    /// и раскладывает их в <c>artifacts/native-files/&lt;rid&gt;/roslyn-&lt;SDK&gt;</c>.
+    /// </summary>
+    public static void BuildNative(IReadOnlyList<string> requestedRids, IReadOnlyList<string> versions)
+    {
+        var known = Sdks();
+        var sdks = known.Where(sdk => versions.Count == 0 || versions.Contains(sdk.Version)).ToList();
+        string[] hostAll = OperatingSystem.IsMacOS() ? AllNativeRids : [.. AllNativeRids.Where(rid => !rid.StartsWith("osx-", StringComparison.Ordinal))];
+        string[] targets = requestedRids.Count == 0
+            ? [Precompile.Here]
+            : [.. requestedRids.SelectMany(rid => rid == "all" ? hostAll : [rid]).Distinct(StringComparer.Ordinal)];
+        foreach (var rid in targets)
+        {
+            if (!AllNativeRids.Contains(rid))
+                throw new Refusal($"неизвестный RID {rid}, есть: {string.Join(", ", AllNativeRids)} или all");
+            if (!CanCompileNative(rid))
+                throw new Refusal($"на системе {Precompile.Here} не собрать NativeAOT для {rid}: для macOS нужны инструменты Xcode на macOS, для кросс-сборки Linux/Windows — zig");
+        }
+        foreach (var sdk in sdks)
+        {
+            Worker(sdk, release: false);
+            foreach (var rid in targets)
+                Host.Mirror(NativeFiles(sdk, rid), Host.At($"artifacts/native-files/{rid}/{Path.GetFileName(WorkerDirectory(sdk))}"));
         }
     }
 
@@ -97,10 +140,10 @@ internal static class Build
         }
         foreach (var worker in tracer is null ? [] : sdks.Select(WorkerDirectory))
             files[$"libexec/sfah/workers/{Path.GetFileName(worker)}/{TracerName}"] = tracer!;
-        if (machine && CanCompileNative())
+        if (machine && CanCompileNative(Precompile.Here))
         {
             foreach (var sdk in sdks)
-                foreach (var (name, file) in NativeFiles(sdk))
+                foreach (var (name, file) in NativeFiles(sdk, Precompile.Here))
                     files[$"libexec/sfah/workers/{Path.GetFileName(WorkerDirectory(sdk))}/{name}"] = file;
         }
         foreach (var overlay in GradleOverlays(release))
@@ -119,7 +162,7 @@ internal static class Build
         return dist;
     }
 
-    /// <summary>Воркер в машинном коде платформы (linux-x64, osx-arm64, win-x64): artifacts/precompiled/{платформа}/{имя папки воркера}.</summary>
+    /// <summary>Воркер в машинном коде платформы (linux-x64, osx-arm64, osx-x64, win-x64): artifacts/precompiled/{платформа}/{имя папки воркера}.</summary>
     public static string Precompiled(string worker, string platform)
     {
         var name = Path.GetFileName(worker);
@@ -129,30 +172,48 @@ internal static class Build
         return target;
     }
 
-    private static readonly string NativeName = "sfah-worker-native" + Host.Exe;
+    private static string ExeFor(string rid) => rid.StartsWith("win-", StringComparison.Ordinal) ? ".exe" : "";
 
-    /// <summary>Воркер и движок в машинном коде: путь в папке воркера и готовый файл.</summary>
-    private static Dictionary<string, string> NativeFiles(Sdk sdk) => new()
+    /// <summary>Воркер и движок в машинном коде под целевой RID: путь в папке воркера и готовый файл.</summary>
+    private static Dictionary<string, string> NativeFiles(Sdk sdk, string rid)
     {
-        [NativeName] = Path.Combine(Native(sdk), NativeName), [$"engine/{sdk.Version}/MSBuild{Host.Exe}"] = Path.Combine(NativeEngine(sdk), "MSBuild" + Host.Exe),
-    };
+        var exe = ExeFor(rid);
+        var workerName = "sfah-worker-native" + exe;
+        return new()
+        {
+            [workerName] = Path.Combine(Native(sdk, rid), workerName),
+            [$"engine/{sdk.Version}/MSBuild{exe}"] = Path.Combine(NativeEngine(sdk, rid), "MSBuild" + exe),
+        };
+    }
+
+    private static bool NeedsCrossTargets(string rid) =>
+        (rid != Precompile.Here || Environment.GetEnvironmentVariable("SFAH_CROSS") == "force")
+        && !(OperatingSystem.IsMacOS() && rid.StartsWith("osx-", StringComparison.Ordinal));
 
     /// <summary>
-    /// Linux, Windows и macOS на Apple silicon, на Intel Mac воркер работает на среде выполнения. <c>SFAH_NATIVE_BUILD=0</c> пропускает шаг, на него уходит
-    /// несколько минут.
+    /// Проверяет наличие компоновщика для целевого RID. <c>SFAH_NATIVE_BUILD=0</c> пропускает шаг.
+    /// Для macOS (arm64 и x64) нужны инструменты Xcode на macOS; для чужих Linux и Windows используется <c>sfah</c> + <c>zig</c>.
     /// </summary>
-    private static bool CanCompileNative()
+    private static bool CanCompileNative(string rid)
     {
         if (Environment.GetEnvironmentVariable("SFAH_NATIVE_BUILD") == "0")
             return false;
-        // clang на macOS есть всегда, но без инструментов Xcode он только предлагает их поставить.
-        if (OperatingSystem.IsMacOS() ? RuntimeInformation.OSArchitecture == Architecture.Arm64 && Probe("xcode-select", "-p") is not null
-            : OperatingSystem.IsWindows() ? HasMsvc()
+        if (rid.StartsWith("osx-", StringComparison.Ordinal))
+        {
+            if (OperatingSystem.IsMacOS() && Probe("xcode-select", "-p") is not null)
+                return true;
+            if (rid == Precompile.Here)
+                Console.WriteLine("нет инструментов Xcode: воркер остаётся на среде выполнения .NET");
+            return false;
+        }
+        if (NeedsCrossTargets(rid))
+            return HasZig();
+        if (OperatingSystem.IsWindows() ? HasMsvc()
             : OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder, "clang")) || File.Exists(Path.Combine(folder, "gcc"))))
             return true;
         Console.WriteLine(OperatingSystem.IsWindows()
             ? $"нет компоновщика (инструменты C++ из Visual Studio для {RuntimeInformation.OSArchitecture}): воркер остаётся на среде выполнения .NET"
-            : "нет компоновщика (gcc, clang или инструменты Xcode для Apple silicon): воркер остаётся на среде выполнения .NET");
+            : "нет компоновщика (gcc, clang или инструменты Xcode): воркер остаётся на среде выполнения .NET");
         return false;
 
         // Компоновщик ILC находит сам, через vswhere и с этим же компонентом (Microsoft.NETCore.Native.Windows.targets).
@@ -162,6 +223,20 @@ internal static class Build
             var tools = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "ARM64" : "x86.x64";
             return File.Exists(vswhere)
                 && Probe(vswhere, "-latest", "-prerelease", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools." + tools, "-property", "installationPath") is { Length: > 0 };
+        }
+
+        static bool HasZig()
+        {
+            var exe = OperatingSystem.IsWindows() ? "zig.exe" : "zig";
+            if (Environment.GetEnvironmentVariable("SFAH_ZIG") is { Length: > 0 } custom && File.Exists(custom))
+                return true;
+            if ((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(folder => File.Exists(Path.Combine(folder, exe))))
+                return true;
+            var miseData = Environment.GetEnvironmentVariable("MISE_DATA_DIR") is { Length: > 0 } d ? d
+                : Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg ? Path.Combine(xdg, "mise")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "mise");
+            var installs = Path.Combine(miseData, "installs", "zig");
+            return Directory.Exists(installs) && Directory.GetDirectories(installs).Any(v => File.Exists(Path.Combine(v, "bin", exe)) || File.Exists(Path.Combine(v, exe)));
         }
 
         // Вывод программы или null, если она не удалась.
@@ -174,58 +249,102 @@ internal static class Build
         }
     }
 
+    private static string? cachedCrossTargets;
+
+    /// <summary>Готовит `sfah-cross.targets` и подмены компоновщика через `sfah cross-targets`, при необходимости собирая `sfah`.</summary>
+    private static string CrossTargets()
+    {
+        if (cachedCrossTargets is not null)
+            return cachedCrossTargets;
+        var sfah = Host.At($"target/release/sfah{Host.Exe}");
+        if (!File.Exists(sfah))
+        {
+            var dist = Host.At($"artifacts/dist/bin/sfah{Host.Exe}");
+            if (File.Exists(dist))
+                sfah = dist;
+            else
+                Host.Run("cargo", ["build", "--release"]);
+        }
+        cachedCrossTargets = Host.Output(sfah, "cross-targets").Trim();
+        return cachedCrossTargets;
+    }
+
+    private static (string[] Args, string State) CrossPublish(string rid)
+    {
+        if (!NeedsCrossTargets(rid))
+            return ([], $"native-{rid}");
+        var targets = CrossTargets();
+        List<string> args = [$"-p:CustomAfterMicrosoftCommonTargets={Host.Slashes(targets)}"];
+        if (rid == Precompile.Here)
+            args.Add("-p:SfahCross=force");
+        var crossHash = Host.Hash(Host.Root, Host.Sources(Host.At("src/cross")));
+        return ([.. args], $"cross-{rid}-{crossHash}");
+    }
+
     /// <summary>
     /// Воркер, скомпилированный NativeAOT вместе с анализаторами и генераторами самого SDK и его пакетов для прежних .NET:
-    /// artifacts/native/{версия}. Воркер с IL нужен рядом с ним: он выполняет чужие анализаторы, а MSBuild берёт из него задачу и логгер.
+    /// artifacts/native/{версия} (или artifacts/native/{rid}/{версия} при кросс-сборке).
     /// </summary>
-    private static string Native(Sdk sdk)
+    private static string Native(Sdk sdk, string rid)
     {
-        var target = Host.At($"artifacts/native/{sdk.Version}");
+        var isHere = rid == Precompile.Here && !NeedsCrossTargets(rid);
+        var suffix = isHere ? sdk.Version : $"{rid}-{sdk.Version}";
+        var target = isHere ? Host.At($"artifacts/native/{sdk.Version}") : Host.At($"artifacts/native/{rid}/{sdk.Version}");
         var worker = WorkerDirectory(sdk);
-        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/native")), .. Host.Sources(Host.At("worker/known"))])} {Packages.State} {Rules}";
-        Once($"воркер в машинном коде для SDK {sdk.Version}", $"native-{sdk.Version}", state, target, () =>
+        var (crossArgs, crossState) = CrossPublish(rid);
+        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("worker/native")), .. Host.Sources(Host.At("worker/known"))])} {Packages.State} {crossState} {Rules}";
+        var exe = ExeFor(rid);
+        var workerName = "sfah-worker-native" + exe;
+        Once($"воркер в машинном коде для SDK {sdk.Version} ({rid})", $"native-{suffix}", state, target, () =>
         {
-            var known = Host.At($"artifacts/obj/known-{sdk.Version}");
-            var output = Host.At($"artifacts/obj/native-{sdk.Version}-out");
+            var targetSdk = rid == Precompile.Here ? SdkDirectory(sdk) : Packages.TargetSdk(sdk.Version, rid);
+            var known = Host.At($"artifacts/obj/known-{suffix}");
+            var output = Host.At($"artifacts/obj/native-{suffix}-out");
             Host.Delete(output);
             Tool("worker/known");
-            Host.Run("dotnet", [Host.At("artifacts/known/known.dll"), SdkDirectory(sdk), worker, known, .. Packages.Analyzers(SdkDirectory(sdk))]);
+            Host.Run("dotnet", [Host.At("artifacts/known/known.dll"), targetSdk, worker, known, .. Packages.Analyzers(targetSdk)]);
             Host.Run("dotnet",
             [
-                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/native/Sfah.Worker.Native.csproj"), "-r", Precompile.Here,
-                $"-p:WorkerFramework={sdk.Framework}", $"-p:WorkerSdk={sdk.Version}", $"-p:WorkerDir={Host.Slashes(worker)}", $"-p:KnownDir={Host.Slashes(known)}",
-                $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-{sdk.Version}")}/", "-o", output,
+                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("worker/native/Sfah.Worker.Native.csproj"), "-r", rid,
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:WorkerSdk={sdk.Version}", $"-p:MSBuildDir={Host.Slashes(targetSdk)}",
+                $"-p:WorkerDir={Host.Slashes(worker)}", $"-p:KnownDir={Host.Slashes(known)}",
+                $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-{suffix}")}/", .. crossArgs, "-o", output,
             ]);
             Directory.CreateDirectory(target);
-            File.Move(Path.Combine(output, NativeName), Path.Combine(target, NativeName));
+            File.Move(Path.Combine(output, workerName), Path.Combine(target, workerName));
         });
         return target;
     }
 
     /// <summary>
-    /// Движок сборки, скомпилированный NativeAOT вместе с MSBuild и задачами самого SDK: artifacts/native-engine/{версия}/MSBuild. Имя задаёт MSBuild:
-    /// этот же файл он запускает узлом для своих задач.
+    /// Движок сборки, скомпилированный NativeAOT вместе с MSBuild и задачами самого SDK: artifacts/native-engine/{версия}/MSBuild
+    /// (или artifacts/native-engine/{rid}/{версия}/MSBuild при кросс-сборке).
     /// </summary>
-    private static string NativeEngine(Sdk sdk)
+    private static string NativeEngine(Sdk sdk, string rid)
     {
-        var target = Host.At($"artifacts/native-engine/{sdk.Version}");
+        var isHere = rid == Precompile.Here && !NeedsCrossTargets(rid);
+        var suffix = isHere ? sdk.Version : $"{rid}-{sdk.Version}";
+        var target = isHere ? Host.At($"artifacts/native-engine/{sdk.Version}") : Host.At($"artifacts/native-engine/{rid}/{sdk.Version}");
         var worker = WorkerDirectory(sdk);
-        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("engine/native")), .. Host.Sources(Host.At("engine/weave"))])} {Rules}";
-        Once($"движок в машинном коде для SDK {sdk.Version}", $"native-engine-{sdk.Version}", state, target, () =>
+        var (crossArgs, crossState) = CrossPublish(rid);
+        var state = $"{Host.Hash(worker, Host.Files(worker))} {Host.Hash(Host.Root, [.. Host.Sources(Host.At("engine/native")), .. Host.Sources(Host.At("engine/weave"))])} {Packages.State} {crossState} {Rules}";
+        var exe = ExeFor(rid);
+        Once($"движок в машинном коде для SDK {sdk.Version} ({rid})", $"native-engine-{suffix}", state, target, () =>
         {
-            var woven = Host.At($"artifacts/obj/woven-{sdk.Version}");
-            var output = Host.At($"artifacts/obj/native-engine-{sdk.Version}-out");
+            var targetSdk = rid == Precompile.Here ? SdkDirectory(sdk) : Packages.TargetSdk(sdk.Version, rid);
+            var woven = Host.At($"artifacts/obj/woven-{suffix}");
+            var output = Host.At($"artifacts/obj/native-engine-{suffix}-out");
             Host.Delete(output);
             Tool("engine/weave");
             Host.Run("dotnet", ["build", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/native/hooks/Sfah.Native.csproj"), "-o", Host.At("artifacts/hooks")]);
-            Host.Run("dotnet", [Host.At("artifacts/weave/weave.dll"), SdkDirectory(sdk), worker, Host.At("artifacts/hooks/Sfah.Native.dll"), woven]);
+            Host.Run("dotnet", [Host.At("artifacts/weave/weave.dll"), targetSdk, worker, Host.At("artifacts/hooks/Sfah.Native.dll"), woven]);
             Host.Run("dotnet",
             [
-                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/native/Sfah.Engine.Native.csproj"), "-r", Precompile.Here,
-                $"-p:WorkerFramework={sdk.Framework}", $"-p:WovenDir={Host.Slashes(woven)}", $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-engine-{sdk.Version}")}/", "-o", output,
+                "publish", .. Host.Frugal, "-v", "q", "-c", "Release", Host.At("engine/native/Sfah.Engine.Native.csproj"), "-r", rid,
+                $"-p:WorkerFramework={sdk.Framework}", $"-p:WovenDir={Host.Slashes(woven)}", $"-p:BaseIntermediateOutputPath={Host.At($"artifacts/obj/native-engine-{suffix}")}/", .. crossArgs, "-o", output,
             ]);
             Directory.CreateDirectory(target);
-            File.Move(Path.Combine(output, "MSBuild.Native" + Host.Exe), Path.Combine(target, "MSBuild" + Host.Exe));
+            File.Move(Path.Combine(output, "MSBuild.Native" + exe), Path.Combine(target, "MSBuild" + exe));
         });
         return target;
     }

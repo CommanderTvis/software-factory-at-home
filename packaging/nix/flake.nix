@@ -16,6 +16,10 @@
       url = "https://sfah.invalid/sfah-0.1.0-macos-arm64.tar.gz";
       flake = false;
     };
+    release-macos-x64 = {
+      url = "https://sfah.invalid/sfah-0.1.0-macos-x64.tar.gz";
+      flake = false;
+    };
   };
 
   outputs =
@@ -25,6 +29,7 @@
         x86_64-linux = inputs.release-linux-x64;
         aarch64-linux = inputs.release-linux-arm64;
         aarch64-darwin = inputs.release-macos-arm64;
+        x86_64-darwin = inputs.release-macos-x64;
       };
       forEach = f: nixpkgs.lib.genAttrs (builtins.attrNames releases) (system: f system nixpkgs.legacyPackages.${system});
     in

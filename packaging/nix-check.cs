@@ -38,7 +38,7 @@ return Host.Script(() =>
 
         // Адреса, которых в этой среде нет, подменяются архивом. Блокировка пишется в папку проекта, а не в репозиторий.
         var locking = new List<string> { "flake", "lock", "--override-input", "nixpkgs", channel, "--override-input", "sfah", "path:" + sfahFlake };
-        foreach (var input in new[] { "release-linux-x64", "release-linux-arm64", "release-macos-arm64" })
+        foreach (var input in new[] { "release-linux-x64", "release-linux-arm64", "release-macos-arm64", "release-macos-x64" })
             locking.AddRange(["--override-input", "sfah/" + input, "tarball+file://" + archive]);
         Probe.Run(nix, locking, project, clean, seconds: 1200).Require();
 

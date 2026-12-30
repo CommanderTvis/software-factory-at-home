@@ -28,7 +28,7 @@
     <EventSourceSupport>false</EventSourceSupport>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <NuGetAudit>false</NuGetAudit>
-    <MSBuildDir>$(NetCoreRoot)/sdk/$(WorkerSdk)</MSBuildDir>
+    <MSBuildDir Condition="'$(MSBuildDir)' == ''">$(NetCoreRoot)/sdk/$(WorkerSdk)</MSBuildDir>
   </PropertyGroup>
   <ItemGroup>
     <!-- Стек потоков пула, 64 МБ: см. CompilerStackBytes в worker/src/CompilerHost.cs. -->

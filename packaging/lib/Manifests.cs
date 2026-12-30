@@ -71,10 +71,14 @@ internal static class Manifests
               version "{{Version}}"
 
               on_macos do
-                depends_on arch: :arm64
-
-                {{Url("macos-arm64")}}
-                {{Sum("macos-arm64")}}
+                on_arm do
+                  {{Url("macos-arm64")}}
+                  {{Sum("macos-arm64")}}
+                end
+                on_intel do
+                  {{Url("macos-x64")}}
+                  {{Sum("macos-x64")}}
+                end
               end
 
               on_linux do

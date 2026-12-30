@@ -24,8 +24,11 @@ main() {
   case $(uname -s) in
     Darwin)
       # Оболочка под Rosetta называет себя x86_64 и на Apple Silicon.
-      [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || fail "a Mac with Apple Silicon is needed, there is no build for Intel"
-      platform=macos-arm64 ;;
+      if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then
+        platform=macos-arm64
+      else
+        platform=macos-x64
+      fi ;;
     Linux)
       case $(uname -m) in
         x86_64 | amd64) platform=linux-x64 ;;

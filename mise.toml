@@ -29,6 +29,11 @@ run = "dotnet run --file scripts/build.cs -- roslyn"
 description = "Собрать Roslyn с патчами и воркер под каждый поддерживаемый SDK или под названные: mise run build:worker 11.0.100"
 run = "dotnet run --file scripts/build.cs -- worker"
 
+[tasks."build:native"]
+description = "Собрать NativeAOT воркер и движок для текущей машины или чужих платформ: mise run build:native -- --rid all [SDK...]"
+tools = { zig = "0.17.1" }
+run = "dotnet run --file scripts/build.cs -- native"
+
 [tasks.build]
 description = "Собрать sfah и воркеры в artifacts/dist"
 run = "dotnet run --file scripts/build.cs"
