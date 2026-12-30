@@ -100,9 +100,14 @@ internal static class Repositories
     {
         var reportDir = Path.GetDirectoryName(log)!;
         // Убираем следы прошлых прогонов этого репозитория, включая прежнюю папку *.differences.
-        Host.Delete(Host.At($"artifacts/proof/repositories/{source.Name}.differences"));
-        foreach (var old in Directory.EnumerateFileSystemEntries(reportDir, $"{source.Name}.*.differences")
-            .Concat(Directory.EnumerateFileSystemEntries(reportDir, $"{source.Name}.*.files")))
+        var legacy = Host.At($"artifacts/proof/repositories/{source.Name}.differences");
+        if (File.Exists(legacy))
+            File.Delete(legacy);
+        else
+            Host.Delete(legacy);
+        foreach (var old in Directory.EnumerateFiles(reportDir, $"{source.Name}.*.differences"))
+            File.Delete(old);
+        foreach (var old in Directory.EnumerateDirectories(reportDir, $"{source.Name}.*.files"))
             Host.Delete(old);
         using var writer = new StreamWriter(log) { AutoFlush = true };
         var root = source.Folder;
