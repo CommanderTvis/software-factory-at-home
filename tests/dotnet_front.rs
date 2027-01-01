@@ -2017,3 +2017,77 @@ fn clear_removes_empty_ignored_directories() {
         "symlink missing after Clear left empty node_modules: {second}"
     );
 }
+
+/// Задача EnsureHotReloadBrowserToolsKey (Microsoft.NET.Sdk.Web на .NET 11) пишет закрытый ключ Hot Reload через File.WriteAllBytes,
+/// не проверяя его существование и не перечисляя папку HotReload. На macOS SystemNative_Open зовёт open$NOCANCEL: без его перехвата
+/// слежка не видит файл, и быстрый путь нового worktree его не копирует.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn a_new_worktree_copies_the_hot_reload_key_pair() {
+    let bench = Bench::new();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    bench.write(
+        "App/App.csproj",
+        r#"<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+"#,
+    );
+    bench.write(
+        "App/Program.cs",
+        "var app = WebApplication.CreateBuilder(args).Build();\napp.MapGet(\"/\", () => \"ok\");\napp.Run();\n",
+    );
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "web"]);
+
+    let (code, text) = bench.run(true, &bench.root(), &["build", "App/App.csproj"]);
+    assert_eq!(code, 0, "{text}");
+    let first = bench.last();
+    assert!(first.contains("\tengine\t"), "{first}");
+    let private = "App/obj/Debug/net11.0/HotReload/browser-tools-key.private.json";
+    let public = "App/obj/Debug/net11.0/HotReload/browser-tools-key.public.json";
+    let expected_private = fs::read(bench.root().join(private)).unwrap();
+    let expected_public = fs::read(bench.root().join(public)).unwrap();
+
+    let (code, text) = bench.run(true, &bench.root(), &["build", "App/App.csproj"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().ends_with("nothing changed"),
+        "{}",
+        bench.last()
+    );
+
+    let second = common::real(bench.temp.path()).join("second");
+    let place = second.display().to_string();
+    git(&["worktree", "add", "-q", "--detach", &place]);
+    let (code, text) = bench.run(true, &second, &["build", "App/App.csproj"]);
+    assert_eq!(code, 0, "{text}");
+    let moved = bench.last();
+    assert!(
+        moved.contains("\tengine\t") && moved.contains("took the outputs of "),
+        "{moved}"
+    );
+    assert_eq!(
+        fs::read(second.join(private)).unwrap_or_default(),
+        expected_private,
+        "missing or different {private} in new worktree: {moved}"
+    );
+    assert_eq!(
+        fs::read(second.join(public)).unwrap_or_default(),
+        expected_public,
+        "missing or different {public} in new worktree: {moved}"
+    );
+    git(&["worktree", "remove", "--force", &place]);
+}
