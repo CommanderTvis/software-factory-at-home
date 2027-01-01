@@ -1001,6 +1001,118 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
     );
 }
 
+/// Статические библиотеки C/C++, собранные MSVC с `/GS` и SEH (`__try`/`__except`), например `sqlite3.lib`
+/// из `Sdcb.SQLite.Static`, ссылаются на `__GSHandlerCheck_SEH`. Проверяем, что `sfah_crt.lib`
+/// разрешает этот символ для `win-x64` и `win-arm64`.
+#[test]
+fn cross_publish_win_static_lib_with_gs_seh_handler() {
+    if cfg!(windows) {
+        eprintln!("SKIPPED: Unix -> Windows static CRT SEH test");
+        return;
+    }
+    let Some(zig_path) = find_zig() else {
+        eprintln!("SKIPPED: zig not installed");
+        return;
+    };
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let sfah = sfah_program();
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let zig_str = zig_path.to_str().unwrap();
+
+    let native_dir = tmp.path().join("native");
+    fs::create_dir_all(&native_dir).unwrap();
+    let c_src = native_dir.join("sehprobe.c");
+    fs::write(
+        &c_src,
+        "extern int __GSHandlerCheck_SEH(void *exc, void *frame, void *ctx, void *disp);\n\
+         int probe_has_gs_seh(void) { return __GSHandlerCheck_SEH != 0 ? 42 : 0; }\n",
+    )
+    .unwrap();
+
+    let project = tmp.path().join("win-seh-app");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(
+        project.join("WinSehProbe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\">\n\
+           <PropertyGroup>\n\
+             <OutputType>Exe</OutputType>\n\
+             <TargetFramework>net10.0</TargetFramework>\n\
+             <PublishAot>true</PublishAot>\n\
+             <InvariantGlobalization>true</InvariantGlobalization>\n\
+           </PropertyGroup>\n\
+           <ItemGroup>\n\
+             <DirectPInvoke Include=\"sehprobe\" />\n\
+             <NativeLibrary Include=\"$(ProbeLibPath)\" Condition=\"'$(ProbeLibPath)' != ''\" />\n\
+           </ItemGroup>\n\
+         </Project>\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("Program.cs"),
+        "using System;\n\
+         using System.Runtime.InteropServices;\n\
+         [DllImport(\"sehprobe\")]\n\
+         static extern int probe_has_gs_seh();\n\
+         Console.WriteLine($\"seh={probe_has_gs_seh()}\");\n",
+    )
+    .unwrap();
+
+    for (rid, triple, machine) in [
+        ("win-x64", "x86_64-windows-msvc", 0x8664u16),
+        ("win-arm64", "aarch64-windows-msvc", 0xAA64u16),
+    ] {
+        let obj = native_dir.join(format!("sehprobe-{rid}.obj"));
+        let lib = native_dir.join(format!("sehprobe-{rid}.lib"));
+        let cc = Command::new(&zig_path)
+            .args(["cc", "-target", triple, "-c"])
+            .arg(&c_src)
+            .arg("-o")
+            .arg(&obj)
+            .output()
+            .unwrap();
+        assert!(
+            cc.status.success(),
+            "zig cc for {rid} sehprobe failed:\n{}",
+            format_output(&cc)
+        );
+        let ar = Command::new(&zig_path)
+            .args(["ar", "rcs"])
+            .arg(&lib)
+            .arg(&obj)
+            .output()
+            .unwrap();
+        assert!(
+            ar.status.success(),
+            "zig ar for {rid} sehprobe failed:\n{}",
+            format_output(&ar)
+        );
+
+        let out_dir = tmp.path().join(format!("out-{rid}"));
+        let lib_arg = format!("-p:ProbeLibPath={}", lib.display());
+        let pub_res = run_publish_args(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            rid,
+            &out_dir,
+            &[&lib_arg],
+            &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+        );
+        assert!(
+            pub_res.status.success(),
+            "cross-publish with __GSHandlerCheck_SEH -> {rid} failed:\n{}",
+            format_output(&pub_res)
+        );
+        assert_pe64(
+            &out_dir.join("WinSehProbe.exe"),
+            machine,
+            &format!("win-seh-{rid}"),
+        );
+    }
+}
+
 fn wait_for_publish_store(home: &Path) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let roots = home.join("cache/publish/roots");

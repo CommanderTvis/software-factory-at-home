@@ -14,6 +14,7 @@ use crate::paths;
 const CRT_CORE: &str = include_str!("win_crt_core.c");
 const CRT_EXE: &str = include_str!("win_crt_exe.c");
 const CRT_DLL: &str = include_str!("win_crt_dll.c");
+const CRT_SEH: &str = include_str!("win_crt_seh.c");
 const CRT_X64_ASM: &str = include_str!("win_crt_x64.S");
 const CRT_ARM64_ASM: &str = include_str!("win_crt_arm64.S");
 
@@ -234,6 +235,7 @@ fn ensure_libs(
         CRT_CORE,
         CRT_EXE,
         CRT_DLL,
+        CRT_SEH,
         arch.crt_asm(),
     ]);
     let dir = root.join(format!("win-{}-{key}", arch.key()));
@@ -408,10 +410,11 @@ fn build_crt_lib(arch: WinArch, zig: &Path, out_dir: &Path) -> io::Result<()> {
     fs::create_dir_all(&work)?;
 
     let result = (|| -> io::Result<()> {
-        let units: [(&str, &str, bool); 4] = [
+        let units: [(&str, &str, bool); 5] = [
             ("win_crt_core.c", CRT_CORE, true),
             ("win_crt_exe.c", CRT_EXE, true),
             ("win_crt_dll.c", CRT_DLL, true),
+            ("win_crt_seh.c", CRT_SEH, true),
             ("win_crt_arch.S", arch.crt_asm(), false),
         ];
         run_parallel(&units, |&(name, body, is_c)| {
