@@ -11,6 +11,10 @@ on:
         description: Дата датированного релиза (ГГГГ-ММ-ДД), по умолчанию сегодня по UTC
         type: string
         default: ''
+      cross-native:
+        description: Собрать все нативные воркеры и движки кросс-компиляцией на одном Mac (release.cs --cross-native); держать выключенным, пока не позеленеет cross-aot verify
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ jobs:
     with:
       label: nightly
       native-url: ${{ needs.images.result == 'success' && format('{0}/{1}/releases/download/nightly-{2}', github.server_url, github.repository, needs.day.outputs.day) || '' }}
+      cross-native: ${{ inputs.cross-native == true }}
 
   publish:
     needs: [day, build]

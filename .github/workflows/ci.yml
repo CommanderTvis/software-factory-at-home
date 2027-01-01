@@ -5,6 +5,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      cross-native:
+        description: Собрать все нативные воркеры и движки кросс-компиляцией на одном Mac (release.cs --cross-native); держать выключенным, пока не позеленеет cross-aot verify
+        type: boolean
+        default: false
   # Ночная сборка проходит те же проверки и забирает готовые архивы.
   workflow_call:
     inputs:
@@ -16,6 +21,10 @@ on:
         description: Адрес, по которому будут лежать образы Gradle из gradle-native.yml этого же запуска; пусто — выпуск без них
         type: string
         default: ''
+      cross-native:
+        description: Собрать все нативные воркеры и движки кросс-компиляцией на одном Mac (release.cs --cross-native); держать выключенным, пока не позеленеет cross-aot verify
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -192,7 +201,9 @@ jobs:
           if-no-files-found: error
 
   # Воркер и движок C# в машинном коде собираются на своей системе. Старая Ubuntu — ради старой glibc: на ней программы и будут запускаться.
+  # При cross-native=true все нативные программы собирает одна задача release на macos-15.
   native:
+    if: ${{ inputs.cross-native != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -246,6 +257,7 @@ jobs:
   # Windows. Отдельно от native: выпуск этой задачи не ждёт успеха, без её файлов архивы для Windows получаются с воркером на среде выполнения.
   # Поэтому файлы отдаются последним шагом: в выпуск идут только прошедшие проверки.
   native-windows:
+    if: ${{ inputs.cross-native != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -292,6 +304,7 @@ jobs:
 
   # То же для macOS, и сразу проверки: на этой системе программы больше нигде не запускаются до выпуска.
   native-macos:
+    if: ${{ inputs.cross-native != true }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -325,19 +338,21 @@ jobs:
       - run: mise run release:smoke -- artifacts/dist
       - run: mise exec -- cargo test --release --test analyzers --test cli --test daemon --test run_tests --test e2e -- --test-threads=1
 
-  # На macOS одна задача собирает все пять архивов.
+  # На macOS одна задача собирает все архивы; при cross-native=true она же кросс-собирает нативные воркеры и движки под все платформы.
   release:
     needs: [native, native-macos, native-windows, gradle-engine]
     # Неудача native-windows выпуск не отменяет: задача красная, а архивы для Windows выходят без машинного кода.
     # Движок Gradle, которого не дала gradle-engine, выпуск собирает сам.
-    if: ${{ !cancelled() && needs.native.result == 'success' && needs.native-macos.result == 'success' }}
+    # При cross-native=true задачи native* пропущены и их результаты не требуются.
+    if: ${{ !cancelled() && (inputs.cross-native == true || (needs.native.result == 'success' && needs.native-macos.result == 'success')) }}
     runs-on: macos-15
-    # С запасом на случай, когда движки Gradle приходится собирать здесь: по очереди это больше 40 минут.
-    timeout-minutes: 150
+    # С запасом на кросс-сборку всех нативных программ или сборку движков Gradle.
+    timeout-minutes: ${{ inputs.cross-native == true && 300 || 150 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: ${{ inputs.cross-native != true }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: native*
           merge-multiple: true
@@ -351,8 +366,20 @@ jobs:
       - if: inputs.native-url != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: gradle-native-*, path: images }
-      - run: mise run release -- --unguaranteed --native native ${LABEL:+--label "$LABEL"} ${NATIVE:+--images images --images-url "$NATIVE"}
+      # Предел кучи нужен при cross-native на 7 ГБ памяти macos-15, иначе ILC уходит в подкачку.
+      - run: |
+          args=(--unguaranteed)
+          if [ -n "$CROSS_NATIVE" ]; then
+            args+=(--cross-native)
+          else
+            args+=(--native native)
+          fi
+          [ -n "$LABEL" ] && args+=(--label "$LABEL")
+          [ -n "$NATIVE" ] && args+=(--images images --images-url "$NATIVE")
+          mise run release -- "${args[@]}"
         env:
+          DOTNET_GCHeapHardLimit: '0x160000000'
+          CROSS_NATIVE: ${{ inputs.cross-native == true && '1' || '' }}
           LABEL: ${{ inputs.label }}
           NATIVE: ${{ inputs.native-url }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
