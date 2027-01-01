@@ -726,6 +726,93 @@ fn cross_publish_win_net10_copies_native_pdb() {
     }
 }
 
+/// При `UseSystemZlib=true` (и по умолчанию в .NET 8) MSBuild передаёт `-lz`, которого нет в sysroot zig.
+/// Проверяем, что подмена компоновщика подкладывает заглушку `libz.so` (`SONAME=libz.so.1`),
+/// программа под `linux-arm64` компонуется, а под хост-Linux работает сжатие `GZipStream` через системную `libz.so.1`.
+#[test]
+fn cross_publish_linux_system_zlib_links_and_runs_gzip() {
+    let Some(host) = host_rid() else {
+        return;
+    };
+    let Some(zig_path) = find_zig() else {
+        eprintln!("SKIPPED: zig not installed");
+        return;
+    };
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let sfah = sfah_program();
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let project = copy_sample(tmp.path());
+    let zig_str = zig_path.to_str().unwrap();
+
+    if cfg!(target_os = "linux") {
+        let out_host = tmp.path().join("out-zlib-host");
+        let pub_host = run_publish_args(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            host,
+            &out_host,
+            &["-p:UseSystemZlib=true"],
+            &[
+                ("SFAH_CROSS", "force"),
+                ("SFAH_PUBLISH", "off"),
+                ("SFAH_ZIG", zig_str),
+            ],
+        );
+        assert!(
+            pub_host.status.success(),
+            "UseSystemZlib=true forced cross-publish for {host} failed:\n{}",
+            format_output(&pub_host)
+        );
+        let expected_machine = if host == "linux-x64" { 62 } else { 183 };
+        assert_elf64(
+            &out_host.join("CrossSample"),
+            expected_machine,
+            "linux-zlib-host",
+        );
+        let run = Command::new(out_host.join("CrossSample"))
+            .args(["zlib"])
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "UseSystemZlib=true binary failed to run:\n{}",
+            format_output(&run)
+        );
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            stdout.contains("gzip=ok"),
+            "expected gzip=ok from UseSystemZlib=true binary, got:\n{stdout}"
+        );
+    }
+
+    let foreign = if host == "linux-arm64" {
+        ("linux-x64", 62u16)
+    } else {
+        ("linux-arm64", 183u16)
+    };
+    let out_foreign = tmp.path().join(format!("out-zlib-{}", foreign.0));
+    let pub_foreign = run_publish_args(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        foreign.0,
+        &out_foreign,
+        &["-p:UseSystemZlib=true"],
+        &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+    );
+    assert!(
+        pub_foreign.status.success(),
+        "UseSystemZlib=true cross-publish -> {} failed:\n{}",
+        foreign.0,
+        format_output(&pub_foreign)
+    );
+    assert_elf64(&out_foreign.join("CrossSample"), foreign.1, foreign.0);
+}
+
 fn wait_for_publish_store(home: &Path) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let roots = home.join("cache/publish/roots");

@@ -229,6 +229,95 @@ fn find_mise_zig(exe: &str) -> Option<PathBuf> {
     None
 }
 
+/// Заглушка ABI zlib (SONAME `libz.so.1`) для кросс-компоновки под Linux при `-lz` (.NET 8 или `UseSystemZlib=true`).
+/// Во время выполнения программа динамически связывается с системной `libz.so.1` целевой машины.
+const LINUX_ZLIB_STUB: &str = "\
+void adler32(void) {}\n\
+void adler32_combine(void) {}\n\
+void adler32_combine64(void) {}\n\
+void adler32_z(void) {}\n\
+void compress(void) {}\n\
+void compress2(void) {}\n\
+void compressBound(void) {}\n\
+void crc32(void) {}\n\
+void crc32_combine(void) {}\n\
+void crc32_combine64(void) {}\n\
+void crc32_z(void) {}\n\
+void deflate(void) {}\n\
+void deflateBound(void) {}\n\
+void deflateCopy(void) {}\n\
+void deflateEnd(void) {}\n\
+void deflateGetDictionary(void) {}\n\
+void deflateInit_(void) {}\n\
+void deflateInit2_(void) {}\n\
+void deflateParams(void) {}\n\
+void deflatePending(void) {}\n\
+void deflatePrime(void) {}\n\
+void deflateReset(void) {}\n\
+void deflateResetKeep(void) {}\n\
+void deflateSetDictionary(void) {}\n\
+void deflateSetHeader(void) {}\n\
+void deflateTune(void) {}\n\
+void get_crc_table(void) {}\n\
+void gzbuffer(void) {}\n\
+void gzclearerr(void) {}\n\
+void gzclose(void) {}\n\
+void gzclose_r(void) {}\n\
+void gzclose_w(void) {}\n\
+void gzdirect(void) {}\n\
+void gzdopen(void) {}\n\
+void gzeof(void) {}\n\
+void gzerror(void) {}\n\
+void gzflush(void) {}\n\
+void gzfread(void) {}\n\
+void gzfwrite(void) {}\n\
+void gzgetc(void) {}\n\
+void gzgetc_(void) {}\n\
+void gzgets(void) {}\n\
+void gzoffset(void) {}\n\
+void gzoffset64(void) {}\n\
+void gzopen(void) {}\n\
+void gzopen64(void) {}\n\
+void gzprintf(void) {}\n\
+void gzputc(void) {}\n\
+void gzputs(void) {}\n\
+void gzread(void) {}\n\
+void gzrewind(void) {}\n\
+void gzseek(void) {}\n\
+void gzseek64(void) {}\n\
+void gzsetparams(void) {}\n\
+void gztell(void) {}\n\
+void gztell64(void) {}\n\
+void gzungetc(void) {}\n\
+void gzvprintf(void) {}\n\
+void gzwrite(void) {}\n\
+void inflate(void) {}\n\
+void inflateBack(void) {}\n\
+void inflateBackEnd(void) {}\n\
+void inflateBackInit_(void) {}\n\
+void inflateCodesUsed(void) {}\n\
+void inflateCopy(void) {}\n\
+void inflateEnd(void) {}\n\
+void inflateGetDictionary(void) {}\n\
+void inflateGetHeader(void) {}\n\
+void inflateInit_(void) {}\n\
+void inflateInit2_(void) {}\n\
+void inflateMark(void) {}\n\
+void inflatePrime(void) {}\n\
+void inflateReset(void) {}\n\
+void inflateReset2(void) {}\n\
+void inflateResetKeep(void) {}\n\
+void inflateSetDictionary(void) {}\n\
+void inflateSync(void) {}\n\
+void inflateSyncPoint(void) {}\n\
+void inflateUndermine(void) {}\n\
+void inflateValidate(void) {}\n\
+void uncompress(void) {}\n\
+void uncompress2(void) {}\n\
+void zError(void) {}\n\
+void zlibCompileFlags(void) {}\n\
+void zlibVersion(void) {}\n";
+
 /// Компоновка ELF64 для Linux (`linux-x64`, `linux-arm64`) через `zig cc -target <arch>-linux-gnu.2.27`.
 fn link_linux(rid: &str, triple: &str, args: &[OsString]) -> io::Result<ExitCode> {
     let zig = find_zig(rid)?;
@@ -248,6 +337,12 @@ fn link_linux(rid: &str, triple: &str, args: &[OsString]) -> io::Result<ExitCode
         let script = ensure_sections_ld()?;
         filtered.push(format!("-Wl,-T,{}", script.display()).into());
     }
+    // В .NET 8 и при UseSystemZlib=true передаётся `-lz`, которого нет во встроенном sysroot zig.
+    // Добавляем каталог с динамической заглушкой `libz.so` (SONAME `libz.so.1`) в конец, чтобы пользовательские `-L` имели приоритет.
+    if needs_libz(&filtered) {
+        let stub_dir = ensure_linux_libz_stub(&zig, rid, triple)?;
+        filtered.push(format!("-L{}", stub_dir.display()).into());
+    }
     let status = Command::new(&zig)
         .arg("cc")
         .arg("-target")
@@ -255,6 +350,60 @@ fn link_linux(rid: &str, triple: &str, args: &[OsString]) -> io::Result<ExitCode
         .args(&filtered)
         .status()?;
     Ok(exit_code(status))
+}
+
+fn needs_libz(args: &[OsString]) -> bool {
+    args.iter().any(|arg| {
+        let s = arg.to_string_lossy();
+        s == "-lz" || s == "-l:libz.so" || s == "-l:libz.so.1"
+    })
+}
+
+fn ensure_linux_libz_stub(zig: &Path, rid: &str, triple: &str) -> io::Result<PathBuf> {
+    let root = paths::home()?.join("cache/cross");
+    paths::private_dir(&root)?;
+    let key = paths::digest(&["linux-libz-v1", rid, triple, LINUX_ZLIB_STUB]);
+    let dir = root.join(format!("{rid}-libz-{key}"));
+    let stub = dir.join("libz.so");
+    if stub.is_file() {
+        return Ok(dir);
+    }
+
+    let lock = fs::File::create(root.join(format!("{rid}-libz-{key}.lock")))?;
+    lock.lock()?;
+    if stub.is_file() {
+        return Ok(dir);
+    }
+
+    fs::create_dir_all(&dir)?;
+    let pid = std::process::id();
+    let src = dir.join(format!(".libz.{pid}.c"));
+    let tmp = dir.join(format!(".libz.{pid}.so"));
+    fs::write(&src, LINUX_ZLIB_STUB.as_bytes())?;
+    let output = Command::new(zig)
+        .args([
+            "cc",
+            "-target",
+            triple,
+            "-shared",
+            "-nostdlib",
+            "-Wl,-soname,libz.so.1",
+        ])
+        .arg(&src)
+        .arg("-o")
+        .arg(&tmp)
+        .output();
+    let _ = fs::remove_file(&src);
+    let output = output?;
+    if !output.status.success() {
+        let _ = fs::remove_file(&tmp);
+        return Err(io::Error::other(format!(
+            "failed to build libz.so stub for {rid}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    fs::rename(&tmp, &stub)?;
+    Ok(dir)
 }
 
 /// Отбрасывает флаги, которые Microsoft.NETCore.Native.Unix.targets передаёт clang/gcc, но `zig cc` не принимает.
@@ -464,5 +613,24 @@ mod tests {
         assert!(has_property_value(&args, "sfahcross", "false"));
         assert!(has_property(&args, "customaftermicrosoftcommontargets"));
         assert!(!has_property(&args, "missing"));
+    }
+
+    #[test]
+    fn detects_libz_linker_flag() {
+        let with_z: Vec<OsString> = ["app.o", "-lz", "-lm"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        let with_soname: Vec<OsString> = ["app.o", "-l:libz.so.1"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        let without_z: Vec<OsString> = ["app.o", "libz.a", "-lm"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        assert!(needs_libz(&with_z));
+        assert!(needs_libz(&with_soname));
+        assert!(!needs_libz(&without_z));
     }
 }
