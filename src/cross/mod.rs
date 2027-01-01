@@ -57,8 +57,8 @@ pub fn is_shim(name: &Path) -> bool {
 pub fn dispatch(name: &Path, args: &[OsString]) -> Option<ExitCode> {
     let stem = name.file_stem()?.to_str()?;
     let result = match stem {
-        "sfah-link-linux-x64" => link_linux("linux-x64", "x86_64-linux-gnu.2.27", args),
-        "sfah-link-linux-arm64" => link_linux("linux-arm64", "aarch64-linux-gnu.2.27", args),
+        "sfah-link-linux-x64" => link_linux("linux-x64", "x86_64", args),
+        "sfah-link-linux-arm64" => link_linux("linux-arm64", "aarch64", args),
         "sfah-objcopy-linux" => objcopy_linux(args),
         "sfah-ar-linux" => run_zig("ar", "linux", args),
         "sfah-link-win-x64" => windows::link(WinArch::X64, args),
@@ -318,14 +318,22 @@ void zError(void) {}\n\
 void zlibCompileFlags(void) {}\n\
 void zlibVersion(void) {}\n";
 
-/// Компоновка ELF64 для Linux (`linux-x64`, `linux-arm64`) через `zig cc -target <arch>-linux-gnu.2.27`.
-fn link_linux(rid: &str, triple: &str, args: &[OsString]) -> io::Result<ExitCode> {
+/// Базовая версия glibc для переносимости Linux-сборок и ступени автоматического отката
+/// для сторонних статических библиотек (`.a`), собранных под более новую glibc (например `fcntl64` с 2.28).
+const DEFAULT_GLIBC: &str = "2.27";
+const GLIBC_FALLBACKS: &[&str] = &["2.28", "2.31", "2.35", "2.39"];
+const GLIBC_ENV: &str = "SFAH_GLIBC";
+
+/// Компоновка ELF64 для Linux (`linux-x64`, `linux-arm64`) через `zig cc -target <arch>-linux-gnu.<glibc>`.
+fn link_linux(rid: &str, arch: &str, args: &[OsString]) -> io::Result<ExitCode> {
     let zig = find_zig(rid)?;
     // MSBuild проверяет версию lld через `$(CppLinker) -fuse-ld=lld -Wl,--version`, чтобы создать sections.ld.
     if args.iter().any(|a| a == "-Wl,--version") {
         let status = Command::new(&zig).args(["ld.lld", "--version"]).status()?;
         return Ok(exit_code(status));
     }
+    let override_glibc = parse_glibc_override()?;
+    let initial_glibc = override_glibc.as_deref().unwrap_or(DEFAULT_GLIBC);
     let mut filtered = filter_linux_args(args);
     // Без секции __modules в скрипте компоновки lld под --gc-sections теряет __start___modules/__stop___modules.
     let has_gc = filtered.iter().any(|a| a == "-Wl,--gc-sections");
@@ -340,16 +348,87 @@ fn link_linux(rid: &str, triple: &str, args: &[OsString]) -> io::Result<ExitCode
     // В .NET 8 и при UseSystemZlib=true передаётся `-lz`, которого нет во встроенном sysroot zig.
     // Добавляем каталог с динамической заглушкой `libz.so` (SONAME `libz.so.1`) в конец, чтобы пользовательские `-L` имели приоритет.
     if needs_libz(&filtered) {
-        let stub_dir = ensure_linux_libz_stub(&zig, rid, triple)?;
+        let stub_triple = linux_triple(arch, DEFAULT_GLIBC);
+        let stub_dir = ensure_linux_libz_stub(&zig, rid, &stub_triple)?;
         filtered.push(format!("-L{}", stub_dir.display()).into());
     }
-    let status = Command::new(&zig)
+
+    let first = run_zig_cc(&zig, &linux_triple(arch, initial_glibc), &filtered)?;
+    if first.status.success() {
+        forward_output(&first)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // Если пользователь не зафиксировал `SFAH_GLIBC` и компоновка упала на неразрешённом символе
+    // (например `fcntl64` из сторонней `.a`), пробуем более новые версии ABI glibc по возрастанию.
+    if override_glibc.is_none() && has_undefined_symbol_error(&first.stderr) {
+        for &glibc in GLIBC_FALLBACKS {
+            let retry = run_zig_cc(&zig, &linux_triple(arch, glibc), &filtered)?;
+            if retry.status.success() {
+                forward_output(&retry)?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if !has_undefined_symbol_error(&retry.stderr) {
+                break;
+            }
+        }
+    }
+
+    forward_output(&first)?;
+    Ok(exit_code(first.status))
+}
+
+fn linux_triple(arch: &str, glibc: &str) -> String {
+    format!("{arch}-linux-gnu.{glibc}")
+}
+
+fn parse_glibc_override() -> io::Result<Option<String>> {
+    let Some(raw) = env::var_os(GLIBC_ENV).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let text = raw.to_string_lossy().trim().to_owned();
+    if !is_valid_glibc_version(&text) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "invalid {GLIBC_ENV} value '{text}'; expected MAJOR.MINOR such as 2.28 or 2.35"
+            ),
+        ));
+    }
+    Ok(Some(text))
+}
+
+fn is_valid_glibc_version(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('.').collect();
+    (parts.len() == 2 || parts.len() == 3)
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn has_undefined_symbol_error(stderr: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stderr);
+    text.contains("undefined symbol:") || text.contains("undefined reference to")
+}
+
+fn run_zig_cc(zig: &Path, triple: &str, args: &[OsString]) -> io::Result<std::process::Output> {
+    Command::new(zig)
         .arg("cc")
         .arg("-target")
         .arg(triple)
-        .args(&filtered)
-        .status()?;
-    Ok(exit_code(status))
+        .args(args)
+        .output()
+}
+
+fn forward_output(output: &std::process::Output) -> io::Result<()> {
+    use std::io::Write;
+    if !output.stdout.is_empty() {
+        io::stdout().write_all(&output.stdout)?;
+    }
+    if !output.stderr.is_empty() {
+        io::stderr().write_all(&output.stderr)?;
+    }
+    Ok(())
 }
 
 fn needs_libz(args: &[OsString]) -> bool {
@@ -632,5 +711,31 @@ mod tests {
         assert!(needs_libz(&with_z));
         assert!(needs_libz(&with_soname));
         assert!(!needs_libz(&without_z));
+    }
+
+    #[test]
+    fn validates_glibc_version_strings() {
+        assert!(is_valid_glibc_version("2.27"));
+        assert!(is_valid_glibc_version("2.28"));
+        assert!(is_valid_glibc_version("2.39.0"));
+        assert!(!is_valid_glibc_version(""));
+        assert!(!is_valid_glibc_version("2"));
+        assert!(!is_valid_glibc_version("2."));
+        assert!(!is_valid_glibc_version(".28"));
+        assert!(!is_valid_glibc_version("2..28"));
+        assert!(!is_valid_glibc_version("2.28-foo"));
+    }
+
+    #[test]
+    fn detects_undefined_symbol_stderr() {
+        assert!(has_undefined_symbol_error(
+            b"ld.lld: error: undefined symbol: fcntl64\n"
+        ));
+        assert!(has_undefined_symbol_error(
+            b"undefined reference to `fcntl64'\n"
+        ));
+        assert!(!has_undefined_symbol_error(
+            b"error: unable to find library\n"
+        ));
     }
 }

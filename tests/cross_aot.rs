@@ -813,6 +813,194 @@ fn cross_publish_linux_system_zlib_links_and_runs_gzip() {
     assert_elf64(&out_foreign.join("CrossSample"), foreign.1, foreign.0);
 }
 
+/// Сторонние статические библиотеки `.a` (как `Sdcb.SQLite.Static` / `libsqlite3.a`) часто собраны
+/// под glibc 2.28+ и ссылаются на `fcntl64`, которого нет в glibc 2.27.
+/// Проверяем, что `sfah-link-linux-*` автоматически поднимает целевую версию glibc и успешно компонует
+/// и запускает такой проект, а явный `SFAH_GLIBC=2.27` отключает автоматический откат.
+#[test]
+fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
+    let Some(host) = host_rid() else {
+        return;
+    };
+    let Some(zig_path) = find_zig() else {
+        eprintln!("SKIPPED: zig not installed");
+        return;
+    };
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let sfah = sfah_program();
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let zig_str = zig_path.to_str().unwrap();
+
+    // Собираем минимальный .a с прямой ссылкой на символ `fcntl64` (появился в glibc 2.28).
+    let native_dir = tmp.path().join("native");
+    fs::create_dir_all(&native_dir).unwrap();
+    let c_src = native_dir.join("probe.c");
+    fs::write(
+        &c_src,
+        "extern int fcntl64(int fd, int cmd, ...);\nint probe_fd_flags(int fd) { return fcntl64(fd, 1); }\n",
+    )
+    .unwrap();
+
+    let build_archive = |arch: &str, out_a: &Path| {
+        let obj = out_a.with_extension("o");
+        let cc = Command::new(&zig_path)
+            .args([
+                "cc",
+                "-target",
+                &format!("{arch}-linux-gnu.2.28"),
+                "-c",
+                "-fPIC",
+            ])
+            .arg(&c_src)
+            .arg("-o")
+            .arg(&obj)
+            .output()
+            .unwrap();
+        assert!(
+            cc.status.success(),
+            "zig cc for {arch} probe failed:\n{}",
+            format_output(&cc)
+        );
+        let ar = Command::new(&zig_path)
+            .args(["ar", "rcs"])
+            .arg(out_a)
+            .arg(&obj)
+            .output()
+            .unwrap();
+        assert!(
+            ar.status.success(),
+            "zig ar for {arch} probe failed:\n{}",
+            format_output(&ar)
+        );
+    };
+
+    let project = tmp.path().join("glibc228-app");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(
+        project.join("GlibcProbe.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\">\n\
+           <PropertyGroup>\n\
+             <OutputType>Exe</OutputType>\n\
+             <TargetFramework>net10.0</TargetFramework>\n\
+             <PublishAot>true</PublishAot>\n\
+             <InvariantGlobalization>true</InvariantGlobalization>\n\
+           </PropertyGroup>\n\
+           <ItemGroup>\n\
+             <DirectPInvoke Include=\"probe\" />\n\
+             <NativeLibrary Include=\"$(ProbeLibPath)\" Condition=\"'$(ProbeLibPath)' != ''\" />\n\
+           </ItemGroup>\n\
+         </Project>\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("Program.cs"),
+        "using System;\n\
+         using System.Runtime.InteropServices;\n\
+         [DllImport(\"probe\")]\n\
+         static extern int probe_fd_flags(int fd);\n\
+         var flags = probe_fd_flags(1);\n\
+         Console.WriteLine($\"fcntl64={flags}\");\n",
+    )
+    .unwrap();
+
+    if cfg!(target_os = "linux") {
+        let host_arch = if host == "linux-x64" {
+            "x86_64"
+        } else {
+            "aarch64"
+        };
+        let host_a = native_dir.join(format!("libprobe-{host_arch}.a"));
+        build_archive(host_arch, &host_a);
+        let lib_arg = format!("-p:ProbeLibPath={}", host_a.display());
+
+        // Явный SFAH_GLIBC=2.27 не должен откатываться и обязан упасть на fcntl64.
+        let pinned_dir = tmp.path().join("out-pinned-227");
+        let pinned = run_publish_args(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            host,
+            &pinned_dir,
+            &[&lib_arg],
+            &[
+                ("SFAH_CROSS", "force"),
+                ("SFAH_PUBLISH", "off"),
+                ("SFAH_ZIG", zig_str),
+                ("SFAH_GLIBC", "2.27"),
+            ],
+        );
+        assert!(
+            !pinned.status.success(),
+            "expected SFAH_GLIBC=2.27 to reject fcntl64, but publish succeeded"
+        );
+
+        // По умолчанию компоновщик автоматически подбирает glibc 2.28, и бинарник работает.
+        let auto_dir = tmp.path().join("out-auto-host");
+        let auto_pub = run_publish_args(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            host,
+            &auto_dir,
+            &[&lib_arg],
+            &[
+                ("SFAH_CROSS", "force"),
+                ("SFAH_PUBLISH", "off"),
+                ("SFAH_ZIG", zig_str),
+            ],
+        );
+        assert!(
+            auto_pub.status.success(),
+            "auto glibc fallback for {host} failed:\n{}",
+            format_output(&auto_pub)
+        );
+        let run = Command::new(auto_dir.join("GlibcProbe")).output().unwrap();
+        assert!(
+            run.status.success(),
+            "GlibcProbe failed to run:\n{}",
+            format_output(&run)
+        );
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            stdout.trim().starts_with("fcntl64="),
+            "unexpected GlibcProbe output: {stdout:?}"
+        );
+    }
+
+    let (foreign_rid, foreign_arch, foreign_machine) = if host == "linux-arm64" {
+        ("linux-x64", "x86_64", 62u16)
+    } else {
+        ("linux-arm64", "aarch64", 183u16)
+    };
+    let foreign_a = native_dir.join(format!("libprobe-{foreign_arch}.a"));
+    build_archive(foreign_arch, &foreign_a);
+    let lib_arg = format!("-p:ProbeLibPath={}", foreign_a.display());
+    let out_foreign = tmp.path().join(format!("out-auto-{foreign_rid}"));
+    let pub_foreign = run_publish_args(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        foreign_rid,
+        &out_foreign,
+        &[&lib_arg],
+        &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+    );
+    assert!(
+        pub_foreign.status.success(),
+        "auto glibc fallback for {foreign_rid} failed:\n{}",
+        format_output(&pub_foreign)
+    );
+    assert_elf64(
+        &out_foreign.join("GlibcProbe"),
+        foreign_machine,
+        foreign_rid,
+    );
+}
+
 fn wait_for_publish_store(home: &Path) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let roots = home.join("cache/publish/roots");

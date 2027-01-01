@@ -174,7 +174,7 @@ pub fn environment(dotnet: &Path, projects: &str) -> BTreeMap<String, String> {
         })
         .filter(|(name, _)| {
             // Переменные кросс-сборки меняют компоновщик и его результат.
-            if matches!(name.as_str(), "SFAH_CROSS" | "SFAH_ZIG") {
+            if matches!(name.as_str(), "SFAH_CROSS" | "SFAH_ZIG" | "SFAH_GLIBC") {
                 return true;
             }
             let is_passing = PASSING.contains(&name.as_str())
