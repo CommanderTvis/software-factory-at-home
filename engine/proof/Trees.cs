@@ -62,12 +62,18 @@ internal static partial class Trees
             if (unstable is null)
                 return;
             const string Wwwroot = "/wwwroot/";
+            const string Framework = "/_framework/";
+            const string Webcil = "/webcil/";
             foreach (var raw in unstable)
             {
                 var path = raw.Replace('\\', '/');
                 _paths.Add(path);
                 if (path.IndexOf(Wwwroot, StringComparison.Ordinal) is >= 0 and var idx)
                     _webPaths.Add(path[(idx + Wwwroot.Length)..]);
+                else if (path.IndexOf(Framework, StringComparison.Ordinal) is >= 0 and var fx)
+                    _webPaths.Add("_framework/" + path[(fx + Framework.Length)..]);
+                else if (path.IndexOf(Webcil, StringComparison.Ordinal) is >= 0 and var wc)
+                    _webPaths.Add("_framework/" + path[(wc + Webcil.Length)..]);
             }
         }
 
@@ -89,9 +95,13 @@ internal static partial class Trees
             if (_webPaths.Count == 0 || assetFile.Length == 0)
                 return false;
             var normalized = MaskedName(assetFile.Replace('\\', '/')).TrimStart('/');
-            return _webPaths.Contains(normalized)
-                || (normalized.EndsWith(".gz", StringComparison.Ordinal) || normalized.EndsWith(".br", StringComparison.Ordinal))
-                    && _webPaths.Contains(normalized[..^3]);
+            if (_webPaths.Contains(normalized))
+                return true;
+            var basePath = normalized.EndsWith(".gz", StringComparison.Ordinal) || normalized.EndsWith(".br", StringComparison.Ordinal)
+                ? normalized[..^3]
+                : normalized;
+            return _webPaths.Contains(basePath)
+                || basePath.Contains(".*.", StringComparison.Ordinal) && _webPaths.Contains(basePath.Replace(".*.", ".", StringComparison.Ordinal));
         }
     }
 
