@@ -17,8 +17,10 @@ Compiled.IsNode = isNode;
 AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
 {
     if (e.Exception is PlatformNotSupportedException or MissingMemberException || e.Exception is NotSupportedException && e.Exception.Message.Contains("native code", StringComparison.Ordinal))
-        miss($"{e.Exception.GetType().Name} in {new System.Diagnostics.StackTrace(1).GetFrames().Select(frame => frame.ToString()).FirstOrDefault(frame => !frame.StartsWith("System.", StringComparison.Ordinal))?.Split('(', '+')[0] ?? "MSBuild"}");
+        miss($"{e.Exception.GetType().Name} in {new System.Diagnostics.StackTrace(1).GetFrames().Select(frame => frame.ToString()).FirstOrDefault(frame => !frame.StartsWith("System.", StringComparison.Ordinal) && !frame.Contains("OnFirstChanceException", StringComparison.Ordinal))?.Split('(', '+')[0] ?? "MSBuild"}");
 };
+NativeCode.SdkDir = Path.TrimEndingDirectorySeparator(sdk);
+NativeCode.RuntimeDir = Compiled.RuntimeDirectory;
 if (isNode)
 {
     Sfah.Engine.Program.FindItself(sdk);

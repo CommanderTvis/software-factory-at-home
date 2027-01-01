@@ -64,11 +64,12 @@ var replaced = new Dictionary<string, string>(StringComparer.Ordinal)
     ["System.Runtime.InteropServices.RuntimeEnvironment::GetRuntimeDirectory()"] = "RuntimeDirectory",
     ["System.Runtime.CompilerServices.RuntimeFeature::get_IsDynamicCodeSupported()"] = "IsDynamicCodeSupported",
 };
-var acquire = ModuleDefinition.ReadModule(Path.Combine(engine, "sfah-engine.dll")).GetType("Sfah.Engine.NativeCode").Methods.Single(method => method.Name == "Acquire");
+var nativeCode = ModuleDefinition.ReadModule(Path.Combine(engine, "sfah-engine.dll")).GetType("Sfah.Engine.NativeCode").Methods.ToDictionary(method => method.Name);
 var known = new StringBuilder();
 var paths = new StringBuilder();
 var changes = 0;
 var guesses = 0;
+var inlineHooks = 0;
 while (queue.TryDequeue(out var file))
 {
     using var assembly = AssemblyDefinition.ReadAssembly(file, new ReaderParameters { InMemory = true, AssemblyResolver = new Files(name => names.FirstOrDefault(pair => pair.Value == name).Key ?? Resolve(Path.GetDirectoryName(file)!, name) ?? Path.Combine(runtime, name + ".dll")) });
@@ -99,12 +100,45 @@ while (queue.TryDequeue(out var file))
             if (method.DeclaringType.Name == "TaskHostTask" && called.Name == "AcquireAndSetUpHost")
             {
                 // Какому процессу отдать задачу, решает движок. Подпись у его метода та же, только процессы переданы первым параметром.
-                (instruction.OpCode, instruction.Operand) = (Mono.Cecil.Cil.OpCodes.Call, module.ImportReference(acquire));
+                (instruction.OpCode, instruction.Operand) = (Mono.Cecil.Cil.OpCodes.Call, module.ImportReference(nativeCode["Acquire"]));
                 changed = true;
                 changes++;
                 continue;
             }
-            var name = method.DeclaringType.Name == "Handshake" && Key(called) == "System.Environment::GetEnvironmentVariable(System.String)" ? "Greeting" : replaced.GetValueOrDefault(Key(called));
+            var calledKey = Key(called);
+            // Встроенные задачи RoslynCodeTaskFactory в машинном коде нельзя загрузить через Assembly.Load(byte[]): читаем метаданные
+            // через MetadataLoadContext и отправляем выполнение в узел на среде выполнения.
+            var nativeHook = calledKey switch
+            {
+                "Microsoft.Build.Shared.TaskFactoryUtilities::ShouldCompileForOutOfProcess(Microsoft.Build.Framework.IBuildEngine)" => "ShouldCompileForOutOfProcess",
+                "Microsoft.Build.Shared.TaskFactoryUtilities::LoadTaskAssembly(System.String)" => "LoadTaskAssembly",
+                "System.Activator::CreateInstance(System.Type)" when method.DeclaringType.FullName.StartsWith("Microsoft.Build.Tasks.RoslynCodeTaskFactory", StringComparison.Ordinal) => "CreateTaskInstance",
+                "System.Reflection.PropertyInfo::get_PropertyType()" when method.DeclaringType.FullName.StartsWith("Microsoft.Build.Tasks.RoslynCodeTaskFactory", StringComparison.Ordinal) => "TaskPropertyType",
+                "System.Object::GetType()" when method.DeclaringType.Name == "TaskExecutionHost" && method.Name == "CreateTaskHostTaskForOutOfProcFactory" => "TaskTypeOf",
+                _ => called is GenericInstanceMethod { Name: "GetCustomAttribute", DeclaringType.FullName: "System.Reflection.CustomAttributeExtensions" } gim
+                    && method.DeclaringType.FullName.StartsWith("Microsoft.Build.Tasks.RoslynCodeTaskFactory", StringComparison.Ordinal)
+                    && gim.GenericArguments.Count == 1
+                    ? gim.GenericArguments[0].FullName switch
+                    {
+                        "Microsoft.Build.Framework.OutputAttribute" => "GetOutputAttribute",
+                        "Microsoft.Build.Framework.RequiredAttribute" => "GetRequiredAttribute",
+                        _ => null,
+                    }
+                    : instruction.OpCode == Mono.Cecil.Cil.OpCodes.Newobj
+                        && method.DeclaringType.Name == "TaskExecutionHost" && method.Name == "CreateTaskHostTaskForOutOfProcFactory"
+                        && called.DeclaringType.FullName == "Microsoft.Build.Shared.LoadedType" && called.Name == ".ctor" && called.Parameters.Count == 7
+                        ? "LoadOutOfProcType"
+                        : null,
+            };
+            if (nativeHook is not null)
+            {
+                (instruction.OpCode, instruction.Operand) = (Mono.Cecil.Cil.OpCodes.Call, module.ImportReference(nativeCode[nativeHook]));
+                changed = true;
+                changes++;
+                inlineHooks++;
+                continue;
+            }
+            var name = method.DeclaringType.Name == "Handshake" && calledKey == "System.Environment::GetEnvironmentVariable(System.String)" ? "Greeting" : replaced.GetValueOrDefault(calledKey);
             if (name is not null)
             {
                 if (name == "LoadFromContext" && method.DeclaringType.Name == "TypeLoader")
@@ -131,6 +165,8 @@ while (queue.TryDequeue(out var file))
 }
 if (guesses == 0)
     throw new InvalidOperationException("в MSBuild не нашлось места, где он решает, для какой среды собрана задача");
+if (inlineHooks == 0)
+    throw new InvalidOperationException("в MSBuild не нашлись вызовы встроенных задач RoslynCodeTaskFactory");
 File.Copy(hooks, Path.Combine(output, Path.GetFileName(hooks)));
 
 // Задачи, их параметры и функции свойств MSBuild находит отражением, поэтому сборки SDK остаются целиком, а из среды выполнения — типы, доступные проектам.

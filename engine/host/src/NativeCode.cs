@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Build.BackEnd;
 using Microsoft.Build.Framework;
@@ -17,6 +19,11 @@ internal static class NativeCode
 
     /// <summary>Поток ищет узел в машинном коде или закончил искать.</summary>
     public static Action<bool>? Mark { get; set; }
+
+    /// <summary>Папка среды выполнения .NET и папка SDK для чтения метаданных скомпилированных встроенных задач.</summary>
+    public static Func<string>? RuntimeDir { get; set; }
+
+    public static string SdkDir { get; set; } = "";
 
     /// <summary>Чужие сборки, задачи которых ушли в процесс со средой выполнения.</summary>
     private static readonly ConcurrentDictionary<string, bool> s_foreign = new(StringComparer.Ordinal);
@@ -135,4 +142,115 @@ internal static class NativeCode
         return nodes.AcquireAndSetUpHost(key, factory, handler, configuration, parameters, out process, out isNew);
     }
 #endif
+
+    // Встроенные задачи RoslynCodeTaskFactory: в машинном коде их сборку нельзя загрузить в процесс, поэтому она читается
+    // через MetadataLoadContext ради описания параметров, а выполняется в отдельном узле на среде выполнения.
+
+    private static readonly ConditionalWeakTable<Assembly, MetadataLoadContext> s_contexts = new();
+    private static readonly ConcurrentBag<MetadataLoadContext> s_kept = [];
+
+    public static bool ShouldCompileForOutOfProcess(IBuildEngine? buildEngine) => true;
+
+    public static Assembly LoadTaskAssembly(string assemblyPath)
+    {
+        var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void AddDir(string? dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                return;
+            foreach (var dll in Directory.EnumerateFiles(dir, "*.dll"))
+                byName.TryAdd(Path.GetFileName(dll), dll);
+        }
+        AddDir(RuntimeDir?.Invoke());
+        AddDir(SdkDir);
+        var manifest = assemblyPath + ".loadmanifest";
+        if (File.Exists(manifest))
+            foreach (var dir in File.ReadAllLines(manifest))
+                AddDir(dir.Trim());
+        AddDir(Path.GetDirectoryName(assemblyPath));
+        byName[Path.GetFileName(assemblyPath)] = assemblyPath;
+        var context = new MetadataLoadContext(new PathAssemblyResolver(byName.Values));
+        s_kept.Add(context);
+        var assembly = context.LoadFromAssemblyPath(assemblyPath);
+        s_contexts.AddOrUpdate(assembly, context);
+        return assembly;
+    }
+
+    private static bool IsMetadataType(Type? type) => type is not null && s_contexts.TryGetValue(type.Assembly, out _);
+
+    public static object? CreateTaskInstance(Type type) => IsMetadataType(type) ? new MetadataTask(type) : Activator.CreateInstance(type);
+
+    public static Type TaskTypeOf(object task) => task is MetadataTask stub ? stub.MetadataType : task.GetType();
+
+    public static LoadedType LoadOutOfProcType(Type type, AssemblyLoadInfo assemblyLoadInfo, Assembly? loadedAssembly, Type? iTaskItemType, string? runtime, string? architecture, bool loadedViaMetadataLoadContext)
+    {
+        if (s_contexts.TryGetValue(type.Assembly, out var context))
+        {
+            iTaskItemType = context.LoadFromAssemblyName("Microsoft.Build.Framework").GetType("Microsoft.Build.Framework.ITaskItem")!;
+            loadedViaMetadataLoadContext = true;
+        }
+        return new LoadedType(type, assemblyLoadInfo, loadedAssembly!, iTaskItemType!, runtime, architecture, loadedViaMetadataLoadContext);
+    }
+
+    public static OutputAttribute? GetOutputAttribute(MemberInfo member) =>
+        IsMetadataType(member.DeclaringType)
+            ? member.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "Microsoft.Build.Framework.OutputAttribute") ? new OutputAttribute() : null
+            : member.GetCustomAttribute<OutputAttribute>();
+
+    public static RequiredAttribute? GetRequiredAttribute(MemberInfo member) =>
+        IsMetadataType(member.DeclaringType)
+            ? member.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "Microsoft.Build.Framework.RequiredAttribute") ? new RequiredAttribute() : null
+            : member.GetCustomAttribute<RequiredAttribute>();
+
+    public static Type TaskPropertyType(PropertyInfo property)
+    {
+        var type = property.PropertyType;
+        return IsMetadataType(type) ? ResolveRuntimeType(type) : type;
+    }
+
+    private static Type ResolveRuntimeType(Type type)
+    {
+        if (type.IsArray && type.GetElementType() is { } element)
+            return ResolveRuntimeType(element) is var elem && elem == typeof(ITaskItem) ? typeof(ITaskItem[])
+                : elem == typeof(string) ? typeof(string[])
+                : elem == typeof(bool) ? typeof(bool[])
+                : elem == typeof(int) ? typeof(int[])
+                : elem == typeof(long) ? typeof(long[])
+                : elem == typeof(double) ? typeof(double[])
+                : elem == typeof(byte) ? typeof(byte[])
+                : typeof(string[]);
+        return type.FullName switch
+        {
+            "System.String" => typeof(string),
+            "System.Boolean" => typeof(bool),
+            "System.Byte" => typeof(byte),
+            "System.SByte" => typeof(sbyte),
+            "System.Int16" => typeof(short),
+            "System.UInt16" => typeof(ushort),
+            "System.Int32" => typeof(int),
+            "System.UInt32" => typeof(uint),
+            "System.Int64" => typeof(long),
+            "System.UInt64" => typeof(ulong),
+            "System.Single" => typeof(float),
+            "System.Double" => typeof(double),
+            "System.Decimal" => typeof(decimal),
+            "System.Char" => typeof(char),
+            "System.DateTime" => typeof(DateTime),
+            "System.Object" => typeof(object),
+            "Microsoft.Build.Framework.ITaskItem" => typeof(ITaskItem),
+            "Microsoft.Build.Framework.ITaskItem2" => typeof(ITaskItem2),
+            "Microsoft.Build.Framework.IBuildEngine" => typeof(IBuildEngine),
+            "Microsoft.Build.Framework.ITaskHost" => typeof(ITaskHost),
+            _ => typeof(string),
+        };
+    }
+
+    /// <summary>Заглушка задачи для CreateTaskHostTaskForOutOfProcFactory: хранит только её тип из MetadataLoadContext.</summary>
+    private sealed class MetadataTask(Type type) : ITask
+    {
+        public Type MetadataType { get; } = type;
+        public IBuildEngine BuildEngine { get; set; } = null!;
+        public ITaskHost HostObject { get; set; } = null!;
+        public bool Execute() => throw new NotSupportedException("MetadataTask must run out-of-proc");
+    }
 }

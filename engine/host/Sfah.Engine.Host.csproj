@@ -27,5 +27,6 @@
     <Reference Include="$(OpenedDir)/Microsoft.Build.Framework.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.Tasks.Core.dll" Private="false" />
     <Reference Include="$(MSBuildDir)/Microsoft.Build.Utilities.Core.dll" Private="false" />
+    <Reference Include="$(MSBuildDir)/System.Reflection.MetadataLoadContext.dll" Private="false" />
   </ItemGroup>
 </Project>
