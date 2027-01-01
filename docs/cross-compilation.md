@@ -26,15 +26,18 @@ When `~/.sfah/front` is first in `PATH` and a user runs `dotnet publish -r <targ
 
 1. `sfah` prepares linker shims and `sfah-cross.targets` in `~/.sfah/bin/` (`src/cross/mod.rs`) and injects `CustomAfterMicrosoftCommonTargets` into the `dotnet` environment.
 2. `sfah-cross.targets` activates only when `PublishAot` is `true` and `RuntimeIdentifier` differs from the host RID (and for macOS hosts targeting `osx-x64`, leaves Apple's native Xcode CLT toolchain alone).
-3. For Linux targets, `sfah-link-linux-<arch>` invokes `zig cc -target <arch>-linux-gnu.2.27`, filters host-incompatible flags (`--target=*`, `-fuse-ld=*`, `-Wl,-pie`, `-Wl,--icf=*`), supplies a linker script retaining the `__modules` section, and `sfah-objcopy-linux` (`src/cross/elf.rs`) creates the `.dbg` symbol file, strips the binary, and appends `.gnu_debuglink` with its CRC-32.
-4. For Windows targets, `sfah-link-win-<arch>` (`src/cross/windows.rs`) caches generated COFF import libraries (from Zig's mingw-w64 `.def`/`.def.in` files, including on-demand generation for extra Windows DLLs referenced in `link.rsp`) and a minimal MIT-licensed MSVC-ABI CRT static library (`sfah_crt.lib`), strips MSVC-only `/SOURCELINK:` flags from `@link.rsp`, and links with `zig lld-link` to emit a PE32+ executable or DLL plus `.pdb`.
-5. `publish/` includes `zig` and `SFAH_CROSS` / `SFAH_ZIG` in its environment fingerprint so cross-compiled outputs cache and replay safely.
+3. For Linux targets, `sfah-link-linux-<arch>` invokes `zig cc -target <arch>-linux-gnu.2.27` by default, filters host-incompatible flags (`--target=*`, `-fuse-ld=*`, `-Wl,-pie`, `-Wl,--icf=*`), supplies a linker script retaining the `__modules` section, generates a cached dynamic `libz.so` (`SONAME=libz.so.1`) ABI stub when `-lz` is requested (.NET 8 or `UseSystemZlib=true`), and automatically retries against newer glibc baselines (`2.28`, `2.31`, `2.35`, `2.39`) if a prebuilt static `.a` library requires a newer glibc symbol (such as `fcntl64`). `sfah-objcopy-linux` (`src/cross/elf.rs`) creates the `.dbg` symbol file, strips the binary, and appends `.gnu_debuglink` with its CRC-32.
+4. For Windows targets, `sfah-link-win-<arch>` (`src/cross/windows.rs`) caches generated COFF import libraries (from Zig's mingw-w64 `.def`/`.def.in` files, including on-demand generation for extra Windows DLLs referenced in `link.rsp`) and a minimal MIT-licensed MSVC-ABI CRT static library (`sfah_crt.lib`, including `__GSHandlerCheck_SEH` for MSVC static libraries built with `/GS` and SEH), strips MSVC-only `/SOURCELINK:` flags from `@link.rsp`, and links with `zig lld-link` to emit a PE32+ executable or DLL plus `.pdb`.
+5. `publish/` includes `zig` and `SFAH_CROSS` / `SFAH_ZIG` / `SFAH_GLIBC` in its environment fingerprint so cross-compiled outputs cache and replay safely.
+
+Cross-linking `osx-arm64` and `osx-x64` from Linux is not supported without Apple's macOS SDK: ILC emits Mach-O objects on Linux, but linking requires Apple frameworks (`CoreFoundation`, `CryptoKit`, `Foundation`, `Network`, `Security`, `GSS`), `libobjc`, `libswiftCore`, `libswiftFoundation`, and `libicucore`, which are not bundled with `zig` (only `libSystem.tbd` is included) and cannot be downloaded without accepting Apple's SDK licence.
 
 Controls:
 
 - `SFAH_CROSS=off` or `-p:SfahCross=false`: disable cross-linking shims and use stock MSBuild behavior.
 - `SFAH_CROSS=force` or `-p:SfahCross=force`: force the `zig` cross-linker even when targeting the host RID.
 - `SFAH_ZIG=/path/to/zig`: override `zig` discovery (default checks `SFAH_ZIG`, `PATH`, then `mise` installations).
+- `SFAH_GLIBC=2.31`: pin the Linux target glibc version and disable automatic fallback from `2.27`.
 
 ## How Software Factory at Home ships cross-compiled binaries
 
@@ -44,5 +47,5 @@ Controls:
 
 ## Verification
 
-- Local integration tests (`tests/cross_aot.rs`) verify `front/dotnet publish` of `tests/cross-sample` (CLI arguments, ICU formatting, gzip/brotli, exceptions, TLS threads, SHA-256, loopback sockets, source-generated JSON), compare forced cross-linked host output byte-for-byte with a stock build, validate foreign ELF64/PE32+/Mach-O headers, and verify `publish/` cache reuse.
+- Local integration tests (`tests/cross_aot.rs`) verify `front/dotnet publish` of `tests/cross-sample` (CLI arguments, ICU formatting, gzip/brotli, exceptions, TLS threads, SHA-256, loopback sockets, source-generated JSON), compare forced cross-linked host output byte-for-byte with a stock build, validate foreign ELF64/PE32+/Mach-O headers, verify `publish/` cache reuse, and cover `UseSystemZlib=true` (`-lz`), static Linux archives requiring glibc 2.28+ (`fcntl64`), and static Windows libraries referencing `__GSHandlerCheck_SEH`.
 - CI proof (`.github/workflows/cross-aot.yml`) builds both `tests/cross-sample` (for `net10.0` and `net11.0`) and our own `sfah-worker-native` and `engine/<SDK>/MSBuild` on `macos-15` (`osx-arm64`) for all six targets, then runs and compares them against native builds on real `macos-15` (arm64 and x64 via Rosetta 2), `ubuntu-22.04`, `ubuntu-22.04-arm`, `windows-2025`, and `windows-11-arm` machines.
