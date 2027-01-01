@@ -159,6 +159,21 @@ internal sealed class Neighbour
         var edited = facts.CompareFiles(withOutputs: false);
         var changed = edited.Select(difference => difference.Path).ToHashSet(StringComparer.Ordinal);
         var origins = _record.Copies.ToLookup(pair => pair.To, pair => pair.From, StringComparer.Ordinal);
+        var copiesFrom = _record.Copies.ToLookup(pair => pair.From, pair => pair.To, StringComparer.Ordinal);
+        // Копия файла из пакета или SDK, переданная дальше по цепочке проектов, остаётся тем же внешним файлом и не содержит путей worktree.
+        var foreignCopies = new HashSet<string>(StringComparer.Ordinal);
+        var foreignQueue = new Queue<string>();
+        foreach (var (from, to) in _record.Copies)
+            if (!from.StartsWith(_prefix, StringComparison.Ordinal) && to.StartsWith(_prefix, StringComparison.Ordinal) && foreignCopies.Add(to))
+                foreignQueue.Enqueue(to);
+        while (foreignQueue.TryDequeue(out var current))
+        {
+            var currentHash = _record.Facts.HashOf(current);
+            foreach (var next in copiesFrom[current])
+                if (next.StartsWith(_prefix, StringComparison.Ordinal) && _record.Facts.HashOf(next) == currentHash && foreignCopies.Add(next))
+                    foreignQueue.Enqueue(next);
+        }
+        var keptModes = _record.Kept.ToDictionary(file => file.Path, file => file.Mode, StringComparer.Ordinal);
         string[] copied = [.. outputs.Where(path => !compiled.Contains(path))];
         // Файлы, которых никто не открывал: о них известно лишь, что они лежали в папке. Например, nuget.dgspec.json.
         string[] seen = [.. GeneratedFiles.Among([.. _record.Facts.OnlyListed.Where(path => path.StartsWith(_prefix, StringComparison.Ordinal) && GeneratedFiles.IsInOutputs(path, _move.From)
@@ -190,6 +205,23 @@ internal sealed class Neighbour
         // Чьи хеши записаны в результатах и какие файлы здесь другие: пересечься они не должны.
         var mentioned = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
         var replaced = new ConcurrentBag<string>(compiled.Concat(moves).Select(path => _record.Facts.HashOf(path)).OfType<string>());
+        var scans = new ConcurrentDictionary<string, Lazy<(byte[]? Moved, string? NewHash)>>(StringComparer.Ordinal);
+        static bool IsSpecialPath(string path) =>
+            PackageAssets.Is(path)
+            || path.EndsWith(".cache", StringComparison.Ordinal)
+            || path.EndsWith(".cache.json", StringComparison.Ordinal)
+            || Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".vb" or ".fs";
+        (byte[]? Moved, string? NewHash) ScanStandard(string fromPath, string recordPath)
+        {
+            var bytes = File.ReadAllBytes(fromPath);
+            Demand(!_move.IsInBinary(bytes), $"{recordPath}: the path of the worktree is inside a binary file");
+            var fragment = CodeFragment.Is(bytes);
+            var replacedBytes = fragment ? _move.ReplaceInFragment(bytes) : Moved(recordPath, bytes);
+            Demand(!fragment || replacedBytes is not null, $"{recordPath}: its strings are written in an unknown way");
+            Relocation.FindContentHashes(bytes, known => mentioned.TryAdd(known, recordPath));
+            var changedBytes = replacedBytes is not null && !replacedBytes.AsSpan().SequenceEqual(bytes);
+            return changedBytes ? (replacedBytes, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(replacedBytes!))) : (null, null);
+        }
         Parallel.ForEach(Partitioner.Create(copied, EnumerablePartitionerOptions.NoBuffering), path =>
         {
             var target = _move.Path(path);
@@ -197,32 +229,50 @@ internal sealed class Neighbour
             var hash = _record.Facts.HashOf(path)!;
             var from = Theirs(path);
             Demand(from is not null, $"{path} is not what the build there left");
-            var isForeign = origins[path].Any(from => !from.StartsWith(_prefix, StringComparison.Ordinal));
-            // Один и тот же файл лежит во многих папках.
-            var content = isForeign || clean.ContainsKey(hash) ? null : File.ReadAllBytes(from!);
-            var isBinary = content is not null && _move.IsInBinary(content);
-            var memory = isBinary && PackageAssets.Is(path) ? PackageAssets.Move(content!, _move) : null;
-            if (isBinary && memory is null)
+            var isForeign = origins[path].Any(origin => !origin.StartsWith(_prefix, StringComparison.Ordinal));
+            var isForeignContent = isForeign || foreignCopies.Contains(path);
+            byte[]? moved = null;
+            bool isNew;
+            string? newHash = null;
+            if (isForeignContent)
             {
-                // Память самих задач о прошлой сборке. Без неё они проверят всё заново.
-                Demand(path.EndsWith(".cache", StringComparison.Ordinal), $"{path}: the path of the worktree is inside a binary file");
-                dropped.Add(target);
-                if (IsHere)
-                    Write(() => File.Delete(target));
-                return;
+                isNew = false;
             }
-            var isFragment = content is not null && CodeFragment.Is(content);
-            // Складывают строки только исходники.
-            Demand(content is null || isFragment || Path.GetExtension(path).ToLowerInvariant() is not (".cs" or ".vb" or ".fs") || !_move.IsCut(content), $"{path}: the path of the worktree is cut into pieces");
-            var moved = memory is not null ? memory : content is null ? null : isFragment ? _move.ReplaceInFragment(content) : Moved(path, content);
-            Demand(!isFragment || moved is not null, $"{path}: its strings are written in an unknown way");
-            // Память задач о прошлой сборке чужому хешу не поверит и посчитает заново.
-            if (content is not null && !path.EndsWith(".cache", StringComparison.Ordinal) && !path.EndsWith(".cache.json", StringComparison.Ordinal))
-                Relocation.FindContentHashes(content, known => mentioned.TryAdd(known, path));
+            else if (!IsSpecialPath(path))
+            {
+                var scanned = scans.GetOrAdd(hash, _ => new Lazy<(byte[]?, string?)>(() => ScanStandard(from!, path), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+                moved = scanned.Moved;
+                newHash = scanned.NewHash;
+                isNew = moved is not null;
+            }
+            else
+            {
+                // Один и тот же файл лежит во многих папках.
+                var content = clean.ContainsKey(hash) ? null : File.ReadAllBytes(from!);
+                var isBinary = content is not null && _move.IsInBinary(content);
+                var memory = isBinary && PackageAssets.Is(path) ? PackageAssets.Move(content!, _move) : null;
+                if (isBinary && memory is null)
+                {
+                    // Память самих задач о прошлой сборке. Без неё они проверят всё заново.
+                    Demand(path.EndsWith(".cache", StringComparison.Ordinal), $"{path}: the path of the worktree is inside a binary file");
+                    dropped.Add(target);
+                    if (IsHere)
+                        Write(() => File.Delete(target));
+                    return;
+                }
+                var isFragment = content is not null && CodeFragment.Is(content);
+                // Складывают строки только исходники.
+                Demand(content is null || isFragment || Path.GetExtension(path).ToLowerInvariant() is not (".cs" or ".vb" or ".fs") || !_move.IsCut(content), $"{path}: the path of the worktree is cut into pieces");
+                moved = memory is not null ? memory : content is null ? null : isFragment ? _move.ReplaceInFragment(content) : Moved(path, content);
+                Demand(!isFragment || moved is not null, $"{path}: its strings are written in an unknown way");
+                // Память задач о прошлой сборке чужому хешу не поверит и посчитает заново.
+                if (content is not null && !path.EndsWith(".cache", StringComparison.Ordinal) && !path.EndsWith(".cache.json", StringComparison.Ordinal))
+                    Relocation.FindContentHashes(content, known => mentioned.TryAdd(known, path));
+                isNew = moved is not null && !moved.AsSpan().SequenceEqual(content);
+                if (content is not null && !isNew)
+                    clean.TryAdd(hash, 0);
+            }
             var steps = new List<Action>();
-            var isNew = moved is not null && !moved.AsSpan().SequenceEqual(content);
-            if (content is not null && !isNew)
-                clean.TryAdd(hash, 0);
             if (isNew)
                 replaced.Add(hash);
             if (IsHere && !isNew)
@@ -233,9 +283,9 @@ internal sealed class Neighbour
                 {
                     File.WriteAllBytes(target, moved!);
                     if (!OperatingSystem.IsWindows() && !IsHere)
-                        File.SetUnixFileMode(target, from == path ? File.GetUnixFileMode(path) : ModeOf(path));
+                        File.SetUnixFileMode(target, from == path ? File.GetUnixFileMode(path) : ModeOf(path, keptModes));
                 });
-                hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(moved!));
+                hash = newHash ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(moved!));
             }
             else
             {
@@ -243,12 +293,12 @@ internal sealed class Neighbour
                 {
                     File.Copy(from!, target);
                     if (from != path && !OperatingSystem.IsWindows())
-                        File.SetUnixFileMode(target, ModeOf(path));
+                        File.SetUnixFileMode(target, ModeOf(path, keptModes));
                 });
             }
             if (!isForeign)
             {
-                var source = origins[path].Select(_move.Path).FirstOrDefault(from => facts.UseOf(from) is var use && (use & FileUse.Output) == 0 && !changed.Contains(from) && File.Exists(from));
+                var source = origins[path].Select(_move.Path).FirstOrDefault(origin => facts.UseOf(origin) is var use && (use & FileUse.Output) == 0 && !changed.Contains(origin) && File.Exists(origin));
                 steps.Add(() => File.SetLastWriteTimeUtc(target, source is not null ? File.GetLastWriteTimeUtc(source) : first.AddTicks(10L * Array.BinarySearch(times, state.Written))));
             }
             steps.Add(() => facts.Update(target, hash));
@@ -333,7 +383,7 @@ internal sealed class Neighbour
     }
 
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    private UnixFileMode ModeOf(string path) => _record.Kept.FirstOrDefault(file => file.Path == path) is { } file ? (UnixFileMode)file.Mode : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+    private static UnixFileMode ModeOf(string path, Dictionary<string, int> keptModes) => keptModes.TryGetValue(path, out var mode) ? (UnixFileMode)mode : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
     /// <summary>Память ResolveAssemblyReference о прочитанных ссылках: на результат она не влияет.</summary>
     private static bool IsReferenceMemory(string path) => path.EndsWith(".AssemblyReference.cache", StringComparison.Ordinal);

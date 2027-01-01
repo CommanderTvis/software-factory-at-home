@@ -7,9 +7,14 @@ namespace Sfah.Worker.Engine;
 /// <summary>Замена корня одного worktree на корень другого (и коммита на коммит) в путях, строках и текстовых файлах.</summary>
 internal sealed partial class Relocation
 {
+    private static readonly System.Buffers.SearchValues<byte> s_hexLower = System.Buffers.SearchValues.Create("0123456789abcdef"u8);
+    private static readonly System.Buffers.SearchValues<byte> s_hexAny = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF"u8);
+
     private (byte[] From, byte[] To, bool IsPath)[] _pairs = [];
     private byte[][] _wide = [];
+    private byte[][] _wideTo = [];
     private string[] _texts = [];
+    private readonly string _fromPrefix, _toPrefix;
 
     public string From { get; }
     public string To { get; }
@@ -17,6 +22,8 @@ internal sealed partial class Relocation
     public Relocation(string from, string to, string fromCommit, string toCommit)
     {
         (From, To) = (from, to);
+        _fromPrefix = from + System.IO.Path.DirectorySeparatorChar;
+        _toPrefix = to + System.IO.Path.DirectorySeparatorChar;
         Add(from, to, isPath: true);
         // В JSON часть символов пути записана иначе.
         static string Escape(string path) => JsonEncodedText.Encode(path).ToString();
@@ -35,14 +42,15 @@ internal sealed partial class Relocation
     /// </summary>
     public bool IsNamed(byte[] content)
     {
+        var span = content.AsSpan();
         foreach (var (from, to, _) in _pairs)
-            if (content.AsSpan().IndexOf(from) >= 0 || content.AsSpan().IndexOf(to) >= 0)
+            if (span.IndexOf(from) >= 0 || span.IndexOf(to) >= 0)
                 return true;
-        if (IsWide(content) || content.AsSpan().IndexOf((byte)0) >= 0)
-            foreach (var (_, to, _) in _pairs)
-                if (content.AsSpan().IndexOf(Encoding.Unicode.GetBytes(Encoding.UTF8.GetString(to))) >= 0)
+        if (IsWide(span) || span.IndexOf((byte)0) >= 0)
+            foreach (var wideTo in _wideTo)
+                if (span.IndexOf(wideTo) >= 0)
                     return true;
-        return IsInBinary(content);
+        return IsInBinary(span);
     }
 
     private const int HashLength = 64;
@@ -66,7 +74,7 @@ internal sealed partial class Relocation
         for (var at = 0; _hashes.Count > 0 && at + HashLength <= content.Length;)
         {
             // Если последний знак окна не цифра, раньше следующего за ним хеш начаться не может.
-            var bad = content.Slice(at, HashLength).LastIndexOfAnyExcept("0123456789abcdef"u8);
+            var bad = content.Slice(at, HashLength).LastIndexOfAnyExcept(s_hexLower);
             if (bad >= 0)
             {
                 at += bad + 1;
@@ -92,6 +100,7 @@ internal sealed partial class Relocation
             return;
         _pairs = [.. _pairs, (Encoding.UTF8.GetBytes(from), Encoding.UTF8.GetBytes(to), isPath)];
         _wide = [.. _wide, Encoding.Unicode.GetBytes(from)];
+        _wideTo = [.. _wideTo, Encoding.Unicode.GetBytes(to)];
         _texts = [.. _texts, from];
     }
 
@@ -112,7 +121,7 @@ internal sealed partial class Relocation
     {
         if (path == From)
             return To;
-        if (!path.StartsWith(From + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!path.StartsWith(_fromPrefix, StringComparison.Ordinal))
             return path;
         var inside = path[From.Length..];
         foreach (var (from, to) in _folders)
@@ -123,7 +132,7 @@ internal sealed partial class Relocation
     /// <summary>Обратно: где этот файл лежит у соседа.</summary>
     public string Original(string path)
     {
-        if (!path.StartsWith(To + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!path.StartsWith(_toPrefix, StringComparison.Ordinal))
             return path;
         var inside = path[To.Length..];
         foreach (var (from, to) in _folders)
@@ -145,7 +154,7 @@ internal sealed partial class Relocation
         }
         for (var at = 0; at + HashLength <= content.Length;)
         {
-            var bad = content.Slice(at, HashLength).LastIndexOfAnyExcept("0123456789abcdefABCDEF"u8);
+            var bad = content.Slice(at, HashLength).LastIndexOfAnyExcept(s_hexAny);
             if (bad >= 0)
             {
                 at += bad + 1;
