@@ -59,6 +59,9 @@ struct State {
     /// Файлы, которые сборки положили среди исходников: имя, табуляция, содержимое.
     #[serde(default)]
     products: BTreeSet<String>,
+    /// Состояние последнего успешного восстановления по ключу команды: при правке одного кода `dotnet publish` не гоняет restore зря.
+    #[serde(default)]
+    restored: BTreeMap<String, RestoredState>,
 }
 
 /// Последняя удачная сборка. MSBuild верит временам файлов, поэтому всё, что изменилось после неё с прежним временем, он бы пропустил.
@@ -67,6 +70,17 @@ struct Observed {
     ended: i64,
     /// Команда, окружение и всё внешнее: с другими старым obj верить нельзя.
     state: String,
+}
+
+/// Состояние, в котором `obj/project.assets.json` и соседние файлы восстановления заведомо соответствуют этой команде.
+#[derive(Serialize, Deserialize, Clone)]
+struct RestoredState {
+    tree: String,
+    ignored: BTreeMap<String, String>,
+    state: String,
+    built: u64,
+    files: BTreeMap<String, String>,
+    needs: Needs,
 }
 
 /// Для замеров: файл из `SFAH_PUBLISH_TIMES` получает по строке на команду — имя, начало и конец в миллисекундах от 1970 года, кто её
@@ -338,6 +352,8 @@ struct Captured {
     keys: Vec<Vec<u8>>,
     front: front::Inputs,
     compiles: BTreeMap<PathBuf, Vec<String>>,
+    /// Файлы восстановления в obj/ после публикации (для пропуска повторного restore при правке одного кода).
+    restored_files: BTreeMap<String, String>,
     /// Всё, что изменится позже этого времени, для следующей сборки новое.
     ended: i64,
     took: f64,
@@ -755,11 +771,15 @@ impl Session {
 
     /// Ответ сети мог смениться: вышла новая версия под плавающий номер или у пакета нашли уязвимость. Сутки такой ответ считается прежним.
     fn asks_the_network(&self, record: &Record) -> Option<String> {
+        self.asks_the_network_at(record.built)
+    }
+
+    fn asks_the_network_at(&self, built: u64) -> Option<String> {
         const DAY: u64 = 24 * 3600;
         let age = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |time| time.as_secs())
-            .saturating_sub(record.built);
+            .saturating_sub(built);
         if age < DAY || planted("yesterday") {
             return None;
         }
@@ -978,8 +998,15 @@ impl Session {
             .join(format!("{}.log", std::process::id()));
         let logger = logger();
         let mut words = args.to_vec();
-        if let Err(error) = self.refresh() {
-            eprintln!("{PREFIX} {error}");
+        let cached_outside = match self.refresh() {
+            Ok(outside) => outside,
+            Err(error) => {
+                eprintln!("{PREFIX} {error}");
+                None
+            }
+        };
+        if self.can_skip_restore(cached_outside.as_ref()) {
+            words.push("--no-restore".into());
         }
         if let Some(logger) = &logger {
             let _ = fs::create_dir_all(log.parent().unwrap());
@@ -1056,8 +1083,70 @@ impl Session {
         code(status)
     }
 
+    /// Можно ли добавить `--no-restore` к `dotnet publish`: изменился только код, все файлы проектов, среда и `obj/` прежние.
+    fn can_skip_restore(&mut self, cached_outside: Option<&(Needs, String)>) -> bool {
+        if self.order.verb != Verb::Publish || self.order.no_restore || planted("restore") {
+            return false;
+        }
+        if self
+            .order
+            .properties
+            .iter()
+            .any(|(name, _)| name.to_ascii_lowercase().starts_with("restore"))
+        {
+            return false;
+        }
+        let Some(saved) = self.state.restored.get(&self.key).cloned() else {
+            return false;
+        };
+        if saved.files.is_empty() || saved.needs.is_opaque {
+            return false;
+        }
+        if self.asks_the_network_at(saved.built).is_some() {
+            return false;
+        }
+        let restore_tree = text_hash(self.before.tree.listing_for_restore().as_bytes());
+        if restore_tree != saved.tree {
+            return false;
+        }
+        let restore_ignored: BTreeMap<String, String> = self
+            .before
+            .tree
+            .ignored
+            .iter()
+            .filter(|(name, _)| is_for_restore(name))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if restore_ignored != saved.ignored {
+            return false;
+        }
+        let paths: Vec<PathBuf> = saved
+            .files
+            .keys()
+            .map(|name| self.root.join(name))
+            .collect();
+        let Ok(found) = self.hashes.of(&paths) else {
+            return false;
+        };
+        let files_match = found
+            .iter()
+            .zip(saved.files.values())
+            .all(|(found, expected)| found.is_some_and(|f| hex(&f.hash) == *expected));
+        if !files_match {
+            return false;
+        }
+        let outside = match cached_outside {
+            Some((needs, state)) if *needs == saved.needs => state.clone(),
+            _ => match outside::listing(&self.root, &self.real, &saved.needs, &mut self.hashes) {
+                Ok(state) => state,
+                Err(_) => return false,
+            },
+        };
+        self.observed_hash(&outside) == saved.state
+    }
+
     /// Обновляет время файлам, правку которых MSBuild по времени не заметил бы: иначе в хранилище попал бы устаревший результат.
-    fn refresh(&mut self) -> io::Result<()> {
+    fn refresh(&mut self) -> io::Result<Option<(Needs, String)>> {
         if self.order.verb == Verb::Restore
             || !self
                 .before
@@ -1066,14 +1155,15 @@ impl Session {
                 .iter()
                 .any(|project| has_results(&project.join("obj")))
         {
-            return Ok(());
+            return Ok(None);
         }
-        let observed = match self.state.observed.clone() {
+        let (observed, cached_outside) = match self.state.observed.clone() {
             Some(observed) => {
-                let state = self.observed_state(None)?;
-                (observed.state == state).then_some(observed)
+                let (needs, outside, state) = self.observed_state(None)?;
+                let matched = (observed.state == state).then_some(observed);
+                (matched, Some((needs, outside)))
             }
-            None => None,
+            None => (None, None),
         };
         let mut count = 0;
         // Сначала то, чего git не хранит: плод прошлой сборки не должен стать новее своих исходников.
@@ -1103,7 +1193,7 @@ impl Session {
                 "{PREFIX} it is not known what the present obj folders were built from, so everything is compiled once"
             );
         }
-        Ok(())
+        Ok(cached_outside)
     }
 
     fn observed_hash(&self, outside: &str) -> String {
@@ -1111,7 +1201,7 @@ impl Session {
     }
 
     /// Команда без штампов, окружение и внешнее. Внешнее берётся с нуждами последней записи: до сборки свои ещё неизвестны.
-    fn observed_state(&mut self, needs: Option<&Needs>) -> io::Result<String> {
+    fn observed_state(&mut self, needs: Option<&Needs>) -> io::Result<(Needs, String, String)> {
         let last = needs
             .cloned()
             .or_else(|| {
@@ -1123,7 +1213,8 @@ impl Session {
             })
             .unwrap_or_default();
         let outside = outside::listing(&self.root, &self.real, &last, &mut self.hashes)?;
-        Ok(self.observed_hash(&outside))
+        let hash = self.observed_hash(&outside);
+        Ok((last, outside, hash))
     }
 
     /// Часть работы до ответа: проверить, что запоминать можно, и снять всё, что может смениться.
@@ -1195,6 +1286,18 @@ impl Session {
             .folder
             .join("tmp")
             .join(format!("{}-captured", std::process::id()));
+        let restored_files = if !is_restore && !self.order.no_restore && !needs.is_opaque {
+            let names = restored(&self.root, &involved)?;
+            let paths: Vec<PathBuf> = names.iter().map(|name| self.root.join(name)).collect();
+            let found = self.hashes.of(&paths)?;
+            names
+                .into_iter()
+                .zip(found)
+                .filter_map(|(name, found)| found.map(|f| (name, hex(&f.hash))))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         let mut captured = Captured {
             facts,
             ignored,
@@ -1208,6 +1311,7 @@ impl Session {
             keys: Vec::new(),
             front: front::Inputs::default(),
             compiles: BTreeMap::new(),
+            restored_files,
             ended,
             took,
         };
@@ -1476,8 +1580,29 @@ impl Session {
             );
             self.state.observed = Some(Observed {
                 ended: captured.ended,
-                state,
+                state: state.clone(),
             });
+            if !captured.restored_files.is_empty() && !record.needs.is_opaque {
+                let restore_ignored: BTreeMap<String, String> = self
+                    .before
+                    .tree
+                    .ignored
+                    .iter()
+                    .filter(|(name, _)| is_for_restore(name))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                self.state.restored.insert(
+                    self.key.clone(),
+                    RestoredState {
+                        tree: text_hash(self.before.tree.listing_for_restore().as_bytes()),
+                        ignored: restore_ignored,
+                        state,
+                        built: record.built,
+                        files: std::mem::take(&mut captured.restored_files),
+                        needs: record.needs.clone(),
+                    },
+                );
+            }
             write_whole(
                 &self.compiles_file(),
                 &serde_json::to_vec(&captured.compiles)?,
