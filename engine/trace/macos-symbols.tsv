@@ -1,0 +1,700 @@
+# Решения по внешним символам пакетов среды выполнения .NET 10 и 11 для macOS (arm64 и x64).
+# Формат: symbol<TAB>intercept|ignore<TAB>reason
+# Проверяется командой `mise run trace:check` (engine/trace/check.cs).
+CCCryptorCreateWithMode	ignore	Apple CommonCrypto in-memory crypto API
+CCCryptorRelease	ignore	Apple CommonCrypto in-memory crypto API
+CCCryptorReset	ignore	Apple CommonCrypto in-memory crypto API
+CCCryptorUpdate	ignore	Apple CommonCrypto in-memory crypto API
+CCHmac	ignore	Apple CommonCrypto in-memory crypto API
+CCHmacFinal	ignore	Apple CommonCrypto in-memory crypto API
+CCHmacInit	ignore	Apple CommonCrypto in-memory crypto API
+CCHmacUpdate	ignore	Apple CommonCrypto in-memory crypto API
+CCKeyDerivationPBKDF	ignore	Apple CommonCrypto in-memory crypto API
+CCRandomGenerateBytes	ignore	Apple CommonCrypto in-memory crypto API
+CC_MD5	ignore	Apple CommonCrypto in-memory crypto API
+CC_MD5_Final	ignore	Apple CommonCrypto in-memory crypto API
+CC_MD5_Init	ignore	Apple CommonCrypto in-memory crypto API
+CC_MD5_Update	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA1	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA1_Final	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA1_Init	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA1_Update	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA256	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA256_Final	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA256_Init	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA256_Update	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA384	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA384_Final	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA384_Init	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA384_Update	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA512	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA512_Final	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA512_Init	ignore	Apple CommonCrypto in-memory crypto API
+CC_SHA512_Update	ignore	Apple CommonCrypto in-memory crypto API
+CFArrayAppendValue	ignore	CoreFoundation data/string/dictionary/notification API
+CFArrayCreate	ignore	CoreFoundation data/string/dictionary/notification API
+CFArrayCreateMutable	ignore	CoreFoundation data/string/dictionary/notification API
+CFArrayGetCount	ignore	CoreFoundation data/string/dictionary/notification API
+CFArrayGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFArrayGetValueAtIndex	ignore	CoreFoundation data/string/dictionary/notification API
+CFDataCreate	ignore	CoreFoundation data/string/dictionary/notification API
+CFDataCreateWithBytesNoCopy	ignore	CoreFoundation data/string/dictionary/notification API
+CFDataGetLength	ignore	CoreFoundation data/string/dictionary/notification API
+CFDataGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryAddValue	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryApplyFunction	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryCreateMutable	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryGetCount	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionaryGetValue	ignore	CoreFoundation data/string/dictionary/notification API
+CFDictionarySetValue	ignore	CoreFoundation data/string/dictionary/notification API
+CFEqual	ignore	CoreFoundation data/string/dictionary/notification API
+CFErrorCopyDescription	ignore	CoreFoundation data/string/dictionary/notification API
+CFErrorGetCode	ignore	CoreFoundation data/string/dictionary/notification API
+CFGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFNumberCreate	ignore	CoreFoundation data/string/dictionary/notification API
+CFNumberGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFNumberGetValue	ignore	CoreFoundation data/string/dictionary/notification API
+CFRelease	ignore	CoreFoundation data/string/dictionary/notification API
+CFRetain	ignore	CoreFoundation data/string/dictionary/notification API
+CFStringCreateExternalRepresentation	ignore	CoreFoundation data/string/dictionary/notification API
+CFStringCreateWithBytes	ignore	CoreFoundation data/string/dictionary/notification API
+CFStringCreateWithCString	ignore	CoreFoundation data/string/dictionary/notification API
+CFStringGetCStringPtr	ignore	CoreFoundation data/string/dictionary/notification API
+CFStringGetTypeID	ignore	CoreFoundation data/string/dictionary/notification API
+CFUserNotificationDisplayAlert	ignore	CoreFoundation data/string/dictionary/notification API
+NSTemporaryDirectory	ignore	process path/temp-dir/environment metadata query
+SSLClose	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLCopyALPNProtocols	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLCopyDistinguishedNames	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLCopyPeerTrust	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLCreateContext	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLGetNegotiatedCipher	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLGetNegotiatedProtocolVersion	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLGetPeerDomainNameLength	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLGetSessionState	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLHandshake	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLRead	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetALPNProtocols	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetCertificate	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetCertificateAuthorities	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetClientSideAuthenticate	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetConnection	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetEnabledCiphers	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetError	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetIOFuncs	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetPeerDomainName	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetProtocolVersionMax	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetProtocolVersionMin	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLSetSessionOption	ignore	Apple Security.framework TLS/crypto/keychain API
+SSLWrite	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateAddToKeychain	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateCopyData	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateCopyKey	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateCopySubjectSummary	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateCreateWithData	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCertificateGetTypeID	ignore	Apple Security.framework TLS/crypto/keychain API
+SecCopyErrorMessageString	ignore	Apple Security.framework TLS/crypto/keychain API
+SecIdentityCopyCertificate	ignore	Apple Security.framework TLS/crypto/keychain API
+SecIdentityCopyPrivateKey	ignore	Apple Security.framework TLS/crypto/keychain API
+SecIdentityGetTypeID	ignore	Apple Security.framework TLS/crypto/keychain API
+SecItemCopyMatching	ignore	Apple Security.framework TLS/crypto/keychain API
+SecItemDelete	ignore	Apple Security.framework TLS/crypto/keychain API
+SecItemExport	ignore	Apple Security.framework TLS/crypto/keychain API
+SecItemImport	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCopyAttributes	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCopyExternalRepresentation	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCopyKeyExchangeResult	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCopyPublicKey	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCreateDecryptedData	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCreateEncryptedData	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCreateRandomKey	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCreateSignature	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyCreateWithData	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyGetBlockSize	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyGetTypeID	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeyVerifySignature	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainCopyDefault	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainCreate	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainDelete	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainItemCopyKeychain	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainItemCreateCopy	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainOpen	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainSetSettings	ignore	Apple Security.framework TLS/crypto/keychain API
+SecKeychainUnlock	ignore	Apple Security.framework TLS/crypto/keychain API
+SecPolicyCreateBasicX509	ignore	Apple Security.framework TLS/crypto/keychain API
+SecPolicyCreateRevocation	ignore	Apple Security.framework TLS/crypto/keychain API
+SecSignTransformCreate	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTransformExecute	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTransformSetAttribute	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustCopyResult	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustCreateWithCertificates	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustEvaluateWithError	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustGetCertificateAtIndex	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustGetCertificateCount	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustGetTrustResult	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustSetAnchorCertificates	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustSetNetworkFetchAllowed	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustSetVerifyDate	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustSettingsCopyCertificates	ignore	Apple Security.framework TLS/crypto/keychain API
+SecTrustSettingsCopyTrustSettings	ignore	Apple Security.framework TLS/crypto/keychain API
+SecVerifyTransformCreate	ignore	Apple Security.framework TLS/crypto/keychain API
+SessionGetInfo	ignore	Apple Security.framework TLS/crypto/keychain API
+_DefaultRuneLocale	ignore	in-memory string/locale/sort/error/random libc helper
+_NSGetEnviron	ignore	process path/temp-dir/environment metadata query
+_NSGetExecutablePath	ignore	process path/temp-dir/environment metadata query
+__assert_rtn	ignore	in-memory string/locale/sort/error/random libc helper
+__error	ignore	in-memory string/locale/sort/error/random libc helper
+__gss_c_nt_hostbased_service_oid_desc	ignore	GSSAPI authentication API
+__gss_c_nt_user_name_oid_desc	ignore	GSSAPI authentication API
+__gss_krb5_mechanism_oid_desc	ignore	GSSAPI authentication API
+__gss_ntlm_mechanism_oid_desc	ignore	GSSAPI authentication API
+__gss_spnego_mechanism_oid_desc	ignore	GSSAPI authentication API
+__maskrune	ignore	in-memory string/locale/sort/error/random libc helper
+__mb_cur_max	ignore	in-memory string/locale/sort/error/random libc helper
+__stderrp	ignore	stdio on already-opened FILE* or memory formatting
+__stdinp	ignore	stdio on already-opened FILE* or memory formatting
+__stdoutp	ignore	stdio on already-opened FILE* or memory formatting
+__tolower	ignore	in-memory string/locale/sort/error/random libc helper
+__toupper	ignore	in-memory string/locale/sort/error/random libc helper
+_availability_version_check	ignore	user/group/system info or syslog query
+_dispatch_queue_attr_concurrent	ignore	pthreads/libdispatch concurrency primitive
+_dyld_get_image_header	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+_dyld_get_image_vmaddr_slide	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+_dyld_image_count	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+_dyld_register_func_for_remove_image	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+_exit	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+_nw_content_context_default_message	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+_nw_parameters_configure_protocol_default_configuration	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+_nw_parameters_configure_protocol_disable	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+abort	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+accept$NOCANCEL	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+access	intercept	interposed in engine/trace/src/macos.rs
+acos	ignore	libm math function
+acosf	ignore	libm math function
+acosh	ignore	libm math function
+acoshf	ignore	libm math function
+aligned_alloc	ignore	memory management/mapping primitive
+arc4random_buf	ignore	in-memory string/locale/sort/error/random libc helper
+asin	ignore	libm math function
+asinf	ignore	libm math function
+asinh	ignore	libm math function
+asinhf	ignore	libm math function
+asprintf	ignore	stdio on already-opened FILE* or memory formatting
+atan	ignore	libm math function
+atan2	ignore	libm math function
+atan2f	ignore	libm math function
+atanf	ignore	libm math function
+atanh	ignore	libm math function
+atanhf	ignore	libm math function
+atexit	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+atoi	ignore	in-memory string/locale/sort/error/random libc helper
+atoll	ignore	in-memory string/locale/sort/error/random libc helper
+bind	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+bsearch	ignore	in-memory string/locale/sort/error/random libc helper
+bzero	ignore	in-memory string/locale/sort/error/random libc helper
+calloc	ignore	memory management/mapping primitive
+cbrt	ignore	libm math function
+cbrtf	ignore	libm math function
+ceil	ignore	libm math function
+chdir	ignore	cwd is queried dynamically via open(".") + F_GETPATH
+chmod	intercept	interposed in engine/trace/src/macos.rs
+clock	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+clock_gettime	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+clock_gettime_nsec_np	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+close$NOCANCEL	ignore	operates on already-opened fd or DIR*
+closedir	ignore	operates on already-opened fd or DIR*
+connect$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+connectx	intercept	interposed in engine/trace/src/macos.rs
+cos	ignore	libm math function
+cosf	ignore	libm math function
+cosh	ignore	libm math function
+coshf	ignore	libm math function
+creat$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+dirfd	ignore	operates on already-opened fd or DIR*
+disconnectx	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+dispatch_data_create	ignore	pthreads/libdispatch concurrency primitive
+dispatch_data_create_map	ignore	pthreads/libdispatch concurrency primitive
+dispatch_once_f	ignore	pthreads/libdispatch concurrency primitive
+dispatch_queue_attr_make_with_qos_class	ignore	pthreads/libdispatch concurrency primitive
+dispatch_queue_create	ignore	pthreads/libdispatch concurrency primitive
+dispatch_queue_create_with_target$V2	ignore	pthreads/libdispatch concurrency primitive
+dispatch_release	ignore	pthreads/libdispatch concurrency primitive
+dispatch_semaphore_create	ignore	pthreads/libdispatch concurrency primitive
+dispatch_semaphore_signal	ignore	pthreads/libdispatch concurrency primitive
+dispatch_semaphore_wait	ignore	pthreads/libdispatch concurrency primitive
+dispatch_time	ignore	pthreads/libdispatch concurrency primitive
+dladdr	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+dlclose	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+dlerror	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+dlopen	intercept	interposed in engine/trace/src/macos.rs
+dlsym	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+dup2	ignore	operates on already-opened fd or DIR*
+environ	ignore	process path/temp-dir/environment metadata query
+execv	intercept	interposed in engine/trace/src/macos.rs
+execve	intercept	interposed in engine/trace/src/macos.rs
+exit	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+exp	ignore	libm math function
+expf	ignore	libm math function
+fchflags	ignore	operates on already-opened fd or DIR*
+fchmod	ignore	operates on already-opened fd or DIR*
+fclose	ignore	stdio on already-opened FILE* or memory formatting
+fcntl$NOCANCEL	ignore	operates on already-opened fd or DIR*
+fcopyfile	intercept	interposed in engine/trace/src/macos.rs
+fflush	ignore	stdio on already-opened FILE* or memory formatting
+fgetc	ignore	stdio on already-opened FILE* or memory formatting
+fgetpos	ignore	stdio on already-opened FILE* or memory formatting
+fgets	ignore	stdio on already-opened FILE* or memory formatting
+fileno	ignore	stdio on already-opened FILE* or memory formatting
+flock	ignore	operates on already-opened fd or DIR*
+fma	ignore	libm math function
+fmaf	ignore	libm math function
+fmod	ignore	libm math function
+fmodf	ignore	libm math function
+fnmatch	ignore	in-memory string/locale/sort/error/random libc helper
+fopen	intercept	interposed in engine/trace/src/macos.rs
+fopen$DARWIN_EXTSN	intercept	interposed in engine/trace/src/macos.rs
+fork	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+fprintf	ignore	stdio on already-opened FILE* or memory formatting
+fputc	ignore	stdio on already-opened FILE* or memory formatting
+fputs	ignore	stdio on already-opened FILE* or memory formatting
+fread	ignore	stdio on already-opened FILE* or memory formatting
+free	ignore	memory management/mapping primitive
+freeaddrinfo	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+freeifaddrs	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+fseek	ignore	stdio on already-opened FILE* or memory formatting
+fsetpos	ignore	stdio on already-opened FILE* or memory formatting
+fstat	ignore	operates on already-opened fd or DIR*
+fstat$INODE64	ignore	operates on already-opened fd or DIR*
+fstatat	intercept	interposed in engine/trace/src/macos.rs
+fstatat$INODE64	intercept	interposed in engine/trace/src/macos.rs
+fstatfs	ignore	operates on already-opened fd or DIR*
+fstatfs$INODE64	ignore	operates on already-opened fd or DIR*
+fsync$NOCANCEL	ignore	operates on already-opened fd or DIR*
+ftell	ignore	stdio on already-opened FILE* or memory formatting
+ftruncate	ignore	operates on already-opened fd or DIR*
+futimens	ignore	operates on already-opened fd or DIR*
+fwrite	ignore	stdio on already-opened FILE* or memory formatting
+gai_strerror	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getaddrinfo	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getcwd	intercept	interposed in engine/trace/src/macos.rs
+getdomainname	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getegid	ignore	user/group/system info or syslog query
+getenv	ignore	process path/temp-dir/environment metadata query
+geteuid	ignore	user/group/system info or syslog query
+getfsstat	ignore	process umask, global sync, or mount table query without file path
+getfsstat$INODE64	ignore	process umask, global sync, or mount table query without file path
+getgrgid_r	ignore	user/group/system info or syslog query
+getgrouplist	ignore	user/group/system info or syslog query
+getgroups$DARWIN_EXTSN	ignore	user/group/system info or syslog query
+gethostname	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getifaddrs	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getline	ignore	stdio on already-opened FILE* or memory formatting
+getnameinfo	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getpagesize	ignore	memory management/mapping primitive
+getpeereid	ignore	user/group/system info or syslog query
+getpeername	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getpid	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+getpriority	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+getpwnam_r	ignore	user/group/system info or syslog query
+getpwuid	ignore	user/group/system info or syslog query
+getpwuid_r	ignore	user/group/system info or syslog query
+getrlimit	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+getrusage	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+getsectiondata	ignore	dynamic loader symbol/image introspection (dlopen is interposed)
+getsid	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+getsockname	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+getsockopt	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+gettimeofday	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+getuid	ignore	user/group/system info or syslog query
+gmtime	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+gmtime_r	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+gss_accept_sec_context	ignore	GSSAPI authentication API
+gss_acquire_cred	ignore	GSSAPI authentication API
+gss_acquire_cred_with_password	ignore	GSSAPI authentication API
+gss_delete_sec_context	ignore	GSSAPI authentication API
+gss_display_name	ignore	GSSAPI authentication API
+gss_display_status	ignore	GSSAPI authentication API
+gss_get_mic	ignore	GSSAPI authentication API
+gss_import_name	ignore	GSSAPI authentication API
+gss_indicate_mechs	ignore	GSSAPI authentication API
+gss_init_sec_context	ignore	GSSAPI authentication API
+gss_inquire_context	ignore	GSSAPI authentication API
+gss_oid_equal	ignore	GSSAPI authentication API
+gss_release_buffer	ignore	GSSAPI authentication API
+gss_release_cred	ignore	GSSAPI authentication API
+gss_release_name	ignore	GSSAPI authentication API
+gss_release_oid_set	ignore	GSSAPI authentication API
+gss_unwrap	ignore	GSSAPI authentication API
+gss_verify_mic	ignore	GSSAPI authentication API
+gss_wrap	ignore	GSSAPI authentication API
+if_indextoname	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+if_nametoindex	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+ilogbf	ignore	libm math function
+inet_pton	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+ioctl	ignore	operates on already-opened fd or DIR*
+isatty	ignore	operates on already-opened fd or DIR*
+kCFAllocatorDefault	ignore	CoreFoundation data/string/dictionary/notification API
+kCFAllocatorNull	ignore	CoreFoundation data/string/dictionary/notification API
+kCFBooleanFalse	ignore	CoreFoundation data/string/dictionary/notification API
+kCFBooleanTrue	ignore	CoreFoundation data/string/dictionary/notification API
+kCFTypeArrayCallBacks	ignore	CoreFoundation data/string/dictionary/notification API
+kCFTypeDictionaryKeyCallBacks	ignore	CoreFoundation data/string/dictionary/notification API
+kCFTypeDictionaryValueCallBacks	ignore	CoreFoundation data/string/dictionary/notification API
+kSecAttrIsExtractable	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrIsSensitive	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyClass	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyClassPrivate	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyClassPublic	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeySizeInBits	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyType	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyTypeEC	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyTypeECSECPrimeRandom	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecAttrKeyTypeRSA	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecClass	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecClassCertificate	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecClassIdentity	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecClassKey	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecInputIsAttributeName	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecInputIsDigest	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmECDHKeyExchangeStandard	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmECDSASignatureDigestX962	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionOAEPSHA1	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionOAEPSHA256	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionOAEPSHA384	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionOAEPSHA512	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionPKCS1	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSAEncryptionRaw	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA1	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA256	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA384	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA512	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPSSSHA1	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPSSSHA256	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPSSSHA384	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureDigestPSSSHA512	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecKeyAlgorithmRSASignatureRaw	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecMatchItemList	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecMatchLimit	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecMatchLimitAll	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecMatchSearchList	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecReturnRef	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecTransformInputAttributeName	ignore	Apple Security.framework TLS/crypto/keychain API
+kSecUseDataProtectionKeychain	ignore	Apple Security.framework TLS/crypto/keychain API
+kevent	ignore	operates on already-opened fd or DIR*
+kill	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+kqueue	ignore	operates on already-opened fd or DIR*
+lchflags	intercept	interposed in engine/trace/src/macos.rs
+link	intercept	interposed in engine/trace/src/macos.rs
+listen	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+localeconv	ignore	in-memory string/locale/sort/error/random libc helper
+log	ignore	libm math function
+log10	ignore	libm math function
+log10f	ignore	libm math function
+log2	ignore	libm math function
+log2f	ignore	libm math function
+logf	ignore	libm math function
+lseek	ignore	operates on already-opened fd or DIR*
+lstat	intercept	interposed in engine/trace/src/macos.rs
+lstat$INODE64	intercept	interposed in engine/trace/src/macos.rs
+mach_error	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_error_string	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_msg	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_port_allocate	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_port_deallocate	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_port_insert_right	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_port_mod_refs	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_port_type	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_task_self_	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_thread_self	ignore	Mach VM/task/thread/unwind runtime primitive
+mach_vm_region_recurse	ignore	Mach VM/task/thread/unwind runtime primitive
+madvise	ignore	memory management/mapping primitive
+malloc	ignore	memory management/mapping primitive
+malloc_size	ignore	memory management/mapping primitive
+memchr	ignore	in-memory string/locale/sort/error/random libc helper
+memcmp	ignore	in-memory string/locale/sort/error/random libc helper
+memcpy	ignore	in-memory string/locale/sort/error/random libc helper
+memmove	ignore	in-memory string/locale/sort/error/random libc helper
+memset	ignore	in-memory string/locale/sort/error/random libc helper
+memset_pattern16	ignore	in-memory string/locale/sort/error/random libc helper
+mkdir	intercept	interposed in engine/trace/src/macos.rs
+mkdirat	intercept	interposed in engine/trace/src/macos.rs
+mkdtemp	intercept	interposed in engine/trace/src/macos.rs
+mkfifo	intercept	interposed in engine/trace/src/macos.rs
+mknod	intercept	interposed in engine/trace/src/macos.rs
+mkstemps	intercept	interposed in engine/trace/src/macos.rs
+mmap	ignore	memory management/mapping primitive
+modf	ignore	libm math function
+modff	ignore	libm math function
+mprotect	ignore	memory management/mapping primitive
+msync$NOCANCEL	ignore	memory management/mapping primitive
+munlock	ignore	memory management/mapping primitive
+munmap	ignore	memory management/mapping primitive
+nanosleep$NOCANCEL	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+nw_connection_cancel	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_copy_protocol_metadata	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_create	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_receive	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_send	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_set_queue	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_set_state_changed_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_connection_start	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_endpoint_create_host	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_error_copy_cf_error	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_error_get_error_code	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_error_get_error_domain	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_async	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_copy_options	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_create_definition	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_create_options	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_deliver_input	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_message_create	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_options_copy_object_value	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_options_set_object_value	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_parse_output	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_set_cleanup_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_set_output_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_framer_set_stop_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_cancel	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_create	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_get_port	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_set_new_connection_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_set_queue	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_set_state_changed_handler	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_listener_start	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_parameters_copy_default_protocol_stack	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_parameters_create_secure_udp	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_parameters_set_local_endpoint	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_protocol_copy_tls_definition	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_protocol_stack_prepend_application_protocol	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_release	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_retain	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_tls_copy_sec_protocol_metadata	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_tls_copy_sec_protocol_options	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+nw_tls_create_options	ignore	Network.framework API (not in libSystem.B.dylib; linking it would pull Apple frameworks into traced processes)
+open$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+openat$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+opendir	intercept	interposed in engine/trace/src/macos.rs
+opendir$INODE64	intercept	interposed in engine/trace/src/macos.rs
+pathconf	intercept	interposed in engine/trace/src/macos.rs
+pipe	ignore	operates on already-opened fd or DIR*
+poll$NOCANCEL	ignore	operates on already-opened fd or DIR*
+posix_madvise	ignore	memory management/mapping primitive
+posix_memalign	ignore	memory management/mapping primitive
+posix_spawn	intercept	interposed in engine/trace/src/macos.rs
+posix_spawn_file_actions_addchdir_np	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawn_file_actions_adddup2	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawn_file_actions_addinherit_np	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawn_file_actions_destroy	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawn_file_actions_init	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawnattr_destroy	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawnattr_init	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawnattr_setflags	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawnattr_setsigdefault	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+posix_spawnattr_setsigmask	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+pow	ignore	libm math function
+powf	ignore	libm math function
+pread$NOCANCEL	ignore	operates on already-opened fd or DIR*
+preadv$NOCANCEL	ignore	operates on already-opened fd or DIR*
+printf	ignore	stdio on already-opened FILE* or memory formatting
+proc_pidfdinfo	ignore	operates on already-opened fd or DIR*
+pthread_attr_destroy	ignore	pthreads/libdispatch concurrency primitive
+pthread_attr_init	ignore	pthreads/libdispatch concurrency primitive
+pthread_attr_setdetachstate	ignore	pthreads/libdispatch concurrency primitive
+pthread_attr_setstacksize	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_broadcast	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_destroy	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_init	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_signal	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_timedwait$NOCANCEL	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_timedwait_relative_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_cond_wait$NOCANCEL	ignore	pthreads/libdispatch concurrency primitive
+pthread_condattr_destroy	ignore	pthreads/libdispatch concurrency primitive
+pthread_condattr_init	ignore	pthreads/libdispatch concurrency primitive
+pthread_create	ignore	pthreads/libdispatch concurrency primitive
+pthread_detach	ignore	pthreads/libdispatch concurrency primitive
+pthread_equal	ignore	pthreads/libdispatch concurrency primitive
+pthread_exit	ignore	pthreads/libdispatch concurrency primitive
+pthread_get_stackaddr_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_get_stacksize_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_getschedparam	ignore	pthreads/libdispatch concurrency primitive
+pthread_getspecific	ignore	pthreads/libdispatch concurrency primitive
+pthread_jit_write_protect_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_join$NOCANCEL	ignore	pthreads/libdispatch concurrency primitive
+pthread_key_create	ignore	pthreads/libdispatch concurrency primitive
+pthread_key_delete	ignore	pthreads/libdispatch concurrency primitive
+pthread_kill	ignore	pthreads/libdispatch concurrency primitive
+pthread_mach_thread_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutex_destroy	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutex_init	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutex_lock	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutex_trylock	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutex_unlock	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutexattr_destroy	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutexattr_init	ignore	pthreads/libdispatch concurrency primitive
+pthread_mutexattr_settype	ignore	pthreads/libdispatch concurrency primitive
+pthread_once	ignore	pthreads/libdispatch concurrency primitive
+pthread_rwlock_rdlock	ignore	pthreads/libdispatch concurrency primitive
+pthread_rwlock_unlock	ignore	pthreads/libdispatch concurrency primitive
+pthread_rwlock_wrlock	ignore	pthreads/libdispatch concurrency primitive
+pthread_self	ignore	pthreads/libdispatch concurrency primitive
+pthread_setcancelstate	ignore	pthreads/libdispatch concurrency primitive
+pthread_setname_np	ignore	pthreads/libdispatch concurrency primitive
+pthread_setschedparam	ignore	pthreads/libdispatch concurrency primitive
+pthread_setspecific	ignore	pthreads/libdispatch concurrency primitive
+pthread_sigmask	ignore	pthreads/libdispatch concurrency primitive
+pthread_threadid_np	ignore	pthreads/libdispatch concurrency primitive
+puts	ignore	stdio on already-opened FILE* or memory formatting
+pwrite$NOCANCEL	ignore	operates on already-opened fd or DIR*
+pwritev$NOCANCEL	ignore	operates on already-opened fd or DIR*
+qsort	ignore	in-memory string/locale/sort/error/random libc helper
+qsort_r	ignore	in-memory string/locale/sort/error/random libc helper
+random	ignore	in-memory string/locale/sort/error/random libc helper
+read$NOCANCEL	ignore	operates on already-opened fd or DIR*
+readdir	ignore	operates on already-opened fd or DIR*
+readdir$INODE64	ignore	operates on already-opened fd or DIR*
+readlink	intercept	interposed in engine/trace/src/macos.rs
+readv$NOCANCEL	ignore	operates on already-opened fd or DIR*
+realloc	ignore	memory management/mapping primitive
+realpath$DARWIN_EXTSN	intercept	interposed in engine/trace/src/macos.rs
+recv$NOCANCEL	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+recvmsg$NOCANCEL	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+remove	intercept	interposed in engine/trace/src/macos.rs
+rename	intercept	interposed in engine/trace/src/macos.rs
+rewind	ignore	stdio on already-opened FILE* or memory formatting
+rmdir	intercept	interposed in engine/trace/src/macos.rs
+sched_get_priority_max	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+sched_get_priority_min	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+sched_yield	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+sec_identity_create	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_metadata_access_distinguished_names	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_metadata_get_negotiated_protocol	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_metadata_get_negotiated_tls_ciphersuite	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_metadata_get_negotiated_tls_protocol_version	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_add_tls_application_protocol	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_append_tls_ciphersuite	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_challenge_block	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_local_identity	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_max_tls_protocol_version	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_min_tls_protocol_version	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_tls_server_name	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_protocol_options_set_verify_block	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_release	ignore	Apple Security.framework TLS/crypto/keychain API
+sec_trust_copy_ref	ignore	Apple Security.framework TLS/crypto/keychain API
+select$DARWIN_EXTSN$NOCANCEL	ignore	operates on already-opened fd or DIR*
+sem_close	ignore	POSIX named semaphore in kernel namespace, not a build file
+sem_open	ignore	POSIX named semaphore in kernel namespace, not a build file
+sem_post	ignore	POSIX named semaphore in kernel namespace, not a build file
+sem_wait$NOCANCEL	ignore	POSIX named semaphore in kernel namespace, not a build file
+send$NOCANCEL	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+sendfile	ignore	operates on already-opened fd or DIR*
+sendmsg$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+sendto$NOCANCEL	intercept	interposed in engine/trace/src/macos.rs
+setenv	ignore	process path/temp-dir/environment metadata query
+seteuid	ignore	user/group/system info or syslog query
+setgid	ignore	user/group/system info or syslog query
+setgroups	ignore	user/group/system info or syslog query
+setpriority	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+setrlimit	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+setsid	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+setsockopt	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+setuid	ignore	user/group/system info or syslog query
+setvbuf	ignore	stdio on already-opened FILE* or memory formatting
+shutdown	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+sigaction	ignore	POSIX signal handling
+signal	ignore	POSIX signal handling
+sigprocmask	ignore	POSIX signal handling
+sin	ignore	libm math function
+sinf	ignore	libm math function
+sinh	ignore	libm math function
+sinhf	ignore	libm math function
+snprintf	ignore	stdio on already-opened FILE* or memory formatting
+socket	ignore	socket/DNS helper (connect*/sendto*/sendmsg* are interposed)
+srandom	ignore	in-memory string/locale/sort/error/random libc helper
+sscanf	ignore	stdio on already-opened FILE* or memory formatting
+stat	intercept	interposed in engine/trace/src/macos.rs
+stat$INODE64	intercept	interposed in engine/trace/src/macos.rs
+statfs	intercept	interposed in engine/trace/src/macos.rs
+statfs$INODE64	intercept	interposed in engine/trace/src/macos.rs
+strcasecmp	ignore	in-memory string/locale/sort/error/random libc helper
+strcat	ignore	in-memory string/locale/sort/error/random libc helper
+strchr	ignore	in-memory string/locale/sort/error/random libc helper
+strcmp	ignore	in-memory string/locale/sort/error/random libc helper
+strcpy	ignore	in-memory string/locale/sort/error/random libc helper
+strdup	ignore	in-memory string/locale/sort/error/random libc helper
+strerror	ignore	in-memory string/locale/sort/error/random libc helper
+strerror_r	ignore	in-memory string/locale/sort/error/random libc helper
+strftime	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+strlcpy	ignore	in-memory string/locale/sort/error/random libc helper
+strlen	ignore	in-memory string/locale/sort/error/random libc helper
+strncasecmp	ignore	in-memory string/locale/sort/error/random libc helper
+strncat	ignore	in-memory string/locale/sort/error/random libc helper
+strncmp	ignore	in-memory string/locale/sort/error/random libc helper
+strncpy	ignore	in-memory string/locale/sort/error/random libc helper
+strnlen	ignore	in-memory string/locale/sort/error/random libc helper
+strpbrk	ignore	in-memory string/locale/sort/error/random libc helper
+strrchr	ignore	in-memory string/locale/sort/error/random libc helper
+strstr	ignore	in-memory string/locale/sort/error/random libc helper
+strtod	ignore	in-memory string/locale/sort/error/random libc helper
+strtof	ignore	in-memory string/locale/sort/error/random libc helper
+strtok_r	ignore	in-memory string/locale/sort/error/random libc helper
+strtol	ignore	in-memory string/locale/sort/error/random libc helper
+strtoll	ignore	in-memory string/locale/sort/error/random libc helper
+strtoul	ignore	in-memory string/locale/sort/error/random libc helper
+strtoull	ignore	in-memory string/locale/sort/error/random libc helper
+symlink	intercept	interposed in engine/trace/src/macos.rs
+sync	ignore	process umask, global sync, or mount table query without file path
+sysconf	ignore	user/group/system info or syslog query
+sysctl	ignore	user/group/system info or syslog query
+sysctlbyname	ignore	user/group/system info or syslog query
+sysctlnametomib	ignore	user/group/system info or syslog query
+syslog$DARWIN_EXTSN	ignore	user/group/system info or syslog query
+tan	ignore	libm math function
+tanf	ignore	libm math function
+tanh	ignore	libm math function
+tanhf	ignore	libm math function
+task_for_pid	ignore	Mach VM/task/thread/unwind runtime primitive
+task_info	ignore	Mach VM/task/thread/unwind runtime primitive
+task_resume	ignore	Mach VM/task/thread/unwind runtime primitive
+task_set_exception_ports	ignore	Mach VM/task/thread/unwind runtime primitive
+task_suspend	ignore	Mach VM/task/thread/unwind runtime primitive
+task_threads	ignore	Mach VM/task/thread/unwind runtime primitive
+tcgetattr	ignore	operates on already-opened fd or DIR*
+tcsetattr	ignore	operates on already-opened fd or DIR*
+thread_abort_safely	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_get_register_pointer_values	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_get_state	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_info	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_resume	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_set_exception_ports	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_set_state	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_suspend	ignore	Mach VM/task/thread/unwind runtime primitive
+thread_swap_exception_ports	ignore	Mach VM/task/thread/unwind runtime primitive
+time	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+umask	ignore	process umask, global sync, or mount table query without file path
+uname	ignore	user/group/system info or syslog query
+unlink	intercept	interposed in engine/trace/src/macos.rs
+unlinkat	intercept	interposed in engine/trace/src/macos.rs
+unw_get_fpreg	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_get_reg	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_getcontext	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_init_local	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_is_signal_frame	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_set_fpreg	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_set_reg	ignore	Mach VM/task/thread/unwind runtime primitive
+unw_step	ignore	Mach VM/task/thread/unwind runtime primitive
+usleep$NOCANCEL	ignore	clock/time/sleep (IS_CLOCK_UNSEEN = true on macOS)
+utimensat	intercept	interposed in engine/trace/src/macos.rs
+vfprintf	ignore	stdio on already-opened FILE* or memory formatting
+vm_allocate	ignore	Mach VM/task/thread/unwind runtime primitive
+vm_deallocate	ignore	Mach VM/task/thread/unwind runtime primitive
+vm_page_size	ignore	Mach VM/task/thread/unwind runtime primitive
+vm_read_overwrite	ignore	Mach VM/task/thread/unwind runtime primitive
+vm_region_64	ignore	Mach VM/task/thread/unwind runtime primitive
+vm_remap	ignore	Mach VM/task/thread/unwind runtime primitive
+vsnprintf	ignore	stdio on already-opened FILE* or memory formatting
+waitid$NOCANCEL	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+waitpid$NOCANCEL	ignore	process lifecycle or spawn attribute helper (exec*/posix_spawn* are interposed)
+wctomb	ignore	in-memory string/locale/sort/error/random libc helper
+write$NOCANCEL	ignore	operates on already-opened fd or DIR*
+writev$NOCANCEL	ignore	operates on already-opened fd or DIR*

@@ -449,6 +449,10 @@ run = "dotnet run --file engine/proof.cs --"
 description = "docs/build-engine.md по engine/data, -- --check сверяет готовый с данными"
 run = "dotnet run --file engine/report.cs --"
 
+[tasks."trace:check"]
+description = "Сверить внешние символы пакетов среды выполнения .NET для macOS с engine/trace/macos-symbols.tsv и engine/trace/src/macos.rs; -- --planted проверяет саму сверку"
+run = "dotnet run --file engine/trace/check.cs --"
+
 # Замена Gradle: gradle/engine — движок для многих worktree, gradle/restore — зависимости, gradle/native — образ.
 [tasks."gradle:build"]
 description = "Собрать Gradle с патчами движка, -- save записывает правки рабочей папки в gradle/engine/patches"
