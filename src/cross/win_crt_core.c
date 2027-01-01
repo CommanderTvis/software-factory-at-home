@@ -123,12 +123,90 @@ int atexit(void (*func)(void)) {
     return _crt_atexit(func);
 }
 
-/* Обработчик SEH для кадров с /GS: отдаёт раскрутку дальше (ExceptionContinueSearch = 1). */
+/* Проверка канарейки /GS из win_crt_x64.S / win_crt_arm64.S (аварийный выход FAST_FAIL_STACK_COOKIE_CHECK_FAILURE = 2). */
+extern void __security_check_cookie(uintptr_t cookie);
+
+/* Поля таблицы раскрутки GS (документированный формат xdata x64 и ARM64). */
+#define SFAH_GS_HAS_ALIGNMENT 0x04u
+#define SFAH_GS_OFFSET_MASK   (~0x07u)
+
+typedef struct {
+    uintptr_t ControlPc;
+    uintptr_t ImageBase;
+    const void *FunctionEntry;
+    uintptr_t EstablisherFrame;
+    uintptr_t TargetPc;
+    void *ContextRecord;
+    void *LanguageHandler;
+    const void *HandlerData;
+} SFAH_DISPATCHER_CONTEXT;
+
+#if defined(__x86_64__)
+typedef struct {
+    uint32_t BeginAddress;
+    uint32_t EndAddress;
+    uint32_t UnwindData;
+} SFAH_RUNTIME_FUNCTION_X64;
+
+/* Вычисляет базу XOR канарейки /GS на x64: EstablisherFrame плюс FrameOffset*16 при наличии FrameRegister в UNWIND_INFO. */
+static uintptr_t sfah_x64_cookie_xor_base(uintptr_t frame, const SFAH_DISPATCHER_CONTEXT *dc) {
+    if (dc == NULL || dc->FunctionEntry == NULL || dc->ImageBase == 0) {
+        return frame;
+    }
+    const SFAH_RUNTIME_FUNCTION_X64 *fn = (const SFAH_RUNTIME_FUNCTION_X64 *)dc->FunctionEntry;
+    const uint8_t *unwind_info = (const uint8_t *)(dc->ImageBase + (uintptr_t)fn->UnwindData);
+    uint8_t frame_byte = unwind_info[3];
+    if ((frame_byte & 0x0Fu) != 0) {
+        return frame + (uintptr_t)(frame_byte >> 4) * 16u;
+    }
+    return frame;
+}
+#endif
+
+/* Общая проверка канарейки /GS для __GSHandlerCheck и __GSHandlerCheck_SEH* (x64 и ARM64).
+ * Формат gs_data: биты 0..1 — EHANDLER/UHANDLER, бит 2 — признак выравненной базы (далее два int32:
+ * AlignedBaseOffset и Alignment), биты 3..31 — знаковое смещение CookieOffset, кратное 8. */
+void __sfah_gs_check_common(void *establisher_frame, const void *dispatcher_ctx, const uint32_t *gs_data_ptr) {
+    if (gs_data_ptr == NULL) {
+        __security_check_cookie(0);
+    }
+    uint32_t gs_data = gs_data_ptr[0];
+    int32_t cookie_offset = (int32_t)(gs_data & SFAH_GS_OFFSET_MASK);
+    uintptr_t frame = (uintptr_t)establisher_frame;
+    uintptr_t cookie_base = frame;
+
+    if ((gs_data & SFAH_GS_HAS_ALIGNMENT) != 0) {
+        int32_t aligned_base_offset = (int32_t)gs_data_ptr[1];
+        uint32_t alignment = gs_data_ptr[2];
+        if (alignment == 0 || (alignment & (alignment - 1u)) != 0) {
+            __security_check_cookie(0);
+        }
+        cookie_base = (frame + (uintptr_t)(intptr_t)aligned_base_offset) & ~(uintptr_t)(alignment - 1u);
+    }
+
+    uintptr_t cookie_addr = cookie_base + (uintptr_t)(intptr_t)cookie_offset;
+    uintptr_t stored = *(const volatile uintptr_t *)cookie_addr;
+#if defined(__x86_64__)
+    const SFAH_DISPATCHER_CONTEXT *dc = (const SFAH_DISPATCHER_CONTEXT *)dispatcher_ctx;
+    uintptr_t xor_base = sfah_x64_cookie_xor_base(frame, dc);
+    __security_check_cookie(stored ^ xor_base);
+#elif defined(__aarch64__)
+    /* В win_crt_arm64.S __security_push_cookie кладёт __security_cookie ^ sp_before в [sp_before - 8],
+     * поэтому sp_before == cookie_addr + 8. */
+    (void)dispatcher_ctx;
+    __security_check_cookie(stored ^ (cookie_addr + 8u));
+#else
+    (void)dispatcher_ctx;
+    __security_check_cookie(stored ^ frame);
+#endif
+}
+
+/* Обработчик SEH для кадров с /GS без таблицы областей: проверяет канарейку и отдаёт раскрутку дальше (ExceptionContinueSearch = 1). */
 int __GSHandlerCheck(void *exc, void *frame, void *ctx, void *disp) {
     (void)exc;
-    (void)frame;
     (void)ctx;
-    (void)disp;
+    const SFAH_DISPATCHER_CONTEXT *dc = (const SFAH_DISPATCHER_CONTEXT *)disp;
+    __sfah_gs_check_common(frame, dc, (const uint32_t *)dc->HandlerData);
     return 1;
 }
 

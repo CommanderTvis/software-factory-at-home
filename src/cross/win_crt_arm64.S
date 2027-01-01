@@ -39,6 +39,14 @@ __security_pop_cookie:
     cmp   x17, x16
     b.ne  .Lgs_fail
     ret
+.globl __security_check_cookie
+__security_check_cookie:
+    adrp  x16, __security_cookie
+    ldr   x16, [x16, :lo12:__security_cookie]
+    cmp   x0, x16
+    b.ne  .Lgs_fail
+    ret
+
 .Lgs_fail:
     mov   x0, #2
     brk   #0xf003
