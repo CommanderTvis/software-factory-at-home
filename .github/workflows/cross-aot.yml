@@ -55,7 +55,8 @@ jobs:
       - name: Поставить zig 0.17.1 и собрать sfah
         run: |
           mise exec zig@0.17.1 -- zig version
-          mise exec -- cargo build --release --locked
+          # front берёт программы и libexec из собранного дистрибутива, одного cargo build ему мало.
+          SFAH_NATIVE_BUILD=0 mise run build
       - name: Кросс-публикация CrossSample под все 6 целей через front/dotnet
         run: |
           set -euo pipefail
@@ -64,7 +65,7 @@ jobs:
           export SFAH_ZIG="$ZIG_BIN"
           SFAH_HOME="$RUNNER_TEMP/sfah-home"
           export SFAH_HOME
-          ./target/release/sfah front
+          ./artifacts/dist/bin/sfah front
           export PATH="$SFAH_HOME/front:$PATH"
           export SFAH_BUILD=off
           export SFAH_PUBLISH=off
