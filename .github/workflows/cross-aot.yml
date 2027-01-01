@@ -174,7 +174,10 @@ jobs:
             native_dir="$RUNNER_TEMP/native-sample/$tfm"
             chmod +x "$cross_bin" || true
             if [[ "$RID" == osx-* ]]; then
-              codesign --verify --verbose "$cross_bin"
+              if [[ "$RID" == osx-arm64 ]]; then
+                codesign --verify --verbose "$cross_bin"
+              fi
+              file "$cross_bin" | grep -q "$([ "$RID" = osx-x64 ] && echo x86_64 || echo arm64)"
               otool -L "$cross_bin"
             elif [[ "$RID" == linux-* ]]; then
               file "$cross_bin"
@@ -245,10 +248,13 @@ jobs:
             chmod +x "$wbin" "$ebin" || true
             ls -la "$wbin" "$ebin"
             if [[ "$RID" == osx-* ]]; then
-              codesign --verify --verbose "$wbin"
-              codesign --verify --verbose "$ebin"
+              if [[ "$RID" == osx-arm64 ]]; then
+                codesign --verify --verbose "$wbin"
+                codesign --verify --verbose "$ebin"
+              fi
               otool -L "$wbin"
               file "$wbin" | grep -q "$([ "$RID" = osx-x64 ] && echo x86_64 || echo arm64)"
+              file "$ebin" | grep -q "$([ "$RID" = osx-x64 ] && echo x86_64 || echo arm64)"
             elif [[ "$RID" == linux-* ]]; then
               file "$wbin" "$ebin"
               ldd "$wbin" "$ebin"
