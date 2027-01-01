@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::publish::planted;
-use sha2::{Digest, Sha256};
+use aws_lc_rs::digest::{self, Context, SHA256};
 
 pub type Hash = [u8; 32];
 
@@ -103,30 +103,43 @@ impl Hashes {
 
     /// Содержимое каждого файла, `None` — файла нет. Ошибка чтения — ошибка всего ответа: молчать о ней нельзя.
     pub fn of(&mut self, paths: &[PathBuf]) -> io::Result<Vec<Option<Found>>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
         let known = &self.known;
+        let workers = thread::available_parallelism()
+            .map_or(4, usize::from)
+            .min(8)
+            .min(paths.len())
+            .max(1);
+        // Мелкий шаг для небольших списков: один крупный файл вроде zig не держит остальные ядра.
+        let chunk = (paths.len() / (workers * 8)).clamp(1, 16);
         let next = AtomicUsize::new(0);
         let answers = thread::scope(|scope| {
-            let workers: Vec<_> = (0..threads(paths.len()))
+            let handles: Vec<_> = (0..workers)
                 .map(|_| {
                     scope.spawn(|| {
                         let mut mine = Vec::new();
                         loop {
-                            let start = next.fetch_add(16, Ordering::Relaxed);
+                            let start = next.fetch_add(chunk, Ordering::Relaxed);
                             if start >= paths.len() {
                                 return Ok::<_, io::Error>(mine);
                             }
-                            for (at, path) in paths.iter().enumerate().skip(start).take(16) {
-                                mine.push((at, look(path, known.get(path))?));
+                            let end = (start + chunk).min(paths.len());
+                            for (at, path) in paths[start..end].iter().enumerate() {
+                                mine.push((start + at, look(path, known.get(path))?));
                             }
                         }
                     })
                 })
                 .collect();
-            workers
+            handles
                 .into_iter()
                 .map(|worker| worker.join().unwrap())
                 .collect::<Vec<_>>()
         });
+        let track_asked = self.known.len() + paths.len() > LIMIT;
+        let cutoff = now() - FRESH;
         let mut result = vec![None; paths.len()];
         for answer in answers {
             for (at, look) in answer? {
@@ -135,11 +148,13 @@ impl Hashes {
                     self.read += 1;
                 }
                 if let Some(found) = found {
-                    if is_read && found.stat.changed.max(found.stat.modified) < now() - FRESH {
+                    if is_read && found.stat.changed.max(found.stat.modified) < cutoff {
                         self.known.insert(paths[at].clone(), found);
                         self.is_changed = true;
                     }
-                    self.asked.insert(paths[at].clone());
+                    if track_asked {
+                        self.asked.insert(paths[at].clone());
+                    }
                 }
                 result[at] = found;
             }
@@ -179,7 +194,7 @@ impl Hashes {
             data.extend_from_slice(&found.stat.mode.to_le_bytes());
             data.extend_from_slice(&found.hash);
         }
-        let sum = Sha256::digest(&data);
+        let sum = sha256(&data);
         data.extend_from_slice(&sum);
         write_whole(&self.file, &data)?;
         self.is_changed = false;
@@ -243,15 +258,19 @@ fn look(path: &Path, known: Option<&Found>) -> io::Result<Look> {
     })
 }
 
+pub fn sha256(bytes: &[u8]) -> Hash {
+    digest::digest(&SHA256, bytes).as_ref().try_into().unwrap()
+}
+
 pub fn hash_file(path: &Path) -> io::Result<Hash> {
     let mut file = File::open(path)
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?;
-    let mut hash = Sha256::new();
+    let mut hash = Context::new(&SHA256);
     let mut buffer = vec![0; 1 << 18];
     loop {
         let read = file.read(&mut buffer)?;
         if read == 0 {
-            return Ok(hash.finalize().into());
+            return Ok(hash.finish().as_ref().try_into().unwrap());
         }
         hash.update(&buffer[..read]);
     }
@@ -266,11 +285,17 @@ pub fn threads(work: usize) -> usize {
 }
 
 pub fn hex(hash: &[u8]) -> String {
-    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(hash.len() * 2);
+    for &byte in hash {
+        out.push(DIGITS[(byte >> 4) as usize] as char);
+        out.push(DIGITS[(byte & 0x0f) as usize] as char);
+    }
+    out
 }
 
 pub fn text_hash(text: &[u8]) -> String {
-    hex(&Sha256::digest(text))
+    hex(&sha256(text))
 }
 
 /// Пишет файл целиком или не меняет его вовсе.
@@ -297,7 +322,7 @@ pub fn temporary(path: &Path) -> PathBuf {
 
 fn parse(data: &[u8]) -> Option<HashMap<PathBuf, Found>> {
     let (body, sum) = data.split_at_checked(data.len().checked_sub(32)?)?;
-    if Sha256::digest(body).as_slice() != sum {
+    if sha256(body).as_slice() != sum {
         return None;
     }
     let mut rest = body.strip_prefix(MAGIC)?;

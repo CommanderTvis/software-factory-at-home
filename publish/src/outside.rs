@@ -3,12 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::{env, fs, io};
+use std::{env, fs, io, thread};
 
 use serde::{Deserialize, Serialize};
 
-use crate::publish::hashes::{Hashes, hex, text_hash};
+use crate::publish::hashes::{Found, Hashes, hex, text_hash};
 use crate::publish::planted;
 
 /// Что из внешнего нужно именно этой публикации. Остальное одинаково для всех.
@@ -22,6 +23,9 @@ pub struct Needs {
     pub programs: BTreeSet<String>,
     /// Запускалось что-то незнакомое: ему видны и PATH, и вся история git.
     pub is_opaque: bool,
+    /// Версии SDK внутри папки .NET, которые использовала сборка (пусто — проверяется вся папка .NET).
+    #[serde(default)]
+    pub sdks: BTreeSet<String>,
 }
 
 /// Файлы, которые MSBuild, NuGet и компилятор ищут во всех папках выше проекта.
@@ -249,8 +253,9 @@ pub fn listing(
     hashes: &mut Hashes,
 ) -> io::Result<String> {
     let mut lines = vec![format!("processor\t{}", processor()?)];
+    let dotnet_root = dotnet.parent().unwrap_or(Path::new("/")).to_path_buf();
     let mut whole: Vec<PathBuf> = needs.packages.iter().cloned().collect();
-    whole.push(dotnet.parent().unwrap_or(Path::new("/")).to_path_buf());
+    whole.push(dotnet_root.clone());
     whole.extend([
         home().join(".nuget/NuGet"),
         home().join(".config/NuGet"),
@@ -268,12 +273,48 @@ pub fn listing(
     if planted("packages") {
         whole.retain(|folder| !needs.packages.contains(folder));
     }
-    for folder in whole {
-        lines.push(format!(
-            "{}\t{}",
-            folder.display(),
-            folder_hash(&folder, hashes)?
-        ));
+
+    // Если известны использованные версии SDK, перечисляем имена папок в sdk/ (добавление новой версии сбросит кэш)
+    // и не обходим неиспользуемые SDK и шаблоны `dotnet new`.
+    let prune_sdk = !needs.sdks.is_empty() && dotnet_root.join("sdk").is_dir();
+    if prune_sdk {
+        let mut versions = Vec::new();
+        for entry in fs::read_dir(dotnet_root.join("sdk"))? {
+            let entry = entry?;
+            versions.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        versions.sort();
+        lines.push(format!("dotnet-sdks\t{}", versions.join(",")));
+    }
+
+    // Собираем списки файлов всех папок параллельно: одна папка .NET разбивается на подпапки.
+    let mut tasks: Vec<(usize, PathBuf)> = Vec::new();
+    let mut folder_exists = vec![false; whole.len()];
+    let mut direct_files: Vec<Vec<PathBuf>> = vec![Vec::new(); whole.len()];
+    for (index, folder) in whole.iter().enumerate() {
+        if !folder.is_dir() {
+            continue;
+        }
+        folder_exists[index] = true;
+        if folder == &dotnet_root {
+            expand_dotnet_root(
+                folder,
+                prune_sdk.then_some(&needs.sdks),
+                index,
+                &mut direct_files[index],
+                &mut tasks,
+            )?;
+        } else {
+            tasks.push((index, folder.clone()));
+        }
+    }
+    let collected = collect_parallel(&tasks)?;
+    let mut folder_files: Vec<Vec<PathBuf>> = direct_files;
+    for ((index, _), files) in tasks.into_iter().zip(collected) {
+        folder_files[index].extend(files);
+    }
+    for files in &mut folder_files {
+        files.sort();
     }
 
     let mut files: BTreeSet<PathBuf> = needs.files.clone();
@@ -304,8 +345,30 @@ pub fn listing(
         }
     }
     files.extend(local_libraries()?);
-    let files: Vec<PathBuf> = files.into_iter().filter(|path| !path.is_dir()).collect();
-    for (path, found) in files.iter().zip(hashes.of(&files)?) {
+    let loose_files: Vec<PathBuf> = files.into_iter().filter(|path| !path.is_dir()).collect();
+
+    // Все файлы папок и отдельные файлы проверяем одним вызовом hashes.of: один пул потоков и ровная загрузка ядер.
+    let total_paths: usize = folder_files.iter().map(Vec::len).sum::<usize>() + loose_files.len();
+    let mut all_paths = Vec::with_capacity(total_paths);
+    let mut ranges = Vec::with_capacity(whole.len());
+    for files in &folder_files {
+        let start = all_paths.len();
+        all_paths.extend(files.iter().cloned());
+        ranges.push(start..all_paths.len());
+    }
+    let loose_start = all_paths.len();
+    all_paths.extend(loose_files.iter().cloned());
+
+    let all_found = hashes.of(&all_paths)?;
+    for ((folder, exists), range) in whole.iter().zip(folder_exists).zip(ranges) {
+        let hash = if exists {
+            hash_collected(folder, &all_paths[range.clone()], &all_found[range])?
+        } else {
+            "-".into()
+        };
+        lines.push(format!("{}\t{hash}", folder.display()));
+    }
+    for (path, found) in loose_files.iter().zip(&all_found[loose_start..]) {
         if let Some(found) = found {
             lines.push(format!("{}\t{}", path.display(), hex(&found.hash)));
         }
@@ -392,26 +455,110 @@ fn local_libraries() -> io::Result<Vec<PathBuf>> {
     Ok(result)
 }
 
-/// Имена и содержимое всех файлов папки. Нет папки — тоже ответ.
-pub fn folder_hash(folder: &Path, hashes: &mut Hashes) -> io::Result<String> {
-    let mut files = Vec::new();
-    if folder.is_dir() {
-        collect(folder, &mut files, 0)?;
-    } else {
-        return Ok("-".into());
+/// Разбивает папку .NET на независимые поддеревья для параллельного обхода; при известных SDK не обходит чужие версии и templates/.
+fn expand_dotnet_root(
+    folder: &Path,
+    active_sdks: Option<&BTreeSet<String>>,
+    index: usize,
+    direct: &mut Vec<PathBuf>,
+    tasks: &mut Vec<(usize, PathBuf)>,
+) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_dir() || kind.is_symlink() && path.is_dir() {
+            let name = entry.file_name();
+            if active_sdks.is_some() && name == OsStr::new("templates") {
+                continue;
+            }
+            if let Some(sdks) = active_sdks
+                && name == OsStr::new("sdk")
+            {
+                for ver in sdks {
+                    let sub = path.join(ver);
+                    if sub.is_dir() {
+                        tasks.push((index, sub));
+                    }
+                }
+                continue;
+            }
+            if name == OsStr::new("packs") || name == OsStr::new("shared") {
+                for sub_entry in fs::read_dir(&path)? {
+                    let sub_entry = sub_entry?;
+                    let sub_path = sub_entry.path();
+                    let sub_kind = sub_entry.file_type()?;
+                    if sub_kind.is_dir() || sub_kind.is_symlink() && sub_path.is_dir() {
+                        tasks.push((index, sub_path));
+                    } else if sub_kind.is_file() || sub_kind.is_symlink() && sub_path.is_file() {
+                        direct.push(sub_path);
+                    }
+                }
+                continue;
+            }
+            tasks.push((index, path));
+        } else if kind.is_file() || kind.is_symlink() && path.is_file() {
+            direct.push(path);
+        }
     }
-    files.sort();
-    let mut text = String::new();
-    for (path, found) in files.iter().zip(hashes.of(&files)?) {
+    Ok(())
+}
+
+/// Собирает списки файлов для набора папок параллельно.
+fn collect_parallel(tasks: &[(usize, PathBuf)]) -> io::Result<Vec<Vec<PathBuf>>> {
+    if tasks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let workers = thread::available_parallelism()
+        .map_or(4, usize::from)
+        .min(8)
+        .min(tasks.len())
+        .max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let parts = thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((_, folder)) = tasks.get(at) else {
+                            return Ok::<_, io::Error>(mine);
+                        };
+                        let mut files = Vec::new();
+                        collect(folder, &mut files, 0)?;
+                        mine.push((at, files));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .collect::<io::Result<Vec<_>>>()
+    })?;
+    let mut result = vec![Vec::new(); tasks.len()];
+    for part in parts {
+        for (at, files) in part {
+            result[at] = files;
+        }
+    }
+    Ok(result)
+}
+
+fn hash_collected(folder: &Path, files: &[PathBuf], found: &[Option<Found>]) -> io::Result<String> {
+    let mut text = String::with_capacity(files.len() * 128);
+    for (path, found) in files.iter().zip(found) {
         let name = path.strip_prefix(folder).unwrap_or(path);
         let found = found
             .ok_or_else(|| io::Error::other(format!("{} disappeared just now", path.display())))?;
-        text.push_str(&format!(
-            "{}\t{}{}\n",
+        let _ = writeln!(
+            text,
+            "{}\t{}{}",
             name.display(),
             hex(&found.hash),
             if found.stat.is_executable() { "x" } else { "" }
-        ));
+        );
     }
     Ok(text_hash(text.as_bytes()))
 }
@@ -433,7 +580,7 @@ fn collect(folder: &Path, files: &mut Vec<PathBuf>, depth: usize) -> io::Result<
         }
         if kind.is_dir() || kind.is_symlink() && path.is_dir() {
             collect(&path, files, depth + 1)?;
-        } else if path.is_file() {
+        } else if kind.is_file() || kind.is_symlink() && path.is_file() {
             files.push(path);
         }
     }

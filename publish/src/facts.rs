@@ -138,7 +138,22 @@ impl Facts {
                 }
             }
         }
+        let sdk_versions = sdk.join("sdk");
+        let mut record_sdk = |path: &Path| {
+            if let Ok(rest) = path.strip_prefix(&sdk_versions)
+                && let Some(version) = rest.components().next()
+            {
+                let name = version.as_os_str().to_string_lossy().into_owned();
+                if !name.is_empty() && sdk_versions.join(&name).is_dir() {
+                    needs.sdks.insert(name);
+                }
+            }
+        };
+        for (_, place) in self.tasks.iter().filter_map(|task| task.split_once('\t')) {
+            record_sdk(Path::new(place));
+        }
         for path in paths {
+            record_sdk(&path);
             if path.starts_with(root)
                 || path.starts_with(sdk)
                 || path.starts_with("/usr")
