@@ -117,8 +117,12 @@ internal static partial class Trees
     public static string MaskedName(string path) => Unique().Replace(Fingerprint().Replace(path, "*"), "*");
 
     /// <summary>В именах для [JSExport] и [JSImport] генератор .NET 8 и 9 пишет string.GetHashCode, а он в каждом процессе свой.</summary>
-    [GeneratedRegex(@"(?<=\.__(Wrapper|signature)_\w+_)\d+$")]
+    [GeneratedRegex(@"(?<=(?:^|\.)__(Wrapper|signature)_\w+_)\d+$")]
     private static partial Regex Wrapper();
+
+    /// <summary>Тот же process-local signatureHash, который [JSExport] в .NET 8 и 9 передаёт в JSFunctionBinding.BindManagedFunction внутри __GeneratedInitializer.__Register_.</summary>
+    [GeneratedRegex(@"(?<=;ldstr S:[^;]+;ldc\.i4 )-?\d+(?=;)")]
+    private static partial Regex BindHash();
 
     /// <summary>Новый Guid в именах: его придумывают генераторы, например у YamlDotNet, и каждая стоковая сборка даёт другой.</summary>
     [GeneratedRegex(@"(?<![0-9a-fA-F])[0-9a-f]{32}(?![0-9a-fA-F])")]
@@ -409,6 +413,7 @@ internal static partial class Trees
             }
             // В GlobalVtableLookup генератор CsWinRT выводит ветки if (typeName == ...) в порядке хешей процесса.
             var isVtableLookup = ns.StartsWith("WinRT.", StringComparison.Ordinal) && ns.EndsWith("GenericHelpers", StringComparison.Ordinal) && tn == "GlobalVtableLookup";
+            var isJsExportInit = ns == "System.Runtime.InteropServices.JavaScript" && tn == "__GeneratedInitializer";
             foreach (var mh in type.GetMethods())
             {
                 var method = reader.GetMethodDefinition(mh);
@@ -417,6 +422,8 @@ internal static partial class Trees
                     continue;
                 var unordered = isVtableLookup && mn is "LookupVtableEntries" or "LookupRuntimeClassName";
                 var il = method.RelativeVirtualAddress != 0 ? Disasm(image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes() ?? [], unordered) : "";
+                if (isJsExportInit && mn == "__Register_")
+                    il = BindHash().Replace(il, "*");
                 lines.Add($"M {ns}.{tn}.{mn} {method.Attributes} [{il}]");
             }
         }
