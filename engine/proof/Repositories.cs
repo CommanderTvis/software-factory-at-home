@@ -118,11 +118,19 @@ internal static class Repositories
         if (clean.Code != 0)
             return result with { Stock = "fails", Problem = clean.Text.Split('\n').FirstOrDefault(line => line.Contains("error", StringComparison.Ordinal))?.Trim() ?? "" };
         var stable = new Snapshot(root);
-        var unstable = new HashSet<string>();
+        var variance = new Trees.StockVariance();
         Clean(root);
         Reference.FreshStock(source.Target);
-        stable.Vary(new Snapshot(root), unstable);
-        writer.WriteLine($"меняются от раза к разу: {string.Join(", ", unstable)}");
+        stable.Vary(new Snapshot(root), variance);
+        void LogVariance(string label)
+        {
+            foreach (var line in variance.FormatSummary(label))
+            {
+                writer.WriteLine(line);
+                Console.WriteLine(line);
+            }
+        }
+        LogVariance(source.Name);
         result = result with { Stock = "builds" };
 
         Clean(root);
@@ -148,6 +156,7 @@ internal static class Repositories
                 Copy(folder, aside);
             string[] kept = edited is null ? [] : [edited];
             var racedChecked = false;
+            var seqChecked = false;
             for (var left = 6; ; left--)
             {
                 if (expected is null)
@@ -156,7 +165,7 @@ internal static class Repositories
                     Stock(target);
                     expected = new Snapshot(folder);
                 }
-                var differences = Trees.Differences(expected.Files(unstable), actual.Files(unstable));
+                var differences = CompareSnapshots(expected, actual, variance);
                 if (!racedChecked && differences.Count > 0 && (left == 0 || differences.All(d => d.StartsWith("differs ", StringComparison.Ordinal) && d.EndsWith(".xml", StringComparison.Ordinal))))
                 {
                     racedChecked = true;
@@ -180,7 +189,7 @@ internal static class Repositories
                     else
                     {
                         // Сначала формируем отчёт по обоим деревьям, потом Keep переносит копии и удаляет временную папку движка.
-                        var report = FormatDifferences(source.Name, stage, repeat, differences, actual, expected, unstable, aside, folder);
+                        var report = FormatDifferences(source.Name, stage, repeat, differences, actual, expected, variance, aside, folder);
                         var reportFile = Host.At($"artifacts/proof/repositories/{source.Name}.{stage}.differences");
                         File.WriteAllLines(reportFile, report);
                         foreach (var line in report)
@@ -190,15 +199,28 @@ internal static class Repositories
                     }
                     return differences.Count;
                 }
-                if (left == 6 && edited is not null && Trees.Differences(Second(folder, target, edited).Files(unstable), actual.Files(unstable)).Count == 0)
+                if (left == 6 && edited is not null && CompareSnapshots(Second(folder, target, edited), actual, variance).Count == 0)
                 {
                     writer.WriteLine($"как у второй стоковой сборки, у чистой иначе: {string.Join(", ", differences)}");
                     Host.Delete(aside);
                     return -1;
                 }
+                // Если все оставшиеся отличия — .dll с одинаковыми метаданными/IL или с гонкой Compute[ReadOnly]SpanHash
+                // (ошибка параллельной генерации Roslyn в DecisionDagRewriter), одна стоковая сборка с ConcurrentBuild=false
+                // воспроизводит второй исход гонки детерминированно вместо случайных повторов.
+                if (!seqChecked && LooksLikeSpanHashRace(differences, expected, actual))
+                {
+                    seqChecked = true;
+                    Clean(folder, kept);
+                    Reference.FreshStock(target, "-p:ConcurrentBuild=false");
+                    expected.Vary(new Snapshot(folder), variance);
+                    LogVariance($"{source.Name} ({stage}, +stock ConcurrentBuild=false)");
+                    continue;
+                }
                 Clean(folder, kept);
                 Reference.FreshStock(target);
-                expected.Vary(new Snapshot(folder), unstable);
+                expected.Vary(new Snapshot(folder), variance);
+                LogVariance($"{source.Name} ({stage}, +stock retry)");
             }
         }
         // Все target framework проекта могут писать документацию в один файл, и остаётся она от того, кто закончил последним (а при
@@ -419,7 +441,59 @@ internal static class Repositories
         return result;
     }
 
-    private static List<string> FormatDifferences(string name, string stage, string repeat, List<string> differences, Snapshot actual, Snapshot expected, IReadOnlySet<string> unstable, string engineDir, string stockDir)
+    /// <summary>Сравнивает два снимка, принимая для .dll только отличия, доказанные на повторных стоковых сборках.</summary>
+    private static List<string> CompareSnapshots(Snapshot expected, Snapshot actual, Trees.StockVariance variance)
+    {
+        var differences = Trees.Differences(expected.Files(variance.Files), actual.Files(variance.Files));
+        if (differences.Count == 0)
+            return differences;
+        const string Mark = "differs ";
+        var kept = new List<string>(differences.Count);
+        foreach (var diff in differences)
+        {
+            if (diff.StartsWith(Mark, StringComparison.Ordinal))
+            {
+                var path = diff[Mark.Length..].Split(": ", 2)[0];
+                var masked = Trees.MaskedName(path);
+                if (path.EndsWith(".dll", StringComparison.Ordinal)
+                    && variance.Files.Contains(masked)
+                    && expected.Assembly(path) is { } expAsm
+                    && actual.Assembly(path) is { } actAsm
+                    && variance.CompareDll(masked, expAsm, actAsm).Count == 0)
+                    continue;
+            }
+            kept.Add(diff);
+        }
+        return kept;
+    }
+
+    /// <summary>
+    /// Все ли оставшиеся отличия — .dll, которые совпадают по метаданным/IL (только сырые байты PE/MVID) или расходятся
+    /// только в порядке словарей и гонке Compute[ReadOnly]SpanHash (ошибка параллельной генерации Roslyn).
+    /// </summary>
+    private static bool LooksLikeSpanHashRace(List<string> differences, Snapshot expected, Snapshot actual)
+    {
+        const string Mark = "differs ";
+        var sawSpanHash = false;
+        foreach (var diff in differences)
+        {
+            if (!diff.StartsWith(Mark, StringComparison.Ordinal))
+                return false;
+            var path = diff[Mark.Length..].Split(": ", 2)[0];
+            if (!path.EndsWith(".dll", StringComparison.Ordinal))
+                return false;
+            if (expected.Assembly(path) is not { } expAsm || actual.Assembly(path) is not { } actAsm)
+                return false;
+            var analysis = Trees.AnalyzeAssemblyPair(expAsm, actAsm);
+            if (analysis.OtherDifferences.Count > 0)
+                return false;
+            if (analysis.SpanHashRaceMethods.Count > 0)
+                sawSpanHash = true;
+        }
+        return sawSpanHash;
+    }
+
+    private static List<string> FormatDifferences(string name, string stage, string repeat, List<string> differences, Snapshot actual, Snapshot expected, Trees.StockVariance variance, string engineDir, string stockDir)
     {
         var lines = new List<string>
         {
@@ -430,7 +504,7 @@ internal static class Repositories
         {
             var header = one.Split(": ", 2)[0];
             lines.Add(header);
-            lines.AddRange(actual.ExplainLines(one, expected, unstable, engineDir, stockDir));
+            lines.AddRange(actual.ExplainLines(one, expected, variance, engineDir, stockDir));
         }
         return lines;
     }
@@ -444,22 +518,39 @@ internal static class Repositories
             Console.WriteLine($"... ({lines.Count - Limit} more lines in {Path.GetRelativePath(Host.Root, reportFile)})");
     }
 
-    /// <summary>Файлы одной сборки: хеши и сами небольшие тексты, чтобы разницу было видно, когда файлов уже нет.</summary>
-    private sealed class Snapshot(string root)
+    /// <summary>Файлы одной сборки: хеши, небольшие тексты и разобранные сборки (по одному на уникальный SHA-256).</summary>
+    private sealed class Snapshot
     {
-        private readonly Dictionary<string, string> _files = Trees.Read(root);
-        private readonly Dictionary<string, string> _texts = Texts(root);
+        private readonly Dictionary<string, string> _files;
+        private readonly Dictionary<string, string> _texts;
+        private readonly Dictionary<string, string[]?> _assemblies;
 
-        private static Dictionary<string, string> Texts(string root)
+        public Snapshot(string root)
         {
-            var found = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-            Parallel.ForEach(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), path =>
+            _files = Trees.Read(root);
+            var texts = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+            var assemblies = new System.Collections.Concurrent.ConcurrentDictionary<string, (string[]? Lines, string Hash)>(StringComparer.Ordinal);
+            Parallel.ForEach(_files, pair =>
             {
-                var relative = Path.GetRelativePath(root, path);
-                if (!relative.StartsWith(".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Trees.IsOutput(relative) && Trees.Text(path) is { } text)
-                    found[relative] = text;
+                var path = Path.Combine(root, pair.Key);
+                if (Path.GetExtension(pair.Key).Equals(".dll", StringComparison.Ordinal))
+                {
+                    var entry = assemblies.GetOrAdd(pair.Value, _ =>
+                    {
+                        var lines = new FileInfo(path).Length < 1 << 26 ? Trees.AssemblyLines(path) : null;
+                        var hash = lines is null ? "" : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+                        return (lines, hash);
+                    });
+                    if (entry.Hash.Length > 0)
+                        texts[pair.Key] = entry.Hash;
+                }
+                else if (Trees.Text(path) is { } text)
+                {
+                    texts[pair.Key] = text;
+                }
             });
-            return new(found, StringComparer.Ordinal);
+            _texts = new(texts, StringComparer.Ordinal);
+            _assemblies = assemblies.ToDictionary(pair => pair.Key, pair => pair.Value.Lines, StringComparer.Ordinal);
         }
 
         public IReadOnlyDictionary<string, string> RawFiles => _files;
@@ -468,14 +559,31 @@ internal static class Repositories
 
         public string TextHash(string path) => _texts.GetValueOrDefault(path, "");
 
-        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе. Для .xml свободное сравнение сверяет канонический состав member, а гонки target framework по-прежнему проверяет Raced.</summary>
-        public void Vary(Snapshot other, HashSet<string> unstable) =>
-            unstable.UnionWith(_files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key).Concat(other._files.Keys.Where(path => !_files.ContainsKey(path))).Select(Trees.MaskedName));
+        public string[]? Assembly(string path) =>
+            _files.TryGetValue(path, out var hash) ? _assemblies.GetValueOrDefault(hash)
+            : _files.FirstOrDefault(pair => Trees.MaskedName(pair.Key) == path) is { Value: { Length: > 0 } maskedHash } ? _assemblies.GetValueOrDefault(maskedHash)
+            : null;
+
+        /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе, и фиксирует точный вид отличий для .dll.</summary>
+        public void Vary(Snapshot other, Trees.StockVariance variance)
+        {
+            var changed = _files.Where(pair => other._files.GetValueOrDefault(pair.Key) != pair.Value).Select(pair => pair.Key)
+                .Concat(other._files.Keys.Where(path => !_files.ContainsKey(path)))
+                .Distinct(StringComparer.Ordinal);
+            foreach (var rel in changed)
+            {
+                var masked = Trees.MaskedName(rel);
+                if (rel.EndsWith(".dll", StringComparison.Ordinal))
+                    variance.RecordDllPair(masked, Assembly(rel), other.Assembly(rel));
+                else
+                    variance.Files.Add(masked);
+            }
+        }
 
         public Dictionary<string, string> Files(IReadOnlySet<string> unstable) => Trees.Without(_files, unstable, path => _texts.GetValueOrDefault(path, ""));
 
         /// <summary>Первые строки отличия файла: для текста — строки и столбец, для двоичных и сборок — размер, смещение и состав метаданных/IL.</summary>
-        public IReadOnlyList<string> ExplainLines(string difference, Snapshot expected, IReadOnlySet<string> unstable, string engineDir, string stockDir)
+        public IReadOnlyList<string> ExplainLines(string difference, Snapshot expected, Trees.StockVariance variance, string engineDir, string stockDir)
         {
             var space = difference.IndexOf(' ');
             var kind = space > 0 ? difference[..space] : "";
@@ -486,17 +594,18 @@ internal static class Repositories
                 var side = kind == "missing" ? "stock" : "engine";
                 return ExplainSingle(file, side);
             }
-            var isUnstable = unstable.Contains(Trees.MaskedName(path));
+            var masked = Trees.MaskedName(path);
+            var isUnstable = variance.Files.Contains(masked);
             var enginePath = Path.Combine(engineDir, path);
             var stockPath = Path.Combine(stockDir, path);
             if (File.Exists(enginePath) && File.Exists(stockPath))
-                return ExplainFiles(path, enginePath, stockPath, isUnstable, unstable);
+                return ExplainFiles(path, enginePath, stockPath, isUnstable, variance);
             var mine = FindText(path);
             var theirs = expected.FindText(path);
             if (mine is null || theirs is null)
                 return [];
             if (isUnstable)
-                (mine, theirs) = (Trees.Loose(path, _ => mine, unstable), Trees.Loose(path, _ => theirs, unstable));
+                (mine, theirs) = (Trees.Loose(path, _ => mine, variance.Files), Trees.Loose(path, _ => theirs, variance.Files));
             return ExplainText(mine, theirs);
         }
 
@@ -519,7 +628,7 @@ internal static class Repositories
             return lines;
         }
 
-        private static List<string> ExplainFiles(string relative, string enginePath, string stockPath, bool isUnstable, IReadOnlySet<string> unstable)
+        private static List<string> ExplainFiles(string relative, string enginePath, string stockPath, bool isUnstable, Trees.StockVariance variance)
         {
             var eLen = new FileInfo(enginePath).Length;
             var sLen = new FileInfo(stockPath).Length;
@@ -532,7 +641,7 @@ internal static class Repositories
                 var eText = System.Text.Encoding.UTF8.GetString(eBytes);
                 var sText = System.Text.Encoding.UTF8.GetString(sBytes);
                 if (isUnstable && (Path.GetExtension(relative) is ".json" or ".cs" || relative.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal)))
-                    (eText, sText) = (Trees.Loose(relative, _ => eText, unstable), Trees.Loose(relative, _ => sText, unstable));
+                    (eText, sText) = (Trees.Loose(relative, _ => eText, variance.Files), Trees.Loose(relative, _ => sText, variance.Files));
                 var textDiff = ExplainText(eText, sText);
                 if (textDiff.Count > 0)
                     return textDiff;
@@ -550,6 +659,15 @@ internal static class Repositories
                 if (eAsm.SequenceEqual(sAsm, StringComparer.Ordinal))
                 {
                     lines.Add("    assembly: metadata, IL and references match (only raw PE bytes differ)");
+                }
+                else if (isUnstable)
+                {
+                    var rejected = variance.CompareDll(Trees.MaskedName(relative), sAsm, eAsm);
+                    if (rejected.Count == 0)
+                        lines.Add($"    assembly: matches stock variance ({variance.DllKind(Trees.MaskedName(relative))})");
+                    else
+                        foreach (var item in rejected.Take(6))
+                            lines.Add($"    assembly {Clip(item)}");
                 }
                 else
                 {

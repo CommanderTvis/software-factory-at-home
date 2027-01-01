@@ -15,8 +15,8 @@ internal sealed class Reference(string root, string solution)
     /// То же с новым процессом компилятора на каждую компиляцию. Генератор, который перебирает строки в порядке их хешей, в одном сервере
     /// компилятора всегда даёт один и тот же порядок, а в другом другой.
     /// </summary>
-    public static Answer FreshStock(string target) =>
-        Probe.Run("dotnet", ["build", target, "-nologo", "-nodeReuse:false", "-v", "m"], Path.GetDirectoryName(target), [.. Quiet, ("UseSharedCompilation", "false")], seconds: 3600);
+    public static Answer FreshStock(string target, params string[] arguments) =>
+        Probe.Run("dotnet", ["build", target, "-nologo", "-nodeReuse:false", "-v", "m", .. arguments], Path.GetDirectoryName(target), [.. Quiet, ("UseSharedCompilation", "false")], seconds: 3600);
 
     public static Answer Stock(string target, params string[] arguments) =>
         Probe.Run("dotnet", ["build", target, "-nologo", "-nodeReuse:false", "-v", "m", .. arguments], Path.GetDirectoryName(target), Quiet, seconds: 1800);

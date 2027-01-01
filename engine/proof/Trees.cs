@@ -485,21 +485,21 @@ internal static partial class Trees
             var ns = reader.GetString(type.Namespace);
             if (ns.EndsWith("VtableClasses", StringComparison.Ordinal))
                 continue;
-            var tn = Norm(reader.GetString(type.Name));
+            var fullType = SignatureNames.TypeDef(reader, handle);
             // Имена с угловой скобкой придумывает компилятор, и в них стоят номера.
-            if (tn.Contains('<'))
+            if (fullType.Contains('<'))
                 continue;
-            lines.Add($"T {ns}.{tn} : {TypeName(type.BaseType)}");
+            lines.Add($"T {fullType} : {TypeName(type.BaseType)}");
             foreach (var fh in type.GetFields())
             {
                 var field = reader.GetFieldDefinition(fh);
                 var fn = Norm(reader.GetString(field.Name));
                 if (!fn.Contains('<'))
-                    lines.Add($"F {ns}.{tn}.{fn} {field.Attributes}");
+                    lines.Add($"F {fullType}.{fn} {field.Attributes}");
             }
             // В GlobalVtableLookup генератор CsWinRT выводит ветки if (typeName == ...) в порядке хешей процесса.
-            var isVtableLookup = ns.StartsWith("WinRT.", StringComparison.Ordinal) && ns.EndsWith("GenericHelpers", StringComparison.Ordinal) && tn == "GlobalVtableLookup";
-            var isJsExportInit = ns == "System.Runtime.InteropServices.JavaScript" && tn == "__GeneratedInitializer";
+            var isVtableLookup = ns.StartsWith("WinRT.", StringComparison.Ordinal) && ns.EndsWith("GenericHelpers", StringComparison.Ordinal) && reader.GetString(type.Name) == "GlobalVtableLookup";
+            var isJsExportInit = ns == "System.Runtime.InteropServices.JavaScript" && reader.GetString(type.Name) == "__GeneratedInitializer";
             foreach (var mh in type.GetMethods())
             {
                 var method = reader.GetMethodDefinition(mh);
@@ -510,7 +510,7 @@ internal static partial class Trees
                 var il = method.RelativeVirtualAddress != 0 ? Disasm(image.GetMethodBody(method.RelativeVirtualAddress).GetILBytes() ?? [], unordered) : "";
                 if (isJsExportInit && mn == "__Register_")
                     il = BindHash().Replace(il, "*");
-                lines.Add($"M {ns}.{tn}.{mn} {method.Attributes} [{il}]");
+                lines.Add($"M {fullType}.{mn} {method.Attributes} [{il}]");
             }
         }
         foreach (var handle in reader.AssemblyReferences)
@@ -522,6 +522,351 @@ internal static partial class Trees
             lines.Add($"RES {reader.GetString(reader.GetManifestResource(handle).Name)}");
         lines.Sort(StringComparer.Ordinal);
         return [.. lines];
+    }
+
+    /// <summary>Заголовок строки метода (до тела IL в квадратных скобках), либо вся строка для типов, полей и ссылок.</summary>
+    public static string LineHead(string line) =>
+        line.StartsWith("M ", StringComparison.Ordinal) && line.IndexOf('[') is >= 0 and var idx ? line[..idx].TrimEnd() : line;
+
+    private static bool IsControlFlowOp(string op) =>
+        op.StartsWith("br", StringComparison.Ordinal)
+        || op.StartsWith("beq", StringComparison.Ordinal)
+        || op.StartsWith("bne", StringComparison.Ordinal)
+        || op.StartsWith("bge", StringComparison.Ordinal)
+        || op.StartsWith("bgt", StringComparison.Ordinal)
+        || op.StartsWith("ble", StringComparison.Ordinal)
+        || op.StartsWith("blt", StringComparison.Ordinal)
+        || op.StartsWith("switch", StringComparison.Ordinal)
+        || op.StartsWith("ret", StringComparison.Ordinal)
+        || op.StartsWith("throw", StringComparison.Ordinal)
+        || op.StartsWith("leave", StringComparison.Ordinal)
+        || op.StartsWith("endfinally", StringComparison.Ordinal);
+
+    private static string? MatchingLdloc(string stloc) => stloc switch
+    {
+        "stloc.0" => "ldloc.0",
+        "stloc.1" => "ldloc.1",
+        "stloc.2" => "ldloc.2",
+        "stloc.3" => "ldloc.3",
+        _ when stloc.StartsWith("stloc.s ", StringComparison.Ordinal) => "ldloc.s " + stloc["stloc.s ".Length..],
+        _ when stloc.StartsWith("stloc ", StringComparison.Ordinal) => "ldloc " + stloc["stloc ".Length..],
+        _ => null,
+    };
+
+    /// <summary>
+    /// Упорядочивает только подряд идущие записи инициализатора Dictionary&lt;K,V&gt; (после newobj Dictionary`2..ctor:
+    /// dup или stloc/ldloc + вычисление ключа и значения + callvirt set_Item/Add). Каждая пара (ключ, значение)
+    /// остаётся неделимой, а код вне инициализатора словаря не переставляется.
+    /// </summary>
+    public static string CanonicalizeDictionaryInitializers(string line)
+    {
+        if (!line.StartsWith("M ", StringComparison.Ordinal))
+            return line;
+        var bStart = line.IndexOf('[');
+        if (bStart < 0 || !line.EndsWith(']'))
+            return line;
+        var body = line[(bStart + 1)..^1];
+        if (!body.Contains("newobj TS:System.Collections.Generic.Dictionary`2<", StringComparison.Ordinal))
+            return line;
+        var ops = body.Split(';');
+        var canonical = CanonicalizeDictOps(ops);
+        return line[..(bStart + 1)] + string.Join(';', canonical) + "]";
+    }
+
+    private static List<string> CanonicalizeDictOps(ReadOnlySpan<string> ops)
+    {
+        var result = new List<string>(ops.Length);
+        var i = 0;
+        while (i < ops.Length)
+        {
+            var op = ops[i];
+            result.Add(op);
+            if (op.StartsWith("newobj TS:System.Collections.Generic.Dictionary`2<", StringComparison.Ordinal)
+                && op.EndsWith(">..ctor", StringComparison.Ordinal))
+            {
+                var dictType = op["newobj ".Length..^"..ctor".Length];
+                var setItem = $"callvirt {dictType}.set_Item";
+                var addItem = $"callvirt {dictType}.Add";
+                string entryStart;
+                if (i + 1 < ops.Length && MatchingLdloc(ops[i + 1]) is { } ldloc)
+                {
+                    result.Add(ops[i + 1]);
+                    entryStart = ldloc;
+                    i += 2;
+                }
+                else
+                {
+                    entryStart = "dup";
+                    i += 1;
+                }
+                var entries = new List<string>();
+                while (i < ops.Length && ops[i] == entryStart)
+                {
+                    var j = i + 1;
+                    var found = -1;
+                    while (j < ops.Length)
+                    {
+                        if (ops[j] == setItem || ops[j] == addItem)
+                        {
+                            found = j;
+                            break;
+                        }
+                        if (ops[j] == op || IsControlFlowOp(ops[j]))
+                            break;
+                        j++;
+                    }
+                    if (found < 0)
+                        break;
+                    var end = found + 1;
+                    var hasNop = end < ops.Length && ops[end] == "nop";
+                    if (hasNop)
+                        end++;
+                    var inner = CanonicalizeDictOps(ops[(i + 1)..found]);
+                    var entry = entryStart + ";" + string.Join(';', inner) + ";" + ops[found] + (hasNop ? ";nop" : "");
+                    entries.Add(entry);
+                    i = end;
+                }
+                if (entries.Count > 1)
+                    entries.Sort(StringComparer.Ordinal);
+                foreach (var entry in entries)
+                    result.Add(entry);
+                continue;
+            }
+            i++;
+        }
+        return result;
+    }
+
+    private const string ComputeSpanHashCall = "call .<PrivateImplementationDetails>.ComputeSpanHash";
+    private const string ComputeReadOnlySpanHashCall = "call .<PrivateImplementationDetails>.ComputeReadOnlySpanHash";
+
+    /// <summary>Отличается ли пара тел одного метода наличием вызова Roslyn ComputeSpanHash/ComputeReadOnlySpanHash (гонка в DecisionDagRewriter).</summary>
+    public static bool IsSpanHashRace(string lineA, string lineB)
+    {
+        static (bool Span, bool RoSpan) Has(string line) =>
+            (line.Contains(ComputeSpanHashCall, StringComparison.Ordinal),
+             line.Contains(ComputeReadOnlySpanHashCall, StringComparison.Ordinal));
+        var a = Has(lineA);
+        var b = Has(lineB);
+        return a != b;
+    }
+
+    /// <summary>Разбор отличий двух сборок одного и того же .dll по AssemblyLines.</summary>
+    public sealed record AssemblyDiff(
+        List<string> DictOrderMethods,
+        List<(string Head, string[] LinesA, string[] LinesB)> SpanHashRaceMethods,
+        List<(string Head, string[] LinesA, string[] LinesB)> OtherDifferences)
+    {
+        public bool IsRawBytesOnly => DictOrderMethods.Count == 0 && SpanHashRaceMethods.Count == 0 && OtherDifferences.Count == 0;
+    }
+
+    /// <summary>Классифицирует отличия двух вариантов одного .dll: только сырые байты PE, порядок записей словаря, гонка ComputeSpanHash или прочее.</summary>
+    public static AssemblyDiff AnalyzeAssemblyPair(string[] linesA, string[] linesB)
+    {
+        var (onlyA, onlyB) = MultisetDiff(linesA, linesB);
+        var dictOrder = new List<string>();
+        var spanHash = new List<(string, string[], string[])>();
+        var other = new List<(string, string[], string[])>();
+        if (onlyA.Count == 0 && onlyB.Count == 0)
+            return new(dictOrder, spanHash, other);
+        var byHeadA = onlyA.GroupBy(LineHead, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+        var byHeadB = onlyB.GroupBy(LineHead, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+        foreach (var head in byHeadA.Keys.Union(byHeadB.Keys, StringComparer.Ordinal).OrderBy(h => h, StringComparer.Ordinal))
+        {
+            var a = byHeadA.GetValueOrDefault(head, []);
+            var b = byHeadB.GetValueOrDefault(head, []);
+            if (head.StartsWith("M ", StringComparison.Ordinal) && a.Length == b.Length)
+            {
+                var canonA = a.Select(CanonicalizeDictionaryInitializers).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var canonB = b.Select(CanonicalizeDictionaryInitializers).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                if (canonA.SequenceEqual(canonB, StringComparer.Ordinal))
+                {
+                    dictOrder.Add(head);
+                    continue;
+                }
+                if (canonA.Length == 1 && IsSpanHashRace(canonA[0], canonB[0]))
+                {
+                    spanHash.Add((head, canonA, canonB));
+                    continue;
+                }
+                other.Add((head, canonA, canonB));
+            }
+            else
+            {
+                other.Add((head, a, b));
+            }
+        }
+        return new(dictOrder, spanHash, other);
+    }
+
+    private static (List<string> OnlyA, List<string> OnlyB) MultisetDiff(IReadOnlyList<string> a, IReadOnlyList<string> b)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var x in a)
+            counts[x] = counts.GetValueOrDefault(x) + 1;
+        var onlyB = new List<string>();
+        foreach (var x in b)
+        {
+            if (counts.TryGetValue(x, out var c) && c > 0)
+                counts[x] = c - 1;
+            else
+                onlyB.Add(x);
+        }
+        var onlyA = new List<string>();
+        foreach (var (x, c) in counts)
+            for (var k = 0; k < c; k++)
+                onlyA.Add(x);
+        return (onlyA, onlyB);
+    }
+
+    /// <summary>
+    /// Зафиксированная на повторных стоковых сборках нестабильность файлов: какие именно отличия показал сам сток.
+    /// Сравнение с движком принимает только те виды отличий, которые доказаны на этом самом файле в повторных стоковых сборках.
+    /// </summary>
+    public sealed class StockVariance
+    {
+        public HashSet<string> Files { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> RawOnlyDlls { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, HashSet<string>> DictOrderMethods { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Dictionary<string, HashSet<string>>> SpanHashVariants { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, HashSet<string>> UnexplainedDllMethods { get; } = new(StringComparer.Ordinal);
+
+        public bool HasDictOrder(string maskedPath) => DictOrderMethods.ContainsKey(maskedPath);
+
+        public void RecordDllPair(string maskedPath, string[]? linesA, string[]? linesB)
+        {
+            Files.Add(maskedPath);
+            if (linesA is null || linesB is null)
+                return;
+            var diff = AnalyzeAssemblyPair(linesA, linesB);
+            if (diff.IsRawBytesOnly)
+            {
+                if (!DictOrderMethods.ContainsKey(maskedPath) && !SpanHashVariants.ContainsKey(maskedPath) && !UnexplainedDllMethods.ContainsKey(maskedPath))
+                    RawOnlyDlls.Add(maskedPath);
+                return;
+            }
+            RawOnlyDlls.Remove(maskedPath);
+            if (diff.DictOrderMethods.Count > 0)
+            {
+                if (!DictOrderMethods.TryGetValue(maskedPath, out var set))
+                    DictOrderMethods[maskedPath] = set = new(StringComparer.Ordinal);
+                set.UnionWith(diff.DictOrderMethods);
+            }
+            foreach (var (head, ca, cb) in diff.SpanHashRaceMethods)
+            {
+                if (!SpanHashVariants.TryGetValue(maskedPath, out var byMethod))
+                    SpanHashVariants[maskedPath] = byMethod = new(StringComparer.Ordinal);
+                if (!byMethod.TryGetValue(head, out var variants))
+                    byMethod[head] = variants = new(StringComparer.Ordinal);
+                variants.UnionWith(ca);
+                variants.UnionWith(cb);
+            }
+            if (diff.OtherDifferences.Count > 0)
+            {
+                if (!UnexplainedDllMethods.TryGetValue(maskedPath, out var set))
+                    UnexplainedDllMethods[maskedPath] = set = new(StringComparer.Ordinal);
+                foreach (var (head, _, _) in diff.OtherDifferences)
+                    set.Add(head);
+            }
+        }
+
+        /// <summary>Описание способа сравнения конкретного .dll по доказанным стоковым отличиям.</summary>
+        public string DllKind(string maskedPath)
+        {
+            var hasDict = DictOrderMethods.ContainsKey(maskedPath);
+            var hasSpan = SpanHashVariants.ContainsKey(maskedPath);
+            return (hasDict, hasSpan) switch
+            {
+                (true, true) => "metadata, IL (canonical dict inits + stock span-hash variants) and references",
+                (true, false) => "metadata, IL (canonical dict inits) and references",
+                (false, true) => "metadata, IL (stock span-hash variants) and references",
+                _ => "metadata, IL and references",
+            };
+        }
+
+        /// <summary>
+        /// Сверяет AssemblyLines движка со стоком, принимая только доказанные стоковые отличия для этого файла:
+        /// канонический порядок записей Dictionary — если сток сам его менял, и конкретные варианты IL гонки
+        /// Compute[ReadOnly]SpanHash — только если оба варианта (стоковый и движковый) зафиксированы в повторных стоковых сборках.
+        /// Возвращает оставшиеся непринятые строки отличий (пустой список = равны).
+        /// </summary>
+        public List<string> CompareDll(string maskedPath, string[] expectedLines, string[] actualLines)
+        {
+            var canon = HasDictOrder(maskedPath);
+            var exp = canon ? expectedLines.Select(CanonicalizeDictionaryInitializers).OrderBy(x => x, StringComparer.Ordinal).ToArray() : expectedLines;
+            var act = canon ? actualLines.Select(CanonicalizeDictionaryInitializers).OrderBy(x => x, StringComparer.Ordinal).ToArray() : actualLines;
+            var (onlyExp, onlyAct) = MultisetDiff(exp, act);
+            if (onlyExp.Count == 0 && onlyAct.Count == 0)
+                return [];
+            var byHeadExp = onlyExp.GroupBy(LineHead, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+            var byHeadAct = onlyAct.GroupBy(LineHead, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+            SpanHashVariants.TryGetValue(maskedPath, out var knownSpan);
+            var rejected = new List<string>();
+            foreach (var head in byHeadExp.Keys.Union(byHeadAct.Keys, StringComparer.Ordinal).OrderBy(h => h, StringComparer.Ordinal))
+            {
+                var e = byHeadExp.GetValueOrDefault(head, []);
+                var a = byHeadAct.GetValueOrDefault(head, []);
+                if (knownSpan is not null
+                    && knownSpan.TryGetValue(head, out var variants)
+                    && variants.Count >= 2
+                    && e.Length == a.Length
+                    && e.All(variants.Contains)
+                    && a.All(variants.Contains))
+                    continue;
+                foreach (var line in a)
+                    rejected.Add("engine: " + line);
+                foreach (var line in e)
+                    rejected.Add("stock:  " + line);
+            }
+            return rejected;
+        }
+
+        /// <summary>Краткий отчёт о том, какие именно отличия показали повторные стоковые сборки.</summary>
+        public List<string> FormatSummary(string name)
+        {
+            if (Files.Count == 0)
+                return [$"{name}: repeated stock builds were identical byte for byte"];
+            var lines = new List<string> { $"{name}: repeated stock builds differed in {Files.Count} file(s):" };
+            if (DictOrderMethods.Count > 0)
+            {
+                var methods = DictOrderMethods.Values.SelectMany(s => s).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var sample = string.Join(", ", methods.Take(5).Select(ShortMethod));
+                var more = methods.Length > 5 ? $" (+{methods.Length - 5} more)" : "";
+                lines.Add($"  - dictionary initializer order: {DictOrderMethods.Count} .dll file(s), {methods.Length} method(s) ({sample}{more})");
+            }
+            if (SpanHashVariants.Count > 0)
+            {
+                var methods = SpanHashVariants.Values.SelectMany(d => d.Keys).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                lines.Add($"  - Roslyn span-hash switch race (exact stock IL variants recorded): {SpanHashVariants.Count} .dll file(s), {methods.Length} method(s) ({string.Join(", ", methods.Select(ShortMethod))})");
+            }
+            if (RawOnlyDlls.Count > 0)
+                lines.Add($"  - raw PE bytes/MVID only (identical metadata, IL and references): {RawOnlyDlls.Count} .dll file(s)");
+            if (UnexplainedDllMethods.Count > 0)
+            {
+                var methods = UnexplainedDllMethods.Values.SelectMany(s => s).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                lines.Add($"  - unexplained .dll IL/metadata variance (NOT excused): {UnexplainedDllMethods.Count} .dll file(s), {methods.Length} item(s) ({string.Join(", ", methods.Take(5).Select(ShortMethod))})");
+            }
+            var nonDlls = Files.Where(f => !f.EndsWith(".dll", StringComparison.Ordinal)).OrderBy(f => f, StringComparer.Ordinal).ToArray();
+            if (nonDlls.Length > 0)
+            {
+                foreach (var group in nonDlls.GroupBy(LooseKind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+                {
+                    var sample = string.Join(", ", group.Take(4));
+                    var more = group.Count() > 4 ? $" (+{group.Count() - 4} more)" : "";
+                    lines.Add($"  - {group.Key}: {group.Count()} file(s) ({sample}{more})");
+                }
+            }
+            return lines;
+
+            static string ShortMethod(string head)
+            {
+                if (!head.StartsWith("M ", StringComparison.Ordinal))
+                    return head;
+                var rest = head[2..];
+                var space = rest.IndexOf(' ');
+                return space > 0 ? rest[..space] : rest;
+            }
+        }
     }
 
     public static List<string> Differences(Dictionary<string, string> expected, Dictionary<string, string> actual)
