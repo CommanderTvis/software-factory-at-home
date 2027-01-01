@@ -243,6 +243,14 @@ fn assert_pe64(path: &Path, expected_machine: u16, label: &str) {
         "{label}: expected symbol file {}",
         pdb.display()
     );
+    let pdb_bytes =
+        fs::read(&pdb).unwrap_or_else(|e| panic!("{label}: cannot read {}: {e}", pdb.display()));
+    assert!(
+        pdb_bytes.starts_with(b"Microsoft C/C++ MSF 7.00"),
+        "{label}: expected native MSF 7.00 PDB in {} (got {:?})",
+        pdb.display(),
+        pdb_bytes.get(..24)
+    );
 }
 
 /// Проверяет Mach-O 64-bit little-endian заголовок (`0xfeedfacf`) и `cputype`.
@@ -299,6 +307,29 @@ fn run_publish(
     out_dir: &Path,
     extra_env: &[(&str, &str)],
 ) -> Output {
+    run_publish_args(
+        dotnet,
+        project_dir,
+        home,
+        path_env,
+        rid,
+        out_dir,
+        &[],
+        extra_env,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_publish_args(
+    dotnet: &Path,
+    project_dir: &Path,
+    home: &Path,
+    path_env: &str,
+    rid: &str,
+    out_dir: &Path,
+    extra_args: &[&str],
+    extra_env: &[(&str, &str)],
+) -> Output {
     let mut cmd = Command::new(dotnet);
     cmd.args([
         "publish",
@@ -309,8 +340,9 @@ fn run_publish(
         "-v",
         "m",
         "-p:UseSharedCompilation=false",
-        "-o",
     ])
+    .args(extra_args)
+    .arg("-o")
     .arg(out_dir)
     .current_dir(project_dir)
     .env("PATH", path_env)
@@ -582,6 +614,116 @@ fn cross_publish_cache_hit_reuses_cross_compiled_output() {
         first_bytes, second_bytes,
         "cached cross-compiled binary bytes differ from first build (elapsed {elapsed:?})"
     );
+}
+
+/// На .NET 10 символы копирует цель `_CopyAotSymbols` после `Publish`: она удаляет `$(PublishDir)\$(TargetName).pdb`
+/// и на Unix ищет `<имя>.exe.pdb`, тогда как `lld-link` пишет `<имя>.pdb`. Проверяем, что кросс-публикация под Windows
+/// для `net10.0` (и под SDK 11, и под SDK 10) оставляет рядом с `.exe` настоящий нативный `.pdb`, а при `DebugType=none` не падает.
+#[test]
+fn cross_publish_win_net10_copies_native_pdb() {
+    if cfg!(windows) {
+        eprintln!("SKIPPED: Unix -> Windows cross-publish symbol test");
+        return;
+    }
+    let Some(zig_path) = find_zig() else {
+        eprintln!("SKIPPED: zig not installed");
+        return;
+    };
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("sfah-home");
+    let sfah = sfah_program();
+    let (dotnet, path_env) = setup_front(&sfah, &home);
+    let project = copy_sample(tmp.path());
+    let zig_str = zig_path.to_str().unwrap();
+
+    for (rid, machine) in [("win-x64", 0x8664u16), ("win-arm64", 0xAA64u16)] {
+        let out_dir = tmp.path().join(format!("out-net10-{rid}"));
+        let pub_res = run_publish_args(
+            &dotnet,
+            &project,
+            &home,
+            &path_env,
+            rid,
+            &out_dir,
+            &["-p:SampleFramework=net10.0"],
+            &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+        );
+        assert!(
+            pub_res.status.success(),
+            "net10.0 cross-publish -> {rid} failed:\n{}\nrepro: dotnet publish tests/cross-sample -c Release -r {rid} -p:SampleFramework=net10.0",
+            format_output(&pub_res)
+        );
+        assert_pe64(
+            &out_dir.join("CrossSample.exe"),
+            machine,
+            &format!("net10.0-{rid}"),
+        );
+    }
+
+    // При DebugType=none lld-link не создаёт .pdb: публикация должна завершиться без ошибки и без символьного файла.
+    let no_pdb_dir = tmp.path().join("out-net10-win-x64-nopdb");
+    let no_pdb = run_publish_args(
+        &dotnet,
+        &project,
+        &home,
+        &path_env,
+        "win-x64",
+        &no_pdb_dir,
+        &["-p:SampleFramework=net10.0", "-p:DebugType=none"],
+        &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+    );
+    assert!(
+        no_pdb.status.success(),
+        "net10.0 DebugType=none cross-publish -> win-x64 failed:\n{}",
+        format_output(&no_pdb)
+    );
+    assert!(no_pdb_dir.join("CrossSample.exe").is_file());
+    assert!(
+        !no_pdb_dir.join("CrossSample.pdb").exists(),
+        "unexpected CrossSample.pdb with DebugType=none"
+    );
+
+    // Если на машине установлен .NET 10 SDK (в котором нет цели NativeCompile), проверяем и публикацию под ним.
+    let sdks = Command::new(&dotnet)
+        .arg("--list-sdks")
+        .env("PATH", &path_env)
+        .env("SFAH_HOME", &home)
+        .output()
+        .unwrap();
+    let sdk10 = String::from_utf8_lossy(&sdks.stdout)
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .find(|v| v.starts_with("10."))
+        .map(str::to_owned);
+    if let Some(version) = sdk10 {
+        let project10 = copy_sample(&tmp.path().join("sdk10"));
+        fs::write(
+            project10.join("global.json"),
+            format!("{{\"sdk\":{{\"version\":\"{version}\",\"rollForward\":\"disable\"}}}}\n"),
+        )
+        .unwrap();
+        let out_sdk10 = tmp.path().join("out-sdk10-win-x64");
+        let pub_sdk10 = run_publish_args(
+            &dotnet,
+            &project10,
+            &home,
+            &path_env,
+            "win-x64",
+            &out_sdk10,
+            &["-p:SampleFramework=net10.0"],
+            &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
+        );
+        assert!(
+            pub_sdk10.status.success(),
+            "SDK {version} net10.0 cross-publish -> win-x64 failed:\n{}",
+            format_output(&pub_sdk10)
+        );
+        assert_pe64(
+            &out_sdk10.join("CrossSample.exe"),
+            0x8664,
+            &format!("sdk-{version}-net10.0-win-x64"),
+        );
+    }
 }
 
 fn wait_for_publish_store(home: &Path) {

@@ -96,6 +96,9 @@ pub fn apply_env(command: &mut Command, args: &[OsString]) {
     match prepare_targets() {
         Ok(path) => {
             command.env("CustomAfterMicrosoftCommonTargets", path);
+            if env::var(SWITCH).is_ok_and(|v| v == "force") {
+                command.env("SfahCross", "force");
+            }
         }
         Err(error) => {
             eprintln!("Software Factory at Home: cross-compilation targets not prepared: {error}");

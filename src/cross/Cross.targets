@@ -2,7 +2,7 @@
   <!-- Подключается через CustomAfterMicrosoftCommonTargets при публикации NativeAOT на другую ОС или архитектуру.
        Отключается свойством SfahCross=false. -->
   <Target Name="_SfahCrossNativeAot"
-          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(RuntimeIdentifier)' != '' And ('$(RuntimeIdentifier)' != '{host_rid}' Or '$(SfahCross)' == 'force')"
+          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(RuntimeIdentifier)' != '' And ('$(RuntimeIdentifier)' != '{host_rid}' Or '$(SfahCross)' == 'force' Or '$(SFAH_CROSS)' == 'force')"
           BeforeTargets="_ComputeAssembliesToCompileToNative;SetupOSSpecificProps;LinkNative;CreateLib">
     <PropertyGroup>
       <_SfahCrossRid>$(RuntimeIdentifier.ToLowerInvariant())</_SfahCrossRid>
@@ -30,9 +30,12 @@
     </PropertyGroup>
   </Target>
 
-  <!-- На Unix при сборке под Windows Native.Publish.targets ищет <имя>.exe.pdb, тогда как lld-link пишет <имя>.pdb. -->
+  <!-- На Unix при сборке под Windows Native.Publish.targets выбирает _symbolExt по $(OS), а не по $(_targetOS),
+       и ищет <имя>.exe.pdb, тогда как lld-link (как и MSVC link.exe) пишет <имя>.pdb.
+       В .NET 11 символы попадают в ResolvedFileToPublish из NativeCompile;
+       в .NET 10 их копирует _CopyAotSymbols после Publish (предварительно удаляя $(PublishDir)\$(TargetName).pdb). -->
   <Target Name="_SfahCrossWinSymbols"
-          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(_targetOS)' == 'win' And '$(OS)' != 'Windows_NT' And '$(CopyOutputSymbolsToPublishDirectory)' == 'true' And '$(_symbolExt)' != '$(NativeSymbolExt)'"
+          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(_targetOS)' == 'win' And '$(OS)' != 'Windows_NT' And '$(NativeDebugSymbols)' == 'true' And '$(CopyOutputSymbolsToPublishDirectory)' == 'true' And '$(_symbolExt)' != '' And '$(_symbolExt)' != '$(NativeSymbolExt)'"
           AfterTargets="NativeCompile">
     <ItemGroup Condition="Exists('$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)')">
       <ResolvedFileToPublish Include="$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)">
@@ -40,5 +43,12 @@
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+  <Target Name="_SfahCrossWinSymbolsCopy"
+          Condition="'$(PublishAot)' == 'true' And '$(SfahCross)' != 'false' And '$(_targetOS)' == 'win' And '$(OS)' != 'Windows_NT' And '$(NativeDebugSymbols)' == 'true' And '$(CopyOutputSymbolsToPublishDirectory)' == 'true' And '$(_symbolExt)' != '' And '$(_symbolExt)' != '$(NativeSymbolExt)'"
+          AfterTargets="_CopyAotSymbols">
+    <Copy SourceFiles="$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)"
+          DestinationFolder="$(PublishDir)"
+          Condition="Exists('$(NativeOutputPath)$(NativeBinaryPrefix)$(TargetName)$(NativeSymbolExt)')" />
   </Target>
 </Project>
