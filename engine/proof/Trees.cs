@@ -48,39 +48,111 @@ internal static partial class Trees
     private static partial Regex FallbackRandom();
 
     /// <summary>
-    /// Структурное сравнение JSON: времена (LastWriteTime, Last-Modified) и верхний Hash манифеста (проверяется отдельно через AssetManifest)
-    /// маскируются всегда, а отпечатки, Integrity, длины и Quality — только у записей BrowserTools.Config.js со случайным RSA-ключом.
+    /// Статические файлы, которые менялись между повторными стоковыми сборками: отпечатки, хеши и длины в JSON-манифестах
+    /// маскируются только у записей этих файлов и у BrowserTools.Config.js со случайным RSA-ключом.
     /// </summary>
-    private static string Mask(string text)
+    private sealed class VolatileAssets
+    {
+        public static readonly VolatileAssets Empty = new(null);
+        private readonly HashSet<string> _paths = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _webPaths = new(StringComparer.Ordinal);
+
+        public VolatileAssets(IReadOnlySet<string>? unstable)
+        {
+            if (unstable is null)
+                return;
+            const string Wwwroot = "/wwwroot/";
+            foreach (var raw in unstable)
+            {
+                var path = raw.Replace('\\', '/');
+                _paths.Add(path);
+                if (path.IndexOf(Wwwroot, StringComparison.Ordinal) is >= 0 and var idx)
+                    _webPaths.Add(path[(idx + Wwwroot.Length)..]);
+            }
+        }
+
+        public bool MatchesPath(string path)
+        {
+            if (_paths.Count == 0 || path.Length == 0)
+                return false;
+            var normalized = MaskedName(path.Replace('\\', '/'));
+            if (_paths.Contains(normalized))
+                return true;
+            for (var i = 0; (i = normalized.IndexOf('/', i)) >= 0; i++)
+                if (_paths.Contains(normalized[(i + 1)..]))
+                    return true;
+            return false;
+        }
+
+        public bool MatchesWebPath(string assetFile)
+        {
+            if (_webPaths.Count == 0 || assetFile.Length == 0)
+                return false;
+            var normalized = MaskedName(assetFile.Replace('\\', '/')).TrimStart('/');
+            return _webPaths.Contains(normalized)
+                || (normalized.EndsWith(".gz", StringComparison.Ordinal) || normalized.EndsWith(".br", StringComparison.Ordinal))
+                    && _webPaths.Contains(normalized[..^3]);
+        }
+    }
+
+    /// <summary>
+    /// Структурное сравнение JSON: времена (LastWriteTime, Last-Modified) и верхний Hash манифеста (проверяется отдельно через AssetManifest)
+    /// маскируются всегда, а отпечатки, Integrity, длины и Quality — только у записей BrowserTools.Config.js и активов, чьи файлы
+    /// на диске менялись между стоковыми сборками.
+    /// </summary>
+    private static string Mask(string text, VolatileAssets volatileAssets)
     {
         JsonNode? root;
         try { root = JsonNode.Parse(text); }
         catch (JsonException) { return FallbackRandom().Replace(text, "*"); }
-        return root is null ? "" : CanonicalJson(root, isHotReload: false, key: null);
+        if (root is null)
+            return "";
+        string[] contentRoots = root is JsonObject rootObj && rootObj["ContentRoots"] is JsonArray rootsArr
+            ? [.. rootsArr.Select(x => x is JsonValue v && v.TryGetValue<string>(out var s) ? s : "")]
+            : [];
+        return CanonicalJson(root, isVolatile: false, key: null, contentRoots, volatileAssets);
     }
 
     private static bool IsHotReloadName(string s) => s.Contains("BrowserTools.Config", StringComparison.Ordinal);
 
-    private static bool IsHotReloadEntry(JsonObject obj)
+    private static bool IsVolatileAssetNode(JsonNode? node, string[] contentRoots, VolatileAssets volatileAssets)
+    {
+        if (node is not JsonObject obj)
+            return false;
+        var asset = obj["Asset"] as JsonObject ?? obj;
+        if (asset["ContentRootIndex"] is not JsonValue iv || !iv.TryGetValue<int>(out var idx) || idx < 0 || idx >= contentRoots.Length)
+            return false;
+        if (asset["SubPath"] is not JsonValue sv || !sv.TryGetValue<string>(out var sub))
+            return false;
+        var full = $"{contentRoots[idx].TrimEnd('/', '\\')}/{sub.TrimStart('/', '\\')}";
+        return IsHotReloadName(full) || volatileAssets.MatchesPath(full);
+    }
+
+    private static bool IsVolatileEntry(JsonObject obj, string[] contentRoots, VolatileAssets volatileAssets)
     {
         foreach (var field in new[] { "AssetFile", "Route", "Identity", "OriginalItemSpec", "RelativePath", "SubPath", "RelatedAsset" })
             if (obj[field] is JsonValue v && v.TryGetValue<string>(out var s) && IsHotReloadName(s))
                 return true;
-        return false;
+        foreach (var field in new[] { "Identity", "RelatedAsset", "OriginalItemSpec", "AssetFile" })
+            if (obj[field] is JsonValue v && v.TryGetValue<string>(out var s) && volatileAssets.MatchesPath(s))
+                return true;
+        if (obj["AssetFile"] is JsonValue af && af.TryGetValue<string>(out var assetFile) && volatileAssets.MatchesWebPath(assetFile))
+            return true;
+        return IsVolatileAssetNode(obj, contentRoots, volatileAssets);
     }
 
-    private static string CanonicalJson(JsonNode node, bool isHotReload, string? key)
+    private static string CanonicalJson(JsonNode node, bool isVolatile, string? key, string[] contentRoots, VolatileAssets volatileAssets)
     {
         if (node is JsonObject obj)
         {
-            var hr = isHotReload || IsHotReloadEntry(obj);
+            var vol = isVolatile || IsVolatileEntry(obj, contentRoots, volatileAssets);
             var headerName = obj["Name"] is JsonValue nv && nv.TryGetValue<string>(out var ns) ? ns : null;
             var sb = new StringBuilder("{");
             var first = true;
-            foreach (var (k, v, keyText, childHr) in obj.Select(p =>
+            foreach (var (k, v, keyText, childVol) in obj.Select(p =>
             {
-                var c = hr || IsHotReloadName(p.Key);
-                return (p.Key, p.Value, KeyText: c ? Fingerprint().Replace(p.Key, "*") : p.Key, ChildHr: c);
+                var c = vol || IsHotReloadName(p.Key) || IsVolatileAssetNode(p.Value, contentRoots, volatileAssets);
+                return (p.Key, p.Value, KeyText: c ? Fingerprint().Replace(p.Key, "*") : p.Key, ChildVol: c);
             }).OrderBy(p => p.KeyText, StringComparer.Ordinal))
             {
                 if (!first) sb.Append(',');
@@ -90,19 +162,19 @@ internal static partial class Trees
                     sb.Append("null");
                 else if (k == "LastWriteTime" || (k == "Hash" && key is null) || (k == "Value" && headerName == "Last-Modified"))
                     sb.Append("\"*\"");
-                else if (childHr && (k is "Fingerprint" or "Integrity" or "FileLength" or "ContentLength" or "Quality"
+                else if (childVol && (k is "Fingerprint" or "Integrity" or "FileLength" or "ContentLength" or "Quality"
                     || (k == "Value" && headerName is "ETag" or "Content-Length" or "fingerprint" or "integrity" or "original-resource")))
                     sb.Append("\"*\"");
-                else if (childHr && k is "AssetFile" or "Route" or "Identity" or "SubPath" or "RelativePath" && v is JsonValue sv && sv.TryGetValue<string>(out var str))
+                else if (childVol && k is "AssetFile" or "Route" or "Identity" or "SubPath" or "RelativePath" or "RelatedAsset" or "OriginalItemSpec" && v is JsonValue sv && sv.TryGetValue<string>(out var str))
                     sb.Append(JsonValue.Create(Fingerprint().Replace(str, "*")).ToJsonString());
                 else
-                    sb.Append(CanonicalJson(v, childHr, k));
+                    sb.Append(CanonicalJson(v, childVol, k, contentRoots, volatileAssets));
             }
             return sb.Append('}').ToString();
         }
         if (node is JsonArray arr)
         {
-            var items = arr.Select(x => x is null ? "null" : CanonicalJson(x, isHotReload, key)).ToList();
+            var items = arr.Select(x => x is null ? "null" : CanonicalJson(x, isVolatile, key, contentRoots, volatileAssets)).ToList();
             if (key is "Assets" or "Endpoints")
                 items.Sort(StringComparer.Ordinal);
             return "[" + string.Join(',', items) + "]";
@@ -211,13 +283,14 @@ internal static partial class Trees
     public static Dictionary<string, string> Without(IReadOnlyDictionary<string, string> files, IReadOnlySet<string> unstable, Func<string, string> text)
     {
         var found = new Dictionary<string, string>(files, StringComparer.Ordinal);
+        var volatileAssets = new VolatileAssets(unstable);
         foreach (var path in files.Keys)
         {
             var name = MaskedName(path);
             if (!unstable.Contains(name))
                 continue;
             found.Remove(path);
-            found[name] = Loose(path, text);
+            found[name] = Loose(path, text, volatileAssets);
         }
         return found;
     }
@@ -226,16 +299,19 @@ internal static partial class Trees
     public static string LooseKind(string path) =>
         Path.GetExtension(path) is ".dll" ? "metadata, IL and references"
         : Path.GetExtension(path) is ".xml" ? "XML doc with sorted members"
-        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? "JSON without times and HotReload key"
+        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? "JSON without times and unstable asset hashes"
         : Path.GetExtension(path) is ".cs" ? "C# without GUIDs"
         : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? "JS without publicKey"
         : "presence only";
 
     /// <summary>То, что остаётся от такого файла для сравнения.</summary>
-    public static string Loose(string path, Func<string, string> text) =>
+    public static string Loose(string path, Func<string, string> text, IReadOnlySet<string>? unstable = null) =>
+        Loose(path, text, unstable is null ? VolatileAssets.Empty : new VolatileAssets(unstable));
+
+    private static string Loose(string path, Func<string, string> text, VolatileAssets volatileAssets) =>
         // Сжатая копия ключа и сам ключ случайны целиком. У сборки постоянны метаданные, IL и ссылки, у .xml — состав member, у .cs — код без GUID.
         Path.GetExtension(path) is ".dll" or ".xml" ? text(path)
-        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? Mask(text(path)) + Manifest(text(path))
+        : Path.GetExtension(path) is ".json" && !path.Contains("browser-tools-key", StringComparison.Ordinal) ? Mask(text(path), volatileAssets) + Manifest(text(path))
         : Path.GetExtension(path) is ".cs" ? Unique().Replace(text(path), "*")
         : path.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal) ? PublicKey().Replace(text(path), "*")
         : "";

@@ -490,13 +490,13 @@ internal static class Repositories
             var enginePath = Path.Combine(engineDir, path);
             var stockPath = Path.Combine(stockDir, path);
             if (File.Exists(enginePath) && File.Exists(stockPath))
-                return ExplainFiles(path, enginePath, stockPath, isUnstable);
+                return ExplainFiles(path, enginePath, stockPath, isUnstable, unstable);
             var mine = FindText(path);
             var theirs = expected.FindText(path);
             if (mine is null || theirs is null)
                 return [];
             if (isUnstable)
-                (mine, theirs) = (Trees.Loose(path, _ => mine), Trees.Loose(path, _ => theirs));
+                (mine, theirs) = (Trees.Loose(path, _ => mine, unstable), Trees.Loose(path, _ => theirs, unstable));
             return ExplainText(mine, theirs);
         }
 
@@ -519,7 +519,7 @@ internal static class Repositories
             return lines;
         }
 
-        private static List<string> ExplainFiles(string relative, string enginePath, string stockPath, bool isUnstable)
+        private static List<string> ExplainFiles(string relative, string enginePath, string stockPath, bool isUnstable, IReadOnlySet<string> unstable)
         {
             var eLen = new FileInfo(enginePath).Length;
             var sLen = new FileInfo(stockPath).Length;
@@ -532,7 +532,7 @@ internal static class Repositories
                 var eText = System.Text.Encoding.UTF8.GetString(eBytes);
                 var sText = System.Text.Encoding.UTF8.GetString(sBytes);
                 if (isUnstable && (Path.GetExtension(relative) is ".json" or ".cs" || relative.EndsWith("BrowserTools.Config.js", StringComparison.Ordinal)))
-                    (eText, sText) = (Trees.Loose(relative, _ => eText), Trees.Loose(relative, _ => sText));
+                    (eText, sText) = (Trees.Loose(relative, _ => eText, unstable), Trees.Loose(relative, _ => sText, unstable));
                 var textDiff = ExplainText(eText, sText);
                 if (textDiff.Count > 0)
                     return textDiff;
