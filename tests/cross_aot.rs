@@ -936,7 +936,8 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
             "expected SFAH_GLIBC=2.27 to reject fcntl64, but publish succeeded"
         );
 
-        // По умолчанию компоновщик автоматически подбирает glibc 2.28, и бинарник работает.
+        // По умолчанию компоновщик автоматически подбирает glibc 2.28, печатает пояснение в stderr
+        // (не превращающееся в ошибку MSBuild даже при TreatWarningsAsErrors=true), и бинарник работает.
         let auto_dir = tmp.path().join("out-auto-host");
         let auto_pub = run_publish_args(
             &dotnet,
@@ -945,7 +946,11 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
             &path_env,
             host,
             &auto_dir,
-            &[&lib_arg],
+            &[
+                &lib_arg,
+                "-p:TreatWarningsAsErrors=true",
+                "-p:IlcTreatWarningsAsErrors=true",
+            ],
             &[
                 ("SFAH_CROSS", "force"),
                 ("SFAH_PUBLISH", "off"),
@@ -957,6 +962,7 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
             "auto glibc fallback for {host} failed:\n{}",
             format_output(&auto_pub)
         );
+        assert_glibc_bump_notice(&auto_pub, host, "2.28", "fcntl64");
         let run = Command::new(auto_dir.join("GlibcProbe")).output().unwrap();
         assert!(
             run.status.success(),
@@ -986,7 +992,11 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
         &path_env,
         foreign_rid,
         &out_foreign,
-        &[&lib_arg],
+        &[
+            &lib_arg,
+            "-p:TreatWarningsAsErrors=true",
+            "-p:IlcTreatWarningsAsErrors=true",
+        ],
         &[("SFAH_PUBLISH", "off"), ("SFAH_ZIG", zig_str)],
     );
     assert!(
@@ -994,6 +1004,7 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
         "auto glibc fallback for {foreign_rid} failed:\n{}",
         format_output(&pub_foreign)
     );
+    assert_glibc_bump_notice(&pub_foreign, foreign_rid, "2.28", "fcntl64");
     assert_elf64(
         &out_foreign.join("GlibcProbe"),
         foreign_machine,
@@ -1001,9 +1012,53 @@ fn cross_publish_linux_static_lib_requiring_glibc_228_links_and_runs() {
     );
 }
 
-/// Статические библиотеки C/C++, собранные MSVC с `/GS` и SEH (`__try`/`__except`), например `sqlite3.lib`
-/// из `Sdcb.SQLite.Static`, ссылаются на `__GSHandlerCheck_SEH`. Проверяем, что `sfah_crt.lib`
-/// разрешает этот символ для `win-x64` и `win-arm64`.
+fn assert_glibc_bump_notice(out: &Output, rid: &str, glibc: &str, symbol: &str) {
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let line = combined
+        .lines()
+        .find(|line| line.contains("Software Factory at Home:") && line.contains("glibc"))
+        .unwrap_or_else(|| {
+            panic!(
+                "expected glibc bump notice in publish output for {rid}, got:\n{}",
+                format_output(out)
+            )
+        });
+    assert!(
+        line.contains(glibc)
+            && line.contains(symbol)
+            && line.contains("will not start on older Linux systems")
+            && line.contains("SFAH_GLIBC"),
+        "incomplete glibc bump notice for {rid}: {line:?}"
+    );
+}
+
+/// Ищет `wine64` для запуска кросс-собранных `win-x64` тестов на Linux.
+fn find_wine64() -> Option<PathBuf> {
+    for candidate in ["/usr/lib/wine/wine64", "/usr/bin/wine64"] {
+        let p = PathBuf::from(candidate);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    if let Some(paths) = env::var_os("PATH") {
+        for dir in env::split_paths(&paths) {
+            let candidate = dir.join("wine64");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Статические библиотеки C/C++, собранные MSVC или clang под Windows с `/GS` и SEH (`__try`/`__except`/`__finally`),
+/// используют `__security_check_cookie`, `__GSHandlerCheck`, `__GSHandlerCheck_SEH` и `__GSHandlerCheck_SEH_noexcept`.
+/// Проверяем компоновку под `win-x64` и `win-arm64`, а при наличии `wine64` исполняем `win-x64` образ:
+/// исключения ловятся, флаги `EHANDLER`/`UHANDLER` соблюдаются, а порча канарейки завершает процесс.
 #[test]
 fn cross_publish_win_static_lib_with_gs_seh_handler() {
     if cfg!(windows) {
@@ -1022,11 +1077,308 @@ fn cross_publish_win_static_lib_with_gs_seh_handler() {
 
     let native_dir = tmp.path().join("native");
     fs::create_dir_all(&native_dir).unwrap();
-    let c_src = native_dir.join("sehprobe.c");
+
+    // Общий C-модуль с реальными clang `-fstack-protector-strong` (/GS) и `-fms-extensions` (__try/__except).
+    let x64_c_src = native_dir.join("gs_clang_x64.c");
     fs::write(
-        &c_src,
-        "extern int __GSHandlerCheck_SEH(void *exc, void *frame, void *ctx, void *disp);\n\
-         int probe_has_gs_seh(void) { return __GSHandlerCheck_SEH != 0 ? 42 : 0; }\n",
+        &x64_c_src,
+        r#"#include <stdint.h>
+void __stdcall RaiseException(uint32_t code, uint32_t flags, uint32_t nargs, const uintptr_t *args);
+extern int seh_basic(int corrupt);
+extern int seh_no_ehandler_bit(void);
+extern int g_uhandler_ran;
+extern void gs_frame_reg(int corrupt);
+extern void gs_aligned_frame(int corrupt);
+extern void seh_noexcept_escape(void);
+
+__attribute__((noinline)) void clobber_buf(volatile char *buf, int corrupt) {
+    buf[0] = 42;
+    if (corrupt) {
+        for (int i = 32; i < 64; i++) {
+            buf[i] = (char)0xAA;
+        }
+    }
+}
+
+__attribute__((noinline)) int clang_gs_func(int corrupt) {
+    volatile char buf[32];
+    clobber_buf(buf, corrupt);
+    return (int)buf[0];
+}
+
+__attribute__((noinline)) int clang_seh_catch(int mode) {
+    __try {
+        if (mode == 1) {
+            return seh_no_ehandler_bit();
+        } else if (mode == 2) {
+            gs_frame_reg(0);
+            return -1;
+        } else if (mode == 3) {
+            gs_frame_reg(1);
+            return -1;
+        } else if (mode == 4) {
+            gs_aligned_frame(0);
+            return -1;
+        } else if (mode == 5) {
+            gs_aligned_frame(1);
+            return -1;
+        } else if (mode == 6) {
+            seh_noexcept_escape();
+            return -1;
+        } else {
+            RaiseException(0xE0005678u, 0, 0, 0);
+            return -1;
+        }
+    } __except (1) {
+        return mode == 1 ? (202 + g_uhandler_ran) : 202;
+    }
+}
+
+int probe_run_case(int which) {
+    g_uhandler_ran = 0;
+    switch (which) {
+        case 0: return clang_seh_catch(0);
+        case 1: return clang_gs_func(0);
+        case 2: return clang_gs_func(1);
+        case 3: return seh_basic(0);
+        case 4: return seh_basic(1);
+        case 5: return clang_seh_catch(1);
+        case 6: return clang_seh_catch(2);
+        case 7: return clang_seh_catch(3);
+        case 8: return clang_seh_catch(4);
+        case 9: return clang_seh_catch(5);
+        case 10: return clang_seh_catch(6);
+        default: return -1;
+    }
+}
+"#,
+    )
+    .unwrap();
+
+    // Ассемблерный модуль x64 с таблицами .xdata формата MSVC для __GSHandlerCheck, __GSHandlerCheck_SEH,
+    // __GSHandlerCheck_SEH_noexcept, FrameRegister != 0, HasAlignment и флагов EHANDLER/UHANDLER.
+    let x64_s_src = native_dir.join("gs_msvc_x64.S");
+    fs::write(
+        &x64_s_src,
+        r#".data
+.globl g_uhandler_ran
+g_uhandler_ran:
+    .long 0
+
+.text
+.globl seh_basic
+.seh_proc seh_basic
+.seh_handler __GSHandlerCheck_SEH, @except, @unwind
+seh_basic:
+    subq $0x38, %rsp
+    .seh_stackalloc 0x38
+    .seh_endprologue
+    movq __security_cookie(%rip), %rax
+    xorq %rsp, %rax
+    movq %rax, 0x20(%rsp)
+    testl %ecx, %ecx
+    jz .Lbasic_raise
+    xorq $0x1234567, 0x20(%rsp)
+.Lbasic_raise:
+.Lbasic_try_start:
+    movl $0xE0001234, %ecx
+    xorl %edx, %edx
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    callq RaiseException
+    xorl %eax, %eax
+    jmp .Lbasic_done
+.Lbasic_try_end:
+.Lbasic_except:
+    movl $101, %eax
+.Lbasic_done:
+    movq 0x20(%rsp), %rcx
+    xorq %rsp, %rcx
+    callq __security_check_cookie
+    addq $0x38, %rsp
+    retq
+.seh_handlerdata
+    .long 1
+    .long .Lbasic_try_start@IMGREL
+    .long .Lbasic_try_end@IMGREL
+    .long 1
+    .long .Lbasic_except@IMGREL
+    .long 0x20 | 0x01
+.text
+.seh_endproc
+
+.globl seh_noeh_finally
+seh_noeh_finally:
+    movl $10, g_uhandler_ran(%rip)
+    retq
+
+.globl seh_no_ehandler_bit
+.seh_proc seh_no_ehandler_bit
+.seh_handler __GSHandlerCheck_SEH, @except, @unwind
+seh_no_ehandler_bit:
+    subq $0x38, %rsp
+    .seh_stackalloc 0x38
+    .seh_endprologue
+    movq __security_cookie(%rip), %rax
+    xorq %rsp, %rax
+    movq %rax, 0x20(%rsp)
+.Lnoeh_try_start:
+    movl $0xE0001234, %ecx
+    xorl %edx, %edx
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    callq RaiseException
+    xorl %eax, %eax
+    jmp .Lnoeh_done
+.Lnoeh_try_end:
+.Lnoeh_except:
+    movl $999, %eax
+.Lnoeh_done:
+    movq 0x20(%rsp), %rcx
+    xorq %rsp, %rcx
+    callq __security_check_cookie
+    addq $0x38, %rsp
+    retq
+.seh_handlerdata
+    .long 2
+    .long .Lnoeh_try_start@IMGREL
+    .long .Lnoeh_try_end@IMGREL
+    .long 1
+    .long .Lnoeh_except@IMGREL
+    .long .Lnoeh_try_start@IMGREL
+    .long .Lnoeh_try_end@IMGREL
+    .long seh_noeh_finally@IMGREL
+    .long 0
+    .long 0x20 | 0x02
+.text
+.seh_endproc
+
+.globl gs_frame_reg
+.seh_proc gs_frame_reg
+.seh_handler __GSHandlerCheck, @except, @unwind
+gs_frame_reg:
+    pushq %rbp
+    .seh_pushreg %rbp
+    subq $0x50, %rsp
+    .seh_stackalloc 0x50
+    leaq 0x30(%rsp), %rbp
+    .seh_setframe %rbp, 0x30
+    .seh_endprologue
+    movq __security_cookie(%rip), %rax
+    xorq %rbp, %rax
+    movq %rax, 0x10(%rbp)
+    testl %ecx, %ecx
+    jz .Lfp_raise
+    xorq $0x1234567, 0x10(%rbp)
+.Lfp_raise:
+    movl $0xE0001234, %ecx
+    xorl %edx, %edx
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    callq RaiseException
+    movq 0x10(%rbp), %rcx
+    xorq %rbp, %rcx
+    callq __security_check_cookie
+    addq $0x50, %rsp
+    popq %rbp
+    retq
+.seh_handlerdata
+    .long 0x40
+.text
+.seh_endproc
+
+.globl gs_aligned_frame
+.seh_proc gs_aligned_frame
+.seh_handler __GSHandlerCheck, @except, @unwind
+gs_aligned_frame:
+    pushq %rbp
+    .seh_pushreg %rbp
+    subq $0xc0, %rsp
+    .seh_stackalloc 0xc0
+    .seh_endprologue
+    leaq 0x40(%rsp), %rbp
+    andq $-64, %rbp
+    movq __security_cookie(%rip), %rax
+    xorq %rsp, %rax
+    movq %rax, 0x20(%rbp)
+    testl %ecx, %ecx
+    jz .Lal_raise
+    xorq $0x1234567, 0x20(%rbp)
+.Lal_raise:
+    movl $0xE0001234, %ecx
+    xorl %edx, %edx
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    callq RaiseException
+    movq 0x20(%rbp), %rcx
+    xorq %rsp, %rcx
+    callq __security_check_cookie
+    addq $0xc0, %rsp
+    popq %rbp
+    retq
+.seh_handlerdata
+    .long 0x20 | 0x04
+    .long 0x40
+    .long 64
+.text
+.seh_endproc
+
+.globl seh_noexcept_escape
+.seh_proc seh_noexcept_escape
+.seh_handler __GSHandlerCheck_SEH_noexcept, @except, @unwind
+seh_noexcept_escape:
+    subq $0x38, %rsp
+    .seh_stackalloc 0x38
+    .seh_endprologue
+    movq __security_cookie(%rip), %rax
+    xorq %rsp, %rax
+    movq %rax, 0x20(%rsp)
+    movl $0xE06D7363, %ecx
+    xorl %edx, %edx
+    xorl %r8d, %r8d
+    xorl %r9d, %r9d
+    callq RaiseException
+    nop
+    addq $0x38, %rsp
+    retq
+.seh_handlerdata
+    .long 0
+    .long 0x20 | 0x01
+.text
+.seh_endproc
+"#,
+    )
+    .unwrap();
+
+    // Для win-arm64 проверяем компоновку clang `/GS` (`__security_check_cookie`), `__try/__except`,
+    // `__GSHandlerCheck`, `__GSHandlerCheck_SEH` и `__GSHandlerCheck_SEH_noexcept`.
+    let arm64_c_src = native_dir.join("gs_clang_arm64.c");
+    fs::write(
+        &arm64_c_src,
+        r#"#include <stdint.h>
+void __stdcall RaiseException(uint32_t code, uint32_t flags, uint32_t nargs, const uintptr_t *args);
+extern int __GSHandlerCheck(void *exc, void *frame, void *ctx, void *disp);
+extern int __GSHandlerCheck_SEH(void *exc, void *frame, void *ctx, void *disp);
+extern int __GSHandlerCheck_SEH_noexcept(void *exc, void *frame, void *ctx, void *disp);
+
+__attribute__((noinline)) void touch_arm64(volatile char *buf) { buf[0] = 42; }
+
+int probe_run_case(int which) {
+    volatile char buf[32];
+    touch_arm64(buf);
+    if (which == 0) {
+        __try {
+            RaiseException(0xE0005678u, 0, 0, 0);
+        } __except (1) {
+            return (int)buf[0]
+                + (__GSHandlerCheck != 0)
+                + (__GSHandlerCheck_SEH != 0)
+                + (__GSHandlerCheck_SEH_noexcept != 0);
+        }
+    }
+    return (int)buf[0];
+}
+"#,
     )
     .unwrap();
 
@@ -1053,33 +1405,85 @@ fn cross_publish_win_static_lib_with_gs_seh_handler() {
         "using System;\n\
          using System.Runtime.InteropServices;\n\
          [DllImport(\"sehprobe\")]\n\
-         static extern int probe_has_gs_seh();\n\
-         Console.WriteLine($\"seh={probe_has_gs_seh()}\");\n",
+         static extern int probe_run_case(int which);\n\
+         int which = args.Length > 0 ? int.Parse(args[0]) : 0;\n\
+         Console.WriteLine($\"case={which} result={probe_run_case(which)}\");\n",
     )
     .unwrap();
 
+    let mut x64_exe = None;
     for (rid, triple, machine) in [
         ("win-x64", "x86_64-windows-msvc", 0x8664u16),
         ("win-arm64", "aarch64-windows-msvc", 0xAA64u16),
     ] {
-        let obj = native_dir.join(format!("sehprobe-{rid}.obj"));
         let lib = native_dir.join(format!("sehprobe-{rid}.lib"));
-        let cc = Command::new(&zig_path)
-            .args(["cc", "-target", triple, "-c"])
-            .arg(&c_src)
-            .arg("-o")
-            .arg(&obj)
-            .output()
-            .unwrap();
-        assert!(
-            cc.status.success(),
-            "zig cc for {rid} sehprobe failed:\n{}",
-            format_output(&cc)
-        );
+        let mut objs = Vec::new();
+        if rid == "win-x64" {
+            let c_obj = native_dir.join("gs_clang_x64.obj");
+            let s_obj = native_dir.join("gs_msvc_x64.obj");
+            let cc = Command::new(&zig_path)
+                .args([
+                    "cc",
+                    "-target",
+                    triple,
+                    "-fms-extensions",
+                    "-fstack-protector-strong",
+                    "-O2",
+                    "-c",
+                ])
+                .arg(&x64_c_src)
+                .arg("-o")
+                .arg(&c_obj)
+                .output()
+                .unwrap();
+            assert!(
+                cc.status.success(),
+                "zig cc x64 /GS + SEH failed:\n{}",
+                format_output(&cc)
+            );
+            let asm = Command::new(&zig_path)
+                .args(["cc", "-target", triple, "-c"])
+                .arg(&x64_s_src)
+                .arg("-o")
+                .arg(&s_obj)
+                .output()
+                .unwrap();
+            assert!(
+                asm.status.success(),
+                "zig cc x64 SEH asm failed:\n{}",
+                format_output(&asm)
+            );
+            objs.push(c_obj);
+            objs.push(s_obj);
+        } else {
+            let c_obj = native_dir.join("gs_clang_arm64.obj");
+            let cc = Command::new(&zig_path)
+                .args([
+                    "cc",
+                    "-target",
+                    triple,
+                    "-fms-extensions",
+                    "-fstack-protector-strong",
+                    "-O2",
+                    "-c",
+                ])
+                .arg(&arm64_c_src)
+                .arg("-o")
+                .arg(&c_obj)
+                .output()
+                .unwrap();
+            assert!(
+                cc.status.success(),
+                "zig cc arm64 /GS + SEH failed:\n{}",
+                format_output(&cc)
+            );
+            objs.push(c_obj);
+        }
+
         let ar = Command::new(&zig_path)
             .args(["ar", "rcs"])
             .arg(&lib)
-            .arg(&obj)
+            .args(&objs)
             .output()
             .unwrap();
         assert!(
@@ -1102,14 +1506,64 @@ fn cross_publish_win_static_lib_with_gs_seh_handler() {
         );
         assert!(
             pub_res.status.success(),
-            "cross-publish with __GSHandlerCheck_SEH -> {rid} failed:\n{}",
+            "cross-publish with /GS + SEH -> {rid} failed:\n{}",
             format_output(&pub_res)
         );
-        assert_pe64(
-            &out_dir.join("WinSehProbe.exe"),
-            machine,
-            &format!("win-seh-{rid}"),
-        );
+        let exe = out_dir.join("WinSehProbe.exe");
+        assert_pe64(&exe, machine, &format!("win-seh-{rid}"));
+        if rid == "win-x64" {
+            x64_exe = Some(exe);
+        }
+    }
+
+    if let (Some(wine64), Some(exe)) = (find_wine64(), x64_exe) {
+        let wine_prefix = env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join(".wine64"))
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(|| tmp.path().join("wine64-prefix"));
+        let run_wine = |case_id: &str| {
+            Command::new(&wine64)
+                .arg(&exe)
+                .arg(case_id)
+                .env("WINEPREFIX", &wine_prefix)
+                .env("WINEARCH", "win64")
+                .env("WINEDEBUG", "-all")
+                .env("DISPLAY", "")
+                .output()
+                .unwrap()
+        };
+
+        // Положительные случаи: валидная канарейка, перехват __except, пропуск EHANDLER=0 + запуск __finally (UHANDLER=1),
+        // FrameRegister != 0 и HasAlignment=1.
+        for (case_id, expected) in [
+            ("0", "case=0 result=202"),
+            ("1", "case=1 result=42"),
+            ("3", "case=3 result=101"),
+            ("5", "case=5 result=212"),
+            ("6", "case=6 result=202"),
+            ("8", "case=8 result=202"),
+        ] {
+            let out = run_wine(case_id);
+            let text = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+            assert!(
+                out.status.success() && text.trim() == expected,
+                "wine64 /GS+SEH case {case_id} expected {expected:?}, got:\n{}",
+                format_output(&out)
+            );
+        }
+
+        // Отрицательные случаи: порча канарейки (clang /GS, __GSHandlerCheck_SEH, FrameRegister != 0, HasAlignment=1)
+        // и неперехваченное C++ исключение в __GSHandlerCheck_SEH_noexcept должны аварийно завершать процесс.
+        for case_id in ["2", "4", "7", "9", "10"] {
+            let out = run_wine(case_id);
+            assert!(
+                !out.status.success(),
+                "wine64 /GS+SEH corrupted/noexcept case {case_id} must terminate process, but exited 0:\n{}",
+                format_output(&out)
+            );
+        }
+    } else {
+        eprintln!("SKIPPED wine64 execution of win-x64 /GS + SEH binary: wine64 not installed");
     }
 }
 

@@ -361,14 +361,20 @@ fn link_linux(rid: &str, arch: &str, args: &[OsString]) -> io::Result<ExitCode> 
 
     // Если пользователь не зафиксировал `SFAH_GLIBC` и компоновка упала на неразрешённом символе
     // (например `fcntl64` из сторонней `.a`), пробуем более новые версии ABI glibc по возрастанию.
-    if override_glibc.is_none() && has_undefined_symbol_error(&first.stderr) {
+    if override_glibc.is_none()
+        && let Some(symbol) = first_undefined_symbol(&first.stderr)
+    {
         for &glibc in GLIBC_FALLBACKS {
             let retry = run_zig_cc(&zig, &linux_triple(arch, glibc), &filtered)?;
             if retry.status.success() {
                 forward_output(&retry)?;
+                eprintln!(
+                    "Software Factory at Home: linked {rid} against glibc {glibc} for symbol {symbol}; \
+                     the binary will not start on older Linux systems (set {GLIBC_ENV} to pin)."
+                );
                 return Ok(ExitCode::SUCCESS);
             }
-            if !has_undefined_symbol_error(&retry.stderr) {
+            if first_undefined_symbol(&retry.stderr).is_none() {
                 break;
             }
         }
@@ -406,9 +412,30 @@ fn is_valid_glibc_version(value: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn has_undefined_symbol_error(stderr: &[u8]) -> bool {
+/// Извлекает имя первого неразрешённого символа из вывода `lld` или GNU `ld`.
+fn first_undefined_symbol(stderr: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(stderr);
-    text.contains("undefined symbol:") || text.contains("undefined reference to")
+    for line in text.lines() {
+        if let Some((_, rest)) = line.split_once("undefined symbol:") {
+            let sym = rest
+                .trim()
+                .trim_matches(|c| c == '\'' || c == '`' || c == '"');
+            if !sym.is_empty() {
+                return Some(sym.to_owned());
+            }
+        }
+        if let Some((_, rest)) = line.split_once("undefined reference to") {
+            let sym = rest
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c| c == '\'' || c == '`' || c == '"');
+            if !sym.is_empty() {
+                return Some(sym.to_owned());
+            }
+        }
+    }
+    None
 }
 
 fn run_zig_cc(zig: &Path, triple: &str, args: &[OsString]) -> io::Result<std::process::Output> {
@@ -727,15 +754,18 @@ mod tests {
     }
 
     #[test]
-    fn detects_undefined_symbol_stderr() {
-        assert!(has_undefined_symbol_error(
-            b"ld.lld: error: undefined symbol: fcntl64\n"
-        ));
-        assert!(has_undefined_symbol_error(
-            b"undefined reference to `fcntl64'\n"
-        ));
-        assert!(!has_undefined_symbol_error(
-            b"error: unable to find library\n"
-        ));
+    fn extracts_first_undefined_symbol_from_linker_stderr() {
+        assert_eq!(
+            first_undefined_symbol(b"ld.lld: error: undefined symbol: fcntl64\n").as_deref(),
+            Some("fcntl64")
+        );
+        assert_eq!(
+            first_undefined_symbol(b"foo.o: undefined reference to `fcntl64'\n").as_deref(),
+            Some("fcntl64")
+        );
+        assert_eq!(
+            first_undefined_symbol(b"error: unable to find library\n"),
+            None
+        );
     }
 }
