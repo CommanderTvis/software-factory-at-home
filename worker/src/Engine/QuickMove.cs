@@ -242,17 +242,48 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
         }
     }
 
+    private readonly ConcurrentDictionary<(string Path, FileState State, string Marks), bool> _writtenChecks = new();
+
     /// <summary>
     /// Назвал ли одно из двух мест сам автор: в исходнике, в разметке Razor или в настройках анализаторов. Такой текст везде один, а перенос
     /// заменил бы его вместе с настоящими путями. Новое место опасно тем, что совпало бы с перенесённым.
     /// </summary>
-    private static bool IsWritten(CSharpCommandLineArguments parsed, Places from, Places to)
+    private bool IsWritten(CSharpCommandLineArguments parsed, Places from, Places to)
     {
+        if (_writtenChecks.Count > 16384)
+            _writtenChecks.Clear();
         string[] marks = [.. new[] { from, to }.SelectMany(place => place.Folders.Append(place.Commit).Append(place.EntryPoint)).Where(mark => mark.Length > 0).Distinct(StringComparer.Ordinal)];
-        byte[][] forms = [.. marks.SelectMany(mark => new[] { Encoding.UTF8.GetBytes(mark), Encoding.Unicode.GetBytes(mark), Encoding.BigEndianUnicode.GetBytes(mark) })];
+        var marksKey = string.Join("\0", marks);
+        var isAllAscii = marks.All(mark => mark.All(char.IsAscii));
+        byte[][] utf8Forms = [.. marks.Select(Encoding.UTF8.GetBytes)];
+        byte[][] wideForms = [.. marks.SelectMany(mark => new[] { Encoding.Unicode.GetBytes(mark), Encoding.BigEndianUnicode.GetBytes(mark) })];
+        bool Check(string path)
+        {
+            if (FileState.Of(path) is { } state && _writtenChecks.TryGetValue((path, state, marksKey), out var cached))
+                return cached;
+            var content = File.ReadAllBytes(path);
+            var span = content.AsSpan();
+            var found = false;
+            foreach (var form in utf8Forms)
+                if (span.IndexOf(form) >= 0)
+                {
+                    found = true;
+                    break;
+                }
+            if (!found && (!isAllAscii || span.IndexOf((byte)0) >= 0))
+                foreach (var form in wideForms)
+                    if (span.IndexOf(form) >= 0)
+                    {
+                        found = true;
+                        break;
+                    }
+            if (FileState.Of(path) is { } after)
+                _writtenChecks[(path, after, marksKey)] = found;
+            return found;
+        }
         return parsed.SourceFiles.Concat(parsed.AdditionalFiles).Select(file => file.Path).Concat(parsed.AnalyzerConfigPaths)
-            .Select(path => Path.GetFullPath(path, parsed.BaseDirectory ?? "/")).Where(path => !ResultCache.IsInIntermediate(path, to.Root)).AsParallel()
-            .Any(path => File.ReadAllBytes(path) is var content && forms.Any(form => content.AsSpan().IndexOf(form) >= 0));
+            .Select(path => Path.GetFullPath(path, parsed.BaseDirectory ?? "/")).Where(path => !ResultCache.IsInIntermediate(path, to.Root))
+            .Any(Check);
     }
 
     private static RSAParameters? Key(CSharpCommandLineArguments parsed) =>

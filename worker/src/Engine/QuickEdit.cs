@@ -271,9 +271,8 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         bool Round(bool isFirst)
         {
             using var failure = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var slots = new SemaphoreSlim(Environment.ProcessorCount, Environment.ProcessorCount);
             var isBroken = false;
-            // Очередь к компилятору должны занять самые большие: начни они последними, ждать пришлось бы их одних.
-            var largest = record.Compilations.OrderByDescending(one => one.Inputs.Length).Take(Environment.ProcessorCount).ToHashSet<Compilation>(ReferenceEqualityComparer.Instance);
             var running = new Dictionary<Compilation, Task>(ReferenceEqualityComparer.Instance);
             var wrote = new ConcurrentDictionary<Compilation, byte>(ReferenceEqualityComparer.Instance);
             Task Start(Compilation one)
@@ -293,10 +292,18 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
                         _deferred[one] = 0;
                         return;
                     }
-                    failure.Token.ThrowIfCancellationRequested();
-                    if (isFirst && !largest.Contains(one))
-                        await Task.Delay(100, failure.Token);
-                    var answer = await Task.Factory.StartNew(() => CompileOne(one, isFirst && !_awaited.Contains(one) ? null : published, isFirst, stale, fresh, failure.Token), failure.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    await slots.WaitAsync(failure.Token);
+                    Response answer;
+                    try
+                    {
+                        if (Volatile.Read(ref isBroken))
+                            return;
+                        answer = CompileOne(one, isFirst && !_awaited.Contains(one) ? null : published, isFirst, stale, fresh, failure.Token);
+                    }
+                    finally
+                    {
+                        slots.Release();
+                    }
                     if (answer.IsPostponed)
                     {
                         _deferred[one] = 0;
@@ -313,7 +320,8 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
             }
             try
             {
-                Task.WhenAll(record.Compilations.Select(Start).ToArray()).GetAwaiter().GetResult();
+                // Первыми в очередь становятся самые большие проекты, чтобы в конце не ждать их одних.
+                Task.WhenAll(record.Compilations.OrderByDescending(one => one.Inputs.Length).Select(Start).ToArray()).GetAwaiter().GetResult();
             }
             catch
             {
