@@ -349,8 +349,8 @@ fn objcopy_linux(args: &[OsString]) -> io::Result<ExitCode> {
         let output = files.get(1).unwrap_or(input);
         let perms = fs::metadata(input)?.permissions();
         let bytes = fs::read(input)?;
-        let dbg_bytes = fs::read(&dbg_path)?;
-        let out = elf::add_gnu_debuglink(&bytes, &dbg_path, &dbg_bytes)?;
+        let crc = elf::crc32_file(&dbg_path)?;
+        let out = elf::add_gnu_debuglink_crc(&bytes, &dbg_path, crc)?;
         write_atomic(output, &out, Some(perms))?;
         return Ok(ExitCode::SUCCESS);
     }

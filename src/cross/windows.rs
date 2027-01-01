@@ -255,23 +255,74 @@ fn ensure_libs(
 
     fs::create_dir_all(&dir)?;
     if !ready.is_file() {
-        for &(lib_stem, def_stem) in BASE_LIBS {
-            build_import_lib(arch, zig, def_dir, def_inc, &dir, lib_stem, def_stem)?;
-        }
+        run_parallel(BASE_LIBS, |&(lib_stem, def_stem)| {
+            build_import_lib(arch, zig, def_dir, def_inc, &dir, lib_stem, def_stem)
+        })?;
         build_crt_lib(arch, zig, &dir)?;
         fs::write(&ready, "ok\n")?;
     }
 
-    for stem in missing_extra(&dir) {
-        let lower = stem.to_ascii_lowercase();
-        if def_dir.join(format!("{lower}.def.in")).is_file()
-            || def_dir.join(format!("{lower}.def")).is_file()
-        {
-            build_import_lib(arch, zig, def_dir, def_inc, &dir, &stem, &lower)?;
-        }
+    let extra: Vec<(String, String)> = missing_extra(&dir)
+        .into_iter()
+        .filter_map(|stem| {
+            let lower = stem.to_ascii_lowercase();
+            (def_dir.join(format!("{lower}.def.in")).is_file()
+                || def_dir.join(format!("{lower}.def")).is_file())
+            .then_some((stem, lower))
+        })
+        .collect();
+    if !extra.is_empty() {
+        run_parallel(&extra, |(stem, lower)| {
+            build_import_lib(arch, zig, def_dir, def_inc, &dir, stem, lower)
+        })?;
     }
 
     Ok(dir)
+}
+
+fn run_parallel<T: Sync>(
+    items: &[T],
+    work: impl Fn(&T) -> io::Result<()> + Sync,
+) -> io::Result<()> {
+    if items.len() <= 1 {
+        for item in items {
+            work(item)?;
+        }
+        return Ok(());
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(4, usize::from)
+        .min(4)
+        .min(items.len())
+        .max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(item) = items.get(at) else {
+                            return Ok::<_, io::Error>(());
+                        };
+                        work(item)?;
+                    }
+                })
+            })
+            .collect();
+        let mut first_err: Option<io::Error> = None;
+        for h in handles {
+            if let Err(err) = h.join().unwrap()
+                && first_err.is_none()
+            {
+                first_err = Some(err);
+            }
+        }
+        match first_err {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
+    })
 }
 
 fn build_import_lib(
@@ -357,30 +408,22 @@ fn build_crt_lib(arch: WinArch, zig: &Path, out_dir: &Path) -> io::Result<()> {
     fs::create_dir_all(&work)?;
 
     let result = (|| -> io::Result<()> {
-        let sources = [
-            ("win_crt_core.c", CRT_CORE),
-            ("win_crt_exe.c", CRT_EXE),
-            ("win_crt_dll.c", CRT_DLL),
+        let units: [(&str, &str, bool); 4] = [
+            ("win_crt_core.c", CRT_CORE, true),
+            ("win_crt_exe.c", CRT_EXE, true),
+            ("win_crt_dll.c", CRT_DLL, true),
+            ("win_crt_arch.S", arch.crt_asm(), false),
         ];
-        let mut objects = Vec::with_capacity(sources.len() + 1);
-        for (name, body) in sources {
+        run_parallel(&units, |&(name, body, is_c)| {
             let src = work.join(name);
             let obj = work.join(format!("{name}.obj"));
             fs::write(&src, body)?;
-            let output = Command::new(zig)
-                .args([
-                    "cc",
-                    "-target",
-                    arch.msvc_triple(),
-                    "-O2",
-                    "-fno-stack-protector",
-                    "-mno-stack-arg-probe",
-                    "-c",
-                ])
-                .arg(&src)
-                .arg("-o")
-                .arg(&obj)
-                .output()?;
+            let mut cmd = Command::new(zig);
+            cmd.args(["cc", "-target", arch.msvc_triple()]);
+            if is_c {
+                cmd.args(["-O2", "-fno-stack-protector", "-mno-stack-arg-probe"]);
+            }
+            let output = cmd.arg("-c").arg(&src).arg("-o").arg(&obj).output()?;
             if !output.status.success() {
                 return Err(io::Error::other(format!(
                     "failed to compile {name} for {}: {}",
@@ -388,26 +431,12 @@ fn build_crt_lib(arch: WinArch, zig: &Path, out_dir: &Path) -> io::Result<()> {
                     String::from_utf8_lossy(&output.stderr)
                 )));
             }
-            objects.push(obj);
-        }
-
-        let asm_src = work.join("win_crt_arch.S");
-        let asm_obj = work.join("win_crt_arch.obj");
-        fs::write(&asm_src, arch.crt_asm())?;
-        let output = Command::new(zig)
-            .args(["cc", "-target", arch.msvc_triple(), "-c"])
-            .arg(&asm_src)
-            .arg("-o")
-            .arg(&asm_obj)
-            .output()?;
-        if !output.status.success() {
-            return Err(io::Error::other(format!(
-                "failed to assemble CRT helpers for {}: {}",
-                arch.rid(),
-                String::from_utf8_lossy(&output.stderr)
-            )));
-        }
-        objects.push(asm_obj);
+            Ok(())
+        })?;
+        let objects: Vec<PathBuf> = units
+            .iter()
+            .map(|(name, _, _)| work.join(format!("{name}.obj")))
+            .collect();
 
         let tmp_lib = out_dir.join(format!(".sfah_crt.{}.lib", std::process::id()));
         let _ = fs::remove_file(&tmp_lib);
@@ -515,8 +544,38 @@ fn expand_rsp(args: &[OsString]) -> io::Result<Vec<String>> {
     Ok(out)
 }
 
-/// Читает `.version` и `.lib_dir` из вывода `zig env`.
+/// Читает `.version` и `.lib_dir` из вывода `zig env`, запоминая ответ по пути, размеру и времени бинарника zig.
 fn zig_env(zig: &Path) -> io::Result<(String, PathBuf)> {
+    let canonical = fs::canonicalize(zig).unwrap_or_else(|_| zig.to_path_buf());
+    let cache_path = fs::metadata(&canonical).ok().and_then(|meta| {
+        let mtime = meta
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        let key = paths::digest(&[
+            "zig-env-v1",
+            &canonical.to_string_lossy(),
+            &meta.len().to_string(),
+            &mtime.to_string(),
+        ]);
+        Some(
+            paths::home()
+                .ok()?
+                .join("cache/cross")
+                .join(format!("zig-env-{key}")),
+        )
+    });
+    if let Some(cache) = &cache_path
+        && let Ok(saved) = fs::read_to_string(cache)
+        && let Some((version, lib_dir)) = saved.split_once('\n')
+    {
+        let lib_dir = PathBuf::from(lib_dir.trim_end_matches(['\r', '\n']));
+        if !version.is_empty() && lib_dir.is_dir() {
+            return Ok((version.to_owned(), lib_dir));
+        }
+    }
     let output = Command::new(zig).arg("env").output()?;
     if !output.status.success() {
         return Err(io::Error::other(format!(
@@ -529,6 +588,15 @@ fn zig_env(zig: &Path) -> io::Result<(String, PathBuf)> {
         .ok_or_else(|| io::Error::other("zig env did not report .version"))?;
     let lib_dir = extract_zon_string(&text, ".lib_dir")
         .ok_or_else(|| io::Error::other("zig env did not report .lib_dir"))?;
+    if let Some(cache) = &cache_path
+        && let Some(parent) = cache.parent()
+    {
+        let _ = paths::private_dir(parent);
+        let tmp = cache.with_extension(format!("tmp.{}", std::process::id()));
+        if fs::write(&tmp, format!("{version}\n{lib_dir}\n")).is_ok() {
+            let _ = fs::rename(&tmp, cache);
+        }
+    }
     Ok((version, PathBuf::from(lib_dir)))
 }
 

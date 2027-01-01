@@ -233,7 +233,17 @@ pub fn only_keep_debug(data: &[u8]) -> io::Result<Vec<u8>> {
             "truncated program header table",
         ));
     }
-    let mut out = data[..ph_end].to_vec();
+    let kept_bytes: usize = sections
+        .iter()
+        .filter(|s| {
+            s.sh_type != SHT_NULL
+                && s.sh_type != SHT_NOBITS
+                && ((s.flags & SHF_ALLOC) == 0 || s.sh_type == SHT_NOTE)
+        })
+        .map(|s| usize::try_from(s.size).unwrap_or(0) + 16)
+        .sum();
+    let mut out = Vec::with_capacity(ph_end + kept_bytes + sections.len() * SHDR_SIZE + 64);
+    out.extend_from_slice(&data[..ph_end]);
     if header.phnum > 0 && usize::from(header.phentsize) >= 40 {
         let phoff = usize::try_from(header.phoff).unwrap_or(EHDR_SIZE);
         for i in 0..usize::from(header.phnum) {
@@ -320,7 +330,20 @@ pub fn strip_debug(data: &[u8]) -> io::Result<Vec<u8>> {
     }
 
     let prefix_end = fixed_prefix_end(data, &header, &sections)?;
-    let mut out = data[..prefix_end].to_vec();
+    let extra_bytes: usize = kept_indices
+        .iter()
+        .filter(|&&i| {
+            i != 0
+                && i != shstrndx
+                && (sections[i].flags & SHF_ALLOC) == 0
+                && sections[i].sh_type != SHT_NOBITS
+        })
+        .map(|&i| usize::try_from(sections[i].size).unwrap_or(0) + 16)
+        .sum();
+    let mut out = Vec::with_capacity(
+        prefix_end + extra_bytes + shstrtab.len() + kept_indices.len() * SHDR_SIZE + 64,
+    );
+    out.extend_from_slice(&data[..prefix_end]);
 
     let mut new_shstrtab = vec![0u8];
     let mut new_sections = Vec::with_capacity(kept_indices.len());
@@ -375,11 +398,17 @@ pub fn strip_debug(data: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 /// `--add-gnu-debuglink=<файл>`: дописывает секцию `.gnu_debuglink` с именем файла и его CRC-32.
+#[cfg(test)]
 pub fn add_gnu_debuglink(
     data: &[u8],
     debug_path: &Path,
     debug_bytes: &[u8],
 ) -> io::Result<Vec<u8>> {
+    add_gnu_debuglink_crc(data, debug_path, crc32_ieee(debug_bytes))
+}
+
+/// Вариант `--add-gnu-debuglink` с уже посчитанным CRC-32, чтобы не держать весь `.dbg` в памяти.
+pub fn add_gnu_debuglink_crc(data: &[u8], debug_path: &Path, crc: u32) -> io::Result<Vec<u8>> {
     let (header, mut sections) = parse(data)?;
     let shstrndx = usize::from(header.shstrndx);
     let old_shstrtab = sections
@@ -401,7 +430,7 @@ pub fn add_gnu_debuglink(
     while payload.len() % 4 != 0 {
         payload.push(0);
     }
-    payload.extend_from_slice(&crc32_ieee(debug_bytes).to_le_bytes());
+    payload.extend_from_slice(&crc.to_le_bytes());
 
     // Копируем файл до старой таблицы заголовков (если она в конце), чтобы не копить пустоту.
     let old_shoff = usize::try_from(header.shoff).unwrap_or(data.len());
@@ -412,7 +441,6 @@ pub fn add_gnu_debuglink(
     } else {
         data.len()
     };
-    let mut out = data[..base_len].to_vec();
 
     // Добавляем имя `.gnu_debuglink` в копию .shstrtab в конце файла.
     let mut new_shstrtab = old_shstrtab;
@@ -421,6 +449,11 @@ pub fn add_gnu_debuglink(
     }
     let link_name_off = new_shstrtab.len() as u32;
     new_shstrtab.extend_from_slice(b".gnu_debuglink\0");
+
+    let mut out = Vec::with_capacity(
+        base_len + payload.len() + new_shstrtab.len() + (sections.len() + 1) * SHDR_SIZE + 32,
+    );
+    out.extend_from_slice(&data[..base_len]);
 
     pad_to(&mut out, 4);
     let link_off = out.len() as u64;
@@ -469,16 +502,26 @@ pub fn add_gnu_debuglink(
 }
 
 /// Стандартная контрольная сумма IEEE 802.3 CRC-32, которой пользуется GNU objcopy для `.gnu_debuglink`.
+#[cfg(test)]
 pub fn crc32_ieee(bytes: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+    let mut crc = libdeflater::Crc::new();
+    crc.update(bytes);
+    crc.sum()
+}
+
+/// Потоковый подсчёт IEEE CRC-32 файла без загрузки всего `.dbg` в память.
+pub fn crc32_file(path: &Path) -> io::Result<u32> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut crc = libdeflater::Crc::new();
+    let mut buf = vec![0u8; 1 << 18];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            return Ok(crc.sum());
         }
+        crc.update(&buf[..n]);
     }
-    !crc
 }
 
 #[cfg(test)]
