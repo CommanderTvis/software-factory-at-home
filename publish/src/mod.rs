@@ -31,7 +31,7 @@ use crate::publish::background::{capture, detach, each};
 use crate::publish::front::Asked;
 use command::{Order, Verb};
 use facts::Facts;
-use hashes::{Hashes, hash_file, hex, now, text_hash, write_whole};
+use hashes::{Found, Hash, Hashes, hash_file, hex, now, sha256, text_hash, write_whole};
 use outside::Needs;
 use store::{Record, Stamp, Store, Stored};
 use tree::{Commit, Tree, is_for_restore, name_from};
@@ -659,7 +659,8 @@ impl Session {
                 }
             };
             // Пока файлы раскладывались, исходники могли измениться: отвечать надо о том, что на диске сейчас.
-            let after = Snapshot::take(&self.root, &self.order, &self.state, &mut self.hashes)?;
+            let after =
+                Snapshot::take_files(&self.root, &self.order, &self.state, &mut self.hashes)?;
             if after.listing != self.before.listing
                 || after.packages != self.before.packages
                 || after.tree.ignored != self.before.tree.ignored
@@ -685,7 +686,7 @@ impl Session {
     /// Те ли ещё исходники, что в начале команды.
     fn is_same(&self) -> bool {
         let mut hashes = Hashes::load(self.folder.join("hashes"));
-        Snapshot::take(&self.root, &self.order, &self.state, &mut hashes)
+        Snapshot::take_files(&self.root, &self.order, &self.state, &mut hashes)
             .is_ok_and(|now| now.listing == self.before.listing)
     }
 
@@ -1067,12 +1068,13 @@ impl Session {
         {
             return Ok(());
         }
-        let state = self.observed_state(None)?;
-        let observed = self
-            .state
-            .observed
-            .clone()
-            .filter(|observed| observed.state == state);
+        let observed = match self.state.observed.clone() {
+            Some(observed) => {
+                let state = self.observed_state(None)?;
+                (observed.state == state).then_some(observed)
+            }
+            None => None,
+        };
         let mut count = 0;
         // Сначала то, чего git не хранит: плод прошлой сборки не должен стать новее своих исходников.
         let tree = &self.before.tree;
@@ -1104,6 +1106,10 @@ impl Session {
         Ok(())
     }
 
+    fn observed_hash(&self, outside: &str) -> String {
+        text_hash(format!("{}\n{:?}\n{outside}", self.key, self.environment).as_bytes())
+    }
+
     /// Команда без штампов, окружение и внешнее. Внешнее берётся с нуждами последней записи: до сборки свои ещё неизвестны.
     fn observed_state(&mut self, needs: Option<&Needs>) -> io::Result<String> {
         let last = needs
@@ -1117,9 +1123,7 @@ impl Session {
             })
             .unwrap_or_default();
         let outside = outside::listing(&self.root, &self.real, &last, &mut self.hashes)?;
-        Ok(text_hash(
-            format!("{}\n{:?}\n{outside}", self.key, self.environment).as_bytes(),
-        ))
+        Ok(self.observed_hash(&outside))
     }
 
     /// Часть работы до ответа: проверить, что запоминать можно, и снять всё, что может смениться.
@@ -1298,8 +1302,11 @@ impl Session {
             Err(error) => fs::write(self.note(), error.to_string()),
         };
         drop(captured);
-        // Первый запуск генераторов заранее, уже без замка: он нужен, только если штамп или коммит сменится.
+        // Запись и хеши уже на диске: следующая команда может идти, пока идут уборка и первый прогон генераторов.
         self.lock = None;
+        if result.is_ok() {
+            let _ = self.store.clean();
+        }
         if let Ok(Some(key)) = result {
             let _ = Asked::open(&self.folder, &key, &self.real)
                 .and_then(|front| front.first(&self.root, &mut || self.is_same()));
@@ -1312,14 +1319,79 @@ impl Session {
         let outside = outside::listing(&self.root, &self.real, &captured.needs, &mut self.hashes)?;
         self.times.mark("outside");
         let places: Vec<usize> = (0..captured.names.len()).collect();
-        let files: Vec<Stored> = each(&places, |at| {
-            Ok(Stored {
-                name: captured.names[*at].clone(),
-                hash: hex(&hash_file(&captured.copy(*at))?),
-                mode: captured.stats[*at].mode & 0o777,
-                modified: captured.stats[*at].modified,
-            })
-        })?;
+        let (raw_hashes, files, file_traces): (Vec<Hash>, Vec<Stored>, Vec<FileTrace>) =
+            if is_restore {
+                let hashed: Vec<(Hash, Stored)> = each(&places, |at| {
+                    let hash = hash_file(&captured.copy(*at))?;
+                    Ok((
+                        hash,
+                        Stored {
+                            name: captured.names[*at].clone(),
+                            hash: hex(&hash),
+                            mode: captured.stats[*at].mode & 0o777,
+                            modified: captured.stats[*at].modified,
+                        },
+                    ))
+                })?;
+                let mut raw = Vec::with_capacity(hashed.len());
+                let mut stored = Vec::with_capacity(hashed.len());
+                for (h, s) in hashed {
+                    raw.push(h);
+                    stored.push(s);
+                }
+                (raw, stored, Vec::new())
+            } else {
+                // Читаем каждый файл результата один раз в нескольких потоках: одновременно считаем SHA-256 и ищем следы.
+                let root = self.root.to_string_lossy();
+                let stamps: Vec<&str> = self
+                    .stamps
+                    .iter()
+                    .map(|stamp| stamp.value.as_str())
+                    .collect();
+                let q_values: Option<Vec<&str>> = captured.questions.as_ref().ok().map(|qs| {
+                    qs.iter()
+                        .filter(|q| q.is_unique)
+                        .map(|q| q.value.as_str())
+                        .collect()
+                });
+                let stamps_and_q: Option<Vec<&str>> = q_values
+                    .as_ref()
+                    .map(|vals| [stamps.as_slice(), vals.as_slice()].concat());
+                let scanned: Vec<(Hash, Stored, FileTrace)> = each(&places, |at| {
+                    let name = &captured.names[*at];
+                    let data = fs::read(captured.copy(*at))?;
+                    let hash = sha256(&data);
+                    let trace = trace_file(
+                        name,
+                        &data,
+                        &root,
+                        &stamps,
+                        q_values.as_deref(),
+                        stamps_and_q.as_deref(),
+                        &captured.heads,
+                        &captured.keys,
+                    );
+                    Ok((
+                        hash,
+                        Stored {
+                            name: name.clone(),
+                            hash: hex(&hash),
+                            mode: captured.stats[*at].mode & 0o777,
+                            modified: captured.stats[*at].modified,
+                        },
+                        trace,
+                    ))
+                })?;
+                let mut raw = Vec::with_capacity(scanned.len());
+                let mut stored = Vec::with_capacity(scanned.len());
+                let mut traces = Vec::with_capacity(scanned.len());
+                for (h, s, t) in scanned {
+                    raw.push(h);
+                    stored.push(s);
+                    traces.push(t);
+                }
+                (raw, stored, traces)
+            };
         let mut record = Record {
             version: store::VERSION,
             root: self.root.clone(),
@@ -1357,7 +1429,7 @@ impl Session {
             warnings: captured.facts.warnings.clone(),
         };
         if !is_restore {
-            self.trace(&mut record, captured)?;
+            self.trace(&mut record, captured, file_traces)?;
             if record.stamp_refusal.is_empty() {
                 record.stamp_refusal = stamp::refusal(
                     &self.stamps,
@@ -1369,7 +1441,7 @@ impl Session {
             }
         }
         self.times.mark("trace");
-        each(&places, |at| {
+        let adopted = each(&places, |at| {
             if planted("capture") {
                 self.store.put(&captured.copy(*at), &record.files[*at].hash)
             } else {
@@ -1377,6 +1449,9 @@ impl Session {
                     .adopt(&captured.copy(*at), &record.files[*at].hash)
             }
         })?;
+        for ((blob, stat), hash) in adopted.into_iter().zip(raw_hashes) {
+            self.hashes.record(blob, Found { stat, hash });
+        }
         self.times.mark("store");
         self.store.remember(
             &self.key,
@@ -1388,7 +1463,7 @@ impl Session {
             ],
         )?;
         if !is_restore {
-            let state = self.observed_state(Some(&record.needs))?;
+            let state = self.observed_hash(&outside);
             // Предел на случай сборки, которая каждый раз пишет новое.
             if self.state.products.len() > 20_000 {
                 self.state.products.clear();
@@ -1417,7 +1492,6 @@ impl Session {
             );
             self.save_state()?;
         }
-        let _ = self.store.clean();
         Ok(record.front)
     }
 
@@ -1441,12 +1515,16 @@ impl Session {
         Ok(names)
     }
 
-    /// Ищет в готовых файлах путь рабочей копии, штампы и коммит.
-    fn trace(&self, record: &mut Record, captured: &mut Captured) -> io::Result<()> {
-        let root = self.root.to_string_lossy();
+    /// Сводит следы пути рабочей копии, штампов и коммита, найденные в готовых файлах.
+    fn trace(
+        &self,
+        record: &mut Record,
+        captured: &mut Captured,
+        file_traces: Vec<FileTrace>,
+    ) -> io::Result<()> {
         let mut questions = std::mem::replace(&mut captured.questions, Ok(Vec::new()));
         let inputs = std::mem::take(&mut captured.front);
-        let (facts, heads, keys) = (&captured.facts, &captured.heads, &captured.keys);
+        let (facts, heads) = (&captured.facts, &captured.heads);
         let stamps: Vec<&str> = self
             .stamps
             .iter()
@@ -1454,50 +1532,25 @@ impl Session {
             .collect();
         let mut has_commit = None;
         let (mut refusal, mut found) = (None, BTreeSet::new());
-        for (at, file) in record.files.iter().enumerate() {
-            let data = fs::read(captured.copy(at))?;
-            let is_symbols = facts::is_symbols(&file.name);
-            if record.bound.is_empty() && !is_symbols {
-                let debug = facts::debug_paths(&data);
-                if facts::places(&data, &root)
-                    .iter()
-                    .any(|place| !debug.iter().any(|range| range.contains(place)))
-                {
-                    record.bound = format!("{} contains the path of its worktree", file.name);
-                }
+        for (file, ft) in record.files.iter().zip(file_traces) {
+            if record.bound.is_empty()
+                && let Some(bound) = ft.bound
+            {
+                record.bound = bound;
             }
-            let mut is_stamped = false;
-            match stamp::stamped(&stamps, &file.name, &data, keys) {
-                Ok(is_found) => is_stamped = is_found,
-                Err(reason) => record.stamp_refusal = reason,
+            if let Some(reason) = ft.stamp_refusal {
+                record.stamp_refusal = reason;
             }
-            let has_head = |values: &[&str]| {
-                heads
-                    .iter()
-                    .any(|head| stamp::outside_of_stamps(&data, head, values))
-            };
-            if has_commit.is_none() && has_head(&stamps) {
-                has_commit = Some(file.name.clone());
+            if has_commit.is_none()
+                && let Some(name) = ft.has_commit
+            {
+                has_commit = Some(name);
             }
-            // Отладочные сведения остаются от сборки, которая дала код: их коммит называет те же исходники.
-            if let (Ok(questions), false) = (&questions, is_symbols) {
-                let values: Vec<&str> = questions
-                    .iter()
-                    .filter(|question| question.is_unique)
-                    .map(|question| question.value.as_str())
-                    .collect();
-                for place in stamp::find(&data, &values) {
-                    found.insert(values[place.value].to_owned());
-                }
-                match stamp::stamped(&values, &file.name, &data, keys) {
-                    Ok(is_found) => is_stamped |= is_found,
-                    Err(reason) => refusal = Some(reason),
-                }
-                if has_head(&[stamps.as_slice(), &values].concat()) {
-                    refusal = Some(format!("{} contains it in another form", file.name));
-                }
+            found.extend(ft.found);
+            if let Some(reason) = ft.refusal {
+                refusal = Some(reason);
             }
-            if is_stamped {
+            if ft.is_stamped {
                 record.stamped.push(file.name.clone());
             }
         }
@@ -1613,6 +1666,73 @@ impl Session {
     }
 }
 
+/// Следы пути, штампа и коммита в одном файле результата.
+struct FileTrace {
+    bound: Option<String>,
+    stamp_refusal: Option<String>,
+    has_commit: Option<String>,
+    found: BTreeSet<String>,
+    refusal: Option<String>,
+    is_stamped: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn trace_file(
+    name: &str,
+    data: &[u8],
+    root: &str,
+    stamps: &[&str],
+    q_values: Option<&[&str]>,
+    stamps_and_q: Option<&[&str]>,
+    heads: &[String],
+    keys: &[Vec<u8>],
+) -> FileTrace {
+    let mut ft = FileTrace {
+        bound: None,
+        stamp_refusal: None,
+        has_commit: None,
+        found: BTreeSet::new(),
+        refusal: None,
+        is_stamped: false,
+    };
+    let is_symbols = facts::is_symbols(name);
+    if !is_symbols {
+        let debug = facts::debug_paths(data);
+        if facts::places(data, root)
+            .iter()
+            .any(|place| !debug.iter().any(|range| range.contains(place)))
+        {
+            ft.bound = Some(format!("{name} contains the path of its worktree"));
+        }
+    }
+    match stamp::stamped(stamps, name, data, keys) {
+        Ok(is_found) => ft.is_stamped = is_found,
+        Err(reason) => ft.stamp_refusal = Some(reason),
+    }
+    let has_head = |values: &[&str]| {
+        heads
+            .iter()
+            .any(|head| stamp::outside_of_stamps(data, head, values))
+    };
+    if has_head(stamps) {
+        ft.has_commit = Some(name.to_owned());
+    }
+    // Отладочные сведения остаются от сборки, которая дала код: их коммит называет те же исходники.
+    if let (Some(values), Some(both), false) = (q_values, stamps_and_q, is_symbols) {
+        for place in stamp::find(data, values) {
+            ft.found.insert(values[place.value].to_owned());
+        }
+        match stamp::stamped(values, name, data, keys) {
+            Ok(is_found) => ft.is_stamped |= is_found,
+            Err(reason) => ft.refusal = Some(reason),
+        }
+        if has_head(both) {
+            ft.refusal = Some(format!("{name} contains it in another form"));
+        }
+    }
+    ft
+}
+
 /// Значения записи в том порядке, в каком их знают генераторы.
 fn values(stamps: &[Stamp], questions: &[commit::Question]) -> Vec<String> {
     stamps
@@ -1624,14 +1744,46 @@ fn values(stamps: &[Stamp], questions: &[commit::Question]) -> Vec<String> {
 
 impl Snapshot {
     fn take(root: &Path, order: &Order, state: &State, hashes: &mut Hashes) -> io::Result<Self> {
+        Self::take_inner(root, order, state, hashes, true)
+    }
+
+    /// Снимок одних файлов рабочей копии без запросов к git о коммите, ветке и метках.
+    fn take_files(
+        root: &Path,
+        order: &Order,
+        state: &State,
+        hashes: &mut Hashes,
+    ) -> io::Result<Self> {
+        Self::take_inner(root, order, state, hashes, false)
+    }
+
+    fn take_inner(
+        root: &Path,
+        order: &Order,
+        state: &State,
+        hashes: &mut Hashes,
+        with_commit: bool,
+    ) -> io::Result<Self> {
         let mut skipped: Vec<PathBuf> = state.outputs.keys().cloned().collect();
         skipped.extend(order.output.clone());
         let asides: Vec<PathBuf> = skipped.iter().map(|output| folder_of(output)).collect();
         skipped.extend(asides);
-        let (tree, commit) = thread::scope(|scope| {
-            let commit = scope.spawn(|| Commit::read(root));
-            (Tree::scan(root, &skipped, hashes), commit.join().unwrap())
-        });
+        let (tree, commit) = if with_commit {
+            thread::scope(|scope| {
+                let commit = scope.spawn(|| Commit::read(root));
+                (Tree::scan(root, &skipped, hashes), commit.join().unwrap())
+            })
+        } else {
+            (
+                Tree::scan(root, &skipped, hashes),
+                Ok(Commit {
+                    head: String::new(),
+                    tags: String::new(),
+                    all: String::new(),
+                    servers: String::new(),
+                }),
+            )
+        };
         let tree = tree?;
         let listing = match order.verb {
             Verb::Restore => tree.listing_for_restore(),

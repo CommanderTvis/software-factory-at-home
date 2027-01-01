@@ -122,20 +122,32 @@ impl Store {
     }
 
     /// Забирает в хранилище готовую копию. Её хеш посчитан по ней самой, и больше её никто не видел.
-    pub fn adopt(&self, copy: &Path, hash: &str) -> io::Result<()> {
+    pub fn adopt(
+        &self,
+        copy: &Path,
+        hash: &str,
+    ) -> io::Result<(PathBuf, crate::publish::hashes::Stat)> {
         let blob = self.blob(hash);
         if blob.is_file() && hash_file(&blob).is_ok_and(|known| hex(&known) == hash) {
-            return Ok(());
+            let stat = crate::publish::hashes::Stat::of(&fs::metadata(&blob)?);
+            return Ok((blob, stat));
         }
         fs::create_dir_all(blob.parent().unwrap())?;
-        self.finish(copy, &blob)
+        self.finish(copy, &blob)?;
+        let stat = crate::publish::hashes::Stat::of(&fs::metadata(&blob)?);
+        Ok((blob, stat))
     }
 
     /// Кладёт файл в хранилище. Его хеш уже посчитан, а содержимое в хранилище сверяется ещё раз по копии.
-    pub fn put(&self, file: &Path, hash: &str) -> io::Result<()> {
+    pub fn put(
+        &self,
+        file: &Path,
+        hash: &str,
+    ) -> io::Result<(PathBuf, crate::publish::hashes::Stat)> {
         let blob = self.blob(hash);
         if blob.is_file() && hash_file(&blob).is_ok_and(|known| hex(&known) == hash) {
-            return Ok(());
+            let stat = crate::publish::hashes::Stat::of(&fs::metadata(&blob)?);
+            return Ok((blob, stat));
         }
         fs::create_dir_all(blob.parent().unwrap())?;
         let copy = temporary(&blob);
@@ -147,7 +159,9 @@ impl Store {
                 file.display()
             )));
         }
-        self.finish(&copy, &blob)
+        self.finish(&copy, &blob)?;
+        let stat = crate::publish::hashes::Stat::of(&fs::metadata(&blob)?);
+        Ok((blob, stat))
     }
 
     fn finish(&self, copy: &Path, blob: &Path) -> io::Result<()> {

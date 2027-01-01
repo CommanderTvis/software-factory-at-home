@@ -407,22 +407,35 @@ impl Commit {
         let say = |arguments: &[&str]| {
             git(root, arguments).map(|text| String::from_utf8_lossy(&text).trim().to_owned())
         };
-        let head = say(&["rev-parse", "HEAD"])?;
-        let tags = say(&["for-each-ref", "refs/tags"])?;
-        let branch = say(&["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
-        let servers = say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
-        // У подмодуля свой коммит, и SDK пишет в его сборки именно его.
-        let modules = if root.join(".gitmodules").is_file() {
-            say(&[
-                "submodule",
-                "foreach",
-                "-q",
-                "--recursive",
-                "git rev-parse HEAD; git for-each-ref refs/tags",
-            ])?
-        } else {
-            String::new()
-        };
+        let has_modules = root.join(".gitmodules").is_file();
+        let (head, tags, branch, servers, modules) = thread::scope(|scope| {
+            let head = scope.spawn(|| say(&["rev-parse", "HEAD"]));
+            let tags = scope.spawn(|| say(&["for-each-ref", "refs/tags"]));
+            let branch = scope.spawn(|| say(&["symbolic-ref", "-q", "HEAD"]).unwrap_or_default());
+            let servers = scope.spawn(|| {
+                say(&["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default()
+            });
+            // У подмодуля свой коммит, и SDK пишет в его сборки именно его.
+            let modules = if has_modules {
+                say(&[
+                    "submodule",
+                    "foreach",
+                    "-q",
+                    "--recursive",
+                    "git rev-parse HEAD; git for-each-ref refs/tags",
+                ])
+            } else {
+                Ok(String::new())
+            };
+            (
+                head.join().unwrap(),
+                tags.join().unwrap(),
+                branch.join().unwrap(),
+                servers.join().unwrap(),
+                modules,
+            )
+        });
+        let (head, tags, modules) = (head?, tags?, modules?);
         let tags = text_hash(format!("{head}\n{tags}\n{servers}\n{modules}").as_bytes());
         let all = text_hash(format!("{tags}\n{branch}").as_bytes());
         let servers = text_hash(servers.as_bytes());

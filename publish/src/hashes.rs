@@ -162,6 +162,12 @@ impl Hashes {
         Ok(result)
     }
 
+    /// Запоминает уже известный хеш неизменяемого файла в хранилище, чтобы deliver не читал его заново.
+    pub fn record(&mut self, path: PathBuf, found: Found) {
+        self.known.insert(path, found);
+        self.is_changed = true;
+    }
+
     /// Берёт то, что с тех пор посчитали другие команды.
     pub fn refresh(&mut self) {
         for (path, found) in Self::load(self.file.clone()).known {
