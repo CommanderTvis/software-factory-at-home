@@ -37,6 +37,23 @@ internal static class GeneratedFiles
         return [.. paths.Where(path => IsInOutputs(path, root))];
     }
 
-    public static bool IsInOutputs(string path, string root) =>
-        Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains("bin") || parts.Contains("obj"));
+    public static bool IsInOutputs(string path, string root)
+    {
+        var sep = Path.DirectorySeparatorChar;
+        var trim = root.Length > 1 && root[^1] == sep ? root.Length - 1 : root.Length;
+        var rel = path.StartsWith(root.AsSpan(0, trim), StringComparison.Ordinal) && path.Length > trim && path[trim] == sep
+            ? path.AsSpan(trim + 1)
+            : Path.GetRelativePath(root, path).AsSpan();
+        while (!rel.IsEmpty)
+        {
+            var next = rel.IndexOf(sep);
+            var part = next < 0 ? rel : rel[..next];
+            if (part.SequenceEqual("bin") || part.SequenceEqual("obj"))
+                return true;
+            if (next < 0)
+                break;
+            rel = rel[(next + 1)..];
+        }
+        return false;
+    }
 }

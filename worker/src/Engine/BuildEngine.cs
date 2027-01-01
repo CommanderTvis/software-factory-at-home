@@ -491,18 +491,23 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         // Target framework или проект могли убрать. Свежесть остальных MSBuild проверил, а значит, видел их сборки.
         bool IsStillBuilt(Compilation one) => trace.Files.ContainsKey(one.Assembly) && File.Exists(one.Assembly);
         // Повторённые сейчас начались позже пропущенных и стоят после них: на порядок опирается быстрая правка.
-        Compilation[] repeated = [.. answer.Compilations.Select(command => CompilationReader.Read(command, order.Compiler))];
+        var exists = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        Compilation[] repeated = [.. answer.Compilations.AsParallel().AsOrdered().Select(command => CompilationReader.Read(command, order.Compiler, exists))];
         foreach (var one in (earlier?.Compilations ?? []).Where(IsStillBuilt).ExceptBy(repeated.Select(one => one.Assembly), one => one.Assembly, StringComparer.Ordinal).Concat(repeated))
             compilations[one.Assembly] = one;
         // Файлы, которые назвали сами исходники, — такие же входы: их правка требует той же компиляции, хотя MSBuild о них не знает.
-        foreach (var one in compilations.Values.Where(one => one.IsOurs).ToArray())
+        var ours = compilations.Values.Where(one => one.IsOurs).ToArray();
+        var includedAll = new string[]?[ours.Length];
+        Parallel.For(0, ours.Length, index => includedAll[index] = _compiler.IncludedFiles(ours[index].Args, ours[index].Directory));
+        for (var index = 0; index < ours.Length; index++)
         {
-            if (_compiler.IncludedFiles(one.Args, one.Directory) is not { } included)
+            if (includedAll[index] is not { } included)
             {
-                problem = $"{one.Project}: the name of the signing key in the source is not a plain string";
+                problem = $"{ours[index].Project}: the name of the signing key in the source is not a plain string";
                 return null;
             }
-            compilations[one.Assembly] = one with { Inputs = [.. one.Inputs.Union(included, StringComparer.Ordinal)] };
+            if (included.Length > 0)
+                compilations[ours[index].Assembly] = ours[index] with { Inputs = [.. ours[index].Inputs.Union(included, StringComparer.Ordinal)] };
         }
         foreach (var one in compilations.Values)
         {
@@ -521,10 +526,12 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
 
         // Результаты могла оставить и сборка до движка: эта их только проверила. Без git на файл из bin полагаться нельзя, он бывает и исходником.
         // Папка с проектом внутри не годится: в ней и неизвестный git файл может быть чужим.
+        var rootPrefix = order.Root + Path.DirectorySeparatorChar;
         string[] places = [.. projects.Select(project => project.OutputDirectory + Path.DirectorySeparatorChar).Distinct()
             .Where(place => !answer.Imports.Concat(projects.Select(project => project.Project)).Any(file => !GeneratedFiles.IsInOutputs(file, order.Root) && file.StartsWith(place, StringComparison.Ordinal)))];
-        foreach (var path in GeneratedFiles.Among([.. trace.Files.Where(pair => (pair.Value & FileUse.Output) == 0 && pair.Key.StartsWith(order.Root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            && (GeneratedFiles.IsInOutputs(pair.Key, order.Root) || places.Any(place => pair.Key.StartsWith(place, StringComparison.Ordinal))) && File.Exists(pair.Key)).Select(pair => pair.Key)], order.Root))
+        string[] candidates = [.. trace.Files.AsParallel().Where(pair => (pair.Value & FileUse.Output) == 0 && pair.Key.StartsWith(rootPrefix, StringComparison.Ordinal)
+            && (GeneratedFiles.IsInOutputs(pair.Key, order.Root) || places.Any(place => pair.Key.StartsWith(place, StringComparison.Ordinal))) && File.Exists(pair.Key)).Select(pair => pair.Key)];
+        foreach (var path in GeneratedFiles.Among(candidates, order.Root))
             trace.Add(path, FileUse.Output);
         if (Fault.MissedImport)
             foreach (var path in answer.Imports.Where(path => path.EndsWith(".props", StringComparison.Ordinal)))

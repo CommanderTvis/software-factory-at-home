@@ -90,7 +90,26 @@ internal sealed class Facts
     public static string Hash(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
-        return Convert.ToHexStringLower(SHA256.HashData(stream));
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(65536);
+        try
+        {
+            var total = 0;
+            while (total < buffer.Length && stream.Read(buffer, total, buffer.Length - total) is > 0 and var n)
+                total += n;
+            if (total < buffer.Length)
+                return Convert.ToHexStringLower(SHA256.HashData(buffer.AsSpan(0, total)));
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            hasher.AppendData(buffer, 0, total);
+            while (stream.Read(buffer, 0, buffer.Length) is > 0 and var read)
+                hasher.AppendData(buffer, 0, read);
+            Span<byte> digest = stackalloc byte[32];
+            hasher.GetHashAndReset(digest);
+            return Convert.ToHexStringLower(digest);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>FNV-1a. Совпадение хешей разных имён значило бы лишнюю сборку, а не пропущенную.</summary>
@@ -113,11 +132,14 @@ internal sealed class Facts
     public static Facts? Observe(Trace trace, string root, string dotnet, long began, Facts? earlier, out string? problem)
     {
         var facts = new Facts();
-        var absent = new ConcurrentDictionary<string, ConcurrentBag<ulong>>(StringComparer.Ordinal);
+        var absent = new ConcurrentDictionary<string, ConcurrentDictionary<ulong, byte>>(StringComparer.Ordinal);
+        var dirExists = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        var nonPackages = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
         var listed = trace.Listed;
         string? moved = null;
         var prefix = root + Path.DirectorySeparatorChar;
         var folders = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        bool HasDirectory(string folder) => dirExists.GetOrAdd(folder, Directory.Exists);
         Parallel.ForEach(trace.Files, pair =>
         {
             var (path, use) = pair;
@@ -128,22 +150,26 @@ internal sealed class Facts
             if (FileState.Of(path) is not { } state)
             {
                 // Нет и папки: значит, важно, что не появится ближайшая из отсутствующих.
-                var (folder, name) = (Path.GetDirectoryName(path), Path.GetFileName(path));
-                while (folder is not null && !Directory.Exists(folder))
+                var parent = Path.GetDirectoryName(path);
+                var (folder, name) = (parent, Path.GetFileName(path));
+                while (folder is not null && !HasDirectory(folder))
                     (folder, name) = (Path.GetDirectoryName(folder), Path.GetFileName(folder));
                 // Спрашивали о чём-то внутри файла, как внутри папки. Сам этот файл на месте.
-                if (folder is not null && !File.Exists(Path.Combine(folder, name!)))
-                    absent.GetOrAdd(folder, _ => []).Add(NameHash(name!));
+                if (folder is not null && (ReferenceEquals(folder, parent) || !File.Exists(Path.Combine(folder, name!))))
+                    absent.GetOrAdd(folder, _ => new()).TryAdd(NameHash(name!), 0);
                 return;
             }
             if (state.IsDirectory)
             {
+                dirExists.TryAdd(path, true);
                 folders.TryAdd(path, 0);
                 return;
             }
             if (isInside && (use & FileUse.Output) == 0 && state.Changed >= began)
                 Interlocked.CompareExchange(ref moved, path, null);
-            var hash = isInside ? TryHash(path) : IsShared(path, state, dotnet) ? null : HashOutside(path, state, began);
+            var hash = isInside
+                ? earlier is not null && earlier.StateOf(path) == state && state.IsSettled(began) && earlier.HashOf(path) is { Length: > 0 } cached ? cached : TryHash(path)
+                : IsShared(path, state, dotnet, nonPackages) ? null : HashOutside(path, state, began);
             if ((use & (FileUse.Tool | FileUse.ToolAsked)) == FileUse.ToolAsked && trace.AskedAt.GetValueOrDefault(path) >= state.Changed
                 && (state.Changed >= began || earlier?.HashOf(path) is { } old && old != hash))
                 use |= FileUse.Indifferent;
@@ -160,7 +186,7 @@ internal sealed class Facts
             if (FileState.Of(path) is { IsDirectory: true } state)
             {
                 var isListed = listed.Contains(path);
-                facts._folders[path] = Describe(path, state, isListed, absent.TryGetValue(path, out var names) ? [.. names] : [], (trace.Files.GetValueOrDefault(path) & FileUse.Output) != 0);
+                facts._folders[path] = Describe(path, state, isListed, absent.TryGetValue(path, out var names) ? [.. names.Keys] : [], (trace.Files.GetValueOrDefault(path) & FileUse.Output) != 0);
                 // Сборка перечислила папку и об этом файле ничего не знает: он появился после, и сборка его не видела.
                 if (isListed && isInside && state.Changed >= began && facts._folders[path].Entries!.Select(name => Path.Combine(path, name)).FirstOrDefault(IsStranger) is { } stranger)
                     Interlocked.CompareExchange(ref moved, stranger, null);
@@ -196,17 +222,22 @@ internal sealed class Facts
     /// Файл SDK или установленного пакета: их тысячи, и на месте их не правят. Содержимого нет и у файлов системы вроде /proc, а большие
     /// библиотеки не бывают исходниками.
     /// </summary>
-    private static bool IsShared(string path, FileState state, string dotnet) =>
-        state.Length is 0 or > 4 << 20 || path.StartsWith(dotnet, StringComparison.Ordinal) || Path.GetDirectoryName(path) is { } folder && IsInPackage(folder);
+    private static bool IsShared(string path, FileState state, string dotnet, ConcurrentDictionary<string, bool> nonPackages) =>
+        state.Length is 0 or > 4 << 20 || path.StartsWith(dotnet, StringComparison.Ordinal) || Path.GetDirectoryName(path) is { } folder && IsInPackage(folder, nonPackages);
 
     /// <summary>В папку каждого пакета NuGet кладёт этот файл последним.</summary>
-    private static bool IsInPackage(string folder)
+    private static bool IsInPackage(string folder, ConcurrentDictionary<string, bool> nonPackages)
     {
         if (s_packages.TryGetValue(folder, out var known))
             return known;
-        var isFound = File.Exists(Path.Combine(folder, ".nupkg.metadata")) || Path.GetDirectoryName(folder) is { } above && IsInPackage(above);
+        if (nonPackages.ContainsKey(folder))
+            return false;
+        var isFound = File.Exists(Path.Combine(folder, ".nupkg.metadata")) || Path.GetDirectoryName(folder) is { } above && IsInPackage(above, nonPackages);
         // Пакет ещё могут установить, а установленный остаётся пакетом.
-        return isFound ? s_packages[folder] = true : false;
+        if (isFound)
+            return s_packages[folder] = true;
+        nonPackages.TryAdd(folder, true);
+        return false;
     }
 
     private static string? TryHash(string path)

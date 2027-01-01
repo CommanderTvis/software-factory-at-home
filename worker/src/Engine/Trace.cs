@@ -45,13 +45,17 @@ internal sealed class Trace
         string[] elsewhere = [.. others.Where(other => other != root).Select(other => other + Path.DirectorySeparatorChar)];
         var prefix = root + Path.DirectorySeparatorChar;
         var isRootTemporary = skipped.Any(folder => root.StartsWith(folder, StringComparison.Ordinal));
+        var prefixBytes = Encoding.UTF8.GetBytes(prefix);
+        byte[][] skippedBytes = [.. skipped.Select(Encoding.UTF8.GetBytes)];
+        byte[][] elsewhereBytes = [.. elsewhere.Select(Encoding.UTF8.GetBytes)];
         var starts = new Dictionary<int, (int Count, string Program)>();
         var processes = new Dictionary<int, Process>();
         foreach (var file in files)
         {
             ReadOnlySpan<byte> rest = File.ReadAllBytes(file);
             var place = FileUse.None;
-            if (nodes.Contains(file))
+            var isNode = nodes.Contains(file);
+            if (isNode)
                 foreach (var assembly in foreign)
                     foreach (var path in Opened(rest, Path.GetFileName(assembly)))
                     {
@@ -64,7 +68,7 @@ internal sealed class Trace
             var (isNetworked, isGitOnly) = (false, false);
             var isOld = old.Contains(file);
             var (isPlain, isCompiler) = (false, false);
-            var process = opened == FileUse.Tool && !old.Contains(file) && int.TryParse(Path.GetFileName(file).AsSpan(0, Math.Max(0, Path.GetFileName(file).IndexOf('-'))), out var id)
+            var process = opened == FileUse.Tool && !isOld && int.TryParse(Path.GetFileName(file).AsSpan(0, Math.Max(0, Path.GetFileName(file).IndexOf('-'))), out var id)
                 ? processes.TryGetValue(id, out var seen) ? seen : processes[id] = new Process() : null;
             var asksTime = false;
             for (var isFirst = true; !rest.IsEmpty; isFirst = false)
@@ -76,6 +80,16 @@ internal sealed class Trace
                 rest = rest[(end + 1)..];
                 if (record.Length < 2)
                     continue;
+                var kind = record[0];
+                if (!isFirst && process is null && !isGitOnly && !isCompiler && kind is not ((byte)'t' or (byte)'g' or (byte)'p' or (byte)'e' or (byte)'q' or (byte)'l' or (byte)'n' or (byte)'!'))
+                {
+                    trace.IsHostSeen |= kind == 'r' && opened == FileUse.Host && !isNode;
+                    var rawBytes = record[1..];
+                    if (isOld && elsewhereBytes.Length > 0 && !rawBytes.StartsWith(prefixBytes) && StartsWithAny(rawBytes, elsewhereBytes))
+                        continue;
+                    if (!isRootTemporary && !OperatingSystem.IsMacOS() && rawBytes.IndexOf("/."u8) < 0 && rawBytes.IndexOf("//"u8) < 0 && StartsWithAny(rawBytes, skippedBytes))
+                        continue;
+                }
                 var path = Encoding.UTF8.GetString(record[1..]);
                 if (isFirst)
                 {
@@ -84,30 +98,30 @@ internal sealed class Trace
                     isPlain = path.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is "protoc" or "grpc_csharp_plugin";
                 }
                 asksTime |= record.SequenceEqual("tclock"u8);
-                isCompiler |= record[0] == 't' && path.StartsWith("as ", StringComparison.Ordinal) && path.AsSpan(3).SequenceEqual(compiler);
-                process?.Take((char)record[0], path, prefix, isFirst);
+                isCompiler |= kind == 't' && path.StartsWith("as ", StringComparison.Ordinal) && path.AsSpan(3).SequenceEqual(compiler);
+                process?.Take((char)kind, path, prefix, isFirst);
                 // Входы подмены csc известны из команды, а отозвалась ли она, знать нужно.
-                if (isCompiler && record[0] != 'l')
+                if (isCompiler && kind != 'l')
                     continue;
-                if (record[0] is (byte)'p' or (byte)'e' or (byte)'q' or (byte)'l')
+                if (kind is (byte)'p' or (byte)'e' or (byte)'q' or (byte)'l')
                 {
-                    Count(starts, (char)record[0], path);
+                    Count(starts, (char)kind, path);
                     continue;
                 }
-                trace.IsHostSeen |= record[0] == 'r' && opened == FileUse.Host && !nodes.Contains(file);
-                if (record[0] == 'g')
+                trace.IsHostSeen |= kind == 'r' && opened == FileUse.Host && !isNode;
+                if (kind == 'g')
                 {
                     // Входы этой программы известны, и она не лучше и не хуже задачи.
                     (isGitOnly, opened, started) = (true, FileUse.Host, 0);
                     continue;
                 }
-                if (isGitOnly && OnlyGit((char)record[0], ref path, prefix) is false)
+                if (isGitOnly && OnlyGit((char)kind, ref path, prefix) is false)
                     continue;
                 if (isOld && !path.StartsWith(prefix, StringComparison.Ordinal) && elsewhere.Any(other => path.StartsWith(other, StringComparison.Ordinal)))
                     continue;
-                if (isPlain && record[0] == 'w')
-                    record = "u"u8;
-                trace.Take((char)record[0], path, opened, place, started, root, skipped, isRootTemporary, ref isNetworked);
+                if (isPlain && kind == 'w')
+                    kind = (byte)'u';
+                trace.Take((char)kind, path, opened, place, started, root, prefix, skipped, isRootTemporary, ref isNetworked);
             }
             process?.End(program, asksTime, isGitOnly || isCompiler, isNetworked);
             // О командах с сетью решает Checks: их выполняет каждая сборка.
@@ -243,7 +257,15 @@ internal sealed class Trace
         return true;
     }
 
-    private void Take(char kind, string raw, FileUse opened, FileUse place, long started, string root, string[] skipped, bool isRootTemporary, ref bool isNetworked)
+    private static bool StartsWithAny(ReadOnlySpan<byte> value, byte[][] prefixes)
+    {
+        foreach (var prefix in prefixes)
+            if (value.StartsWith(prefix))
+                return true;
+        return false;
+    }
+
+    private void Take(char kind, string raw, FileUse opened, FileUse place, long started, string root, string prefix, string[] skipped, bool isRootTemporary, ref bool isNetworked)
     {
         if (kind == 't')
             return;
@@ -254,9 +276,13 @@ internal sealed class Trace
         }
         raw = Real(raw);
         var path = Path.TrimEndingDirectorySeparator(raw.Contains("/.", StringComparison.Ordinal) || raw.Contains("//", StringComparison.Ordinal) ? Path.GetFullPath(raw) : raw);
-        var isInside = path == root || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-        if (!(isInside && isRootTemporary) && skipped.Any(folder => path.StartsWith(folder, StringComparison.Ordinal) || kind == 'd' && path.Length == folder.Length - 1 && folder.StartsWith(path, StringComparison.Ordinal)))
-            return;
+        var isInside = path == root || path.StartsWith(prefix, StringComparison.Ordinal);
+        if (!(isInside && isRootTemporary))
+        {
+            foreach (var folder in skipped)
+                if (path.StartsWith(folder, StringComparison.Ordinal) || kind == 'd' && path.Length == folder.Length - 1 && folder.StartsWith(path, StringComparison.Ordinal))
+                    return;
+        }
         switch (kind)
         {
             case '!':
@@ -266,13 +292,17 @@ internal sealed class Trace
                 Listed.Add(path);
                 break;
             case 'w' or 'u':
-                Files[path] = Files.GetValueOrDefault(path) | FileUse.Output | (kind == 'w' && opened == FileUse.Tool ? FileUse.ToolWrote : FileUse.None);
+                System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(Files, path, out _) |= FileUse.Output | (kind == 'w' && opened == FileUse.Tool ? FileUse.ToolWrote : FileUse.None);
                 _written.Add(Path.GetDirectoryName(path) ?? "");
                 break;
             default:
-                if (started > AskedAt.GetValueOrDefault(path))
-                    AskedAt[path] = started;
-                Files[path] = Files.GetValueOrDefault(path) | (kind is 'r' or 'x' ? opened : opened == FileUse.Tool ? FileUse.ToolAsked : FileUse.HostAsked) | place;
+                if (started > 0)
+                {
+                    ref var asked = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(AskedAt, path, out _);
+                    if (started > asked)
+                        asked = started;
+                }
+                System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(Files, path, out _) |= (kind is 'r' or 'x' ? opened : opened == FileUse.Tool ? FileUse.ToolAsked : FileUse.HostAsked) | place;
                 break;
         }
     }

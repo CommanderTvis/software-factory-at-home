@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Sfah.Engine;
 
@@ -8,7 +9,7 @@ internal static class CompilationReader
 {
     private static readonly string[] Written = ["/out:", "/refout:", "/pdb:", "/doc:", "/errorlog:"];
 
-    public static Compilation Read(HostCompilation compilation, string compiler)
+    public static Compilation Read(HostCompilation compilation, string compiler, ConcurrentDictionary<string, bool>? exists = null)
     {
         // Путь программы MSBuild пишет без кавычек, даже когда в нём пробел.
         var command = compilation.Command.TrimStart();
@@ -19,6 +20,12 @@ internal static class CompilationReader
         string[] args = isOurs ? [.. all] : [.. all.SkipWhile(arg => !arg.Equals("/noconfig", StringComparison.OrdinalIgnoreCase))];
         var (inputs, outputs) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
         string assembly = "", reference = "";
+        bool HasFile(string path) => exists is not null ? exists.GetOrAdd(path, File.Exists) : File.Exists(path);
+        void Consider(string value)
+        {
+            if (value.Length > 0 && Full(value, compilation.Directory) is { Length: > 0 } path && !inputs.Contains(path) && HasFile(path))
+                inputs.Add(path);
+        }
         foreach (var quoted in args)
         {
             // Сами аргументы остаются в кавычках: без них csc разделил бы путь с запятой.
@@ -35,11 +42,22 @@ internal static class CompilationReader
             }
             var colon = arg.StartsWith('/') || arg.StartsWith('-') ? arg.IndexOf(':') : -1;
             // Исходник на Linux тоже начинается с косой черты, и двоеточие в его пути ничего не значит.
-            foreach (var value in new[] { arg, arg[(colon + 1)..], arg[(arg.IndexOf('=') + 1)..] }.Concat(colon > 0 ? arg[(colon + 1)..].Split([',', ';'], StringSplitOptions.RemoveEmptyEntries).Select(part => part[(part.IndexOf('=') + 1)..]) : []))
+            Consider(arg);
+            if (colon >= 0)
             {
-                if (value.Length > 0 && Full(value, compilation.Directory) is { Length: > 0 } path && File.Exists(path))
-                    inputs.Add(path);
+                var rest = arg[(colon + 1)..];
+                Consider(rest);
+                if (colon > 0 && rest.IndexOfAny([',', ';']) >= 0)
+                {
+                    foreach (var part in rest.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var eq = part.IndexOf('=');
+                        Consider(eq >= 0 ? part[(eq + 1)..] : part);
+                    }
+                }
             }
+            if (arg.IndexOf('=') is >= 0 and var equal)
+                Consider(arg[(equal + 1)..]);
         }
         // Без /pdb отладочный файл ложится рядом.
         if (assembly.Length > 0)
