@@ -23,6 +23,7 @@ internal sealed class Kept(ResultCache store)
         // О файле, который видели только в списке папки, известно лишь имя.
         string[] seen = [.. GeneratedFiles.Among([.. facts.OnlyListed.Where(path => path.StartsWith(prefix, StringComparison.Ordinal) && GeneratedFiles.IsInOutputs(path, record.Root) && File.Exists(path))], record.Root)];
         var stored = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        var originStates = new ConcurrentDictionary<string, FileState?>(StringComparer.Ordinal);
         var kept = new ConcurrentBag<KeptFile>();
         var isWhole = true;
         Parallel.ForEach(Partitioner.Create(outputs.Concat(seen).ToArray(), loadBalance: true), (path, state) =>
@@ -33,9 +34,9 @@ internal sealed class Kept(ResultCache store)
                 if (!info.Exists || info.LinkTarget is not null)
                     throw new IOException(path);
                 var hash = facts.HashOf(path) is { Length: > 0 } known ? known : Facts.Hash(path);
-                var source = origins[path].FirstOrDefault(from => facts.StateOf(from) is { } then && FileState.Of(from) == then) ?? "";
-                if (source.Length == 0 && !File.Exists(store.ObjectPath(hash)) && stored.TryAdd(hash, true))
-                    ResultCache.Publish(store.ObjectPath(hash), partial => CopyExactly(path, partial, hash));
+                var source = origins[path].FirstOrDefault(from => facts.StateOf(from) is { } then && originStates.GetOrAdd(from, FileState.Of) == then) ?? "";
+                if (source.Length == 0 && stored.TryAdd(hash, true) && store.ObjectPath(hash) is var target && !File.Exists(target))
+                    ResultCache.Publish(target, partial => CopyExactly(path, partial, hash));
                 kept.Add(new KeptFile(path, hash, OperatingSystem.IsWindows() ? 0 : (int)info.UnixFileMode, info.LastWriteTimeUtc.Ticks, source));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -124,8 +125,41 @@ internal sealed class Kept(ResultCache store)
 
     private static void CopyExactly(string from, string to, string hash)
     {
-        File.Copy(from, to);
-        if (Facts.Hash(to) == hash)
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(65536);
+        string actual;
+        try
+        {
+            using var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+            using var output = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1);
+            var total = 0;
+            while (total < buffer.Length && input.Read(buffer, total, buffer.Length - total) is > 0 and var n)
+                total += n;
+            if (total < buffer.Length)
+            {
+                if (total > 0)
+                    output.Write(buffer, 0, total);
+                actual = Convert.ToHexStringLower(SHA256.HashData(buffer.AsSpan(0, total)));
+            }
+            else
+            {
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                output.Write(buffer, 0, total);
+                hasher.AppendData(buffer, 0, total);
+                while (input.Read(buffer, 0, buffer.Length) is > 0 and var read)
+                {
+                    output.Write(buffer, 0, read);
+                    hasher.AppendData(buffer, 0, read);
+                }
+                Span<byte> digest = stackalloc byte[32];
+                hasher.GetHashAndReset(digest);
+                actual = Convert.ToHexStringLower(digest);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+        if (actual == hash)
             return;
         File.Delete(to);
         throw new IOException($"{from} changed");
