@@ -16,7 +16,9 @@
 )]
 
 use std::ffi::{CStr, c_char, c_int};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering};
+#[cfg(target_os = "linux")]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 
 #[cfg(all(feature = "rust", target_os = "linux"))]
 mod rust;
@@ -197,6 +199,7 @@ fn script(into: &mut [u8]) -> usize {
 }
 
 /// Процесс спросил, который час. Почти каждый делает это много раз, а записать нужно один.
+#[cfg(target_os = "linux")]
 fn note_clock() {
     static IS_NOTED: AtomicBool = AtomicBool::new(false);
     if IS_NOTED.load(Ordering::Relaxed) || !enter() {
@@ -456,6 +459,56 @@ fn note_move(at: c_int, from: Path, into: c_int, to: Path) {
     note(b'w', into, to);
 }
 
+fn note_copy(at: c_int, from: Path, into: c_int, to: Path) {
+    note(b'r', at, from);
+    note(b'w', into, to);
+}
+
+/// Файлы могли и поменяться местами.
+fn note_exchange(at: c_int, from: Path, into: c_int, to: Path) {
+    note(b'w', at, from);
+    note(b'w', into, to);
+}
+
+/// Событие для уже открытого дескриптора: путь спрашивается у системы.
+fn note_fd(kind: u8, fd: c_int) {
+    if fd < 0 || !enter() {
+        return;
+    }
+    let saved = unsafe { *errno() };
+    if log() >= 0 {
+        let mut full = [0u8; 4200];
+        let length = path_of(fd, &mut full);
+        if length > 0 {
+            record(kind, &full[..length]);
+        }
+    }
+    unsafe { *errno() = saved };
+    leave();
+}
+
+/// Папка до первой подстановки в шаблоне glob: её и будет перечислять вызов.
+fn note_glob(pattern: Path) {
+    if pattern.is_null() {
+        return;
+    }
+    let bytes = unsafe { CStr::from_ptr(pattern) }.to_bytes();
+    let Some(wild) = bytes.iter().position(|b| matches!(*b, b'*' | b'?' | b'[')) else {
+        note(b's', HERE, pattern);
+        return;
+    };
+    let prefix = &bytes[..wild];
+    match prefix.iter().rposition(|b| *b == b'/') {
+        Some(0) => note(b'd', HERE, c"/".as_ptr()),
+        Some(pos) => {
+            let mut folder = Text::new();
+            folder.add(&prefix[..pos]);
+            note(b'd', HERE, folder.pointer());
+        }
+        None => note(b'd', HERE, c".".as_ptr()),
+    }
+}
+
 /// Потомок с очищенным окружением останется без слежки.
 fn note_environment(path: Path, environment: *const Path) {
     let mut kept = 0;
@@ -505,5 +558,11 @@ fn note_connect(address: *const libc::sockaddr) {
     let family = c_int::from(unsafe { (*address).sa_family });
     if family == libc::AF_INET || family == libc::AF_INET6 {
         note(b'n', HERE, c"/network".as_ptr());
+    }
+}
+
+fn note_sendmsg(message: *const libc::msghdr) {
+    if !message.is_null() && unsafe { (*message).msg_namelen } > 0 {
+        note_connect(unsafe { (*message).msg_name }.cast());
     }
 }
