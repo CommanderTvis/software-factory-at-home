@@ -271,7 +271,10 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
         bool Round(bool isFirst)
         {
             using var failure = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            using var slots = new SemaphoreSlim(Environment.ProcessorCount, Environment.ProcessorCount);
+            // Отдельные потоки не занимают пул, который нужен параллельному переносу внутри QuickMove, а семафор не даёт
+            // создать сотни потоков сразу на больших решениях и позволяет перекрывать ожидание внешнего воркера.
+            var limit = Math.Max(Environment.ProcessorCount * 2, 4);
+            using var slots = new SemaphoreSlim(limit, limit);
             var isBroken = false;
             var running = new Dictionary<Compilation, Task>(ReferenceEqualityComparer.Instance);
             var wrote = new ConcurrentDictionary<Compilation, byte>(ReferenceEqualityComparer.Instance);
@@ -298,7 +301,7 @@ internal sealed partial class QuickEdit(CompilerHost compiler, BuildRecord recor
                     {
                         if (Volatile.Read(ref isBroken))
                             return;
-                        answer = CompileOne(one, isFirst && !_awaited.Contains(one) ? null : published, isFirst, stale, fresh, failure.Token);
+                        answer = await Task.Factory.StartNew(() => CompileOne(one, isFirst && !_awaited.Contains(one) ? null : published, isFirst, stale, fresh, failure.Token), failure.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     }
                     finally
                     {
