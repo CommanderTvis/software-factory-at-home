@@ -267,6 +267,22 @@ mod other {
     use super::{Any, Path, c_char, c_int, c_uint};
 
     unsafe extern "C" {
+        // .NET собирает System.Native и среду выполнения с __DARWIN_NON_CANCELABLE=1, поэтому открытия файлов
+        // и сетевые соединения на macOS идут через варианты $NOCANCEL и fopen$DARWIN_EXTSN.
+        #[link_name = "open$NOCANCEL"]
+        pub fn open_nocancel(path: Path, flags: c_int, ...) -> c_int;
+        #[link_name = "openat$NOCANCEL"]
+        pub fn openat_nocancel(directory: c_int, path: Path, flags: c_int, ...) -> c_int;
+        #[link_name = "creat$NOCANCEL"]
+        pub fn creat_nocancel(path: Path, mode: libc::mode_t) -> c_int;
+        #[link_name = "fopen$DARWIN_EXTSN"]
+        pub fn fopen_extsn(path: Path, mode: Path) -> *mut libc::FILE;
+        #[link_name = "connect$NOCANCEL"]
+        pub fn connect_nocancel(
+            socket: c_int,
+            address: *const libc::sockaddr,
+            length: libc::socklen_t,
+        ) -> c_int;
         #[link_name = "realpath"]
         pub fn realpath_old(path: Path, into: *mut c_char) -> *mut c_char;
         pub fn getattrlist(path: Path, list: Any, into: Any, size: usize, options: c_uint)
@@ -291,7 +307,9 @@ mod other {
 
 follow! {
     fn sfah_creat = libc::creat, (path: Path, mode: libc::mode_t) -> c_int { note(b'w', HERE, path); }
+    fn sfah_creat_nocancel = other::creat_nocancel, (path: Path, mode: libc::mode_t) -> c_int { note(b'w', HERE, path); }
     fn sfah_fopen = libc::fopen, (path: Path, mode: Path) -> *mut libc::FILE { note_stream(path, mode); }
+    fn sfah_fopen_extsn = other::fopen_extsn, (path: Path, mode: Path) -> *mut libc::FILE { note_stream(path, mode); }
     fn sfah_freopen = libc::freopen, (path: Path, mode: Path, stream: *mut libc::FILE) -> *mut libc::FILE { note_stream(path, mode); }
     fn sfah_stat = libc::stat, (path: Path, into: *mut libc::stat) -> c_int { note(b's', HERE, path); }
     fn sfah_lstat = libc::lstat, (path: Path, into: *mut libc::stat) -> c_int { note(b's', HERE, path); }
@@ -333,6 +351,12 @@ follow! {
     fn sfah_fclonefileat = libc::fclonefileat, (from: c_int, into: c_int, to: Path, flags: u32) -> c_int { note(b'w', into, to); }
     fn sfah_copyfile = other::copyfile, (from: Path, to: Path, state: Any, flags: c_uint) -> c_int { note_copy(HERE, from, HERE, to); }
     fn sfah_connect = libc::connect, (socket: c_int, address: *const libc::sockaddr, length: libc::socklen_t) -> c_int { note_connect(address); }
+    fn sfah_connect_nocancel = other::connect_nocancel, (socket: c_int, address: *const libc::sockaddr, length: libc::socklen_t) -> c_int { note_connect(address); }
+    fn sfah_connectx = libc::connectx, (socket: c_int, endpoints: *const libc::sa_endpoints_t, associd: libc::sae_associd_t, flags: c_uint, iov: *const libc::iovec, iovcnt: c_uint, len: *mut libc::size_t, connid: *mut libc::sae_connid_t) -> c_int {
+        if !endpoints.is_null() && unsafe { (*endpoints).sae_dstaddrlen } > 0 {
+            note_connect(unsafe { (*endpoints).sae_dstaddr });
+        }
+    }
     // Обе команду отдают /bin/sh.
     fn sfah_system = libc::system, (command: Path) -> c_int { note(b'!', HERE, c"/bin/sh".as_ptr()); }
     fn sfah_popen = libc::popen, (command: Path, mode: Path) -> *mut libc::FILE { note(b'!', HERE, c"/bin/sh".as_ptr()); }
@@ -360,6 +384,16 @@ unsafe extern "C" fn sfah_open(path: Path, flags: c_int, mut rest: ...) -> c_int
     unsafe { libc::open(path, flags, mode) }
 }
 
+unsafe extern "C" fn sfah_open_nocancel(path: Path, flags: c_int, mut rest: ...) -> c_int {
+    let mode = if flags & libc::O_CREAT != 0 {
+        unsafe { rest.next_arg::<c_int>() }
+    } else {
+        0
+    };
+    note_open(HERE, path, flags);
+    unsafe { other::open_nocancel(path, flags, mode) }
+}
+
 unsafe extern "C" fn sfah_openat(
     directory: c_int,
     path: Path,
@@ -373,6 +407,21 @@ unsafe extern "C" fn sfah_openat(
     };
     note_open(directory, path, flags);
     unsafe { libc::openat(directory, path, flags, mode) }
+}
+
+unsafe extern "C" fn sfah_openat_nocancel(
+    directory: c_int,
+    path: Path,
+    flags: c_int,
+    mut rest: ...
+) -> c_int {
+    let mode = if flags & libc::O_CREAT != 0 {
+        unsafe { rest.next_arg::<c_int>() }
+    } else {
+        0
+    };
+    note_open(directory, path, flags);
+    unsafe { other::openat_nocancel(directory, path, flags, mode) }
 }
 
 unsafe extern "C" fn sfah_getcwd(into: *mut c_char, size: usize) -> *mut c_char {
@@ -453,7 +502,9 @@ unsafe extern "C" fn sfah_posix_spawnp(
 
 replace! {
     libc::open => sfah_open;
+    other::open_nocancel => sfah_open_nocancel;
     libc::openat => sfah_openat;
+    other::openat_nocancel => sfah_openat_nocancel;
     libc::getcwd => sfah_getcwd;
     libc::execve => sfah_execve;
     libc::execv => sfah_execv;
