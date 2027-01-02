@@ -49,7 +49,7 @@ Inside the proofs nothing is taken on trust, except for what [assumptions.tsv](a
 - The place matters only as text (`step_moves`): a step whose results are taken over would write the same here, with the folder and the commit replaced. The engine takes nothing over from a compiler or from an unknown program. It refuses when a source or a project file names one of the two worktrees, tests a piece of its path, or when only one of them has a settings file in a folder above.
 - The place is recognised in a text (`is_recognised`): its name stands where the task wrote it and nowhere else.
 - Nobody else writes to the disk while the steps run (`Tools::run`). `Facts.Observe` watches for it.
-- A change of a file changes its time (`stamps_tell`). On Linux this is ctime, which programs cannot set. On macOS and Windows the worker still uses the write time, which programs can set back.
+- A change of a file changes its time (`stamps_tell`). On Linux and macOS this is ctime, which programs cannot set. On Windows the worker still uses the write time, which programs can set back.
 - Different contents have different hashes.
 - Verus, Z3 and the Rust compiler are right.
 

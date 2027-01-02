@@ -216,6 +216,29 @@ fn write(outputs: &[engine::Output], into: Option<&Path>) -> Result<(), String> 
     Ok(())
 }
 
+/// Считает ли NuGet файловую систему безразличной к регистру (`PathUtility.IsFileSystemCaseInsensitive`): тогда пути проектов
+/// в хеше графа прописные. На Linux ответ всегда «нет», на Windows «да», а на macOS том бывает и таким, и таким,
+/// поэтому проверяются три папки, каждая или ближайшая существующая над ней.
+fn ignores_case() -> bool {
+    if !cfg!(target_os = "macos") {
+        return cfg!(windows);
+    }
+    let home = std::env::home_dir().map(|home| home.join(".nuget"));
+    [
+        home,
+        Some(std::env::temp_dir()),
+        std::env::current_dir().ok(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|folder| {
+        let folder = folder.ancestors().find(|folder| folder.is_dir())?;
+        let name = folder.to_str()?;
+        Some(Path::new(&name.to_lowercase()).is_dir() && Path::new(&name.to_uppercase()).is_dir())
+    })
+    .all(|is_ignored| is_ignored)
+}
+
 /// Восстанавливает готовый граф и складывает файлы под `into`. `order` — порядок элементов MSBuild.
 /// Это и есть узкий вход для движка сборки, который заменит MSBuild: ссылки проектов сюда, файлы отсюда.
 pub fn run(
@@ -230,7 +253,7 @@ pub fn run(
         std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
     };
     let order = order.map(read).transpose()?.unwrap_or_default();
-    let spec = Spec::parse(&read(graph)?, &order, false)?;
+    let spec = Spec::parse(&read(graph)?, &order, ignores_case())?;
     times.add("graph", &mut start);
     let home = home()?;
     let client = Arc::new(Client::new(home.join("http"))?);
@@ -355,7 +378,12 @@ pub fn restore(request: &Request) -> Result<Report, String> {
         Source::Evaluated => "evaluated",
     };
     times.add("evaluate", &mut start);
-    let mut spec = Spec::parse(&graph.spec, &graph.order, false)?;
+    // NuGet из SDK 10 путей в хеше не меняет.
+    let mut spec = Spec::parse(
+        &graph.spec,
+        &graph.order,
+        !sdk.version.starts_with("10.") && ignores_case(),
+    )?;
     spec.takes_local_versions = sdk.version.starts_with("10.");
     times.add("graph", &mut start);
     let solved = solve(&spec, &home, &client, request.is_forced)?;

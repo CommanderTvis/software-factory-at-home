@@ -702,7 +702,7 @@ fn a_link_to_another_file_of_the_same_age_is_compiled() {
             .unwrap();
         path
     };
-    // Время изменения записи задать нельзя, поэтому пара создаётся, пока оно не совпадёт.
+    // Время изменения записи задать нельзя, поэтому пара создаётся, пока оно не совпадёт. У APFS оно идёт по наносекундам и не совпадает.
     let twins = |name: &str, first: &str, second: &str| {
         use std::os::unix::fs::MetadataExt;
         for _ in 0..1000 {
@@ -711,7 +711,9 @@ fn a_link_to_another_file_of_the_same_age_is_compiled() {
                 write(&format!("B{name}"), second),
             );
             let (a, b) = (fs::metadata(a).unwrap(), fs::metadata(b).unwrap());
-            if (a.ctime(), a.ctime_nsec()) == (b.ctime(), b.ctime_nsec()) {
+            if cfg!(target_os = "macos")
+                || (a.ctime(), a.ctime_nsec()) == (b.ctime(), b.ctime_nsec())
+            {
                 return;
             }
         }
