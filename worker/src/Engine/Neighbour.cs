@@ -52,6 +52,11 @@ internal sealed class Neighbour
     public static Neighbour? Take(BuildRecord record, string root, string mark, Func<string, string?> known, Func<string, string?> kept, out string? problem)
     {
         problem = null;
+        if (record.IsOpaque)
+        {
+            problem = record.OpaqueReason;
+            return null;
+        }
         if (record.Commit.Length == 0 || GitPlace.Of(root) is not { } ours || GitPlace.Of(record.Root) is not { } theirs || theirs.Common != ours.Common)
             return null;
         var neighbour = new Neighbour(record, root, theirs, ours, known, kept);

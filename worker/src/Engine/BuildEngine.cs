@@ -104,7 +104,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         if (reason is null && !order.Fresh && HostProcess.Tracer is not null)
         {
             // Тот же worktree на другом коммите сам себе сосед.
-            var here = record is { Commit.Length: > 0 } && GitPlace.Of(order.Root) is { Commit: { Length: > 0 } commit } && commit != record.Commit ? record : null;
+            var here = record is { Commit.Length: > 0, IsOpaque: false } && GitPlace.Of(order.Root) is { Commit: { Length: > 0 } commit } && commit != record.Commit ? record : null;
             var nearby = record is null ? Nearby(path, order.Root, mark, ref reason) : null;
             if (record is null && nearby is null)
             {
@@ -155,7 +155,16 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
         else if (record is not null && reason is not null)
         {
-            Prepare(record, record.Facts.Compare(), order.Root);
+            if (record.IsOpaque && reason == "the previous build was interrupted")
+            {
+                // Непрослеженная программа могла оставить недописанные файлы вне папок, которые видел Recover.
+                Clear(record, order.Root);
+                record = null;
+            }
+            else
+            {
+                Prepare(record, record.Facts.Compare(), order.Root);
+            }
         }
         else if (record is not null)
         {
@@ -163,20 +172,19 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             var differences = record.Facts.Compare();
             // Прошлая правка не скомпилировалась или её оборвали, и часть результатов уже новая. Они возвращаются к прежним, и правка начинается с начала.
             // Кроме отметок о тестах: их удаляют, чтобы тесты выполнились.
-            if (record.Checks.Moved is null && differences.Where(difference => (record.Facts.UseOf(difference.Path) & FileUse.Output) != 0).ToList() is { Count: > 0 } spoilt && _kept.Restore(record, null, spoilt) is not null)
+            if (!record.IsOpaque && record.Checks.Moved is null && differences.Where(difference => (record.Facts.UseOf(difference.Path) & FileUse.Output) != 0).ToList() is { Count: > 0 } spoilt && _kept.Restore(record, null, spoilt) is not null)
                 differences = record.Facts.Compare();
             var edit = new QuickEdit(_compiler, record, order, environment, StepsOf(order, environment));
-            if (edit.Run(differences, cancellationToken) is { } answer)
+            if (!record.IsOpaque && edit.Run(differences, cancellationToken) is { } answer)
             {
                 if (!answer.IsFailed)
                     Remember(path, record);
                 return answer with { Projects = answer.IsFailed ? [] : record.Projects };
             }
-            reason ??= edit.Refusal;
+            reason ??= record.IsOpaque ? record.OpaqueReason : edit.Refusal;
+            Prepare(record, differences, order.Root);
             if (differences.Any(difference => difference.Kind == Change.Removed && (record.Facts.UseOf(difference.Path) & FileUse.Output) == 0 && edit.LeavesLeftovers(difference)))
                 Clear(record, order.Root);
-            else
-                Prepare(record, differences, order.Root);
         }
         return Execute(order, properties, environment, path, mark, record, reason ?? (order.Fresh ? "asked to build everything again" : "the first build here"), cancellationToken);
     }
@@ -190,6 +198,9 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     /// <param name="record">Последняя запись. Становится найденной, если подошла другая.</param>
     private BuildAnswer? Past(BuildOrder order, string path, ref BuildRecord? record)
     {
+        // Запись с непрослеженной программой не может ответить сама, а чужие файлы поверх неё вернуть нельзя: неизвестно, что она оставила на диске.
+        if (record is { IsOpaque: true })
+            return null;
         var root = order.Root;
         var git = GitPlace.Of(root);
         List<Difference> differences = [];
@@ -212,7 +223,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         }
         foreach (var file in PastOf(path, git?.Commit ?? ""))
         {
-            if (record is not null && !Sources.MayMatch(file + Sources.Suffix, record, differences) || BuildRecord.Load(file) is not { } past || past.Checks.Moved is not null)
+            if (record is not null && !Sources.MayMatch(file + Sources.Suffix, record, differences) || BuildRecord.Load(file) is not { } past || past.IsOpaque || past.Checks.Moved is not null)
                 continue;
             if (!Restore(past, record, Compare(past, git, root), out var work))
                 continue;
@@ -343,7 +354,14 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             {
                 Neighbour? neighbour = null;
                 string? problem = null;
-                if ((_records.GetValueOrDefault(file) ?? BuildRecord.Load(file)) is { } record && Directory.Exists(record.Root) && !_roots.GetOrAdd(record.Root, _ => new RootGate())
+                var loaded = _records.GetValueOrDefault(file) ?? BuildRecord.Load(file);
+                if (loaded is { IsOpaque: true })
+                {
+                    files.Remove(file);
+                    reason ??= $"the first build here ({loaded.OpaqueReason})";
+                    continue;
+                }
+                if (loaded is { } record && Directory.Exists(record.Root) && !_roots.GetOrAdd(record.Root, _ => new RootGate())
                     .TryRead(patience, () => neighbour = Neighbour.Take(_records.GetValueOrDefault(file) ?? record, root, mark, known, _kept.Find, out problem)))
                     continue;
                 if (neighbour is not null)
@@ -360,7 +378,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     {
         var others = new Lazy<BuildRecord[]>(() => Path.GetDirectoryName(path) is var folder && Directory.Exists(folder)
             ? [.. new DirectoryInfo(folder!).GetFiles().Where(file => file.Extension.Length == 0 && file.Name != "running" && file.FullName != path).OrderByDescending(file => file.LastWriteTimeUtc)
-                .Select(file => _records.GetValueOrDefault(file.FullName) ?? BuildRecord.Load(file.FullName)).OfType<BuildRecord>()] : []);
+                .Select(file => _records.GetValueOrDefault(file.FullName) ?? BuildRecord.Load(file.FullName)).OfType<BuildRecord>().Where(record => !record.IsOpaque)] : []);
         return file => others.Value.Where(record => (record.Facts.UseOf(file) & FileUse.Output) != 0).Select(record => record.Facts.HashOf(file)).FirstOrDefault(hash => hash is not null);
     }
 
@@ -370,10 +388,11 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
     private void Remember(string path, BuildRecord record)
     {
         _records[path] = record;
-        record.Kept = _kept.Keep(record) ?? [];
+        record.Kept = record.IsOpaque ? [] : _kept.Keep(record) ?? [];
         // Запись на диске нужна только следующему воркеру. Если она отстанет, он увидит разницу и соберёт заново.
         record.Save(path);
-        AddPast(path, record);
+        if (!record.IsOpaque)
+            AddPast(path, record);
         File.Delete(path + Spoiled);
     }
 
@@ -496,12 +515,18 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             problem = "the library that traces files did not load";
             return null;
         }
+        var rootPrefix = order.Root + Path.DirectorySeparatorChar;
+        string[] opaque = [.. trace.Opaque.Union(earlier?.Opaque ?? [])];
         if (trace.Opaque.Count > 0)
         {
-            problem = $"it is not known what this program reads: {string.Join(", ", trace.Opaque.Take(3))}";
-            return null;
+            // Непрослеженная программа могла сама записать объявленные выходы целей или обновить прежний результат без участия хоста.
+            foreach (var output in answer.Commands.SelectMany(command => command.Outputs).Where(path => path.StartsWith(rootPrefix, StringComparison.Ordinal) && File.Exists(path)))
+                trace.Add(output, FileUse.Output);
+            foreach (var path in (earlier?.Facts.Paths ?? []).Where(path => (earlier!.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(rootPrefix, StringComparison.Ordinal)
+                && FileState.Of(path) is { } state && state.Changed >= began))
+                trace.Add(path, FileUse.Output);
         }
-        string[] leftovers = [.. (earlier?.Facts.Paths ?? []).Where(path => (earlier!.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(order.Root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+        string[] leftovers = [.. (earlier?.Facts.Paths ?? []).Where(path => (earlier!.Facts.UseOf(path) & FileUse.Output) != 0 && path.StartsWith(rootPrefix, StringComparison.Ordinal)
             && !trace.Files.ContainsKey(path) && !IsBookkeeping(path, trace) && !earlier.Undeclared.Contains(path, StringComparer.Ordinal) && File.Exists(path))];
         // Сборка задачи — вход, даже если лежит во временной папке.
         foreach (var assembly in answer.Isolated.Select(task => task[1]).Where(File.Exists))
@@ -552,7 +577,6 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
 
         // Результаты могла оставить и сборка до движка: эта их только проверила. Без git на файл из bin полагаться нельзя, он бывает и исходником.
         // Папка с проектом внутри не годится: в ней и неизвестный git файл может быть чужим.
-        var rootPrefix = order.Root + Path.DirectorySeparatorChar;
         string[] places = [.. projects.Select(project => project.OutputDirectory + Path.DirectorySeparatorChar).Distinct()
             .Where(place => !answer.Imports.Concat(projects.Select(project => project.Project)).Any(file => !GeneratedFiles.IsInOutputs(file, order.Root) && file.StartsWith(place, StringComparison.Ordinal)))];
         string[] candidates = [.. trace.Files.AsParallel().Where(pair => (pair.Value & FileUse.Output) == 0 && pair.Key.StartsWith(rootPrefix, StringComparison.Ordinal)
@@ -579,7 +603,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             // Свежую сборку цель пропускает, и задача в этой сборке не называется.
             Steps = [.. answer.Steps.UnionBy((earlier?.Steps ?? []).Where(step => answer.Readers.GetValueOrDefault(step.Target)?.StartsWith(HostStep.Mark) == true), step => step.Target)],
             Imports = new(answer.Imports, StringComparer.Ordinal), Projects = projects, Messages = answer.Lasting, Said = answer.Said, Leftovers = leftovers, Undeclared = earlier?.Undeclared ?? [],
-            Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])], Checks = Checks.Of(trace.Commands, answer, facts, earlier, order.Root),
+            Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])], Opaque = opaque, Checks = Checks.Of(trace.Commands, answer, facts, earlier, order.Root),
         };
     }
 
@@ -612,14 +636,19 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         foreach (var (path, kind) in differences)
         {
             if (kind == Change.Removed)
+            {
+                // Исчезнувший вход компиляции (например, .editorconfig или ключ подписи) MSBuild может не заметить по времени остальных.
+                if ((record.Facts.UseOf(path) & FileUse.Output) == 0)
+                    Age(record.Compilations.Where(one => one.Inputs.Contains(path, StringComparer.Ordinal)).SelectMany(one => one.Outputs));
                 continue;
+            }
             if (!path.StartsWith(prefix, StringComparison.Ordinal))
             {
                 // Чужому файлу время менять нельзя.
                 isUnseen |= (record.Facts.UseOf(path) & FileUse.Output) == 0 && FileState.Of(path) is { IsDirectory: false } state && state.Written <= newest.Value;
                 continue;
             }
-            if ((record.Facts.UseOf(path) & FileUse.Output) != 0)
+            if ((record.Facts.UseOf(path) & FileUse.Output) != 0 && !IsRestore(path))
             {
                 if (File.Exists(path) && Facts.Hash(path) is var hash && !_records.Values.Any(other => other != record && other.Facts.HashOf(path) == hash))
                     broken.Add(path);
@@ -627,8 +656,22 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             else if (File.Exists(path))
             {
                 File.SetLastWriteTimeUtc(path, now);
-                // У ссылки меняется её собственное время, а цели смотрят на файл, на который она ведёт.
-                isUnseen |= File.ResolveLinkTarget(path, returnFinalTarget: false) is not null && FileState.Of(path) is { } state && state.Written <= newest.Value;
+                // У ссылки меняется её собственное время, а цели смотрят на файл, на который она ведёт; время может не опередить результат и при совпадении шага часов.
+                isUnseen |= FileState.Of(path) is { } state && state.Written <= newest.Value;
+            }
+            else if (kind == Change.Added && Directory.Exists(path) && new DirectoryInfo(path).LinkTarget is null && !GeneratedFiles.IsInOutputs(path, root) && !path.EndsWith(Path.DirectorySeparatorChar + ".git", StringComparison.Ordinal))
+            {
+                // Новая папка целиком (переключение ветки, перенос) может принести файлы со старым временем.
+                foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                {
+                    if (GeneratedFiles.IsInOutputs(file, root) || File.ResolveLinkTarget(file, returnFinalTarget: false) is not null)
+                        continue;
+                    if (FileState.Of(file) is { IsDirectory: false } state && state.Written <= newest.Value)
+                    {
+                        File.SetLastWriteTimeUtc(file, now);
+                        isUnseen |= FileState.Of(file) is { } updated && updated.Written <= newest.Value;
+                    }
+                }
             }
         }
         // Правку со старым временем цели не увидят, пока на месте то, что из неё сделано.
@@ -637,8 +680,9 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         // Список сборок с переводами зависит от того, какие есть файлы, а цель, которая его пишет, сверяет только их время.
         if (differences.Any(difference => difference.Kind != Change.Edited && (record.Facts.UseOf(difference.Path) & FileUse.Output) == 0))
             Age(record.Facts.Paths.Where(path => path.EndsWith(".deps.json", StringComparison.Ordinal) && path.StartsWith(prefix, StringComparison.Ordinal) && (record.Facts.UseOf(path) & FileUse.Output) != 0));
-        foreach (var path in GeneratedFiles.Among([.. record.Markers.Where(File.Exists)], root))
-            File.Delete(path);
+        if (differences.Count > 0)
+            foreach (var path in GeneratedFiles.Among([.. record.Markers.Where(File.Exists)], root))
+                File.Delete(path);
         broken.RemoveAll(path => !File.Exists(path));
         var generated = GeneratedFiles.Among(broken, root).ToHashSet(StringComparer.Ordinal);
         foreach (var path in broken)

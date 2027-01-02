@@ -22,7 +22,7 @@ internal sealed class BuildRecord
         return found;
     }
 
-    private const int Format = 12;
+    private const int Format = 13;
 
     public required string Root { get; init; }
 
@@ -78,6 +78,13 @@ internal sealed class BuildRecord
 
     /// <summary>Файлы, без которых незнакомые цели выполнятся, а не сочтут себя свежими: скопированное такой целью иначе не отличить от брошенного.</summary>
     public string[] Markers { get; init; } = [];
+
+    /// <summary>Программы, за которыми проследить нельзя: их чтения и записи неизвестны, поэтому запись годится только перед целями.</summary>
+    public string[] Opaque { get; init; } = [];
+
+    public bool IsOpaque => Opaque.Length > 0;
+
+    public string OpaqueReason => $"it is not known what this program reads: {string.Join(", ", Opaque.Take(3))}";
 
     public Checks Checks { get; init; } = new();
 
@@ -154,6 +161,7 @@ internal sealed class BuildRecord
             Strings(Leftovers);
             Strings(Undeclared);
             Strings(Markers);
+            Strings(Opaque);
             foreach (var list in new[] { Checks.Always, Checks.Elsewhere, Checks.Marks, Checks.Timed, Checks.Settled, [Checks.Day] })
                 Strings(list);
             writer.Write(Kept.Length);
@@ -226,7 +234,7 @@ internal sealed class BuildRecord
             var said = new HostLine[reader.ReadInt32()];
             for (var i = 0; i < said.Length; i++)
                 said[i] = new HostLine(reader.ReadString(), reader.ReadBoolean());
-            var (leftovers, undeclared, markers) = (Strings(), Strings(), Strings());
+            var (leftovers, undeclared, markers, opaque) = (Strings(), Strings(), Strings(), Strings());
             var checks = new Checks { Always = Strings(), Elsewhere = Strings(), Marks = Strings(), Timed = Strings(), Settled = Strings(), Day = Strings()[0] };
             var kept = new KeptFile[reader.ReadInt32()];
             for (var i = 0; i < kept.Length; i++)
@@ -234,7 +242,7 @@ internal sealed class BuildRecord
             return reader.ReadInt32() != Format ? null : new BuildRecord
             {
                 Root = place[0], Commit = place[1], Branch = place[2], GitReaders = gitReaders, Facts = facts, Compilations = compilations, Copies = copies, ReferenceCopies = references, Readers = readers.ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal),
-                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Markers = markers, Checks = checks, Kept = kept,
+                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Markers = markers, Opaque = opaque, Checks = checks, Kept = kept,
             };
         }
         catch (Exception e) when (e is IOException or FormatException or OverflowException or ArgumentException or OutOfMemoryException)
