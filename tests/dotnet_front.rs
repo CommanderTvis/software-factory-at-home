@@ -1732,7 +1732,7 @@ fn only_foreign_tasks_need_the_runtime() {
         );
     }
 
-    // Задача, которую MSBuild компилирует на ходу, машинному коду не по силам: сборку целиком повторяет среда выполнения.
+    // Задачу, которую MSBuild компилирует на ходу, тоже выполняет процесс со средой выполнения.
     bench.write(
         "Directory.Build.targets",
         r#"<Project>
@@ -1745,7 +1745,12 @@ fn only_foreign_tasks_need_the_runtime() {
     );
     assert!(bench.same(&["build"]).contains("\tengine\t"));
     let said = engine_line(&bench);
-    assert!(said.contains("whole builds"), "{said}");
+    assert!(
+        said.starts_with(NATIVE)
+            && said.contains("tasks of inline code")
+            && !said.contains("whole"),
+        "{said}"
+    );
 }
 
 #[test]

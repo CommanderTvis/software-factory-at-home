@@ -79,8 +79,12 @@ internal static class NativeCode
         if (!answer.IsSuccess && s_suspicious.FirstOrDefault(code => answer.Messages.Any(text => text.Contains(code, StringComparison.Ordinal))) is { } code)
             Miss($"error {code}");
         s_answer = null;
-        return answer with { Foreign = [.. s_foreign.Keys.Select(path => Path.GetFileNameWithoutExtension(path)).Distinct().Order(StringComparer.Ordinal)] };
+        return answer with { Foreign = [.. s_foreign.Keys.Select(NameOf).Distinct().Order(StringComparer.Ordinal)] };
     }
+
+    /// <summary>Сборку встроенной задачи MSBuild каждый раз называет случайным именем.</summary>
+    private static string NameOf(string path) =>
+        Path.GetFileNameWithoutExtension(path) is var name && name.EndsWith(".inline_task", StringComparison.Ordinal) ? "inline code" : name;
 
     /// <summary>Своя ли это задача. Для задач с Runtime="NET" MSBuild называет узел прямо, и это узел того же SDK.</summary>
     private static bool IsOurs(in TaskHostParameters parameters, string assembly) =>
