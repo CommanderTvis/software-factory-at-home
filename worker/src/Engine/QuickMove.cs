@@ -5,7 +5,6 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Symbols;
@@ -20,7 +19,7 @@ namespace Sfah.Worker.Engine;
 /// Поэтому их файлы получаются заменой пути в прежних, а всё, что о них спрашивает перенос, запоминается при компиляции.
 /// Проект с незнакомым генератором переносится прежним способом.
 /// </summary>
-internal sealed partial class QuickMove(string directory, ResultCache results, PlaceFinder places, string dotnet)
+internal sealed class QuickMove(string directory, ResultCache results, PlaceFinder places, string dotnet)
 {
     /// <summary>Файл генератора, в котором назван worktree или есть номера тегов.</summary>
     private sealed record Generated(string Path, string Encoding, bool HasPreamble, SourceHashAlgorithm Algorithm, string Text);
@@ -49,18 +48,17 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
 
     /// <summary>Запоминает компиляцию, пока она ещё в памяти.</summary>
     /// <param name="sources">Сколько файлов в ней не от генераторов.</param>
-    /// <param name="generate">Выполняет выбранные генераторы так, будто проект лежит в другом месте.</param>
+    /// <param name="generate">Не используется: проекты с незнакомыми генераторами переносит <c>Relocator</c> уже в новом worktree, не замедляя первую сборку.</param>
     public void Learn(string key, Places place, CSharpCommandLineArguments parsed, CSharpCompilation compilation, int sources,
         Func<Func<ISourceGenerator, bool>, Func<string, string>, SyntaxTree[]> generate)
     {
+        _ = generate;
         if (File.Exists(PathOf(key)))
             return;
-        var unknown = parsed.AnalyzerReferences.Where(reference => !IsKnown(Path.GetFullPath(reference.FilePath, parsed.BaseDirectory ?? "/"))).Select(reference => Path.GetFileNameWithoutExtension(reference.FilePath)).ToHashSet(StringComparer.Ordinal);
-        if (unknown.Count > 0 && !IsSameElsewhere(place, compilation, sources, unknown, generate))
-        {
-            Console.Error.WriteLine($"{parsed.OutputFileName}: в другом worktree генераторы понадобятся снова: файлы зависят от пути, {string.Join(", ", unknown)}");
+        // Повторный запуск незнакомых генераторов ради будущего worktree идёт в одном потоке на свежей компиляции
+        // и на больших решениях отнимает десятки секунд у первой сборки. В новом worktree их выполнит один раз Relocator.
+        if (parsed.AnalyzerReferences.Any(reference => !IsKnown(Path.GetFullPath(reference.FilePath, parsed.BaseDirectory ?? "/"))))
             return;
-        }
         var resolver = compilation.Options.SourceReferenceResolver;
         var trees = compilation.SyntaxTrees;
         var (isStrange, isOutside) = (false, false);
@@ -98,45 +96,6 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
             Console.Error.WriteLine($"{parsed.OutputFileName}: в другом worktree генераторы понадобятся снова: их файлы не повторить по тексту");
         else
             _drafts[key] = new Trace(place, [.. files.OfType<Generated>()], [.. trees.Select(tree => tree.GetNormalizedPath(resolver)).Distinct(StringComparer.Ordinal)], [.. directives.Keys], [.. unclear.Keys]);
-    }
-
-    /// <summary>
-    /// Незнакомый генератор проверяется опытом: в проекте, чей корень назван иначе и другой длины, он обязан написать то же самое с точностью
-    /// до корня. Хеш пути, порядок по путям и всё остальное, чего замена не повторит, здесь видно. Случайные GUID не в счёт: они другие и у повторной
-    /// сборки на том же месте, и прежние ничем не хуже новых.
-    /// </summary>
-    private static bool IsSameElsewhere(Places place, CSharpCompilation compilation, int sources, HashSet<string> unknown, Func<Func<ISourceGenerator, bool>, Func<string, string>, SyntaxTree[]> generate)
-    {
-        // Порядок имён относительно соседних папок тоже другой.
-        var other = place with { Root = "/~" + string.Concat(place.Root.Reverse().Where(c => c != '/')) + "/elsewhere" };
-        string Describe(SyntaxTree tree) => $"{other.AddMarks(place.ToPortable(tree.FilePath))}\n{tree.Encoding?.WebName}\n{other.AddMarks(place.ToPortable(tree.GetText().ToString()))}";
-        string NameOf(ISourceGenerator generator) => generator.GetGeneratorType().Assembly.GetName().Name ?? "";
-        try
-        {
-            string[] Run(Func<string, string> move) => [.. generate(generator => unknown.Contains(NameOf(generator)), move).Select(Describe)];
-            var there = Run(path => place.MoveTo(other, path));
-            string[] here = [.. compilation.SyntaxTrees.Skip(sources).Where(tree => unknown.Any(name => tree.FilePath.Contains($"/{name}/", StringComparison.Ordinal))).Select(Describe)];
-            return there.SequenceEqual(here, StringComparer.Ordinal) || there.Length == here.Length && Run(path => path) is var again && again.Length == here.Length
-                && here.Zip(again, there).All(one => IsRandom(one.First, one.Second, one.Third));
-        }
-        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
-        {
-            return false;
-        }
-    }
-
-    [GeneratedRegex("(?<![0-9A-Za-z])[0-9A-Fa-f]{8}(-?)[0-9A-Fa-f]{4}\\1[0-9A-Fa-f]{4}\\1[0-9A-Fa-f]{4}\\1[0-9A-Fa-f]{12}(?![0-9A-Za-z])")]
-    private static partial Regex Guids();
-
-    /// <summary>Отличается ли текст из другого места только теми GUID, которые и на прежнем месте получились другими.</summary>
-    internal static bool IsRandom(string here, string again, string there)
-    {
-        if (here == there)
-            return true;
-        if (Guids().Replace(here, "\0") is var frame && (Guids().Replace(again, "\0") != frame || Guids().Replace(there, "\0") != frame))
-            return false;
-        static string[] Values(string text) => [.. Guids().Matches(text).Select(match => match.Value)];
-        return Values(here).Zip(Values(again), Values(there)).All(one => one.First == one.Third || one.First != one.Second);
     }
 
     /// <summary>Результат этой компиляции лежит в хранилище.</summary>
