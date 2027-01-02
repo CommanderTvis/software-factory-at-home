@@ -404,14 +404,15 @@ fn note_open(directory: c_int, path: *const c_char, flags: c_int) {
 }
 
 /// Кроме самого запуска, важно, подключится ли там эта библиотека.
-fn note_exec(path: *const c_char) {
+/// Отвечает, останется ли программа без слежки.
+fn note_exec(path: *const c_char) -> bool {
     note(b'x', HERE, path);
     if log() < 0 || path.is_null() {
-        return;
+        return false;
     }
     let fd = open_file(path, libc::O_RDONLY | libc::O_CLOEXEC, 0);
     if fd < 0 {
-        return;
+        return false;
     }
     let mut head = [0u8; 4096];
     let length = read_file(fd, &mut head);
@@ -420,6 +421,7 @@ fn note_exec(path: *const c_char) {
     if is_lost {
         note(b'!', HERE, path);
     }
+    is_lost
 }
 
 /// Кто знает текущую папку потока. MSBuild собирает проекты в потоках одного процесса, а папка у процесса одна.
@@ -525,9 +527,9 @@ fn note_environment(path: Path, environment: *const Path) {
 }
 
 /// Программу по имени система ищет в PATH сама.
-fn note_found(file: Path) {
+fn note_found(file: Path) -> bool {
     if file.is_null() {
-        return;
+        return false;
     }
     let name = unsafe { CStr::from_ptr(file) }.to_bytes();
     if name.contains(&b'/') {
@@ -535,7 +537,7 @@ fn note_found(file: Path) {
     }
     let list = unsafe { libc::getenv(c"PATH".as_ptr()) };
     if list.is_null() {
-        return;
+        return false;
     }
     for folder in unsafe { CStr::from_ptr(list) }
         .to_bytes()
@@ -549,6 +551,7 @@ fn note_found(file: Path) {
             return note_exec(candidate.pointer());
         }
     }
+    false
 }
 
 fn note_connect(address: *const libc::sockaddr) {

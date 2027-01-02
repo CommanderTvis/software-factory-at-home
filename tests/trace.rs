@@ -511,3 +511,47 @@ int main(int argc, char **argv) {
     assert!(records.contains("n/network"), "{records:?}");
     assert!(records.contains("!/bin/sh"), "{records:?}");
 }
+
+/// Программа системы запускается из-под слежки любым вызовом и библиотеки не получает. На macOS без SIP она с ней не запускалась вовсе.
+#[test]
+#[cfg(target_os = "macos")]
+fn trace_is_not_passed_to_system_programs() {
+    let temp = TempDir::new().unwrap();
+    let work = common::real(temp.path());
+    let (stdout, records) = run_probe(
+        r#"
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+
+int main(void) {
+    char *arguments[] = {"sh", "-c", "echo ${DYLD_INSERT_LIBRARIES-none} $KEPT", 0};
+    setenv("KEPT", "kept", 1);
+    for (int way = 0; way < 5; way++) {
+        pid_t child = 0;
+        int status = 0;
+        if (way == 0 && posix_spawn(&child, "/bin/sh", 0, 0, arguments, environ)) return 1;
+        if (way == 1 && posix_spawnp(&child, "sh", 0, 0, arguments, environ)) return 2;
+        if (way > 1 && !(child = fork())) {
+            if (way == 2) execve("/bin/sh", arguments, environ);
+            if (way == 3) execv("/bin/sh", arguments);
+            if (way == 4) execvp("sh", arguments);
+            _exit(9);
+        }
+        if (waitpid(child, &status, 0) != child || status) return 10 + way;
+    }
+    execv("/no/such/program", arguments);
+    puts(getenv("DYLD_INSERT_LIBRARIES") ? "still here" : "lost");
+    return 0;
+}
+"#,
+        &[],
+        &work,
+    );
+    assert_eq!(stdout, format!("{}still here\n", "none kept\n".repeat(5)));
+    assert!(has(&records, '!', Path::new("/bin/sh")), "{records:?}");
+}

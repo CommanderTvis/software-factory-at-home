@@ -181,6 +181,53 @@ fn become_other(program: Path, call: impl FnOnce() -> c_int) -> c_int {
     answer
 }
 
+/// Программам системы библиотеку не передают: macOS с защитой (SIP) убрала бы её из окружения сама, а без защиты они arm64e, обычную
+/// arm64 не принимают и не запускаются вовсе. Память выделять нельзя: так запускает программы и потомок после fork.
+struct Spared([*const c_char; 4096]);
+
+impl Spared {
+    fn new() -> Self {
+        Self([std::ptr::null(); 4096])
+    }
+
+    /// Окружение для программы. Слишком большое остаётся прежним.
+    fn choose(&mut self, is_lost: bool, environment: *const Path) -> *const Path {
+        if !is_lost || environment.is_null() {
+            return environment;
+        }
+        let mut next = environment;
+        let mut count = 0;
+        while !unsafe { *next }.is_null() {
+            let value = unsafe { *next };
+            if !unsafe { CStr::from_ptr(value) }
+                .to_bytes()
+                .starts_with(PRELOAD)
+            {
+                // Последнее место занимает нулевой указатель.
+                if count + 1 == self.0.len() {
+                    return environment;
+                }
+                self.0[count] = value;
+                count += 1;
+            }
+            next = unsafe { next.add(1) };
+        }
+        self.0[count] = std::ptr::null();
+        self.0.as_ptr()
+    }
+}
+
+/// То же для вызовов, которые берут окружение самого процесса. Вернуться они могут, только если программа не запустилась.
+fn become_spared(is_lost: bool, program: Path, call: impl FnOnce() -> c_int) -> c_int {
+    let place = unsafe { libc::_NSGetEnviron() };
+    let kept = unsafe { *place };
+    let mut spared = Spared::new();
+    unsafe { *place = spared.choose(is_lost, kept as *const Path) as *mut *mut c_char };
+    let answer = become_other(program, call);
+    unsafe { *place = kept };
+    answer
+}
+
 type Spawn = unsafe extern "C" fn(
     *mut libc::pid_t,
     Path,
@@ -618,21 +665,23 @@ unsafe extern "C" fn sfah_execve(
     arguments: *const Path,
     environment: *const Path,
 ) -> c_int {
-    note_exec(path);
+    let is_lost = note_exec(path);
     note_environment(path, environment);
+    let mut spared = Spared::new();
+    let environment = spared.choose(is_lost, environment);
     become_other(path, || unsafe {
         libc::execve(path, arguments, environment)
     })
 }
 
 unsafe extern "C" fn sfah_execv(path: Path, arguments: *const Path) -> c_int {
-    note_exec(path);
-    become_other(path, || unsafe { libc::execv(path, arguments) })
+    let is_lost = note_exec(path);
+    become_spared(is_lost, path, || unsafe { libc::execv(path, arguments) })
 }
 
 unsafe extern "C" fn sfah_execvp(file: Path, arguments: *const Path) -> c_int {
-    note_found(file);
-    become_other(file, || unsafe { libc::execvp(file, arguments) })
+    let is_lost = note_found(file);
+    become_spared(is_lost, file, || unsafe { libc::execvp(file, arguments) })
 }
 
 /// Ищет не в PATH, а где сказано. Такие запуски редки, и отзовётся ли программа, покажет запись `l`.
@@ -648,8 +697,10 @@ unsafe extern "C" fn sfah_posix_spawn(
     arguments: *const *mut c_char,
     environment: *const *mut c_char,
 ) -> c_int {
-    note_exec(path);
+    let is_lost = note_exec(path);
     note_environment(path, environment.cast());
+    let mut spared = Spared::new();
+    let environment = spared.choose(is_lost, environment.cast()).cast();
     start_other(
         libc::posix_spawn,
         pid,
@@ -669,8 +720,10 @@ unsafe extern "C" fn sfah_posix_spawnp(
     arguments: *const *mut c_char,
     environment: *const *mut c_char,
 ) -> c_int {
-    note_found(file);
+    let is_lost = note_found(file);
     note_environment(file, environment.cast());
+    let mut spared = Spared::new();
+    let environment = spared.choose(is_lost, environment.cast()).cast();
     start_other(
         libc::posix_spawnp,
         pid,
