@@ -100,6 +100,8 @@ fn copy_sample(root: &Path) -> PathBuf {
     for args in [
         &["config", "user.email", "test@example.invalid"][..],
         &["config", "user.name", "test"],
+        // Ключ подписи ждёт человека, а эти коммиты никуда не уходят.
+        &["config", "commit.gpgsign", "false"],
         &["add", "-A"],
         &["commit", "-q", "-m", "init"],
     ] {
