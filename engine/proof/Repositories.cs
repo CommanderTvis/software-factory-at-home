@@ -117,11 +117,23 @@ internal static class Repositories
         writer.WriteLine(clean.Text);
         if (clean.Code != 0)
             return result with { Stock = "fails", Problem = clean.Text.Split('\n').FirstOrDefault(line => line.Contains("error", StringComparison.Ordinal))?.Trim() ?? "" };
+        // Сток и сам падает, когда его проекты мешают друг другу. Его неудача — не образец для движка, и в журнале она нужна целиком.
+        bool Builds(string folder, string[] kept, Func<Answer> build)
+        {
+            for (var left = 2; left > 0; left--)
+            {
+                Clean(folder, kept);
+                var answer = build();
+                if (answer.Code == 0)
+                    return true;
+                writer.WriteLine($"стоковая сборка {folder} не удалась:\n{answer.Text}");
+            }
+            return false;
+        }
         var stable = new Snapshot(root);
         var variance = new Trees.StockVariance();
-        Clean(root);
-        Reference.FreshStock(source.Target);
-        stable.Vary(new Snapshot(root), variance);
+        if (Builds(root, [], () => Reference.FreshStock(source.Target)))
+            stable.Vary(new Snapshot(root), variance);
         void LogVariance(string label)
         {
             foreach (var line in variance.FormatSummary(label))
@@ -147,7 +159,7 @@ internal static class Repositories
             return (answer.Text.Contains("the engine did not build this", StringComparison.Ordinal) ? "refused" : answer.Code != 0 ? "failed" : last.Contains("ran the targets", StringComparison.Ordinal) ? "targets" : "quick", last);
         }
         // Файл, который меняется редко, две стоковые сборки могли и не выдать. Поэтому при разнице они повторяются.
-        // -1: разницы с чистой сборкой есть, но так же вышло у стоковой сборки, которая до правки уже собирала эту папку.
+        // -1: разницы с чистой сборкой есть, но так же вышло у стоковой сборки, которая до правки уже собирала эту папку. -2: сравнить не с чем, сток не собрался.
         int Differences(string stage, string folder, string target, Snapshot actual, Snapshot? expected, string? edited = null)
         {
             // Файлы движка остаются для разбора разницы.
@@ -161,8 +173,11 @@ internal static class Repositories
             {
                 if (expected is null)
                 {
-                    Clean(folder, kept);
-                    Stock(target);
+                    if (!Builds(folder, kept, () => Stock(target)))
+                    {
+                        Host.Delete(aside);
+                        return -2;
+                    }
                     expected = new Snapshot(folder);
                 }
                 var differences = CompareSnapshots(expected, actual, variance);
@@ -211,15 +226,13 @@ internal static class Repositories
                 if (!seqChecked && LooksLikeSpanHashRace(differences, expected, actual))
                 {
                     seqChecked = true;
-                    Clean(folder, kept);
-                    Reference.FreshStock(target, "-p:ConcurrentBuild=false");
-                    expected.Vary(new Snapshot(folder), variance);
+                    if (Builds(folder, kept, () => Reference.FreshStock(target, "-p:ConcurrentBuild=false")))
+                        expected.Vary(new Snapshot(folder), variance);
                     LogVariance($"{source.Name} ({stage}, +stock ConcurrentBuild=false)");
                     continue;
                 }
-                Clean(folder, kept);
-                Reference.FreshStock(target);
-                expected.Vary(new Snapshot(folder), variance);
+                if (Builds(folder, kept, () => Reference.FreshStock(target)))
+                    expected.Vary(new Snapshot(folder), variance);
                 LogVariance($"{source.Name} ({stage}, +stock retry)");
             }
         }
@@ -391,7 +404,7 @@ internal static class Repositories
                 }
             Host.Delete(engine);
         }
-        static string Verdict(int differences) => differences == 0 ? "yes" : differences < 0 ? "as a second stock build" : $"no ({differences})";
+        static string Verdict(int differences) => differences == 0 ? "yes" : differences == -2 ? "stock does not build it" : differences < 0 ? "as a second stock build" : $"no ({differences})";
 
         var (kind, text) = Build(source.Target);
         result = result with { Engine = kind == "targets" ? "builds" : kind, Projects = text.Split("projects ") is [_, var tail] ? int.Parse(tail.Split(',')[0]) : 0, Problem = kind is "refused" or "failed" ? Reason(text, log) : Remembered(text) };
