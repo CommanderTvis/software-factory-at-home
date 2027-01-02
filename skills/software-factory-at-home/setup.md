@@ -117,10 +117,9 @@ To remove substitution from a project, delete the lines above from its file.
 `sfah uninstall` deletes `~/.sfah`, so after it the `_.path` and `shellHook`
 lines point nowhere: remove them too, and tell the user.
 
-Under `~/.sfah/front`, on Linux `dotnet build` and `dotnet test` inside a git
-repository run on the build engine, and `dotnet restore` runs on the restore
-engine. On macOS both engines are off by default (`SFAH_BUILD=on` enables them),
-and on Windows they do not exist. Wherever an engine is off or refuses a command
+Under `~/.sfah/front`, on Linux and macOS `dotnet build` and `dotnet test` inside
+a git repository run on the build engine, and `dotnet restore` runs on the
+restore engine. On Windows they do not exist. Wherever an engine is off or refuses a command
 (for example outside git or for an option it does not cover), `dotnet build` and
 `dotnet test` run stock MSBuild with the C# compiler of Software Factory at Home,
 while `dotnet restore` and `dotnet publish -o` go to the publish store and then

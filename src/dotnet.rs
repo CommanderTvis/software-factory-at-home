@@ -24,13 +24,12 @@ const NAME: &str = if cfg!(windows) {
     "dotnet"
 };
 
-const NO_ENGINES: &str = "the engines are verified on Linux only";
+const NO_ENGINES: &str = "the engines are verified on Linux and macOS only";
 
-/// Движки сборки и восстановления сверены со стоковыми только на Linux. На macOS они есть, но включаются по просьбе: `SFAH_BUILD=on`.
+/// Движки сборки и восстановления сверены со стоковыми на Linux (proof.yml) и macOS (задача engine-macos в ci.yml).
 /// На Windows остаются подмена csc и `publish::front`.
 fn has_engines() -> bool {
-    cfg!(target_os = "linux")
-        || cfg!(target_os = "macos") && env::var(SWITCH).is_ok_and(|value| value == "on")
+    cfg!(any(target_os = "linux", target_os = "macos"))
 }
 
 /// Команды, которые компилируют C# через csc.

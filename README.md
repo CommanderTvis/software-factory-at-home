@@ -83,7 +83,7 @@ If you do not trust our compiler, keep the standard one in CI. We would save you
 - Other versions of the .NET SDK build with the standard compiler as before, and the agent goes back to `dotnet build`.
 - A change of a declaration reruns every analyzer of the project.
 - A change that affects the whole solution makes the next check slow: 51 s on OrchardCore, 260 projects ([measurements](docs/first-check.md)).
-- The engines behind `dotnet build`, `dotnet test` and `dotnet restore` run on Linux only and are off on macOS ([details](docs/macos.md)).
+- The engines behind `dotnet build`, `dotnet test` and `dotnet restore` run on Linux and macOS, not on Windows ([macOS details](docs/macos.md)).
 - Gradle versions outside [versions.json](gradle/engine/patches/gradle/versions.json) run the project's own Gradle at the usual speed.
 - Android projects have not been compared with the standard Gradle yet.
 - The type check of Kotlin without Gradle covers only modules that hold nothing but Kotlin/JVM; other modules go through Gradle.

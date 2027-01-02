@@ -246,7 +246,7 @@ internal sealed class Smoke(string package, string sample, string work, string h
         var compiled = File.Exists(log) ? Regex.Count(Read(log), " compile .*: код 0, ") : 0;
         if (compiled != 3)
             throw Failure($"демон собрал проектов: {compiled} из 3, остальные собрал стоковый csc");
-        if (OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsWindows())
             Front(sdk);
         // Соседний репозиторий не подключён, и подмена в нём не участвует.
         var other = Probe.Worktree(sample, Path.Combine(work, sdk, "other"), sdk);

@@ -272,7 +272,7 @@ Tests that did not run never look like tests that passed. A command or task that
 
 The restore engine reads feeds, resolves the graph and writes the same files as `dotnet restore`. What it does not know goes to stock.
 
-A result counts only if it equals a clean stock build at the same path. The proof (`mise run engine:proof`, `mise run restore:measure`) compares real repositories, random edits in two worktrees, and plants bugs that it has to find. Both engines serve Linux only until the proof has passed on macOS and Windows; there the stand-in replaces only the compiler.
+A result counts only if it equals a clean stock build at the same path. The proof (`mise run engine:proof`, `mise run restore:measure`) compares real repositories, random edits in two worktrees, and plants bugs that it has to find. Both engines serve Linux and macOS. On Windows they wait for the proof to pass there, and until then the stand-in replaces only the compiler.
 
 `sfah link` connects one git repository with all its worktrees. The import that installs the replacement lives at user level, so repositories stay unchanged, and it applies only to projects of the connected repositories.
 

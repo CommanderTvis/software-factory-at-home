@@ -1,6 +1,5 @@
 //! Команды `dotnet build` и `dotnet test` через программу под именем dotnet: вывод и код выхода те же, что у настоящего dotnet,
 //! а собирает движок. Нужен `artifacts/dist` (`mise run build`).
-//! На macOS движки ещё не проверены, и там эти тесты запускаются отдельно: `cargo test --release --test dotnet_front -- --ignored`.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 mod common;
@@ -132,7 +131,6 @@ impl Bench {
             .env("PATH", path)
             .env("SFAH_HOME", self.home())
             .env("SFAH_BUILD_LOG", self.log())
-            .env("SFAH_BUILD", "on")
             .env("SFAH_TRACE", self.temp.path().join("stages.tsv"))
             .env("MSBUILDDISABLENODEREUSE", "1")
             .envs(variables.iter().copied())
@@ -176,7 +174,6 @@ impl Bench {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn the_engine_answers_like_dotnet() {
     let bench = Bench::new();
     // Первую сборку делают обе стороны с уже восстановленными пакетами: строки о восстановлении иначе разные.
@@ -203,7 +200,6 @@ fn the_engine_answers_like_dotnet() {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_test_sees_the_edit_before_it() {
     let bench = Bench::new();
     let (code, text) = bench.run(true, &bench.root(), &["test"]);
@@ -222,7 +218,6 @@ fn a_test_sees_the_edit_before_it() {
 
 /// Что движок не умеет, делает MSBuild, и журнал называет причину.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_unsupported_option_goes_to_msbuild() {
     let bench = Bench::new();
     let (code, text) = bench.run(
@@ -241,7 +236,6 @@ fn an_unsupported_option_goes_to_msbuild() {
 
 /// Путь соседнего worktree, который написал автор, остаётся как есть: и в исходнике, и в файле, который сборка только копирует.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_keeps_the_place_an_author_wrote() {
     let bench = Bench::new();
     let git = |args: &[&str]| {
@@ -297,7 +291,6 @@ fn a_new_worktree_keeps_the_place_an_author_wrote() {
 /// Агент в новом worktree собирает решение, а потом один проект с тестами. Обе сборки берут соседскую работу, хотя сосед после
 /// сборки решения собирал тот же проект и переписал часть файлов, а здесь общие результаты уже лежат.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_builds_the_solution_and_then_one_project() {
     let bench = Bench::new();
     // Пустую папку среди исходников создаёт сама сборка, а git о ней не знает. Путь в длинных строках атрибутов разрезан на части.
@@ -423,7 +416,6 @@ fn a_new_worktree_builds_the_solution_and_then_one_project() {
 
 /// xunit.v3 кладёт точку входа в пространство имён с хешем пути к ней. Готовая сборка другого worktree переносится, а не компилируется заново.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_test_project_of_xunit_v3_is_moved() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Tests/Tests.csproj")).unwrap();
@@ -527,7 +519,6 @@ fn a_test_project_of_xunit_v3_is_moved() {
 
 /// У rustc свой malloc, и ещё до готовности он вызывает readlink. Слежка не должна просить у него память.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_program_with_its_own_malloc_is_traced() {
     let traces = tempfile::tempdir().unwrap();
     let workers = common::dist_program()
@@ -564,7 +555,6 @@ fn a_program_with_its_own_malloc_is_traced() {
 /// Незнакомая задача работает в узле MSBuild рядом с задачами SDK. Отвечает она только за то, что читала сама: тогда правка кода остаётся
 /// быстрой, а правка того, что она прочитала, доходит до её результата.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_foreign_task_answers_only_for_what_it_reads() {
     let bench = Bench::new();
     let task = common::real(bench.temp.path()).join("task");
@@ -624,7 +614,6 @@ fn a_foreign_task_answers_only_for_what_it_reads() {
 /// Цель объявила результатом только отметку, а сама копирует файлы. После правки проекта она выполняется снова, и скопированное не
 /// принимается за брошенное. Удалённый источник исчезает и из результатов, как при сборке с нуля.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_target_with_a_marker_runs_once() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
@@ -686,7 +675,6 @@ fn rewrite(path: &Path, content: &str) {
 
 /// Ссылку переводят на другой файл той же длины, созданный в тот же миг: различает их только inode.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_link_to_another_file_of_the_same_age_is_compiled() {
     let bench = Bench::new();
     let folder = bench.root().join("Links");
@@ -754,7 +742,6 @@ fn a_link_to_another_file_of_the_same_age_is_compiled() {
 /// Переменные сеанса в ключ сборки не входят, пока их не называет проект. А назвав, получает своё значение и тогда, когда движок запустил
 /// другой сеанс.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_session_variable_that_a_project_names_is_an_input() {
     let bench = Bench::new();
     let folder = bench.root().join("Session");
@@ -799,7 +786,6 @@ fn a_session_variable_that_a_project_names_is_an_input() {
 
 /// Файл вне worktree изменили, а время записи вернули: менять его время движок не вправе, но и цели такой правки не видят.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_edit_outside_that_keeps_length_and_time_is_built() {
     for is_ignored in [true, false] {
         let bench = Bench::new();
@@ -857,7 +843,6 @@ fn an_edit_outside_that_keeps_length_and_time_is_built() {
 
 /// Убранный target framework не мешает собрать остальные движком: о его компиляции помнит прошлая запись, а файлов её уже нет.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_project_that_lost_a_framework_is_built_by_the_engine() {
     let bench = Bench::new();
     fs::create_dir(bench.root().join("Many")).unwrap();
@@ -885,7 +870,6 @@ fn a_project_that_lost_a_framework_is_built_by_the_engine() {
 
 /// Перевод, добавленный после сборки, попадает в deps.json, как при сборке с нуля. Стоковая повторная сборка его там не пишет.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_translation_is_listed_among_the_dependencies() {
     for is_ignored in [true, false] {
         let bench = Bench::new();
@@ -924,7 +908,6 @@ fn a_new_translation_is_listed_among_the_dependencies() {
 /// Компиляции, которые пишут один файл разом, не портят его и не запоминают чужой: тексты у них разной длины, и короткий поверх длинного
 /// оставил бы хвост.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn compilations_that_write_one_file_at_once_do_not_mix_it() {
     const COUNT: usize = 8;
     let bench = Bench::new();
@@ -978,7 +961,6 @@ fn compilations_that_write_one_file_at_once_do_not_mix_it() {
 /// Две компиляции пишут один файл, как все target framework YamlDotNet с общим DocumentationFile. Остаётся он от той, что началась позже,
 /// и после правки тоже, хотя первая здесь намного дольше.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_of_two_compilations_is_left_by_the_same_one_after_an_edit() {
     let bench = Bench::new();
     let project = |rest: &str| {
@@ -1034,7 +1016,6 @@ fn a_file_of_two_compilations_is_left_by_the_same_one_after_an_edit() {
 
 /// Папка пакетов внутри репозитория, как у Hangfire: память задачи о пакетах хранит полные пути. В новом worktree её не оказывалось вовсе.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_with_its_own_packages_gets_the_memory_of_the_package_task() {
     let bench = Bench::new();
     let packages = PathBuf::from(std::env::var("HOME").unwrap()).join(".nuget/packages");
@@ -1103,7 +1084,6 @@ fn a_new_worktree_with_its_own_packages_gets_the_memory_of_the_package_task() {
 
 /// Несколько новых worktree сразу, а готового рядом ещё нет: цели выполняются один раз, остальные дожидаются и берут готовое.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn new_worktrees_at_once_run_the_targets_only_once() {
     let bench = Bench::new();
     let places: Vec<_> = (0..4)
@@ -1133,7 +1113,6 @@ fn new_worktrees_at_once_run_the_targets_only_once() {
 
 /// Восстановление нашим движком: тот же вывод, код выхода и файлы, что у `dotnet restore`.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn restore_answers_like_dotnet() {
     let bench = Bench::new();
     let time = |text: String| {
@@ -1200,7 +1179,6 @@ fn restore_answers_like_dotnet() {
 /// Файл, который сборка копирует и сама же компилирует. Правка копировалась, а компиляция не повторялась: программа оставалась прежней,
 /// и следующие сборки говорили, что ничего не изменилось. Нашло доказательство в verified/reuse.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_copied_source_is_compiled_again() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
@@ -1229,7 +1207,6 @@ fn a_copied_source_is_compiled_again() {
 
 /// Правка заставила компилятор прочесть файл, о котором запись не знала: следующая правка этого файла терялась.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_first_read_after_an_edit_is_watched() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -1265,7 +1242,6 @@ fn a_file_first_read_after_an_edit_is_watched() {
 
 /// Ключ подписи назван атрибутом в исходнике, и компилятор читает его сам. Правка такого ключа терялась.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_signing_key_named_in_the_source_is_watched() {
     let bench = Bench::new();
     let build = || {
@@ -1312,7 +1288,6 @@ fn find(folder: &Path, name: &str) -> Option<PathBuf> {
 /// Правка той же длины, после которой вернули прежнее время записи: так делают `touch -r`, `cp -p` и распаковка архивов.
 /// Воркер узнавал содержимое по длине и этому времени и доставал из кэша прежнюю сборку.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_edit_that_keeps_length_and_time_is_compiled() {
     let bench = Bench::new();
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
@@ -1336,7 +1311,6 @@ fn an_edit_that_keeps_length_and_time_is_compiled() {
 /// Проект со своим генератором компилирует помощник со средой выполнения, и адрес его сокета обязан уместиться в 107 байт. Однажды он не умещался,
 /// каждую такую компиляцию молча делал стоковый csc, а сборка не запоминалась.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_long_home_compiles_a_project_with_its_own_generator() {
     let mut bench = Bench::new();
     bench.home = "a home whose path is much too long for the address of a unix socket, and then some more of it/sfah";
@@ -1374,7 +1348,6 @@ fn a_long_home_compiles_a_project_with_its_own_generator() {
 
 /// Когда демон не отвечает, компилирует стоковый csc без слежки. Его входы известны из команды, и сборку это забывать не заставляет.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_build_that_fell_back_to_the_stock_compiler_is_remembered() {
     let bench = Bench::new();
     let (code, text) = bench.run(true, &bench.root(), &["build"]);
@@ -1415,7 +1388,6 @@ fn a_build_that_fell_back_to_the_stock_compiler_is_remembered() {
 /// Проекты вычисляются в папке, из которой вызвали сборку: от неё зависит, станет ли обратная черта в аргументе функции прямой.
 /// Из корня и из папки проекта одно и то же условие даёт разные ответы, и повторять один вместо другого нельзя.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_condition_with_a_backslash_depends_on_the_folder_of_the_call() {
     let bench = Bench::new();
     bench.write(
@@ -1448,7 +1420,6 @@ fn a_condition_with_a_backslash_depends_on_the_folder_of_the_call() {
 
 /// Тип параметра, который проект не назвал, MSBuild узнаёт отражением из конструкторов атрибута, поэтому в машинном коде они должны остаться.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn an_assembly_attribute_takes_the_types_of_its_constructor() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -1486,7 +1457,6 @@ fn an_assembly_attribute_takes_the_types_of_its_constructor() {
 /// Команда, которую стоковая сборка выполняет каждый раз. По записи её ответ не повторяется, если он мог бы измениться: проверка без файлов,
 /// время, переменная сеанса. Среде выполнения верят после двух одинаковых запусков.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_command_whose_answer_may_change_runs_in_every_build() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -1537,7 +1507,6 @@ fn a_command_whose_answer_may_change_runs_in_every_build() {
 /// Тесты, которые запускает сама сборка. Прежний ответ не показывается как новый: повтор сборки молчит, если молчит и стоковая, а в новом
 /// worktree и у цели без объявленных входов тесты идут снова.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn tests_that_a_build_runs_are_never_answered_from_a_record() {
     let bench = Bench::new();
     let runs = common::real(bench.temp.path()).join("runs");
@@ -1619,7 +1588,6 @@ fn tests_that_a_build_runs_are_never_answered_from_a_record() {
 
 /// Файл, который появился в проекте, пока шла сборка: она его не видела, а запись о ней называла его уже известным.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_added_during_a_build_is_compiled_by_the_next_one() {
     let bench = Bench::new();
     let project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
@@ -1690,7 +1658,6 @@ fn engine_line(bench: &Bench) -> String {
 const NATIVE: &str = "build engine: native code";
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn only_foreign_tasks_need_the_runtime() {
     if !common::has_native_code() {
         return;
@@ -1762,7 +1729,6 @@ fn only_foreign_tasks_need_the_runtime() {
 }
 
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
     if !common::has_native_code() {
         return;
@@ -1789,7 +1755,6 @@ fn a_build_that_failed_in_native_code_is_repeated_with_the_runtime() {
 /// Условия, которые автор написал для пути нового worktree: целиком и для его части. У соседа они не выполнены, и его результаты сюда не
 /// годятся. Нашло доказательство: перенос верен, только если место не решает ничего, кроме путей в тексте.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_setting_for_the_path_of_the_new_worktree_is_kept() {
     let bench = Bench::new();
     let git = |args: &[&str]| {
@@ -1855,7 +1820,6 @@ fn a_setting_for_the_path_of_the_new_worktree_is_kept() {
 
 /// MSBuild ищет Directory.Build.props и над репозиторием. Новый worktree лежит в другой папке, и над ним стоит другой файл.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_above_the_new_worktree_is_seen() {
     let bench = Bench::new();
     bench.write(
@@ -1898,7 +1862,6 @@ fn a_file_above_the_new_worktree_is_seen() {
 
 /// Проект берёт файл рядом с репозиторием по относительному пути. У worktree в другой папке рядом лежит другое.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_file_beside_the_new_worktree_is_its_own() {
     let bench = Bench::new();
     let git = |args: &[&str]| {
@@ -1953,7 +1916,6 @@ fn a_file_beside_the_new_worktree_is_its_own() {
 
 /// Сборка, которая стоит, не ждёт вечно: процесс с целями и его дети завершаются, и сборку заканчивает стоковый MSBuild, без повторов в движке.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_build_that_stands_still_is_finished_by_msbuild() {
     let bench = Bench::new();
     assert_eq!(bench.run(false, &bench.root(), &["restore"]).0, 0);
@@ -1984,7 +1946,6 @@ fn a_build_that_stands_still_is_finished_by_msbuild() {
 /// Clear после удаления файлов в папке из .gitignore убирает и сами пустые папки (включая битые ссылки в .bin):
 /// иначе цель с Condition="!Exists('...node_modules')" решает, что папка уже на месте, и больше не запускается.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn clear_removes_empty_ignored_directories() {
     let bench = Bench::new();
     bench.write(".gitignore", "bin/\nobj/\nnode_modules/\n");
@@ -2040,7 +2001,6 @@ fn clear_removes_empty_ignored_directories() {
 /// не проверяя его существование и не перечисляя папку HotReload. На macOS SystemNative_Open зовёт open$NOCANCEL: без его перехвата
 /// слежка не видит файл, и быстрый путь нового worktree его не копирует.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn a_new_worktree_copies_the_hot_reload_key_pair() {
     let bench = Bench::new();
     let git = |args: &[&str]| {
@@ -2673,7 +2633,6 @@ foreach (var file in Directory.GetFiles(folder, "*.extra"))
 /// Новый файл одного проекта подходит под шаблон другого, который на него не ссылается и до сих пор ничего там не находил: частичный запуск
 /// целей его бы не заметил. А незнакомая программа без выходных файлов выполняется каждый раз: о службе, к которой она обратилась, файлы молчат.
 #[test]
-#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
 fn partial_targets_leave_no_reader_behind() {
     let bench = Bench::new();
     let tests = fs::read_to_string(bench.root().join("Tests/Tests.csproj")).unwrap();
