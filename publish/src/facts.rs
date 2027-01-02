@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use memchr::memmem;
 
-use crate::publish::command::normal;
+use crate::publish::command::{normal, physical};
 use crate::publish::outside::Needs;
 
 #[derive(Default)]
@@ -55,9 +55,9 @@ impl Facts {
                     }
                 }
                 "skipped" => _ = facts.skipped.insert(normal(Path::new(&value))),
-                "copy" => _ = facts.copies.insert(normal(Path::new(&value))),
+                "copy" => _ = facts.copies.insert(physical(&normal(Path::new(&value)))),
                 "warning" => facts.warnings.push(value),
-                "publishdir" => _ = facts.folders.insert(normal(Path::new(&value))),
+                "publishdir" => _ = facts.folders.insert(physical(&normal(Path::new(&value)))),
                 "finished" => facts.is_finished = true,
                 _ => {}
             }

@@ -137,7 +137,7 @@ impl Order {
                 value = Some(words.next()?.clone());
             }
             match name.as_str() {
-                "o" | "output" => order.output = Some(normal(&current.join(value?))),
+                "o" | "output" => order.output = Some(physical(&normal(&current.join(value?)))),
                 "no-restore" => order.no_restore = true,
                 "p" | "property" => {
                     // Точка с запятой разделяет несколько свойств в одном ключе. Внутри значения она бывает только экранированной.
@@ -182,9 +182,41 @@ pub fn normal(path: &Path) -> PathBuf {
     result
 }
 
+/// Тот же путь, но папки над последним именем названы по-настоящему. Корень репозитория уже такой, а пользователь на macOS
+/// пишет `/var/…` или `/tmp/…`, и это ссылки в `/private`: иначе свой же результат выглядел бы новым исходником.
+/// Папок может ещё не быть, тогда разрешается ближайшая существующая.
+pub fn physical(path: &Path) -> PathBuf {
+    // На Windows canonicalize даёт путь вида \\?\, который с остальными не сравнить.
+    if cfg!(windows) {
+        return path.to_path_buf();
+    }
+    path.ancestors()
+        .skip(1)
+        .find_map(|above| {
+            let real = above.canonicalize().ok()?;
+            Some(real.join(path.strip_prefix(above).ok()?))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_output_is_named_by_its_real_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let real = folder.path().canonicalize().unwrap().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = folder.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let words = ["publish", "-o", link.join("new/out").to_str().unwrap()].map(str::to_owned);
+        let order = Order::parse(&words, Path::new("/")).unwrap();
+        assert_eq!(order.output, Some(real.join("new/out")));
+        // Последнее имя остаётся как есть, даже если само оно ссылка.
+        assert_eq!(physical(&link), real.with_file_name("link"));
+    }
 
     fn parse(line: &str) -> Option<Order> {
         let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
