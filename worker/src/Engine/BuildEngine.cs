@@ -273,7 +273,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         var digest = Sources.Of(record, out var data);
         var place = Path.Combine(folder.FullName, $"{Name(record.Commit)}-{digest}");
         File.WriteAllBytes(place + Sources.Suffix, data);
-        File.Copy(path, place, overwrite: true);
+        // Save пишет запись во временный файл и переименовывает целиком, поэтому старый файл не меняется и его можно связать жёсткой ссылкой.
+        LinkOrCopy(path, place);
         File.SetLastWriteTimeUtc(place, DateTime.UtcNow);
         var commits = folder.GetFiles().Where(file => file.Extension.Length == 0).GroupBy(file => file.Name.Split('-')[0]).OrderByDescending(group => group.Max(file => file.LastWriteTimeUtc)).ToArray();
         foreach (var old in commits.Take(PastCommits).SelectMany(group => group.OrderByDescending(file => file.LastWriteTimeUtc).Skip(PastPerCommit)).Concat(commits.Skip(PastCommits).SelectMany(group => group)))
@@ -282,6 +283,31 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             File.Delete(old.FullName + Sources.Suffix);
         }
     }
+
+    private static void LinkOrCopy(string from, string to)
+    {
+        File.Delete(to);
+#if NET11_0_OR_GREATER
+        try
+        {
+            File.CreateHardLink(to, from);
+            return;
+        }
+        catch (IOException)
+        {
+        }
+#else
+        if (!OperatingSystem.IsWindows() && HardLink(from, to) == 0)
+            return;
+#endif
+        File.Copy(from, to, overwrite: true);
+    }
+
+#if !NET11_0_OR_GREATER
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "link", SetLastError = false)]
+    private static extern int HardLink([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)] string oldPath,
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPUTF8Str)] string newPath);
+#endif
 
     private static BuildAnswer Success(BuildOrder order, BuildRecord record, string work) =>
         new() { Projects = record.Projects, Console = StockConsole.Compose(order, record.Said, ""), Output = string.Concat(record.Messages.Select(line => line + "\n")), Work = work };
