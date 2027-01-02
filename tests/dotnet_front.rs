@@ -1521,7 +1521,13 @@ fn a_command_whose_answer_may_change_runs_in_every_build() {
             assert_eq!(code, 0, "{text}");
             assert!(bench.last().contains("\tengine\t"), "{}", bench.last());
             let count = fs::read_to_string(&runs).unwrap().lines().count();
-            assert_eq!(count, repeats.min(number), "{name}: {}", bench.last());
+            // На macOS /bin/sh не прослеживается, поэтому любая цель без Inputs/Outputs выполняется в каждой сборке.
+            let expected = if cfg!(target_os = "macos") {
+                number
+            } else {
+                repeats.min(number)
+            };
+            assert_eq!(count, expected, "{name}: {}", bench.last());
         }
     }
 }
@@ -2009,12 +2015,15 @@ fn clear_removes_empty_ignored_directories() {
     assert!(link.exists(), "symlink missing after first build");
 
     // Правка запускает цели заново; EnsureAssets пропускается из-за существующей папки, её файлы становятся leftovers и срабатывает Clear.
+    // На macOS /bin/sh не прослеживается, поэтому движок не видел записей в node_modules и повтора с пустых папок может не быть.
     bench.write("App/stamp.txt", "v2\n");
     let second = build();
-    assert!(
-        second.contains("from empty folders"),
-        "expected Clear retry on leftovers: {second}"
-    );
+    if !cfg!(target_os = "macos") {
+        assert!(
+            second.contains("from empty folders"),
+            "expected Clear retry on leftovers: {second}"
+        );
+    }
     assert!(
         tool.is_file(),
         "tool missing after Clear left empty node_modules: {second}"
@@ -2097,4 +2106,263 @@ fn a_new_worktree_copies_the_hot_reload_key_pair() {
         "missing or different {public} in new worktree: {moved}"
     );
     git(&["worktree", "remove", "--force", &place]);
+}
+
+/// Статически слинкованная программа не подгружает LD_PRELOAD, как /bin/sh на macOS: движок сохраняет запись как непрослеженную,
+/// никогда не отвечает ею сам, но передаёт её в Execute с CompileAll=false, чтобы MSBuild пропускал неизменённые проекты и цели.
+#[test]
+#[cfg(target_os = "linux")]
+fn opaque_program_keeps_builds_incremental() {
+    let bench = Bench::new();
+    let tool = common::real(bench.temp.path()).join("opaque-tool");
+    let source = common::real(bench.temp.path()).join("opaque-tool.c");
+    fs::write(
+        &source,
+        r#"#include <stdio.h>
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    FILE *log = fopen(argv[1], "a");
+    if (!log) return 3;
+    fputs("x\n", log);
+    fclose(log);
+    if (argc >= 4) {
+        FILE *in = fopen(argv[2], "rb");
+        FILE *out = fopen(argv[3], "wb");
+        if (!in || !out) return 4;
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
+            fwrite(buf, 1, n, out);
+        fclose(in);
+        fclose(out);
+    }
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    let compiled = Command::new("cc")
+        .args(["-static", "-O2"])
+        .arg(&source)
+        .arg("-o")
+        .arg(&tool)
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "cc -static failed: {}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let always_log = common::real(bench.temp.path()).join("always.log");
+    let declared_log = common::real(bench.temp.path()).join("declared.log");
+    let core_project = fs::read_to_string(bench.root().join("Core/Core.csproj")).unwrap();
+    bench.write(
+        "Core/Core.csproj",
+        &core_project.replace(
+            "</Project>",
+            &format!(
+                r#"  <Target Name="AlwaysOpaque" AfterTargets="Build">
+    <Exec Command="&quot;{tool}&quot; &quot;{always}&quot;" />
+  </Target>
+  <Target Name="DeclaredOpaque" AfterTargets="Build" Inputs="stamp.in;$(TargetPath)" Outputs="$(IntermediateOutputPath)stamp.out">
+    <Exec Command="&quot;{tool}&quot; &quot;{declared}&quot; stamp.in &quot;$(IntermediateOutputPath)stamp.out&quot;" />
+  </Target>
+</Project>"#,
+                tool = tool.display(),
+                always = always_log.display(),
+                declared = declared_log.display(),
+            ),
+        ),
+    );
+    bench.write(
+        "Core/Extra.cs",
+        "namespace Core;\npublic static class Extra { public const string Mark = \"extra-present\"; }\n",
+    );
+    bench.write("Core/stamp.in", "s1\n");
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .args(["-c", "user.name=x", "-c", "user.email=x@localhost"])
+            .args(args)
+            .current_dir(bench.root())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "opaque"]);
+
+    let count = |file: &Path| fs::read_to_string(file).unwrap_or_default().lines().count();
+    let mtime = |file: &Path| fs::metadata(file).ok().and_then(|m| m.modified().ok());
+    let second = common::real(bench.temp.path()).join("second");
+    let mut results = vec![];
+    for front in [false, true] {
+        git(&["checkout", "-q", "HEAD", "--", "."]);
+        git(&["clean", "-qfdx"]);
+        let _ = fs::remove_file(&always_log);
+        let _ = fs::remove_file(&declared_log);
+        git(&[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            &second.display().to_string(),
+        ]);
+
+        let core_dll = bench.root().join("Core/obj/Debug/net11.0/Core.dll");
+        let app_dll = bench.root().join("App/obj/Debug/net11.0/App.dll");
+        let stamp_out = bench.root().join("Core/obj/Debug/net11.0/stamp.out");
+        let mut steps = vec![];
+        let mut step = |name: &str, place: &Path, expect_cached: bool| {
+            let a0 = count(&always_log);
+            let d0 = count(&declared_log);
+            let c0 = mtime(&core_dll);
+            let p0 = mtime(&app_dll);
+            let (code, text) = bench.run(front, place, &["build"]);
+            assert_eq!(code, 0, "{name} (front={front}): {text}");
+            if front {
+                let line = bench.last();
+                assert!(line.contains("\tengine\t"), "{name}: {line}");
+                assert!(
+                    line.contains("ran the targets"),
+                    "{name}: opaque record must never answer by itself: {line}"
+                );
+                if expect_cached {
+                    assert!(
+                        line.contains("it is not known what this program reads:"),
+                        "{name}: expected opaque earlier record: {line}"
+                    );
+                }
+            }
+            let stamp = fs::read_to_string(&stamp_out).unwrap_or_default();
+            let has_extra = bench.has("Core/bin", "Core.dll", "extra-present");
+            let has_app_v2 = bench.has("App/bin", "App.dll", "app-v2-word");
+            steps.push((
+                name.to_owned(),
+                count(&always_log) - a0,
+                count(&declared_log) - d0,
+                mtime(&core_dll) != c0,
+                mtime(&app_dll) != p0,
+                stamp,
+                has_extra,
+                has_app_v2,
+            ));
+        };
+
+        step("first", &bench.root(), false);
+        step("nothing", &bench.root(), true);
+
+        let app = fs::read_to_string(bench.root().join("App/Program.cs")).unwrap();
+        bench.write(
+            "App/Program.cs",
+            &format!("{app}\n// app-v2\nConsole.WriteLine(\"app-v2-word\");\n"),
+        );
+        step("edit-app", &bench.root(), true);
+
+        bench.write("Core/stamp.in", "s2\n");
+        step("edit-declared-input", &bench.root(), true);
+
+        fs::remove_file(bench.root().join("Core/Extra.cs")).unwrap();
+        step("delete-source", &bench.root(), true);
+
+        step("worktree-first", &second, false);
+        step("worktree-nothing", &second, true);
+
+        git(&[
+            "worktree",
+            "remove",
+            "--force",
+            &second.display().to_string(),
+        ]);
+        results.push(steps);
+    }
+
+    assert_eq!(results[0], results[1], "stock vs engine mismatch");
+    // Явно убеждаемся, что цели и компиляции действительно вели себя инкрементально.
+    assert_eq!(results[1][0].1, 1, "first: always runs");
+    assert_eq!(results[1][0].2, 1, "first: declared runs");
+    assert_eq!(results[1][1].1, 1, "nothing: always runs");
+    assert_eq!(results[1][1].2, 0, "nothing: declared skipped");
+    assert!(
+        !results[1][1].3 && !results[1][1].4,
+        "nothing: no dll rebuilt"
+    );
+    assert_eq!(results[1][2].2, 0, "edit-app: declared skipped");
+    assert!(
+        !results[1][2].3 && results[1][2].4,
+        "edit-app: only App rebuilt"
+    );
+    assert!(results[1][2].7, "edit-app: App.dll updated");
+    assert_eq!(results[1][3].2, 1, "edit-declared-input: declared ran");
+    assert!(!results[1][3].3, "edit-declared-input: Core not recompiled");
+    assert_eq!(
+        results[1][3].5, "s2\n",
+        "edit-declared-input: stamp.out updated"
+    );
+    assert_eq!(
+        results[1][4].2, 1,
+        "delete-source: declared ran after Core recompile"
+    );
+    assert!(results[1][4].3, "delete-source: Core recompiled");
+    assert!(
+        !results[1][4].6,
+        "delete-source: Extra removed from Core.dll"
+    );
+    assert_eq!(results[1][5].1, 1, "worktree-first: always runs");
+    assert_eq!(results[1][5].2, 1, "worktree-first: declared runs");
+    assert_eq!(results[1][6].1, 1, "worktree-nothing: always runs");
+    assert_eq!(results[1][6].2, 0, "worktree-nothing: declared skipped");
+
+    // Подмена исходника файлом с тем же временем записи и длиной: Prepare должен обновить его время, чтобы цели пересобрали Core.
+    let greeter_path = bench.root().join("Core/Greeter.cs");
+    let greeter = fs::read_to_string(&greeter_path).unwrap();
+    let original_mtime = fs::metadata(&greeter_path).unwrap().modified().unwrap();
+    let replaced = greeter.replace("hello", "howdy");
+    assert_eq!(replaced.len(), greeter.len());
+    fs::write(&greeter_path, &replaced).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&greeter_path)
+        .unwrap()
+        .set_modified(original_mtime)
+        .unwrap();
+    let d0 = count(&declared_log);
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "same-mtime replace: {text}");
+    assert!(
+        bench.has("Core/bin", "Core.dll", "howdy"),
+        "same-mtime edit missed: {}",
+        bench.last()
+    );
+    assert_eq!(
+        count(&declared_log) - d0,
+        1,
+        "declared target did not rerun after same-mtime Core edit"
+    );
+
+    // Переключение на прежний коммит с более старым временем файла: Prepare должен обновить время и пересобрать Core.
+    git(&["checkout", "-q", "-B", "other"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "howdy"]);
+    git(&["checkout", "-q", "HEAD~1"]);
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    fs::File::options()
+        .write(true)
+        .open(&greeter_path)
+        .unwrap()
+        .set_modified(old_time)
+        .unwrap();
+    let d0 = count(&declared_log);
+    let (code, text) = bench.run(true, &bench.root(), &["build"]);
+    assert_eq!(code, 0, "branch switch old mtime: {text}");
+    assert!(
+        bench.has("Core/bin", "Core.dll", "hello") && !bench.has("Core/bin", "Core.dll", "howdy"),
+        "branch switch with old mtime missed: {}",
+        bench.last()
+    );
+    assert_eq!(
+        count(&declared_log) - d0,
+        1,
+        "declared target did not rerun after branch switch"
+    );
 }
