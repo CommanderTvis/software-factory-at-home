@@ -165,7 +165,9 @@ internal sealed class Neighbour
         var foreignQueue = new Queue<string>();
         foreach (var (from, to) in _record.Copies)
             if (!from.StartsWith(_prefix, StringComparison.Ordinal) && to.StartsWith(_prefix, StringComparison.Ordinal) && foreignCopies.Add(to))
-                foreignQueue.Enqueue(to);
+                // Переписанная после копирования уже не чужая: дальше по цепочке её содержимое проверяется.
+                if (_record.Facts.StateOf(from) is { } source && _record.Facts.StateOf(to) is { } copy && source.Length == copy.Length)
+                    foreignQueue.Enqueue(to);
         while (foreignQueue.TryDequeue(out var current))
         {
             var currentHash = _record.Facts.HashOf(current);

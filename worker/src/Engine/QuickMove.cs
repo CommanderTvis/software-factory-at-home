@@ -259,7 +259,8 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
         byte[][] wideForms = [.. marks.SelectMany(mark => new[] { Encoding.Unicode.GetBytes(mark), Encoding.BigEndianUnicode.GetBytes(mark) })];
         bool Check(string path)
         {
-            if (FileState.Of(path) is { } state && _writtenChecks.TryGetValue((path, state, marksKey), out var cached))
+            var before = FileState.Of(path);
+            if (before is { } state && _writtenChecks.TryGetValue((path, state, marksKey), out var cached))
                 return cached;
             var content = File.ReadAllBytes(path);
             var span = content.AsSpan();
@@ -277,8 +278,9 @@ internal sealed partial class QuickMove(string directory, ResultCache results, P
                         found = true;
                         break;
                     }
-            if (FileState.Of(path) is { } after)
-                _writtenChecks[(path, after, marksKey)] = found;
+            // Файл могли править, пока он читался, а недавнюю правку время файла ещё не отличает от следующей.
+            if (before is { } read && read.IsSettled(FileState.Now) && FileState.Of(path) == before)
+                _writtenChecks[(path, read, marksKey)] = found;
             return found;
         }
         return parsed.SourceFiles.Concat(parsed.AdditionalFiles).Select(file => file.Path).Concat(parsed.AnalyzerConfigPaths)
