@@ -523,13 +523,14 @@ internal static class Repositories
     {
         private readonly Dictionary<string, string> _files;
         private readonly Dictionary<string, string> _texts;
-        private readonly Dictionary<string, string[]?> _assemblies;
+        // Разобранный IL тысяч сборок занимает гигабайты, а нужен только у отличающихся, поэтому лежит сжатым.
+        private readonly Dictionary<string, byte[]?> _assemblies;
 
         public Snapshot(string root)
         {
             _files = Trees.Read(root);
             var texts = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-            var assemblies = new System.Collections.Concurrent.ConcurrentDictionary<string, (string[]? Lines, string Hash)>(StringComparer.Ordinal);
+            var assemblies = new System.Collections.Concurrent.ConcurrentDictionary<string, (byte[]? Packed, string Hash)>(StringComparer.Ordinal);
             Parallel.ForEach(_files, pair =>
             {
                 var path = Path.Combine(root, pair.Key);
@@ -539,7 +540,7 @@ internal static class Repositories
                     {
                         var lines = new FileInfo(path).Length < 1 << 26 ? Trees.AssemblyLines(path) : null;
                         var hash = lines is null ? "" : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines))));
-                        return (lines, hash);
+                        return (lines is null ? null : Pack(lines), hash);
                     });
                     if (entry.Hash.Length > 0)
                         texts[pair.Key] = entry.Hash;
@@ -550,7 +551,30 @@ internal static class Repositories
                 }
             });
             _texts = new(texts, StringComparer.Ordinal);
-            _assemblies = assemblies.ToDictionary(pair => pair.Key, pair => pair.Value.Lines, StringComparer.Ordinal);
+            _assemblies = assemblies.ToDictionary(pair => pair.Key, pair => pair.Value.Packed, StringComparer.Ordinal);
+        }
+
+        private static byte[] Pack(string[] lines)
+        {
+            using var packed = new MemoryStream();
+            using (var writer = new BinaryWriter(new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionLevel.Fastest)))
+            {
+                writer.Write(lines.Length);
+                foreach (var line in lines)
+                    writer.Write(line);
+            }
+            return packed.ToArray();
+        }
+
+        private static string[]? Unpack(byte[]? packed)
+        {
+            if (packed is null)
+                return null;
+            using var reader = new BinaryReader(new System.IO.Compression.GZipStream(new MemoryStream(packed), System.IO.Compression.CompressionMode.Decompress));
+            var lines = new string[reader.ReadInt32()];
+            for (var index = 0; index < lines.Length; index++)
+                lines[index] = reader.ReadString();
+            return lines;
         }
 
         public IReadOnlyDictionary<string, string> RawFiles => _files;
@@ -560,9 +584,9 @@ internal static class Repositories
         public string TextHash(string path) => _texts.GetValueOrDefault(path, "");
 
         public string[]? Assembly(string path) =>
-            _files.TryGetValue(path, out var hash) ? _assemblies.GetValueOrDefault(hash)
+            Unpack(_files.TryGetValue(path, out var hash) ? _assemblies.GetValueOrDefault(hash)
             : _files.FirstOrDefault(pair => Trees.MaskedName(pair.Key) == path) is { Value: { Length: > 0 } maskedHash } ? _assemblies.GetValueOrDefault(maskedHash)
-            : null;
+            : null);
 
         /// <summary>Добавляет к непостоянным файлы, которые в другой такой же сборке вышли иначе, и фиксирует точный вид отличий для .dll.</summary>
         public void Vary(Snapshot other, Trees.StockVariance variance)
