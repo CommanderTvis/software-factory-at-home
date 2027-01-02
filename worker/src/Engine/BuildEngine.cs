@@ -636,12 +636,7 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
         foreach (var (path, kind) in differences)
         {
             if (kind == Change.Removed)
-            {
-                // Исчезнувший вход компиляции (например, .editorconfig или ключ подписи) MSBuild может не заметить по времени остальных.
-                if ((record.Facts.UseOf(path) & FileUse.Output) == 0)
-                    Age(record.Compilations.Where(one => one.Inputs.Contains(path, StringComparer.Ordinal)).SelectMany(one => one.Outputs));
                 continue;
-            }
             if (!path.StartsWith(prefix, StringComparison.Ordinal))
             {
                 // Чужому файлу время менять нельзя.
