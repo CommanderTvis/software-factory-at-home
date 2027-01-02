@@ -22,7 +22,7 @@ internal sealed class BuildRecord
         return found;
     }
 
-    private const int Format = 13;
+    private const int Format = 14;
 
     public required string Root { get; init; }
 
@@ -87,6 +87,9 @@ internal sealed class BuildRecord
     public string OpaqueReason => $"it is not known what this program reads: {string.Join(", ", Opaque.Take(3))}";
 
     public Checks Checks { get; init; } = new();
+
+    /// <summary>Границы проектов решения для частичного перезапуска целей.</summary>
+    public HostScope[] Scopes { get; init; } = [];
 
     /// <summary>Содержимое результатов, которое можно вернуть. Пусто: вернуть нельзя.</summary>
     public KeptFile[] Kept { get; set; } = [];
@@ -162,8 +165,18 @@ internal sealed class BuildRecord
             Strings(Undeclared);
             Strings(Markers);
             Strings(Opaque);
-            foreach (var list in new[] { Checks.Always, Checks.Elsewhere, Checks.Marks, Checks.Timed, Checks.Settled, [Checks.Day] })
+            foreach (var list in new[] { Checks.Always, Checks.RepeatedProjects, Checks.Elsewhere, Checks.Marks, Checks.Timed, Checks.Settled, [Checks.Day] })
                 Strings(list);
+            writer.Write(Scopes.Length);
+            foreach (var scope in Scopes)
+            {
+                writer.Write(scope.Project);
+                Strings(scope.Imports);
+                Strings(scope.References);
+                Strings(scope.Outputs);
+                Strings(scope.TouchedFiles);
+                Strings(scope.TouchedFolders);
+            }
             writer.Write(Kept.Length);
             foreach (var file in Kept)
             {
@@ -235,14 +248,17 @@ internal sealed class BuildRecord
             for (var i = 0; i < said.Length; i++)
                 said[i] = new HostLine(reader.ReadString(), reader.ReadBoolean());
             var (leftovers, undeclared, markers, opaque) = (Strings(), Strings(), Strings(), Strings());
-            var checks = new Checks { Always = Strings(), Elsewhere = Strings(), Marks = Strings(), Timed = Strings(), Settled = Strings(), Day = Strings()[0] };
+            var checks = new Checks { Always = Strings(), RepeatedProjects = Strings(), Elsewhere = Strings(), Marks = Strings(), Timed = Strings(), Settled = Strings(), Day = Strings()[0] };
+            var scopes = new HostScope[reader.ReadInt32()];
+            for (var i = 0; i < scopes.Length; i++)
+                scopes[i] = new HostScope(reader.ReadString(), Strings(), Strings(), Strings(), Strings(), Strings());
             var kept = new KeptFile[reader.ReadInt32()];
             for (var i = 0; i < kept.Length; i++)
                 kept[i] = new KeptFile(reader.ReadString(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64(), reader.ReadString());
             return reader.ReadInt32() != Format ? null : new BuildRecord
             {
                 Root = place[0], Commit = place[1], Branch = place[2], GitReaders = gitReaders, Facts = facts, Compilations = compilations, Copies = copies, ReferenceCopies = references, Readers = readers.ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal),
-                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Markers = markers, Opaque = opaque, Checks = checks, Kept = kept,
+                Uncertain = uncertain, Isolated = isolated, KnowsBranch = knowsBranch, Hashes = hashes, Hiding = hiding, Steps = steps, Imports = new(imports, StringComparer.Ordinal), Projects = projects, Messages = messages, Said = said, Leftovers = leftovers, Undeclared = undeclared, Markers = markers, Opaque = opaque, Checks = checks, Scopes = scopes, Kept = kept,
             };
         }
         catch (Exception e) when (e is IOException or FormatException or OverflowException or ArgumentException or OutOfMemoryException)

@@ -1,4 +1,5 @@
 using System.Text;
+using Sfah.Engine;
 
 namespace Sfah.Worker.Engine;
 
@@ -97,9 +98,9 @@ internal sealed class Trace
                     // protoc пишет в исходник имя .proto относительно его корня. Полный путь, если он там есть, виден как текст.
                     isPlain = path.Contains("/grpc.tools/", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(path) is "protoc" or "grpc_csharp_plugin";
                 }
-                asksTime |= record.SequenceEqual("tclock"u8);
+                asksTime |= !Fault.IgnoredToolClock && record.SequenceEqual("tclock"u8);
                 isCompiler |= kind == 't' && path.StartsWith("as ", StringComparison.Ordinal) && path.AsSpan(3).SequenceEqual(compiler);
-                process?.Take((char)kind, path, prefix, isFirst);
+                process?.Take((char)kind, path, prefix, skipped, isFirst);
                 // Входы подмены csc известны из команды, а отозвалась ли она, знать нужно.
                 if (isCompiler && kind != 'l')
                     continue;
@@ -121,6 +122,15 @@ internal sealed class Trace
                     continue;
                 if (isPlain && kind == 'w')
                     kind = (byte)'u';
+                if (opened == FileUse.Tool)
+                {
+                    if (Fault.MissedDeletion && kind is (byte)'u' or (byte)'s')
+                        continue;
+                    if (Fault.MissedListing && (kind == (byte)'d' || kind == (byte)'r' && path.StartsWith(prefix, StringComparison.Ordinal) && Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".list"))
+                        continue;
+                    if (Fault.MissedProgram && (kind == (byte)'x' || kind is (byte)'r' or (byte)'s' && Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe"))
+                        continue;
+                }
                 trace.Take((char)kind, path, opened, place, started, root, prefix, skipped, isRootTemporary, ref isNetworked);
             }
             process?.End(program, asksTime, isGitOnly || isCompiler, isNetworked);
@@ -129,6 +139,11 @@ internal sealed class Trace
                 trace.Opaque.Add(program + " (network)");
         }
         trace.Commands = Process.Group(processes);
+        if (Fault.MissedDeletion)
+        {
+            foreach (var folder in trace.Commands.SelectMany(command => command.Deleted).Select(Path.GetDirectoryName).OfType<string>())
+                trace.Listed.Remove(folder);
+        }
         trace.Opaque.UnionWith(trace.Commands.Where(command => command.IsNetworked && command.Script.Length == 0).Select(command => command.Program + " (network)"));
         // Отзыв программы, которую запустил узел прошлой сборки, мог лечь к записям той сборки.
         foreach (var file in starts.Count == 0 ? [] : files.Select(file => Path.GetDirectoryName(file)!).Distinct().SelectMany(Directory.GetFiles).Except(files))
@@ -144,22 +159,31 @@ internal sealed class Trace
     private sealed class Process
     {
         private int _parent;
-        private string _script = "", _program = "";
-        private bool _isRuntime, _asksTime, _mayAskTime, _runsTests, _isNetworked, _isGit, _isHistoryOnly = true;
-        private readonly HashSet<string> _read = new(StringComparer.Ordinal), _wrote = new(StringComparer.Ordinal), _runners = new(StringComparer.Ordinal), _homes = new(StringComparer.Ordinal);
+        private string _script = "", _program = "", _dotnetRoot = "";
+        private bool _isRuntime, _asksTime, _mayAskTime, _runsTests, _isNetworked, _isGit, _isHistoryOnly = true, _isPredictable = true, _writtenOutside, _readsGit;
+        private readonly HashSet<string> _read = new(StringComparer.Ordinal), _wrote = new(StringComparer.Ordinal), _deleted = new(StringComparer.Ordinal),
+            _listed = new(StringComparer.Ordinal), _asked = new(StringComparer.Ordinal), _runners = new(StringComparer.Ordinal), _homes = new(StringComparer.Ordinal),
+            _managed = new(StringComparer.Ordinal), _nativeLibs = new(StringComparer.Ordinal);
 
-        public void Take(char kind, string path, string root, bool isFirst)
+        public void Take(char kind, string raw, string root, string[] skipped, bool isFirst)
         {
             if (kind == 't')
             {
-                if (path.StartsWith("parent ", StringComparison.Ordinal) && _parent == 0)
-                    _ = int.TryParse(path.AsSpan(7), out _parent);
-                else if (path.StartsWith("script ", StringComparison.Ordinal))
-                    _script = path[(path.IndexOf('\n') + 1)..];
+                if (raw.StartsWith("parent ", StringComparison.Ordinal) && _parent == 0)
+                    _ = int.TryParse(raw.AsSpan(7), out _parent);
+                else if (raw.StartsWith("script ", StringComparison.Ordinal))
+                    _script = raw[(raw.IndexOf('\n') + 1)..];
                 return;
             }
+            if (kind is 'p' or 'e' or 'q' or 'l' or 'n' or 'g' or '!')
+                return;
+            var normalized = Real(raw);
+            var path = Path.TrimEndingDirectorySeparator(normalized.Contains("/.", StringComparison.Ordinal) || normalized.Contains("//", StringComparison.Ordinal) ? Path.GetFullPath(normalized) : normalized);
             if (isFirst)
+            {
                 _isRuntime = TracedCommand.IsRuntime(path);
+                _dotnetRoot = Path.GetFileName(path) == "dotnet" ? Path.GetDirectoryName(path) + Path.DirectorySeparatorChar : "";
+            }
             // Собственный исполняемый файл программы .NET: среду выполнения выдаёт её настройка.
             _isRuntime |= kind == 'r' && path.EndsWith(".runtimeconfig.json", StringComparison.Ordinal);
             _runsTests |= kind == 'r' && TracedCommand.IsRunnerScript(path) || kind == 'x' && TracedCommand.IsRunnerLibrary(path);
@@ -167,12 +191,61 @@ internal sealed class Trace
                 _runners.Add(Path.GetDirectoryName(path)!);
             if (kind == 'x' || kind == 'r' && path.EndsWith(".runtimeconfig.json", StringComparison.Ordinal))
                 _homes.Add(Path.GetDirectoryName(path)!);
-            if (!path.StartsWith(root, StringComparison.Ordinal) || path.StartsWith(root + ".git/", StringComparison.Ordinal))
+            if (kind == 'r' && _dotnetRoot.Length > 0)
+            {
+                var isFramework = path.StartsWith(_dotnetRoot + "shared/", StringComparison.Ordinal) || path.StartsWith(_dotnetRoot + "host/", StringComparison.Ordinal);
+                if (!isFramework && Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe")
+                    _managed.Add(path);
+                else if (!isFramework && IsNativeLibrary(path) && !IsSystemLibrary(path))
+                    _nativeLibs.Add(path);
+            }
+            var isGitPath = path.StartsWith(root + ".git/", StringComparison.Ordinal) || path.EndsWith("/.git", StringComparison.Ordinal) || path.Contains("/.git/", StringComparison.Ordinal);
+            if (isGitPath)
+            {
+                if (kind is 'r' or 's' or 'd' or 'x')
+                    _readsGit = true;
                 return;
+            }
+            if (!path.StartsWith(root, StringComparison.Ordinal) && path != root[..^1])
+            {
+                // Запись или удаление за пределами worktree (кроме временных каналов среды .NET и папок самого sfah) — внешний побочный эффект.
+                if (kind is 'w' or 'u' && !IsIgnoredOutside(path, skipped))
+                    _writtenOutside = true;
+                return;
+            }
             if (kind == 'r')
                 _read.Add(path);
-            else if (kind is 'w' or 'u')
+            else if (kind == 'w')
                 _wrote.Add(path);
+            else if (kind == 'u')
+                _deleted.Add(path);
+            else if (kind == 'd')
+                _listed.Add(path);
+            else if (kind == 's')
+                _asked.Add(path);
+        }
+
+        private static bool IsNativeLibrary(string path) =>
+            Path.GetFileName(path) is var name && (name.EndsWith(".so", StringComparison.Ordinal) || name.Contains(".so.", StringComparison.Ordinal) || name.EndsWith(".dylib", StringComparison.Ordinal));
+
+        private static bool IsSystemLibrary(string path) =>
+            path.StartsWith("/lib/", StringComparison.Ordinal) || path.StartsWith("/lib64/", StringComparison.Ordinal)
+            || path.StartsWith("/usr/lib/", StringComparison.Ordinal) || path.StartsWith("/usr/lib64/", StringComparison.Ordinal)
+            || path.StartsWith("/usr/local/lib/", StringComparison.Ordinal) || path.StartsWith("/System/", StringComparison.Ordinal)
+            || path.StartsWith("/Library/", StringComparison.Ordinal)
+            || Path.GetFileName(path) is "libsfah_trace.so" or "libsfah_trace.dylib";
+
+        private static bool IsIgnoredOutside(string path, string[] skipped)
+        {
+            var name = Path.GetFileName(path);
+            if ((path.StartsWith(Temporary, StringComparison.Ordinal) || path.StartsWith(Real("/tmp/"), StringComparison.Ordinal))
+                && (name.StartsWith("clr-debug-pipe-", StringComparison.Ordinal) || name.StartsWith("dotnet-diagnostic-", StringComparison.Ordinal) || path.Contains("/MSBuildTemp", StringComparison.Ordinal)))
+                return true;
+            // Первые два элемента skipped — временные папки системы; их пропускать целиком нельзя, чтобы видеть внешние записи в /tmp.
+            for (var i = 2; i < skipped.Length; i++)
+                if (path.StartsWith(skipped[i], StringComparison.Ordinal))
+                    return true;
+            return false;
         }
 
         /// <param name="isInnocent">О времени эта программа могла спросить только для себя.</param>
@@ -180,9 +253,25 @@ internal sealed class Trace
         {
             _isNetworked |= isNetworked;
             _isGit |= isInnocent;
+            if (isInnocent)
+                _readsGit = false;
             _runsTests |= _runners.Overlaps(_homes);
             _program = _program.Length == 0 ? program : _program;
-            _isHistoryOnly &= isInnocent || Path.GetFileName(program) is "sh" or "dash" or "bash";
+            var isShell = Path.GetFileName(program) is "sh" or "dash" or "bash";
+            _isHistoryOnly &= isInnocent || isShell;
+            var isPredictable = isInnocent || isShell;
+            if (_isRuntime && !isInnocent && _dotnetRoot.Length > 0 && _nativeLibs.Count == 0 && _managed.Count > 0)
+            {
+                var purity = ManagedCode.Inspect(_managed);
+                if (purity == ManagedPurity.Pure)
+                    return;
+                if (purity == ManagedPurity.AsksTime)
+                {
+                    _asksTime |= !Fault.IgnoredToolClock;
+                    return;
+                }
+            }
+            _isPredictable &= isPredictable;
             _asksTime |= asksTime && !isInnocent && !_isRuntime;
             _mayAskTime |= asksTime && !isInnocent && _isRuntime;
         }
@@ -200,11 +289,17 @@ internal sealed class Trace
                     groups[top] = group = new TracedCommand { Script = processes[top]._script, Program = processes[top]._program };
                 group.Read.UnionWith(process._read);
                 group.Written.UnionWith(process._wrote);
+                group.Deleted.UnionWith(process._deleted);
+                group.Listed.UnionWith(process._listed);
+                group.Asked.UnionWith(process._asked);
                 group.RunsTests |= process._runsTests;
                 group.AsksTime |= process._asksTime;
                 group.MayAskTime |= process._mayAskTime;
                 group.IsNetworked |= process._isNetworked;
+                group.WrittenOutside |= process._writtenOutside;
+                group.ReadsGit |= process._readsGit;
                 group.IsHistoryOnly &= process._isHistoryOnly;
+                group.IsPredictable &= process._isPredictable;
                 if (process._isGit)
                     withGit.Add(group);
             }

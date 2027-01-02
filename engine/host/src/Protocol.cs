@@ -142,13 +142,16 @@ internal sealed record HostAnswer
     public string[] Imports { get; init; } = [];
 
     public HostOutput[] Outputs { get; init; } = [];
+    public HostScope[] Scopes { get; init; } = [];
     public HostEvaluation[] Evaluations { get; init; } = [];
 }
 
 /// <param name="Text">Текст команды или имя задачи с тестами.</param>
 /// <param name="IsTest">Задача, которая запускает тесты. Что запускает команда, видно только по слежке.</param>
 /// <param name="IsRepeated">Стоковая сборка выполняет её каждый раз, даже когда ничего не изменилось. Иначе цель с нею свежая, пока на месте <paramref name="Outputs"/>.</param>
-internal sealed partial record HostCommand(string Text, bool IsTest, bool IsRepeated, string[] Outputs)
+/// <param name="Project">Корневой проект решения, который запустил эту команду, или пусто.</param>
+/// <param name="IgnoresExitCode">У задачи Exec включён IgnoreExitCode: код возврата мог быть ненулевым.</param>
+internal sealed partial record HostCommand(string Text, bool IsTest, bool IsRepeated, string[] Outputs, string Project = "", bool IgnoresExitCode = false)
 {
     /// <summary>Задачи, которые запускают тесты прямо во время сборки: VSTest и Microsoft.Testing.Platform из SDK и пакетов, xUnit и NUnit из своих.</summary>
     public static bool RunsTests(string task) => task[(task.LastIndexOf('.') + 1)..] is "VSTestTask" or "VSTestTask2" or "InvokeTestingPlatformTask" or "xunit" or "xunit2" or "NUnit" or "NUnit3" or "MSTest";
@@ -195,6 +198,9 @@ internal sealed record HostHash(string Kind, bool IgnoresCase, string[] Items, s
 
 internal sealed record HostOutput(string Project, string Framework, string Directory, string Assembly);
 
+/// <summary>Границы одного проекта решения: его файлы, ссылки и папки результатов.</summary>
+internal sealed record HostScope(string Project, string[] Imports, string[] References, string[] Outputs, string[] TouchedFiles, string[] TouchedFolders);
+
 internal sealed record HostEvaluation
 {
     public required string Project { get; init; }
@@ -237,4 +243,16 @@ internal static class Fault
 
     /// <summary>То же у сборки без ссылочной: копию в bin зависимый проект получил слишком поздно.</summary>
     public static bool LateCopy => s_name == "late";
+
+    /// <summary>Удалённый командой файл не попал в запись отсутствующих.</summary>
+    public static bool MissedDeletion => s_name == "clean-reappear";
+
+    /// <summary>Перечисленные командой папки не попали в запись.</summary>
+    public static bool MissedListing => s_name == "clean-list";
+
+    /// <summary>Файл самой программы из задачи не попал в запись.</summary>
+    public static bool MissedProgram => s_name == "clean-program";
+
+    /// <summary>Обращение команды к часам проигнорировано.</summary>
+    public static bool IgnoredToolClock => s_name == "clean-clock";
 }

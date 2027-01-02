@@ -149,6 +149,8 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
                     File.Delete(place);
             }
         }
+        List<Difference>? partialDifferences = null;
+        var canPartial = false;
         if (isTaken)
         {
             // Состояние перед целями уже приготовлено.
@@ -185,7 +187,16 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             Prepare(record, differences, order.Root);
             if (differences.Any(difference => difference.Kind == Change.Removed && (record.Facts.UseOf(difference.Path) & FileUse.Output) == 0 && edit.LeavesLeftovers(difference)))
                 Clear(record, order.Root);
+            else if (!record.IsOpaque)
+            {
+                partialDifferences = differences;
+                canPartial = true;
+            }
         }
+        if (canPartial && record is not null && partialDifferences is not null && HostProcess.Tracer is not null
+            && PartialBuild.Affected(record, order, partialDifferences) is { } subset
+            && ExecutePartial(order, properties, environment, path, mark, record, subset, partialDifferences, reason ?? "partial targets", cancellationToken) is { } partial)
+            return partial;
         return Execute(order, properties, environment, path, mark, record, reason ?? (order.Fresh ? "asked to build everything again" : "the first build here"), cancellationToken);
     }
 
@@ -604,7 +615,156 @@ internal sealed class BuildEngine : IBuildEngine, IDisposable
             Steps = [.. answer.Steps.UnionBy((earlier?.Steps ?? []).Where(step => answer.Readers.GetValueOrDefault(step.Target)?.StartsWith(HostStep.Mark) == true), step => step.Target)],
             Imports = new(answer.Imports, StringComparer.Ordinal), Projects = projects, Messages = answer.Lasting, Said = answer.Said, Leftovers = leftovers, Undeclared = earlier?.Undeclared ?? [],
             Markers = [.. answer.Markers.Union(earlier?.Markers ?? [])], Opaque = opaque, Checks = Checks.Of(trace.Commands, answer, facts, earlier, order.Root),
+            Scopes = PartialBuild.Enrich(answer.Scopes, trace.Commands, answer, order.Root),
         };
+    }
+
+    /// <summary>
+    /// Выполняет цели только для затронутых проектов через временный <c>.slnf</c>.
+    /// null: доказательство частичной сборки не сошлось — вызывающий код выполнит полную сборку.
+    /// </summary>
+    private BuildAnswer? ExecutePartial(BuildOrder order, Dictionary<string, string> properties, IReadOnlyDictionary<string, string> environment, string path, string mark, BuildRecord earlier,
+        string[] subset, List<Difference> differences, string reason, CancellationToken cancellationToken)
+    {
+        var filterPath = PartialBuild.WriteFilter(Path.Combine(_directory, "filters"), order.Target, subset);
+        var answerPath = _hosts.NewAnswer();
+        var cwd = order.Cwd.Length > 0 ? order.Cwd : Path.GetDirectoryName(order.Target)!;
+        var restore = order.Restore && PartialBuild.NeedsRestore(earlier, differences);
+        try
+        {
+            return _hosts.Use<BuildAnswer?>(environment, cwd, process =>
+            {
+                var began = FileState.Now;
+                var traces = process.NewTrace();
+                Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
+                File.WriteAllLines(mark, [process.Id.ToString(), began.ToString(), traces]);
+                HostAnswer answer;
+                try
+                {
+                    answer = process.Ask(new HostOrder
+                    {
+                        Op = "build", Answer = answerPath, Projects = [filterPath], Properties = properties, Restore = restore, Cores = _cores,
+                        Trace = traces, Compiler = order.Compiler, Root = order.Root, CompileAll = false,
+                        Cwd = cwd, Verbosity = order.Verbosity, Summary = order.Summary,
+                    }, cancellationToken, HostProcess.StuckOf(environment));
+                }
+                catch (OperationCanceledException)
+                {
+                    Recover(mark, order.Root);
+                    throw;
+                }
+                if (process.Stalled is not null || !process.IsAlive || answer.Error is not null)
+                {
+                    if (answer.Error is not null)
+                        process.Dispose();
+                    Recover(mark, order.Root);
+                    return null;
+                }
+                var names = _hosts.Variables.In(answer.Imported, answer.TaskAssemblies);
+                if (!_hosts.Accepts(process, environment, answer.IsSuccess || answer.Imported.Length > 0 && !answer.Messages.Any(line => line.Contains("error MSB", StringComparison.Ordinal)) ? names : Variables.Everything))
+                {
+                    Recover(mark, order.Root);
+                    return null;
+                }
+                // Правка проекта могла сослаться на новую переменную: запись ложится туда, где её найдёт сборка с теми же значениями.
+                RecordPath(order, properties, environment, out var key);
+                _hosts.Variables.Add(key, names);
+                var place = RecordPath(order, properties, environment, out _);
+                var output = string.Concat(answer.Messages.Select(line => line + "\n"));
+                var watch = Stopwatch.StartNew();
+                if (!answer.IsSuccess)
+                {
+                    // Часть результатов уже новая, и прежняя запись о них не знает.
+                    _records.TryRemove(path, out _);
+                    if (File.Exists(path))
+                        File.Move(path, path + Spoiled, overwrite: true);
+                    process.Traces(traces);
+                    File.Delete(mark);
+                    return new BuildAnswer { IsFailed = true, Output = output, Console = answer.Console, Work = $"ran the targets for {subset.Length} of {earlier.Scopes.Length} projects: {reason}" };
+                }
+                var (hosts, nodes, old, files) = process.Traces(traces);
+                var trace = Trace.Read(files, hosts, nodes, old, [.. _roots.Keys], order.Root, [_directory, .. _home], order.Compiler, [.. answer.Isolated.Select(task => task[1])]);
+                if (!files.Any(file => hosts.Contains(file) && !nodes.Contains(file)) || !trace.IsHostSeen || trace.Opaque.Count > 0)
+                {
+                    File.Delete(mark);
+                    return null;
+                }
+                var affectedSet = new HashSet<string>(subset, StringComparer.Ordinal);
+                if (PartialBuild.WroteOutside(trace, earlier, affectedSet, order.Root))
+                {
+                    File.Delete(mark);
+                    return null;
+                }
+                foreach (var assembly in answer.Isolated.Select(task => task[1]).Where(File.Exists))
+                    trace.Add(assembly, FileUse.Host);
+                bool IsSeparate(string[] task) => trace.Separate.Contains(task[1]);
+                string Named(string[] task) => $"the task {task[0]} of {task[1]}";
+                string[] isolated = [.. answer.Isolated.Where(IsSeparate).Select(Named)], uncertain = [.. answer.Uncertain, .. answer.Isolated.Where(task => !IsSeparate(task)).Select(Named)];
+                if (isolated.Length > 0 || uncertain.Length > 0)
+                {
+                    File.Delete(mark);
+                    return null;
+                }
+                Merge(process, trace, order.Root);
+                var exists = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+                var repeated = new Dictionary<string, Compilation>(StringComparer.Ordinal);
+                foreach (var one in answer.Compilations.AsParallel().AsOrdered().Select(command => CompilationReader.Read(command, order.Compiler, exists)))
+                    repeated[one.Assembly] = one;
+                var ours = repeated.Values.Where(one => one.IsOurs).ToArray();
+                var includedAll = new string[]?[ours.Length];
+                Parallel.For(0, ours.Length, index => includedAll[index] = _compiler.IncludedFiles(ours[index].Args, ours[index].Directory));
+                for (var index = 0; index < ours.Length; index++)
+                {
+                    if (includedAll[index] is not { } included)
+                    {
+                        File.Delete(mark);
+                        return null;
+                    }
+                    if (included.Length > 0)
+                        repeated[ours[index].Assembly] = ours[index] with { Inputs = [.. ours[index].Inputs.Union(included, StringComparer.Ordinal)] };
+                }
+                foreach (var one in repeated.Values)
+                {
+                    foreach (var input in one.Inputs)
+                        trace.Add(input, FileUse.None);
+                    foreach (var file in one.Outputs)
+                        trace.Add(file, FileUse.Output);
+                }
+                foreach (var input in answer.CompileInputs)
+                    trace.Add(input, FileUse.None);
+                if (Fault.MissedImport)
+                    foreach (var imported in answer.Imports.Where(imported => imported.EndsWith(".props", StringComparison.Ordinal)))
+                        trace.Files.Remove(imported);
+                if (Facts.Observe(trace, order.Root, _hosts.Shared, began, earlier.Facts, out _) is not { } partialFacts)
+                {
+                    File.Delete(mark);
+                    return null;
+                }
+                BuiltProject[] builtProjects = [.. answer.Outputs.Select(one => new BuiltProject(one.Project, one.Framework, one.Directory, one.Assembly))];
+                var partialScopes = PartialBuild.Enrich(answer.Scopes, trace.Commands, answer, order.Root);
+                var partialChecks = Checks.Of(trace.Commands, answer, partialFacts, earlier, order.Root);
+                var merged = PartialBuild.Merge(earlier, answer, trace, partialFacts, builtProjects, [.. repeated.Values], partialScopes, partialChecks, isolated, uncertain);
+                if (merged.Facts.Compare().Count > 0)
+                {
+                    File.Delete(mark);
+                    return null;
+                }
+                Remember(place, merged);
+                File.Delete(mark);
+                return new BuildAnswer
+                {
+                    Projects = merged.Projects,
+                    Output = output,
+                    Console = answer.Console,
+                    Work = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"ran the targets for {subset.Length} of {earlier.Scopes.Length} projects in {answer.Seconds:F1} s, recorded them in {watch.Elapsed.TotalSeconds:F1} s: ") + reason,
+                };
+            }, cancellationToken);
+        }
+        finally
+        {
+            File.Delete(answerPath);
+            File.Delete(filterPath);
+        }
     }
 
     private void Merge(HostProcess process, Trace trace, string root)

@@ -431,6 +431,7 @@ internal sealed class Neighbour
             Steps = [.. _record.Steps.Select(step => new HostStep(_move.Path(step.Project), step.Task, step.Assembly, _move.Path(step.Target), [.. step.Parameters.Select(parameter => parameter.Select(_move.Path).ToArray())]))],
             Imports = [.. Paths(_record.Imports)], Messages = [.. _record.Messages.Select(_move.Text)], Said = [.. _record.Said.Select(line => line with { Text = _move.Text(line.Text) })], Leftovers = Paths(_record.Leftovers), Undeclared = Paths(_record.Undeclared), Markers = Paths(_record.Markers), Checks = _record.Checks.Renamed(_move),
             Projects = [.. _record.Projects.Select(one => new BuiltProject(_move.Path(one.Project), one.Framework, _move.Path(one.OutputDirectory), _move.Path(one.Assembly)))],
+            Scopes = [.. _record.Scopes.Select(scope => new HostScope(_move.Path(scope.Project), Paths(scope.Imports), Paths(scope.References), Paths(scope.Outputs), Paths(scope.TouchedFiles), Paths(scope.TouchedFolders)))],
         };
     }
 

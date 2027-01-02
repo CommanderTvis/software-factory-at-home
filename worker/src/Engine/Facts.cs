@@ -391,6 +391,48 @@ internal sealed class Facts
             _folders[folder] = fact with { Entries = [.. entries.Where(name => name != Path.GetFileName(path))] };
     }
 
+    /// <summary>Копия всех фактов: нужна, чтобы откатить частичный перезапуск целей при отказе.</summary>
+    public Facts Clone()
+    {
+        var copy = new Facts();
+        foreach (var (path, fact) in _files)
+            copy._files[path] = fact;
+        foreach (var (folder, fact) in _folders)
+            copy._folders[folder] = fact with { Absent = [.. fact.Absent] };
+        return copy;
+    }
+
+    /// <summary>Вливает факты частичной сборки поверх прежней записи и забывает удалённые ею файлы.</summary>
+    public void Merge(Facts partial, IEnumerable<string> removed)
+    {
+        foreach (var path in removed)
+        {
+            Forget(path);
+            if (Path.GetDirectoryName(path) is { } folder && _folders.TryGetValue(folder, out var existing))
+            {
+                var absent = new HashSet<ulong>(existing.Absent) { NameHash(Path.GetFileName(path)) };
+                var state = FileState.Of(folder) is { IsDirectory: true } current ? current : existing.State;
+                _folders[folder] = existing with { State = state, Absent = absent };
+            }
+        }
+        foreach (var (path, fact) in partial._files)
+            _files[path] = _files.TryGetValue(path, out var old) ? fact with { Use = fact.Use | old.Use } : fact;
+        foreach (var (folder, fact) in partial._folders)
+        {
+            if (_folders.TryGetValue(folder, out var old))
+            {
+                var entries = fact.Entries ?? (old.Entries is null ? null : Directory.Exists(folder) ? Names(folder) : old.Entries);
+                var absent = new HashSet<ulong>(old.Absent);
+                absent.UnionWith(fact.Absent);
+                _folders[folder] = new FolderFact(fact.State, entries, absent, old.IsMade || fact.IsMade);
+            }
+            else
+            {
+                _folders[folder] = fact with { Absent = [.. fact.Absent] };
+            }
+        }
+    }
+
     /// <summary>Папки, в которых лежит эта, от ближней к дальней.</summary>
     public static IEnumerable<string> Above(string folder)
     {

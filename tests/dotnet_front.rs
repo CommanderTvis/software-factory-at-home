@@ -73,6 +73,8 @@ impl Bench {
         .unwrap();
         for args in [
             &["init", "-q"][..],
+            // Ключ подписи ждёт человека, а эти коммиты никуда не уходят.
+            &["config", "commit.gpgsign", "false"],
             &["add", "-A"],
             &[
                 "-c",
@@ -2365,4 +2367,344 @@ int main(int argc, char **argv) {
         1,
         "declared target did not rerun after branch switch"
     );
+}
+
+/// Детерминированная команда без выходных файлов (например, очистка лишних сборок) пропускается при неизменных входах
+/// и при правке тела метода. Все четыре нарочные ошибки правила обязаны ловиться: возврат удалённого файла, смена списка,
+/// смена самой программы и появление обращения к часам. Если цели всё же нужны одному проекту, выполняются цели лишь его.
+#[test]
+#[cfg(target_os = "linux")]
+fn deterministic_cleaner_command_skips_when_unchanged_and_catches_planted_mistakes() {
+    let bench = Bench::new();
+    // Отдельная управляемая утилита очистки вне Sample.slnx: только читает список и удаляет лишние файлы.
+    let tool_src = bench.temp.path().join("cleaner-src");
+    fs::create_dir_all(&tool_src).unwrap();
+    fs::write(
+        tool_src.join("Cleaner.csproj"),
+        r#"<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>
+"#,
+    )
+    .unwrap();
+    let tools_dir = bench.root().join("Tools");
+    fs::create_dir_all(&tools_dir).unwrap();
+    let build_tool = |program_cs: &str, first: bool| {
+        fs::write(tool_src.join("Program.cs"), program_cs).unwrap();
+        let (code, text) = bench.run(false, &tool_src, &["build", "-v", "q", "-nologo"]);
+        assert_eq!(code, 0, "tool build failed:\n{text}");
+        let bin = tool_src.join("bin/Debug/net11.0");
+        fs::copy(bin.join("Cleaner.dll"), tools_dir.join("Cleaner.dll")).unwrap();
+        if first {
+            fs::copy(
+                bin.join("Cleaner.runtimeconfig.json"),
+                tools_dir.join("Cleaner.runtimeconfig.json"),
+            )
+            .unwrap();
+            fs::copy(
+                bin.join("Cleaner.deps.json"),
+                tools_dir.join("Cleaner.deps.json"),
+            )
+            .unwrap();
+        }
+    };
+    let pure_cleaner = r#"
+var folder = args[0];
+var listFile = args[1];
+var keep = new HashSet<string>(File.ReadAllLines(listFile), StringComparer.Ordinal);
+foreach (var file in Directory.GetFiles(folder, "*.extra"))
+{
+    var name = Path.GetFileName(file);
+    if (!keep.Contains(name))
+        File.Delete(file);
+}
+"#;
+    build_tool(pure_cleaner, true);
+
+    bench.write("App/keep.txt", "keep.extra\n");
+    let app_csproj = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write(
+        "App/App.csproj",
+        &app_csproj.replace(
+            "</Project>",
+            "  <Target Name=\"CleanExtras\" AfterTargets=\"Build\"><Exec Command=\"dotnet &quot;$(MSBuildThisFileDirectory)../Tools/Cleaner.dll&quot; &quot;$(OutDir)&quot; &quot;$(MSBuildThisFileDirectory)keep.txt&quot;\" /></Target>\n</Project>",
+        ),
+    );
+    let tests_runs = common::real(bench.temp.path()).join("tests-runs");
+    let tests_csproj = fs::read_to_string(bench.root().join("Tests/Tests.csproj")).unwrap();
+    bench.write(
+        "Tests/Tests.csproj",
+        &tests_csproj.replace(
+            "</Project>",
+            &format!(
+                "  <Target Name=\"NoteTests\" AfterTargets=\"Build\"><Exec Command=\"echo x &gt;&gt; &quot;{}&quot;; cat &quot;$(MSBuildProjectFullPath)&quot; &gt; &quot;$(IntermediateOutputPath)note.txt&quot;\" /></Target>\n</Project>",
+                tests_runs.display()
+            ),
+        ),
+    );
+
+    let out_dir = bench.root().join("App/bin/Debug/net11.0");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::write(out_dir.join("stale.extra"), "drop").unwrap();
+    fs::write(out_dir.join("keep.extra"), "stay").unwrap();
+    fs::write(out_dir.join("second.extra2"), "v2").unwrap();
+
+    // 1. Первая сборка: очистка удаляет stale.extra и оставляет keep.extra.
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!out_dir.join("stale.extra").exists());
+    assert!(out_dir.join("keep.extra").exists());
+    let tests_after_first = fs::read_to_string(&tests_runs).unwrap().lines().count();
+    assert_eq!(tests_after_first, 1);
+
+    // 2. Повторная сборка без правок: nothing changed (цели и очистка не запускаются).
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().ends_with("nothing changed"),
+        "expected nothing changed, got: {}",
+        bench.last()
+    );
+
+    // 3. Правка тела метода в Core: компиляция и копирование без запуска целей.
+    let greeter = bench.root().join("Core/Greeter.cs");
+    let greeter_src = fs::read_to_string(&greeter).unwrap();
+    fs::write(&greeter, greeter_src.replace("hello,", "hi,")).unwrap();
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().contains("compiled 1,"),
+        "expected quick edit, got: {}",
+        bench.last()
+    );
+    assert_eq!(
+        fs::read_to_string(&tests_runs).unwrap().lines().count(),
+        tests_after_first,
+        "Tests targets should not run on method body edit"
+    );
+
+    // 4. Возврат удалённого файла: ловятся изменения и выполняются цели только App (1 из 3 проектов).
+    fs::write(out_dir.join("stale.extra"), "came back").unwrap();
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().contains("ran the targets for 1 of 3 projects"),
+        "expected partial rerun of 1 of 3 projects, got: {}",
+        bench.last()
+    );
+    assert!(!out_dir.join("stale.extra").exists());
+    assert_eq!(
+        fs::read_to_string(&tests_runs).unwrap().lines().count(),
+        tests_after_first,
+        "Tests targets must not run when only App needs targets"
+    );
+
+    // 5. Изменение входного списка keep.txt: ловится и удаляет keep.extra, перезапуская только App.
+    bench.write("App/keep.txt", "other.extra\n");
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().contains("ran the targets for 1 of 3 projects"),
+        "expected partial rerun on input list change, got: {}",
+        bench.last()
+    );
+    assert!(!out_dir.join("keep.extra").exists());
+    assert_eq!(
+        fs::read_to_string(&tests_runs).unwrap().lines().count(),
+        tests_after_first
+    );
+
+    // 6. Изменение самой программы Cleaner.dll: ловится и удаляет second.extra2, перезапуская только App.
+    let cleaner_v2 = r#"
+var folder = args[0];
+var listFile = args[1];
+var keep = new HashSet<string>(File.ReadAllLines(listFile), StringComparer.Ordinal);
+foreach (var file in Directory.GetFiles(folder, "*.extra").Concat(Directory.GetFiles(folder, "*.extra2")))
+{
+    var name = Path.GetFileName(file);
+    if (!keep.Contains(name))
+        File.Delete(file);
+}
+"#;
+    build_tool(cleaner_v2, false);
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().contains("ran the targets for 1 of 3 projects"),
+        "expected partial rerun on cleaner binary change, got: {}",
+        bench.last()
+    );
+    assert!(!out_dir.join("second.extra2").exists());
+    assert_eq!(
+        fs::read_to_string(&tests_runs).unwrap().lines().count(),
+        tests_after_first
+    );
+
+    // 7. Программа начинает спрашивать время: следующая пустая сборка обязана снова выполнить цели только App.
+    let clock_cleaner = r#"
+var folder = args[0];
+var listFile = args[1];
+var now = DateTime.UtcNow.Ticks;
+var keep = new HashSet<string>(File.ReadAllLines(listFile), StringComparer.Ordinal);
+foreach (var file in Directory.GetFiles(folder, "*.extra"))
+{
+    var name = Path.GetFileName(file);
+    if (now > 0 && !keep.Contains(name))
+        File.Delete(file);
+}
+"#;
+    build_tool(clock_cleaner, false);
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        bench.last().contains("ran the targets for 1 of 3 projects"),
+        "clock-asking cleaner must rerun only App on nothing-changed build, got: {}",
+        bench.last()
+    );
+    assert_eq!(
+        fs::read_to_string(&tests_runs).unwrap().lines().count(),
+        tests_after_first
+    );
+
+    // 8. Нарочные ошибки: каждая обязана сломать проверку, доказывая, что тест проверяет именно это правило.
+    let run_fault = |fault: &str,
+                     program: &str,
+                     setup: &dyn Fn(),
+                     mutate: &dyn Fn(),
+                     check_missed: &dyn Fn(&str)| {
+        let fault_home = bench.temp.path().join(format!("sfah-fault-{fault}"));
+        let home_str = fault_home.display().to_string();
+        build_tool(program, false);
+        setup();
+        let vars = [
+            ("SFAH_HOME", home_str.as_str()),
+            ("SFAH_ENGINE_FAULT", fault),
+        ];
+        let (code, text) = bench.run_with(true, &bench.root(), &["build", "Sample.slnx"], &vars);
+        assert_eq!(code, 0, "fault {fault} initial build:\n{text}");
+        mutate();
+        let (code, text) = bench.run_with(true, &bench.root(), &["build", "Sample.slnx"], &vars);
+        assert_eq!(code, 0, "fault {fault} second build:\n{text}");
+        check_missed(&bench.last());
+        let _ = Command::new(common::dist_program())
+            .arg("stop")
+            .env("SFAH_HOME", &fault_home)
+            .output();
+    };
+
+    run_fault(
+        "clean-reappear",
+        pure_cleaner,
+        &|| {
+            bench.write("App/keep.txt", "keep.extra\n");
+            fs::write(out_dir.join("stale.extra"), "drop").unwrap();
+        },
+        &|| {
+            fs::write(out_dir.join("stale.extra"), "came back").unwrap();
+        },
+        &|last| {
+            assert!(
+                last.ends_with("nothing changed") && out_dir.join("stale.extra").exists(),
+                "clean-reappear fault should miss reappearing file: {last}"
+            );
+            let _ = fs::remove_file(out_dir.join("stale.extra"));
+        },
+    );
+
+    run_fault(
+        "clean-list",
+        pure_cleaner,
+        &|| {
+            bench.write("App/keep.txt", "keep.extra\n");
+            fs::write(out_dir.join("keep.extra"), "stay").unwrap();
+        },
+        &|| {
+            bench.write("App/keep.txt", "other.extra\n");
+        },
+        &|last| {
+            assert!(
+                last.ends_with("nothing changed") && out_dir.join("keep.extra").exists(),
+                "clean-list fault should miss input list change: {last}"
+            );
+        },
+    );
+
+    run_fault(
+        "clean-program",
+        pure_cleaner,
+        &|| {
+            bench.write("App/keep.txt", "keep.extra\n");
+            fs::write(out_dir.join("second.extra2"), "v2").unwrap();
+        },
+        &|| {
+            build_tool(cleaner_v2, false);
+        },
+        &|last| {
+            assert!(
+                last.ends_with("nothing changed") && out_dir.join("second.extra2").exists(),
+                "clean-program fault should miss cleaner binary change: {last}"
+            );
+        },
+    );
+
+    run_fault(
+        "clean-clock",
+        clock_cleaner,
+        &|| {
+            bench.write("App/keep.txt", "keep.extra\n");
+        },
+        &|| {},
+        &|last| {
+            assert!(
+                last.ends_with("nothing changed"),
+                "clean-clock fault should wrongly skip clock-asking cleaner: {last}"
+            );
+        },
+    );
+}
+
+/// Новый файл одного проекта подходит под шаблон другого, который на него не ссылается и до сих пор ничего там не находил: частичный запуск
+/// целей его бы не заметил. А незнакомая программа без выходных файлов выполняется каждый раз: о службе, к которой она обратилась, файлы молчат.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "движки на macOS ещё не проверены")]
+fn partial_targets_leave_no_reader_behind() {
+    let bench = Bench::new();
+    let tests = fs::read_to_string(bench.root().join("Tests/Tests.csproj")).unwrap();
+    bench.write(
+        "Tests/Tests.csproj",
+        &tests.replace(
+            "</Project>",
+            "  <ItemGroup><None Include=\"../App/*.note\" CopyToOutputDirectory=\"PreserveNewest\" LinkBase=\"notes\" /></ItemGroup>\n</Project>",
+        ),
+    );
+    let build = || {
+        let (code, text) = bench.run(true, &bench.root(), &["build", "Sample.slnx"]);
+        assert_eq!(code, 0, "{text}");
+        bench.last()
+    };
+    build();
+    bench.write("App/late.note", "late");
+    let last = build();
+    let copy = bench.root().join("Tests/bin/Debug/net11.0/notes/late.note");
+    assert!(copy.exists(), "{last}");
+    assert!(build().ends_with("nothing changed"), "{}", bench.last());
+
+    let app = fs::read_to_string(bench.root().join("App/App.csproj")).unwrap();
+    bench.write(
+        "App/App.csproj",
+        &app.replace(
+            "</Project>",
+            "  <Target Name=\"Ask\" AfterTargets=\"Build\"><Exec Command=\"cat &quot;$(MSBuildProjectFullPath)&quot;\" StandardOutputImportance=\"low\" /></Target>\n</Project>",
+        ),
+    );
+    build();
+    let last = build();
+    assert!(last.contains("ran the targets"), "{last}");
 }

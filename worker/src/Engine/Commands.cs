@@ -11,6 +11,9 @@ internal sealed class TracedCommand
     public string Program { get; set; } = "";
     public HashSet<string> Read { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Written { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> Deleted { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> Listed { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> Asked { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Открывала библиотеку, которая выполняет тесты.</summary>
     public bool RunsTests { get; set; }
@@ -24,8 +27,20 @@ internal sealed class TracedCommand
     /// <summary>Соединялась по сети: что ей ответили, неизвестно.</summary>
     public bool IsNetworked { get; set; }
 
+    /// <summary>Писала или удаляла файлы вне worktree: такой побочный эффект записями worktree не закрыт.</summary>
+    public bool WrittenOutside { get; set; }
+
+    /// <summary>Обращалась к .git, не будучи исторической командой git.</summary>
+    public bool ReadsGit { get; set; }
+
     /// <summary>Только git, которому нужны лишь коммиты и метки.</summary>
     public bool IsHistoryOnly { get; set; } = true;
+
+    /// <summary>Только оболочка, git и программы .NET, чей код проверен. Прочие могли обратиться к службе на этом же компьютере, и файлы этого не покажут.</summary>
+    public bool IsPredictable { get; set; } = true;
+
+    /// <summary>Видела хотя бы один путь внутри worktree: значит, её поведение привязано к записанным фактам.</summary>
+    public bool TouchedWorktree => Read.Count > 0 || Listed.Count > 0 || Asked.Count > 0 || Deleted.Count > 0;
 
     private static readonly string[] Runners =
     [
@@ -57,6 +72,9 @@ internal sealed record Checks
     /// <summary>Почему цели нужны каждой сборке, даже если ничего не изменилось.</summary>
     public string[] Always { get; init; } = [];
 
+    /// <summary>Проекты, из-за которых сработало <see cref="Always"/>; <c>*</c> — владелец неизвестен и нужно всё решение.</summary>
+    public string[] RepeatedProjects { get; init; } = [];
+
     /// <summary>Почему нельзя взять готовые результаты с другого места или из прошлого. Стоковая сборка на том же месте считает эти цели свежими.</summary>
     public string[] Elsewhere { get; init; } = [];
 
@@ -82,16 +100,25 @@ internal sealed record Checks
 
     public static Checks Of(IReadOnlyCollection<TracedCommand> traced, HostAnswer answer, Facts facts, BuildRecord? earlier, string root)
     {
-        List<string> always = [], elsewhere = [], marks = [], timed = [], settled = [];
+        List<string> always = [], repeatedProjects = [], elsewhere = [], marks = [], timed = [], settled = [];
         var known = answer.Commands.Where(command => !command.IsTest).ToLookup(command => command.Text.Trim(), StringComparer.Ordinal);
         void Add(IEnumerable<HostCommand> commands, string reason)
         {
             // Команда, о которой журнал не знает, считается повторяемой.
             var all = commands.ToArray();
             if (all.Length == 0 || all.Any(command => command.IsRepeated))
+            {
                 always.Add(reason);
+                var owners = all.Where(command => command.IsRepeated).Select(command => command.Project).ToArray();
+                if (all.Length == 0 || owners.Any(owner => owner.Length == 0))
+                    repeatedProjects.Add("*");
+                else
+                    repeatedProjects.AddRange(owners);
+            }
             else
+            {
                 elsewhere.Add(reason);
+            }
             marks.AddRange(all.SelectMany(command => command.Outputs));
         }
         foreach (var task in answer.Commands.Where(command => command.IsTest))
@@ -101,29 +128,42 @@ internal sealed record Checks
             if (command.Script.Length == 0)
             {
                 if (command.RunsTests)
+                {
                     always.Add($"{command.Program} runs tests");
+                    repeatedProjects.Add("*");
+                }
                 continue;
             }
             var text = command.Script.Trim();
             var name = $"the command {(text.Length > 100 ? text[..100] + "…" : text).ReplaceLineEndings(" ")}";
+            var left = command.Written.Where(path => facts.HashOf(path) is not null).ToArray();
+            var allKnown = known[text].ToArray();
             if (command.RunsTests)
-                Add(known[text], $"{name} runs tests");
+                Add(allKnown, $"{name} runs tests");
             else if (command.IsNetworked)
-                Add(known[text], $"{name} uses the network");
-            else if (command.Written.Count == 0 && !(command.IsHistoryOnly || HostCommand.ChecksNothing(text)))
-                Add(known[text], $"{name} leaves no files, only its answer");
+                Add(allKnown, $"{name} uses the network");
             else if (command.AsksTime)
-                Add(known[text], $"{name} asks for the time");
+                Add(allKnown, $"{name} asks for the time");
             else if (EnvironmentKey.Mentioned(text, command.Read.Where(path => path.StartsWith(root + "/", StringComparison.Ordinal))) is { } variable)
-                Add(known[text], $"{name} may read {variable}, which every session has its own");
-            else if (command.MayAskTime && command.Written.Count > 0)
+                Add(allKnown, $"{name} may read {variable}, which every session has its own");
+            else if (left.Length == 0)
+            {
+                // Команда не оставила записанных файлов, но её повторение не нужно, если доказана полная детерминированность:
+                // нет незнакомых программ, сети, часов, записи наружу, чтения .git и подавленного кода возврата, а все прочитанные, перечисленные,
+                // проверенные и удалённые пути внутри worktree уже записаны в Facts.
+                var canSkip = command.IsHistoryOnly || HostCommand.ChecksNothing(text)
+                    || command.IsPredictable && !command.MayAskTime && !command.WrittenOutside && !command.ReadsGit && command.TouchedWorktree && !allKnown.Any(c => c.IgnoresExitCode);
+                if (!canSkip)
+                    Add(allKnown, $"{name} leaves no files, only its answer");
+            }
+            else if (command.MayAskTime)
             {
                 timed.Add(text);
                 bool IsSame(string path) => facts.HashOf(path) == earlier!.Facts.HashOf(path);
-                if (earlier is not null && (earlier.Checks.Timed.Contains(text, StringComparer.Ordinal) || earlier.Checks.Settled.Contains(text, StringComparer.Ordinal)) && command.Written.All(IsSame))
+                if (earlier is not null && (earlier.Checks.Timed.Contains(text, StringComparer.Ordinal) || earlier.Checks.Settled.Contains(text, StringComparer.Ordinal)) && left.All(IsSame))
                     settled.Add(text);
                 else
-                    Add(known[text], $"{name} has not yet written the same files twice");
+                    Add(allKnown, $"{name} has not yet written the same files twice");
             }
         }
         // Команду свежей цели эта сборка не выполняла, и о ней верно то, что узнала прежняя.
@@ -137,12 +177,12 @@ internal sealed record Checks
         }
         return new Checks
         {
-            Always = [.. always.Distinct()], Elsewhere = [.. elsewhere.Distinct()], Marks = [.. marks.Distinct()], Timed = [.. timed.Distinct()], Settled = [.. settled.Distinct()], Day = Today,
+            Always = [.. always.Distinct()], RepeatedProjects = [.. repeatedProjects.Distinct(StringComparer.Ordinal)], Elsewhere = [.. elsewhere.Distinct()], Marks = [.. marks.Distinct()], Timed = [.. timed.Distinct()], Settled = [.. settled.Distinct()], Day = Today,
         };
     }
 
     public Checks Renamed(Relocation move) => this with
     {
-        Always = [.. Always.Select(move.Text)], Elsewhere = [.. Elsewhere.Select(move.Text)], Marks = [.. Marks.Select(move.Path)], Timed = [.. Timed.Select(move.Text)], Settled = [.. Settled.Select(move.Text)],
+        Always = [.. Always.Select(move.Text)], RepeatedProjects = [.. RepeatedProjects.Select(project => project == "*" ? "*" : move.Path(project))], Elsewhere = [.. Elsewhere.Select(move.Text)], Marks = [.. Marks.Select(move.Path)], Timed = [.. Timed.Select(move.Text)], Settled = [.. Settled.Select(move.Text)],
     };
 }
