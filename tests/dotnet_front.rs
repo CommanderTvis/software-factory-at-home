@@ -2163,7 +2163,7 @@ int main(int argc, char **argv) {
             "</Project>",
             &format!(
                 r#"  <Target Name="AlwaysOpaque" AfterTargets="Build">
-    <Exec Command="&quot;{tool}&quot; &quot;{always}&quot;" />
+    <Exec Command="&quot;{tool}&quot; &quot;{always}&quot; &gt; &quot;$(IntermediateOutputPath)always.seen&quot;" />
   </Target>
   <Target Name="DeclaredOpaque" AfterTargets="Build" Inputs="stamp.in;$(TargetPath)" Outputs="$(IntermediateOutputPath)stamp.out">
     <Exec Command="&quot;{tool}&quot; &quot;{declared}&quot; stamp.in &quot;$(IntermediateOutputPath)stamp.out&quot;" />
