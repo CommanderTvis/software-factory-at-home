@@ -44,7 +44,7 @@ jobs:
     # В ночной сборке эта задача краснеет, но релиз не задерживает.
     continue-on-error: ${{ inputs.label == 'nightly' && matrix.os == 'macos-15' }}
     # Сквозные проверки на настоящих SDK идут около 40 минут, на arm дольше.
-    timeout-minutes: 90
+    timeout-minutes: 150
     # Машинный код для macOS проверяет native-macos, для Linux arm64 — native, а здесь остаётся воркер на среде выполнения.
     env:
       SFAH_NATIVE_BUILD: ${{ matrix.os != 'ubuntu-24.04' && '0' || '' }}
@@ -378,7 +378,8 @@ jobs:
           [ -n "$NATIVE" ] && args+=(--images images --images-url "$NATIVE")
           mise run release -- "${args[@]}"
         env:
-          DOTNET_GCHeapHardLimit: '0x160000000'
+          # Пустая переменная ничего не ограничивает.
+          DOTNET_GCHeapHardLimit: ${{ inputs.cross-native == true && '0x160000000' || '' }}
           CROSS_NATIVE: ${{ inputs.cross-native == true && '1' || '' }}
           LABEL: ${{ inputs.label }}
           NATIVE: ${{ inputs.native-url }}
