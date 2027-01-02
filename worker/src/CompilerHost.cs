@@ -293,6 +293,9 @@ internal sealed class CompilerHost
         var outputs = request.Check ? [] : FilesOf(parsed);
         alone.Take(outputs ?? [], cancellationToken);
         var trace = StageTrace.Start(Path.Combine(parsed.OutputDirectory, parsed.OutputFileName ?? ""));
+        // Когда помощник уже запущен, не считаем ключ в нативном воркере повторно: помощник сам проверит кэш.
+        if (_helper is { IsRunning: true } && !request.Check && (NativeCode.LanguageRefusal(parsed) ?? NativeCode.Refusal(parsed, request.Cwd, _hashes)) is { } activeReason)
+            return _helper.Compile(request, activeReason, publish, emitted, cancellationToken) with { Milliseconds = watch.Elapsed.TotalMilliseconds };
         var hasWaited = false;
         while (true)
         {

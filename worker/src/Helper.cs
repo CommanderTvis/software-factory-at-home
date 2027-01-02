@@ -60,6 +60,16 @@ internal sealed class Helper(string cacheDirectory, string dotnet, string socket
     /// <summary>Сколько компиляций ушло помощнику и из-за чего.</summary>
     public IReadOnlyDictionary<string, long> Reasons => _reasons;
 
+    /// <summary>Запущен ли уже помощник со средой выполнения.</summary>
+    public bool IsRunning
+    {
+        get
+        {
+            lock (_guard)
+                return _running is { IsAlive: true };
+        }
+    }
+
     /// <summary>Проекты, на которых помощник падал с прошлого вопроса.</summary>
     public string[] TakeLost()
     {
