@@ -276,6 +276,12 @@ internal sealed class Trace
         }
         raw = Real(raw);
         var path = Path.TrimEndingDirectorySeparator(raw.Contains("/.", StringComparison.Ordinal) || raw.Contains("//", StringComparison.Ordinal) ? Path.GetFullPath(raw) : raw);
+        if (kind == '!')
+        {
+            // Непрослеженная программа из временной папки всё равно может читать и писать файлы в worktree.
+            Opaque.Add(path);
+            return;
+        }
         var isInside = path == root || path.StartsWith(prefix, StringComparison.Ordinal);
         if (!(isInside && isRootTemporary))
         {
@@ -285,9 +291,6 @@ internal sealed class Trace
         }
         switch (kind)
         {
-            case '!':
-                Opaque.Add(path);
-                break;
             case 'd':
                 Listed.Add(path);
                 break;
